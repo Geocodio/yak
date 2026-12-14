@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { BrandMarkIcon, Button, TextInput, cn } from '@geocodio/console-ui';
 import { Check, Laptop, Monitor, ShieldAlert, Smartphone, TimerOff } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -152,6 +152,7 @@ function EnterCode({ device }: { device: DeviceApproval }) {
 function Confirm({ device }: { device: DeviceApproval }) {
     const code = device.code ?? '';
     const texts = TEXTS[device.kind];
+    const { isDesktopSession } = usePage<{ isDesktopSession: boolean }>().props;
 
     return (
         <>
@@ -162,7 +163,7 @@ function Confirm({ device }: { device: DeviceApproval }) {
             <div className="mt-4"><Facts device={device} /></div>
             <p className="mt-4 text-[12.5px] leading-relaxed text-muted">{texts.approvalNote}</p>
             <div className="mt-5 flex flex-col gap-2 sm:flex-row-reverse">
-                {device.isDesktopSession
+                {isDesktopSession
                     ? <p className="flex-1 self-center text-center text-[12.5px] leading-relaxed text-muted" data-testid="device-desktop-notice">{DESKTOP_SESSION_NOTICE}</p>
                     : <Button variant="primary" className="min-h-10 w-full justify-center sm:flex-1" data-testid="device-approve" onClick={() => router.post(approve.url(), { code })}>{texts.approveButton}</Button>}
                 <Button variant="secondary" className="min-h-10 w-full justify-center sm:flex-1" data-testid="device-deny" onClick={() => router.post(deny.url(), { code })}>This is not me</Button>

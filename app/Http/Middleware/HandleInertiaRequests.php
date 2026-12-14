@@ -97,6 +97,8 @@ class HandleInertiaRequests extends Middleware
                 ];
             },
             'embed' => $isEmbed ? ['bridge' => 1] : null,
+            // True while the web view belongs to a Mac token: pages leave out the controls that add access.
+            'isDesktopSession' => EnsureNotDesktopSession::isDesktopSession($request),
             'threadList' => $isEmbed ? null : $threadList,
             // Loaded by a partial reload when the new-thread dialog opens.
             'newThread' => Inertia::optional(fn (): array => NewThreadData::for($user)),

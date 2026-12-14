@@ -10,8 +10,6 @@ export type SshKey = {
 
 /** Mirrors the array shape documented on App\Http\Resources\SshKeysPageData. */
 export type SshKeysPageData = {
-    /** True when the page was opened from the Mac app, which cannot add keys. */
-    isDesktopSession: boolean;
     githubKeys: SshKey[];
     uploadedKeys: SshKey[];
     github: {

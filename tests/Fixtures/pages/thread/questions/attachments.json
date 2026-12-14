@@ -20,6 +20,7 @@
             "id": null
         },
         "embed": null,
+        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [
@@ -177,7 +178,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "quibusdam-laboriosam-ipsa-quia",
+            "name": "sint-aut-iure-voluptates",
             "title": "Plan the contacts screens",
             "repo": "acme/app",
             "kind": "general",
@@ -228,12 +229,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -241,7 +236,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -268,7 +269,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "voluptatum eum",
+            "accountName": "non quibusdam",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -296,11 +297,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9R21M8XEP9SFBYRZWWYYSSK",
+                "id": "01M9V5W6M8B5PSBGPQC28RWVJK",
                 "name": "flow.png",
                 "kind": "image",
                 "sizeBytes": 2048,
-                "url": "/files/01M9R21M8XEP9SFBYRZWWYYSSK",
+                "url": "/files/01M9V5W6M8B5PSBGPQC28RWVJK",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -311,11 +312,11 @@
                 "versions": []
             },
             {
-                "id": "01M9R21M8XEP9SFBYRZWWYYSSM",
+                "id": "01M9V5W6M8B5PSBGPQC28RWVJM",
                 "name": "b.html",
                 "kind": "report",
                 "sizeBytes": 2048,
-                "url": "/files/01M9R21M8XEP9SFBYRZWWYYSSM",
+                "url": "/files/01M9V5W6M8B5PSBGPQC28RWVJM",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -326,11 +327,11 @@
                 "versions": []
             },
             {
-                "id": "01M9R21M8YWAHDMW8GZ6TT30EN",
+                "id": "01M9V5W6M9W77QZQFTRGVX3CKV",
                 "name": "c.png",
                 "kind": "image",
                 "sizeBytes": 2048,
-                "url": "/files/01M9R21M8YWAHDMW8GZ6TT30EN",
+                "url": "/files/01M9V5W6M9W77QZQFTRGVX3CKV",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -411,7 +412,7 @@
                     "older": []
                 }
             ],
-            "accountName": "voluptatum eum",
+            "accountName": "non quibusdam",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -446,7 +447,7 @@
         },
         "stackParent": null,
         "question": {
-            "taskId": "ca3fsr4h",
+            "taskId": "q2vb025z",
             "expiresAt": null,
             "questions": [
                 {
@@ -456,12 +457,12 @@
                     "multiSelect": false,
                     "context": [
                         {
-                            "id": "01M9R21M8XEP9SFBYRZWWYYSSK",
+                            "id": "01M9V5W6M8B5PSBGPQC28RWVJK",
                             "name": "flow.png",
                             "alt": "Flow today",
                             "kind": "image",
-                            "url": "/files/01M9R21M8XEP9SFBYRZWWYYSSK",
-                            "rawUrl": "/files/01M9R21M8XEP9SFBYRZWWYYSSK/raw"
+                            "url": "/files/01M9V5W6M8B5PSBGPQC28RWVJK",
+                            "rawUrl": "/files/01M9V5W6M8B5PSBGPQC28RWVJK/raw"
                         }
                     ],
                     "options": [
@@ -476,12 +477,12 @@
                             "description": "A mockup",
                             "attachments": [
                                 {
-                                    "id": "01M9R21M8XEP9SFBYRZWWYYSSM",
+                                    "id": "01M9V5W6M8B5PSBGPQC28RWVJM",
                                     "name": "b.html",
                                     "alt": "Bravo mockup",
                                     "kind": "report",
-                                    "url": "/files/01M9R21M8XEP9SFBYRZWWYYSSM",
-                                    "rawUrl": "/files/01M9R21M8XEP9SFBYRZWWYYSSM/raw"
+                                    "url": "/files/01M9V5W6M8B5PSBGPQC28RWVJM",
+                                    "rawUrl": "/files/01M9V5W6M8B5PSBGPQC28RWVJM/raw"
                                 }
                             ],
                             "previewHtml": null
@@ -491,12 +492,12 @@
                             "description": "A chart",
                             "attachments": [
                                 {
-                                    "id": "01M9R21M8YWAHDMW8GZ6TT30EN",
+                                    "id": "01M9V5W6M9W77QZQFTRGVX3CKV",
                                     "name": "c.png",
                                     "alt": "Charlie chart",
                                     "kind": "image",
-                                    "url": "/files/01M9R21M8YWAHDMW8GZ6TT30EN",
-                                    "rawUrl": "/files/01M9R21M8YWAHDMW8GZ6TT30EN/raw"
+                                    "url": "/files/01M9V5W6M9W77QZQFTRGVX3CKV",
+                                    "rawUrl": "/files/01M9V5W6M9W77QZQFTRGVX3CKV/raw"
                                 }
                             ],
                             "previewHtml": null
@@ -574,10 +575,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 113,
+            "stepCount": 29,
             "attempts": null,
-            "durationSeconds": 345,
-            "costUsd": 1.0931,
+            "durationSeconds": 321,
+            "costUsd": 1.2276,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
@@ -644,12 +645,13 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
+        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",
@@ -706,7 +708,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "voluptatum eum",
+                "name": "non quibusdam",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -804,7 +806,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "voluptatum eum",
+            "parentAccountName": "non quibusdam",
             "usage": {
                 "turnCount": 1,
                 "costUsd": 0,

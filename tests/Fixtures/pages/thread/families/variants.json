@@ -20,6 +20,7 @@
             "id": null
         },
         "embed": null,
+        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -185,12 +186,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -198,7 +193,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -280,11 +281,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9R21QYHX9WX1GG3MJRAFEY9",
+                "id": "01M9V5WA9PVPZ9P7DDFWFHN02Y",
                 "name": "one-page.html",
                 "kind": "report",
                 "sizeBytes": 2803982,
-                "url": "/files/01M9R21QYHX9WX1GG3MJRAFEY9",
+                "url": "/files/01M9V5WA9PVPZ9P7DDFWFHN02Y",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -295,11 +296,11 @@
                 "versions": []
             },
             {
-                "id": "01M9R21QYJE3HMVN13D63CAZXA",
+                "id": "01M9V5WA9QDGK7SDPWPXEZ73GA",
                 "name": "steps.html",
                 "kind": "report",
                 "sizeBytes": 4650338,
-                "url": "/files/01M9R21QYJE3HMVN13D63CAZXA",
+                "url": "/files/01M9V5WA9QDGK7SDPWPXEZ73GA",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -552,12 +553,13 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
+        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",
@@ -612,7 +614,7 @@
                         "reason": "Which invite page do you like more?",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9R21QYHX9WX1GG3MJRAFEY9",
+                            "artifactId": "01M9V5WA9PVPZ9P7DDFWFHN02Y",
                             "fileName": "one-page.html"
                         },
                         "variants": {

@@ -15,8 +15,6 @@ export type DeviceApproval = {
     cli_version: string | null;
     requested_at: string | null;
     email: string;
-    /** True when the page was opened from the Mac app, which cannot approve a device. */
-    isDesktopSession: boolean;
 };
 
 /** Mirrors the array shape documented on App\Http\Resources\DeviceData. */

@@ -20,6 +20,7 @@
             "id": null
         },
         "embed": null,
+        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -147,13 +148,13 @@
             "current_page": 1,
             "data": [
                 {
-                    "id": "xwmtx7mw",
+                    "id": "a10smj9v",
                     "repoSlug": "a-repository-with-a-deliberately-long-slug-name",
                     "branch": "yak/flaky-test-commit-a1b2c3d4e5f60718293a4b5c6d7e8f90",
                     "status": "pending",
                     "statusLabel": "Pending",
                     "tone": "info",
-                    "hostname": "deserunt-aut-neque.yak.example.com",
+                    "hostname": "voluptas-corrupti-eius-optio.yak.example.com",
                     "lastAccessedAgo": null,
                     "longLived": true,
                     "hibernatesAfter": "3 days"
@@ -195,12 +196,13 @@
         }
     },
     "url": "/deployments",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
+        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",

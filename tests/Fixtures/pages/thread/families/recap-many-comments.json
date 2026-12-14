@@ -20,6 +20,7 @@
             "id": null
         },
         "embed": null,
+        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [
@@ -264,12 +265,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -277,7 +272,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -333,7 +334,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "f14809a3-3646-4634-8386-2d6108265924",
+                "uuid": "442757e7-cca7-4701-ac9e-d172be43f825",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -374,7 +375,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "2da61510-0310-4aea-8b93-8c2760f92d82",
+                "uuid": "a043c378-d4f2-4587-adf8-2b2874e50a89",
                 "text": "Change something",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -613,7 +614,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "bqzyw6mf": "message-f14809a3-3646-4634-8386-2d6108265924"
+            "v2r23h04": "message-442757e7-cca7-4701-ac9e-d172be43f825"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -820,12 +821,13 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
+        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",
@@ -866,7 +868,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "f14809a3-3646-4634-8386-2d6108265924",
+                        "uuid": "442757e7-cca7-4701-ac9e-d172be43f825",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -927,7 +929,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "f14809a3-3646-4634-8386-2d6108265924",
+                        "uuid": "442757e7-cca7-4701-ac9e-d172be43f825",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -973,7 +975,7 @@
                     "sequence": 12,
                     "type": "message.state",
                     "data": {
-                        "uuid": "2da61510-0310-4aea-8b93-8c2760f92d82",
+                        "uuid": "a043c378-d4f2-4587-adf8-2b2874e50a89",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -1006,7 +1008,7 @@
                     "sequence": 15,
                     "type": "message.state",
                     "data": {
-                        "uuid": "2da61510-0310-4aea-8b93-8c2760f92d82",
+                        "uuid": "a043c378-d4f2-4587-adf8-2b2874e50a89",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:33:02+00:00"

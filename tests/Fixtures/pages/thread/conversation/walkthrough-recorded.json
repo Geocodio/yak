@@ -20,6 +20,7 @@
             "id": null
         },
         "embed": null,
+        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -228,12 +229,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -241,7 +236,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -284,7 +285,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "f87ceba2-18b6-44e8-b8b9-66ac67868795",
+                "uuid": "44ba66aa-1989-40a4-9bf2-0150ad96659f",
                 "text": "Record",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -325,7 +326,7 @@
             "number": 1,
             "nextNumber": 2,
             "anchorSequence": null,
-            "recordedAt": "2026-12-13T15:58:51+00:00",
+            "recordedAt": "2026-12-14T21:03:30+00:00",
             "isOutdated": false,
             "isRecording": false,
             "isRendering": false,
@@ -543,7 +544,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-f87ceba2-18b6-44e8-b8b9-66ac67868795"
+            "task0001": "message-44ba66aa-1989-40a4-9bf2-0150ad96659f"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -587,12 +588,13 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
+        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",

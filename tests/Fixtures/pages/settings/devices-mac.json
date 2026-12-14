@@ -20,6 +20,7 @@
             "id": null
         },
         "embed": null,
+        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -126,7 +127,6 @@
             "maxFiles": 8,
             "maxFileBytes": 10485760
         },
-        "isDesktopSession": false,
         "installCommand": "curl -fsSL http://localhost/install | sh",
         "loginCommand": "yak login --url http://localhost",
         "devices": [
@@ -149,12 +149,13 @@
         ]
     },
     "url": "/settings/devices",
-    "version": "4a110b01d402a4025777beba893da11f",
+    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
+        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",

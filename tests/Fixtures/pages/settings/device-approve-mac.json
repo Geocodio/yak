@@ -20,6 +20,7 @@
             "id": null
         },
         "embed": null,
+        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -127,7 +128,7 @@
             "maxFileBytes": 10485760
         },
         "state": "confirm",
-        "code": "76JF-R3Q8",
+        "code": "LL7X-SWV2",
         "name": "Test Mac",
         "kind": "mac",
         "model": "Mac16,1",
@@ -136,16 +137,16 @@
         "arch": null,
         "cli_version": null,
         "requested_at": "2026-03-02T09:30:00+00:00",
-        "email": "jane@example.com",
-        "isDesktopSession": false
+        "email": "jane@example.com"
     },
-    "url": "/device?code=76JF-R3Q8",
-    "version": "4a110b01d402a4025777beba893da11f",
+    "url": "/device?code=LL7X-SWV2",
+    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
+        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",

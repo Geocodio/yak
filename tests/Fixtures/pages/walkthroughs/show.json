@@ -20,6 +20,7 @@
             "id": null
         },
         "embed": null,
+        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -127,18 +128,19 @@
             "maxFileBytes": 10485760
         },
         "title": "Add the status badge to the repository page",
-        "videoUrl": "/walkthroughs/g5ra2vqg/video",
+        "videoUrl": "/walkthroughs/snn17n4a/video",
         "posterUrl": null,
         "pullRequestUrl": "https://github.com/acme/app/pull/7",
         "durationLabel": "1:28"
     },
-    "url": "/walkthroughs/g5ra2vqg",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "url": "/walkthroughs/snn17n4a",
+    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
+        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",

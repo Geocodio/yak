@@ -97,6 +97,16 @@ test.describe('the co-owner card', () => {
         await expect(page.getByTestId('co-owner-approve')).toHaveCount(0);
     });
 
+    test('shows the notice instead of the connect button in a session from the Mac app', async ({ yak, page }) => {
+        await yak.open('thread/cards/co-owner', (props) => {
+            props.coOwner!.viewer = { isRequester: false, isLinked: false, login: null, access: 'unlinked' };
+            props.isDesktopSession = true;
+        });
+
+        await expect(page.getByTestId('co-owner-connect').getByTestId('desktop-notice')).toHaveText('Use your browser for this. The Yak app cannot add devices, keys or accounts.');
+        await expect(page.getByRole('button', { name: 'Connect GitHub' })).toHaveCount(0);
+    });
+
     test('keeps a typed request-changes reason when the phone gets taller', async ({ yak, page }) => {
         await page.setViewportSize({ width: 375, height: 667 });
         await yak.open('thread/cards/co-owner');

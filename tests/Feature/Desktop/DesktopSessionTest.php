@@ -104,11 +104,9 @@ it('refuses', function (string $case, string $reason) {
 
     redeemDesktopCode($code, $extra, $uri)->assertForbidden()->assertSee('Forbidden.');
 
-    if ($case !== 'used code') {
-        expect(auth('web')->check())->toBeFalse();
-    }
-
-    expect((string) file_get_contents($file))->toContain("\"reason\":\"{$reason}\"")->not->toContain($code);
+    // The first redeem of a used code signed the visitor in, so that case is checked by the second refusal not changing it.
+    expect(auth('web')->check())->toBe($case === 'used code')
+        ->and((string) file_get_contents($file))->toContain("\"reason\":\"{$reason}\"")->not->toContain($code);
 })->with([
     ['used code', 'replayed'],
     ['code after 61 seconds', 'expired'],
@@ -382,17 +380,38 @@ it('tells the pages that this is a Mac session', function (string $uri, string $
     ['/device', 'Device/Approve'],
     ['/settings/devices', 'Settings/Devices'],
     ['/settings/ssh-keys', 'Settings/SshKeys'],
+    ['/settings/profile', 'Settings/Profile'],
+    ['/settings/notifications', 'Settings/Notifications'],
 ]);
 
-it('tells the profile page that this is a Mac session', function () {
+it('refuses a changed sign-in email in a Mac session and keeps the database as it was', function () {
+    $file = captureYakLog();
     [$device, $headers] = macWithHeaders();
+    $user = $device->user;
     redeemDesktopCode(mintDesktopCode($headers))->assertStatus(303);
 
     asDesktopWebView();
-    $this->get('/settings/profile')->assertInertia(fn (AssertableInertia $page) => $page->component('Settings/Profile')->where('profile.isDesktopSession', true));
+    $this->patch('/settings/profile', ['name' => $user->name, 'email' => 'someone-else@example.test'])->assertForbidden();
 
-    $this->flushSession();
-    app('auth')->forgetGuards();
-    $this->flushHeaders();
-    $this->actingAs($device->user)->get('/settings/profile')->assertInertia(fn (AssertableInertia $page) => $page->where('profile.isDesktopSession', false));
+    expect($user->fresh()->email)->toBe($user->email)
+        ->and((string) file_get_contents($file))->toContain('desktop_session.refused')->toContain('profile.update');
+});
+
+it('saves a new name in a Mac session when the email stays', function () {
+    [$device, $headers] = macWithHeaders();
+    $user = $device->user;
+    redeemDesktopCode(mintDesktopCode($headers))->assertStatus(303);
+
+    asDesktopWebView();
+    $this->patch('/settings/profile', ['name' => 'New Name', 'email' => $user->email])->assertRedirect('/settings/profile');
+
+    expect($user->fresh()->name)->toBe('New Name')->and($user->fresh()->email)->toBe($user->email);
+});
+
+it('lets a normal session change the sign-in email as before', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->patch('/settings/profile', ['name' => $user->name, 'email' => 'changed@example.test'])->assertRedirect('/settings/profile');
+
+    expect($user->fresh()->email)->toBe('changed@example.test');
 });

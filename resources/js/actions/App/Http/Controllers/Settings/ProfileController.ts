@@ -45,7 +45,7 @@ edit.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\ProfileController::update
-* @see app/Http/Controllers/Settings/ProfileController.php:42
+* @see app/Http/Controllers/Settings/ProfileController.php:41
 * @route '/settings/profile'
 */
 export const update = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -60,7 +60,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ProfileController::update
-* @see app/Http/Controllers/Settings/ProfileController.php:42
+* @see app/Http/Controllers/Settings/ProfileController.php:41
 * @route '/settings/profile'
 */
 update.url = (options?: RouteQueryOptions) => {
@@ -69,7 +69,7 @@ update.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\ProfileController::update
-* @see app/Http/Controllers/Settings/ProfileController.php:42
+* @see app/Http/Controllers/Settings/ProfileController.php:41
 * @route '/settings/profile'
 */
 update.patch = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -79,7 +79,7 @@ update.patch = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\ProfileController::updateDirectMessages
-* @see app/Http/Controllers/Settings/ProfileController.php:57
+* @see app/Http/Controllers/Settings/ProfileController.php:61
 * @route '/settings/profile/direct-messages'
 */
 export const updateDirectMessages = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -94,7 +94,7 @@ updateDirectMessages.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ProfileController::updateDirectMessages
-* @see app/Http/Controllers/Settings/ProfileController.php:57
+* @see app/Http/Controllers/Settings/ProfileController.php:61
 * @route '/settings/profile/direct-messages'
 */
 updateDirectMessages.url = (options?: RouteQueryOptions) => {
@@ -103,7 +103,7 @@ updateDirectMessages.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\ProfileController::updateDirectMessages
-* @see app/Http/Controllers/Settings/ProfileController.php:57
+* @see app/Http/Controllers/Settings/ProfileController.php:61
 * @route '/settings/profile/direct-messages'
 */
 updateDirectMessages.patch = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -113,7 +113,7 @@ updateDirectMessages.patch = (options?: RouteQueryOptions): RouteDefinition<'pat
 
 /**
 * @see \App\Http\Controllers\Settings\ProfileController::resendVerification
-* @see app/Http/Controllers/Settings/ProfileController.php:66
+* @see app/Http/Controllers/Settings/ProfileController.php:70
 * @route '/settings/profile/resend-verification'
 */
 export const resendVerification = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -128,7 +128,7 @@ resendVerification.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ProfileController::resendVerification
-* @see app/Http/Controllers/Settings/ProfileController.php:66
+* @see app/Http/Controllers/Settings/ProfileController.php:70
 * @route '/settings/profile/resend-verification'
 */
 resendVerification.url = (options?: RouteQueryOptions) => {
@@ -137,7 +137,7 @@ resendVerification.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\ProfileController::resendVerification
-* @see app/Http/Controllers/Settings/ProfileController.php:66
+* @see app/Http/Controllers/Settings/ProfileController.php:70
 * @route '/settings/profile/resend-verification'
 */
 resendVerification.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({

@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Settings;
 
 use App\Enums\SshKeySource;
 use App\Http\Controllers\Controller;
-use App\Http\Middleware\EnsureNotDesktopSession;
 use App\Http\Requests\Settings\StoreSshKeyRequest;
 use App\Http\Resources\SshKeysPageData;
 use App\Models\SshKey;
@@ -22,7 +21,7 @@ class SshKeyController extends Controller
 {
     public function index(Request $request): Response
     {
-        return Inertia::render('Settings/SshKeys', [...SshKeysPageData::for($this->user($request)), 'isDesktopSession' => EnsureNotDesktopSession::isDesktopSession($request)]);
+        return Inertia::render('Settings/SshKeys', SshKeysPageData::for($this->user($request)));
     }
 
     public function store(StoreSshKeyRequest $request, SshKeyDirectory $directory): RedirectResponse

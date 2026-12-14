@@ -20,6 +20,7 @@
             "id": null
         },
         "embed": null,
+        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -59,7 +60,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "nkbznzp2",
+                            "id": "a82tp4he",
                             "title": "Widgets design tokens",
                             "repo": "acme/app",
                             "step": null,
@@ -270,12 +271,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -283,7 +278,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -776,7 +777,7 @@
             ],
             "subThreads": [
                 {
-                    "id": "nkbznzp2",
+                    "id": "a82tp4he",
                     "name": "neque-enim-nostrum-consequatur-perspiciatis",
                     "title": "Widgets design tokens",
                     "kind": "implement",
@@ -810,7 +811,7 @@
             "rows": [
                 {
                     "key": "neque-enim-nostrum-consequatur-perspiciatis",
-                    "threadId": "nkbznzp2",
+                    "threadId": "a82tp4he",
                     "position": null,
                     "name": "Widgets design tokens",
                     "title": "Widgets design tokens",
@@ -873,12 +874,13 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
+        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",
@@ -1075,7 +1077,7 @@
             "parent": null,
             "children": [
                 {
-                    "id": "nkbznzp2",
+                    "id": "a82tp4he",
                     "name": "neque-enim-nostrum-consequatur-perspiciatis",
                     "title": "Widgets design tokens",
                     "kind": "implement",

@@ -19,7 +19,7 @@ use Inertia\Response;
 
 class ProfileController extends Controller
 {
-    public function edit(Request $request): Response
+    public function edit(): Response
     {
         $user = $this->authenticatedUser();
 
@@ -34,7 +34,6 @@ class ProfileController extends Controller
                     'linkedAt' => Carbon::parse($user->github_linked_at)->toIso8601String(),
                 ] : null,
                 'emailToYak' => $this->emailToYak($user),
-                'isDesktopSession' => EnsureNotDesktopSession::isDesktopSession($request),
             ],
         ]);
     }
@@ -42,6 +41,11 @@ class ProfileController extends Controller
     public function update(UpdateProfileRequest $request): RedirectResponse
     {
         $user = $this->authenticatedUser();
+
+        // A new sign-in address would outlive the Mac that set it: the address lets whoever owns it sign in as this person.
+        if (EnsureNotDesktopSession::isDesktopSession($request) && $request->validated('email') !== $user->email) {
+            EnsureNotDesktopSession::refuse($request);
+        }
 
         $user->fill($request->validated());
 

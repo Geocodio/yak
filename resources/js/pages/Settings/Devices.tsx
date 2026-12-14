@@ -16,7 +16,6 @@ import type { PageProps } from '@/types/shared';
 
 type Props = PageProps<{
     devices?: Device[];
-    isDesktopSession: boolean;
 }>;
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';

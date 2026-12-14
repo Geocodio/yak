@@ -20,6 +20,7 @@
             "id": null
         },
         "embed": null,
+        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -141,16 +142,16 @@
             "command": "yak ssh --config <thread id>",
             "docsUrl": "https://geocodio.github.io/yak/ssh/",
             "jumpHost": "ssh.localhost:2222"
-        },
-        "isDesktopSession": false
+        }
     },
     "url": "/settings/ssh-keys",
-    "version": "0fbfc6c10a7c029e6af69f8e5adfdfb4",
+    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
+        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",

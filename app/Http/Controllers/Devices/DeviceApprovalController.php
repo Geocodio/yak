@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Devices;
 
 use App\Http\Controllers\Controller;
-use App\Http\Middleware\EnsureNotDesktopSession;
 use App\Http\Requests\Devices\ApproveDeviceRequest;
 use App\Http\Resources\DeviceApprovalData;
 use App\Models\DeviceAuthorization;
@@ -125,6 +124,6 @@ class DeviceApprovalController extends Controller
      */
     private function render(array $props): Response
     {
-        return Inertia::render('Device/Approve', [...$props, 'isDesktopSession' => EnsureNotDesktopSession::isDesktopSession(request())]);
+        return Inertia::render('Device/Approve', $props);
     }
 }

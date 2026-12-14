@@ -6,7 +6,7 @@ use App\Enums\DeviceKind;
 use App\Models\DeviceAuthorization;
 
 /**
- * Props for the device approval page (the controller adds `isDesktopSession`). `os` and `arch` are folded into one system label by the page.
+ * Props for the device approval page. `os` and `arch` are folded into one system label by the page.
  */
 final class DeviceApprovalData
 {

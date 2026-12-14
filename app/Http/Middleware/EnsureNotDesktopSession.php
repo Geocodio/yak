@@ -8,8 +8,8 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Refuses what hands out access that would outlive the Mac's removal (a new device, key or push registration)
- * when the web session came from a Mac token.
+ * Refuses what hands out access that would outlive the Mac's removal when the web session came from a Mac token: a new
+ * device, SSH key, push registration, sender address or linked GitHub account, and a changed sign-in email.
  */
 class EnsureNotDesktopSession
 {
@@ -23,11 +23,19 @@ class EnsureNotDesktopSession
     public function handle(Request $request, Closure $next): Response
     {
         if (self::isDesktopSession($request)) {
-            AppEmbedAudit::log('desktop_session.refused', $request, ['route' => $request->route()?->getName()]);
-
-            abort(403, self::MESSAGE);
+            self::refuse($request);
         }
 
         return $next($request);
+    }
+
+    /**
+     * Writes the audit line and answers 403.
+     */
+    public static function refuse(Request $request): never
+    {
+        AppEmbedAudit::log('desktop_session.refused', $request, ['route' => $request->route()?->getName()]);
+
+        abort(403, self::MESSAGE);
     }
 }

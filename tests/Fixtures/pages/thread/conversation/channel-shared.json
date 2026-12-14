@@ -20,6 +20,7 @@
             "id": null
         },
         "embed": null,
+        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -128,7 +129,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "qui-itaque-voluptatem-quis",
+            "name": "magni-modi-quis-dolores",
             "title": "Remove the old importer",
             "repo": "acme/app",
             "kind": "general",
@@ -179,12 +180,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -192,7 +187,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -235,7 +236,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "ff8b3bc8-a74e-364e-b4bb-1a718b848132",
+                "uuid": "28ab6b0c-3ccd-3ab8-bb34-320dca78b57b",
                 "text": "Remove the importer that nobody uses any more.",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -243,7 +244,7 @@
                     "key": "linear",
                     "label": "Linear",
                     "reference": "ENG-42",
-                    "url": "http://www.white.com/ipsum-possimus-consequuntur-aliquam-fugiat-sit-ratione"
+                    "url": "http://sipes.net/tenetur-assumenda-aut-voluptatibus-voluptatem-qui.html"
                 },
                 "isReply": false,
                 "author": {
@@ -424,10 +425,10 @@
         "progress": null,
         "runDetails": {
             "runCount": 1,
-            "stepCount": 56,
+            "stepCount": 41,
             "attempts": null,
-            "durationSeconds": 835,
-            "costUsd": 0.4852,
+            "durationSeconds": 530,
+            "costUsd": 1.3791,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:25:00+00:00",
@@ -452,7 +453,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-ff8b3bc8-a74e-364e-b4bb-1a718b848132"
+            "task0001": "message-28ab6b0c-3ccd-3ab8-bb34-320dca78b57b"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -461,8 +462,8 @@
             {
                 "runId": "1",
                 "afterSequence": 4,
-                "durationSeconds": 835,
-                "stepCount": 56,
+                "durationSeconds": 530,
+                "stepCount": 41,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -512,12 +513,13 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
+        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",
@@ -595,7 +597,7 @@
             },
             "branch": "yak/LINEAR-ENG-42",
             "pullRequest": {
-                "number": 3105,
+                "number": 1205,
                 "url": "https://github.com/acme/app/pull/1205",
                 "state": "open"
             },

@@ -20,6 +20,7 @@
             "id": null
         },
         "embed": null,
+        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -380,12 +381,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -393,7 +388,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -983,12 +984,13 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
+        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",
@@ -1020,7 +1022,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "ygcxc6c6",
+                        "childThreadId": "db2yg8f4",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1043,7 +1045,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "t8vxx7cs",
+                        "childThreadId": "cr8phb0a",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1066,7 +1068,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "0n7j3smz",
+                        "childThreadId": "kdavb2gp",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1095,7 +1097,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "13841e23ed12"
+                        "showKey": "fa5a72971ea2"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1109,7 +1111,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "d4e8202a8ee6"
+                        "showKey": "559a191f680f"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1123,7 +1125,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "b5e8a13f4c32"
+                        "showKey": "e37b930e37c9"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }

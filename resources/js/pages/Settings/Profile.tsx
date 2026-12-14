@@ -49,7 +49,7 @@ function DeleteAccountDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     );
 }
 
-export default function Profile({ profile }: Props) {
+export default function Profile({ profile, isDesktopSession }: Props) {
     const action = useRouterAction();
     const form = useForm({ name: profile.name, email: profile.email });
     const [confirmOpen, setConfirmOpen] = useState(false);
@@ -72,7 +72,7 @@ export default function Profile({ profile }: Props) {
                         <TextInput value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} autoFocus autoComplete="name" />
                     </Field>
                     <Field label="Email" error={form.errors.email}>
-                        <TextInput type="email" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} autoComplete="email" />
+                        <TextInput type="email" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} autoComplete="email" readOnly={isDesktopSession} />
                     </Field>
                     {profile.hasUnverifiedEmail && (
                         <p className="text-[12px] text-muted">
@@ -108,8 +108,8 @@ export default function Profile({ profile }: Props) {
                         data-testid="direct-messages-toggle"
                     />
                 </Card>
-                {profile.emailToYak && <EmailToYakCard signInEmail={profile.email} emailToYak={profile.emailToYak} isDesktopSession={profile.isDesktopSession} />}
-                <GitHubAccountCard github={profile.github} isDesktopSession={profile.isDesktopSession} />
+                {profile.emailToYak && <EmailToYakCard signInEmail={profile.email} emailToYak={profile.emailToYak} isDesktopSession={isDesktopSession} />}
+                <GitHubAccountCard github={profile.github} isDesktopSession={isDesktopSession} />
                 <Card className="flex flex-wrap items-center justify-between gap-y-2 border-fail/30">
                     <div>
                         <div className="text-[13px] font-medium">Delete account</div>

@@ -20,6 +20,7 @@
             "id": null
         },
         "embed": null,
+        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -151,7 +152,7 @@
         },
         "runs": [
             {
-                "id": "b1gp32kd",
+                "id": "g6rwqm6s",
                 "status": "reviewing",
                 "scope": "full",
                 "startedAt": "2026-03-02T09:10:00+00:00",
@@ -186,7 +187,7 @@
                 "errorIsTruncated": false,
                 "errorDetails": null,
                 "canRerun": false,
-                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/b1gp32kd/log",
+                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/g6rwqm6s/log",
                 "isLive": true,
                 "latestActivity": null,
                 "pipeline": {
@@ -384,12 +385,13 @@
         }
     },
     "url": "/pr-reviews/for/acme/widgets/482",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
+        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",
