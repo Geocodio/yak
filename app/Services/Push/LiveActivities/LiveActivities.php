@@ -170,7 +170,9 @@ class LiveActivities
 
     private function settledState(Thread $thread): LiveActivityState
     {
-        $needsPerson = $thread->headTask()?->status === TaskStatus::AwaitingClarification
+        $head = $thread->headTask();
+        $needsPerson = $head?->status === TaskStatus::AwaitingClarification
+            || $head?->hasOpenQuestion() === true
             || ($thread->blocked_reason !== null && LiveActivitySteps::needsPerson($thread->blocked_reason));
 
         return $needsPerson ? LiveActivityState::NeedsYou : LiveActivityState::Finished;
