@@ -74,6 +74,8 @@ const ICONS: Record<DeviceKind, ReactNode> = {
     mac: <Laptop size={15} aria-hidden="true" />,
 };
 
+const NOUNS: Record<DeviceKind, string> = { computer: 'computer', phone: 'phone', mac: 'Mac' };
+
 function DeviceRow({ device, onRevoke }: { device: Device; onRevoke: (device: Device) => void }) {
     const owned = device.owned_threads[0];
     const isComputer = device.kind === 'computer';
@@ -225,7 +227,7 @@ export default function Devices({ devices }: Props) {
                 onOpenChange={(open) => !open && setRevoking(null)}
                 title={`Revoke ${revoking?.name ?? ''}?`}
                 body={revokeBody(revoking)}
-                confirmLabel={revoking?.kind === 'mac' ? 'Revoke Mac' : `Revoke ${revoking?.kind ?? 'device'}`}
+                confirmLabel={`Revoke ${revoking === null ? 'device' : NOUNS[revoking.kind]}`}
                 confirmTestId="device-revoke-confirm"
                 busy={isBusy}
                 onConfirm={confirmRevoke}

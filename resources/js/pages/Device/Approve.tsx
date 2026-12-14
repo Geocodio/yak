@@ -194,7 +194,7 @@ function Body({ device }: { device: DeviceApproval }) {
                     <Icon tone="fail"><ShieldAlert size={20} /></Icon>
                     <h1 className="text-[18px] font-semibold tracking-tight" data-testid="device-state">Nothing was connected</h1>
                     <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{texts.denied}</p>
-                    <EnterAgain label="Enter a different code" />
+                    {device.kind === 'computer' && <EnterAgain label="Enter a different code" />}
                 </div>
             );
         case 'expired':
@@ -203,7 +203,7 @@ function Body({ device }: { device: DeviceApproval }) {
                     <Icon tone="warn"><TimerOff size={20} /></Icon>
                     <h1 className="text-[18px] font-semibold tracking-tight" data-testid="device-state">This code expired</h1>
                     <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{texts.expired}</p>
-                    <EnterAgain label="Enter a new code" />
+                    {device.kind === 'computer' && <EnterAgain label="Enter a new code" />}
                 </div>
             );
         default:

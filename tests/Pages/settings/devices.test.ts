@@ -85,6 +85,18 @@ test.describe('the page that approves a device', () => {
         await expect(page.getByTestId('device-approve')).toHaveText('Approve this phone');
     });
 
+    test('points a phone at the Yak app when the code was turned down or expired', async ({ yak, page }) => {
+        for (const state of ['denied', 'expired']) {
+            await yak.open('settings/device-approve-phone', (props) => {
+                props.state = state;
+            });
+            await expect(page).toHaveTitle(/Connect a phone/);
+            await expect(page.getByText('Only approve a code you just saw in the Yak app.')).toBeVisible();
+            await expect(page.locator('body')).not.toContainText(/yak login|terminal/i);
+            await expect(page.getByRole('button', { name: /Enter a/ })).toHaveCount(0);
+        }
+    });
+
     test.describe('a Mac', () => {
         test('names the Mac, its system, model and app, and says nothing of a terminal', async ({ yak, page }) => {
             await yak.open('settings/device-approve-mac');
@@ -120,12 +132,14 @@ test.describe('the page that approves a device', () => {
             });
             await expect(page.getByText('If you did not start signing in from the Yak app, someone may have typed your code by guessing.')).toBeVisible();
             await expect(page.locator('body')).not.toContainText(/yak login|terminal/i);
+            await expect(page.getByRole('button', { name: /Enter a/ })).toHaveCount(0);
 
             await yak.open('settings/device-approve-mac', (props) => {
                 props.state = 'expired';
             });
             await expect(page.getByText('Codes work for 10 minutes. Start signing in again in the Yak app and use the new code.')).toBeVisible();
             await expect(page.locator('body')).not.toContainText(/yak login|terminal/i);
+            await expect(page.getByRole('button', { name: /Enter a/ })).toHaveCount(0);
         });
     });
 
