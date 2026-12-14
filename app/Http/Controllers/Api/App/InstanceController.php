@@ -17,6 +17,7 @@ class InstanceController extends Controller
             'name' => config('yak.instance_name') ?: config('app.name'),
             'api' => ['current' => (int) config('yak.app.protocol'), 'min' => (int) config('yak.app.min_protocol')],
             'pairing' => ['qr' => true, 'address' => true],
+            'macApp' => true,
         ]);
     }
 }

@@ -9,6 +9,7 @@ it('reports what the app needs at runtime', function () {
     config([
         'app.version' => '2026.11.1',
         'yak.instance_name' => 'Example Yak',
+        'yak.deployments.hostname_suffix' => 'Previews.Example.Test',
         'broadcasting.default' => 'reverb',
         'broadcasting.connections.reverb.key' => 'reverb-key',
         'broadcasting.connections.reverb.options' => ['host' => 'ws.example.test', 'port' => 443, 'scheme' => 'https'],
@@ -22,9 +23,17 @@ it('reports what the app needs at runtime', function () {
         ->assertJsonPath('push', ['apns' => true, 'bundleId' => 'com.example.yak', 'environment' => 'production'])
         ->assertJsonPath('realtime', ['key' => 'reverb-key', 'host' => 'ws.example.test', 'port' => 443, 'scheme' => 'https'])
         ->assertJsonPath('needsYouCount', 0)
+        ->assertJsonPath('previews', ['hostSuffix' => 'previews.example.test'])
         ->assertJsonStructure(['user' => ['id', 'name', 'email', 'initials', 'isAdmin'], 'instance' => ['name', 'url', 'version'], 'needsYouCount', 'realtime', 'terminal' => ['wsUrl'], 'attachments' => ['maxFiles', 'maxFileBytes'], 'features']);
 
     ContractFixture::assertMatches('app', 'me', $response->json(), ['user.id', 'device.id', 'device.pairedAt', 'instance.url', 'terminal.wsUrl']);
+});
+
+it('reports no preview address when the suffix setting is empty', function () {
+    config(['yak.deployments.hostname_suffix' => '']);
+    [, $headers] = phoneWithHeaders();
+
+    $this->getJson('/api/app/v1/me', $headers)->assertOk()->assertJsonPath('previews', ['hostSuffix' => null]);
 });
 
 it('reports push as unavailable without a key and realtime as null without Reverb', function () {

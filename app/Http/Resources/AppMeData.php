@@ -27,7 +27,8 @@ final class AppMeData
      *     push: array{apns: bool, bundleId: ?string, environment: string},
      *     features: array{liveActivities: bool, widgets: bool},
      *     web: array{embed: int, pages: list<string>},
-     *     threadFilters: list<string>
+     *     threadFilters: list<string>,
+     *     previews: array{hostSuffix: ?string}
      * }
      */
     public static function from(User $user, Device $device): array
@@ -69,6 +70,7 @@ final class AppMeData
             'features' => ['liveActivities' => $isApnsConfigured && $device->kind === DeviceKind::Phone, 'widgets' => true],
             'web' => ['embed' => 1, 'pages' => ['deployments', 'pr-reviews']],
             'threadFilters' => array_map(fn (ThreadListFilter $filter): string => $filter->value, ThreadListFilter::cases()),
+            'previews' => ['hostSuffix' => strtolower((string) config('yak.deployments.hostname_suffix')) ?: null],
         ];
     }
 
