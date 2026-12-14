@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Models\Thread;
@@ -38,23 +37,11 @@ it('is idempotent', function () {
     $thread = openThreadWithSandbox();
     $closer = app(ThreadCloser::class);
 
-    $closer->close($thread, 'pr_closed');
+    $closer->close($thread, 'manual');
     $closedAt = $thread->refresh()->closed_at;
     $this->travel(1)->hour();
-    $closer->close($thread, 'idle');
+    $closer->close($thread, 'pr_merged');
 
-    expect($thread->refresh()->close_reason)->toBe('pr_closed')
+    expect($thread->refresh()->close_reason)->toBe('manual')
         ->and($thread->closed_at->equalTo($closedAt))->toBeTrue();
-});
-
-it('keeps a device-owned thread open when it only went idle', function () {
-    $thread = openThreadWithSandbox(['owner_side' => ThreadOwnerSide::Device]);
-
-    app(ThreadCloser::class)->close($thread, 'idle');
-
-    expect($thread->refresh()->status)->toBe(ThreadStatus::Open);
-
-    app(ThreadCloser::class)->close($thread, 'pr_merged');
-
-    expect($thread->refresh()->status)->toBe(ThreadStatus::Closed);
 });

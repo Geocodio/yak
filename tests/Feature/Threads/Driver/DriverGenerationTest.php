@@ -268,7 +268,7 @@ it('follows the new runner of a thread that was closed and opened again', functi
     $streams->register("threads:{$thread->id}");
     $thread->forceFill(['runner_generation' => 3, 'applied_generation' => 3, 'applied_sequence' => 14372])->save();
 
-    app(ThreadCloser::class)->close($thread, 'terminal');
+    app(ThreadCloser::class)->close($thread, 'manual');
     app(ThreadReopener::class)->reopen($thread);
     app(ThreadSandbox::class)->ensureAwake($thread);
     app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), 'session-1', 'Be brief.');

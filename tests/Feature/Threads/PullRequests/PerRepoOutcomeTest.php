@@ -54,13 +54,13 @@ it('uses pr_merged for a mix of merged and closed', function () {
     expect($thread->refresh()->close_reason)->toBe('pr_merged');
 });
 
-it('uses pr_closed when every pull request closed unmerged', function () {
+it('stays open when every pull request closed unmerged', function () {
     $thread = twoRepoThread();
 
     app(RecordPullRequestOutcome::class)->record(WEB_PR, merged: false);
     app(RecordPullRequestOutcome::class)->record(API_PR, merged: false);
 
-    expect($thread->refresh()->close_reason)->toBe('pr_closed');
+    expect($thread->refresh()->status)->toBe(ThreadStatus::Open);
 });
 
 it('ignores context rows when deciding to close', function () {

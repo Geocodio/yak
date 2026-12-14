@@ -404,13 +404,11 @@ You see them in the **Environment** panel (**Awake sandboxes**, **Your share** a
 
 ## When a thread closes
 
-A closed thread is read-only and its sandbox is removed. A person who can drive it can reopen it from the thread page (not one that moved to another thread, and not a sub-thread whose main thread is closed). A new message from a channel starts a new thread. In place of the message box, a card says why and when the thread closed and offers **Open again** and **Follow-up thread**. The follow-up form starts with a "Follows" line, and Yak tells the agent which thread to read, by its id and never by its title. A follow-up of a private thread starts private. Only a closed thread that you can see can be followed up. When you close a thread by hand, the dialog says how many pull requests stay open. A thread closes when:
+A closed thread is read-only and its sandbox is removed. A person who can drive it can reopen it from the thread page (not one that moved to another thread, and not a sub-thread whose main thread is closed). A new message from a channel starts a new thread. In place of the message box, a card says why and when the thread closed and offers **Open again** and **Follow-up thread**. The follow-up form starts with a "Follows" line, and Yak tells the agent which thread to read, by its id and never by its title. A follow-up of a private thread starts private. Only a closed thread that you can see can be followed up. When you close a thread by hand, the dialog says how many pull requests stay open.
 
-- every pull request of the thread is merged or closed
-- it had no activity for 30 days and has no open pull request (`YAK_THREADS_DESTROY_DAYS`)
-- all its work finished more than 24 hours ago and left no branch and no pull request (`YAK_THREADS_TERMINAL_CLOSE_HOURS`), as with research
+A thread closes by itself only after a merge: at least one pull request of its family was merged, and none is still open. Pull requests that were all closed without a merge leave the thread open, and so does time. An unused thread loses its sandbox after a while, and your next message rebuilds it. One other kind closes by itself: the thread of an automation run that had nothing to report.
 
-A thread stays open while any thread of its family has an open pull request, pushed work without a pull request, a push error, an open question, a turn that runs or waits, a request waiting in the queue, a sub-thread or a part of a plan that has not started, or work that waits for CI or for a person. This holds for every way a thread closes by itself, also after a merge. Closing a thread by hand is the exception: it always closes, and keeps the branches of open pull requests. A sub-thread's pull request goes out before its sandbox is removed.
+After a merge, a thread stays open while any thread of its family has an open pull request, pushed work without a pull request, a push error, an open question, a turn that runs or waits, a request waiting in the queue, a sub-thread or a part of a plan that has not started, or work that waits for CI or for a person. Closing a thread by hand is the exception: it always closes, and keeps the branches of open pull requests. A sub-thread's pull request goes out before its sandbox is removed.
 
 ## Use a thread on a phone
 

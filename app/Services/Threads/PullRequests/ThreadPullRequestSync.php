@@ -3,7 +3,6 @@
 namespace App\Services\Threads\PullRequests;
 
 use App\Enums\RepositoryRole;
-use App\Enums\ThreadStatus;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\Repository;
@@ -16,7 +15,7 @@ use Carbon\CarbonInterface;
 
 /**
  * Keeps the per-repo pull request state on `thread_repositories` current and
- * closes a thread once every one of its pull requests has ended.
+ * closes a thread once every one of its pull requests has ended and at least one was merged.
  */
 class ThreadPullRequestSync
 {
@@ -104,31 +103,30 @@ class ThreadPullRequestSync
     }
 
     /**
-     * Context rows never carry a PR and are ignored. The reason is
-     * `pr_merged` when at least one pull request merged, else `pr_closed`.
+     * The family closes when its last pull request ends, wherever in the family that is, and at least one was merged.
+     * Pull requests that were all closed without a merge leave it open: only a person can say that work is abandoned.
+     * Context rows never carry a PR and are ignored.
      */
     public function closeThreadIfAllEnded(Thread $thread): void
     {
+        $rootId = $thread->root_thread_id ?? $thread->id;
+        $family = Thread::query()->withoutGlobalScopes()->where(fn ($members) => $members->whereKey($rootId)->orWhere('root_thread_id', $rootId))->get();
+
         $states = ThreadRepository::query()
-            ->where('thread_id', $thread->id)
+            ->whereIn('thread_id', $family->pluck('id'))
             ->where('role', '!=', 'context')
             ->whereNotNull('pull_request_state')
             ->pluck('pull_request_state');
 
-        if ($states->isEmpty() || $states->contains('open')) {
+        if ($states->contains('open') || ! $states->contains('merged')) {
             return;
         }
 
-        $reason = $states->contains('merged') ? 'pr_merged' : 'pr_closed';
+        $this->closer->close($thread, 'pr_merged');
 
-        $this->closer->close($thread, $reason);
-
-        // The family closes when its last pull request ends, wherever in the family that is. Each close asks the
-        // family guard again, so a thread whose family still has work stays open.
-        $root = $thread->isChild() ? $thread->rootThread() : $thread;
-
-        foreach (Thread::query()->withoutGlobalScopes()->where('status', ThreadStatus::Open)->where(fn ($family) => $family->whereKey($root->id)->orWhere('root_thread_id', $root->id))->get() as $member) {
-            $this->closer->close($member, $reason);
+        // Each close asks the family guard again, so a thread whose family still has work stays open.
+        foreach ($family as $member) {
+            $this->closer->close($member->refresh(), 'pr_merged');
         }
     }
 }

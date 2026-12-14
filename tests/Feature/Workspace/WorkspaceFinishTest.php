@@ -106,7 +106,7 @@ it('closes a thread whose files are only in the workspace', function () {
     $thread = Thread::factory()->create(['repo' => Repository::WORKSPACE_SLUG, 'branch' => null, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-thread-ws']);
     ThreadRepository::factory()->for($thread)->create(['repo' => Repository::WORKSPACE_SLUG, 'role' => 'primary', 'sandbox_path' => '/workspace']);
 
-    app(ThreadCloser::class)->close($thread, 'idle');
+    app(ThreadCloser::class)->close($thread, 'manual');
 
     expect($thread->refresh()->status)->toBe(ThreadStatus::Closed)
         ->and($thread->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
