@@ -29,7 +29,7 @@ A follow-up in the same conversation stays on the thread's account.
 
 | Channel | A reply while Yak is working |
 |---|---|
-| Slack | Before the PR exists, a thread reply is queued and Yak reacts to it. When the run succeeds, all queued replies become one follow-up. After the PR is open it is a follow-up (see [Slack follow-ups](#follow-ups-1)). |
+| Slack | A reply meant for Yak, or a mention, is queued before the PR exists, and Yak reacts to it. When the run succeeds, all queued replies become one follow-up. After the PR is open it is a follow-up (see [Slack follow-ups](#follow-ups-1)). Other replies are kept as comments (see [Which replies are for Yak](#which-replies-are-for-yak)). |
 | Linear | Not queued. Reply in the agent session once the PR is open, and the reply becomes a follow-up. Before that, Yak answers that there is nothing to follow up on. |
 | GitHub | A `/yak` comment starts a follow-up after a 60 second batching window. A review on Yak's PR, or a `/yak` summon on any PR, while a run is active is queued behind it and Yak says so. |
 | Email | Replies in a thread that already started a task are ignored. |
@@ -290,7 +290,7 @@ The scheduler runs `yak:healthcheck` every 15 minutes. When a check fails, Yak p
 Yak responds in the same thread with a Block Kit card: a personality line, context chips (repo, mode, task id) and action buttons (**View task**, **View PR**).
 
 - **Reactions.** Yak reacts on your original @mention as the task progresses: 👀 when picked up, 🚧 while working, ✅ when a PR is ready, ❌ on failure. You can see status at a glance without opening the thread.
-- **Direct messages.** You can also DM Yak the same text without the `@yak` prefix (`in api: fix the timeout on batch endpoints`). Yak replies in a thread on your message, and replies in that thread work like replies in a channel thread.
+- **Direct messages.** You can also DM Yak the same text without the `@yak` prefix (`in api: fix the timeout on batch endpoints`). Yak replies in a thread on your message. Every message you write in that thread is for Yak, so you do not need to mention it.
 - **Who can trigger Yak.** Only full members of the workspace Yak is installed in. Yak ignores guests and Slack Connect users from other organizations everywhere: mentions, thread replies, DMs and clarification buttons.
 - **`@yak help`.** Sending `@yak`, `@yak help`, or `@yak ?` returns a capabilities card with syntax examples -- it does not create a task.
 - **First-time intro.** The first time a given user gets a reply from Yak, the acknowledgment has a small *"First time seeing me?"* footer pointing to this doc. It only appears once per user.
@@ -313,13 +313,28 @@ I want to make sure I fix the right thing. Which did you mean?
 Reply with a number and I'll get started.
 ```
 
-The task pauses in `awaiting_clarification`. Reply in the thread with a number and Yak continues the same thread, with no re-reading and no re-analysis. A single question in Slack or Linear can be answered inline in the thread (Slack shows one button per option). Several questions, or any question from GitHub or the dashboard, are answered on the question card on the thread, and Yak posts a link to it. An unanswered question is closed after three working days (see the Slack gotchas).
+The task pauses in `awaiting_clarification`. The person Yak asked can reply in the thread with a number, and Yak continues the same thread, with no re-reading and no re-analysis. A single question in Slack or Linear can be answered inline in the thread (Slack shows one button per option). Several questions, or any question from GitHub or the dashboard, are answered on the question card on the thread, and Yak posts a link to it. An unanswered question is closed after three working days (see the Slack gotchas).
+
+### Which replies are for Yak
+
+People talk to each other in a thread where Yak works, so Yak does not treat every reply as an instruction. A message is for Yak when it mentions Yak, or when it is written in a direct message. A reply that mentions nobody is for Yak only in these cases:
+
+- The person Yak asked a question replies to it. That is the answer, with no check.
+- A short check (a small model call) finds that the author talks to Yak and wants something done or answered now. When the check fails or is unsure, Yak stays silent.
+
+Any other reply gets no answer and no reaction. Yak keeps it as a comment on the thread, so Claude reads it as background on its next turn and never acts on it. A thread with no Yak work stores nothing and costs no model call. A mention reaches Yak once, even though Slack sends it as two events.
+
+### Stopping
+
+Mention Yak with `stop`, `please stop` or `cancel`, or tell Yak in your own words to stop or stay out of it. Yak ends the running turn, cancels every task of the Slack thread that is still in progress, removes the messages waiting behind it, and reacts with a check mark. It posts no text. Finished work and pull requests stay as they are. A mention checks for a stop request too, and acts if the check fails.
+
+After a stop the thread is muted for 30 days: replies that do not mention Yak are kept as comments without a check. A mention that Yak acts on lifts the mute. The mute lives in the cache, so a cache clear lifts it early.
 
 ### Follow-ups
 
-After Yak has opened a PR, replying in the same Slack thread keeps the conversation going. A reply on a task with an open PR is feedback: Yak runs a follow-up turn in the same thread, applies your message, pushes commits to the same branch and replies in the Slack thread when the push lands. No new mention is required. If the PR is merged or closed, Yak says so and asks you to start a new request. A reply while the task is held for a co-owner also becomes a follow-up. A reply to a finished research task asks a follow-up question.
+After Yak has opened a PR, a mention or a reply meant for Yak in the same Slack thread keeps the conversation going. It is feedback: Yak runs a follow-up turn in the same thread, applies your message, pushes commits to the same branch and replies in the Slack thread when the push lands. A mention continues the work the thread already has. It starts a new task only when nothing can be continued (for example a merged PR, or only stopped tasks), when it names another repository (`in repo:`), or when it asks for a code change on a finished research report. A reply without a mention on a merged or closed PR gets a note that asks you to start a new request. A reply while the task is held for a co-owner also becomes a follow-up. A reply to a finished research task asks a follow-up question. Results and questions in a channel thread end with "Mention @Yak if I miss something".
 
-Before the PR exists, a reply while Yak is working is queued (Yak reacts to it) and all queued replies are delivered together as one follow-up when the run succeeds.
+Before the PR exists, a reply meant for Yak while it is working is queued (Yak reacts to it) and all queued replies are delivered together as one follow-up when the run succeeds.
 
 Thread matching is the same mechanism that routes clarification answers, so it relies on the `channels:history` scope.
 
@@ -505,7 +520,7 @@ A message is accepted only when all of these hold, checked in this order:
 | The same person has not forwarded the same mail in the last 30 days (a forward has a new Message-ID, so Yak compares the sender, date, subject and start of the forwarded text). A second forward with the same note gets one reply with a link to the first thread; one with a new note adds the note to the first thread as that person's queued message. Another person forwarding the same mail starts their own thread. | `duplicate_forward` |
 | The sender has created fewer than 30 tasks in the last hour | `rate_limited` |
 
-Every drop answers 200 (so Postmark does not retry), is logged to the `yak` channel, and appears on the Observations page as `email.<reason>`. Mail from unknown senders and automatic replies is dropped without a reply, so spam to the inbound domain cannot make Yak send email. When mail from a sign-in or confirmed address goes to the wrong address on the inbound domain or fails the DKIM check, Yak emails that address back (at most once per address per reason per hour). A wrong-address reply threads under the original and names the address to use, but only when the email carries a valid DKIM signature for the address it was sent to. Otherwise the sender gets the verification notice, which repeats nothing from the email, so a forged sender cannot turn it into a message from Yak.
+Every drop answers 200 (so Postmark does not retry), is logged to the `yak` channel, and appears on the Observations page with the reason in plain words. Mail from unknown senders and automatic replies is dropped without a reply, so spam to the inbound domain cannot make Yak send email. When mail from a sign-in or confirmed address goes to the wrong address on the inbound domain or fails the DKIM check, Yak emails that address back (at most once per address per reason per hour). A wrong-address reply threads under the original and names the address to use, but only when the email carries a valid DKIM signature for the address it was sent to. Otherwise the sender gets the verification notice, which repeats nothing from the email, so a forged sender cannot turn it into a message from Yak.
 
 ### Gotchas
 

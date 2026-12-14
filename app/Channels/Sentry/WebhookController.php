@@ -96,6 +96,7 @@ class WebhookController extends Controller
                 subject: $description->externalId,
                 referenceUrl: $description->metadata['sentry_issue_url'] ?: null,
                 task: $existingTask,
+                metadata: ['title' => $description->title],
             );
 
             return response()->json(['error' => 'duplicate'], 409);
@@ -124,6 +125,7 @@ class WebhookController extends Controller
             subject: $description->externalId,
             referenceUrl: $task->external_url,
             task: $task,
+            metadata: ['title' => $description->title],
         );
 
         return response()->json(['ok' => true, 'task_id' => $task->id], 201);
@@ -166,6 +168,7 @@ class WebhookController extends Controller
             repo: Repository::where('sentry_project', $project)->where('is_active', true)->value('slug'),
             subject: $issueId !== '' ? $issueId : null,
             referenceUrl: preg_replace('#events/[^/]+/?$#', '', (string) $request->input('data.event.web_url', '')) ?: null,
+            metadata: ['title' => $title],
         );
 
         return response()->json(['ok' => true, 'filtered' => $reason]);

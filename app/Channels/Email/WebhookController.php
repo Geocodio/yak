@@ -329,6 +329,7 @@ class WebhookController extends Controller
                 repo: $task->repo,
                 subject: $email->messageId,
                 task: $task,
+                metadata: ['subject' => Str::limit($email->subject, 80), 'from' => $user->name],
             );
         }
 
@@ -437,6 +438,7 @@ class WebhookController extends Controller
             kind: "email.{$reason}",
             summary: "{$summary}, so Yak took no action.",
             subject: $email->messageId ?? $email?->fromEmail,
+            metadata: $email === null ? [] : ['subject' => Str::limit($email->subject, 80), 'from' => $email->fromEmail],
         );
 
         return response()->json(['ok' => true, 'skipped' => $reason]);

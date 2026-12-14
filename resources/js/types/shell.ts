@@ -26,7 +26,7 @@ export type ThreadListRow = {
     status: 'running' | 'blocked' | 'paused' | 'stopped' | 'closed' | 'waiting_for_repository';
     /** The thread waits for a free sandbox or for its turn on an account, and goes on by itself. Absent from an older server. */
     isQueued?: boolean;
-    needsYouReason: 'question' | 'blocked' | 'co_owner' | 'early_warning' | 'repository_question' | 'access_request' | 'connection' | 'choice' | 'plan' | null;
+    needsYouReason: 'question' | 'blocked' | 'co_owner' | 'early_warning' | 'repository_question' | 'access_request' | 'connection' | 'choice' | 'plan' | 'public_text' | null;
     needsYouLabel: string | null;
     needsYouDetail: string | null;
     isUnread: boolean;

@@ -14,7 +14,7 @@ import { BoardRowItem } from './BoardRowItem';
 import { elapsedOf, roughDuration, wallClockOf } from './boardTime';
 import { BoardTimeline } from './BoardTimeline';
 import { BoardWires } from './BoardWires';
-import { boardTitle, inMergeOrder, isLive, mergeFirstKey, openPullRequestsOf, orderSentence, toneOf, type BoardTone } from './boardWords';
+import { boardTitle, openForNewChecks, inMergeOrder, isLive, mergeFirstKey, openPullRequestsOf, orderSentence, toneOf, type BoardTone } from './boardWords';
 import { useBoardAction } from './useBoardAction';
 import { BOARD_PROPS } from './useBoardRefresh';
 import { useNow } from './useNow';
@@ -70,7 +70,7 @@ export function ThreadBoardCard({ board, threadId, canDrive, models, liveChildre
     const card = useRef<HTMLElement>(null);
     const embed = useEmbed();
     const rows = useMemo(() => inMergeOrder(board.rows), [board.rows]);
-    const [view, setView] = useState<BoardView>(() => rememberedView(threadId) ?? { open: rows.filter((row) => row.state === 'failed').map((row) => row.key), timeline: null });
+    const [view, setView] = useState<BoardView>(() => rememberedView(threadId) ?? { open: rows.filter((row) => row.state === 'failed' || row.publicTextChecks.length > 0).map((row) => row.key), timeline: null });
     const action = useBoardAction();
     const [blocked, setBlocked] = useState(0);
     const hasLive = rows.some(isLive) || board.jointTest?.state === 'running';
@@ -84,6 +84,18 @@ export function ThreadBoardCard({ board, threadId, canDrive, models, liveChildre
     const hasStarted = rows.some((row) => row.threadId !== null);
 
     useEffect(() => rememberView(threadId, view), [threadId, view]);
+
+    // A text that waits for a person opens its row, once: a row that the person closed stays closed for the same text.
+    const knownChecks = useRef(new Set(rememberedView(threadId)?.known ?? []));
+    useEffect(() => {
+        const { keys, known } = openForNewChecks(rows, knownChecks.current);
+        const hasNewIds = known.size !== knownChecks.current.size;
+        knownChecks.current = known;
+
+        if (keys.length > 0 || hasNewIds) {
+            setView((current) => ({ ...current, open: [...current.open, ...keys.filter((key) => !current.open.includes(key))], known: [...known] }));
+        }
+    }, [rows]);
 
     const toggle = (key: string) => setView((current) => ({ ...current, open: current.open.includes(key) ? current.open.filter((open) => open !== key) : [...current.open, key] }));
     const startPlan = () => action.run('start', 'post', start.url(threadId));

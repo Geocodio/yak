@@ -410,6 +410,12 @@ class PromptFixtures
                     'data' => [],
                 ],
             ],
+            'agents-slack-reply-check' => [
+                [
+                    'label' => 'Static content',
+                    'data' => [],
+                ],
+            ],
             'agents-risk-area-guess' => [
                 [
                     'label' => 'Static content',

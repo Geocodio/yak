@@ -43,6 +43,8 @@ function slackMentionPayload(string $text = 'fix the login bug', array $override
     return (string) json_encode($payload);
 }
 
+beforeEach(fn () => fakeSlackReplyCheck());
+
 function enableSlackChannel(): string
 {
     $secret = 'test-slack-signing-secret';

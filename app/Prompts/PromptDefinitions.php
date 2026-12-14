@@ -223,6 +223,14 @@ class PromptDefinitions
                 'type' => 'agent',
                 'variables' => [],
             ],
+            'agents-slack-reply-check' => [
+                'view' => 'prompts.agents.slack-reply-check',
+                'label' => 'Slack Reply Check',
+                'description' => 'Instructions for the SlackReplyCheck, which decides whether a reply in a Slack thread where Yak works is meant for Yak, is a remark between colleagues, or tells Yak to stop.',
+                'category' => 'advanced',
+                'type' => 'agent',
+                'variables' => [],
+            ],
             'agents-open-questions' => [
                 'view' => 'prompts.agents.open-questions',
                 'label' => 'Open Questions Finder',

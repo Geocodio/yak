@@ -101,6 +101,7 @@ use App\Http\Controllers\Threads\RepositorySetupStatusController;
 use App\Http\Controllers\Threads\RestoreRetryController;
 use App\Http\Controllers\Threads\Stack\ChildDiffController;
 use App\Http\Controllers\Threads\Stack\ChildOverrideController;
+use App\Http\Controllers\Threads\Stack\PublicTextCheckController;
 use App\Http\Controllers\Threads\Stack\StackChildStoreController;
 use App\Http\Controllers\Threads\Stack\StackLimitController;
 use App\Http\Controllers\Threads\Stack\StackShowController;
@@ -400,6 +401,8 @@ Route::middleware(['auth'])->group(function () {
             Route::post('threads/{thread}/agents/{agent:task_id}/messages', [ThreadAgentController::class, 'message'])->name('threads.agents.messages.store');
         });
         Route::post('threads/{thread}/plan/start', [ThreadPlanController::class, 'start'])->name('threads.plan.start');
+        Route::post('threads/{thread}/public-text/{check}/send', [PublicTextCheckController::class, 'send'])->name('threads.public-text.send');
+        Route::post('threads/{thread}/public-text/{check}/leave-out', [PublicTextCheckController::class, 'leaveOut'])->name('threads.public-text.leave-out');
         Route::patch('threads/{thread}/plan/parts/{key}', [ThreadPlanController::class, 'updatePart'])->name('threads.plan.parts.update');
         Route::delete('threads/{thread}/plan/parts/{key}', [ThreadPlanController::class, 'destroyPart'])->name('threads.plan.parts.destroy');
         Route::post('threads/{thread}/plan/parts/{key}/retry', [ThreadPlanController::class, 'retryPart'])->name('threads.plan.parts.retry');

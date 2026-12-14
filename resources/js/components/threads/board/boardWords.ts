@@ -1,4 +1,4 @@
-import type { BoardMessage, BoardRow, BoardRowState, Step, ThreadBoard } from '@/types/redesign';
+import type { BoardMessage, BoardRow, BoardRowState, PublicTextCheck, Step, ThreadBoard } from '@/types/redesign';
 
 /** The colours of the board; each one always stands next to an icon or words. */
 export type BoardTone = 'idle' | 'info' | 'accent' | 'ok' | 'fail' | 'merged';
@@ -199,4 +199,56 @@ export function visibleSteps(steps: Step[], limit = 8): { steps: Step[]; hidden:
     const start = Math.min(Math.max(0, (active === -1 ? steps.length : active) - 2), steps.length - limit);
 
     return { steps: steps.slice(start, start + limit), hidden: steps.length - limit };
+}
+
+/** The rows that hold a text the person has not met yet, and every text seen so far. A row the person closed stays closed for a text it already held. */
+export function openForNewChecks(rows: Pick<BoardRow, 'key' | 'publicTextChecks'>[], known: ReadonlySet<string>): { keys: string[]; known: Set<string> } {
+    const seen = new Set(known);
+    const keys = rows.filter((row) => row.publicTextChecks.some((check) => !seen.has(check.id))).map((row) => row.key);
+    rows.forEach((row) => row.publicTextChecks.forEach((check) => seen.add(check.id)));
+
+    return { keys, known: seen };
+}
+
+/** The most characters one text for a public repo may have; the server refuses more. */
+export const PUBLIC_TEXT_LIMIT = 20000;
+
+/** The words around one check: what it is called, what the buttons say, and what leaving it out does. */
+export function checkWords(check: Pick<PublicTextCheck, 'kind' | 'repo'>): { title: string; intro: string; send: string; consequence: string } {
+    const intro = 'This sub-thread sees only the text below. Remove anything private, because it can end up in the pull request.';
+
+    if (check.kind === 'brief') {
+        return { title: `Check what goes to ${check.repo}`, intro, send: 'Send and start', consequence: 'Leaving it out stops this part of the plan.' };
+    }
+    if (check.kind === 'rerun') {
+        return { title: `Check the new try for ${check.repo}`, intro, send: 'Send and run again', consequence: 'Leaving it out drops this text. The sub-thread stays as it is.' };
+    }
+
+    return { title: `Check the message for ${check.repo}`, intro, send: 'Send', consequence: 'Leaving it out only drops this message.' };
+}
+
+/** The name of one check among those of its row, so that two checks never share a label. */
+export function checkLabel(check: Pick<PublicTextCheck, 'kind' | 'repo'>, index: number, count: number): string {
+    const noun = { brief: 'Brief', message: 'Message', rerun: 'New try' }[check.kind];
+
+    return count > 1 ? `${noun} ${index + 1} of ${count} for ${check.repo}` : `${noun} for ${check.repo}`;
+}
+
+/** The characters the server counts: the trimmed text, one for each character and not for each UTF-16 unit. */
+export const publicTextLength = (text: string): number => [...text.trim()].length;
+
+/** Why the text cannot be sent yet, in words; null when it can. */
+export function publicTextProblem(text: string): string | null {
+    const length = publicTextLength(text);
+
+    if (length === 0) {
+        return 'Write the text to send, or leave it out.';
+    }
+    if (length > PUBLIC_TEXT_LIMIT) {
+        const over = length - PUBLIC_TEXT_LIMIT;
+
+        return `${over.toLocaleString('en-US')} ${over === 1 ? 'character' : 'characters'} over the limit of ${PUBLIC_TEXT_LIMIT.toLocaleString('en-US')}. Shorten it.`;
+    }
+
+    return null;
 }

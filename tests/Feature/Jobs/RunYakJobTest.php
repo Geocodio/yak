@@ -14,6 +14,7 @@ use App\Models\TaskRun;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
+use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -24,6 +25,7 @@ require_once __DIR__ . '/../../Support/FinishTurnHelpers.php';
 it('prepares the branch, writes one initial turn and pushes nothing', function () {
     Queue::fake();
     $context = pendingRunYak(['external_id' => 'ISSUE-42']);
+    $this->partialMock(ThreadPreviewDevServer::class, fn ($devServer) => $devServer->shouldReceive('refreshManifest')->once());
 
     (new RunYakJob($context['task']))->handle();
 
