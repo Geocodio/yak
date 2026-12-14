@@ -22,7 +22,7 @@ use LogicException;
  * @property int $number
  * @property string $body
  * @property NoteSurface $surface
- * @property array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, linesHash: string, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath: ?string, claudeYakId: ?string}|array{path: string, selector: string, tag: string, text: string, elementPath: ?string, frameWidth: int, rect: array{x: float|int, y: float|int, width: float|int, height: float|int}, screenshotAttachmentId: ?int} $anchor
+ * @property array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, linesHash: string, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath: ?string, claudeYakId: ?string}|array{app?: ?string, path: string, selector: string, tag: string, text: string, elementPath: ?string, frameWidth: int, rect: array{x: float|int, y: float|int, width: float|int, height: float|int}, screenshotAttachmentId: ?int} $anchor
  * @property NoteState $state
  * @property string|null $send_key
  * @property CarbonImmutable|null $sent_at
@@ -86,7 +86,7 @@ class ThreadNote extends Model
     /**
      * The anchor of a note on an element of the thread's running app.
      *
-     * @return array{path: string, selector: string, tag: string, text: string, elementPath: ?string, frameWidth: int, rect: array{x: float|int, y: float|int, width: float|int, height: float|int}, screenshotAttachmentId: ?int}
+     * @return array{app: ?string, path: string, selector: string, tag: string, text: string, elementPath: ?string, frameWidth: int, rect: array{x: float|int, y: float|int, width: float|int, height: float|int}, screenshotAttachmentId: ?int}
      */
     public function appAnchor(): array
     {
@@ -94,7 +94,7 @@ class ThreadNote extends Model
             throw new LogicException("Note {$this->id} is not a note on the running app.");
         }
 
-        return $this->anchor + ['elementPath' => null, 'screenshotAttachmentId' => null];
+        return $this->anchor + ['app' => null, 'elementPath' => null, 'screenshotAttachmentId' => null];
     }
 
     /**

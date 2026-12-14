@@ -169,7 +169,15 @@
                         "kind": "general",
                         "url": null,
                         "state": "closed",
-                        "canRestore": false
+                        "canRestore": false,
+                        "apps": [
+                            {
+                                "name": "default",
+                                "url": null,
+                                "path": "/",
+                                "isDefault": true
+                            }
+                        ]
                     }
                 ],
                 "awakeCap": 8,

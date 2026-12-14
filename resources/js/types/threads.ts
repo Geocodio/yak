@@ -76,6 +76,8 @@ export type ThreadPreviewTarget = {
     url: string | null;
     state: string;
     canRestore: boolean;
+    /** The apps of this target's own sandbox, default first. */
+    apps: ThreadPreviewApp[];
 };
 
 export type ThreadPreviewData = {

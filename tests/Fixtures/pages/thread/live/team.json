@@ -253,7 +253,15 @@
                         "kind": "general",
                         "url": "https://app.example.test/",
                         "state": "ready",
-                        "canRestore": false
+                        "canRestore": false,
+                        "apps": [
+                            {
+                                "name": "default",
+                                "url": "https://app.example.test/",
+                                "path": "/",
+                                "isDefault": true
+                            }
+                        ]
                     }
                 ],
                 "awakeCap": 8,

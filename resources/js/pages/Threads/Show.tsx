@@ -360,9 +360,9 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         setPhoneTab('preview');
     };
     /** Opens Preview on the running app at a page, on a note's pin. */
-    const openRunningApp = (path: string, noteNumber: number) => {
+    const openRunningApp = (path: string, noteNumber: number, app: string | null = null) => {
         previewRequestCounter.current += 1;
-        setPreviewRequest({ target: 'app', noteNumber, id: previewRequestCounter.current, path });
+        setPreviewRequest({ target: 'app', noteNumber, id: previewRequestCounter.current, path, app });
         selectDock('preview');
         setPhoneTab('preview');
     };
@@ -459,7 +459,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
             return;
         }
         if (note !== undefined && isAppNote(note)) {
-            openRunningApp(note.anchor.path, number);
+            openRunningApp(note.anchor.path, number, note.anchor.app);
 
             return;
         }

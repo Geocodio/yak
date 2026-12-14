@@ -168,6 +168,7 @@ it('lists app notes with their screenshot address in a fixed number of queries',
     [$many, $manyQueries] = countingQueries(fn (): array => ThreadNotesData::for($thread, $priya));
 
     expect($one['notes'][0]['anchor'])->toBe([
+        'app' => null,
         'path' => '/contacts/northwind',
         'selector' => 'body > main:nth-of-type(1) > ul:nth-of-type(1) > li:nth-of-type(2)',
         'tag' => 'li',
@@ -220,4 +221,19 @@ it("stores nothing multiplayer for one person's app notes", function () {
         ->and($thread->shared_work_started_at)->toBeNull()
         ->and(array_column($notes, 'author'))->toBe([null, null])
         ->and(collect(ThreadRecapData::for($thread, $priya, [])['items'] ?? [])->where('kind', 'note')->count())->toBe(0);
+});
+
+it('stores the app of a note on a non-default app and lists it, and lists none for an older note', function () {
+    [$thread, $priya] = appNotesWorld();
+
+    postNote($thread, $priya, appNotePayload(['anchor' => ['app' => 'api']]))->assertCreated();
+    postNote($thread, $priya, appNotePayload())->assertCreated();
+
+    $notes = ThreadNote::query()->where('thread_id', $thread->id)->orderBy('id')->get();
+    $listed = collect(ThreadNotesData::for($thread->refresh(), $priya)['notes'])->pluck('anchor.app')->all();
+
+    expect($notes[0]->anchor['app'])->toBe('api')
+        ->and($notes[1]->anchor)->not->toHaveKey('app')
+        ->and($notes[1]->appAnchor()['app'])->toBeNull()
+        ->and($listed)->toBe(['api', null]);
 });

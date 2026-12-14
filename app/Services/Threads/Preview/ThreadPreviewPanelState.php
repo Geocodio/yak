@@ -28,7 +28,7 @@ class ThreadPreviewPanelState
     ) {}
 
     /**
-     * @return array{state: 'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot', url: ?string, host: ?string, repoLabel: string, canRestore: bool, safariFallback: bool, targets: list<array{threadId: string, title: string, kind: string, url: ?string, state: string, canRestore: bool}>, awakeCap: int, personAwakeCap: int, teleportCommand: ?string, port: ?int, coldStartCommand: ?string, apps: list<array{name: string, url: ?string, path: string, isDefault: bool}>, setup: array{intent: ?string, isRunning: bool, endedWithoutManifest: bool}}
+     * @return array{state: 'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot', url: ?string, host: ?string, repoLabel: string, canRestore: bool, safariFallback: bool, targets: list<array{threadId: string, title: string, kind: string, url: ?string, state: string, canRestore: bool, apps: list<array{name: string, url: ?string, path: string, isDefault: bool}>}>, awakeCap: int, personAwakeCap: int, teleportCommand: ?string, port: ?int, coldStartCommand: ?string, apps: list<array{name: string, url: ?string, path: string, isDefault: bool}>, setup: array{intent: ?string, isRunning: bool, endedWithoutManifest: bool}}
      */
     public function build(Thread $thread, ?User $viewer): array
     {
@@ -166,19 +166,21 @@ class ThreadPreviewPanelState
     }
 
     /**
-     * @return array{threadId: string, title: string, kind: string, url: ?string, state: string, canRestore: bool}
+     * @return array{threadId: string, title: string, kind: string, url: ?string, state: string, canRestore: bool, apps: list<array{name: string, url: ?string, path: string, isDefault: bool}>}
      */
     private function target(Thread $thread, ?User $viewer): array
     {
         $state = $this->stateFor($thread);
+        $url = $this->urlFor($thread, $state);
 
         return [
             'threadId' => $thread->public_id,
             'title' => $thread->title,
             'kind' => $thread->kind->value,
-            'url' => $this->urlFor($thread, $state),
+            'url' => $url,
             'state' => $state,
             'canRestore' => $this->canRestore($thread, $viewer, $state),
+            'apps' => $this->appsFor($thread, $url),
         ];
     }
 }

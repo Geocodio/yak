@@ -38,7 +38,8 @@ export type CodeAnchor = { repo: string; path: string; side: NoteSide; startLine
 export type SharedFileAnchor = { artifactId: string; fileName: string; version: number; yakId: string | null; selector: string; tag: string; text: string };
 
 /** The element of the running app a note points at, on the page it was pinned on; the picture's address is null until it exists. */
-export type AppAnchor = { path: string; selector: string; tag: string; text: string; frameWidth: number; screenshotUrl: string | null };
+/** `app` is the name of a non-default app, or null for the default app (and for notes made before apps existed). */
+export type AppAnchor = { app: string | null; path: string; selector: string; tag: string; text: string; frameWidth: number; screenshotUrl: string | null };
 
 type ThreadNoteBase = {
     id: number;

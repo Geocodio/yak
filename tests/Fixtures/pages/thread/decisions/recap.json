@@ -163,7 +163,15 @@
                         "kind": "general",
                         "url": "https://t-wdnrrpqtso.yak.example.com/",
                         "state": "starting_dev_server",
-                        "canRestore": false
+                        "canRestore": false,
+                        "apps": [
+                            {
+                                "name": "default",
+                                "url": "https://t-wdnrrpqtso.yak.example.com/",
+                                "path": "/",
+                                "isDefault": true
+                            }
+                        ]
                     }
                 ],
                 "awakeCap": 8,

@@ -76,6 +76,14 @@ class CaptureAppNoteScreenshotJob implements ShouldQueue
         }
 
         $port = $devServer->readyPort($thread);
+        $appName = $note->appAnchor()['app'];
+
+        // The ready port is the default app's; another app is reached on the port its manifest entry declares.
+        if ($port !== null && $appName !== null) {
+            $manifest = $devServer->cachedManifest($thread);
+            $app = $manifest?->app($appName);
+            $port = $manifest === null || $app === null ? null : $manifest->portFor($app);
+        }
         $head = ThreadTasks::head($thread);
 
         if ($port === null || $head === null) {

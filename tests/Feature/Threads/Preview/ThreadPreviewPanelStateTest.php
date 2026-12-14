@@ -184,3 +184,20 @@ it('gives no url to an app whose hostname would be too long', function () {
 
     expect(panelState($thread)['apps'][1]['url'])->toBeNull();
 });
+
+it('gives every target the apps of its own sandbox on its own hostname', function () {
+    $parent = previewRunningThread();
+    $child = Thread::factory()->child($parent)->create(['sandbox_state' => 'running', 'preview_hostname' => 't-def.yak.example.com']);
+    Cache::put("thread-preview:state:{$child->id}", 'ready');
+    app(ThreadPreviewDevServer::class)->cacheManifest($child, PreviewManifest::fromArray([
+        'apps' => [['name' => 'web', 'default' => true], ['name' => 'api']],
+    ]));
+
+    $targets = panelState($parent)['targets'];
+
+    expect($targets[0]['apps'])->toHaveCount(1)
+        ->and($targets[1]['apps'])->toBe([
+            ['name' => 'web', 'url' => 'https://t-def.yak.example.com/', 'path' => '/', 'isDefault' => true],
+            ['name' => 'api', 'url' => 'https://t-def--api.yak.example.com/', 'path' => '/', 'isDefault' => false],
+        ]);
+});

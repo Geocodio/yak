@@ -212,7 +212,15 @@
                         "kind": "general",
                         "url": "https://t-r6u5bqqlkj.yak.example.com/",
                         "state": "waking_sandbox",
-                        "canRestore": false
+                        "canRestore": false,
+                        "apps": [
+                            {
+                                "name": "default",
+                                "url": "https://t-r6u5bqqlkj.yak.example.com/",
+                                "path": "/",
+                                "isDefault": true
+                            }
+                        ]
                     }
                 ],
                 "awakeCap": 8,

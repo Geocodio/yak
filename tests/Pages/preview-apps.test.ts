@@ -1,19 +1,23 @@
 import { expect, test } from './support/yak.ts';
-import { appOrigin, previewTab } from './files/helpers.ts';
+import { appHtml, answerNoteStore, appOrigin, previewTab, serveFrames } from './files/helpers.ts';
 
 const apiOrigin = 'https://t-acmeapp01--api.yak.example.com';
 type App = { name: string; url: string | null; path: string; isDefault: boolean };
-type Props = { thread: { preview: { apps: App[]; state: string; targets: Array<{ state: string }> } }; appNotes?: unknown };
+type Target = { threadId: string; title: string; kind: string; url: string | null; state: string; canRestore: boolean; apps: App[] };
+type Props = { thread: { preview: { apps: App[]; state: string; targets: Target[] } }; appNotes?: unknown };
 
 const web: App = { name: 'web', url: `${appOrigin}/`, path: '/', isDefault: true };
 const api: App = { name: 'api', url: `${apiOrigin}/`, path: '/v1', isDefault: false };
 
 /** The Preview tab with a plain running app, so that the frame is the bare preview frame. */
-const withApps = (apps: App[]) => (props: Props): void => {
+const withApps = (apps: App[], keepNotes = false) => (props: Props): void => {
     props.thread.preview.apps = apps;
+    props.thread.preview.targets[0].apps = apps;
     props.thread.preview.state = 'ready';
     props.thread.preview.targets[0].state = 'ready';
-    delete props.appNotes;
+    if (!keepNotes) {
+        delete props.appNotes;
+    }
 };
 
 test('shows no switcher while the preview has one app', async ({ yak, page }) => {
@@ -86,6 +90,56 @@ test('keeps an app that needs a rebuild focusable but not choosable, and says wh
 
     await button.click({ force: true });
     await expect(page.getByTestId('preview-app-web')).toHaveAttribute('aria-checked', 'true');
+});
+
+const childWeb: App = { name: 'web', url: 'https://t-def7654321.yak.example.com/', path: '/', isDefault: true };
+const childApi: App = { name: 'api', url: 'https://t-def7654321--api.yak.example.com/', path: '/', isDefault: false };
+
+/** The thread's own two apps, and a sub-thread sandbox with two apps of its own. */
+const withSubThread = (props: Props): void => {
+    withApps([web, api])(props);
+    props.thread.preview.targets.push({ threadId: 'thread02', title: 'Try a second take', kind: 'implement', url: childWeb.url, state: 'ready', canRestore: false, apps: [childWeb, childApi] });
+};
+
+test('shows the apps of a sub-thread sandbox and opens its api on its own host, with the path of its app', async ({ yak, page }) => {
+    await yak.open('thread/files/editor', withSubThread, previewTab);
+    await page.getByTestId('preview-path').fill('/dashboard');
+    await page.getByTestId('preview-path').press('Enter');
+
+    await page.getByTestId('preview-target-picker').click();
+    await page.getByTestId('preview-target-thread:thread02').click();
+
+    await expect(page.getByTestId('preview-app-web')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('preview-path')).toHaveValue('/');
+    await page.getByTestId('preview-app-api').click();
+
+    await expect(page.getByTestId('preview-host')).toHaveText('t-def7654321--api.yak.example.com');
+    await expect(page.getByTestId('preview-frame')).toHaveAttribute('src', `${childApi.url}`);
+    expect(await page.evaluate(() => window.sessionStorage.getItem('yak.preview.app.thread02'))).toBe('api');
+    expect(await page.evaluate(() => window.sessionStorage.getItem('yak.preview.app.thread01'))).toBeNull();
+});
+
+test('selects the first app with an address when the default app has none', async ({ yak, page }) => {
+    await yak.open('thread/files/editor', withApps([{ ...web, url: null }, api]), previewTab);
+
+    await expect(page.getByTestId('preview-app-api')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('preview-frame')).toHaveAttribute('src', `${apiOrigin}/v1`);
+});
+
+test('shows a note only on the app it was pinned on', async ({ yak, page }) => {
+    serveFrames(yak);
+    answerNoteStore(yak);
+    yak.answer('GET', `${apiOrigin}/yak-notes.js`, { body: '', contentType: 'text/javascript' });
+    yak.answer('GET', `${apiOrigin}/`, { body: appHtml(), contentType: 'text/html' });
+    await yak.open('thread/files/preview', (props) => void withApps([web, { ...api, path: '/' }], true)(props as unknown as Props), previewTab);
+    await expect(page.getByTestId('note-pin')).toHaveCount(1);
+
+    await page.getByTestId('preview-app-api').click();
+    await expect(page.getByTestId('preview-host')).toHaveText('t-acmeapp01--api.yak.example.com');
+    await expect(page.getByTestId('note-pin')).toHaveCount(0);
+
+    await page.getByTestId('preview-app-web').click();
+    await expect(page.getByTestId('note-pin')).toHaveCount(1);
 });
 
 test('hides the width switch in a narrow panel and shows it in a wide one', async ({ yak, page }) => {

@@ -22,7 +22,7 @@ import { showsVariantsFor, variantFiles } from '@/threads/decisions/decisionWord
 import { TargetSwitcher } from './TargetSwitcher';
 import { addressFor, isDesktopSafari, type DeviceWidth } from './previewState';
 import { usePreviewStatus } from './usePreviewStatus';
-import type { ThreadPreviewState } from '@/types/threads';
+import type { ThreadPreviewApp, ThreadPreviewState } from '@/types/threads';
 
 const LIVE_PILL_MILLISECONDS = 4_000;
 const TARGET_KEY = 'yak.preview.target.';
@@ -66,6 +66,13 @@ function rememberApp(threadId: string, name: string): void {
     }
 }
 
+/** The app to show: the remembered one, else the default, else the first; an app without an address is never chosen. */
+function resolveApp(apps: ThreadPreviewApp[], remembered: string | null): ThreadPreviewApp | undefined {
+    const reachable = apps.filter((candidate) => candidate.url !== null);
+
+    return reachable.find((candidate) => candidate.name === remembered) ?? reachable.find((candidate) => candidate.isDefault) ?? reachable[0] ?? apps.find((candidate) => candidate.isDefault) ?? apps[0];
+}
+
 export function PreviewPanel({ decisions, composerState, thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate, appNotes = null }: PanelProps) {
     const preview = thread.preview;
     const hasRepository = !isWithoutRepository(thread);
@@ -97,6 +104,15 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     useEffect(() => {
         if (previewRequest !== null && previewRequest !== undefined) {
             setSelectedId(previewRequest.target);
+            if (previewRequest.target === 'app') {
+                const own = preview.targets.find((candidate) => candidate.threadId === thread.id) ?? preview.targets[0];
+                const requested = own.apps.find((candidate) => (previewRequest.app == null ? candidate.isDefault : candidate.name === previewRequest.app));
+
+                if (requested !== undefined && requested.url !== null) {
+                    rememberApp(own.threadId, requested.name);
+                    setChosenApps((chosen) => ({ ...chosen, [own.threadId]: requested.name }));
+                }
+            }
             if (previewRequest.path !== undefined && previewRequest.path !== null) {
                 setPath(previewRequest.path);
             }
@@ -105,6 +121,9 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
 
     const picker = targets.length >= 2 ? <TargetSwitcher targets={targets} selectedId={selected.id} onSelect={(id) => {
         onPersonNavigate?.();
+        pathsByApp.current[`${target.threadId}:${app?.name}`] = path;
+        const next = preview.targets.find((candidate) => candidate.threadId === (targets.find((entry) => entry.id === id)?.threadId ?? thread.id));
+        setPath(next === undefined ? '/' : pathOn(next));
         setSelectedId(id);
     }} openNoteCounts={openNoteCounts} /> : null;
     // While a decision waits for a pick, the file it is about shows both variants instead of itself.
@@ -130,16 +149,21 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
             }
         }
     }, [variantsDecision]);
-    // Only the thread's own sandbox declares its apps; another target shows one app.
-    const apps = target.threadId === thread.id ? preview.apps : [];
+    const apps = target.apps;
     const [chosenApps, setChosenApps] = useState<Record<string, string | null>>({});
-    const chosenApp = chosenApps[target.threadId] ?? rememberedApp(target.threadId);
-    const app = apps.find((candidate) => candidate.name === chosenApp && candidate.url !== null) ?? apps.find((candidate) => candidate.isDefault) ?? apps[0];
+    const appOf = (candidate: typeof target) => resolveApp(candidate.apps, chosenApps[candidate.threadId] ?? rememberedApp(candidate.threadId));
+    const app = appOf(target);
     const pathsByApp = useRef<Record<string, string>>({});
+    /** The path to show on a sandbox: the one its app had last, else the app's own. */
+    const pathOn = (candidate: typeof target): string => {
+        const shown = appOf(candidate);
+
+        return shown === undefined ? '/' : (pathsByApp.current[`${candidate.threadId}:${shown.name}`] ?? shown.path);
+    };
     const chooseApp = (name: string): void => {
         const next = apps.find((candidate) => candidate.name === name);
 
-        if (next === undefined || next.name === app.name) {
+        if (next === undefined || next.url === null || app === undefined || next.name === app.name) {
             return;
         }
 
@@ -169,7 +193,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
         return () => clearTimeout(timer);
     }, [reloadKey]);
 
-    const baseUrl = (apps.length >= 2 ? app.url : null) ?? status.url ?? target.url;
+    const baseUrl = (apps.length >= 2 ? app?.url : null) ?? status.url ?? target.url;
     const host = baseUrl === null ? null : new URL(baseUrl).host;
     const isReady = status.state === 'ready' && status.url !== null;
     const useFallback = isReady && preview.safariFallback && isDesktopSafari(navigator.userAgent);
@@ -178,7 +202,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const toolbarFor = (switches: { noteToggle?: ReactNode; pointerToggle?: ReactNode }) => (
         <PreviewToolbar
             picker={picker}
-            apps={apps.length >= 2 ? <AppSwitcher apps={apps} selectedName={app.name} onSelect={chooseApp} /> : null}
+            apps={apps.length >= 2 ? <AppSwitcher apps={apps} selectedName={app?.name ?? ''} onSelect={chooseApp} /> : null}
             following={follow === null ? null : <FollowChip person={follow.person} onStop={follow.onStop} />}
             host={host}
             path={path}
@@ -240,6 +264,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                     isLayerOn={isLayerOn}
                     address={address}
                     path={path}
+                    app={app === undefined || app.isDefault ? null : app.name}
                     device={device}
                     reloadKey={reloadKey}
                     title={`Preview of ${target.title}`}

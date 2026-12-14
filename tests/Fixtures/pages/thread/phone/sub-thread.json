@@ -323,7 +323,15 @@
                         "kind": "research",
                         "url": null,
                         "state": "destroyed",
-                        "canRestore": true
+                        "canRestore": true,
+                        "apps": [
+                            {
+                                "name": "default",
+                                "url": null,
+                                "path": "/",
+                                "isDefault": true
+                            }
+                        ]
                     }
                 ],
                 "awakeCap": 8,
