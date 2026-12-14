@@ -14,8 +14,10 @@ use App\Services\ObservationRecorder;
 use App\Services\PreviewManifestResolver;
 use App\Services\ResponsiblePersonResolver;
 use App\Services\TaskLogger;
+use App\Support\SecretRedactor;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Decides what happens when a preview fails: attach it to the live repair
@@ -53,13 +55,14 @@ class PreviewFailureReporter
         }
 
         if ($this->isRepairTaskBranch($repository, $deployment)) {
-            $this->decline($repository, $deployment, 'preview_repair.loop_guard', "The preview of repair branch {$deployment->branch_name} failed; no new investigation.");
+            $this->decline($repository, $deployment, 'preview_repair.loop_guard', "The preview of repair branch {$deployment->branch_name} failed; no new investigation.", self::details($deployment, $headSha));
             $this->messenger->repairPreviewFailed($deployment);
 
             return null;
         }
 
         $fingerprint = PreviewFailureFingerprint::for($deployment, $exceptionMessage);
+        $details = self::details($deployment, $headSha, $fingerprint);
         $capReached = false;
 
         // Resolving the recipe can call GitHub, so it happens before the
@@ -67,7 +70,7 @@ class PreviewFailureReporter
         $manifest = $this->manifests->manifestFor($deployment, $headSha);
 
         /** @var array{0: PreviewRepair|null, 1: YakTask|null} $outcome */
-        $outcome = DB::transaction(function () use ($repository, $deployment, $fingerprint, $exceptionMessage, $headSha, $manifest, &$capReached): array {
+        $outcome = DB::transaction(function () use ($repository, $deployment, $fingerprint, $exceptionMessage, $headSha, $manifest, $details, &$capReached): array {
             Repository::query()->whereKey($repository->id)->lockForUpdate()->first();
 
             $live = PreviewRepair::liveFor($repository, $fingerprint->hash);
@@ -75,19 +78,19 @@ class PreviewFailureReporter
             if ($live !== null) {
                 $this->attach($live, $deployment, $headSha);
                 $live->update(['last_failed_at' => now()]);
-                $this->decline($repository, $deployment, 'preview_repair.duplicate', "The preview for {$deployment->branch_name} failed for the same reason as repair #{$live->id}.");
+                $this->decline($repository, $deployment, 'preview_repair.duplicate', "The preview for {$deployment->branch_name} failed for the same reason as repair #{$live->id}.", $details, $live->task);
 
                 return [$live, null];
             }
 
             if ($this->wasInvestigated($deployment, $headSha)) {
-                $this->decline($repository, $deployment, 'preview_repair.already_investigated', "The preview for {$deployment->branch_name} was already investigated at this commit.");
+                $this->decline($repository, $deployment, 'preview_repair.already_investigated', "The preview for {$deployment->branch_name} was already investigated at this commit.", $details);
 
                 return [null, null];
             }
 
             if ($this->tasksStartedToday($repository) >= self::DAILY_CAP_PER_REPOSITORY) {
-                $this->decline($repository, $deployment, 'preview_repair.capped', "Preview investigations for {$repository->slug} reached the daily limit.");
+                $this->decline($repository, $deployment, 'preview_repair.capped', "Preview investigations for {$repository->slug} reached the daily limit.", $details);
                 $capReached = true;
 
                 return [null, null];
@@ -128,6 +131,7 @@ class PreviewFailureReporter
                 subject: "deployment:{$deployment->id}",
                 referenceUrl: $task->external_url,
                 task: $task,
+                metadata: $details,
             );
         }
 
@@ -200,7 +204,29 @@ class PreviewFailureReporter
         ]);
     }
 
-    private function decline(Repository $repository, BranchDeployment $deployment, string $kind, string $summary): void
+    /**
+     * What the Observations page shows about the failed preview.
+     *
+     * @return array<string, string|int>
+     */
+    private static function details(BranchDeployment $deployment, ?string $headSha, ?PreviewFailureFingerprint $fingerprint = null): array
+    {
+        $lines = explode("\n", (string) preg_replace('/\e\[[0-9;]*m/', '', $fingerprint->excerpt ?? ''));
+        $lastLine = (string) array_last(array_filter(array_map(trim(...), $lines)));
+
+        return array_filter([
+            'branch' => $deployment->branch_name,
+            'pr_number' => $deployment->pr_number,
+            'commit_sha' => $headSha,
+            'phase' => $fingerprint?->phase,
+            'error' => Str::limit(SecretRedactor::redact($lastLine), 300),
+        ]);
+    }
+
+    /**
+     * @param  array<string, string|int>  $metadata
+     */
+    private function decline(Repository $repository, BranchDeployment $deployment, string $kind, string $summary, array $metadata, ?YakTask $task = null): void
     {
         ObservationRecorder::declined(
             source: self::SOURCE,
@@ -208,6 +234,9 @@ class PreviewFailureReporter
             summary: $summary,
             repo: $repository->slug,
             subject: "deployment:{$deployment->id}",
+            referenceUrl: route('deployments.show', $deployment),
+            task: $task,
+            metadata: $metadata,
         );
     }
 }
