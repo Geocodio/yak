@@ -117,6 +117,7 @@
             ],
             "appName": "Yak"
         },
+        "version": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -427,6 +428,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "version",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

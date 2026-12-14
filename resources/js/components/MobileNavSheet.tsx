@@ -6,6 +6,7 @@ import { MobileSectionSwitcher } from '@/components/shell/MobileSectionSwitcher'
 import { SectionPanel } from '@/components/shell/SectionPanel';
 import { sectionForUrl, type RailSection } from '@/components/shell/sections';
 import { ThreadListPanel } from '@/components/shell/ThreadListPanel';
+import { VersionLine } from '@/components/shell/VersionLine';
 import { YAK_MARK } from '@/lib/brand';
 import { logout } from '@/routes';
 import type { SharedProps } from '@/types/shared';
@@ -85,6 +86,7 @@ export function MobileNavSheet() {
                     </button>
                 </div>
             ) : null}
+            <VersionLine />
         </Sheet>
     );
 }
