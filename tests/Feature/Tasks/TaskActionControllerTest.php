@@ -52,24 +52,24 @@ test('retry re-queues a failed task and dispatches RunYakJob', function () {
 
 test('a retry leaves queued requests queued', function () {
     Queue::fake();
-    $task = YakTask::factory()->create(['status' => TaskStatus::Failed, 'description' => 'Update Emily\'s title']);
+    $task = YakTask::factory()->create(['status' => TaskStatus::Failed, 'description' => 'Update Jane\'s title']);
     $request = PendingSteeringMessage::queueFor($task, 'Update Cory\'s title too', 'slack', authorName: 'Sam Example');
 
     $this->post(route('threads.retry', $task->thread));
 
-    expect($task->fresh()->description)->toBe('Update Emily\'s title')
+    expect($task->fresh()->description)->toBe('Update Jane\'s title')
         ->and(PendingSteeringMessage::query()->whereKey($request->id)->exists())->toBeTrue();
     Queue::assertPushed(RunYakJob::class);
 });
 
 test('a retry folds Yak\'s own notes into the fresh run', function () {
     Queue::fake();
-    $task = YakTask::factory()->create(['status' => TaskStatus::Failed, 'description' => 'Update Emily\'s title']);
+    $task = YakTask::factory()->create(['status' => TaskStatus::Failed, 'description' => 'Update Jane\'s title']);
     PendingSteeringMessage::queueFor($task, 'CI failed on an earlier push', 'ci');
 
     $this->post(route('threads.retry', $task->thread));
 
-    expect($task->fresh()->description)->toBe("Update Emily's title\n\nReplies added in the thread since this request:\n\n- CI failed on an earlier push")
+    expect($task->fresh()->description)->toBe("Update Jane's title\n\nReplies added in the thread since this request:\n\n- CI failed on an earlier push")
         ->and(PendingSteeringMessage::count())->toBe(0);
     Queue::assertPushed(RunYakJob::class);
 });

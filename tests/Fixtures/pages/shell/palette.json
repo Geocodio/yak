@@ -1,0 +1,585 @@
+{
+    "component": "Home/Welcome",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [
+                {
+                    "id": "importer",
+                    "title": "Speed up the importer",
+                    "repo": "acme/app",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "failureCount": 1,
+                    "pullRequests": [
+                        {
+                            "number": 12,
+                            "url": "https://github.com/acme/app/pull/12",
+                            "state": "open",
+                            "ciStatus": "none",
+                            "repo": "acme/app",
+                            "additions": null,
+                            "deletions": null,
+                            "changedFiles": null
+                        }
+                    ],
+                    "isPrivate": true,
+                    "isShared": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": []
+                },
+                {
+                    "id": "gamma001",
+                    "title": "Gamma report",
+                    "repo": "acme/app",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": true,
+                    "isShared": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": []
+                },
+                {
+                    "id": "beta0001",
+                    "title": "Beta report",
+                    "repo": "acme/app",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": true,
+                    "isShared": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": []
+                },
+                {
+                    "id": "alpha001",
+                    "title": "Alpha report",
+                    "repo": "acme/app",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": true,
+                    "isShared": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": []
+                },
+                {
+                    "id": "invoice1",
+                    "title": "Rework invoice export",
+                    "repo": "acme/app",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": true,
+                    "isShared": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": []
+                }
+            ],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 5
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null,
+                        "count": 5
+                    }
+                ]
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": true,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "welcome": {
+            "hasRepository": true,
+            "hasClaudeAccount": true,
+            "hasChannel": false,
+            "addRepositoryUrl": "/repos/create",
+            "channelsUrl": "/channels"
+        },
+        "repos": [
+            {
+                "slug": "acme/app",
+                "name": "app",
+                "setupStatus": "ready",
+                "setupStep": null
+            },
+            {
+                "slug": "acme/site",
+                "name": "website",
+                "setupStatus": "ready",
+                "setupStep": null
+            }
+        ],
+        "picker": {
+            "accounts": [
+                {
+                    "id": 1,
+                    "name": "quia at",
+                    "kind": "setup_token",
+                    "icon": "briefcase",
+                    "color": "violet",
+                    "isSystem": false,
+                    "isDefault": true,
+                    "defaultModel": "sonnet",
+                    "defaultEffort": null,
+                    "usable": true,
+                    "status": "active"
+                }
+            ],
+            "defaultsByRepo": {
+                "acme/app": {
+                    "accountId": 1,
+                    "brokenDefaultAccountId": null,
+                    "model": "sonnet",
+                    "effort": null
+                },
+                "acme/site": {
+                    "accountId": 1,
+                    "brokenDefaultAccountId": null,
+                    "model": "sonnet",
+                    "effort": null
+                }
+            },
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ]
+        },
+        "defaultRepo": "acme/app"
+    },
+    "url": "/",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/palette/search?query=invoice": {
+            "threads": [
+                {
+                    "id": "invoice1",
+                    "title": "Rework invoice export",
+                    "repo": "acme/app",
+                    "branch": null,
+                    "status": "open",
+                    "previewUrl": null,
+                    "pullRequestUrl": null,
+                    "lastActivityAt": null
+                }
+            ],
+            "repositories": [],
+            "pullRequests": []
+        },
+        "/palette/search?query=legacy": {
+            "threads": [
+                {
+                    "id": "legacy01",
+                    "title": "Retire the legacy exporter",
+                    "repo": "acme/app",
+                    "branch": null,
+                    "status": "closed",
+                    "previewUrl": null,
+                    "pullRequestUrl": null,
+                    "lastActivityAt": null
+                }
+            ],
+            "repositories": [],
+            "pullRequests": []
+        },
+        "/palette/search?query=website": {
+            "threads": [],
+            "repositories": [
+                {
+                    "slug": "acme/site",
+                    "name": "website",
+                    "url": "http://localhost/repos/acme/site/edit",
+                    "githubUrl": "https://github.com/acme/adipisci-nihil",
+                    "isActive": true
+                }
+            ],
+            "pullRequests": []
+        },
+        "/palette/search?query=importer": {
+            "threads": [
+                {
+                    "id": "importer",
+                    "title": "Speed up the importer",
+                    "repo": "acme/app",
+                    "branch": null,
+                    "status": "open",
+                    "previewUrl": null,
+                    "pullRequestUrl": "https://github.com/acme/app/pull/12",
+                    "lastActivityAt": null
+                }
+            ],
+            "repositories": [],
+            "pullRequests": [
+                {
+                    "number": 12,
+                    "title": "Speed up the importer",
+                    "repo": "acme/app",
+                    "url": "https://github.com/acme/app/pull/12",
+                    "threadId": "importer",
+                    "reviewUrl": null
+                }
+            ]
+        },
+        "/palette/search?query=alpha": {
+            "threads": [
+                {
+                    "id": "alpha001",
+                    "title": "Alpha report",
+                    "repo": "acme/app",
+                    "branch": null,
+                    "status": "open",
+                    "previewUrl": null,
+                    "pullRequestUrl": null,
+                    "lastActivityAt": null
+                }
+            ],
+            "repositories": [],
+            "pullRequests": []
+        },
+        "/palette/search?query=beta": {
+            "threads": [
+                {
+                    "id": "beta0001",
+                    "title": "Beta report",
+                    "repo": "acme/app",
+                    "branch": null,
+                    "status": "open",
+                    "previewUrl": null,
+                    "pullRequestUrl": null,
+                    "lastActivityAt": null
+                }
+            ],
+            "repositories": [],
+            "pullRequests": []
+        },
+        "/palette/search?query=gamma": {
+            "threads": [
+                {
+                    "id": "gamma001",
+                    "title": "Gamma report",
+                    "repo": "acme/app",
+                    "branch": null,
+                    "status": "open",
+                    "previewUrl": null,
+                    "pullRequestUrl": null,
+                    "lastActivityAt": null
+                }
+            ],
+            "repositories": [],
+            "pullRequests": []
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

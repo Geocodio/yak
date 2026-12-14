@@ -1,0 +1,3513 @@
+{
+    "component": "Threads/Show",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [
+                {
+                    "id": "thread01",
+                    "title": "Fix the login redirect",
+                    "repo": "acme/app",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": true,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": []
+                }
+            ],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 1
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null,
+                        "count": 1
+                    }
+                ]
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "thread": {
+            "id": "thread01",
+            "name": "quibusdam-itaque-ut-quia",
+            "title": "Fix the login redirect",
+            "repo": "acme/app",
+            "kind": "general",
+            "status": "open",
+            "visibility": "team",
+            "branch": null,
+            "sandboxState": "none",
+            "runnerState": "none",
+            "ownerSide": "yak",
+            "blockedReason": null,
+            "parentThreadId": null,
+            "rootThreadId": null,
+            "lastActivityAt": null,
+            "repositories": [],
+            "pullRequestCount": 0,
+            "isOwner": true,
+            "canShare": true,
+            "isStarred": false,
+            "sharedWithCount": 0,
+            "startedOnDevice": false,
+            "sharedWorkStartedAt": null,
+            "preview": {
+                "state": "destroyed",
+                "url": null,
+                "host": null,
+                "repoLabel": "acme/app",
+                "canRestore": true,
+                "safariFallback": true,
+                "targets": [
+                    {
+                        "threadId": "thread01",
+                        "title": "Fix the login redirect",
+                        "kind": "general",
+                        "url": null,
+                        "state": "destroyed",
+                        "canRestore": true
+                    }
+                ],
+                "awakeCap": 8,
+                "personAwakeCap": 4,
+                "port": null,
+                "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
+            },
+            "pullRequestOpening": null,
+            "hasRepository": true
+        },
+        "canDrive": true,
+        "diffTotals": null,
+        "pullRequest": null,
+        "brief": null,
+        "publishWarning": false,
+        "teleport": {
+            "state": "none",
+            "ownerDevice": null,
+            "ownerName": null,
+            "since": null,
+            "viewerIsOwner": false,
+            "command": "yak teleport thread01",
+            "link": "yak://teleport/thread01",
+            "hasDevices": false,
+            "runningTurn": false,
+            "requestedRunningTurn": null,
+            "openTeleportState": null,
+            "failure": null,
+            "heldEvents": [],
+            "environmentNote": null,
+            "environmentSwitches": [],
+            "environmentSwitch": null,
+            "accountName": null,
+            "continuedFromThreadId": null,
+            "continuedFromTitle": null,
+            "canTeleport": true
+        },
+        "capacity": null,
+        "isLegacy": false,
+        "legacyAnswers": [],
+        "messages": [],
+        "localTurnStints": [],
+        "localTurns": null,
+        "walkthrough": null,
+        "earlierWalkthroughs": [],
+        "sharedFiles": [],
+        "composer": {
+            "state": "idle",
+            "model": "sonnet",
+            "effort": null,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "accountName": null,
+            "nextAttachmentNumber": 1,
+            "context": null,
+            "contextWindows": {
+                "default": 200000,
+                "opus": 1000000,
+                "fable": 1000000,
+                "sonnet": 1000000,
+                "haiku": 1000000,
+                "claude-fable-5-2": 1000000,
+                "claude-opus-5-5": 1000000,
+                "claude-sonnet-5-5": 1000000,
+                "claude-haiku-5-5": 1000000
+            },
+            "turn": null,
+            "draft": ""
+        },
+        "notice": null,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-5": "Opus 5.5",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.5",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        },
+        "stackParent": null,
+        "question": null,
+        "milestones": [
+            {
+                "key": "pushed",
+                "label": "Pushed",
+                "tone": "ok",
+                "url": null,
+                "runId": "1",
+                "afterSequence": 118
+            },
+            {
+                "key": "pushed",
+                "label": "Pushed",
+                "tone": "ok",
+                "url": null,
+                "runId": "2",
+                "afterSequence": 124
+            }
+        ],
+        "researchReport": null,
+        "request": {
+            "source": {
+                "key": "dashboard",
+                "label": "Dashboard",
+                "reference": null,
+                "url": null
+            },
+            "starter": {
+                "key": "user:1",
+                "name": "Jane Cooper",
+                "avatarUrl": null
+            },
+            "responsibleName": null,
+            "status": {
+                "key": "done",
+                "label": "Done",
+                "tone": "ok"
+            }
+        },
+        "progress": null,
+        "runDetails": {
+            "runCount": 2,
+            "stepCount": 60,
+            "attempts": null,
+            "durationSeconds": 1680,
+            "costUsd": 2.4729,
+            "apiSpendUsd": 0,
+            "sessionId": null,
+            "startedAt": "2026-03-02T06:30:00+00:00",
+            "completedAt": "2026-03-02T09:30:00+00:00",
+            "errorLog": null,
+            "errorLogTruncated": false
+        },
+        "repositoryQuestion": null,
+        "earlyWarning": null,
+        "coOwner": null,
+        "stopped": null,
+        "actions": {
+            "canStop": false,
+            "canRetry": false,
+            "canCancel": false,
+            "canMove": true,
+            "moveTargets": [],
+            "canRequestReview": false,
+            "canRetryRender": false
+        },
+        "card": null,
+        "accessRequests": null,
+        "ciChecks": null,
+        "turnAnchors": [],
+        "isExpiredCoOwnerStop": false,
+        "queuedMessages": [],
+        "queue": null,
+        "runs": [
+            {
+                "runId": "1",
+                "afterSequence": 118,
+                "durationSeconds": 840,
+                "stepCount": 59,
+                "isRetry": false,
+                "model": "opus",
+                "isActive": false,
+                "startedAt": "2026-03-02T06:30:00+00:00",
+                "requester": null,
+                "steeredBy": [],
+                "stoppedBy": null,
+                "isLatestRun": false,
+                "showsAttribution": false
+            },
+            {
+                "runId": "2",
+                "afterSequence": 124,
+                "durationSeconds": 840,
+                "stepCount": 1,
+                "isRetry": false,
+                "model": "opus",
+                "isActive": false,
+                "startedAt": "2026-03-02T06:30:00+00:00",
+                "requester": null,
+                "steeredBy": [],
+                "stoppedBy": null,
+                "isLatestRun": true,
+                "showsAttribution": false
+            }
+        ],
+        "recap": null,
+        "agents": {
+            "main": {
+                "state": "idle",
+                "stepsThisTurn": null,
+                "runningAgents": 0
+            },
+            "agents": [],
+            "subThreads": [],
+            "runningCount": 0
+        },
+        "slashCommands": {
+            "commands": [
+                {
+                    "name": "clear",
+                    "description": "Start a fresh conversation on a new thread, linked back to this one",
+                    "argumentHint": null,
+                    "kind": "yak"
+                }
+            ],
+            "capturedAt": null
+        },
+        "board": null,
+        "hasFailed": false,
+        "steps": [],
+        "checklist": [],
+        "openQuestions": [],
+        "waitingForPlace": null,
+        "closedInfo": null,
+        "connectionRequests": [],
+        "automationCard": null,
+        "listTab": "mine",
+        "lastReadSequence": null,
+        "familyPullRequests": [],
+        "isWithoutRepository": false,
+        "openLog": {
+            "runId": "1",
+            "entryId": 2
+        }
+    },
+    "url": "/threads/thread01?log=2",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/threads/thread01/events": {
+            "events": [
+                {
+                    "sequence": 1,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "running"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 2,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_0",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "vendor/bin/pest"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 3,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_0",
+                        "isError": true,
+                        "text": "FAIL  tests/Unit/DatabaseTest\nTests: 1 failed"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 4,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_1",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "bin/deploy.sh"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 5,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_2",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "cat big.log"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_2",
+                        "isError": false,
+                        "text": "line 1 of a long output\nline 2 of a long output\nline 3 of a long output\nline 4 of a long output\nline 5 of a long output\nline 6 of a long output\nline 7 of a long output\nline 8 of a long output\nline 9 of a long output\nline 10 of a long output\nline 11 of a long output\nline 12 of a long output\nline 13 of a long output\nline 14 of a long output\nline 15 of a long output\nline 16 of a long output\nline 17 of a long output\nline 18 of a long output\nline 19 of a long output\nline 20 of a long output\nline 21 of a long output\nline 22 of a long output\nline 23 of a long output\nline 24 of a long output\nline 25 of a long output\nline 26 of a long output\nline 27 of a long output\nline 28 of a long output\nline 29 of a long output\nline 30 of a long output\nline 31 of a long output\nline 32 of a long output\nline 33 of a long output\nline 34 of a long output\nline 35 of a long output\nline 36 of a long output\nline 37 of a long output\nline 38 of a long output\nline 39 of a long output\nline 40 of a long output\nline 41 of a long output\nline 42 of a long output\nline 43 of a long output\nline 44 of a long output\nline 45 of a long output\nline 46 of a long output\nline 47 of a long output\nline 48 of a long output\nline 49 of a long output\nline 50 of a long output\nline 51 of a long output\nline 52 of a long output\nline 53 of a long output\nline 54 of a long output\nline 55 of a long output\nline 56 of a long output\nline 57 of a long output\nline 58 of a long output\nline 59 of a long output\nline 60 of a long output\nline 61 of a long output\nline 62 of a long output\nline 63 of a long output\nline 64 of a long output\nline 65 of a long output\nline 66 of a long output\nline 67 of a long output\nline 68 of a long output\nline 69 of a long output\nline 70 of a long output\nline 71 of a long output\nline 72 of a long output\nline 73 of a long output\nline 74 of a long output\nline 75 of a long output\nline 76 of a long output\nline 77 of a long output\nline 78 of a long output\nline 79 of a long output\nline 80 of a long output\nline 81 of a long output\nline 82 of a long output\nline 83 of a long output\nline 84 of a long output\nline 85 of a long output\nline 86 of a long output\nline 87 of a long output\nline 88 of a long output\nline 89 of a long output\nline 90 of a long output\nline 91 of a long output\nline 92 of a long output\nline 93 of a long output\nline 94 of a long output\nline 95 of a long output\nline 96 of a long output\nline 97 of a long output\nline 98 of a long output\nline 99 of a long output\nline 100 of a long output\nline 101 of a long output\nline 102 of a long output\nline 103 of a long output\nline 104 of a long output\nline 105 of a long output\nline 106 of a long output\nline 107 of a long output\nline 108 of a long output\nline 109 of a long output\nline 110 of a long output\nline 111 of a long output\nline 112 of a long output\nline 113 of a long output\nline 114 of a long output\nline 115 of a long output\nline 116 of a long output\nline 117 of a long output\nline 118 of a long output\nline 119 of a long output\nline 120 of a long output\nline 121 of a long output\nline 122 of a long output\nline 123 of a long output\nline 124 of a long output\nline 125 of a long output\nline 126 of a long output\nline 127 of a long output\nline 128 of a long output\nline 129 of a long output\nline 130 of a long output\nline 131 of a long output\nline 132 of a long output\nline 133 of a long output\nline 134 of a long output\nline 135 of a long output\nline 136 of a long output\nline 137 of a long output\nline 138 of a long output\nline 139 of a long output\nline 140 of a long output\nline 141 of a long output\nline 142 of a long output\nline 143 of a long output\nline 144 of a long output\nline 145 of a long output\nline 146 of a long output\nline 147 of a long output\nline 148 of a long output\nline 149 of a long output\nline 150 of a long output\nline 151 of a long output\nline 152 of a long output\nline 153 of a long output\nline 154 of a long output\nline 155 of a long output\nline 156 of a long output\nline 157 of a long output\nline 158 of a long output\nline 159 of a long output\nline 160 of a long output\nline 161 of a long output\nline 162 of a long output\nline 163 of a long output\nline 164 of a long output\nline 165 of a long output\nline 166 of a long output\nline 167 of a long output\nline 168 of a long output\nline 169 of a long output\nline 170 of a long output\nline 171 of a long output\nline 172 of a long output\nline 173 of a long output\nline 174 of a long output\nline 175 of a long output\nline 176 of a long output\nline 177 of a long output\nline 178 of a long output\nline 179 of a long output\nline 180 of a long output\nline 181 of a long output\nline 182 of a long output\nline 183 of a long output\nline 184 of a long output\nline 185 of a long output\nline 186 of a long output\nline 187 of a long output\nline 188 of a long output\nline 189 of a long output\nline 190 of a long output\nline 191 of a long output\nline 192 of a long output\nline 193 of a long output\nline 194 of a long output\nline 195 of a long output\nline 196 of a long output\nline 197 of a long output\nline 198 of a long output\nline 199 of a long output\nline 200 of a long output"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 7,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_3",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-4"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 8,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_3",
+                        "isError": false,
+                        "text": "4"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 9,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_4",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-5"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 10,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_4",
+                        "isError": false,
+                        "text": "5"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 11,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_5",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-6"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 12,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_5",
+                        "isError": false,
+                        "text": "6"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 13,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_6",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-7"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 14,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_6",
+                        "isError": false,
+                        "text": "7"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 15,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_7",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-8"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 16,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_7",
+                        "isError": false,
+                        "text": "8"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 17,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_8",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-9"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 18,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_8",
+                        "isError": false,
+                        "text": "9"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 19,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_9",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-10"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 20,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_9",
+                        "isError": false,
+                        "text": "10"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 21,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_10",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-11"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 22,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_10",
+                        "isError": false,
+                        "text": "11"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 23,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_11",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-12"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 24,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_11",
+                        "isError": false,
+                        "text": "12"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 25,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_12",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-13"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 26,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_12",
+                        "isError": false,
+                        "text": "13"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 27,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_13",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-14"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 28,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_13",
+                        "isError": false,
+                        "text": "14"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 29,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_14",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-15"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 30,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_14",
+                        "isError": false,
+                        "text": "15"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 31,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_15",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-16"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 32,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_15",
+                        "isError": false,
+                        "text": "16"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 33,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_16",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-17"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 34,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_16",
+                        "isError": false,
+                        "text": "17"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 35,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_17",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-18"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 36,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_17",
+                        "isError": false,
+                        "text": "18"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 37,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_18",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-19"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 38,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_18",
+                        "isError": false,
+                        "text": "19"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 39,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_19",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-20"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 40,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_19",
+                        "isError": false,
+                        "text": "20"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 41,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_20",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-21"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 42,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_20",
+                        "isError": false,
+                        "text": "21"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 43,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_21",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-22"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 44,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_21",
+                        "isError": false,
+                        "text": "22"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 45,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_22",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-23"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 46,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_22",
+                        "isError": false,
+                        "text": "23"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 47,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_23",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-24"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 48,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_23",
+                        "isError": false,
+                        "text": "24"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 49,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_24",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-25"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 50,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_24",
+                        "isError": false,
+                        "text": "25"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 51,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_25",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-26"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 52,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_25",
+                        "isError": false,
+                        "text": "26"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 53,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_26",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-27"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 54,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_26",
+                        "isError": false,
+                        "text": "27"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 55,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_27",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-28"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 56,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_27",
+                        "isError": false,
+                        "text": "28"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 57,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_28",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-29"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 58,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_28",
+                        "isError": false,
+                        "text": "29"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 59,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_29",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-30"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 60,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_29",
+                        "isError": false,
+                        "text": "30"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 61,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_30",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-31"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 62,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_30",
+                        "isError": false,
+                        "text": "31"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 63,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_31",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-32"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 64,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_31",
+                        "isError": false,
+                        "text": "32"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 65,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_32",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-33"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 66,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_32",
+                        "isError": false,
+                        "text": "33"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 67,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_33",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-34"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 68,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_33",
+                        "isError": false,
+                        "text": "34"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 69,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_34",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-35"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 70,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_34",
+                        "isError": false,
+                        "text": "35"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 71,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_35",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-36"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 72,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_35",
+                        "isError": false,
+                        "text": "36"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 73,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_36",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-37"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 74,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_36",
+                        "isError": false,
+                        "text": "37"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 75,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_37",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-38"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 76,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_37",
+                        "isError": false,
+                        "text": "38"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 77,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_38",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-39"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 78,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_38",
+                        "isError": false,
+                        "text": "39"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 79,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_39",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-40"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 80,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_39",
+                        "isError": false,
+                        "text": "40"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 81,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_40",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-41"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 82,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_40",
+                        "isError": false,
+                        "text": "41"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 83,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_41",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-42"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 84,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_41",
+                        "isError": false,
+                        "text": "42"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 85,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_42",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-43"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 86,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_42",
+                        "isError": false,
+                        "text": "43"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 87,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_43",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-44"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 88,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_43",
+                        "isError": false,
+                        "text": "44"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 89,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_44",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-45"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 90,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_44",
+                        "isError": false,
+                        "text": "45"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 91,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_45",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-46"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 92,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_45",
+                        "isError": false,
+                        "text": "46"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 93,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_46",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-47"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 94,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_46",
+                        "isError": false,
+                        "text": "47"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 95,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_47",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-48"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 96,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_47",
+                        "isError": false,
+                        "text": "48"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 97,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_48",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-49"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 98,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_48",
+                        "isError": false,
+                        "text": "49"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 99,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_49",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-50"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 100,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_49",
+                        "isError": false,
+                        "text": "50"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 101,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_50",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-51"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 102,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_50",
+                        "isError": false,
+                        "text": "51"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 103,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_51",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-52"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 104,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_51",
+                        "isError": false,
+                        "text": "52"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 105,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_52",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-53"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 106,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_52",
+                        "isError": false,
+                        "text": "53"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 107,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_53",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-54"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 108,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_53",
+                        "isError": false,
+                        "text": "54"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 109,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_54",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-55"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 110,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_54",
+                        "isError": false,
+                        "text": "55"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 111,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_55",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-56"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 112,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_55",
+                        "isError": false,
+                        "text": "56"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 113,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_56",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-57"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 114,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_56",
+                        "isError": false,
+                        "text": "57"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 115,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_57",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo step-58"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 116,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_57",
+                        "isError": false,
+                        "text": "58"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 117,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1_58",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo late"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 118,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1_58",
+                        "isError": false,
+                        "text": "needle in the late output"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 119,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 2,
+                        "state": "running"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 120,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_2_0",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo three"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 121,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_2_0",
+                        "isError": false,
+                        "text": "three"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 122,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "text",
+                                "text": "## For the reviewer\n\nThe PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. \n\n## Verdict\n\n**Approve with suggestions**",
+                                "html": "<h2>For the reviewer</h2>\n<p>The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage.</p>\n<h2>Verdict</h2>\n<p><strong>Approve with suggestions</strong></p>\n"
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 123,
+                    "type": "entry",
+                    "data": {
+                        "role": "result",
+                        "isError": true,
+                        "text": "Structured review missing required key: verdict",
+                        "html": "<p>Structured review missing required key: verdict</p>\n"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 124,
+                    "type": "entry",
+                    "data": {
+                        "role": "system",
+                        "model": null
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
+            "latestSequence": 124,
+            "source": "database"
+        },
+        "/threads/thread01/environment": {
+            "sandbox": {
+                "state": "none",
+                "stateChangedAt": null
+            },
+            "branch": null,
+            "pullRequest": null,
+            "deployment": null,
+            "account": null,
+            "model": "sonnet",
+            "effort": null,
+            "startedBy": {
+                "name": "Jane Cooper",
+                "at": "2026-03-02T09:30:00+00:00"
+            },
+            "stoppedAfterMinutes": 30,
+            "repositories": [],
+            "notUploadedDirectories": []
+        },
+        "/threads/thread01/diff": {
+            "diff": null
+        },
+        "/threads/thread01/stack": {
+            "rootId": "thread01",
+            "isRoot": true,
+            "parent": null,
+            "children": [],
+            "limit": {
+                "current": 0,
+                "max": 8,
+                "oneMore": null,
+                "awake": 0,
+                "waiting": 0
+            },
+            "maxChildren": 12,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "parentAccountName": null,
+            "usage": {
+                "turnCount": 2,
+                "costUsd": 0,
+                "activeHours": 3,
+                "note": "API-equivalent estimate. Subscription accounts are not billed per token."
+            },
+            "messages": [],
+            "canDrive": true,
+            "canStop": false,
+            "stoppedAt": null,
+            "addChild": {
+                "allowed": true,
+                "error": null,
+                "message": null
+            },
+            "boardStates": null
+        },
+        "/threads/thread01/runs/1/log": {
+            "entries": [
+                {
+                    "id": 2,
+                    "badge": "Bash",
+                    "text": "Bash vendor/bin/pest",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": true,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "vendor/bin/pest",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "vendor/bin/pest",
+                    "output": "FAIL  tests/Unit/DatabaseTest\nTests: 1 failed",
+                    "number": 1
+                },
+                {
+                    "id": 4,
+                    "badge": "Bash",
+                    "text": "Bash bin/deploy.sh",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "bin/deploy.sh",
+                    "isShellCommand": true,
+                    "durationSeconds": null,
+                    "input": "bin/deploy.sh",
+                    "output": null,
+                    "number": 2
+                },
+                {
+                    "id": 5,
+                    "badge": "Bash",
+                    "text": "Bash cat big.log",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "cat big.log",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "cat big.log",
+                    "output": "line 1 of a long output\nline 2 of a long output\nline 3 of a long output\nline 4 of a long output\nline 5 of a long output\nline 6 of a long output\nline 7 of a long output\nline 8 of a long output\nline 9 of a long output\nline 10 of a long output\nline 11 of a long output\nline 12 of a long output\nline 13 of a long output\nline 14 of a long output\nline 15 of a long output\nline 16 of a long output\nline 17 of a long output\nline 18 of a long output\nline 19 of a long output\nline 20 of a long output\nline 21 of a long output\nline 22 of a long output\nline 23 of a long output\nline 24 of a long output\nline 25 of a long output\nline 26 of a long output\nline 27 of a long output\nline 28 of a long output\nline 29 of a long output\nline 30 of a long output\nline 31 of a long output\nline 32 of a long output\nline 33 of a long output\nline 34 of a long output\nline 35 of a long output\nline 36 of a long output\nline 37 of a long output\nline 38 of a long output\nline 39 of a long output\nline 40 of a long output\nline 41 of a long output\nline 42 of a long output\nline 43 of a long output\nline 44 of a long output\nline 45 of a long output\nline 46 of a long output\nline 47 of a long output\nline 48 of a long output\nline 49 of a long output\nline 50 of a long output\nline 51 of a long output\nline 52 of a long output\nline 53 of a long output\nline 54 of a long output\nline 55 of a long output\nline 56 of a long output\nline 57 of a long output\nline 58 of a long output\nline 59 of a long output\nline 60 of a long output\nline 61 of a long output\nline 62 of a long output\nline 63 of a long output\nline 64 of a long output\nline 65 of a long output\nline 66 of a long output\nline 67 of a long output\nline 68 of a long output\nline 69 of a long output\nline 70 of a long output\nline 71 of a long output\nline 72 of a long output\nline 73 of a long output\nline 74 of a long output\nline 75 of a long output\nline 76 of a long output\nline 77 of a long output\nline 78 of a long output\nline 79 of a long output\nline 80 of a long output\nline 81 of a long output\nline 82 of a long output\nline 83 of a long output\nline 84 of a long output\nline 85 of a long output\nline 86 of a long output\nline 87 of a long output\nline 88 of a long output\nline 89 of a long output\nline 90 of a long output\nline 91 of a long output\nline 92 of a long output\nline 93 of a long output\nline 94 of a long output\nline 95 of a long output\nline 96 of a long output\nline 97 of a long output\nline 98 of a long output\nline 99 of a long output\nline 100 of a long output\nline 101 of a long output\nline 102 of a long output\nline 103 of a long output\nline 104 of a long output\nline 105 of a long output\nline 106 of a long output\nline 107 of a long output\nline 108 of a long output\nline 109 of a long output\nline 110 of a long output\nline 111 of a long output\nline 112 of a long output\nline 113 of a long output\nline 114 of a long output\nline 115 of a long output\nline 116 of a long output\nline 117 of a long output\nline 118 of a long output\nline 119 of a long output\nline 120 of a long output\nline 121 of a long output\nline 122 of a long output\nline 123 of a long output\nline 124 of a long output\nline 125 of a long output\nline 126 of a long output\nline 127 of a long output\nline 128 of a long output\nline 129 of a long output\nline 130 of a long output\nline 131 of a long output\nline 132 of a long output\nline 133 of a long output\nline 134 of a long output\nline 135 of a long output\nline 136 of a long output\nline 137 of a long output\nline 138 of a long output\nline 139 of a long output\nline 140 of a long output\nline 141 of a long output\nline 142 of a long output\nline 143 of a long output\nline 144 of a long output\nline 145 of a long output\nline 146 of a long output\nline 147 of a long output\nline 148 of a long output\nline 149 of a long output\nline 150 of a long output\nline 151 of a long output\nline 152 of a long output\nline 153 of a long output\nline 154 of a long output\nline 155 of a long output\nline 156 of a long output\nline 157 of a long output\nline 158 of a long output\nline 159 of a long output\nline 160 of a long output\nline 161 of a long output\nline 162 of a long output\nline 163 of a long output\nline 164 of a long output\nline 165 of a long output\nline 166 of a long output\nline 167 of a long output\nline 168 of a long output\nline 169 of a long output\nline 170 of a long output\nline 171 of a long output\nline 172 of a long output\nline 173 of a long output\nline 174 of a long output\nline 175 of a long output\nline 176 of a long output\nline 177 of a long output\nline 178 of a long output\nline 179 of a long output\nline 180 of a long output\nline 181 of a long output\nline 182 of a long output\nline 183 of a long output\nline 184 of a long output\nline 185 of a long output\nline 186 of a long output\nline 187 of a long output\nline 188 of a long output\nline 189 of a long output\nline 190 of a long output\nline 191 of a long output\nline 192 of a long output\nline 193 of a long output\nline 194 of a long output\nline 195 of a long output\nline 196 of a long output\nline 197 of a long output\nline 198 of a long output\nline 199 of a long output\nline 200 of a long output",
+                    "number": 3
+                },
+                {
+                    "id": 7,
+                    "badge": "Bash",
+                    "text": "Bash echo step-4",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-4",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-4",
+                    "output": "4",
+                    "number": 4
+                },
+                {
+                    "id": 9,
+                    "badge": "Bash",
+                    "text": "Bash echo step-5",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-5",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-5",
+                    "output": "5",
+                    "number": 5
+                },
+                {
+                    "id": 11,
+                    "badge": "Bash",
+                    "text": "Bash echo step-6",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-6",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-6",
+                    "output": "6",
+                    "number": 6
+                },
+                {
+                    "id": 13,
+                    "badge": "Bash",
+                    "text": "Bash echo step-7",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-7",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-7",
+                    "output": "7",
+                    "number": 7
+                },
+                {
+                    "id": 15,
+                    "badge": "Bash",
+                    "text": "Bash echo step-8",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-8",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-8",
+                    "output": "8",
+                    "number": 8
+                },
+                {
+                    "id": 17,
+                    "badge": "Bash",
+                    "text": "Bash echo step-9",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-9",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-9",
+                    "output": "9",
+                    "number": 9
+                },
+                {
+                    "id": 19,
+                    "badge": "Bash",
+                    "text": "Bash echo step-10",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-10",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-10",
+                    "output": "10",
+                    "number": 10
+                },
+                {
+                    "id": 21,
+                    "badge": "Bash",
+                    "text": "Bash echo step-11",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-11",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-11",
+                    "output": "11",
+                    "number": 11
+                },
+                {
+                    "id": 23,
+                    "badge": "Bash",
+                    "text": "Bash echo step-12",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-12",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-12",
+                    "output": "12",
+                    "number": 12
+                },
+                {
+                    "id": 25,
+                    "badge": "Bash",
+                    "text": "Bash echo step-13",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-13",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-13",
+                    "output": "13",
+                    "number": 13
+                },
+                {
+                    "id": 27,
+                    "badge": "Bash",
+                    "text": "Bash echo step-14",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-14",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-14",
+                    "output": "14",
+                    "number": 14
+                },
+                {
+                    "id": 29,
+                    "badge": "Bash",
+                    "text": "Bash echo step-15",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-15",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-15",
+                    "output": "15",
+                    "number": 15
+                },
+                {
+                    "id": 31,
+                    "badge": "Bash",
+                    "text": "Bash echo step-16",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-16",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-16",
+                    "output": "16",
+                    "number": 16
+                },
+                {
+                    "id": 33,
+                    "badge": "Bash",
+                    "text": "Bash echo step-17",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-17",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-17",
+                    "output": "17",
+                    "number": 17
+                },
+                {
+                    "id": 35,
+                    "badge": "Bash",
+                    "text": "Bash echo step-18",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-18",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-18",
+                    "output": "18",
+                    "number": 18
+                },
+                {
+                    "id": 37,
+                    "badge": "Bash",
+                    "text": "Bash echo step-19",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-19",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-19",
+                    "output": "19",
+                    "number": 19
+                },
+                {
+                    "id": 39,
+                    "badge": "Bash",
+                    "text": "Bash echo step-20",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-20",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-20",
+                    "output": "20",
+                    "number": 20
+                },
+                {
+                    "id": 41,
+                    "badge": "Bash",
+                    "text": "Bash echo step-21",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-21",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-21",
+                    "output": "21",
+                    "number": 21
+                },
+                {
+                    "id": 43,
+                    "badge": "Bash",
+                    "text": "Bash echo step-22",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-22",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-22",
+                    "output": "22",
+                    "number": 22
+                },
+                {
+                    "id": 45,
+                    "badge": "Bash",
+                    "text": "Bash echo step-23",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-23",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-23",
+                    "output": "23",
+                    "number": 23
+                },
+                {
+                    "id": 47,
+                    "badge": "Bash",
+                    "text": "Bash echo step-24",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-24",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-24",
+                    "output": "24",
+                    "number": 24
+                },
+                {
+                    "id": 49,
+                    "badge": "Bash",
+                    "text": "Bash echo step-25",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-25",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-25",
+                    "output": "25",
+                    "number": 25
+                },
+                {
+                    "id": 51,
+                    "badge": "Bash",
+                    "text": "Bash echo step-26",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-26",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-26",
+                    "output": "26",
+                    "number": 26
+                },
+                {
+                    "id": 53,
+                    "badge": "Bash",
+                    "text": "Bash echo step-27",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-27",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-27",
+                    "output": "27",
+                    "number": 27
+                },
+                {
+                    "id": 55,
+                    "badge": "Bash",
+                    "text": "Bash echo step-28",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-28",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-28",
+                    "output": "28",
+                    "number": 28
+                },
+                {
+                    "id": 57,
+                    "badge": "Bash",
+                    "text": "Bash echo step-29",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-29",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-29",
+                    "output": "29",
+                    "number": 29
+                },
+                {
+                    "id": 59,
+                    "badge": "Bash",
+                    "text": "Bash echo step-30",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-30",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-30",
+                    "output": "30",
+                    "number": 30
+                },
+                {
+                    "id": 61,
+                    "badge": "Bash",
+                    "text": "Bash echo step-31",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-31",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-31",
+                    "output": "31",
+                    "number": 31
+                },
+                {
+                    "id": 63,
+                    "badge": "Bash",
+                    "text": "Bash echo step-32",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-32",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-32",
+                    "output": "32",
+                    "number": 32
+                },
+                {
+                    "id": 65,
+                    "badge": "Bash",
+                    "text": "Bash echo step-33",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-33",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-33",
+                    "output": "33",
+                    "number": 33
+                },
+                {
+                    "id": 67,
+                    "badge": "Bash",
+                    "text": "Bash echo step-34",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-34",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-34",
+                    "output": "34",
+                    "number": 34
+                },
+                {
+                    "id": 69,
+                    "badge": "Bash",
+                    "text": "Bash echo step-35",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-35",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-35",
+                    "output": "35",
+                    "number": 35
+                },
+                {
+                    "id": 71,
+                    "badge": "Bash",
+                    "text": "Bash echo step-36",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-36",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-36",
+                    "output": "36",
+                    "number": 36
+                },
+                {
+                    "id": 73,
+                    "badge": "Bash",
+                    "text": "Bash echo step-37",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-37",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-37",
+                    "output": "37",
+                    "number": 37
+                },
+                {
+                    "id": 75,
+                    "badge": "Bash",
+                    "text": "Bash echo step-38",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-38",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-38",
+                    "output": "38",
+                    "number": 38
+                },
+                {
+                    "id": 77,
+                    "badge": "Bash",
+                    "text": "Bash echo step-39",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-39",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-39",
+                    "output": "39",
+                    "number": 39
+                },
+                {
+                    "id": 79,
+                    "badge": "Bash",
+                    "text": "Bash echo step-40",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-40",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-40",
+                    "output": "40",
+                    "number": 40
+                },
+                {
+                    "id": 81,
+                    "badge": "Bash",
+                    "text": "Bash echo step-41",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-41",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-41",
+                    "output": "41",
+                    "number": 41
+                },
+                {
+                    "id": 83,
+                    "badge": "Bash",
+                    "text": "Bash echo step-42",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-42",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-42",
+                    "output": "42",
+                    "number": 42
+                },
+                {
+                    "id": 85,
+                    "badge": "Bash",
+                    "text": "Bash echo step-43",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-43",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-43",
+                    "output": "43",
+                    "number": 43
+                },
+                {
+                    "id": 87,
+                    "badge": "Bash",
+                    "text": "Bash echo step-44",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-44",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-44",
+                    "output": "44",
+                    "number": 44
+                },
+                {
+                    "id": 89,
+                    "badge": "Bash",
+                    "text": "Bash echo step-45",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-45",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-45",
+                    "output": "45",
+                    "number": 45
+                },
+                {
+                    "id": 91,
+                    "badge": "Bash",
+                    "text": "Bash echo step-46",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-46",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-46",
+                    "output": "46",
+                    "number": 46
+                },
+                {
+                    "id": 93,
+                    "badge": "Bash",
+                    "text": "Bash echo step-47",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-47",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-47",
+                    "output": "47",
+                    "number": 47
+                },
+                {
+                    "id": 95,
+                    "badge": "Bash",
+                    "text": "Bash echo step-48",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-48",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-48",
+                    "output": "48",
+                    "number": 48
+                },
+                {
+                    "id": 97,
+                    "badge": "Bash",
+                    "text": "Bash echo step-49",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-49",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-49",
+                    "output": "49",
+                    "number": 49
+                },
+                {
+                    "id": 99,
+                    "badge": "Bash",
+                    "text": "Bash echo step-50",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-50",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-50",
+                    "output": "50",
+                    "number": 50
+                }
+            ],
+            "nextCursor": 99
+        },
+        "/threads/thread01/runs/1/log?cursor=99": {
+            "entries": [
+                {
+                    "id": 101,
+                    "badge": "Bash",
+                    "text": "Bash echo step-51",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-51",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-51",
+                    "output": "51",
+                    "number": 51
+                },
+                {
+                    "id": 103,
+                    "badge": "Bash",
+                    "text": "Bash echo step-52",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-52",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-52",
+                    "output": "52",
+                    "number": 52
+                },
+                {
+                    "id": 105,
+                    "badge": "Bash",
+                    "text": "Bash echo step-53",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-53",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-53",
+                    "output": "53",
+                    "number": 53
+                },
+                {
+                    "id": 107,
+                    "badge": "Bash",
+                    "text": "Bash echo step-54",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-54",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-54",
+                    "output": "54",
+                    "number": 54
+                },
+                {
+                    "id": 109,
+                    "badge": "Bash",
+                    "text": "Bash echo step-55",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-55",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-55",
+                    "output": "55",
+                    "number": 55
+                },
+                {
+                    "id": 111,
+                    "badge": "Bash",
+                    "text": "Bash echo step-56",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-56",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-56",
+                    "output": "56",
+                    "number": 56
+                },
+                {
+                    "id": 113,
+                    "badge": "Bash",
+                    "text": "Bash echo step-57",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-57",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-57",
+                    "output": "57",
+                    "number": 57
+                },
+                {
+                    "id": 115,
+                    "badge": "Bash",
+                    "text": "Bash echo step-58",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo step-58",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo step-58",
+                    "output": "58",
+                    "number": 58
+                },
+                {
+                    "id": 117,
+                    "badge": "Bash",
+                    "text": "Bash echo late",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo late",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo late",
+                    "output": "needle in the late output",
+                    "number": 59
+                }
+            ],
+            "nextCursor": null
+        },
+        "/threads/thread01/runs/2/log": {
+            "entries": [
+                {
+                    "id": 120,
+                    "badge": "Bash",
+                    "text": "Bash echo three",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo three",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo three",
+                    "output": "three",
+                    "number": 1
+                },
+                {
+                    "id": 122,
+                    "badge": null,
+                    "text": "For the reviewer The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage...",
+                    "at": "9:30:00 AM",
+                    "kind": "assistant",
+                    "error": false,
+                    "milestone": false,
+                    "html": "<h2>For the reviewer</h2>\n<p>The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage.</p>\n<h2>Verdict</h2>\n<p><strong>Approve with suggestions</strong></p>\n",
+                    "fullText": "## For the reviewer\n\nThe PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. The PR replaces the container stage. \n\n## Verdict\n\n**Approve with suggestions**",
+                    "number": 2
+                },
+                {
+                    "id": 123,
+                    "badge": "error",
+                    "text": "The run ended with an error",
+                    "at": "9:30:00 AM",
+                    "kind": "level",
+                    "error": true,
+                    "milestone": true,
+                    "details": [
+                        {
+                            "label": "Result",
+                            "value": "Structured review missing required key: verdict",
+                            "error": true
+                        }
+                    ],
+                    "number": 3
+                },
+                {
+                    "id": 124,
+                    "badge": "system",
+                    "text": "Session started",
+                    "at": "9:30:00 AM",
+                    "kind": "level",
+                    "error": false,
+                    "milestone": false,
+                    "details": [],
+                    "number": 4
+                }
+            ],
+            "nextCursor": null
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

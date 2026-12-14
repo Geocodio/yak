@@ -1,0 +1,402 @@
+{
+    "component": "PrReviews/ForPr",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 1,
+            "needsYouCount": 0
+        },
+        "operationsPanel": {
+            "counts": {
+                "repositories": 1,
+                "deployments": 0,
+                "prReviews": 1,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 1,
+            "observationsNew": 0,
+            "repositories": [
+                {
+                    "slug": "acme/site",
+                    "initials": "SI",
+                    "status": "Quiet"
+                }
+            ]
+        },
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "pr": {
+            "repoSlug": "acme/widgets",
+            "number": 482,
+            "title": "Sort by due date",
+            "url": "https://github.com/acme/widgets/pull/482"
+        },
+        "runs": [
+            {
+                "id": "b1gp32kd",
+                "status": "reviewing",
+                "scope": "full",
+                "startedAt": "2026-03-02T09:10:00+00:00",
+                "commit": "fcb96a7",
+                "model": null,
+                "stepCount": 0,
+                "durationSeconds": 0,
+                "costUsd": 0,
+                "verdict": "<p>Libero cupiditate laudantium itaque non enim.</p>\n",
+                "counts": {
+                    "mustFix": 0,
+                    "shouldFix": 0,
+                    "consider": 0
+                },
+                "resolvedCount": 0,
+                "findings": {
+                    "verdict": "Approve with suggestions",
+                    "riskAssessment": {
+                        "event": "REQUEST_CHANGES",
+                        "mode": "enforce",
+                        "reasons": []
+                    },
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "consider": 0
+                    },
+                    "summaryHtml": "<p>Libero cupiditate laudantium itaque non enim.</p>\n",
+                    "comments": []
+                },
+                "error": null,
+                "errorIsTruncated": false,
+                "errorDetails": null,
+                "canRerun": false,
+                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/b1gp32kd/log",
+                "isLive": true,
+                "latestActivity": null,
+                "pipeline": {
+                    "state": "running",
+                    "first": {
+                        "state": "done",
+                        "model": "opus",
+                        "steps": 27,
+                        "costUsd": 1.12,
+                        "startedAt": "2026-03-02T09:10:00+00:00",
+                        "finishedAt": "2026-03-02T09:12:00+00:00"
+                    },
+                    "decision": {
+                        "state": "done",
+                        "result": "yes",
+                        "reasons": [
+                            "the first review found a problem that blocks the merge",
+                            "the change is large (612 lines)"
+                        ]
+                    },
+                    "postFirst": {
+                        "state": "done",
+                        "at": "2026-03-02T09:12:03+00:00",
+                        "event": "REQUEST_CHANGES"
+                    },
+                    "lead": {
+                        "state": "running",
+                        "model": "opus",
+                        "steps": 9,
+                        "stepLimit": 300,
+                        "costUsd": 2.3,
+                        "startedAt": "2026-03-02T09:13:00+00:00",
+                        "finishedAt": null,
+                        "failure": null
+                    },
+                    "specialists": [
+                        {
+                            "name": "logic",
+                            "model": "fable",
+                            "state": "running",
+                            "reason": null,
+                            "runs": [
+                                {
+                                    "id": "logic#1",
+                                    "run": 1,
+                                    "state": "done",
+                                    "steps": 38,
+                                    "stepLimit": 50,
+                                    "startedAt": "2026-03-02T09:20:00+00:00",
+                                    "finishedAt": "2026-03-02T09:24:22+00:00",
+                                    "candidates": null
+                                },
+                                {
+                                    "id": "logic#2",
+                                    "run": 2,
+                                    "state": "done",
+                                    "steps": 41,
+                                    "stepLimit": 50,
+                                    "startedAt": "2026-03-02T09:20:00+00:00",
+                                    "finishedAt": "2026-03-02T09:24:19+00:00",
+                                    "candidates": null
+                                },
+                                {
+                                    "id": "logic#3",
+                                    "run": 3,
+                                    "state": "running",
+                                    "steps": 33,
+                                    "stepLimit": 50,
+                                    "startedAt": "2026-03-02T09:20:00+00:00",
+                                    "finishedAt": null,
+                                    "candidates": null
+                                }
+                            ]
+                        },
+                        {
+                            "name": "security",
+                            "model": "fable",
+                            "state": "running",
+                            "reason": null,
+                            "runs": [
+                                {
+                                    "id": "security#1",
+                                    "run": 1,
+                                    "state": "done",
+                                    "steps": 29,
+                                    "stepLimit": 50,
+                                    "startedAt": "2026-03-02T09:20:00+00:00",
+                                    "finishedAt": "2026-03-02T09:24:31+00:00",
+                                    "candidates": null
+                                },
+                                {
+                                    "id": "security#2",
+                                    "run": 2,
+                                    "state": "running",
+                                    "steps": 40,
+                                    "stepLimit": 50,
+                                    "startedAt": "2026-03-02T09:20:00+00:00",
+                                    "finishedAt": null,
+                                    "candidates": null
+                                }
+                            ]
+                        },
+                        {
+                            "name": "tests",
+                            "model": "sonnet",
+                            "state": "done",
+                            "reason": null,
+                            "runs": [
+                                {
+                                    "id": "tests#1",
+                                    "run": 1,
+                                    "state": "done",
+                                    "steps": 22,
+                                    "stepLimit": 50,
+                                    "startedAt": "2026-03-02T09:20:00+00:00",
+                                    "finishedAt": "2026-03-02T09:24:38+00:00",
+                                    "candidates": null
+                                }
+                            ]
+                        },
+                        {
+                            "name": "performance",
+                            "model": "opus",
+                            "state": "waiting",
+                            "reason": null,
+                            "runs": [
+                                {
+                                    "id": "performance#1",
+                                    "run": 1,
+                                    "state": "waiting",
+                                    "steps": null,
+                                    "stepLimit": 50,
+                                    "startedAt": null,
+                                    "finishedAt": null,
+                                    "candidates": null
+                                }
+                            ]
+                        },
+                        {
+                            "name": "compatibility",
+                            "model": "opus",
+                            "state": "skipped",
+                            "reason": "Not selected by the lead for this change.",
+                            "runs": []
+                        }
+                    ],
+                    "merge": {
+                        "state": "waiting",
+                        "candidates": null
+                    },
+                    "prove": {
+                        "state": "waiting",
+                        "total": null,
+                        "done": 0,
+                        "current": null,
+                        "candidates": []
+                    },
+                    "postDeep": {
+                        "state": "waiting",
+                        "at": null,
+                        "event": null
+                    },
+                    "check": {
+                        "state": "running",
+                        "conclusion": null,
+                        "title": null
+                    }
+                }
+            }
+        ],
+        "pullRequest": {
+            "repository": "acme/widgets",
+            "author": "sam-lee",
+            "state": "open",
+            "branch": "feature/billing",
+            "preview": null,
+            "runCount": 1,
+            "failedCount": 0,
+            "totalCostUsd": 0,
+            "helpfulCount": 0,
+            "notHelpfulCount": 0,
+            "thread": null,
+            "source": null
+        },
+        "description": null,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-5": "Opus 5.5",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.5",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        }
+    },
+    "url": "/pr-reviews/for/acme/widgets/482",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

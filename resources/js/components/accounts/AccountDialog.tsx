@@ -43,7 +43,7 @@ function Step({ n, children }: { n: number; children: ReactNode }) {
 }
 
 function DocsLink({ href, children }: { href: string; children: ReactNode }) {
-    return <a href={href} target="_blank" rel="noreferrer" className={`rounded-[3px] text-accent-text hover:underline ${FOCUS}`}>{children}</a>;
+    return <a href={href} target="_blank" rel="noreferrer" className={`rounded-[3px] text-accent-text underline ${FOCUS}`}>{children}</a>;
 }
 
 type Props = {

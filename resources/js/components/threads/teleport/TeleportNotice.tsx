@@ -127,7 +127,7 @@ export function TeleportNotice({
                 {teleport.viewerIsOwner ? (
                     <>
                         You are working on this in Claude Code. This page shows the thread as it was when it left Yak. New work appears here after you teleport it back.{' '}
-                        <a href={teleportDocs} className="text-accent-text hover:underline" target="_blank" rel="noreferrer">How teleport works</a>
+                        <a href={teleportDocs} className="text-accent-text underline" target="_blank" rel="noreferrer">How teleport works</a>
                     </>
                 ) : (
                     `${teleport.ownerName ?? 'Its owner'} is working on this in Claude Code${since ? ` since ${since}` : ''}. This page shows the thread as it was when it left Yak. Only ${firstName(teleport)} can teleport it back.`

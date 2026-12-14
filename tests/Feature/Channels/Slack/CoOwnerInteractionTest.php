@@ -41,7 +41,7 @@ function coOwnerFakes(string $role = 'write', array $extra = []): void
     Http::swap(new Factory);
     Http::fake(gitHubTokenFake() + $extra + [
         CO_OWNER_RESPONSE_URL => Http::response('ok'),
-        'api.github.com/user/4242' => Http::response(['login' => 'mhansen']),
+        'api.github.com/user/4242' => Http::response(['login' => 'amorgan']),
         'api.github.com/repos/o/r/collaborators/*/permission' => Http::response(['role_name' => $role]),
         'api.github.com/repos/o/r/pulls?*' => Http::response([]),
         'api.github.com/repos/o/r/pulls' => Http::response(['number' => 7, 'html_url' => 'https://github.com/o/r/pull/7']),
@@ -72,7 +72,7 @@ beforeEach(function () {
     config()->set('yak.pr_title_writer.enabled', false);
     $this->repository = Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'o/r', 'default_branch' => 'main']);
     $this->requester = User::factory()->create(['name' => 'Rita Requester', 'slack_user_id' => 'URITA']);
-    $this->approver = User::factory()->withGitHub()->create(['name' => 'Mathias Hansen', 'slack_user_id' => 'UAPPROVER']);
+    $this->approver = User::factory()->withGitHub()->create(['name' => 'Alex Morgan', 'slack_user_id' => 'UAPPROVER']);
     $this->task = YakTask::factory()->awaitingCoOwner()->create([
         'repo' => 'o-r',
         'branch_name' => 'yak/x',

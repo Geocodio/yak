@@ -40,7 +40,7 @@ export function SiblingTabs({ stack, currentId, isInFrame = false }: { stack: St
                         aria-current={isCurrent ? 'page' : undefined}
                         data-testid={`sibling-tab-${child.id}`}
                         className={cn(
-                            'inline-flex h-7 max-w-[12rem] shrink-0 items-center gap-1.5 rounded-pill px-2.5 text-[12.5px] no-underline transition-colors duration-150 motion-reduce:transition-none',
+                            'inline-flex h-7 min-w-[5.5rem] max-w-[12rem] shrink items-center gap-1.5 rounded-pill px-2.5 text-[12.5px] no-underline transition-colors duration-150 motion-reduce:transition-none',
                             isCurrent ? 'bg-panel-2 font-medium text-body shadow-[0_0_0_1px_var(--hair)]' : 'text-muted hover:bg-panel-2 hover:text-body',
                         )}
                     >

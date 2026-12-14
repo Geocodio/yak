@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatDayLabel, formatFullTimestamp, formatWhen } from './format.ts';
+import { formatBytes, formatDayLabel, formatFullTimestamp, formatWhen } from './format.ts';
 
 const now = new Date(2026, 10, 17, 15, 0);
 const at = (year, month, day, hour, minute) => new Date(year, month, day, hour, minute).toISOString();
@@ -33,4 +33,15 @@ test('the day label names today and yesterday by the local calendar day', () => 
 test('the day label shows the weekday and date, with the year in another year', () => {
     assert.equal(formatDayLabel(at(2026, 10, 3, 16, 12), now), 'Tuesday, Nov 3');
     assert.equal(formatDayLabel(at(2025, 10, 3, 16, 12), now), 'Monday, Nov 3, 2025');
+});
+
+test('formatBytes counts in 1024s and switches unit at the borders', () => {
+    assert.equal(formatBytes(0), '0 B');
+    assert.equal(formatBytes(1023), '1023 B');
+    assert.equal(formatBytes(1024), '1 KB');
+    assert.equal(formatBytes(14 * 1024), '14 KB');
+    assert.equal(formatBytes(1024 * 1024 - 1), '1024 KB');
+    assert.equal(formatBytes(1024 * 1024), '1.0 MB');
+    assert.equal(formatBytes(5 * 1024 * 1024), '5.0 MB');
+    assert.equal(formatBytes(10 * 1024 * 1024), '10 MB');
 });

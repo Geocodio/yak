@@ -1,0 +1,137 @@
+import { PALETTE_KEYS, SHORTCUTS } from '../../../resources/js/commandPalette/shortcuts.ts';
+import { expect, savedPage, test } from '../support/yak.ts';
+import { openPalette, recordWindowOpenCalls } from './helpers.ts';
+
+/** The saved start screen holds the data that the new-thread dialog asks for. */
+function dialogData(props: Record<string, unknown>): void {
+    const { repos, picker, defaultRepo } = savedPage('home/start').props;
+    props.newThread = { repos, picker, defaultRepo };
+}
+
+const keyAtBody = (key: string, repeat: boolean) => `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, shiftKey: ${key === '?'}, repeat: ${repeat}, bubbles: true }))`;
+
+test('C opens the new thread dialog', async ({ yak, page }) => {
+    await yak.open('home/start', dialogData);
+
+    await page.keyboard.press('c');
+
+    await expect(page.getByTestId('new-thread-dialog')).toBeVisible();
+});
+
+test('the question mark opens a dialog that lists every entry in the table', async ({ yak, page }) => {
+    await yak.open('home/start');
+
+    await page.keyboard.press('?');
+
+    const dialog = page.getByTestId('shortcuts-dialog');
+    await expect(dialog).toBeVisible();
+    for (const [id, { label, group }] of Object.entries(SHORTCUTS)) {
+        await expect(page.getByTestId(`shortcut-${id}`)).toContainText(label);
+        await expect(dialog.getByRole('heading', { name: group, exact: true })).toBeVisible();
+    }
+    for (const { label } of PALETTE_KEYS) {
+        await expect(dialog).toContainText(label);
+    }
+    await expect(dialog.getByRole('heading', { name: 'In the palette' })).toBeVisible();
+});
+
+test('G then H goes to Home', async ({ yak, page }) => {
+    await yak.open('thread/shell-stack');
+    yak.serve('home/start');
+
+    await page.keyboard.press('g');
+    await page.keyboard.press('h');
+
+    await expect(page).toHaveURL('http://yak.test/');
+});
+
+test('G then P on a thread page opens the preview, and away from a thread it does nothing', async ({ yak, page }) => {
+    await yak.open('thread/shell-stack');
+    const opened = await recordWindowOpenCalls(page);
+
+    await page.keyboard.press('g');
+    await page.keyboard.press('p');
+
+    await expect.poll(async () => (await opened()).at(-1)).toEqual(['https://login.yak.example.com/', '_blank', 'noopener']);
+
+    await yak.open('home/start');
+    const openedAtHome = await recordWindowOpenCalls(page);
+    await page.keyboard.press('g');
+    await page.keyboard.press('p');
+    // The same keys on a thread page opened the preview at once, so a moment on the clock is enough to see that none does here.
+    await page.clock.fastForward(1000);
+
+    expect(await openedAtHome()).toEqual([]);
+    expect(new URL(page.url()).pathname).toBe('/');
+});
+
+test('a hotkey letter typed in an input types the letter and runs nothing', async ({ yak, page }) => {
+    await yak.open('thread/shell-stack', dialogData);
+    yak.answer('GET', '/threads/thread01/files', () => ({ json: yak.answers['/threads/thread01/files?scope=repo&path='] }));
+    yak.answer('GET', '/threads/thread01/files/content', () => ({ json: { state: 'ready', canEdit: true, path: 'alpha.txt', sha256: 'a', size: 6, isBinary: false, isTooLarge: false, content: 'alpha\n', headContent: null, language: 'text' } }));
+
+    const composer = page.getByTestId('thread-composer-input');
+    await composer.click();
+    await page.keyboard.type('c?');
+
+    await expect(composer).toHaveValue('c?');
+    await expect(page.getByTestId('new-thread-dialog')).toHaveCount(0);
+    await expect(page.getByTestId('shortcuts-dialog')).toHaveCount(0);
+
+    // The same in the code editor, which a person reaches through the palette.
+    await openPalette(page);
+    await page.getByTestId('app-palette').fill('open file');
+    await page.keyboard.press('Enter');
+    await page.getByTestId('app-palette').fill('alpha');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('files-open-path')).toContainText('alpha.txt');
+    await page.locator('.cm-content').click();
+    await page.keyboard.type('c?');
+
+    await expect(page.locator('.cm-content')).toContainText('c?');
+    await expect(page.getByTestId('new-thread-dialog')).toHaveCount(0);
+    await expect(page.getByTestId('shortcuts-dialog')).toHaveCount(0);
+});
+
+test('Cmd+K opens the palette while focus is in the composer', async ({ yak, page }) => {
+    await yak.open('thread/shell-stack');
+
+    await page.getByTestId('thread-composer-input').click();
+    await page.keyboard.press('Meta+k');
+
+    await expect(page.getByTestId('app-palette')).toBeVisible();
+});
+
+test('a hotkey does nothing while a menu is open, or on a repeated keydown', async ({ yak, page }) => {
+    await yak.open('thread/shell-stack');
+    await page.getByTestId('thread-menu').click();
+    await expect(page.getByRole('menu')).toBeVisible();
+
+    // Base UI stops a keydown at the menu itself, so the key comes from outside it, as with focus elsewhere on the page.
+    await page.evaluate(keyAtBody('?', false));
+    await page.clock.fastForward(1000);
+    await expect(page.getByTestId('shortcuts-dialog')).toHaveCount(0);
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await page.evaluate(keyAtBody('?', true));
+    await page.clock.fastForward(1000);
+    await expect(page.getByTestId('shortcuts-dialog')).toHaveCount(0);
+
+    // The same key without `repeat` shows that the page was ready to react to the first one.
+    await page.evaluate(keyAtBody('?', false));
+    await expect(page.getByTestId('shortcuts-dialog')).toBeVisible();
+});
+
+test('the slash key focuses the changed files filter without typing a slash', async ({ yak, page }) => {
+    await yak.open('thread/shell-stack');
+    await page.getByTestId('thread-dock-toggle-files').click();
+    await expect(page.getByTestId('changes-pane')).toBeVisible();
+    await expect(page.getByTestId('changes-filter-hint')).toBeVisible();
+
+    await page.keyboard.press('/');
+
+    const filter = page.getByLabel('Filter files');
+    await expect(filter).toBeFocused();
+    await expect(filter).toHaveValue('');
+});

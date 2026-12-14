@@ -145,8 +145,8 @@ class ExistingFixPrFinder
     }
 
     /**
-     * `Tests\Api\Integration\Common\AccuracyScoreAPITest` becomes
-     * `/Api/Integration/Common/AccuracyScoreAPITest.php` -- the namespace
+     * `Tests\Api\Integration\Common\WeeklyReportsAPITest` becomes
+     * `/Api/Integration/Common/WeeklyReportsAPITest.php` -- the namespace
      * root is dropped because its directory casing is a project convention
      * (`Tests\` maps to `tests/` in this codebase and most others).
      */

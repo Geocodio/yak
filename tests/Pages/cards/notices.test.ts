@@ -1,0 +1,198 @@
+import { expect, test } from '../support/yak.ts';
+
+const notice = (page: import('playwright/test').Page) => page.getByTestId('thread-notice');
+
+test.describe('the rebuild card', () => {
+    test('shows step 3 of 6 with the detail lines while the sandbox is rebuilt', async ({ yak, page }) => {
+        await yak.open('thread/cards/rebuilding');
+
+        await expect(notice(page)).toContainText('Rebuilding the sandbox');
+        await expect(page.getByTestId('rebuild-step-count')).toHaveText('Step 3 of 6');
+        await expect(page.getByTestId('restore-progress')).toContainText('Run .yak/setup.sh');
+        await expect(page.getByTestId('restore-progress')).toContainText('Installs what the repository needs to run.');
+        await expect(page.getByTestId('restore-progress')).toContainText('added 120 packages');
+        await expect(page.getByTestId('thread-status-pill')).toHaveText('Rebuilding');
+        await expect(page.getByTestId('environment-status-card')).toContainText('Rebuilding, step 3 of 6');
+        await expect(page.getByTestId('environment-status-card')).toContainText('Run .yak/setup.sh.');
+    });
+
+    test('shows the failed step with Retry, and Retry resumes the restore', async ({ yak, page }) => {
+        await yak.open('thread/cards/rebuild-failed');
+        const panel = page.getByTestId('rebuild-failed-panel');
+
+        await expect(notice(page)).toContainText('Rebuilding the sandbox stopped at step 3');
+        await expect(panel).toContainText('.yak/setup.sh stopped with exit code 127');
+        await expect(page.getByTestId('rebuild-output-tail')).toContainText('composer: not found');
+        await expect(page.getByTestId('restore-retry')).toHaveText('Retry from this step');
+        await expect(panel).toContainText('Open the script on GitHub');
+        await expect(panel).toContainText('Start a new thread from this branch');
+        await expect(page.getByTestId('thread-status-pill')).toHaveText('Rebuild failed');
+        await expect(page.getByTestId('environment-status-card')).toContainText('Rebuild stopped at step 3');
+        await expect(page.getByTestId('sidebar-restore-retry')).toHaveText('Retry from this step');
+
+        await page.getByTestId('restore-retry').click();
+
+        await yak.waitForSent('POST', '/threads/thread01/restore/retry');
+    });
+
+    test('renders a failed step that has no output tail and no exit code', async ({ yak, page }) => {
+        await yak.open('thread/cards/rebuild-failed', ({ notice }) => {
+            Object.assign(notice!.restoreSteps[2], { key: 'checkout_branch', label: 'Check out the thread branch', outputTail: [], exitCode: null, error: 'Branch is gone' });
+        });
+
+        await expect(page.getByTestId('rebuild-failed-panel')).toContainText('Check out the thread branch stopped');
+        await expect(page.getByTestId('rebuild-failed-panel')).toContainText('Branch is gone');
+        await expect(page.getByTestId('rebuild-failed-panel')).not.toContainText('exit code');
+        await expect(page.getByTestId('restore-retry')).toBeVisible();
+    });
+
+    test.describe('on a phone', () => {
+        test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+        test('keeps a failed rebuild in view with its retry', async ({ yak, page }) => {
+            await yak.open('thread/cards/rebuild-failed');
+
+            await expect(page.getByTestId('failed-step-strip')).toContainText('Step 3 of 6 failed');
+            await expect(page.getByTestId('strip-restore-retry')).toBeVisible();
+        });
+    });
+});
+
+test.describe('the waiting cards', () => {
+    test('shows the account card with its turn meter and queue position', async ({ yak, page }) => {
+        await yak.open('thread/cards/waiting-for-account');
+
+        await expect(notice(page)).toContainText('Work is already running its 2 turns at once');
+        await expect(notice(page)).toContainText('Turns on this account');
+        await expect(notice(page)).toContainText('Only account admins can change this limit.');
+    });
+
+    test('shows the sandbox card with a slot strip, a legend and when a sandbox frees, and the capacity in the overview', async ({ yak, page }) => {
+        await yak.open('thread/cards/waiting-for-sandbox');
+
+        await expect(page.getByTestId('waiting-capacity').locator('summary')).toContainText('2 of 2 sandboxes awake');
+        await expect(page.getByTestId('waiting-place')).toContainText('2nd in line of 2');
+        await expect(page.getByTestId('waiting-estimate')).toContainText('Next one frees in about 7 minutes.');
+        await page.getByTestId('waiting-capacity').locator('summary').click();
+
+        await expect(notice(page)).toContainText('All 2 sandboxes are awake. Yak can stop a paused sandbox once it has been idle for 10 minutes');
+        await expect(notice(page)).not.toContainText('usually within a few minutes');
+        await expect(page.getByTestId('waiting-slots').locator('li')).toHaveCount(2);
+        await expect(page.getByTestId('waiting-slot-details')).toHaveCount(0);
+        await expect(page.getByTestId('waiting-legend')).toContainText('Running a turn');
+    });
+
+    test('moves the thread to the front with Run next', async ({ yak, page }) => {
+        await yak.open('thread/cards/waiting-for-sandbox');
+        yak.answer('POST', '/threads/thread01/run-next', () => {
+            Object.assign(yak.props.waitingForPlace, { place: 1, isNext: true, canRunNext: false });
+        });
+
+        await page.getByTestId('waiting-run-next').click();
+
+        await yak.waitForSent('POST', '/threads/thread01/run-next');
+        await expect(page.getByTestId('waiting-place')).toContainText('Next in line');
+        await expect(page.getByTestId('waiting-run-next')).toHaveCount(0);
+    });
+
+    test('keeps the capacity in the folded details of the overview, and shows none without capacity values', async ({ yak, page }) => {
+        await yak.open('thread/cards/waiting-for-sandbox');
+
+        await page.getByTestId('overview-fold-summary').click();
+
+        await expect(page.getByTestId('capacity-block')).toContainText('Turns on Work');
+        await expect(page.getByTestId('capacity-block')).toContainText('Awake sandboxes');
+        await expect(page.getByTestId('capacity-block')).toContainText('Your share');
+
+        await yak.open('thread/working');
+        await page.getByTestId('overview-fold-summary').click();
+
+        await expect(page.getByTestId('environment-visibility')).toBeVisible();
+        await expect(page.getByTestId('capacity-block')).toHaveCount(0);
+    });
+
+    test('shows the share card with the sandboxes of the viewer', async ({ yak, page }) => {
+        await yak.open('thread/cards/waiting-for-share');
+
+        await expect(notice(page)).toContainText('Waiting for your share of sandboxes');
+        await expect(page.getByTestId('waiting-own-threads')).toContainText('Paused, idle 2m');
+    });
+
+    test('shows the repository setup notice', async ({ yak, page }) => {
+        await yak.open('thread/cards/waiting-for-repository');
+
+        await expect(notice(page)).toContainText('Waiting for repository setup');
+        await expect(notice(page)).toContainText('This thread starts by itself as soon as setup finishes');
+    });
+});
+
+test.describe('the account and limit notices', () => {
+    test('shows Replace token to the account owner on a token problem', async ({ yak, page }) => {
+        await yak.open('thread/cards/account-invalid');
+
+        await expect(page.locator('[data-testid="thread-notice"][data-kind="account_invalid"]')).toBeVisible();
+        await expect(page.getByTestId('thread-replace-token')).toHaveText('Replace token');
+        await expect(page.getByTestId('thread-start-own-account')).toHaveText('Start a new thread on your own account');
+    });
+
+    test('shows the reset time, a countdown and a new thread on another account on a usage limit', async ({ yak, page }) => {
+        await yak.open('thread/cards/usage-limit');
+
+        await expect(notice(page)).toContainText('Usage limit reached');
+        await expect(page.getByTestId('usage-reset')).toContainText('Resets at');
+        await expect(page.getByTestId('usage-countdown')).toBeVisible();
+        await expect(page.getByTestId('usage-limit-new-thread')).toHaveText('Start a new thread on another account');
+        await expect(page.getByTestId('usage-limit-new-thread')).toHaveAttribute('href', /\/threads\/new$/);
+        await expect(page.getByTestId('thread-composer').locator('textarea')).toHaveAttribute('placeholder', 'Message Yak. It reads this after the limit resets.');
+        await expect(page.locator('body')).not.toContainText('null');
+    });
+
+    test('shows the push failed notice', async ({ yak, page }) => {
+        await yak.open('thread/cards/push-failed');
+
+        await expect(page.locator('[data-testid="thread-notice"][data-kind="push_failed"]')).toBeVisible();
+        await expect(notice(page)).toContainText('Commits not pushed to GitHub');
+        await expect(notice(page)).toContainText('Yak could not push the latest commits to GitHub');
+    });
+
+    test('shows where conflicting work was saved', async ({ yak, page }) => {
+        await yak.open('thread/cards/work-rescued');
+
+        await expect(page.locator('[data-testid="thread-notice"][data-kind="work_rescued"]')).toBeVisible();
+        await expect(notice(page)).toContainText('They are saved on yak/fix-yak-wip.');
+    });
+});
+
+test.describe('the notices with a button', () => {
+    test('Continue starts a new turn after a guard stop', async ({ yak, page }) => {
+        await yak.open('thread/cards/guard-stop');
+
+        await page.getByTestId('thread-continue').click();
+
+        await yak.waitForSent('POST', '/threads/thread01/continue');
+    });
+
+    test('shows a viewer who may only read the guard stop without Continue', async ({ yak, page }) => {
+        await yak.open('thread/cards/guard-stop', ({ composer }) => {
+            composer.state = 'readonly';
+        });
+
+        await expect(notice(page)).toBeVisible();
+        await expect(page.getByTestId('thread-continue')).toHaveCount(0);
+    });
+
+    test('asks the owner once to publish what the sub-threads made, and sends the agreement', async ({ yak, page }) => {
+        await yak.open('thread/cards/publish-held');
+        await expect(page.locator('[data-testid="thread-notice"][data-kind="publish_held"]')).toContainText('Publish 2 branches to GitHub?');
+        yak.answer('POST', '/threads/thread01/pull-request', () => {
+            yak.props.notice = null;
+        });
+
+        await page.getByTestId('thread-publish-held').click();
+        await expect(page.getByTestId('private-publish-dialog')).toContainText('Publish 2 branches to GitHub?');
+        await page.getByTestId('private-publish-confirm').click();
+
+        expect((await yak.waitForSent('POST', '/threads/thread01/pull-request')).body).toMatchObject({ acknowledged_private_publish: true });
+        await expect(page.locator('[data-testid="thread-notice"][data-kind="publish_held"]')).toBeHidden();
+    });
+});

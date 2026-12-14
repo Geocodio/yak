@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { LogEntrySheet } from '@/components/shared/LogEntrySheet';
 import { TranscriptOverlay } from '@/components/shared/TranscriptOverlay';
@@ -27,6 +28,9 @@ export function runLogMeta(run: { startedAt: string | null; stepCount: number; d
         .filter((part) => part !== null)
         .join(' · ');
 }
+
+/** What the log says in the address: the open step, or the run until its first step is open. */
+type LogQuery = { log?: number; run?: string };
 
 const EMPTY_TEXT = 'This run has no recorded steps.';
 
@@ -74,13 +78,27 @@ export function RunLogOverlay({
         }
     }, [selectedId, status, hasMore, entries]);
 
+    const written = useRef<{ path: string; patch: LogQuery } | null>(null);
+
+    // A refresh that started before the open step changed ends with the address it started with, which names another step.
+    useEffect(
+        () =>
+            router.on('success', () => {
+                if (written.current?.path === window.location.pathname) {
+                    replaceTaskQuery(written.current.patch);
+                }
+            }),
+        [],
+    );
+
     if (target === null) {
         return null;
     }
 
     // Only a thread's log has an address that opens it again; a pull request's or a repository's does not.
-    const writeUrl = (patch: { log?: number; run?: string }) => {
+    const writeUrl = (patch: LogQuery) => {
         if (target.kind !== 'url') {
+            written.current = { path: window.location.pathname, patch };
             replaceTaskQuery(patch);
         }
     };

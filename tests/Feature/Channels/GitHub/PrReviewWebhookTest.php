@@ -41,7 +41,7 @@ it('handles pull_request events at the legacy /webhooks/ci/github URL', function
         'pull_request' => [
             'html_url' => 'https://github.com/acme/api/pull/99',
             'number' => 99, 'title' => '', 'body' => '',
-            'draft' => false, 'user' => ['login' => 'mathias'],
+            'draft' => false, 'user' => ['login' => 'alex'],
             'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
         ],
         'repository' => ['full_name' => 'acme/api'],
@@ -74,7 +74,7 @@ it('enqueues a full review task for pull_request.opened on a non-draft PR', func
             'title' => 'T',
             'body' => 'B',
             'draft' => false,
-            'user' => ['login' => 'mathias'],
+            'user' => ['login' => 'alex'],
             'head' => ['ref' => 'feat/x', 'sha' => 'aaa'],
             'base' => ['ref' => 'main', 'sha' => 'bbb'],
         ],
@@ -102,7 +102,7 @@ it('skips draft PRs', function () {
         'pull_request' => [
             'html_url' => 'https://github.com/acme/api/pull/2',
             'draft' => true,
-            'user' => ['login' => 'mathias'],
+            'user' => ['login' => 'alex'],
             'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 2, 'title' => '', 'body' => '',
         ],
@@ -180,7 +180,7 @@ it('skips when the repo has pr_review_enabled = false', function () {
         'action' => 'opened',
         'pull_request' => [
             'html_url' => 'https://github.com/acme/api/pull/4',
-            'draft' => false, 'user' => ['login' => 'mathias'],
+            'draft' => false, 'user' => ['login' => 'alex'],
             'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 4, 'title' => '', 'body' => '',
         ],
@@ -395,7 +395,7 @@ it('dedups same PR + head SHA', function () {
         'action' => 'opened',
         'pull_request' => [
             'html_url' => 'https://github.com/acme/api/pull/5',
-            'draft' => false, 'user' => ['login' => 'mathias'],
+            'draft' => false, 'user' => ['login' => 'alex'],
             'head' => ['ref' => 'x', 'sha' => 'same-sha'],
             'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 5, 'title' => '', 'body' => '',
@@ -427,7 +427,7 @@ it('holds a review for a PR opened while the repository is being set up, then ru
         'pull_request' => [
             'html_url' => 'https://github.com/acme/api/pull/7',
             'number' => 7, 'title' => '', 'body' => '',
-            'draft' => false, 'user' => ['login' => 'mathias'],
+            'draft' => false, 'user' => ['login' => 'alex'],
             'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
         ],
         'repository' => ['full_name' => 'acme/api'],

@@ -66,7 +66,7 @@ function localTranscript(int $extraTurns = 0): string
  */
 function teleportedThread(int $extraTurns = 0): array
 {
-    $user = User::factory()->create(['name' => 'Mathias Hansen']);
+    $user = User::factory()->create(['name' => 'Alex Morgan']);
     $thread = Thread::factory()->create(['owner_user_id' => $user->id]);
     $store = app(SessionStore::class);
     $body = localTranscript($extraTurns);
@@ -94,7 +94,7 @@ it('groups the uploaded transcript into turns and stops at the teleport', functi
         ->where('localTurnStints.0.startedAt', '2026-11-13T16:12:00Z')
         ->where('localTurnStints.0.endedAt', '2026-11-14T09:00:00Z')
         ->where('localTurnStints.0.hasMore', false)
-        ->where('localTurnStints.0.authorInitials', 'MH')
+        ->where('localTurnStints.0.authorInitials', 'AM')
         ->has('localTurnStints.0.turns', 2)
         ->where('localTurnStints.0.turns.0.html', "<p>Find the <strong>duplicate</strong> plan</p>\n")
         ->has('localTurnStints.0.turns.0.items', 2)

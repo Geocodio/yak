@@ -37,8 +37,8 @@ beforeEach(function (): void {
     Storage::fake('artifacts');
     Process::fake(['*' => Process::result('["cc", "from", "subject", "to"]')]);
 
-    $this->user = User::factory()->create(['email' => 'mathias@geocod.io', 'name' => 'Mathias Hansen']);
-    UserEmailAddress::factory()->confirmed()->for($this->user)->create(['email' => 'mhansen@hey.com']);
+    $this->user = User::factory()->create(['email' => 'alex@example.org', 'name' => 'Alex Morgan']);
+    UserEmailAddress::factory()->confirmed()->for($this->user)->create(['email' => 'amorgan@example.com']);
     Repository::factory()->create(['slug' => 'acme', 'is_active' => true]);
 });
 
@@ -76,12 +76,12 @@ it('rejects a wrong webhook password with 403', function () {
 it('verifies DKIM on the raw message', function () {
     postEmail()->assertCreated();
 
-    Process::assertRan(fn (PendingProcess $process) => $process->command === ['python3', app_path('Channels/Email/dkim_verify.py'), 'hey.com']
-        && str_contains((string) $process->input, 'From: Mathias Hansen <mhansen@hey.com>'));
+    Process::assertRan(fn (PendingProcess $process) => $process->command === ['python3', app_path('Channels/Email/dkim_verify.py'), 'example.com']
+        && str_contains((string) $process->input, 'From: Alex Morgan <amorgan@example.com>'));
 });
 
 it('does not start DKIM verification for senders it does not know', function () {
-    expectDropped(postEmail(['FromFull' => ['Email' => 'stranger@hey.com']]), 'unknown_sender');
+    expectDropped(postEmail(['FromFull' => ['Email' => 'stranger@example.com']]), 'unknown_sender');
 
     Process::assertNothingRan();
 });
@@ -111,10 +111,10 @@ it('accepts unsigned mail when the DKIM check is turned off', function () {
 });
 
 it('drops unknown senders and unconfirmed addresses', function (string $sender) {
-    UserEmailAddress::factory()->unconfirmed()->for($this->user)->create(['email' => 'pending@hey.com']);
+    UserEmailAddress::factory()->unconfirmed()->for($this->user)->create(['email' => 'pending@example.com']);
 
     expectDropped(postEmail(['FromFull' => ['Email' => $sender]]), 'unknown_sender');
-})->with(['stranger@hey.com', 'pending@hey.com']);
+})->with(['stranger@example.com', 'pending@example.com']);
 
 it('drops auto-submitted and bulk mail', function (array $headers) {
     expectDropped(postEmail(headers: $headers), 'auto_submitted');
@@ -131,7 +131,7 @@ it('drops a repeat Message-ID', function () {
 it('drops a reply in a thread that already created a task', function () {
     postEmail()->assertCreated();
 
-    postEmail(headers: ['Message-ID' => '<reply-1@hey.com>', 'References' => '<forward-1@hey.com>'])
+    postEmail(headers: ['Message-ID' => '<reply-1@example.com>', 'References' => '<forward-1@example.com>'])
         ->assertOk()->assertJson(['skipped' => 'thread_follow_up']);
 
     expect(YakTask::query()->count())->toBe(1);
@@ -140,7 +140,7 @@ it('drops a reply in a thread that already created a task', function () {
 it('drops a reply to a Yak auto-reply', function () {
     EmailMessage::query()->create(['message_id' => 'ack-1@yak.example.test', 'direction' => 'outbound']);
 
-    expectDropped(postEmail(headers: ['Message-ID' => '<reply-1@hey.com>', 'In-Reply-To' => '<ack-1@yak.example.test>']), 'thread_follow_up');
+    expectDropped(postEmail(headers: ['Message-ID' => '<reply-1@example.com>', 'In-Reply-To' => '<ack-1@yak.example.test>']), 'thread_follow_up');
 });
 
 it('drops the 31st task in an hour for one user', function () {
@@ -148,10 +148,10 @@ it('drops the 31st task in an hour for one user', function () {
     $differentMail = fn (int $number): array => ['TextBody' => str_replace('Errors 1,718,278', "Errors {$number}", forwardedEmailBody('gmail'))];
 
     foreach (range(1, 30) as $number) {
-        postEmail($differentMail($number), ['Message-ID' => "<forward-{$number}@hey.com>"])->assertCreated();
+        postEmail($differentMail($number), ['Message-ID' => "<forward-{$number}@example.com>"])->assertCreated();
     }
 
-    postEmail($differentMail(31), ['Message-ID' => '<forward-31@hey.com>'])->assertOk()->assertJson(['skipped' => 'rate_limited']);
+    postEmail($differentMail(31), ['Message-ID' => '<forward-31@example.com>'])->assertOk()->assertJson(['skipped' => 'rate_limited']);
     expect(YakTask::query()->count())->toBe(30);
 });
 
@@ -159,10 +159,10 @@ it('counts every task a multi-repo forward creates against the hourly limit', fu
     Repository::factory()->create(['slug' => 'acme-website', 'is_active' => true]);
 
     foreach (range(1, 15) as $number) {
-        postEmail(['TextBody' => str_replace('Errors 1,718,278', "Errors {$number}", forwardedEmailBody('gmail', 'Check acme and acme-website'))], ['Message-ID' => "<multi-{$number}@hey.com>"])->assertCreated();
+        postEmail(['TextBody' => str_replace('Errors 1,718,278', "Errors {$number}", forwardedEmailBody('gmail', 'Check acme and acme-website'))], ['Message-ID' => "<multi-{$number}@example.com>"])->assertCreated();
     }
 
-    postEmail(['TextBody' => str_replace('Errors 1,718,278', 'Errors 99', forwardedEmailBody('gmail'))], ['Message-ID' => '<one-more@hey.com>'])->assertOk()->assertJson(['skipped' => 'rate_limited']);
+    postEmail(['TextBody' => str_replace('Errors 1,718,278', 'Errors 99', forwardedEmailBody('gmail'))], ['Message-ID' => '<one-more@example.com>'])->assertOk()->assertJson(['skipped' => 'rate_limited']);
     expect(YakTask::query()->count())->toBe(30);
 });
 
@@ -176,12 +176,12 @@ it('answers 200 for malformed payloads', function (array $payload) {
 
 it('answers 200 when optional fields are malformed', function () {
     test()->withBasicAuth('yak', 'secret')
-        ->postJson('/webhooks/email', ['FromFull' => ['Email' => 'mhansen@hey.com'], 'Headers' => 'nope', 'Attachments' => 'nope'])
+        ->postJson('/webhooks/email', ['FromFull' => ['Email' => 'amorgan@example.com'], 'Headers' => 'nope', 'Attachments' => 'nope'])
         ->assertOk()->assertJson(['skipped' => 'wrong_recipient']);
 });
 
 it('records a declined observation for each drop', function () {
-    postEmail(['FromFull' => ['Email' => 'stranger@hey.com']]);
+    postEmail(['FromFull' => ['Email' => 'stranger@example.com']]);
 
     expect(Observation::query()->where('kind', 'email.unknown_sender')->exists())->toBeTrue();
 });
@@ -197,16 +197,16 @@ it('creates a task attributed to the sender with email context', function () {
         ->and($task->repo)->toBe('acme')
         ->and($task->external_id)->toBe('EMAIL-' . now()->format('Ymd') . '-1')
         ->and($task->started_by_user_id)->toBe($this->user->id)
-        ->and($task->author_name)->toBe('Mathias Hansen')
+        ->and($task->author_name)->toBe('Alex Morgan')
         ->and($task->description)->toStartWith("Figure out why the error consumption is so high, and whether it's in the acme repo")
         ->and($task->description)->toContain('consumed 82%')
         ->and($context['email'])->toMatchArray([
-            'from' => 'mhansen@hey.com',
+            'from' => 'amorgan@example.com',
             'subject' => "Fwd: You've consumed 82% of your monthly pay-as-you-go budget for errors",
-            'message_id' => 'forward-1@hey.com',
+            'message_id' => 'forward-1@example.com',
             'original_sender' => 'Sentry <noreply@md.getsentry.com>',
         ])
-        ->and(EmailMessage::query()->where('message_id', 'forward-1@hey.com')->value('yak_task_id'))->toBe($task->id)
+        ->and(EmailMessage::query()->where('message_id', 'forward-1@example.com')->value('yak_task_id'))->toBe($task->id)
         ->and($task->channel_card)->toMatchArray([
             'channel' => 'email',
             'reference' => $context['email']['from'],
@@ -288,7 +288,7 @@ it('creates one task per repo for multi-repo notes', function () {
 });
 
 it('drops a From header that lists more than one address', function () {
-    expectDropped(postEmail(['From' => 'mhansen@hey.com, attacker@evil.test']), 'malformed');
+    expectDropped(postEmail(['From' => 'amorgan@example.com, attacker@evil.test']), 'malformed');
 });
 
 it('drops mail that was not addressed to the inbound address', function () {
@@ -299,11 +299,11 @@ it('drops mail that was not addressed to the inbound address', function () {
 });
 
 it('accepts Yak in CC, ignoring case', function () {
-    postEmail(['ToFull' => [['Email' => 'someone@hey.com']], 'CcFull' => [['Email' => 'YAK@yak.example.test']], 'OriginalRecipient' => ''])->assertCreated();
+    postEmail(['ToFull' => [['Email' => 'someone@example.com']], 'CcFull' => [['Email' => 'YAK@yak.example.test']], 'OriginalRecipient' => ''])->assertCreated();
 });
 
 it('rejects a BCC, because no signed header names Yak', function () {
-    expectDropped(postEmail(['ToFull' => [['Email' => 'someone@hey.com']], 'OriginalRecipient' => 'yak@yak.example.test']), 'dkim_failed');
+    expectDropped(postEmail(['ToFull' => [['Email' => 'someone@example.com']], 'OriginalRecipient' => 'yak@yak.example.test']), 'dkim_failed');
 });
 
 it('reports the created task in the shape webhook telemetry reads', function () {

@@ -25,7 +25,7 @@ export function RebuildCard({ notice, threadId, repo, branch, readonly }: { noti
                     {steps.length > 0 && (
                         <>
                             <div className="mt-3 flex items-center gap-3">
-                                <div className="h-1.5 flex-1 overflow-hidden rounded-pill bg-panel-2" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={doneCount}>
+                                <div className="h-1.5 flex-1 overflow-hidden rounded-pill bg-panel-2" role="progressbar" aria-label="Rebuild steps done" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={doneCount}>
                                     <div className={cn('h-full rounded-pill', isFailed ? 'bg-fail' : 'bg-brand')} style={{ width: `${(doneCount / steps.length) * 100}%` }} />
                                 </div>
                                 <span className="shrink-0 text-[12px] text-muted" data-testid="rebuild-step-count">

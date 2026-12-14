@@ -71,7 +71,7 @@ export const ShotScene: React.FC<ShotSceneProps> = ({ block, manifest, theme, fo
     : 0;
 
   const footage = still ? (
-    <Img src={src} style={{ width: manifest.width, height: manifest.height, objectFit: 'cover' }} />
+    <Img src={src} alt="" style={{ width: manifest.width, height: manifest.height, objectFit: 'cover' }} />
   ) : (
     <OffthreadVideo
       src={src}

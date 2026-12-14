@@ -23,6 +23,12 @@ final readonly class TaskStop
         public bool $canContinueAsIs = false,
     ) {}
 
+    /** A person pressed Stop and left it there. Yak waits for them and starts nothing by itself. */
+    public static function byPerson(string $name): self
+    {
+        return new self(StopKind::NeedsYou, "{$name} stopped this request.", "{$name} stopped the turn.", 'Send a message to go on.');
+    }
+
     public static function refreshingWorkspace(string $repositorySlug, string $detail): self
     {
         return new self(

@@ -3,17 +3,13 @@
 use App\Enums\ThreadSandboxState;
 use App\Jobs\CaptureAppNoteScreenshotJob;
 use App\Models\Thread;
-use App\Models\ThreadNote;
 use App\Models\User;
-use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewHosts;
 use App\Services\Threads\ThreadSandbox;
-use App\Services\Threads\ThreadShell;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Storage;
 
 require_once __DIR__ . '/../Feature/Threads/Notes/NoteTestHelpers.php';
 
@@ -102,18 +98,4 @@ function appNotesPreviewWorld(string $variant = 'app', float $lateSeconds = 0): 
     $jonas = User::factory()->create(['name' => 'Jonas Lund']);
 
     return [enableAppPreview($thread, $variant, $lateSeconds), $priya, $jonas];
-}
-
-/**
- * Takes the note's picture the way the queued job does, with the sandbox's browser and the pull faked.
- */
-function runAppNoteScreenshot(Thread $thread, ThreadNote $note): void
-{
-    Storage::fake('artifacts');
-    Cache::put("thread-preview:ready:{$thread->id}", ['port' => 5173, 'at' => now()->getTimestamp()], 60);
-    app()->instance(SandboxManager::class, noteFakeSandboxes());
-    $shell = noteFakeShell(fn (): string => notePagePng());
-    app()->bind(ThreadShell::class, fn () => $shell);
-
-    app()->call([new CaptureAppNoteScreenshotJob($note->id), 'handle']);
 }

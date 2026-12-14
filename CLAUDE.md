@@ -211,8 +211,17 @@ This project has domain-specific skills available. You MUST activate the relevan
 ## Test Patterns
 
 - Feature tests use `RefreshDatabase` globally (configured in `tests/Pest.php`)
-- Page tests use Inertia's `assertInertia` (`Inertia\Testing\AssertableInertia`) on controller responses; browser tests target `data-testid` hooks
-- Browser tests live in `tests/Browser/` using Pest Browser plugin (Playwright)
+- Put a check in the cheapest place that can fail for it:
+  1. What the server sends or does: a feature test, with `assertInertia` (`Inertia\Testing\AssertableInertia`) for the props of a page
+  2. A rule in TypeScript: a logic test, `*.test.mjs` beside the code, run with `node --test`. Move a rule out of a component into a `.ts` file to test it there
+  3. What a page shows, or does on a click, a key, a live event or a narrow screen: a page test in `tests/Pages/`
+  4. A complete journey of a person through the real server: a browser test in `tests/Browser/`. There are about 50; a detail of one screen never gets its own
+- Page tests (`npm run test:pages`) open the real bundle in Playwright without PHP: the server's answers come from `tests/Fixtures/pages/*.json`. Build the bundle first with `npm run build:test`
+  - `tests/Feature/Pages/*` save those pages from the real server and fail when its shape changes. `UPDATE_PAGE_FIXTURES=1 php artisan test tests/Feature/Pages` saves them again. One saved page per state that the server builds; small variants go in the `change` argument of `yak.open()`
+  - `tests/Pages/support/yak.ts` is the fake server: `open`, `answer`, `sentTo`, `append` for a live event, `join` for a second person. `page.clock` moves the time
+  - `tests/Pages/every-page.test.ts` checks every saved page in light, dark and phone width, with axe
+- Never wait for a time. Wait for the state: `expect(locator)` in page tests, an `assert…` step or `waitUntil…` helper in browser tests
+- Browser tests use the Pest Browser plugin (Playwright) and target `data-testid` hooks. The tests of two people start Redis and Reverb themselves and need `redis-server` and the bundle of `npm run build:test`
 - Use factories for model creation; check for existing states before manual setup
 - `Process::fake()` patterns: specific patterns before wildcards
 - `Http::fake()` with URL patterns for external API tests

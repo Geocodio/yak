@@ -22,12 +22,12 @@ function finder(): ExistingFixPrFinder
 
 test('matches a pull request that changes the test class file', function () {
     $match = finder()->match(
-        collect([candidate(['tests/Api/Integration/Common/AccuracyScoreAPITest.php'])]),
-        'Tests\Api\Integration\Common\AccuracyScoreAPITest',
+        collect([candidate(['tests/Api/Integration/Common/WeeklyReportsAPITest.php'])]),
+        'Tests\Api\Integration\Common\WeeklyReportsAPITest',
     );
 
     expect($match)->not->toBeNull();
-    expect($match->reason)->toBe('changes tests/Api/Integration/Common/AccuracyScoreAPITest.php');
+    expect($match->reason)->toBe('changes tests/Api/Integration/Common/WeeklyReportsAPITest.php');
 });
 
 test('does not match a same-named test in a different namespace', function () {
@@ -51,28 +51,28 @@ test('falls back to the file basename only when the class name was truncated', f
 
 test('matches when the pull request title names the test class', function () {
     $match = finder()->match(
-        collect([candidate(['src/Helper.php'], title: 'Fix AccuracyScoreAPITest after the rename')]),
-        'Tests\Api\AccuracyScoreAPITest',
+        collect([candidate(['src/Helper.php'], title: 'Fix WeeklyReportsAPITest after the rename')]),
+        'Tests\Api\WeeklyReportsAPITest',
     );
 
     expect($match)->not->toBeNull();
-    expect($match->reason)->toBe('title names AccuracyScoreAPITest');
+    expect($match->reason)->toBe('title names WeeklyReportsAPITest');
 });
 
 test('matches when the pull request description names the test class', function () {
     $match = finder()->match(
-        collect([candidate(['src/Helper.php'], body: 'This also repairs AccuracyScoreAPITest.')]),
-        'Tests\Api\AccuracyScoreAPITest',
+        collect([candidate(['src/Helper.php'], body: 'This also repairs WeeklyReportsAPITest.')]),
+        'Tests\Api\WeeklyReportsAPITest',
     );
 
     expect($match)->not->toBeNull();
-    expect($match->reason)->toBe('description names AccuracyScoreAPITest');
+    expect($match->reason)->toBe('description names WeeklyReportsAPITest');
 });
 
 test('returns null when nothing matches', function () {
     $match = finder()->match(
         collect([candidate(['src/Helper.php'], title: 'Unrelated work')]),
-        'Tests\Api\AccuracyScoreAPITest',
+        'Tests\Api\WeeklyReportsAPITest',
     );
 
     expect($match)->toBeNull();

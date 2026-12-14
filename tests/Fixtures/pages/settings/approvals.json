@@ -1,0 +1,389 @@
+{
+    "component": "Repositories/Approvals",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": true
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 1,
+            "needsYouCount": 0
+        },
+        "operationsPanel": {
+            "counts": {
+                "repositories": 1,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "repositories": [
+                {
+                    "slug": "acme/app",
+                    "initials": "AP",
+                    "status": "Quiet"
+                }
+            ]
+        },
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": true,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": "yak@yak.example.test",
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "header": {
+            "slug": "acme/app",
+            "name": "App",
+            "githubUrl": "https://github.com/acme/app",
+            "isActive": true,
+            "prReviewEnabled": false,
+            "deploymentsEnabled": false,
+            "approval": {
+                "level": 2,
+                "mode": "shadow"
+            },
+            "configDocsUrl": "https://geocodio.github.io/yak/repo-config/",
+            "sections": [
+                {
+                    "slug": "general",
+                    "label": "General",
+                    "url": "/repos/acme/app/edit"
+                },
+                {
+                    "slug": "review",
+                    "label": "PR review",
+                    "url": "/repos/acme/app/settings/review"
+                },
+                {
+                    "slug": "approvals",
+                    "label": "Auto-approval",
+                    "url": "/repos/acme/app/approvals"
+                },
+                {
+                    "slug": "previews",
+                    "label": "Previews",
+                    "url": "/repos/acme/app/settings/previews"
+                },
+                {
+                    "slug": "sandbox",
+                    "label": "Sandbox",
+                    "url": "/repos/acme/app/settings/sandbox"
+                },
+                {
+                    "slug": "runs",
+                    "label": "Runs",
+                    "url": "/repos/acme/app/runs"
+                },
+                {
+                    "slug": "accounts",
+                    "label": "Accounts",
+                    "url": "/repos/acme/app/settings/accounts"
+                },
+                {
+                    "slug": "danger",
+                    "label": "Danger zone",
+                    "url": "/repos/acme/app/settings/danger"
+                }
+            ]
+        },
+        "repository": {
+            "slug": "acme/app",
+            "name": "App",
+            "defaultBranch": "main",
+            "githubUrl": "https://github.com/acme/app",
+            "editUrl": "/repos/acme/app/edit",
+            "updateUrl": "/repos/acme/app/approvals",
+            "draftConcernsUrl": "/repos/acme/app/concerns/draft",
+            "checkUrl": "/repos/acme/app/approvals/check"
+        },
+        "approval": {
+            "level": 2,
+            "mode": "shadow",
+            "changedBy": "Jane Cooper",
+            "changedAt": "2026-03-02T09:30:00+00:00"
+        },
+        "concerns": {
+            "state": "ready",
+            "items": [
+                {
+                    "name": "Customer charges and invoice writes",
+                    "approval": "always_human",
+                    "description": "Code that decides how much a customer is charged or credited."
+                },
+                {
+                    "name": "Usage metering and credit accounting",
+                    "approval": "when_tested",
+                    "description": "Counting and attributing billable requests to accounts."
+                }
+            ],
+            "fileUrl": "https://github.com/acme/app/blob/main/.yak/risk-profile.yml",
+            "editFileUrl": "https://github.com/acme/app/edit/main/.yak/risk-profile.yml"
+        },
+        "shadow": {
+            "days": 14,
+            "reviews": 0,
+            "wouldApprove": 0,
+            "heldByConcern": 0,
+            "firstRecordedAt": null,
+            "recent": []
+        },
+        "openPullRequests": {
+            "checkedAt": "2026-03-02T09:30:00+00:00",
+            "error": null,
+            "isChecking": false,
+            "pending": 0,
+            "rows": [
+                {
+                    "number": 1,
+                    "title": "Rename a private helper",
+                    "author": "priya-shah",
+                    "url": "https://github.com/acme/app/pull/1",
+                    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "status": "done",
+                    "waiting": false,
+                    "reviewing": false,
+                    "holds": [],
+                    "changeKind": "no_runtime_change",
+                    "hasTestChange": false,
+                    "error": null,
+                    "reviewNowUrl": "/repos/acme/app/approvals/review/1",
+                    "yakReviewUrl": "/pr-reviews/for/acme/app/1"
+                },
+                {
+                    "number": 2,
+                    "title": "Tidy the settings page spacing",
+                    "author": "priya-shah",
+                    "url": "https://github.com/acme/app/pull/2",
+                    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "status": "done",
+                    "waiting": false,
+                    "reviewing": false,
+                    "holds": [],
+                    "changeKind": "presentation_or_internal",
+                    "hasTestChange": false,
+                    "error": null,
+                    "reviewNowUrl": "/repos/acme/app/approvals/review/2",
+                    "yakReviewUrl": "/pr-reviews/for/acme/app/2"
+                },
+                {
+                    "number": 3,
+                    "title": "Change how the invoice total is rounded in the monthly statement for every customer plan",
+                    "author": "priya-shah",
+                    "url": "https://github.com/acme/app/pull/3",
+                    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "status": "done",
+                    "waiting": false,
+                    "reviewing": false,
+                    "holds": [],
+                    "changeKind": "behavior_change",
+                    "hasTestChange": false,
+                    "error": null,
+                    "reviewNowUrl": "/repos/acme/app/approvals/review/3",
+                    "yakReviewUrl": "/pr-reviews/for/acme/app/3"
+                },
+                {
+                    "number": 4,
+                    "title": "Add a retry to the export job",
+                    "author": "priya-shah",
+                    "url": "https://github.com/acme/app/pull/4",
+                    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "status": "done",
+                    "waiting": true,
+                    "reviewing": false,
+                    "holds": [],
+                    "changeKind": null,
+                    "hasTestChange": false,
+                    "error": null,
+                    "reviewNowUrl": "/repos/acme/app/approvals/review/4",
+                    "yakReviewUrl": null
+                },
+                {
+                    "number": 6,
+                    "title": "Cache the plan lookup",
+                    "author": "priya-shah",
+                    "url": "https://github.com/acme/app/pull/6",
+                    "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "status": "done",
+                    "waiting": true,
+                    "reviewing": true,
+                    "holds": [],
+                    "changeKind": null,
+                    "hasTestChange": false,
+                    "error": null,
+                    "reviewNowUrl": "/repos/acme/app/approvals/review/6",
+                    "yakReviewUrl": null
+                }
+            ]
+        },
+        "yakConfig": {
+            "state": "read",
+            "setupStatus": "ready",
+            "setupRunUrl": null,
+            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "commitUrl": "https://github.com/acme/app/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "readAt": "2026-03-02T09:30:00+00:00",
+            "readError": null,
+            "directoryUrl": "https://github.com/acme/app/tree/main/.yak",
+            "configPullRequest": null,
+            "files": [
+                {
+                    "name": "risk-profile.yml",
+                    "valid": true,
+                    "error": null,
+                    "validCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "errorCommitSha": null,
+                    "errorCommitUrl": null,
+                    "errorPullRequest": null,
+                    "blobUrl": "https://github.com/acme/app/blob/main/.yak/risk-profile.yml",
+                    "editUrl": "https://github.com/acme/app/edit/main/.yak/risk-profile.yml"
+                }
+            ],
+            "values": {
+                "description": null,
+                "agentInstructions": null,
+                "publicSiteUrl": null,
+                "ciSystem": null,
+                "prReviewEnabled": null,
+                "pathExcludes": null,
+                "reviewPolicy": null,
+                "reviewApproval": null,
+                "previewManifest": null,
+                "previewScript": false,
+                "hasConcernsFile": true
+            }
+        },
+        "repositoryHolds": [],
+        "github": {
+            "requiredChecks": "present",
+            "concernsPullRequest": null
+        }
+    },
+    "url": "/repos/acme/app/approvals",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

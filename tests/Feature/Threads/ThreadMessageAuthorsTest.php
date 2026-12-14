@@ -143,7 +143,7 @@ it('does not mark a dashboard follow-up as a reply', function () {
 
 it('shows the request when a task first runs as a retry', function () {
     $root = YakTask::factory()->success()->create(['source' => 'github']);
-    $child = YakTask::factory()->create(['source' => 'github', 'parent_task_id' => $root->id, 'thread_id' => $root->thread_id, 'author_name' => 'sylvester', 'description' => 'The FK failure still happens']);
+    $child = YakTask::factory()->create(['source' => 'github', 'parent_task_id' => $root->id, 'thread_id' => $root->thread_id, 'author_name' => 'robin', 'description' => 'The FK failure still happens']);
     foreach ([1, 2] as $attempt) {
         $run = TaskRun::factory()->create(['yak_task_id' => $child->id, 'thread_id' => $child->thread_id, 'kind' => TaskRunKind::Retry]);
         ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => null]);
@@ -151,7 +151,7 @@ it('shows the request when a task first runs as a retry', function () {
 
     $messages = ThreadMessagesData::for(Thread::query()->findOrFail($child->thread_id));
 
-    expect($messages[0])->toMatchArray(['isRetry' => false, 'retryNumber' => null, 'text' => 'The FK failure still happens', 'authorName' => 'sylvester'])
+    expect($messages[0])->toMatchArray(['isRetry' => false, 'retryNumber' => null, 'text' => 'The FK failure still happens', 'authorName' => 'robin'])
         ->and($messages[1])->toMatchArray(['isRetry' => true, 'retryNumber' => 1, 'text' => '']);
 });
 

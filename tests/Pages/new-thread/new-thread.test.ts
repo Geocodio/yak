@@ -1,0 +1,258 @@
+import { expect, test } from '../support/yak.ts';
+
+const placeholder = 'What should Yak do? Say what is wrong or what you want, and where to look if you know.';
+const description = (page: import('playwright/test').Page) => page.getByTestId('start-thread-description');
+
+test.describe('ready to start', () => {
+    test('shows the start controls and no tips under the composer', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+
+        await expect(description(page)).toHaveAttribute('placeholder', placeholder);
+        await expect(page.getByText('What should Yak work on?')).toHaveCount(0);
+        await expect(page.getByText('Start change')).toBeVisible();
+        await expect(page.getByText('Start thread', { exact: true })).toHaveCount(0);
+        await expect(page.getByText('How accounts work')).toBeVisible();
+        for (const tip of ['Yak makes the change and opens a pull request for you to review.', 'Type @ to pick a repo.', 'Paste or drop screenshots and files.']) {
+            await expect(page.getByText(tip)).toHaveCount(0);
+        }
+        await expect(page.getByTestId('start-thread-footer')).toHaveCount(0);
+        for (const blocked of ['new-thread-repo-setting-up', 'new-thread-no-repository', 'new-thread-no-account']) {
+            await expect(page.getByTestId(blocked)).toHaveCount(0);
+        }
+
+        await page.getByTestId('start-mode-research').click();
+
+        await expect(page.getByText('Start research')).toBeVisible();
+        await expect(page.getByTestId('start-thread-form')).toContainText('⌘');
+    });
+
+    test('shows Pick a repo and a disabled button when no repo is chosen', async ({ yak, page }) => {
+        await yak.open('new-thread/ready', (props) => {
+            props.defaultRepo = null;
+        });
+
+        await expect(page.getByText('Pick a repo')).toBeVisible();
+        await expect(description(page)).toHaveAttribute('placeholder', placeholder);
+        await expect(page.getByTestId('start-thread-submit')).toBeDisabled();
+    });
+
+    for (const chord of ['Meta+Enter', 'Control+Enter']) {
+        test(`submits with ${chord}`, async ({ yak, page }) => {
+            await yak.open('new-thread/ready');
+            yak.answer('POST', '/threads', () => {});
+
+            await description(page).fill('Fix the flaky checkout test');
+            await description(page).press(chord);
+
+            const sent = await yak.waitForSent('POST', '/threads');
+            expect(sent.body).toMatchObject({ repo: 'acme/app', mode: 'fix', description: 'Fix the flaky checkout test' });
+        });
+    }
+
+    test('opens a repository picker when @ is typed and applies the pick', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+        await expect(page.getByTestId('start-thread-repo')).toContainText('app');
+
+        await description(page).fill('Fix the cart @');
+        await expect(page.getByTestId('at-repo-menu')).toContainText('acme/site');
+
+        await description(page).fill('Fix the cart @sit');
+        await page.getByTestId('at-repo-option').click();
+
+        await expect(page.getByTestId('at-repo-menu')).toHaveCount(0);
+        await expect(page.getByTestId('start-thread-repo')).toContainText('site');
+        await expect(description(page)).toHaveValue('Fix the cart @acme/site ');
+        await expect(page.getByTestId('repo-mention')).toHaveText('@acme/site');
+
+        await description(page).press('Backspace');
+        await description(page).press('Backspace');
+
+        await expect(description(page)).toHaveValue('Fix the cart ');
+        await expect(page.getByTestId('repo-mention')).toHaveCount(0);
+    });
+
+    test('makes the first @ pick the primary repository and adds later picks next to it', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+
+        await description(page).fill('Move @sit');
+        await page.getByTestId('at-repo-option').click();
+        await expect(page.getByTestId('start-thread-repo')).toContainText('site');
+        await description(page).pressSequentially('into @app');
+        await page.getByTestId('at-repo-option').click();
+
+        await expect(description(page)).toHaveValue('Move @acme/site into @acme/app ');
+        await expect(page.getByTestId('repo-mention')).toHaveCount(2);
+        await expect(page.getByTestId('start-thread-repo')).toContainText('site');
+        await expect(page.getByTestId('repo-chip')).toHaveCount(2);
+    });
+
+    test('removes an extra repository from the extras when it becomes the primary one', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+        yak.answer('POST', '/threads', () => {});
+        await description(page).fill('Move @sit');
+        await page.getByTestId('at-repo-option').click();
+        await description(page).pressSequentially('into @app');
+        await page.getByTestId('at-repo-option').click();
+        await expect(page.getByTestId('repo-chip')).toHaveCount(2);
+        await expect(page.getByTestId('start-thread-repo')).toContainText('site');
+
+        await page.getByRole('button', { name: 'Primary repository' }).click();
+        await page.getByRole('menuitemcheckbox', { name: 'acme/app' }).click();
+
+        await expect(page.getByTestId('start-thread-repo')).toContainText('app');
+        await expect(page.getByTestId('repo-chip')).toHaveCount(1);
+        await page.getByTestId('start-thread-submit').click();
+
+        const sent = await yak.waitForSent('POST', '/threads');
+        expect(sent.body.repo).toBe('acme/app');
+        expect(sent.body.repositories ?? []).toEqual([]);
+    });
+
+    test('keeps a selection made right after an @ pick, so replacing the text does not double it', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+        await description(page).fill('Move @sit');
+
+        // The steps of a paste over the whole text, or of Playwright's fill: pick, let React commit, select all, wait a frame, type over it.
+        await page.evaluate(async () => {
+            const field = document.querySelector<HTMLTextAreaElement>('[data-testid="start-thread-description"]')!;
+            document.querySelector('[data-testid="at-repo-option"]')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            field.focus();
+            field.setSelectionRange(0, field.value.length);
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            document.execCommand('insertText', false, field.value + 'into it');
+        });
+
+        await expect(description(page)).toHaveValue('Move @acme/site into it');
+    });
+
+    test('opens a pasted screenshot from its draft tile in the lightbox', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+
+        await page.evaluate(() => {
+            const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (character) => character.charCodeAt(0));
+            const transfer = new DataTransfer();
+            transfer.items.add(new File([png], 'chart.png', { type: 'image/png' }));
+            document.querySelector('[data-testid="start-thread-description"]')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+        });
+        await page.locator('[data-testid="draft-attachment"] button[aria-label^="View"]').click();
+        await expect(page.getByTestId('media-lightbox')).toBeVisible();
+
+        await page.keyboard.press('Escape');
+
+        await expect(page.getByTestId('media-lightbox')).toHaveCount(0);
+    });
+
+    test('shows the start-failed banner when the start is rejected', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+        yak.answer('POST', '/threads', () => {
+            yak.props.errors = { repo: 'Setup failed for acme/app. Open the repository and re-run setup first.' };
+        });
+
+        await description(page).fill('Fix the flaky checkout test');
+        await page.getByTestId('start-thread-submit').click();
+
+        await expect(page.getByTestId('start-thread-error')).toContainText('Yak could not start the task.');
+        await expect(page.getByTestId('start-thread-error')).toContainText('Setup failed for acme/app');
+    });
+});
+
+test('falls back to the shared account when the person has none of their own', async ({ yak, page }) => {
+    await yak.open('new-thread/shared-account');
+    yak.answer('POST', '/threads', () => {});
+
+    await expect(page.getByText('You have no Claude account yet, so this task runs on the shared account Yak Acme.')).toBeVisible();
+    await expect(page.getByText('Add your own')).toBeVisible();
+    await expect(page.getByTestId('new-thread-no-account')).toHaveCount(0);
+
+    await description(page).fill('Fix the flaky checkout test');
+    await expect(page.getByTestId('start-thread-submit')).toBeEnabled();
+    await page.getByTestId('start-thread-submit').click();
+
+    await yak.waitForSent('POST', '/threads');
+});
+
+test('names the broken repo default and the account the task runs on', async ({ yak, page }) => {
+    await yak.open('new-thread/broken-default');
+
+    await expect(page.getByText('Your default for this repo, Old, needs a new secret, so this task runs on your default account, Fresh.')).toBeVisible();
+    await expect(page.getByText('Replace the secret')).toBeVisible();
+});
+
+test('shows the connect-an-account state instead of the form when every account is unusable', async ({ yak, page }) => {
+    await yak.open('new-thread/no-account');
+
+    await expect(page.getByTestId('new-thread-no-account')).toContainText('Connect a Claude account');
+    await expect(description(page)).toHaveCount(0);
+
+    await page.getByTestId('new-thread-add-account').click();
+
+    await expect(page.getByText('claude setup-token')).toBeVisible();
+});
+
+test('shows the add-a-repository state instead of the form when no repository exists', async ({ yak, page }) => {
+    await yak.open('new-thread/ready', (props) => {
+        props.repos = [];
+        props.defaultRepo = null;
+    });
+
+    await expect(page.getByTestId('new-thread-no-repository')).toContainText('Add a repository first');
+    await expect(description(page)).toHaveCount(0);
+    await expect(page.getByTestId('new-thread-add-repository')).toHaveAttribute('href', '/repos/create');
+});
+
+test.describe('while the repository is being set up', () => {
+    test('shows a setup strip and queues the change', async ({ yak, page }) => {
+        await yak.open('new-thread/setting-up');
+        yak.answer('POST', '/threads', () => {});
+
+        await expect(page.getByTestId('new-thread-repo-setting-up')).toContainText('Setting up acme/app');
+        await expect(page.getByText('Your thread starts as soon as it is ready.')).toBeVisible();
+        await expect(page.getByText('Queue change')).toBeVisible();
+
+        await description(page).fill('Fix the flaky checkout test');
+        await page.getByTestId('start-thread-submit').click();
+
+        await yak.waitForSent('POST', '/threads');
+    });
+
+    test('does not offer to queue when the setup failed', async ({ yak, page }) => {
+        await yak.open('new-thread/setting-up', (props) => {
+            props.repos[0].setupStatus = 'failed';
+        });
+
+        await expect(page.getByTestId('new-thread-repo-setup-failed')).toContainText('Setup failed for acme/app');
+        await expect(page.getByText('Open repository')).toBeVisible();
+
+        await description(page).fill('Fix the flaky checkout test');
+
+        await expect(page.getByTestId('start-thread-submit')).toBeDisabled();
+    });
+});
+
+test.describe('in the new-thread dialog', () => {
+    test('shows the add-a-repository state and closes it with Not now', async ({ yak, page }) => {
+        await yak.open('thread/working', (props) => {
+            props.newThread = { repos: [], picker: { accounts: [], defaultsByRepo: {}, models: [] }, defaultRepo: null };
+        });
+
+        await page.getByTestId('new-thread').click();
+
+        await expect(page.getByTestId('new-thread-no-repository')).toBeVisible();
+        await page.getByTestId('new-thread-not-now').click();
+        await expect(page.getByTestId('new-thread-dialog')).toHaveCount(0);
+    });
+
+    test('opens the account dialog in place from the connect-an-account state', async ({ yak, page }) => {
+        const ready = await yak.open('new-thread/ready');
+        await yak.open('thread/working', (props) => {
+            props.newThread = { repos: ready.props.repos, picker: { ...ready.props.picker, accounts: [] }, defaultRepo: ready.props.defaultRepo };
+        });
+
+        await page.getByTestId('new-thread').click();
+        await page.getByTestId('new-thread-add-account').click();
+
+        await expect(page.getByText('claude setup-token')).toBeVisible();
+        expect(new URL(page.url()).pathname).toBe('/threads/thread01');
+    });
+});

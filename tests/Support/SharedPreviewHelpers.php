@@ -56,33 +56,5 @@ function openSharedPreviewFile(mixed $page, Artifact $file): mixed
     return $page->click('[data-testid="thread-dock-toggle-preview"]')
         ->click('[data-testid="preview-target-picker"]')
         ->click("[data-testid=\"preview-target-file:{$file->public_id}\"]")
-        ->wait(1.5);
-}
-
-/** Turns note mode on and pins a note on the Meridian Clinics card of the file. */
-function pinSharedPreviewNote(mixed $page, string $body = 'Make this card wider.'): mixed
-{
-    $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
-    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => clickWhenReady($frame, SHARED_PREVIEW_CARD));
-
-    return $page->wait(0.5)
-        ->type('[data-testid="note-editor-body"]', $body)
-        ->click('[data-testid="note-editor-save"]')
-        ->wait(1);
-}
-
-/** The pin's distance from the top of the window, as the page measures it. */
-function sharedPreviewPinTop(mixed $page): float
-{
-    return (float) $page->script("document.querySelector('[data-testid=\"note-pin\"]').getBoundingClientRect().top");
-}
-
-function sharedPreviewFrameScroll(mixed $page): float
-{
-    $scroll = 0.0;
-    $page->withinFrame(SHARED_PREVIEW_FRAME, function ($frame) use (&$scroll): void {
-        $scroll = (float) $frame->script('window.scrollY');
-    });
-
-    return $scroll;
+        ->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->assertPresent(SHARED_PREVIEW_CARD));
 }

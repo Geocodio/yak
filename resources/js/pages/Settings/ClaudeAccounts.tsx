@@ -26,7 +26,7 @@ type Props = PageProps<{
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
 
 function DocsLink({ href, children }: { href: string; children: ReactNode }) {
-    return <a href={href} target="_blank" rel="noreferrer" className={`whitespace-nowrap rounded-[3px] text-accent-text hover:underline ${FOCUS}`}>{children}</a>;
+    return <a href={href} target="_blank" rel="noreferrer" className={`whitespace-nowrap rounded-[3px] text-accent-text underline ${FOCUS}`}>{children}</a>;
 }
 
 function Intro({ children }: { children: ReactNode }) {
@@ -35,7 +35,7 @@ function Intro({ children }: { children: ReactNode }) {
 
 function LoadingRows() {
     return (
-        <Card className="divide-y divide-hair" aria-busy="true" aria-label="Loading accounts" data-testid="accounts-loading">
+        <Card className="divide-y divide-hair" role="status" aria-busy="true" aria-label="Loading accounts" data-testid="accounts-loading">
             {[0, 1, 2].map((index) => (
                 <div key={index} className="flex items-center gap-3 px-4 py-3.5">
                     <Skeleton className="size-8 rounded-control" />

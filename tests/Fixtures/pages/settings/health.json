@@ -1,0 +1,310 @@
+{
+    "component": "Health/Index",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": true
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": true,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": "yak@yak.example.test",
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "systemChecks": [
+            {
+                "id": "queue-worker",
+                "name": "Queue Worker",
+                "docsUrl": "https://geocodio.github.io/yak/troubleshooting/"
+            },
+            {
+                "id": "redis",
+                "name": "Redis",
+                "docsUrl": null
+            },
+            {
+                "id": "last-task-completed",
+                "name": "Last Task Completed",
+                "docsUrl": "https://geocodio.github.io/yak/troubleshooting/"
+            },
+            {
+                "id": "video-render",
+                "name": "Video Render",
+                "docsUrl": null
+            },
+            {
+                "id": "voiceover",
+                "name": "Voiceover",
+                "docsUrl": null
+            },
+            {
+                "id": "incus-daemon",
+                "name": "Incus Daemon",
+                "docsUrl": "https://geocodio.github.io/yak/architecture/#sandboxes"
+            },
+            {
+                "id": "disk-space",
+                "name": "Disk Space",
+                "docsUrl": null
+            },
+            {
+                "id": "sandbox-base-template",
+                "name": "Sandbox Base Template",
+                "docsUrl": "https://geocodio.github.io/yak/architecture/#sandboxes"
+            },
+            {
+                "id": "claude-accounts",
+                "name": "Claude accounts",
+                "docsUrl": "https://geocodio.github.io/yak/claude-accounts/"
+            },
+            {
+                "id": "repositories",
+                "name": "Repositories Reachable",
+                "docsUrl": "https://geocodio.github.io/yak/repositories/"
+            },
+            {
+                "id": "webhook-signatures",
+                "name": "Webhook Signatures",
+                "docsUrl": "https://geocodio.github.io/yak/troubleshooting/#webhooks-not-arriving"
+            },
+            {
+                "id": "telemetry",
+                "name": "Telemetry",
+                "docsUrl": null
+            }
+        ],
+        "channelChecks": [
+            {
+                "id": "email",
+                "name": "Email",
+                "docsUrl": null
+            }
+        ],
+        "systemResults": {
+            "queue-worker": {
+                "status": "ok",
+                "message": "Running, PID 4242",
+                "checkedAgo": null,
+                "actionLabel": null,
+                "actionUrl": null
+            },
+            "redis": {
+                "status": "fail",
+                "message": "Unreachable: Connection refused",
+                "checkedAgo": null,
+                "actionLabel": null,
+                "actionUrl": null
+            },
+            "last-task-completed": {
+                "status": "ok",
+                "message": "No completed tasks yet",
+                "checkedAgo": null,
+                "actionLabel": null,
+                "actionUrl": null
+            },
+            "video-render": {
+                "status": "ok",
+                "message": "No renders in the last 24h",
+                "checkedAgo": null,
+                "actionLabel": null,
+                "actionUrl": null
+            },
+            "voiceover": {
+                "status": "ok",
+                "message": "On · 0 lines generated (24h)",
+                "checkedAgo": null,
+                "actionLabel": null,
+                "actionUrl": null
+            },
+            "incus-daemon": {
+                "status": "ok",
+                "message": "Reachable — 1 containers",
+                "checkedAgo": null,
+                "actionLabel": null,
+                "actionUrl": null
+            },
+            "disk-space": {
+                "status": "ok",
+                "message": "Root: 40% used, 572.2 GB free",
+                "checkedAgo": null,
+                "actionLabel": null,
+                "actionUrl": null
+            },
+            "sandbox-base-template": {
+                "status": "fail",
+                "message": "Base template 'yak-base' has no 'ready' snapshot — re-run the `incus` Ansible role",
+                "checkedAgo": null,
+                "actionLabel": null,
+                "actionUrl": null
+            },
+            "claude-accounts": {
+                "status": "fail",
+                "message": "No usable Claude account. Add one or replace an expired secret under Settings, Claude accounts.",
+                "checkedAgo": null,
+                "actionLabel": null,
+                "actionUrl": null
+            },
+            "repositories": {
+                "status": "ok",
+                "message": "No active repositories",
+                "checkedAgo": null,
+                "actionLabel": null,
+                "actionUrl": null
+            },
+            "webhook-signatures": {
+                "status": "ok",
+                "message": "No rejected webhooks",
+                "checkedAgo": null,
+                "actionLabel": null,
+                "actionUrl": null
+            },
+            "telemetry": {
+                "status": "ok",
+                "message": "Enabled — no events recorded yet",
+                "checkedAgo": null,
+                "actionLabel": null,
+                "actionUrl": null
+            }
+        },
+        "channelResults": {
+            "email": {
+                "status": "fail",
+                "message": "Outbound mailer is \"array\", so confirmation links and acknowledgments never arrive. Set MAIL_MAILER=postmark.",
+                "checkedAgo": null,
+                "actionLabel": null,
+                "actionUrl": null
+            }
+        }
+    },
+    "url": "/health",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

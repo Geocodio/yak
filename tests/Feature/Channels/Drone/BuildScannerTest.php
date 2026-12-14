@@ -47,7 +47,7 @@ test('scans all branches, only fetches logs for failed steps, and parses Pest FA
         // Logs for the failing step — realistic Pest output.
         'drone.example.com/api/repos/acme/app/builds/100/logs/1/19' => Http::response([
             ['out' => '......s.......⨯'],
-            ['out' => '   FAILED  Tests\\Dash\\Browser\\MultipleSessionsTest > it can access change password'],
+            ['out' => '   FAILED  Tests\\Dash\\Browser\\PasswordSettingsTest > it can access change password'],
             ['out' => '  Timeout 30000ms exceeded.'],
         ]),
     ]);
@@ -55,7 +55,7 @@ test('scans all branches, only fetches logs for failed steps, and parses Pest FA
     $failures = app(BuildScanner::class)->getRecentFailures($repo, 48);
 
     expect($failures)->toHaveCount(1);
-    expect($failures->first()->testName)->toContain('MultipleSessionsTest');
+    expect($failures->first()->testName)->toContain('PasswordSettingsTest');
     expect($failures->first()->buildId)->toBe('100');
 
     Http::assertSent(fn ($req) => $req->url() === 'https://drone.example.com/api/repos/acme/app/builds');

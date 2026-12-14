@@ -1,0 +1,257 @@
+{
+    "component": "Settings/ClaudeAccounts",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": true
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": true,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": true,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": "yak@yak.example.test",
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "canManageYakAccounts": true,
+        "awakeShare": [],
+        "models": [
+            {
+                "family": "opus",
+                "latest": {
+                    "value": "opus",
+                    "label": "Opus 5.5",
+                    "description": "For complex work and everyday tasks",
+                    "efforts": [
+                        "low",
+                        "medium",
+                        "high",
+                        "xhigh",
+                        "max"
+                    ]
+                },
+                "older": []
+            },
+            {
+                "family": "fable",
+                "latest": {
+                    "value": "fable",
+                    "label": "Fable 5.2",
+                    "description": "For your toughest challenges",
+                    "efforts": [
+                        "low",
+                        "medium",
+                        "high",
+                        "xhigh",
+                        "max"
+                    ]
+                },
+                "older": []
+            },
+            {
+                "family": "sonnet",
+                "latest": {
+                    "value": "sonnet",
+                    "label": "Sonnet 5.5",
+                    "description": "Most efficient for simpler tasks",
+                    "efforts": [
+                        "low",
+                        "medium",
+                        "high",
+                        "xhigh",
+                        "max"
+                    ]
+                },
+                "older": []
+            },
+            {
+                "family": "haiku",
+                "latest": {
+                    "value": "haiku",
+                    "label": "Haiku 5.5",
+                    "description": "Fastest for quick answers",
+                    "efforts": [
+                        "low",
+                        "medium",
+                        "high",
+                        "xhigh",
+                        "max"
+                    ]
+                },
+                "older": []
+            }
+        ],
+        "docsUrl": "https://geocodio.github.io/yak/claude-accounts/",
+        "accounts": [
+            {
+                "id": 2,
+                "name": "A personal account with a name that is much too long to fit next to its buttons",
+                "kind": "setup_token",
+                "icon": "briefcase",
+                "color": "violet",
+                "isSystem": false,
+                "isDefault": false,
+                "defaultModel": "sonnet",
+                "defaultEffort": null,
+                "maxConcurrentTurns": 16,
+                "status": "active",
+                "validatedAt": "2026-03-02T09:30:00+00:00",
+                "expiresAt": null,
+                "expiresSoon": false,
+                "lastUsedAt": null,
+                "lastError": null,
+                "unattendedRepos": []
+            }
+        ],
+        "yakAccounts": [
+            {
+                "id": 1,
+                "name": "Yak Acme",
+                "kind": "setup_token",
+                "icon": "briefcase",
+                "color": "violet",
+                "isSystem": true,
+                "isDefault": false,
+                "defaultModel": "sonnet",
+                "defaultEffort": null,
+                "maxConcurrentTurns": 16,
+                "status": "active",
+                "validatedAt": "2026-03-02T09:30:00+00:00",
+                "expiresAt": null,
+                "expiresSoon": false,
+                "lastUsedAt": null,
+                "lastError": null,
+                "unattendedRepos": []
+            }
+        ]
+    },
+    "url": "/settings/claude-accounts",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

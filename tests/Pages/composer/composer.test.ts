@@ -1,0 +1,314 @@
+import { expect, test } from '../support/yak.ts';
+
+const messages = '/threads/thread01/messages';
+const drafts = '/threads/thread01/draft';
+
+test.describe('sending', () => {
+    test('sends the message with the picked model', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+
+        await page.getByTestId('composer-model').click();
+        await page.getByTestId('composer-model-opus').click();
+        await expect(page.getByTestId('composer-model')).toContainText('Opus 5.5');
+        await page.getByTestId('thread-composer-input').fill('Hello');
+        await page.getByTestId('thread-send').click();
+
+        const sent = await yak.waitForSent('POST', messages);
+        expect(sent.body).toMatchObject({ message: 'Hello', model: 'opus' });
+    });
+
+    test('Enter sends the message, and Shift+Enter makes a new line and sends nothing', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        const input = page.getByTestId('thread-composer-input');
+
+        await input.fill('first line');
+        await input.press('Shift+Enter');
+        await input.pressSequentially('second line');
+
+        await expect(input).toHaveValue('first line\nsecond line');
+        expect(yak.sentTo('POST', messages)).toEqual([]);
+
+        await input.press('Enter');
+
+        const sent = await yak.waitForSent('POST', messages);
+        expect(sent.body).toMatchObject({ message: 'first line\nsecond line' });
+    });
+
+    test('picks a family, then pins an older version from the expanded family', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+
+        await page.getByTestId('composer-model').click();
+        await page.getByTestId('composer-model-opus').click();
+        await page.getByTestId('composer-model').click();
+        await page.getByTestId('composer-model-expand-sonnet').click();
+        await expect(page.getByTestId('composer-model-claude-sonnet-5')).toBeVisible();
+        await expect(page.getByTestId('composer-model-claude-opus-5')).toBeHidden();
+        await page.getByTestId('composer-model-expand-opus').click();
+        await expect(page.getByTestId('composer-model-claude-sonnet-5')).toBeHidden();
+        await page.getByTestId('composer-model-claude-opus-5').click();
+
+        await expect(page.getByTestId('composer-model')).toContainText('Opus 5');
+        await expect(page.getByTestId('composer-model')).toContainText('pinned');
+    });
+
+    test('enables Send once there is text', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        await expect(page.getByTestId('thread-send')).toBeDisabled();
+
+        await page.getByTestId('thread-composer-input').fill('Hello');
+
+        await expect(page.getByTestId('thread-send')).toBeEnabled();
+    });
+
+    test('keeps the draft and shows the error for an overlong message', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+
+        await page.getByTestId('thread-composer-input').fill('a'.repeat(20001));
+        await page.getByTestId('thread-send').click();
+
+        await expect(page.getByTestId('thread-composer-error')).toBeVisible();
+        await expect(page.getByTestId('thread-composer-input')).toHaveValue('a'.repeat(20001));
+        expect(yak.sentTo('POST', messages)).toEqual([]);
+    });
+
+    test('shows a refused message with its reason and puts the text back on Edit', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        yak.answer('POST', messages, { status: 409, json: { message: 'Your computer is working on this thread. Hand it back to Yak before sending a message.' } });
+
+        await page.getByTestId('thread-composer-input').fill('Hello');
+        await page.getByTestId('thread-send').click();
+
+        await expect(page.getByTestId('thread-message-unsent')).toContainText('Hello');
+        await expect(page.getByTestId('thread-message-unsent-status')).toContainText('Not sent. Your computer is working on this thread. Hand it back to Yak before sending a message.');
+        await expect(page.getByTestId('thread-composer-input')).toHaveValue('');
+
+        await page.getByTestId('thread-message-unsent-edit').click();
+
+        await expect(page.getByTestId('thread-message-unsent')).toBeHidden();
+        await expect(page.getByTestId('thread-composer-input')).toHaveValue('Hello');
+    });
+
+    test('keeps the composer open on a thread that waits, and a sent message waits in the queued list', async ({ yak, page }) => {
+        await yak.open('thread/composer/waiting');
+        const input = page.getByTestId('thread-composer-input');
+        await expect(input).toHaveAttribute('placeholder', 'Message Yak. It reads this when its turn starts.');
+        await expect(page.getByTestId('thread-composer-hint')).toContainText('Yak reads it when its turn starts.');
+
+        yak.answer('POST', messages, () => {
+            yak.props.queuedMessages = [{ id: 1, text: 'Hello', mode: 'queue', source: 'thread', sourceLabel: null, authorName: 'Jane Cooper', sentAt: '2026-03-02T09:30:00+00:00', canSteer: false, canSwitch: false, canRemove: true, canEditText: true, canRaise: false, attachments: [], author: null, position: 1 }];
+        });
+        await input.fill('Hello');
+        await page.getByTestId('thread-send').click();
+
+        await expect(page.getByTestId('thread-queued-messages')).toContainText('Hello');
+    });
+});
+
+test.describe('where the composer is closed', () => {
+    test('explains why a thread on a computer cannot take a message', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle', (props) => {
+            props.composer.state = 'disabled_computer';
+        });
+
+        await expect(page.getByText('Your computer is working on this thread')).toBeVisible();
+        await expect(page.getByTestId('thread-composer-input')).toBeDisabled();
+        await expect(page.getByTestId('thread-send')).toBeDisabled();
+    });
+
+    test('shows the closed card in place of the composer', async ({ yak, page }) => {
+        await yak.open('thread/composer/closed');
+
+        await expect(page.getByText('It was closed.')).toBeVisible();
+        await expect(page.getByTestId('thread-composer-input')).toHaveCount(0);
+    });
+});
+
+test.describe('Stop', () => {
+    test('is not there while Claude is idle', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        await expect(page.getByTestId('thread-send')).toBeVisible();
+
+        await expect(page.getByTestId('thread-stop')).toHaveCount(0);
+    });
+
+    test('posts the stop and says whose work it would end', async ({ yak, page }) => {
+        await yak.open('thread/composer/running');
+
+        await page.getByTestId('thread-stop').hover();
+        await expect(page.getByText("Stops Yak's work for Sam")).toBeVisible();
+        await page.getByTestId('thread-stop').click();
+
+        await yak.waitForSent('POST', '/threads/thread01/stop');
+    });
+
+    test('gives no hint in a thread with one person', async ({ yak, page }) => {
+        await yak.open('thread/composer/running', (props) => {
+            props.thread.sharedWorkStartedAt = null;
+        });
+
+        await page.getByTestId('thread-stop').hover();
+
+        await expect(page.getByTestId('thread-stop')).toBeVisible();
+        await expect(page.getByText("Stops Yak's")).toHaveCount(0);
+    });
+});
+
+test.describe('the slash menu', () => {
+    test('opens on a leading slash, filters, moves with the arrows and completes with Tab', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        const input = page.getByTestId('thread-composer-input');
+
+        await input.fill('/');
+        const menu = page.getByTestId('thread-slash-menu');
+        await expect(menu).toContainText('Skills');
+        await expect(menu).toContainText('Commands');
+        await expect(menu).toContainText('Yak');
+        await expect(menu).toContainText('<topic>');
+
+        await input.fill('/gri');
+        await expect(menu.locator('[data-name="grilling"]')).toHaveAttribute('aria-selected', 'true');
+        await expect(menu.locator('[data-name="regrill"]')).toBeVisible();
+        await expect(menu.locator('[data-name="green-ci"]')).toHaveCount(0);
+
+        await input.press('ArrowDown');
+        await expect(menu.locator('[data-name="regrill"]')).toHaveAttribute('aria-selected', 'true');
+        await input.press('Tab');
+
+        await expect(input).toHaveValue('/regrill ');
+        await expect(menu).toBeHidden();
+    });
+
+    test('closes on Escape, ignores a slash that is not at the start and explains an unknown name', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        const input = page.getByTestId('thread-composer-input');
+        const menu = page.getByTestId('thread-slash-menu');
+
+        await input.fill('/gr');
+        await expect(menu).toBeVisible();
+        await input.press('Escape');
+        await expect(menu).toBeHidden();
+
+        await input.fill('please /gr');
+        await expect(menu).toBeHidden();
+
+        await input.fill('/xyz');
+        await expect(page.getByTestId('thread-slash-menu-empty')).toContainText('No command named /xyz. It will be sent as text.');
+    });
+
+    test('completes the name when a row is clicked', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+
+        await page.getByTestId('thread-composer-input').fill('/');
+        await page.locator('[data-name="green-ci"]').click();
+
+        await expect(page.getByTestId('thread-composer-input')).toHaveValue('/green-ci ');
+        await expect(page.getByTestId('thread-slash-menu')).toBeHidden();
+    });
+});
+
+test.describe('the draft', () => {
+    test('is saved on the server shortly after typing stops', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+
+        await page.getByTestId('thread-composer-input').fill('Half a thought');
+        await page.clock.fastForward(800);
+
+        expect((await yak.waitForSent('PUT', drafts)).body).toEqual({ body: 'Half a thought' });
+    });
+
+    test('opens with the reply started on another device', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle', (props) => {
+            props.composer.draft = 'Typed on the phone';
+        });
+
+        await expect(page.getByTestId('thread-composer-input')).toHaveValue('Typed on the phone');
+    });
+
+    test('retries a save that failed until the server takes it', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        yak.answer('PUT', drafts, { status: 500 });
+
+        await page.getByTestId('thread-composer-input').fill('Written offline');
+        await page.clock.fastForward(800);
+        await yak.waitForSent('PUT', drafts);
+
+        yak.answer('PUT', drafts, {});
+        await page.clock.fastForward(2000);
+
+        await expect.poll(() => yak.sentTo('PUT', drafts).length).toBeGreaterThanOrEqual(2);
+        expect(yak.sentTo('PUT', drafts).at(-1)?.body).toEqual({ body: 'Written offline' });
+    });
+
+    test('brings back a reply the server never got after a reload, and saves it then', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        yak.answer('PUT', drafts, { status: 500 });
+
+        await page.getByTestId('thread-composer-input').fill('Not saved yet');
+        await page.clock.fastForward(800);
+        await yak.waitForSent('PUT', drafts);
+        yak.answer('PUT', drafts, {});
+        await page.reload();
+
+        await expect(page.getByTestId('thread-composer-input')).toHaveValue('Not saved yet');
+        await page.clock.fastForward(1000);
+        await expect.poll(() => yak.sentTo('PUT', drafts).at(-1)?.body).toEqual({ body: 'Not saved yet' });
+    });
+
+    test('says so when the draft has not saved for a while, and when it saves again', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        yak.answer('PUT', drafts, { status: 500 });
+        const status = page.getByTestId('thread-composer-draft-status');
+        const hint = page.getByTestId('thread-composer-hint');
+
+        await page.getByTestId('thread-composer-input').fill('Written while the server is down');
+        await page.clock.fastForward(800);
+        await yak.waitForSent('PUT', drafts);
+        await expect(status).toBeHidden();
+        await expect(hint).toBeVisible();
+
+        await page.clock.fastForward(5000);
+        await expect(status).toContainText('Draft not saved yet. Retrying…');
+        await expect(hint).toBeHidden();
+
+        // Coming back online retries at once.
+        yak.answer('PUT', drafts, {});
+        await page.evaluate(() => window.dispatchEvent(new Event('online')));
+        await expect(status).toContainText('Draft saved');
+
+        await page.clock.fastForward(2000);
+        await expect(status).toBeHidden();
+        await expect(hint).toBeVisible();
+    });
+
+    test('says the draft is kept on this device while the browser is offline', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        yak.answer('PUT', drafts, { status: 500 });
+        await page.evaluate(() => {
+            Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+            window.dispatchEvent(new Event('offline'));
+        });
+
+        await page.getByTestId('thread-composer-input').fill('On the train');
+        await page.clock.fastForward(800);
+        await yak.waitForSent('PUT', drafts);
+        await page.clock.fastForward(5000);
+
+        await expect(page.getByTestId('thread-composer-draft-status')).toContainText('Offline. Your draft is kept on this device and saves when you reconnect.');
+    });
+
+    test('drops the warning when the unsaved text is deleted', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        yak.answer('PUT', drafts, { status: 500 });
+        const input = page.getByTestId('thread-composer-input');
+
+        await input.fill('Never mind');
+        await page.clock.fastForward(800);
+        await yak.waitForSent('PUT', drafts);
+        await page.clock.fastForward(5000);
+        await expect(page.getByTestId('thread-composer-draft-status')).toBeVisible();
+
+        await input.fill('');
+
+        await expect(page.getByTestId('thread-composer-draft-status')).toBeHidden();
+    });
+});

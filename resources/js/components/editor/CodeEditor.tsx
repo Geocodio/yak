@@ -77,7 +77,7 @@ export function CodeEditor({
                 ...(languageExtensions ?? [bladeOverlay(), variableAutocomplete(variablesRef)]),
                 bladeTheme,
                 ...(wrapLines ? [EditorView.lineWrapping] : []),
-                EditorView.contentAttributes.of({ 'aria-label': ariaLabel }),
+                EditorView.contentAttributes.of({ 'aria-label': ariaLabel, tabindex: '0' }),
                 updateListener,
             ],
         });

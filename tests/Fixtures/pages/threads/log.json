@@ -1,0 +1,1599 @@
+{
+    "component": "Threads/Log",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 1,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "rows": {
+            "current_page": 1,
+            "data": [
+                {
+                    "id": "linear01",
+                    "url": "/threads/linear01",
+                    "title": "Linear thread",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "linear",
+                        "label": "Linear",
+                        "reference": "ENG-7",
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/app",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-03-02T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "sentry01",
+                    "url": "/threads/sentry01",
+                    "title": "Sentry thread",
+                    "statusLine": "Working",
+                    "status": {
+                        "key": "working",
+                        "label": "Working",
+                        "tone": "info"
+                    },
+                    "source": {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/api",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-03-02T08:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "longname",
+                    "url": "/threads/longname",
+                    "title": "A very long thread title A very long thread title A very long thread title A very long thread title A very long thread title A very long thread title A very long thread title A very long thread title A very long thread title A very long thread title ",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-03-02T07:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "yq82f0fk",
+                    "url": "/threads/yq82f0fk",
+                    "title": "Et nostrum et suscipit fugiat ullam.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "gwmvsdg9",
+                    "url": "/threads/gwmvsdg9",
+                    "title": "Odit dolorum recusandae eos.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "kq90bye0",
+                    "url": "/threads/kq90bye0",
+                    "title": "Et laboriosam repellat totam iure.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "54jrcs4v",
+                    "url": "/threads/54jrcs4v",
+                    "title": "Atque dolor ab consequuntur harum.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "tw05ennv",
+                    "url": "/threads/tw05ennv",
+                    "title": "Quia vel quasi.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "rtmd9p50",
+                    "url": "/threads/rtmd9p50",
+                    "title": "Et aperiam veritatis accusamus voluptatum eum.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "c7q3wa4g",
+                    "url": "/threads/c7q3wa4g",
+                    "title": "Aut necessitatibus ipsam numquam a.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "9bedqq24",
+                    "url": "/threads/9bedqq24",
+                    "title": "Ipsum eum sit ut aut enim.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "n017a87d",
+                    "url": "/threads/n017a87d",
+                    "title": "Minus iure dignissimos sequi.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "zba1zfzd",
+                    "url": "/threads/zba1zfzd",
+                    "title": "Ex repellat quasi dolor.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "bcjddbef",
+                    "url": "/threads/bcjddbef",
+                    "title": "Asperiores cupiditate voluptate.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "p2rfyf3p",
+                    "url": "/threads/p2rfyf3p",
+                    "title": "Velit et voluptas laboriosam explicabo.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "ecv1pdec",
+                    "url": "/threads/ecv1pdec",
+                    "title": "Earum esse ab veniam.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "n3y2p684",
+                    "url": "/threads/n3y2p684",
+                    "title": "Harum temporibus voluptatem et eligendi.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "2a13ze2x",
+                    "url": "/threads/2a13ze2x",
+                    "title": "Aut ducimus velit dolorum ad.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "stsz4mq9",
+                    "url": "/threads/stsz4mq9",
+                    "title": "Quia veritatis quas ut.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "2cy4jdm5",
+                    "url": "/threads/2cy4jdm5",
+                    "title": "Quos sit aut quasi soluta minus.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "yqk030k9",
+                    "url": "/threads/yqk030k9",
+                    "title": "Aut quis nihil quo.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "xzfegeyk",
+                    "url": "/threads/xzfegeyk",
+                    "title": "Est quasi aspernatur voluptatem et cupiditate.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "h3fhjy92",
+                    "url": "/threads/h3fhjy92",
+                    "title": "Et ipsa animi.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "16g38mgq",
+                    "url": "/threads/16g38mgq",
+                    "title": "Voluptatem molestiae odio saepe et.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "mfv513dz",
+                    "url": "/threads/mfv513dz",
+                    "title": "Et sapiente perspiciatis sunt numquam.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "hjg1ggmv",
+                    "url": "/threads/hjg1ggmv",
+                    "title": "Voluptatem omnis magni ullam impedit quasi.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "j6mkf2fe",
+                    "url": "/threads/j6mkf2fe",
+                    "title": "Dicta dolore velit.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "a16hwwbr",
+                    "url": "/threads/a16hwwbr",
+                    "title": "Qui cumque quia iure.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "vc0g5k57",
+                    "url": "/threads/vc0g5k57",
+                    "title": "Suscipit et et.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "fyejdqra",
+                    "url": "/threads/fyejdqra",
+                    "title": "Est vitae hic fuga neque.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "7cyyyh0b",
+                    "url": "/threads/7cyyyh0b",
+                    "title": "Ut provident qui et sit corrupti.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "gnnm1d30",
+                    "url": "/threads/gnnm1d30",
+                    "title": "Iusto corrupti libero est atque accusamus.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "emnks698",
+                    "url": "/threads/emnks698",
+                    "title": "Eos qui soluta fugiat.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "5x6tdx04",
+                    "url": "/threads/5x6tdx04",
+                    "title": "Error velit maxime et.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "ttsdvnep",
+                    "url": "/threads/ttsdvnep",
+                    "title": "Impedit rerum velit facilis omnis.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "v34dph1t",
+                    "url": "/threads/v34dph1t",
+                    "title": "Est voluptas dolorum omnis nostrum.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "kjjejdat",
+                    "url": "/threads/kjjejdat",
+                    "title": "Consequuntur consequatur reprehenderit quasi.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "8m4vv48g",
+                    "url": "/threads/8m4vv48g",
+                    "title": "Impedit ut est.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "nd05py3q",
+                    "url": "/threads/nd05py3q",
+                    "title": "Eum molestiae voluptatibus esse.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "2myeyh2c",
+                    "url": "/threads/2myeyh2c",
+                    "title": "Eius qui eaque doloribus delectus.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "3by5nyxw",
+                    "url": "/threads/3by5nyxw",
+                    "title": "Dignissimos optio ab.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "gxvn9vpn",
+                    "url": "/threads/gxvn9vpn",
+                    "title": "Nihil quis non optio veniam dolores.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "h3wrteh2",
+                    "url": "/threads/h3wrteh2",
+                    "title": "Perspiciatis tempora aut alias.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "c6y1c03a",
+                    "url": "/threads/c6y1c03a",
+                    "title": "Velit nihil blanditiis est et.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "rhy4f12h",
+                    "url": "/threads/rhy4f12h",
+                    "title": "Optio nihil voluptas et ea repellat.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "5cpx7522",
+                    "url": "/threads/5cpx7522",
+                    "title": "In sit dicta sit veniam non.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "7fvy6ba1",
+                    "url": "/threads/7fvy6ba1",
+                    "title": "Voluptatem aut soluta.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "s9cayvz6",
+                    "url": "/threads/s9cayvz6",
+                    "title": "Ipsam voluptatem ut.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "820amc27",
+                    "url": "/threads/820amc27",
+                    "title": "Ad ab nam cupiditate.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                },
+                {
+                    "id": "vjjp65bv",
+                    "url": "/threads/vjjp65bv",
+                    "title": "Pariatur distinctio quis suscipit.",
+                    "statusLine": "Done",
+                    "status": {
+                        "key": "done",
+                        "label": "Done",
+                        "tone": "ok"
+                    },
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "repo": "acme/site",
+                    "pullRequest": null,
+                    "costUsd": 0,
+                    "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "followUpCount": 0
+                }
+            ],
+            "first_page_url": "/threads/log?page=1",
+            "from": 1,
+            "last_page": 2,
+            "last_page_url": "/threads/log?page=2",
+            "links": [
+                {
+                    "url": null,
+                    "label": "&laquo; Previous",
+                    "page": null,
+                    "active": false
+                },
+                {
+                    "url": "/threads/log?page=1",
+                    "label": "1",
+                    "page": 1,
+                    "active": true
+                },
+                {
+                    "url": "/threads/log?page=2",
+                    "label": "2",
+                    "page": 2,
+                    "active": false
+                },
+                {
+                    "url": "/threads/log?page=2",
+                    "label": "Next &raquo;",
+                    "page": 2,
+                    "active": false
+                }
+            ],
+            "next_page_url": "/threads/log?page=2",
+            "path": "/threads/log",
+            "per_page": 50,
+            "prev_page_url": null,
+            "to": 50,
+            "total": 53
+        },
+        "counts": {
+            "total": 53,
+            "needsCoOwner": 0
+        },
+        "filters": {
+            "status": [],
+            "sources": [],
+            "starters": [],
+            "repo": "",
+            "pull_request": "",
+            "needs_co_owner": false,
+            "search": "",
+            "sort": "last_activity",
+            "direction": "desc"
+        },
+        "facets": {
+            "sources": [
+                {
+                    "key": "dashboard",
+                    "label": "Dashboard",
+                    "count": 51
+                },
+                {
+                    "key": "linear",
+                    "label": "Linear",
+                    "count": 1
+                },
+                {
+                    "key": "sentry",
+                    "label": "Sentry",
+                    "count": 1
+                }
+            ],
+            "starters": [
+                {
+                    "key": "yak",
+                    "name": "Yak",
+                    "avatarUrl": null,
+                    "count": 53
+                }
+            ],
+            "repos": [
+                "acme/api",
+                "acme/app",
+                "acme/site"
+            ]
+        }
+    },
+    "url": "/threads/log",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "mergeProps": [
+        "rows.data"
+    ],
+    "matchPropsOn": [
+        "rows.data.id"
+    ],
+    "scrollProps": {
+        "rows": {
+            "pageName": "page",
+            "previousPage": null,
+            "nextPage": 2,
+            "currentPage": 1,
+            "reset": false
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

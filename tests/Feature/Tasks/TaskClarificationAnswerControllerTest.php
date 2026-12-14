@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     Queue::fake();
-    $this->actingAs($this->user = User::factory()->create(['name' => 'Michele']));
+    $this->actingAs($this->user = User::factory()->create(['name' => 'Dana']));
     $this->task = YakTask::factory()->withClarificationQuestions()->create(['source' => 'linear']);
 });
 
@@ -19,7 +19,7 @@ it('submits answers and redirects to the task', function () {
         'note' => 'Thanks',
     ])->assertRedirect(TaskPageUrl::forOrLog($this->task))->assertSessionHas('success', 'Sent to Yak.');
 
-    expect($this->task->fresh()->clarificationAnswersAwaitingResume()['answered_by'])->toBe('Michele');
+    expect($this->task->fresh()->clarificationAnswersAwaitingResume()['answered_by'])->toBe('Dana');
     Queue::assertPushed(RunYakJob::class);
 });
 

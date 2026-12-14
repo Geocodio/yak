@@ -1,0 +1,187 @@
+import { expect, test } from '../support/yak.ts';
+import { answerThreadList } from './helpers.ts';
+
+/** What the server sends for the Everyone tab, and for the same tab with only the picked sources. */
+async function openWithLists(yak: Parameters<Parameters<typeof test>[2]>[0]['yak']) {
+    const saved = await yak.open('threads/new');
+    const everyone = saved.answers!['/threads/list?filter=everyone'];
+    const onlyFrom = (sources: string[]) => ({ ...everyone, threads: everyone.threads.filter((row: { source: { key: string } }) => sources.includes(row.source.key)) });
+    answerThreadList(yak, { everyone, picked: onlyFrom });
+
+    return { saved, everyone, onlyFrom };
+}
+
+test('says that threads show up here when there are none', async ({ yak, page }) => {
+    await yak.open('threads/new-not-ready');
+
+    await expect(page.getByTestId('thread-list-quiet-empty')).toBeVisible();
+    await expect(page.getByTestId('rail-threads-badge')).toHaveCount(0);
+});
+
+test('a finished unseen thread stays in its date group with an unread mark', async ({ yak, page }) => {
+    await yak.open('threads/new');
+
+    await expect(page.getByTestId('thread-group-today').getByTestId('thread-row-unread01')).toBeVisible();
+    await expect(page.getByTestId('thread-unread-unread01')).toBeVisible();
+    await expect(page.getByTestId('thread-group-needs-you').getByTestId('thread-row-unread01')).toHaveCount(0);
+    // Only the blocked thread needs the person, so the badge counts one, and the blocked row says why.
+    await expect(page.getByTestId('rail-threads-badge')).toHaveText('1');
+    await expect(page.getByTestId('thread-group-needs-you').getByTestId('thread-row-blocked1')).toContainText('Your token stopped working');
+});
+
+test('the Everyone tab shows teammates and who started a thread', async ({ yak, page }) => {
+    await openWithLists(yak);
+
+    await expect(page.getByTestId('thread-row-team0001')).toHaveCount(0);
+    await page.getByTestId('thread-filter-everyone').click();
+
+    await expect(page.getByTestId('thread-row-team0001')).toBeVisible();
+    await expect(page.getByTestId('thread-source-team0002')).toHaveText('Slack');
+    await expect(page.getByTestId('thread-starter-team0002')).toHaveText('SL');
+    await expect(page.getByTestId('thread-starter-team0001').locator('img')).toBeVisible();
+});
+
+test('a profile picture that fails to load falls back to initials', async ({ yak, page }) => {
+    const { everyone } = await openWithLists(yak);
+    everyone.threads.find((row: { id: string }) => row.id === 'team0001').starter.avatarUrl = 'https://pictures.example.test/missing.png';
+
+    await page.getByTestId('thread-filter-everyone').click();
+
+    await expect(page.getByTestId('thread-starter-team0001')).toHaveText('PS');
+    await expect(page.getByTestId('thread-starter-team0001').locator('img')).toHaveCount(0);
+});
+
+test('sub-threads nest under their parent and fold away', async ({ yak, page }) => {
+    await yak.open('threads/new');
+    const children = page.getByTestId('thread-children-parent01');
+
+    await expect(children).toBeVisible();
+    await expect(page.getByTestId('thread-toggle-parent01')).toHaveText('1');
+    await page.getByTestId('thread-row-parent01').getByRole('button', { name: 'Collapse sub-threads' }).click();
+
+    await expect(children).toHaveCount(0);
+    await expect(page.getByTestId('thread-dots-parent01')).toBeVisible();
+    await page.getByTestId('thread-toggle-parent01').click();
+    await expect(children).toBeVisible();
+});
+
+test('picking a source narrows the list, shows a chip, and clear restores it', async ({ yak, page }) => {
+    await openWithLists(yak);
+    await page.getByTestId('thread-filter-everyone').click();
+    await expect(page.getByTestId('thread-row-linear01')).toBeVisible();
+
+    await page.getByTestId('thread-filter-menu-button').click();
+    const slack = page.getByTestId('thread-filter-source-slack');
+    await slack.click();
+    await expect(slack.getByRole('checkbox')).toBeChecked();
+    // The count beside the name picks it too, so a second click on it takes the pick back.
+    await page.getByTestId('thread-filter-source-slack-count').click();
+    await expect(slack.getByRole('checkbox')).not.toBeChecked();
+    await page.getByTestId('thread-filter-source-slack-count').click();
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByTestId('thread-row-slack001')).toBeVisible();
+    await expect(page.getByTestId('thread-row-linear01')).toHaveCount(0);
+    await expect(page.getByTestId('thread-filter-chips')).toContainText('Slack');
+
+    await page.getByTestId('thread-filter-clear').click();
+
+    await expect(page.getByTestId('thread-row-linear01')).toBeVisible();
+    await expect(page.getByTestId('thread-filter-chips')).toHaveCount(0);
+});
+
+test('picked filters survive a page reload', async ({ yak, page }) => {
+    await openWithLists(yak);
+    await page.getByTestId('thread-filter-menu-button').click();
+    await page.getByTestId('thread-filter-source-slack').click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('thread-filter-chips')).toContainText('Slack');
+
+    await page.reload();
+
+    await expect(page.getByTestId('thread-filter-chips')).toContainText('Slack');
+    await expect(page.getByTestId('thread-row-slack001')).toBeVisible();
+    await expect(page.getByTestId('thread-row-linear01')).toHaveCount(0);
+});
+
+test('a picked filter survives opening a thread and the timed refresh', async ({ yak, page }) => {
+    const { saved, everyone } = await openWithLists(yak);
+    // The thread that opens is one that the list holds.
+    const row = everyone.threads.find((candidate: { id: string }) => candidate.id === 'slack001');
+    row.id = 'thread01';
+    saved.props.threadList.threads.find((candidate: { id: string }) => candidate.id === 'slack001').id = 'thread01';
+    yak.serve('thread/working');
+    await page.getByTestId('thread-filter-menu-button').click();
+    await page.getByTestId('thread-filter-source-slack').click();
+    await page.keyboard.press('Escape');
+
+    await page.getByTestId('thread-row-thread01').click();
+    await expect(page).toHaveURL(/\/threads\/thread01/);
+    await page.clock.fastForward(6000);
+
+    await expect(page.getByTestId('thread-filter-chips')).toContainText('Slack');
+    await expect(page.getByTestId('thread-row-linear01')).toHaveCount(0);
+});
+
+test('a picked value with no rows still shows in the menu with a count of zero', async ({ yak, page }) => {
+    const { everyone } = await openWithLists(yak);
+    answerThreadList(yak, {
+        everyone,
+        picked: () => ({ ...everyone, threads: [], needsYou: [], starred: [], facets: { ...everyone.facets, sources: everyone.facets.sources.map((source: { key: string }) => ({ ...source, count: 0 })) } }),
+    });
+    await page.getByTestId('thread-filter-everyone').click();
+
+    await page.getByTestId('thread-filter-menu-button').click();
+    await page.getByTestId('thread-filter-source-slack').click();
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByText('No threads match these filters')).toBeVisible();
+    await expect(page.getByTestId('thread-filter-chips')).toContainText('Slack');
+    await page.getByTestId('thread-filter-menu-button').click();
+    await expect(page.getByTestId('thread-filter-source-slack').getByRole('checkbox')).toBeChecked();
+    await expect(page.getByTestId('thread-filter-source-slack-count')).toHaveText('0');
+});
+
+test('the open thread never shows the unread mark, even when a turn finishes while it is open', async ({ yak, page }) => {
+    const saved = await yak.open('thread/working');
+    await expect(page.getByTestId('thread-row-thread01')).toBeVisible();
+    await expect(page.getByTestId('thread-unread-thread01')).toHaveCount(0);
+    await yak.waitForSent('POST', '/threads/thread01/seen');
+
+    // A newer turn finishes: the server's list now calls the thread unread, and the page marks it seen again.
+    const row = saved.props.threadList.threads.find((candidate: { id: string }) => candidate.id === 'thread01');
+    row.isUnread = true;
+    const before = yak.sentTo('POST', '/threads/thread01/seen').length;
+    answerThreadList(yak, { everyone: saved.props.threadList });
+    await page.clock.fastForward(6000);
+
+    await expect(page.getByTestId('thread-unread-thread01')).toHaveCount(0);
+    await yak.waitForSent('POST', '/threads/thread01/seen', before + 1);
+});
+
+test('the open sub-thread shows no unread mark, while an unread sibling does', async ({ yak, page }) => {
+    await yak.open('thread/working', (props) => {
+        const rows = props.threadList!.threads;
+        const [open] = rows.splice(rows.findIndex((row: { id: string }) => row.id === 'thread01'), 1);
+        const child = { ...open, isUnread: true, children: [], state: 'working' as const, stateText: 'Working', name: 'Open work' };
+        const sibling = { ...child, id: 'sibling1', title: 'Sibling work', name: 'Sibling work' };
+        rows.unshift({ ...open, id: 'parent01', title: 'Parent work', isUnread: false, children: [child, sibling] });
+    });
+
+    await expect(page.getByTestId('thread-row-sibling1')).toBeVisible();
+    await expect(page.getByTestId('thread-unread-sibling1')).toBeVisible();
+    await expect(page.getByTestId('thread-row-thread01')).toBeVisible();
+    await expect(page.getByTestId('thread-unread-thread01')).toHaveCount(0);
+});
+
+test('a long list of sub-threads scrolls inside the sidebar and never makes the page itself scroll', async ({ yak, page }) => {
+    await yak.open('threads/new', (props) => {
+        const parent = props.threadList.threads.find((row: { id: string }) => row.id === 'parent01');
+        parent.children = Array.from({ length: 60 }, (_, index) => ({ ...parent.children[0], id: `child${String(index).padStart(3, '0')}`, title: `Child work ${index}` }));
+    });
+    const last = page.getByTestId('thread-row-child059');
+    await expect(last).toBeAttached();
+
+    await expect.poll(() => last.evaluate((row) => (row.closest('.overflow-y-auto') as HTMLElement).scrollHeight > window.innerHeight)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBe(0);
+});

@@ -21,7 +21,7 @@ You do not need Incus, Ansible, the Claude CLI or a Chromium for the Laravel app
 | Service | Needed locally? | Notes |
 |---|---|---|
 | MariaDB | Yes | `docker compose up -d mariadb` starts it on `127.0.0.1:3306` (database, user and password `yak`). A second service, `mariadb-test`, listens on 3307 for tests that want a real MariaDB |
-| Redis | For thread turns and some tests | Thread turns talk to the broker through Redis streams (`BrokerStreams`). Sessions, cache and queue use the database. CI runs a Redis 7 service. Tests that do not touch the real streams use a fake |
+| Redis | For thread turns and some tests | Thread turns talk to the broker through Redis streams (`BrokerStreams`). Sessions, cache and queue use the database. CI installs `redis-server`. Tests that do not touch the real streams use a fake |
 | Reverb | No | Leave `REVERB_APP_KEY` empty and the thread page polls over HTTP. `composer run dev` does not start it. The browser tests use a Reverb test environment (`yak-e2e-*` on `127.0.0.1:18080`, see `.env.example`) |
 | Broker, runner, Incus | No | Real sandboxes need a Linux host with Incus. Locally you work on the dashboard, the jobs and the tests, which use fakes |
 
@@ -101,17 +101,34 @@ Feature tests use SQLite in memory through `RefreshDatabase` (set globally in `t
 
 A test of the Redis implementation itself builds `RedisBrokerStreams` directly. Use `Http::fake()` for external APIs and `Process::fake()` for git and shell calls (specific patterns before wildcards).
 
-### Browser Tests
+### Page Tests
 
-Browser tests drive a real Chromium through Pest's Playwright plugin. Target `data-testid` hooks.
+Page tests (`tests/Pages/`) open a real page in Chromium without PHP. They load the built bundle and answer every request themselves: the page comes from a saved server answer in `tests/Fixtures/pages/`, and the test decides what each further request returns. They are the place for everything a person sees or does on one screen, also for live events and for a second person in the same thread.
 
 ```bash
 npx playwright install --with-deps chromium    # first time
-npm run build                                  # the tests need built assets
+npm run build:test                             # the bundle with the test Reverb key
+npm run test:pages                             # or: npx playwright test tests/Pages/cards
+```
+
+The saved answers come from `tests/Feature/Pages/`. Those tests ask the real server for each page and fail when its shape is no longer the saved one, so a page test never runs on data that the server does not send. After a change on the server, save the pages of the test that fails again and look at the difference:
+
+```bash
+UPDATE_PAGE_FIXTURES=1 vendor/bin/pest tests/Feature/Pages/CardsPagesTest.php
+```
+
+`tests/Pages/every-page.test.ts` opens every saved page in light, in dark and on a phone. It fails on an error in the console, on a serious accessibility fault and on content that is wider than the phone. A new saved page is in that test without further work.
+
+### Browser Tests
+
+Browser tests (`tests/Browser/`) play a complete journey of a person against the real server, through Pest's Playwright plugin. There are about 50, and a detail of one screen belongs in a page test. Target `data-testid` hooks. Never wait for a time: `tests/Unit/NoFixedWaitsTest.php` refuses it.
+
+```bash
+npm run build:test
 vendor/bin/pest tests/Browser
 ```
 
-CI runs them in four shards (`--shard=N/4`) against the Reverb test environment.
+The journeys with live updates start a Redis and a Reverb of their own, so they need the program `redis-server`. Without it they are skipped on your computer, and they fail on GitHub.
 
 ### Contract Tests
 
@@ -129,8 +146,8 @@ cd runner && npm ci && npm test        # node --test tests/*.test.mjs
 
 | Workflow | Runs | What it does |
 |---|---|---|
-| `tests.yml` | Push and PR | Pest, parallel, excluding `contract` and `browser`. PHP 8.5, Node 22, a Redis service |
-| `browser.yml` | Push and PR | `tests/Browser` in four shards with Playwright Chromium |
+| `tests.yml` | Push and PR | Pest, parallel, excluding `contract` and `browser`. PHP 8.5, Node 22, Redis |
+| `browser.yml` | Push and PR | `tests/Pages` in three jobs and `tests/Browser` in two, with Playwright Chromium. The check "browser tests" is green when all of them are |
 | `lint.yml` | Push and PR | Pint, PHPStan (`--memory-limit=2G`), `npx tsc --noEmit`, `gofmt` and `go vet` for `broker/` and `cli/` |
 | `broker.yml` | Changes under `broker/` | `go vet`, gofmt check, `go test -race` |
 | `cli.yml` | Changes under `cli/` | Same checks for the CLI |

@@ -206,7 +206,7 @@ class PromptFixtures
                 [
                     'label' => 'Recipe builds a removed Dockerfile',
                     'data' => [
-                        'branchName' => 'update-pricing-page-design',
+                        'branchName' => 'update-contact-page-design',
                         'pullRequestNumber' => 92,
                         'headSha' => '4cd838f1e9e414d09ac1452aefabcc86d5cce58c',
                         'phase' => 'refresh',
@@ -271,7 +271,7 @@ class PromptFixtures
                             ['question' => 'Demo accounts?', 'answer' => 'No answer. Use your judgment and say what you assumed.', 'other' => null],
                         ],
                         'note' => null,
-                        'answeredBy' => 'Michele',
+                        'answeredBy' => 'Dana',
                         'isLastRound' => false,
                     ],
                 ],
@@ -316,7 +316,7 @@ class PromptFixtures
                         'prNumber' => 42,
                         'prTitle' => 'Add retry-on-timeout to the geocode client',
                         'prBody' => "Fixes GEO-1234.\n\nThe geocode client was bailing after the first 5xx. Add exponential backoff retry up to 3 attempts.",
-                        'prAuthor' => 'mathiasgeocodio',
+                        'prAuthor' => 'alexmorgan',
                         'baseBranch' => 'main',
                         'headBranch' => 'geo-1234-retry-timeout',
                         'diffSummary' => " app/Services/GeocodeClient.php | 18 +++++++++++++++---\n tests/Unit/GeocodeClientTest.php | 24 ++++++++++++++++++++++\n 2 files changed, 39 insertions(+), 3 deletions(-)",

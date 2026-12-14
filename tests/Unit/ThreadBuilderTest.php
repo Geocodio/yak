@@ -80,7 +80,7 @@ test('description_summary is exposed on the user entry', function () {
 test('user entries carry the task author name', function () {
     $task = YakTask::factory()->create([
         'description' => 'Fix the thing',
-        'author_name' => 'Mathias',
+        'author_name' => 'Alex',
         'status' => TaskStatus::Success,
         'started_at' => now()->subMinutes(10),
         'completed_at' => now(),
@@ -89,7 +89,7 @@ test('user entries carry the task author name', function () {
     $entries = app(ThreadBuilder::class)->build($task);
 
     expect($entries[0]->kind)->toBe('user')
-        ->and($entries[0]->authorName)->toBe('Mathias');
+        ->and($entries[0]->authorName)->toBe('Alex');
 });
 
 test('user entries have a null author name when the task has none', function () {
@@ -177,7 +177,7 @@ test('a reply logged without its text adds no message', function () {
 
 it('adds an entry per asked round and per answered round', function () {
     $task = YakTask::factory()->withClarificationQuestions()->create(['started_at' => now()->subHour()]);
-    $task->recordClarificationAnswers(['scope' => ['choices' => ['Small'], 'other' => null]], 'Note', 'Michele');
+    $task->recordClarificationAnswers(['scope' => ['choices' => ['Small'], 'other' => null]], 'Note', 'Dana');
 
     $kinds = app(ThreadBuilder::class)->build($task->fresh())->pluck('kind')->all();
 
@@ -219,7 +219,7 @@ it('gives each answer its full question and the chosen option description', func
     $task = YakTask::factory()->withClarificationQuestions([
         ['id' => 'where', 'header' => 'Where shown', 'question' => 'Where does the timezone appear?', 'options' => [['label' => 'Different repo', 'description' => 'It is in another Acme repo.'], ['label' => 'Add new', 'description' => 'Nothing exists yet.']], 'multi_select' => false],
     ])->create(['started_at' => now()->subHour()]);
-    $task->recordClarificationAnswers(['where' => ['choices' => ['Different repo'], 'other' => null]], null, 'Michele');
+    $task->recordClarificationAnswers(['where' => ['choices' => ['Different repo'], 'other' => null]], null, 'Dana');
 
     $answers = app(ThreadBuilder::class)->build($task->fresh())->firstWhere('kind', 'clarification-answers')->answerItems;
 

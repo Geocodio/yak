@@ -25,8 +25,8 @@ it('fills facts for open pull requests', function () {
     $row = pullRequestRow(7);
     Http::fake(gitHubTokenFake() + [
         'api.github.com/repos/acme/app/pulls/7/reviews*' => Http::response([
-            refreshFactsReviewPayload('Mathias', 'APPROVED'),
-            refreshFactsReviewPayload('Mathias', 'COMMENTED', 'def'),
+            refreshFactsReviewPayload('Alex', 'APPROVED'),
+            refreshFactsReviewPayload('Alex', 'COMMENTED', 'def'),
             refreshFactsReviewPayload('teammate', 'CHANGES_REQUESTED', 'def'),
             refreshFactsReviewPayload('yak-bot[bot]', 'APPROVED'),
         ]),
@@ -47,7 +47,7 @@ it('fills facts for open pull requests', function () {
         ->and($row->pull_request_opened_at)->not->toBeNull()
         ->and($row->pull_request_mergeable_state)->toBe('clean')
         ->and($row->pull_request_reviews)->toBe([
-            'mathias' => ['state' => 'approved', 'commitSha' => 'abc'],
+            'alex' => ['state' => 'approved', 'commitSha' => 'abc'],
             'teammate' => ['state' => 'changes_requested', 'commitSha' => 'def'],
         ]);
 });

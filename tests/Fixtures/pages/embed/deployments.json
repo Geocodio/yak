@@ -1,0 +1,120 @@
+{
+    "component": "Deployments/Index",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": {
+            "bridge": 1
+        },
+        "threadList": null,
+        "nav": null,
+        "operationsPanel": null,
+        "setup": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "deployments": {
+            "current_page": 1,
+            "data": [
+                {
+                    "id": "branch01",
+                    "repoSlug": "soluta-unde",
+                    "branch": "yak/retry-uploads",
+                    "status": "running",
+                    "statusLabel": "Running",
+                    "tone": "ok",
+                    "hostname": "enim-facilis-perferendis.yak.example.com",
+                    "lastAccessedAgo": null,
+                    "longLived": false,
+                    "hibernatesAfter": "15 minutes"
+                }
+            ],
+            "first_page_url": "/app/embed/deployments?page=1",
+            "from": 1,
+            "last_page": 1,
+            "last_page_url": "/app/embed/deployments?page=1",
+            "links": [
+                {
+                    "url": null,
+                    "label": "&laquo; Previous",
+                    "page": null,
+                    "active": false
+                },
+                {
+                    "url": "/app/embed/deployments?page=1",
+                    "label": "1",
+                    "page": 1,
+                    "active": true
+                },
+                {
+                    "url": null,
+                    "label": "Next &raquo;",
+                    "page": null,
+                    "active": false
+                }
+            ],
+            "next_page_url": null,
+            "path": "/app/embed/deployments",
+            "per_page": 25,
+            "prev_page_url": null,
+            "to": 1,
+            "total": 1
+        },
+        "filters": {
+            "status": "active"
+        }
+    },
+    "url": "/app/embed/deployments",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "mergeProps": [
+        "deployments.data"
+    ],
+    "matchPropsOn": [
+        "deployments.data.id"
+    ],
+    "scrollProps": {
+        "deployments": {
+            "pageName": "page",
+            "previousPage": null,
+            "nextPage": null,
+            "currentPage": 1,
+            "reset": false
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

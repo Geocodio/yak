@@ -23,9 +23,9 @@ function emailTask(array $attributes = [], array $email = []): YakTask
         'external_id' => 'EMAIL-20261109-1',
         'description' => "Figure out why the error consumption is so high\n\n---\n\nforwarded",
         'context' => json_encode(['email' => [
-            'from' => 'mhansen@hey.com',
+            'from' => 'amorgan@example.com',
             'subject' => "Fwd: You've consumed 82% of your monthly pay-as-you-go budget for errors",
-            'message_id' => 'forward-1@hey.com',
+            'message_id' => 'forward-1@example.com',
             'original_sender' => 'Sentry <noreply@md.getsentry.com>',
             'original_date' => 'Sun, Nov 9, 2026 at 8:31 PM',
             'instruction' => 'Figure out why the error consumption is so high',
@@ -62,7 +62,7 @@ it('generates a title, saves it, and sends a threaded auto-reply', function () {
     (new SendEmailAcknowledgmentJob([$task->id]))->handle();
 
     expect($task->fresh()->title)->toBe('Investigate high Sentry error consumption');
-    Mail::assertSent(TaskStartedMail::class, fn (TaskStartedMail $mail) => $mail->hasTo('mhansen@hey.com')
+    Mail::assertSent(TaskStartedMail::class, fn (TaskStartedMail $mail) => $mail->hasTo('amorgan@example.com')
         && $mail->title === 'Investigate high Sentry error consumption');
     expect(EmailMessage::query()->where('direction', 'outbound')->where('yak_task_id', $task->id)->count())->toBe(1);
 });
@@ -98,8 +98,8 @@ it('threads the reply under the forward and marks it as an auto-reply', function
 
     $headers = $mail->headers();
     expect($headers->messageId)->toBe('ack-1@yak.example.test')
-        ->and($headers->references)->toBe(['forward-1@hey.com'])
-        ->and($headers->text)->toBe(['In-Reply-To' => '<forward-1@hey.com>', 'Auto-Submitted' => 'auto-replied']);
+        ->and($headers->references)->toBe(['forward-1@example.com'])
+        ->and($headers->text)->toBe(['In-Reply-To' => '<forward-1@example.com>', 'Auto-Submitted' => 'auto-replied']);
 });
 
 it('leaves out thread headers when the forward had no Message-ID', function () {
@@ -172,6 +172,6 @@ it('uses no coloured left border in the email', function () {
 it('records who it was sent to in the footer', function () {
     $user = User::factory()->create();
     startedMail(emailTask(['started_by_user_id' => $user->id]))
-        ->assertSeeInHtml('you forwarded an email from mhansen@hey.com')
+        ->assertSeeInHtml('you forwarded an email from amorgan@example.com')
         ->assertSeeInHtml(route('profile.edit'));
 });

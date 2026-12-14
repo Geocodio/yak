@@ -69,7 +69,7 @@ it('a follow-up resumed with answers sends the answers prompt', function () {
     $context = pendingRunYak();
     $task = followUpOn($context);
     $task->recordClarificationRound([sampleQuestion('scope')], 'Summary');
-    $task->recordClarificationAnswers(['scope' => ['choices' => ['Option A'], 'other' => null]], null, 'Michele');
+    $task->recordClarificationAnswers(['scope' => ['choices' => ['Option A'], 'other' => null]], null, 'Dana');
 
     (new RunFollowUpJob($task->refresh()))->handle();
 

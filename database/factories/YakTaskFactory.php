@@ -22,7 +22,7 @@ class YakTaskFactory extends Factory
     {
         return [
             'public_id' => PublicId::generate(),
-            'source' => fake()->randomElement(['sentry', 'slack', 'linear', 'manual']),
+            'source' => 'manual',
             'repo' => fake()->slug(2),
             'external_id' => strtoupper(fake()->lexify('???')) . '-' . fake()->unique()->numberBetween(1000, 9999),
             'external_url' => fake()->url(),

@@ -193,7 +193,7 @@ test('a research follow-up resumed with answers sends the answers prompt', funct
     $context = researchFollowUpFixture();
     $child = $context['task'];
     $child->update(['clarification_rounds' => YakTask::factory()->withClarificationQuestions()->make()->clarification_rounds]);
-    $child->recordClarificationAnswers(['scope' => ['choices' => ['Small'], 'other' => null]], null, 'Michele');
+    $child->recordClarificationAnswers(['scope' => ['choices' => ['Small'], 'other' => null]], null, 'Dana');
 
     (new ResearchFollowUpJob($child->fresh()))->handle();
 

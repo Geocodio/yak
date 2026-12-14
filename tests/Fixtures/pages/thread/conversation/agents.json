@@ -1,0 +1,1223 @@
+{
+    "component": "Threads/Show",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [
+                {
+                    "id": "thread01",
+                    "title": "Fix the login redirect",
+                    "repo": "acme/app",
+                    "step": null,
+                    "status": "running",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": true,
+                    "isShared": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": true,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [
+                        {
+                            "id": "nkbznzp2",
+                            "title": "Widgets design tokens",
+                            "repo": "acme/app",
+                            "step": null,
+                            "status": "stopped",
+                            "isQueued": false,
+                            "needsYouReason": null,
+                            "needsYouLabel": null,
+                            "needsYouDetail": null,
+                            "isFailed": false,
+                            "failureCount": 1,
+                            "pullRequests": [],
+                            "isPrivate": true,
+                            "isShared": false,
+                            "isUnattended": true,
+                            "isStarred": false,
+                            "canDelete": false,
+                            "isUnread": false,
+                            "ownerInitials": null,
+                            "source": {
+                                "key": "dashboard",
+                                "label": "Dashboard",
+                                "reference": null,
+                                "url": null
+                            },
+                            "starter": {
+                                "key": "yak",
+                                "name": "Yak",
+                                "avatarUrl": null
+                            },
+                            "lastActivityAt": null,
+                            "group": "today",
+                            "children": [],
+                            "name": "Widgets design tokens",
+                            "stackState": "starting",
+                            "state": "starting",
+                            "stateText": "Starting",
+                            "takenOver": false,
+                            "canClose": true
+                        }
+                    ]
+                }
+            ],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 1
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null,
+                        "count": 1
+                    }
+                ]
+            }
+        },
+        "nav": {
+            "activeTaskCount": 1,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "thread": {
+            "id": "thread01",
+            "name": "qui-itaque-voluptatem-quis",
+            "title": "Fix the login redirect",
+            "repo": "acme/app",
+            "kind": "general",
+            "status": "open",
+            "visibility": "private",
+            "branch": null,
+            "sandboxState": "none",
+            "runnerState": "idle",
+            "ownerSide": "yak",
+            "blockedReason": null,
+            "parentThreadId": null,
+            "rootThreadId": null,
+            "lastActivityAt": null,
+            "repositories": [],
+            "pullRequestCount": 0,
+            "isOwner": true,
+            "canShare": true,
+            "isStarred": false,
+            "sharedWithCount": 0,
+            "startedOnDevice": false,
+            "sharedWorkStartedAt": null,
+            "preview": {
+                "state": "destroyed",
+                "url": null,
+                "host": null,
+                "repoLabel": "acme/app",
+                "canRestore": true,
+                "safariFallback": true,
+                "targets": [
+                    {
+                        "threadId": "thread01",
+                        "title": "Fix the login redirect",
+                        "kind": "general",
+                        "url": null,
+                        "state": "destroyed",
+                        "canRestore": true
+                    }
+                ],
+                "awakeCap": 8,
+                "personAwakeCap": 4,
+                "port": null,
+                "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
+            },
+            "pullRequestOpening": null,
+            "hasRepository": true
+        },
+        "canDrive": true,
+        "diffTotals": null,
+        "pullRequest": null,
+        "brief": null,
+        "publishWarning": true,
+        "teleport": {
+            "state": "none",
+            "ownerDevice": null,
+            "ownerName": null,
+            "since": null,
+            "viewerIsOwner": false,
+            "command": "yak teleport thread01",
+            "link": "yak://teleport/thread01",
+            "hasDevices": false,
+            "runningTurn": false,
+            "requestedRunningTurn": null,
+            "openTeleportState": null,
+            "failure": null,
+            "heldEvents": [],
+            "environmentNote": null,
+            "environmentSwitches": [],
+            "environmentSwitch": null,
+            "accountName": null,
+            "continuedFromThreadId": null,
+            "continuedFromTitle": null,
+            "canTeleport": true
+        },
+        "capacity": null,
+        "isLegacy": false,
+        "legacyAnswers": [],
+        "messages": [
+            {
+                "id": "turn-message-1",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "ff8b3bc8-a74e-364e-b4bb-1a718b848132",
+                "text": "Fix the login redirect",
+                "authorName": "Jane Cooper",
+                "authorInitials": "JC",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 1,
+                    "name": "Jane Cooper",
+                    "firstName": "Jane",
+                    "initials": "JC",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T09:30:00+00:00",
+                "readAfterSequence": 1,
+                "bodyHtml": "<p>Fix the login redirect</p>\n",
+                "attachments": [],
+                "attachmentIds": []
+            }
+        ],
+        "localTurnStints": [],
+        "localTurns": null,
+        "walkthrough": null,
+        "earlierWalkthroughs": [],
+        "sharedFiles": [],
+        "composer": {
+            "state": "idle",
+            "model": "sonnet",
+            "effort": null,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "accountName": null,
+            "nextAttachmentNumber": 1,
+            "context": null,
+            "contextWindows": {
+                "default": 200000,
+                "opus": 1000000,
+                "fable": 1000000,
+                "sonnet": 1000000,
+                "haiku": 1000000,
+                "claude-fable-5-2": 1000000,
+                "claude-opus-5-5": 1000000,
+                "claude-sonnet-5-5": 1000000,
+                "claude-haiku-5-5": 1000000
+            },
+            "turn": null,
+            "draft": ""
+        },
+        "notice": null,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-5": "Opus 5.5",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.5",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        },
+        "stackParent": null,
+        "question": null,
+        "milestones": [
+            {
+                "key": "pushed",
+                "label": "Pushed",
+                "tone": "ok",
+                "url": null,
+                "runId": "1",
+                "afterSequence": 10
+            }
+        ],
+        "researchReport": null,
+        "request": {
+            "source": {
+                "key": "dashboard",
+                "label": "Dashboard",
+                "reference": null,
+                "url": null
+            },
+            "starter": {
+                "key": "user:1",
+                "name": "Jane Cooper",
+                "avatarUrl": null
+            },
+            "responsibleName": null,
+            "status": {
+                "key": "working",
+                "label": "Working",
+                "tone": "info"
+            }
+        },
+        "progress": {
+            "steps": [
+                {
+                    "key": "received",
+                    "label": "Received",
+                    "tooltip": "Task landed in the queue.",
+                    "state": "current"
+                },
+                {
+                    "key": "picked_up",
+                    "label": "Picked up",
+                    "tooltip": "An agent has claimed the task and started setup.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "working",
+                    "label": "Working",
+                    "tooltip": "Agent is investigating the codebase and implementing the fix.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "pushed",
+                    "label": "Pushed",
+                    "tooltip": "Changes committed and pushed to a branch.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "ci",
+                    "label": "CI passed",
+                    "tooltip": "CI verifies the changes before the pull request opens.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "pull_request",
+                    "label": "Pull request",
+                    "tooltip": "Pull request opened for human review.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "done",
+                    "label": "Done",
+                    "tooltip": "Task complete.",
+                    "state": "upcoming"
+                }
+            ]
+        },
+        "runDetails": {
+            "runCount": 1,
+            "stepCount": 3,
+            "attempts": null,
+            "durationSeconds": 60,
+            "costUsd": 0.4852,
+            "apiSpendUsd": 0,
+            "sessionId": null,
+            "startedAt": "2026-03-02T09:25:00+00:00",
+            "completedAt": "2026-03-02T09:30:00+00:00",
+            "errorLog": null,
+            "errorLogTruncated": false
+        },
+        "repositoryQuestion": null,
+        "earlyWarning": null,
+        "coOwner": null,
+        "stopped": null,
+        "actions": {
+            "canStop": false,
+            "canRetry": false,
+            "canCancel": true,
+            "canMove": true,
+            "moveTargets": [],
+            "canRequestReview": false,
+            "canRetryRender": false
+        },
+        "card": null,
+        "accessRequests": null,
+        "ciChecks": null,
+        "turnAnchors": {
+            "task0001": "message-ff8b3bc8-a74e-364e-b4bb-1a718b848132"
+        },
+        "isExpiredCoOwnerStop": false,
+        "queuedMessages": [],
+        "queue": null,
+        "runs": [
+            {
+                "runId": "1",
+                "afterSequence": 10,
+                "durationSeconds": 60,
+                "stepCount": 3,
+                "isRetry": false,
+                "model": "opus",
+                "isActive": false,
+                "startedAt": "2026-03-02T09:25:00+00:00",
+                "requester": null,
+                "steeredBy": [],
+                "stoppedBy": null,
+                "isLatestRun": true,
+                "showsAttribution": false
+            }
+        ],
+        "recap": null,
+        "agents": {
+            "main": {
+                "state": "waiting",
+                "stepsThisTurn": null,
+                "runningAgents": 3
+            },
+            "agents": [
+                {
+                    "id": "aone",
+                    "kind": "agent",
+                    "parentTaskId": null,
+                    "toolUseId": "toolu_agent",
+                    "depth": 1,
+                    "agentType": "general-purpose",
+                    "description": "Build company mockups",
+                    "prompt": "Build the company list page.",
+                    "workflowName": null,
+                    "model": "claude-sonnet-5-5",
+                    "isBackground": true,
+                    "status": "running",
+                    "lastTool": "Write",
+                    "lastToolTarget": "/workspace/mockups/sales-pipeline.html",
+                    "summary": "Company pages are done.",
+                    "totalTokens": 41210,
+                    "toolUses": 23,
+                    "durationMs": 0,
+                    "startedAt": "2026-03-02T09:24:00+00:00",
+                    "finishedAt": null,
+                    "stopRequestedAt": null,
+                    "stopError": null,
+                    "workflowProgress": null,
+                    "startedByTurnId": null,
+                    "followUpTurnId": null,
+                    "messages": []
+                },
+                {
+                    "id": "achild",
+                    "kind": "agent",
+                    "parentTaskId": "aone",
+                    "toolUseId": "toolu_fNpifAc2OJ2NQJVncA6w",
+                    "depth": 2,
+                    "agentType": "general-purpose",
+                    "description": "Check Widgets tokens",
+                    "prompt": null,
+                    "workflowName": null,
+                    "model": null,
+                    "isBackground": true,
+                    "status": "running",
+                    "lastTool": null,
+                    "lastToolTarget": null,
+                    "summary": null,
+                    "totalTokens": 0,
+                    "toolUses": 0,
+                    "durationMs": 0,
+                    "startedAt": "2026-03-02T09:30:00+00:00",
+                    "finishedAt": null,
+                    "stopRequestedAt": null,
+                    "stopError": null,
+                    "workflowProgress": null,
+                    "startedByTurnId": null,
+                    "followUpTurnId": null,
+                    "messages": []
+                },
+                {
+                    "id": "adone",
+                    "kind": "agent",
+                    "parentTaskId": null,
+                    "toolUseId": "toolu_done",
+                    "depth": 1,
+                    "agentType": "general-purpose",
+                    "description": "Read the spec",
+                    "prompt": null,
+                    "workflowName": null,
+                    "model": null,
+                    "isBackground": true,
+                    "status": "completed",
+                    "lastTool": null,
+                    "lastToolTarget": null,
+                    "summary": null,
+                    "totalTokens": 22000,
+                    "toolUses": 0,
+                    "durationMs": 544000,
+                    "startedAt": "2026-03-02T09:30:00+00:00",
+                    "finishedAt": "2026-03-02T09:30:00+00:00",
+                    "stopRequestedAt": null,
+                    "stopError": null,
+                    "workflowProgress": null,
+                    "startedByTurnId": null,
+                    "followUpTurnId": null,
+                    "messages": []
+                },
+                {
+                    "id": "astopped",
+                    "kind": "agent",
+                    "parentTaskId": null,
+                    "toolUseId": "toolu_nYLgR8b9DtVZwu5j48ER",
+                    "depth": 1,
+                    "agentType": "general-purpose",
+                    "description": "First pass at settings",
+                    "prompt": null,
+                    "workflowName": null,
+                    "model": null,
+                    "isBackground": true,
+                    "status": "stopped",
+                    "lastTool": null,
+                    "lastToolTarget": null,
+                    "summary": null,
+                    "totalTokens": 0,
+                    "toolUses": 0,
+                    "durationMs": 260000,
+                    "startedAt": "2026-03-02T09:30:00+00:00",
+                    "finishedAt": "2026-03-02T09:30:00+00:00",
+                    "stopRequestedAt": null,
+                    "stopError": null,
+                    "workflowProgress": null,
+                    "startedByTurnId": null,
+                    "followUpTurnId": null,
+                    "messages": []
+                },
+                {
+                    "id": "wjrhx1mgv",
+                    "kind": "workflow",
+                    "parentTaskId": null,
+                    "toolUseId": "toolu_flow",
+                    "depth": 1,
+                    "agentType": null,
+                    "description": null,
+                    "prompt": null,
+                    "workflowName": "screenshot-review",
+                    "model": null,
+                    "isBackground": true,
+                    "status": "running",
+                    "lastTool": null,
+                    "lastToolTarget": null,
+                    "summary": null,
+                    "totalTokens": 0,
+                    "toolUses": 0,
+                    "durationMs": 0,
+                    "startedAt": "2026-03-02T09:30:00+00:00",
+                    "finishedAt": null,
+                    "stopRequestedAt": null,
+                    "stopError": null,
+                    "workflowProgress": [
+                        {
+                            "type": "workflow_phase",
+                            "index": 1,
+                            "title": "Capture"
+                        },
+                        {
+                            "type": "workflow_phase",
+                            "index": 2,
+                            "title": "Review"
+                        },
+                        {
+                            "type": "workflow_phase",
+                            "index": 3,
+                            "title": "Report"
+                        },
+                        {
+                            "type": "workflow_agent",
+                            "phaseIndex": 1,
+                            "state": "done"
+                        },
+                        {
+                            "type": "workflow_agent",
+                            "phaseIndex": 2,
+                            "state": "done"
+                        },
+                        {
+                            "type": "workflow_agent",
+                            "phaseIndex": 2,
+                            "state": "start"
+                        }
+                    ],
+                    "startedByTurnId": null,
+                    "followUpTurnId": null,
+                    "messages": []
+                }
+            ],
+            "subThreads": [
+                {
+                    "id": "nkbznzp2",
+                    "name": "neque-enim-nostrum-consequatur-perspiciatis",
+                    "title": "Widgets design tokens",
+                    "kind": "implement",
+                    "state": "starting",
+                    "step": null,
+                    "branch": "widgets-tokens",
+                    "pullRequestUrl": null
+                }
+            ],
+            "runningCount": 3
+        },
+        "slashCommands": {
+            "commands": [
+                {
+                    "name": "clear",
+                    "description": "Start a fresh conversation on a new thread, linked back to this one",
+                    "argumentHint": null,
+                    "kind": "yak"
+                }
+            ],
+            "capturedAt": null
+        },
+        "board": {
+            "headline": null,
+            "isPlan": false,
+            "isWaitingForStart": false,
+            "canStart": false,
+            "readyCount": 0,
+            "totalCount": 1,
+            "anchorSequence": 10,
+            "rows": [
+                {
+                    "key": "neque-enim-nostrum-consequatur-perspiciatis",
+                    "threadId": "nkbznzp2",
+                    "position": null,
+                    "name": "Widgets design tokens",
+                    "title": "Widgets design tokens",
+                    "repo": "acme/app",
+                    "model": "sonnet",
+                    "modelLabel": "Sonnet 5.5",
+                    "effort": null,
+                    "brief": "",
+                    "why": null,
+                    "state": "starting",
+                    "stateText": "Starting",
+                    "steps": [],
+                    "pullRequest": null,
+                    "resultSummary": null,
+                    "messages": [
+                        {
+                            "id": 0,
+                            "direction": "sent",
+                            "kind": "brief",
+                            "text": "",
+                            "at": "2026-03-02T09:30:00+00:00"
+                        }
+                    ],
+                    "spans": [
+                        {
+                            "kind": "waiting",
+                            "from": "2026-03-02T09:30:00+00:00",
+                            "to": null
+                        }
+                    ],
+                    "question": null,
+                    "takenOver": null,
+                    "createdAt": "2026-03-02T09:30:00+00:00",
+                    "startedAt": null,
+                    "finishedAt": null,
+                    "seconds": null,
+                    "actions": {
+                        "canRerun": false,
+                        "canEdit": false,
+                        "canLeaveOut": false,
+                        "canStop": true,
+                        "canOverride": false
+                    }
+                }
+            ],
+            "jointTest": null
+        },
+        "hasFailed": false,
+        "steps": [],
+        "checklist": [],
+        "openQuestions": [],
+        "waitingForPlace": null,
+        "closedInfo": null,
+        "connectionRequests": [],
+        "automationCard": null,
+        "listTab": "mine",
+        "lastReadSequence": null,
+        "familyPullRequests": [],
+        "isWithoutRepository": false,
+        "openLog": null
+    },
+    "url": "/threads/thread01",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/threads/thread01/events": {
+            "events": [
+                {
+                    "sequence": 1,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "running"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 2,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m1",
+                        "blocks": [
+                            {
+                                "type": "text",
+                                "text": "I will split this across agents.",
+                                "html": "<p>I will split this across agents.</p>"
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 3,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m2",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_agent",
+                                "name": "Agent",
+                                "input": {
+                                    "description": "Build company mockups"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 4,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m3",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_done",
+                                "name": "Agent",
+                                "input": {
+                                    "description": "Read the spec"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 5,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m4",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_flow",
+                                "name": "Workflow",
+                                "input": {
+                                    "description": "screenshot-review"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "entry",
+                    "data": {
+                        "role": "user",
+                        "agentId": "aone",
+                        "kind": "prompt",
+                        "text": "Build the company list page."
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 7,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "a1",
+                        "agentId": "aone",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_step1",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo agent-step-one"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 8,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "agentId": "aone",
+                        "toolUseId": "toolu_step1",
+                        "isError": false,
+                        "text": "agent-step-one"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 9,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "a2",
+                        "agentId": "aone",
+                        "blocks": [
+                            {
+                                "type": "text",
+                                "text": "Company pages are done.",
+                                "html": "<p>Company pages are done.</p>\n"
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 10,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
+            "latestSequence": 10,
+            "source": "database"
+        },
+        "/threads/thread01/environment": {
+            "sandbox": {
+                "state": "none",
+                "stateChangedAt": null
+            },
+            "branch": null,
+            "pullRequest": null,
+            "deployment": null,
+            "account": null,
+            "model": "sonnet",
+            "effort": null,
+            "startedBy": {
+                "name": "Jane Cooper",
+                "at": "2026-03-02T09:30:00+00:00"
+            },
+            "stoppedAfterMinutes": 30,
+            "repositories": [],
+            "notUploadedDirectories": []
+        },
+        "/threads/thread01/diff": {
+            "diff": null
+        },
+        "/threads/thread01/stack": {
+            "rootId": "thread01",
+            "isRoot": true,
+            "parent": null,
+            "children": [
+                {
+                    "id": "nkbznzp2",
+                    "name": "neque-enim-nostrum-consequatur-perspiciatis",
+                    "title": "Widgets design tokens",
+                    "kind": "implement",
+                    "model": "sonnet",
+                    "effort": null,
+                    "state": "starting",
+                    "step": null,
+                    "resultSummary": null,
+                    "branch": "widgets-tokens",
+                    "repo": null,
+                    "pullRequestUrl": null,
+                    "ciStatus": null,
+                    "filesChanged": null,
+                    "queued": false,
+                    "messagesPaused": false,
+                    "takenOver": false,
+                    "canOverride": false
+                }
+            ],
+            "limit": {
+                "current": 0,
+                "max": 8,
+                "oneMore": null,
+                "awake": 0,
+                "waiting": 0
+            },
+            "maxChildren": 12,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "parentAccountName": null,
+            "usage": {
+                "turnCount": 1,
+                "costUsd": 0,
+                "activeHours": 0.08,
+                "note": "API-equivalent estimate. Subscription accounts are not billed per token."
+            },
+            "messages": [],
+            "canDrive": true,
+            "canStop": true,
+            "stoppedAt": null,
+            "addChild": {
+                "allowed": true,
+                "error": null,
+                "message": null
+            },
+            "boardStates": null
+        },
+        "/threads/thread01/agents/aone/log": {
+            "entries": [
+                {
+                    "id": 6,
+                    "badge": "prompt",
+                    "text": "Build the company list page.",
+                    "at": "9:30:00 AM",
+                    "kind": "prompt",
+                    "error": false,
+                    "milestone": false,
+                    "prompt": {
+                        "user": "Build the company list page.",
+                        "system": "",
+                        "meta": []
+                    },
+                    "number": 1
+                },
+                {
+                    "id": 7,
+                    "badge": "Bash",
+                    "text": "Bash echo agent-step-one",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo agent-step-one",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo agent-step-one",
+                    "output": "agent-step-one",
+                    "number": 2
+                },
+                {
+                    "id": 9,
+                    "badge": null,
+                    "text": "Company pages are done.",
+                    "at": "9:30:00 AM",
+                    "kind": "assistant",
+                    "error": false,
+                    "milestone": false,
+                    "html": "<p>Company pages are done.</p>\n",
+                    "fullText": "Company pages are done.",
+                    "number": 3
+                }
+            ],
+            "nextCursor": null
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

@@ -1,0 +1,203 @@
+{
+    "component": "Settings/Devices",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": true
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": true,
+            "latestDeviceName": "work-mac",
+            "needsYakAccount": true,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": "yak@yak.example.test",
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "installCommand": "curl -fsSL http://localhost/install | sh",
+        "loginCommand": "yak login --url http://localhost",
+        "devices": [
+            {
+                "id": 3,
+                "name": "A phone with a long name that someone typed in on the day it was paired",
+                "kind": "phone",
+                "model": "iPhone19,4",
+                "app_version": "1.0.0",
+                "os": "27.2.1",
+                "arch": null,
+                "cli_version": null,
+                "paired_at": "2026-03-02T09:30:00+00:00",
+                "last_seen_at": "2025-12-01T09:30:00+00:00",
+                "is_stale": true,
+                "stale_days": 91,
+                "last_teleport": null,
+                "owned_threads": []
+            },
+            {
+                "id": 2,
+                "name": "old-mac",
+                "kind": "computer",
+                "model": null,
+                "app_version": null,
+                "os": "darwin",
+                "arch": "arm64",
+                "cli_version": "0.1.0",
+                "paired_at": "2026-03-02T09:30:00+00:00",
+                "last_seen_at": "2025-12-01T09:30:00+00:00",
+                "is_stale": true,
+                "stale_days": 91,
+                "last_teleport": null,
+                "owned_threads": []
+            },
+            {
+                "id": 1,
+                "name": "work-mac",
+                "kind": "computer",
+                "model": null,
+                "app_version": null,
+                "os": "darwin",
+                "arch": "arm64",
+                "cli_version": "0.1.0",
+                "paired_at": "2026-03-02T09:30:00+00:00",
+                "last_seen_at": null,
+                "is_stale": false,
+                "stale_days": null,
+                "last_teleport": null,
+                "owned_threads": [
+                    {
+                        "id": "m6cxzdgz",
+                        "title": "Fix the billing export"
+                    }
+                ]
+            }
+        ]
+    },
+    "url": "/settings/devices",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

@@ -3,7 +3,10 @@
 namespace Tests\Support;
 
 use App\Enums\ThreadSandboxState;
+use App\Http\Resources\Redesign\ThreadBoardData;
+use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -11,6 +14,8 @@ use App\Services\Threads\FakeBrokerStreams;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\SandboxAddress;
 use App\Services\Threads\ThreadEventWindow;
+use App\Services\Threads\ThreadList;
+use App\Services\Threads\ThreadRequestStatus;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -23,9 +28,11 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Assert;
 use RuntimeException;
 use Symfony\Component\Process\Process as HostProcess;
 
@@ -67,7 +74,9 @@ class WholeJobSandboxes extends FakeSandboxManager
         $directory = $this->directory($thread);
         File::deleteDirectory($directory);
         File::ensureDirectoryExists("{$directory}/home");
-        $this->host(['git', 'clone', '--quiet', $this->remote((string) $thread->repo), "{$directory}/workspace"]);
+        $thread->repo === Repository::WORKSPACE_SLUG
+            ? $this->host(['git', 'init', '--quiet', '--initial-branch=main', "{$directory}/workspace"])
+            : $this->host(['git', 'clone', '--quiet', $this->remote((string) $thread->repo), "{$directory}/workspace"]);
         $this->recordContainer($thread);
     }
 
@@ -104,7 +113,7 @@ class WholeJobSandboxes extends FakeSandboxManager
             && preg_match('#\bgit\b|^bash -lc (test -e|tar |dd if=|if \[ -f|mkdir -p|rm -f .?/tmp/yak-)|^sh -c (mkdir -p|cat) #', $line) === 1
             && preg_match('/\b(pkill|kill|killall|sudo|systemctl|docker|chown|shutdown|curl|wget|npm|npx|node|composer|python3?|crontab)\b/', $line) !== 1;
 
-        if (! $isShell && ! in_array($command[0], ['git', 'test', 'cat'], true)) {
+        if (! $isShell && ! in_array($command[0], ['git', 'test', 'cat'], true) && ! str_starts_with($line, 'mkdir -p /home/yak/')) {
             $this->skipped[] = mb_substr($line, 0, 220);
 
             return Process::result();
@@ -117,9 +126,9 @@ class WholeJobSandboxes extends FakeSandboxManager
     }
 
     /** What Claude does in the sandbox: a file and a commit, without a push. */
-    public function commit(Thread $thread, string $file, string $message): void
+    public function commit(Thread $thread, string $file, string $message, string $path = '/workspace'): void
     {
-        $workspace = $this->directory($thread) . '/workspace';
+        $workspace = $this->directory($thread) . str_replace('/home/yak', '/home', $path);
         File::ensureDirectoryExists(dirname("{$workspace}/{$file}"));
         File::append("{$workspace}/{$file}", "{$message}\n");
         $this->host(['git', 'add', '-A'], $workspace);
@@ -168,9 +177,10 @@ class WholeJobSandboxes extends FakeSandboxManager
         File::ensureDirectoryExists("{$this->root}/home");
         $process = new HostProcess($command, $directory, [
             'HOME' => "{$this->root}/home",
-            'GIT_CONFIG_GLOBAL' => '/dev/null',
+            'GIT_CONFIG_GLOBAL' => "{$this->root}/home/.gitconfig",
             'GIT_CONFIG_SYSTEM' => '/dev/null',
             'GIT_TERMINAL_PROMPT' => '0',
+            'GIT_CONFIG_COUNT' => '1', 'GIT_CONFIG_KEY_0' => "url.{$this->root}/remotes/.insteadOf", 'GIT_CONFIG_VALUE_0' => 'https://github.com/',
             'GIT_AUTHOR_NAME' => 'Claude', 'GIT_AUTHOR_EMAIL' => 'claude@example.test',
             'GIT_COMMITTER_NAME' => 'Claude', 'GIT_COMMITTER_EMAIL' => 'claude@example.test',
             ...$env,
@@ -255,7 +265,16 @@ class WholeJobGitHub
         }
 
         if (str_contains($path, '/access_tokens')) {
-            return Http::response(['token' => 'ghs_story', 'expires_at' => now()->addHour()->toIso8601String(), 'permissions' => []], 201);
+            $asked = $request->data();
+
+            return Http::response([
+                'token' => 'ghs_story', 'expires_at' => now()->addHour()->toIso8601String(), 'permissions' => $asked['permissions'] ?? [],
+                'repository_selection' => isset($asked['repositories']) ? 'selected' : 'all', 'repositories' => array_map(fn (string $name): array => ['name' => $name], $asked['repositories'] ?? []),
+            ], 201);
+        }
+
+        if ($path === '/app/installations/11') {
+            return Http::response(['permissions' => ['contents' => 'write', 'pull_requests' => 'write', 'metadata' => 'read']]);
         }
 
         if ($path === '/app') {
@@ -541,12 +560,48 @@ class WholeJobWorld
                 $this->drive();
 
                 if ($this->work() === 0 && ! $this->playClaude()) {
+                    $this->expectOneStateEverywhere();
+
                     return;
                 }
             }
         }
 
         throw new RuntimeException('The story never comes to rest: ' . json_encode($this->jobs));
+    }
+
+    /**
+     * Whenever a story rests, every place that shows the state of a sub-thread says the same to everybody, and nothing
+     * claims to work while Claude has nothing to do.
+     */
+    private function expectOneStateEverywhere(): void
+    {
+        $viewers = User::query()->orderBy('id')->get();
+
+        foreach (Thread::query()->withoutGlobalScopes()->whereNull('parent_thread_id')->get() as $root) {
+            foreach ($viewers as $viewer) {
+                if (! Gate::forUser($viewer)->allows('view', $root)) {
+                    continue;
+                }
+
+                $board = collect(ThreadBoardData::for($root, $viewer)['rows'] ?? [])->whereNotNull('threadId')->keyBy('threadId');
+                $sidebar = collect(ThreadList::rowFor($viewer, $root)['children'] ?? [])->keyBy('id');
+
+                foreach ($root->children()->withoutGlobalScopes()->get() as $child) {
+                    $row = $board->get($child->public_id);
+                    $listed = $sidebar->get($child->public_id);
+
+                    if ($row === null || $listed === null) {
+                        continue;
+                    }
+
+                    $where = "{$child->name}, seen by {$viewer->name}";
+                    Assert::assertSame([$row['state'], $row['stateText']], [$listed['state'], $listed['stateText']], "The board and the sidebar say different things about {$where}.");
+                    Assert::assertSame($row['stateText'] === 'Failed', ThreadRequestStatus::hasFailed($child), "The page of the sub-thread and the board do not agree that it failed: {$where}. The board says {$row['stateText']}.");
+                    Assert::assertFalse($row['state'] === 'working' && $row['stateText'] === 'Working' && ! isset($this->waiting[$child->id]) && ! isset($this->asking[$child->id]), "Nothing runs, but the board says Working: {$where}.");
+                }
+            }
+        }
     }
 
     /** Minutes pass with the commands of the schedule that touch threads and tasks, then everything settles. */

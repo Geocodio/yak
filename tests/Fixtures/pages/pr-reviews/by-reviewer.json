@@ -1,0 +1,307 @@
+{
+    "component": "PrReviews/Index",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 1,
+            "needsYouCount": 0
+        },
+        "operationsPanel": {
+            "counts": {
+                "repositories": 1,
+                "deployments": 0,
+                "prReviews": 2,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 2,
+            "observationsNew": 0,
+            "repositories": [
+                {
+                    "slug": "acme/site",
+                    "initials": "SI",
+                    "status": "Quiet"
+                }
+            ]
+        },
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "comments": {
+            "current_page": 1,
+            "data": [
+                {
+                    "id": 1,
+                    "repoSlug": "acme/api",
+                    "prNumber": 7,
+                    "prUrl": "https://github.com/acme/api/pull/7",
+                    "filePath": "app/Billing/RefundService.php",
+                    "lineNumber": 41,
+                    "severity": "must_fix",
+                    "category": "Tests",
+                    "thumbsUp": 2,
+                    "thumbsDown": 0
+                },
+                {
+                    "id": 2,
+                    "repoSlug": "acme/api",
+                    "prNumber": 7,
+                    "prUrl": "https://github.com/acme/api/pull/7",
+                    "filePath": "app/Billing/RefundService.php",
+                    "lineNumber": 88,
+                    "severity": "should_fix",
+                    "category": "Performance",
+                    "thumbsUp": 0,
+                    "thumbsDown": 1
+                },
+                {
+                    "id": 3,
+                    "repoSlug": "acme/site",
+                    "prNumber": 9,
+                    "prUrl": "https://github.com/acme/site/pull/9",
+                    "filePath": "resources/js/components/very/deeply/nested/folders/for/a/component/with/a/long/name/BillingSummaryTable.tsx",
+                    "lineNumber": 12,
+                    "severity": "consider",
+                    "category": "Simplicity",
+                    "thumbsUp": 0,
+                    "thumbsDown": 0
+                }
+            ],
+            "first_page_url": "/pr-reviews?page=1",
+            "from": 1,
+            "last_page": 1,
+            "last_page_url": "/pr-reviews?page=1",
+            "links": [
+                {
+                    "url": null,
+                    "label": "&laquo; Previous",
+                    "page": null,
+                    "active": false
+                },
+                {
+                    "url": "/pr-reviews?page=1",
+                    "label": "1",
+                    "page": 1,
+                    "active": true
+                },
+                {
+                    "url": null,
+                    "label": "Next &raquo;",
+                    "page": null,
+                    "active": false
+                }
+            ],
+            "next_page_url": null,
+            "path": "/pr-reviews",
+            "per_page": 50,
+            "prev_page_url": null,
+            "to": 3,
+            "total": 3
+        },
+        "inProgress": [
+            {
+                "id": "jkc40ymt",
+                "status": "running",
+                "prNumber": 11,
+                "title": "Review PR #11: Sort by due date",
+                "repoSlug": "acme/api",
+                "startedAt": "2026-03-02T09:30:00+00:00",
+                "createdAt": "2026-03-02T09:30:00+00:00",
+                "url": "/pr-reviews/for/acme/api/11"
+            }
+        ],
+        "stats": {
+            "reviews": 2,
+            "suggestions": 0,
+            "thumbsUpRate": 50,
+            "mostDownvotedCategory": "Performance"
+        },
+        "reviewerStats": [
+            {
+                "login": "priya-shah",
+                "total": 1,
+                "up": 1,
+                "down": 0
+            },
+            {
+                "login": "sam-lee",
+                "total": 2,
+                "up": 1,
+                "down": 1
+            }
+        ],
+        "filters": {
+            "repo": "",
+            "severity": "",
+            "category": "",
+            "scope": "",
+            "reviewer": "",
+            "reactions": false,
+            "sort": "submitted_at",
+            "dir": "desc",
+            "tab": "by_reviewer",
+            "options": {
+                "repos": [
+                    "acme/api",
+                    "acme/site"
+                ],
+                "categories": [
+                    "Performance",
+                    "Simplicity",
+                    "Tests"
+                ],
+                "reviewers": [
+                    "priya-shah",
+                    "sam-lee"
+                ]
+            }
+        }
+    },
+    "url": "/pr-reviews?tab=by_reviewer",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "mergeProps": [
+        "comments.data"
+    ],
+    "matchPropsOn": [
+        "comments.data.id"
+    ],
+    "scrollProps": {
+        "comments": {
+            "pageName": "page",
+            "previousPage": null,
+            "nextPage": null,
+            "currentPage": 1,
+            "reset": false
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

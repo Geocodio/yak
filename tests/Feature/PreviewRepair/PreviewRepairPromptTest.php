@@ -11,7 +11,7 @@ function previewRepairTask(): YakTask
         'mode' => 'fix',
         'external_url' => 'https://yak.test/deployments/740',
         'context' => json_encode([
-            'branch_name' => 'update-pricing-page-design',
+            'branch_name' => 'update-contact-page-design',
             'pr_number' => 92,
             'head_sha' => '4cd838f',
             'phase' => 'refresh',
@@ -28,7 +28,7 @@ it('renders the preview repair prompt for a preview-repair task', function () {
     $prompt = YakPromptBuilder::taskPrompt($task, json_decode($task->context, true));
 
     expect($prompt)
-        ->toContain('update-pricing-page-design')
+        ->toContain('update-contact-page-design')
         ->toContain('refresh')
         ->toContain('open Dockerfile: no such file or directory')
         ->toContain('docker build -t site .')
@@ -45,7 +45,7 @@ it('does not fall through to the slack prompt', function () {
 it('names the failed preview as the task trigger', function () {
     $trigger = TaskTrigger::describe(previewRepairTask());
 
-    expect($trigger['label'])->toBe('Failed preview of update-pricing-page-design')
+    expect($trigger['label'])->toBe('Failed preview of update-contact-page-design')
         ->and($trigger['url'])->toBe('https://yak.test/deployments/740')
         ->and($trigger['lines'][0]['text'])->toContain('open Dockerfile');
 });

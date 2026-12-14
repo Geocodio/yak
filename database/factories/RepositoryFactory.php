@@ -32,7 +32,7 @@ class RepositoryFactory extends Factory
             'path' => '/home/yak/repos/' . $slug,
             'git_url' => 'https://github.com/acme/' . $slug . '.git',
             'default_branch' => 'main',
-            'ci_system' => fake()->randomElement(['github_actions', 'drone']),
+            'ci_system' => 'github_actions',
         ];
     }
 

@@ -1,0 +1,101 @@
+import type { Page } from 'playwright/test';
+import { expect, savedPage, test } from '../support/yak.ts';
+
+/** Whether the element sits inside the viewport. */
+const isInView = (page: Page, selector: string) => page.evaluate((query) => {
+    const box = document.querySelector(query)?.getBoundingClientRect();
+
+    return box !== undefined && box.top >= 0 && box.bottom <= window.innerHeight;
+}, selector);
+
+test.describe('a thread with two walkthrough versions', () => {
+    test('shows each version where it was recorded', async ({ yak, page }) => {
+        await yak.open('thread/conversation/walkthroughs');
+
+        await expect(page.locator('[data-testid="earlier-walkthrough"][data-number="1"]')).toBeAttached();
+        await expect(page.locator('[data-testid="thread-walkthrough"][data-number="2"]')).toBeAttached();
+        await expect(page.getByTestId('walkthrough-latest')).toBeAttached();
+        await expect(page.getByTestId('earlier-walkthrough-media')).toHaveCount(0);
+        const isInOrder = await page.evaluate(() => {
+            const earlier = document.querySelector('[data-testid="earlier-walkthrough"]') as Element;
+            const latest = document.querySelector('[data-testid="thread-walkthrough"]') as Element;
+            const reply = [...document.querySelectorAll('[data-testid="thread-conversation-scroller"] p')].find((element) => element.textContent === 'Reply 2.') as Element;
+
+            return Boolean(earlier.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING) && Boolean(reply.compareDocumentPosition(latest) & Node.DOCUMENT_POSITION_FOLLOWING);
+        });
+        expect(isInOrder).toBe(true);
+
+        await page.getByTestId('earlier-walkthrough-toggle').click();
+
+        await expect(page.getByTestId('earlier-walkthrough-media').locator('video')).toBeVisible();
+    });
+
+    test('links the latest walkthrough from the overview sidebar', async ({ yak, page }) => {
+        await yak.open('thread/conversation/walkthroughs');
+
+        await expect(page.getByTestId('environment-walkthrough')).toContainText('Version 2');
+        await expect(page.getByTestId('environment-walkthrough-earlier')).toContainText('1 earlier');
+        await page.getByTestId('environment-walkthrough-play').click();
+
+        await expect.poll(() => isInView(page, '[data-testid="thread-walkthrough"]')).toBe(true);
+    });
+
+    test('opens a shared message link scrolled to that message', async ({ yak, page }) => {
+        await yak.open('thread/conversation/walkthroughs', undefined, '/threads/thread01#message-m5:0');
+
+        await expect(page.locator('[id="message-m5:0"]')).toBeVisible();
+        await expect(page.locator('[id="message-m5:0"]').getByTestId('thread-message-link')).toHaveAttribute('href', '#message-m5:0');
+        await expect.poll(() => isInView(page, '[id="message-m5:0"]')).toBe(true);
+    });
+
+    test('unfolds the earlier walkthrough a shared link names', async ({ yak, page }) => {
+        await yak.open('thread/conversation/walkthroughs', undefined, '/threads/thread01#walkthrough-1');
+
+        await expect(page.getByTestId('earlier-walkthrough-media').locator('video')).toBeVisible();
+        await expect.poll(() => isInView(page, '#walkthrough-1')).toBe(true);
+    });
+
+    test('opens a latest-walkthrough link at the newest version', async ({ yak, page }) => {
+        await yak.open('thread/conversation/walkthroughs', undefined, '/threads/thread01#walkthrough-latest');
+
+        await expect.poll(() => isInView(page, '#walkthrough-2')).toBe(true);
+        await page.getByTestId('walkthrough-link-menu').click();
+
+        await expect(page.getByText('Copy link to walkthrough 2')).toBeVisible();
+        await expect(page.getByText('Copy link to the latest walkthrough')).toBeVisible();
+    });
+});
+
+test('leaves a finished video alone once the recording it watched is done', async ({ yak, page }) => {
+    await yak.open('thread/conversation/walkthrough-recording');
+    await expect(page.getByTestId('walkthrough-recording')).toBeVisible();
+
+    // The server finishes the recording; the page finds out with its next reload of the props.
+    Object.assign(yak.props, savedPage('thread/conversation/walkthrough-recorded').props);
+    await page.clock.fastForward(8000);
+
+    const video = page.getByTestId('walkthrough-video').locator('video');
+    await expect(video).toBeVisible();
+    await expect(page.getByTestId('walkthrough-recording')).toHaveCount(0);
+    const source = await video.getAttribute('src');
+
+    // Later reloads of the props keep the same element, so a playing video does not start over.
+    await video.evaluate((element) => element.setAttribute('data-mark', 'same'));
+    await page.clock.fastForward(9000);
+
+    await expect(video).toHaveAttribute('data-mark', 'same');
+    await expect(video).toHaveAttribute('src', source as string);
+});
+
+test('shows the research report as a card and a sidebar row that scrolls to the card', async ({ yak, page }) => {
+    await yak.open('thread/conversation/research');
+
+    await expect(page.getByTestId('thread-research-report')).toContainText('Which HTTP client retries idempotent requests');
+    await expect(page.getByTestId('thread-research-report')).toContainText('7 clients');
+    await expect(page.getByTestId('thread-research-report')).toContainText('6 min read');
+    await expect(page.getByTestId('environment-research-report')).toContainText('Which HTTP client retries idempotent requests');
+
+    await page.getByTestId('environment-research-report-show').click();
+
+    await expect.poll(() => isInView(page, '[data-testid="thread-research-report"]')).toBe(true);
+});

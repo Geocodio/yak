@@ -52,7 +52,7 @@ function fakeOpenPr(array $overrides = []): void
         'body' => '',
         'state' => 'open',
         'draft' => false,
-        'user' => ['login' => 'mathias'],
+        'user' => ['login' => 'alex'],
         'head' => ['ref' => 'feat/x', 'sha' => 'new-head-sha'],
         'base' => ['ref' => 'main', 'sha' => 'base-sha'],
     ], $overrides);

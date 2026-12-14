@@ -74,3 +74,6 @@ ios/Packages/*/.build
 ios/.bundle
 ios/vendor
 ios/Packages/.build
+
+# Page tests: traces of failures
+tests/Pages/results

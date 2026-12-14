@@ -92,7 +92,7 @@ export function LogEntrySheet({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [advanceFrom, rows.length, paging?.moreFailed]);
 
-    const current = useTranscriptEntry({ open, selectedLogId, entry, runKey, fetchesEntry: paging === undefined });
+    const current = useTranscriptEntry({ selectedLogId, entry, runKey });
 
     const step = (offset: number) => {
         if (rows.length === 0) {

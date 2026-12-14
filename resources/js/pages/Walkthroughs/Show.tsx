@@ -28,7 +28,7 @@ export default function Show({ title, videoUrl, posterUrl, pullRequestUrl, durat
         <>
             <Head title={`Walkthrough: ${title}`} />
             <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-5">
-                <h1 className="max-w-prose text-[20px] font-semibold tracking-tight text-body">{title}</h1>
+                <h1 className="max-w-prose break-words text-[20px] font-semibold tracking-tight text-body">{title}</h1>
                 <video
                     controls
                     playsInline

@@ -183,7 +183,7 @@ test('filters by the pull request state of the first repository, the same one th
 
 test('the needs co-owner chip counts the visible waiting threads and filters to them', function () {
     $viewer = User::factory()->create();
-    $asked = User::factory()->create(['name' => 'Michele Hansen']);
+    $asked = User::factory()->create(['name' => 'Dana Whitfield']);
     $held = Thread::factory()->create(['title' => 'Held']);
     $task = YakTask::factory()->awaitingCoOwner()->create(['thread_id' => $held->id]);
     CoOwnerRequest::factory()->create(['task_id' => $task->id, 'asked_user_ids' => [$asked->id]]);
@@ -197,7 +197,7 @@ test('the needs co-owner chip counts the visible waiting threads and filters to 
     expect(loggedTitles($viewer, ['needs_co_owner' => 1]))->toBe(['Held']);
 
     $row = threadLog($viewer, ['needs_co_owner' => 1])->toArray()['props']['rows']['data'][0];
-    expect($row['statusLine'])->toBe('Waiting for a co-owner: Michele');
+    expect($row['statusLine'])->toBe('Waiting for a co-owner: Dana');
 });
 
 test('sorts by last activity, source, starter and repo in either direction', function () {

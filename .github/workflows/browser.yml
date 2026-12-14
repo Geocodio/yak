@@ -14,35 +14,25 @@ on:
 
 jobs:
   browser:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     environment: Testing
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
-    services:
-      redis:
-        image: redis:7
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
+        include:
+          - name: pages 1
+            run: npm run test:pages -- --shard=1/3
+          - name: pages 2
+            run: npm run test:pages -- --shard=2/3
+          - name: pages 3
+            run: npm run test:pages -- --shard=3/3
+          - name: journeys 1
+            run: ./vendor/bin/pest tests/Browser --shard=1/2
+          - name: journeys 2
+            run: ./vendor/bin/pest tests/Browser --shard=2/2
     env:
       REDIS_HOST: 127.0.0.1
-      BROADCAST_CONNECTION: reverb
-      REVERB_APP_ID: yak-e2e
-      REVERB_APP_KEY: yak-e2e-key
-      REVERB_APP_SECRET: yak-e2e-secret
-      REVERB_HOST: 127.0.0.1
-      REVERB_PORT: "18080"
-      REVERB_SCHEME: http
-      VITE_REVERB_APP_KEY: yak-e2e-key
-      VITE_REVERB_HOST: 127.0.0.1
-      VITE_REVERB_PORT: "18080"
-      VITE_REVERB_SCHEME: http
 
     steps:
       - name: Checkout code
@@ -53,6 +43,13 @@ jobs:
         with:
           flux-username: ${{ secrets.FLUX_USERNAME }}
           flux-license-key: ${{ secrets.FLUX_LICENSE_KEY }}
+
+      # The package starts Redis on port 6379. The tests of live updates also start a Redis of their own with its program.
+      - name: Install Redis
+        if: startsWith(matrix.name, 'journeys')
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends redis-server
 
       - name: Setup Node
         uses: actions/setup-node@v7
@@ -69,11 +66,29 @@ jobs:
         uses: actions/cache@v6
         with:
           path: public/build
-          key: assets-${{ hashFiles('resources/**', 'package-lock.json', 'vite.config.ts', '.github/workflows/browser.yml') }}
+          key: assets-${{ hashFiles('resources/**', 'package.json', 'package-lock.json', 'vite.config.ts', '.github/workflows/browser.yml') }}
 
       - name: Build assets
         if: steps.assets.outputs.cache-hit != 'true'
-        run: npm run build
+        run: npm run build:test
+
+      # The live preview on the video theme page, built as the Dockerfile builds it.
+      - name: Cache the video preview
+        id: preview
+        if: startsWith(matrix.name, 'pages')
+        uses: actions/cache@v6
+        with:
+          path: public/vendor
+          key: video-preview-${{ hashFiles('video/**', '.github/workflows/browser.yml') }}
+
+      - name: Build the video preview
+        if: startsWith(matrix.name, 'pages') && steps.preview.outputs.cache-hit != 'true'
+        run: |
+          npm ci --prefix video --no-audit --no-fund
+          npm run build:preview --prefix video
+          mkdir -p public/vendor/v3
+          cp video/dist/preview.js public/vendor/video-preview.js
+          cp video/public/v3/preview-still.jpg public/vendor/v3/preview-still.jpg
 
       - name: Cache Playwright browsers
         id: playwright
@@ -86,20 +101,25 @@ jobs:
         if: steps.playwright.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
 
-      - name: Start Reverb
-        run: |
-          CACHE_STORE=array php artisan reverb:start --host=127.0.0.1 --port=18080 > reverb.log 2>&1 &
-          for attempt in $(seq 30); do nc -z 127.0.0.1 18080 && exit 0; sleep 1; done
-          cat reverb.log
-          exit 1
+      - name: Run tests
+        run: ${{ matrix.run }}
 
-      - name: Run browser tests
-        run: ./vendor/bin/pest tests/Browser --shard=${{ matrix.shard }}/4
-
-      - name: Upload failure screenshots
+      - name: Upload what failed
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: browser-screenshots-shard-${{ matrix.shard }}
-          path: tests/Browser/Screenshots
+          name: browser-${{ matrix.name }}
+          path: |
+            tests/Browser/Screenshots
+            tests/Pages/results
           if-no-files-found: ignore
+
+  # One name for all of the above, so that a change of the list never changes the check that a pull request needs.
+  browser-tests:
+    name: browser tests
+    if: always()
+    needs: browser
+    runs-on: ubuntu-24.04
+    steps:
+      - name: All browser tests passed
+        run: test "${{ needs.browser.result }}" = success

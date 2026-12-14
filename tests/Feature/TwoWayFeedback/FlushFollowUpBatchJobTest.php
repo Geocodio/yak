@@ -106,7 +106,7 @@ test('follow-up task takes its author from the buffered comments', function () {
         'yak_task_id' => $root->id,
         'pr_url' => $root->pr_url,
         'body' => 'tweak this',
-        'author' => 'mathias',
+        'author' => 'alex',
     ]);
 
     (new FlushFollowUpBatchJob($root->pr_url))->handle(
@@ -114,7 +114,7 @@ test('follow-up task takes its author from the buffered comments', function () {
         app(AppService::class),
     );
 
-    expect(YakTask::where('parent_task_id', $root->id)->first()->author_name)->toBe('mathias');
+    expect(YakTask::where('parent_task_id', $root->id)->first()->author_name)->toBe('alex');
 });
 
 test('a buffered comment while the head task waits on questions posts the form link and creates nothing', function () {

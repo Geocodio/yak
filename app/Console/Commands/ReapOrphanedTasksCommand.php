@@ -72,6 +72,16 @@ class ReapOrphanedTasksCommand extends Command
                 continue;
             }
 
+            $lastTurn = $task->runs()->latest('id')->first();
+
+            if ($lastTurn?->wasStoppedByPerson() === true) {
+                // No worker died: somebody pressed Stop and nothing came after it.
+                $task->update(['status' => TaskStatus::Failed, 'completed_at' => now()]);
+                $task->recordStop(TaskStop::byPerson($lastTurn->stoppedBy->name ?? 'A person'));
+
+                continue;
+            }
+
             $this->reap($task, $sandbox, $minutes);
             $reaped++;
         }

@@ -113,7 +113,7 @@ export default function Index({ summary, videoSummary, chart, breakdown, apiSpen
                 </div>
             </PageHeader>
 
-            <div className="min-h-0 flex-1 overflow-auto">
+            <div className="min-h-0 flex-1 overflow-auto" tabIndex={0} role="region" aria-label="Costs">
                 <div className="mx-auto max-w-[1200px] px-4 py-6 sm:px-8">
                     <p className="mb-4 max-w-prose text-[12.5px] leading-relaxed text-muted" data-testid="cost-basis-note">
                         <span className="font-medium text-body">Claude Code figures are estimates, not a bill.</span> They are the
@@ -182,7 +182,7 @@ export default function Index({ summary, videoSummary, chart, breakdown, apiSpen
                     </section>
 
                     <div className={cn('mt-6 grid gap-6', mergeRate.length > 0 ? 'grid-cols-1 lg:grid-cols-[3fr_2fr]' : 'grid-cols-1')}>
-                        <section className="rounded-card border border-hair bg-panel shadow-card md:overflow-x-auto">
+                        <section className="rounded-card border border-hair bg-panel shadow-card md:overflow-x-auto" tabIndex={0} aria-label="Claude Code breakdown">
                             <div className="flex items-baseline justify-between border-b border-hair px-4 py-2.5">
                                 <h2 className="text-[13px] font-semibold">Claude Code · {filters.period} breakdown</h2>
                                 <span className="text-[11px] text-faint">est. list price, not billed</span>
@@ -232,7 +232,7 @@ export default function Index({ summary, videoSummary, chart, breakdown, apiSpen
                         </section>
 
                         {mergeRate.length > 0 && (
-                            <section className="rounded-card border border-hair bg-panel shadow-card md:overflow-x-auto">
+                            <section className="rounded-card border border-hair bg-panel shadow-card md:overflow-x-auto" tabIndex={0} aria-label="PR merge rate">
                                 <div className="flex items-baseline justify-between border-b border-hair px-4 py-2.5">
                                     <h2 className="text-[13px] font-semibold">PR merge rate</h2>
                                 </div>
@@ -279,7 +279,7 @@ export default function Index({ summary, videoSummary, chart, breakdown, apiSpen
                         )}
                     </div>
 
-                    <section className="mt-6 rounded-card border border-hair bg-panel shadow-card md:overflow-x-auto" data-testid="api-spend-breakdown">
+                    <section className="mt-6 rounded-card border border-hair bg-panel shadow-card md:overflow-x-auto" tabIndex={0} aria-label="API spend breakdown" data-testid="api-spend-breakdown">
                         <div className="flex items-baseline justify-between border-b border-hair px-4 py-2.5">
                             <h2 className="text-[13px] font-semibold">API Spend -- {PERIOD_TITLE[filters.period]} Breakdown</h2>
                             <span className="text-[11px] text-faint">actual Anthropic billing</span>

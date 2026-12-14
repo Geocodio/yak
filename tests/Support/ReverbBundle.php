@@ -10,10 +10,7 @@ require_once __DIR__ . '/../Browser/RealtimeReverb.php';
  */
 function withReverbBundle(Closure $body): void
 {
-    if (! realtimeBundleIsBuilt()) {
-        test()->markTestSkipped('The frontend bundle was not built with the realtime E2E variables (see tests/Browser/RealtimeReverb.php).');
-    }
-
+    needRealtimeBundle();
     useThrowawayRedis();
     $reverb = useRealtimeReverb();
 

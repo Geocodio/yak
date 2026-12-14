@@ -1,0 +1,309 @@
+{
+    "component": "Repositories/Settings/Review",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": true
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": {
+            "counts": {
+                "repositories": 1,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "repositories": [
+                {
+                    "slug": "acme/api",
+                    "initials": "AP",
+                    "status": "Quiet"
+                }
+            ]
+        },
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": true,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": "yak@yak.example.test",
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "header": {
+            "slug": "acme/api",
+            "name": "Api",
+            "githubUrl": "https://github.com/acme/api",
+            "isActive": true,
+            "prReviewEnabled": false,
+            "deploymentsEnabled": false,
+            "approval": {
+                "level": 1,
+                "mode": "off"
+            },
+            "configDocsUrl": "https://geocodio.github.io/yak/repo-config/",
+            "sections": [
+                {
+                    "slug": "general",
+                    "label": "General",
+                    "url": "/repos/acme/api/edit"
+                },
+                {
+                    "slug": "review",
+                    "label": "PR review",
+                    "url": "/repos/acme/api/settings/review"
+                },
+                {
+                    "slug": "approvals",
+                    "label": "Auto-approval",
+                    "url": "/repos/acme/api/approvals"
+                },
+                {
+                    "slug": "previews",
+                    "label": "Previews",
+                    "url": "/repos/acme/api/settings/previews"
+                },
+                {
+                    "slug": "sandbox",
+                    "label": "Sandbox",
+                    "url": "/repos/acme/api/settings/sandbox"
+                },
+                {
+                    "slug": "runs",
+                    "label": "Runs",
+                    "url": "/repos/acme/api/runs"
+                },
+                {
+                    "slug": "accounts",
+                    "label": "Accounts",
+                    "url": "/repos/acme/api/settings/accounts"
+                },
+                {
+                    "slug": "danger",
+                    "label": "Danger zone",
+                    "url": "/repos/acme/api/settings/danger"
+                }
+            ]
+        },
+        "repository": {
+            "slug": "acme/api",
+            "defaultBranch": "main",
+            "prReviewEnabled": false,
+            "pathExcludes": null
+        },
+        "options": {
+            "defaultPathExcludes": [
+                "vendor/**",
+                "node_modules/**",
+                "public/build/**",
+                "public/hot",
+                "storage/**",
+                "*.min.js",
+                "*.min.css",
+                ".idea/**",
+                ".vscode/**"
+            ]
+        },
+        "docsLinks": {
+            "guide": "https://geocodio.github.io/yak/repositories/",
+            "config": "https://geocodio.github.io/yak/repo-config/",
+            "adding": "https://geocodio.github.io/yak/repositories/#adding-a-repository",
+            "setup": "https://geocodio.github.io/yak/repositories/#the-setup-task",
+            "claudeMd": "https://geocodio.github.io/yak/repositories/#claudemd-the-highest-leverage-config-point",
+            "routing": "https://geocodio.github.io/yak/repositories/#routing-tasks-to-repos",
+            "prReview": "https://geocodio.github.io/yak/repositories/#pr-review-toggle",
+            "refresh": "https://geocodio.github.io/yak/repositories/#repo-refresh",
+            "rerunSetup": "https://geocodio.github.io/yak/repositories/#re-running-setup",
+            "previews": "https://geocodio.github.io/yak/previews/"
+        },
+        "coOwnerGate": {
+            "mode": "enforce",
+            "source": "file",
+            "profile": {
+                "path": ".yak/risk-profile.yml",
+                "concernCount": 2
+            },
+            "fallbackOwner": {
+                "name": "Priya Shah",
+                "resolves": true
+            }
+        },
+        "yakConfig": {
+            "state": "read",
+            "setupStatus": "ready",
+            "setupRunUrl": null,
+            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "commitUrl": "https://github.com/acme/api/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "readAt": "2026-03-02T09:30:00+00:00",
+            "readError": null,
+            "directoryUrl": "https://github.com/acme/api/tree/main/.yak",
+            "configPullRequest": null,
+            "files": [
+                {
+                    "name": "config.yml",
+                    "valid": true,
+                    "error": null,
+                    "validCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "errorCommitSha": null,
+                    "errorCommitUrl": null,
+                    "errorPullRequest": null,
+                    "blobUrl": "https://github.com/acme/api/blob/main/.yak/config.yml",
+                    "editUrl": "https://github.com/acme/api/edit/main/.yak/config.yml"
+                },
+                {
+                    "name": "risk-profile.yml",
+                    "valid": true,
+                    "error": null,
+                    "validCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "errorCommitSha": null,
+                    "errorCommitUrl": null,
+                    "errorPullRequest": null,
+                    "blobUrl": "https://github.com/acme/api/blob/main/.yak/risk-profile.yml",
+                    "editUrl": "https://github.com/acme/api/edit/main/.yak/risk-profile.yml"
+                }
+            ],
+            "values": {
+                "description": null,
+                "agentInstructions": null,
+                "publicSiteUrl": null,
+                "ciSystem": null,
+                "prReviewEnabled": null,
+                "pathExcludes": null,
+                "reviewPolicy": null,
+                "reviewApproval": null,
+                "previewManifest": null,
+                "previewScript": false,
+                "hasConcernsFile": true
+            }
+        }
+    },
+    "url": "/repos/acme/api/settings/review",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

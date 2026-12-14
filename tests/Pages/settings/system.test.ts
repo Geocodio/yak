@@ -1,0 +1,200 @@
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test } from '../support/yak.ts';
+import { flash } from './helpers.ts';
+
+test.describe('the system section', () => {
+    test('shows the package pages inside the Yak layout and moves between them', async ({ yak, page }) => {
+        const saved = await yak.open('settings/system');
+        yak.answer('GET', '/system/p/dashboard', () => ({
+            json: { ...saved, url: '/system/p/dashboard', props: { ...saved.props, path: 'p/dashboard' } },
+            headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' },
+        }));
+
+        await expect(page.getByTestId('system-body')).toBeVisible();
+        await expect(page.locator('[data-testid="system-nav"] a[href="/system/p/system"]')).toHaveAttribute('aria-current', 'page');
+        await page.locator('[data-testid="system-nav"] a[href="/system/p/dashboard"]').click();
+
+        await expect(page).toHaveURL('/system/p/dashboard');
+        await expect(page.locator('[data-testid="system-nav"] a[href="/system/p/dashboard"]')).toHaveAttribute('aria-current', 'page');
+    });
+
+    test('shows an admin the awake sandboxes card with the slot summary', async ({ yak, page }) => {
+        await yak.open('settings/system');
+
+        await expect(page.getByTestId('awake-sandboxes-summary')).toContainText('4 of 8 slots in use, 4 free');
+        await expect(page.getByTestId('awake-sandboxes-at-share')).toBeVisible();
+        await expect(page.getByTestId('awake-sandboxes-cap')).toContainText('Admins only');
+    });
+
+    test('shows a member the page without the awake sandboxes card', async ({ yak, page }) => {
+        await yak.open('settings/system-member');
+
+        await expect(page.getByTestId('system-nav')).toBeVisible();
+        await expect(page.getByTestId('awake-sandboxes')).toHaveCount(0);
+    });
+});
+
+test.describe('the cost dashboard', () => {
+    test('asks for the period that the person picks and shows what the server answers', async ({ yak, page }) => {
+        await yak.open('settings/costs');
+        yak.answer('GET', '/costs', (sent) => {
+            yak.props.filters.period = sent.query.period ?? yak.props.filters.period;
+        });
+
+        await expect(page.getByText('Spend · daily view')).toBeVisible();
+        await page.getByRole('button', { name: 'Weekly' }).click();
+        await expect(page.getByText('Spend · weekly view')).toBeVisible();
+        await page.getByRole('button', { name: 'Monthly' }).click();
+        await expect(page.getByText('Spend · monthly view')).toBeVisible();
+        expect(yak.sentTo('GET', '/costs').map((sent) => sent.query.period).slice(-2)).toEqual(['weekly', 'monthly']);
+    });
+
+    test('says that the Claude Code figures are estimates, not a bill', async ({ yak, page }) => {
+        await yak.open('settings/costs');
+
+        await expect(page.getByText('Claude Code figures are estimates, not a bill.')).toBeVisible();
+        await expect(page.getByText('Claude Code (est. list price)').first()).toBeVisible();
+    });
+});
+
+test.describe('the channels', () => {
+    test('shows the email channel with its address', async ({ yak, page }) => {
+        await yak.open('settings/channels');
+
+        await expect(page.getByTestId('channel-row-email')).toContainText('Forward an email with a note on top');
+        await expect(page.getByTestId('email-channel-address')).toContainText('yak@yak.example.test');
+        await expect(page.getByTestId('email-channel-address')).toContainText('Manage your addresses');
+        await expect(page.getByTestId('copy-address')).toBeVisible();
+    });
+});
+
+test.describe('the skills', () => {
+    test('installs a plugin and says so', async ({ yak, page }) => {
+        await yak.open('settings/skills');
+        yak.answer('POST', '/skills', () => {
+            flash(yak, { success: 'Installed demo-plugin' });
+        });
+
+        await expect(page.getByText('demo-plugin').first()).toBeVisible();
+        await page.getByTestId('install-demo-plugin@acme-plugins').click();
+
+        expect((await yak.waitForSent('POST', '/skills')).body).toEqual({ name: 'demo-plugin', marketplace: 'acme-plugins' });
+        await expect(page.getByLabel('Notifications').getByText('Installed demo-plugin')).toBeVisible();
+    });
+
+    test('asks the server for a category and for the next page', async ({ yak, page }) => {
+        await yak.open('settings/skills');
+        yak.answer('GET', '/skills', (sent) => {
+            yak.props.filters.category = sent.query.category ?? '';
+            yak.props.available.page = Number(sent.query.page ?? 1);
+        });
+
+        await expect(page.getByTestId('category-testing')).toBeVisible();
+        await page.getByTestId('category-testing').click();
+        expect((await yak.waitForSent('GET', '/skills', 2)).query).toMatchObject({ category: 'testing' });
+
+        await page.getByTestId('category-all').click();
+        await page.getByTestId('available-next').click();
+        expect((await yak.waitForSent('GET', '/skills', 4)).query).toMatchObject({ page: '2' });
+        await expect(page.getByText(/Page 2 of 2/)).toBeVisible();
+    });
+});
+
+test.describe('the review settings of a repository', () => {
+    test('says that no fallback owner is set while the gate is enforced', async ({ yak, page }) => {
+        await yak.open('settings/repository-review');
+
+        await expect(page.getByText('Concerns present')).toBeVisible();
+        await expect(page.getByTestId('co-owner-gate-status')).toBeVisible();
+        await expect(page.getByText('Enforce is on, but no fallback owner is set.')).toBeVisible();
+        await expect(page.getByText('No fallback owner', { exact: true })).toBeVisible();
+    });
+
+    test('names the fallback owner when it resolves', async ({ yak, page }) => {
+        await yak.open('settings/repository-review-fallback');
+
+        await expect(page.getByText('Fallback owner')).toBeVisible();
+        await expect(page.getByTestId('co-owner-gate-status')).toContainText('Priya Shah');
+        await expect(page.getByTestId('co-owner-gate-callout')).toHaveCount(0);
+    });
+
+    test('says that the gate is off', async ({ yak, page }) => {
+        await yak.open('settings/repository-review', (props) => {
+            props.coOwnerGate.mode = 'off';
+        });
+
+        const status = page.getByTestId('co-owner-gate-status');
+        await expect(status).toContainText('The gate is off for this repository.');
+        await expect(status).toContainText('Held-change checks are not run while it is off.');
+        await expect(status).toContainText('Not used while the gate is off.');
+    });
+});
+
+const hasPreview = existsSync(join(import.meta.dirname, '../../../public/vendor/video-preview.js'));
+
+test.describe('the video theme preview', () => {
+    // On GitHub the workflow builds the preview, so a missing one fails there.
+    test.skip(!hasPreview && !process.env.CI, 'public/vendor/video-preview.js is not built: see "Build the video preview" in .github/workflows/browser.yml.');
+
+    // The preview loads its fonts from the font service, which a page test does not reach: every font file is one local file.
+    test.beforeEach(async ({ page, yak }) => {
+        expect(yak).toBeDefined();
+        const directory = join(import.meta.dirname, '../../../public/build/assets');
+        const font = readdirSync(directory).find((file) => file.endsWith('.woff2')) as string;
+        await page.route(/fonts\.googleapis\.com/, (route) => route.fulfill({ contentType: 'text/css', body: '' }));
+        await page.route(/fonts\.gstatic\.com/, (route) => route.fulfill({ path: join(directory, font), contentType: 'font/woff2' }));
+    });
+
+    const preview = (page: import('playwright/test').Page) => page.getByTestId('video-theme-preview');
+
+    test('paints a title card, a still of every block, and follows a colour and a font', async ({ yak, page }) => {
+        await yak.open('settings/video', (props) => {
+            props.previewAvailable = true;
+        });
+
+        await expect(preview(page)).toContainText('Sample walkthrough for the video theme');
+        await expect(preview(page)).toContainText(/acme\/example-site/);
+        await expect(preview(page)).toHaveAttribute('data-theme', /#c4744a/);
+        await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('[data-testid="video-theme-preview"] *')].some((node) => (node as HTMLElement).innerText?.includes('Sample walkthrough') && Number(getComputedStyle(node).opacity) < 0.9))).toBe(false);
+
+        const cards = page.locator('[data-testid^="preview-card-"]');
+        await expect(cards).toHaveCount(4);
+        await expect(cards).toHaveText([/Sample walkthrough/, /Sample chapter/, /./, /What changed/]);
+        for (const card of await cards.all()) {
+            await expect(card.locator('[data-card-surface] > *').first()).toBeAttached();
+        }
+
+        await page.locator('input[name="colors.accent"]').fill('#112233');
+        await expect(preview(page)).toHaveAttribute('data-theme', /#112233/);
+
+        await page.getByTestId('font-picker-display').click();
+        await page.getByTestId('font-option-display-Fraunces').click();
+        await expect(preview(page)).toHaveAttribute('data-theme', /Fraunces/);
+    });
+
+    test('moves the selection to a block when its chip is clicked', async ({ yak, page }) => {
+        await yak.open('settings/video', (props) => {
+            props.previewAvailable = true;
+        });
+
+        await expect(page.getByTestId('preview-card-title')).toHaveAttribute('aria-pressed', 'true');
+        await page.getByTestId('preview-chip-summary').click();
+        await expect(page.getByTestId('preview-card-summary')).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByTestId('preview-card-title')).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    test('serves the bundle and the still that it resolves through the static base', async ({ yak, page }) => {
+        await yak.open('settings/video', (props) => {
+            props.previewAvailable = true;
+        });
+
+        await expect(preview(page)).toContainText('Sample walkthrough');
+        const probe = await page.evaluate(async () => ({
+            bundle: (await fetch('/vendor/video-preview.js')).status,
+            still: (await fetch('/vendor/v3/preview-still.jpg')).status,
+            staticBase: (window as unknown as { remotion_staticBase?: string }).remotion_staticBase,
+        }));
+        expect(probe).toEqual({ bundle: 200, still: 200, staticBase: '/vendor' });
+    });
+});

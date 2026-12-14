@@ -1,0 +1,196 @@
+{
+    "component": "Settings/Video",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": true
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": true,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": "yak@yak.example.test",
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "theme": {
+            "colors": {
+                "background": "#f5f0e8",
+                "surface": "#3d4f5f",
+                "ink": "#1f2428",
+                "muted": "#4e5049",
+                "accent": "#c4744a",
+                "done": "#7a8c5e",
+                "captionBg": "rgba(31,36,40,0.92)"
+            },
+            "fonts": {
+                "display": "Bricolage Grotesque",
+                "body": "Instrument Sans",
+                "mono": "JetBrains Mono"
+            },
+            "logoUrl": null,
+            "savedAt": null,
+            "voiceoverEnabled": true,
+            "fontFamilies": [
+                "Archivo",
+                "Bricolage Grotesque",
+                "DM Sans",
+                "Figtree",
+                "Fira Code",
+                "Fraunces",
+                "Geist",
+                "Geist Mono",
+                "IBM Plex Mono",
+                "IBM Plex Sans",
+                "Instrument Sans",
+                "Instrument Serif",
+                "Inter",
+                "JetBrains Mono",
+                "Lora",
+                "Manrope",
+                "Outfit",
+                "Playfair Display",
+                "Roboto Mono",
+                "Sora",
+                "Source Code Pro",
+                "Source Serif 4",
+                "Space Grotesk",
+                "Work Sans"
+            ],
+            "googleFontsHref": "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;700&family=Instrument+Sans:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap",
+            "fontPickerHref": "https://fonts.googleapis.com/css2?family=Archivo:wght@400&family=Bricolage+Grotesque:wght@400&family=DM+Sans:wght@400&family=Figtree:wght@400&family=Fira+Code:wght@400&family=Fraunces:wght@400&family=Geist:wght@400&family=Geist+Mono:wght@400&family=IBM+Plex+Mono:wght@400&family=IBM+Plex+Sans:wght@400&family=Instrument+Sans:wght@400&family=Instrument+Serif:wght@400&family=Inter:wght@400&family=JetBrains+Mono:wght@400&family=Lora:wght@400&family=Manrope:wght@400&family=Outfit:wght@400&family=Playfair+Display:wght@400&family=Roboto+Mono:wght@400&family=Sora:wght@400&family=Source+Code+Pro:wght@400&family=Source+Serif+4:wght@400&family=Space+Grotesk:wght@400&family=Work+Sans:wght@400&display=swap"
+        },
+        "sample": null,
+        "renderPending": false,
+        "previewAvailable": false
+    },
+    "url": "/settings/video",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

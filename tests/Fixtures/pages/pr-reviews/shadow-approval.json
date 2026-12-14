@@ -1,0 +1,294 @@
+{
+    "component": "PrReviews/ForPr",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [
+                {
+                    "id": "thread01",
+                    "title": "Fix the login redirect",
+                    "repo": "acme/app",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": []
+                }
+            ],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 1
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null,
+                        "count": 1
+                    }
+                ]
+            }
+        },
+        "nav": {
+            "activeTaskCount": 1,
+            "needsYouCount": 0
+        },
+        "operationsPanel": {
+            "counts": {
+                "repositories": 0,
+                "deployments": 0,
+                "prReviews": 1,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 1,
+            "observationsNew": 0,
+            "repositories": []
+        },
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "pr": {
+            "repoSlug": "acme/api",
+            "number": 50,
+            "title": "Sort by due date",
+            "url": "https://github.com/acme/api/pull/50"
+        },
+        "runs": [
+            {
+                "id": "92skjfkf",
+                "status": "reviewed",
+                "scope": "full",
+                "startedAt": "2026-03-02T09:30:00+00:00",
+                "commit": "addea58",
+                "model": null,
+                "stepCount": 0,
+                "durationSeconds": 0,
+                "costUsd": 0,
+                "verdict": "<p>Minima et consequatur earum aut consectetur.</p>\n",
+                "counts": {
+                    "mustFix": 0,
+                    "shouldFix": 0,
+                    "consider": 0
+                },
+                "resolvedCount": 0,
+                "findings": {
+                    "verdict": "Approve",
+                    "riskAssessment": {
+                        "event": "COMMENT",
+                        "candidate": "APPROVE",
+                        "mode": "shadow",
+                        "level": 2,
+                        "concerns_version": null,
+                        "reasons": [],
+                        "classification": {
+                            "touched_concerns": [],
+                            "change_kind": "no_runtime_change",
+                            "is_uncertain": false,
+                            "failure": null
+                        },
+                        "observed": {
+                            "files": 1,
+                            "has_test_change": false,
+                            "required_checks_present": true
+                        }
+                    },
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "consider": 0
+                    },
+                    "summaryHtml": "<p>Minima et consequatur earum aut consectetur.</p>\n",
+                    "comments": []
+                },
+                "error": null,
+                "errorIsTruncated": false,
+                "errorDetails": null,
+                "canRerun": true,
+                "logUrl": "/pr-reviews/for/acme/api/50/runs/92skjfkf/log",
+                "isLive": false,
+                "latestActivity": null,
+                "pipeline": null
+            }
+        ],
+        "pullRequest": {
+            "repository": "acme/api",
+            "author": "imliam",
+            "state": "open",
+            "branch": "feature/billing",
+            "preview": null,
+            "runCount": 1,
+            "failedCount": 0,
+            "totalCostUsd": 0,
+            "helpfulCount": 0,
+            "notHelpfulCount": 0,
+            "thread": null,
+            "source": null
+        },
+        "description": null,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-5": "Opus 5.5",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.5",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        }
+    },
+    "url": "/pr-reviews/for/acme/api/50",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

@@ -1,0 +1,656 @@
+{
+    "component": "PrReviews/ForPr",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": {
+            "counts": {
+                "repositories": 1,
+                "deployments": 0,
+                "prReviews": 3,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 3,
+            "observationsNew": 0,
+            "repositories": [
+                {
+                    "slug": "acme/site",
+                    "initials": "SI",
+                    "status": "Quiet"
+                }
+            ]
+        },
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "pr": {
+            "repoSlug": "acme/widgets",
+            "number": 482,
+            "title": "Sort by due date",
+            "url": "https://github.com/acme/widgets/pull/482"
+        },
+        "runs": [
+            {
+                "id": "rvwd0004",
+                "status": "reviewed",
+                "scope": "full",
+                "startedAt": "2026-03-02T09:10:00+00:00",
+                "commit": "bb591a8",
+                "model": null,
+                "stepCount": 0,
+                "durationSeconds": 0,
+                "costUsd": 0,
+                "verdict": "<p>Dicta voluptatem aut soluta aut inventore non dolores.</p>\n",
+                "counts": {
+                    "mustFix": 0,
+                    "shouldFix": 0,
+                    "consider": 0
+                },
+                "resolvedCount": 0,
+                "findings": {
+                    "verdict": "Approve with suggestions",
+                    "riskAssessment": {
+                        "event": "REQUEST_CHANGES",
+                        "mode": "enforce",
+                        "reasons": []
+                    },
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "consider": 0
+                    },
+                    "summaryHtml": "<p>Dicta voluptatem aut soluta aut inventore non dolores.</p>\n",
+                    "comments": []
+                },
+                "error": null,
+                "errorIsTruncated": false,
+                "errorDetails": null,
+                "canRerun": true,
+                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/rvwd0004/log",
+                "isLive": false,
+                "latestActivity": null,
+                "pipeline": {
+                    "state": "done",
+                    "first": {
+                        "state": "done",
+                        "model": "opus",
+                        "steps": 27,
+                        "costUsd": 1.12,
+                        "startedAt": "2026-03-02T09:10:00+00:00",
+                        "finishedAt": "2026-03-02T09:12:00+00:00"
+                    },
+                    "decision": {
+                        "state": "done",
+                        "result": "yes",
+                        "reasons": [
+                            "the first review found a problem that blocks the merge",
+                            "the change is large (612 lines)"
+                        ]
+                    },
+                    "postFirst": {
+                        "state": "done",
+                        "at": "2026-03-02T09:12:03+00:00",
+                        "event": "REQUEST_CHANGES"
+                    },
+                    "lead": {
+                        "state": "done",
+                        "model": "opus",
+                        "steps": 58,
+                        "stepLimit": 300,
+                        "costUsd": 7.92,
+                        "startedAt": "2026-03-02T09:13:00+00:00",
+                        "finishedAt": "2026-03-02T09:29:00+00:00",
+                        "failure": null
+                    },
+                    "specialists": [
+                        {
+                            "name": "logic",
+                            "model": "fable",
+                            "state": "done",
+                            "reason": null,
+                            "runs": [
+                                {
+                                    "id": "logic#1",
+                                    "run": 1,
+                                    "state": "done",
+                                    "steps": 38,
+                                    "stepLimit": 50,
+                                    "startedAt": "2026-03-02T09:20:00+00:00",
+                                    "finishedAt": "2026-03-02T09:24:22+00:00",
+                                    "candidates": 5
+                                },
+                                {
+                                    "id": "logic#2",
+                                    "run": 2,
+                                    "state": "done",
+                                    "steps": 41,
+                                    "stepLimit": 50,
+                                    "startedAt": "2026-03-02T09:20:00+00:00",
+                                    "finishedAt": "2026-03-02T09:24:19+00:00",
+                                    "candidates": 0
+                                },
+                                {
+                                    "id": "logic#3",
+                                    "run": 3,
+                                    "state": "done",
+                                    "steps": 46,
+                                    "stepLimit": 50,
+                                    "startedAt": "2026-03-02T09:20:00+00:00",
+                                    "finishedAt": "2026-03-02T09:24:14+00:00",
+                                    "candidates": 0
+                                }
+                            ]
+                        },
+                        {
+                            "name": "security",
+                            "model": "fable",
+                            "state": "done",
+                            "reason": null,
+                            "runs": [
+                                {
+                                    "id": "security#1",
+                                    "run": 1,
+                                    "state": "done",
+                                    "steps": 29,
+                                    "stepLimit": 50,
+                                    "startedAt": "2026-03-02T09:20:00+00:00",
+                                    "finishedAt": "2026-03-02T09:24:31+00:00",
+                                    "candidates": 0
+                                },
+                                {
+                                    "id": "security#2",
+                                    "run": 2,
+                                    "state": "done",
+                                    "steps": 44,
+                                    "stepLimit": 50,
+                                    "startedAt": "2026-03-02T09:20:00+00:00",
+                                    "finishedAt": "2026-03-02T09:24:16+00:00",
+                                    "candidates": 0
+                                }
+                            ]
+                        },
+                        {
+                            "name": "tests",
+                            "model": "sonnet",
+                            "state": "done",
+                            "reason": null,
+                            "runs": [
+                                {
+                                    "id": "tests#1",
+                                    "run": 1,
+                                    "state": "done",
+                                    "steps": 22,
+                                    "stepLimit": 50,
+                                    "startedAt": "2026-03-02T09:20:00+00:00",
+                                    "finishedAt": "2026-03-02T09:24:38+00:00",
+                                    "candidates": 0
+                                }
+                            ]
+                        },
+                        {
+                            "name": "performance",
+                            "model": "opus",
+                            "state": "done",
+                            "reason": null,
+                            "runs": [
+                                {
+                                    "id": "performance#1",
+                                    "run": 1,
+                                    "state": "done",
+                                    "steps": 24,
+                                    "stepLimit": 50,
+                                    "startedAt": "2026-03-02T09:20:00+00:00",
+                                    "finishedAt": "2026-03-02T09:24:36+00:00",
+                                    "candidates": 0
+                                }
+                            ]
+                        },
+                        {
+                            "name": "compatibility",
+                            "model": "opus",
+                            "state": "skipped",
+                            "reason": "Not selected by the lead for this change.",
+                            "runs": []
+                        }
+                    ],
+                    "merge": {
+                        "state": "done",
+                        "candidates": 5
+                    },
+                    "prove": {
+                        "state": "done",
+                        "total": 5,
+                        "done": 5,
+                        "current": null,
+                        "candidates": [
+                            {
+                                "n": 1,
+                                "severity": "must_fix",
+                                "file": "app/Billing/RefundService.php",
+                                "line": 40,
+                                "claim": "A webhook retry refunds the order twice.",
+                                "outcome": "reproduced",
+                                "state": "done"
+                            },
+                            {
+                                "n": 2,
+                                "severity": "should_fix",
+                                "file": "app/Billing/RefundService.php",
+                                "line": 41,
+                                "claim": "Any signed-in user can download the finance export.",
+                                "outcome": "reproduced",
+                                "state": "done"
+                            },
+                            {
+                                "n": 3,
+                                "severity": "should_fix",
+                                "file": "app/Billing/RefundService.php",
+                                "line": 42,
+                                "claim": "The invoice list runs one customer query per row.",
+                                "outcome": "traced",
+                                "state": "done"
+                            },
+                            {
+                                "n": 4,
+                                "severity": "should_fix",
+                                "file": "app/Billing/RefundService.php",
+                                "line": 43,
+                                "claim": "The refund total ignores partial refunds already issued.",
+                                "outcome": "refuted",
+                                "state": "done"
+                            },
+                            {
+                                "n": 5,
+                                "severity": "should_fix",
+                                "file": "app/Billing/RefundService.php",
+                                "line": 44,
+                                "claim": "The retry loop never stops when the provider keeps timing out.",
+                                "outcome": "unproven",
+                                "state": "done"
+                            }
+                        ]
+                    },
+                    "postDeep": {
+                        "state": "done",
+                        "at": "2026-03-02T09:29:00+00:00",
+                        "event": "REQUEST_CHANGES"
+                    },
+                    "check": {
+                        "state": "done",
+                        "conclusion": "neutral",
+                        "title": "Done · 1 blocks merge, 2 should fix"
+                    }
+                }
+            },
+            {
+                "id": "rvwc0003",
+                "status": "failed",
+                "scope": "full",
+                "startedAt": "2026-03-01T09:30:00+00:00",
+                "commit": "abc1234",
+                "model": null,
+                "stepCount": 3,
+                "durationSeconds": 20,
+                "costUsd": 0.02,
+                "verdict": null,
+                "counts": {
+                    "mustFix": 0,
+                    "shouldFix": 0,
+                    "consider": 0
+                },
+                "resolvedCount": 0,
+                "findings": null,
+                "error": "GitHub returned 404 for the pull request diff.",
+                "errorIsTruncated": false,
+                "errorDetails": null,
+                "canRerun": true,
+                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/rvwc0003/log",
+                "isLive": false,
+                "latestActivity": null,
+                "pipeline": {
+                    "state": "failed",
+                    "first": {
+                        "state": "failed",
+                        "model": null,
+                        "steps": null,
+                        "costUsd": null,
+                        "startedAt": "2026-03-01T09:30:00+00:00",
+                        "finishedAt": null
+                    },
+                    "decision": {
+                        "state": "skipped",
+                        "result": null,
+                        "reasons": []
+                    },
+                    "postFirst": {
+                        "state": "skipped",
+                        "at": null,
+                        "event": null
+                    },
+                    "lead": {
+                        "state": "skipped",
+                        "model": null,
+                        "steps": null,
+                        "stepLimit": 300,
+                        "costUsd": null,
+                        "startedAt": null,
+                        "finishedAt": null,
+                        "failure": null
+                    },
+                    "specialists": [],
+                    "merge": {
+                        "state": "skipped",
+                        "candidates": null
+                    },
+                    "prove": {
+                        "state": "skipped",
+                        "total": null,
+                        "done": 0,
+                        "current": null,
+                        "candidates": []
+                    },
+                    "postDeep": {
+                        "state": "skipped",
+                        "at": null,
+                        "event": null
+                    },
+                    "check": {
+                        "state": "skipped",
+                        "conclusion": null,
+                        "title": null
+                    }
+                }
+            },
+            {
+                "id": "rvwb0002",
+                "status": "reviewed",
+                "scope": "full",
+                "startedAt": "2026-02-28T09:30:00+00:00",
+                "commit": "fcb96a7",
+                "model": null,
+                "stepCount": 24,
+                "durationSeconds": 125,
+                "costUsd": 0.64,
+                "verdict": "<p>The move is consistent.</p>\n",
+                "counts": {
+                    "mustFix": 0,
+                    "shouldFix": 1,
+                    "consider": 1
+                },
+                "resolvedCount": 0,
+                "findings": {
+                    "verdict": "Approve with suggestions",
+                    "riskAssessment": null,
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 1,
+                        "consider": 1
+                    },
+                    "summaryHtml": "<p>The move is consistent.</p>\n",
+                    "comments": [
+                        {
+                            "severity": "should_fix",
+                            "path": "app/Models/Subscription.php",
+                            "line": 189,
+                            "category": "Tests",
+                            "bodyHtml": "<p>No test covers a negotiated price. The case this change exists for is missing.</p>\n"
+                        },
+                        {
+                            "severity": "consider",
+                            "path": "resources/js/components/very/deeply/nested/folders/for/a/component/with/a/long/name/BillingSummaryTable.tsx",
+                            "line": 12,
+                            "category": "Simplicity",
+                            "bodyHtml": "<p>This table repeats the header of the invoice list.</p>\n"
+                        }
+                    ]
+                },
+                "error": null,
+                "errorIsTruncated": false,
+                "errorDetails": null,
+                "canRerun": true,
+                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/rvwb0002/log",
+                "isLive": false,
+                "latestActivity": null,
+                "pipeline": null
+            },
+            {
+                "id": "rvwa0001",
+                "status": "reviewed",
+                "scope": "full",
+                "startedAt": "2026-02-27T09:30:00+00:00",
+                "commit": "3507e09",
+                "model": null,
+                "stepCount": 21,
+                "durationSeconds": 120,
+                "costUsd": 0.57,
+                "verdict": "<p>An older pass.</p>\n",
+                "counts": {
+                    "mustFix": 0,
+                    "shouldFix": 0,
+                    "consider": 0
+                },
+                "resolvedCount": 0,
+                "findings": {
+                    "verdict": "Approve with suggestions",
+                    "riskAssessment": null,
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "consider": 0
+                    },
+                    "summaryHtml": "<p>An older pass.</p>\n",
+                    "comments": []
+                },
+                "error": null,
+                "errorIsTruncated": false,
+                "errorDetails": null,
+                "canRerun": true,
+                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/rvwa0001/log",
+                "isLive": false,
+                "latestActivity": null,
+                "pipeline": null
+            }
+        ],
+        "pullRequest": {
+            "repository": "acme/widgets",
+            "author": "sam-lee",
+            "state": "open",
+            "branch": "feature/billing",
+            "preview": null,
+            "runCount": 4,
+            "failedCount": 1,
+            "totalCostUsd": 1.23,
+            "helpfulCount": 0,
+            "notHelpfulCount": 0,
+            "thread": null,
+            "source": null
+        },
+        "description": "<p>This sorts bills by due date.</p>\n",
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-5": "Opus 5.5",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.5",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        }
+    },
+    "url": "/pr-reviews/for/acme/widgets/482",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/pr-reviews/for/acme/widgets/482/runs/rvwa0001/log": {
+            "entries": [],
+            "nextCursor": null
+        },
+        "/pr-reviews/for/acme/widgets/482/runs/rvwb0002/log": {
+            "entries": [
+                {
+                    "id": 2,
+                    "badge": "info",
+                    "text": "Reading the middle diff",
+                    "at": "3:58:57 PM",
+                    "kind": "level",
+                    "error": false,
+                    "milestone": true,
+                    "details": []
+                }
+            ],
+            "nextCursor": null
+        },
+        "/pr-reviews/for/acme/widgets/482/runs/rvwc0003/log": {
+            "entries": [
+                {
+                    "id": 1,
+                    "badge": "info",
+                    "text": "Reading the diff",
+                    "at": "3:58:57 PM",
+                    "kind": "level",
+                    "error": false,
+                    "milestone": true,
+                    "details": []
+                }
+            ],
+            "nextCursor": null
+        },
+        "/pr-reviews/for/acme/widgets/482/runs/rvwd0004/log": {
+            "entries": [],
+            "nextCursor": null
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

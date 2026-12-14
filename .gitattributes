@@ -6,6 +6,9 @@
 *.md diff=markdown
 *.php diff=php
 
+# Saved server answers, written by tests/Feature/Pages.
+tests/Fixtures/pages/** linguist-generated=true
+
 CHANGELOG.md export-ignore
 README.md export-ignore
 .github/workflows/browser-tests.yml export-ignore

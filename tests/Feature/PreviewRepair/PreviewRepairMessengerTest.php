@@ -57,7 +57,7 @@ function slackPosts(): array
 }
 
 it('sends one direct message per user listing all their previews', function () {
-    attachFailedPreview($this->previewRepair, 'update-pricing-page-design');
+    attachFailedPreview($this->previewRepair, 'update-contact-page-design');
     attachFailedPreview($this->previewRepair, 'gdpr-subprocessors', 97);
 
     app(PreviewRepairMessenger::class)->repairOpened($this->previewRepair);
@@ -65,7 +65,7 @@ it('sends one direct message per user listing all their previews', function () {
     $directMessages = collect(slackPosts())->where('channel', 'UAUTHOR');
     $body = json_encode($directMessages->first()['blocks'], JSON_UNESCAPED_SLASHES);
     expect($directMessages)->toHaveCount(1)
-        ->and($body)->toContain('update-pricing-page-design')
+        ->and($body)->toContain('update-contact-page-design')
         ->and($body)->toContain('gdpr-subprocessors')
         ->and($body)->toContain('https://github.com/acme/site/pull/101')
         ->and($this->previewRepair->attachments()->whereNull('notified_at')->count())->toBe(0)
@@ -73,7 +73,7 @@ it('sends one direct message per user listing all their previews', function () {
 });
 
 it('posts the repair to the feed channel', function () {
-    attachFailedPreview($this->previewRepair, 'update-pricing-page-design');
+    attachFailedPreview($this->previewRepair, 'update-contact-page-design');
 
     app(PreviewRepairMessenger::class)->repairOpened($this->previewRepair);
 

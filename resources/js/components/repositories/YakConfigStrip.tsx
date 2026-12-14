@@ -220,7 +220,7 @@ export function YakConfigStrip({ config, slug, branch, setupDone, configUrl }: {
             >
                 <p className="text-[12px] text-muted">
                     Open a PR that moves them into <span className="font-mono">.yak/</span>, so changes go through review on GitHub.{' '}
-                    <a href={configUrl} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
+                    <a href={configUrl} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">
                         How .yak/ works
                     </a>
                 </p>

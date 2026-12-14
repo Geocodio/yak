@@ -13,7 +13,7 @@ function useThrowawayRedis(): void
     $binary = trim((string) shell_exec('command -v redis-server'));
 
     if ($binary === '') {
-        test()->markTestSkipped('redis-server is not installed.');
+        getenv('CI') ? test()->fail('redis-server is not installed. The workflow installs it, so that these tests are never skipped there.') : test()->markTestSkipped('redis-server is not installed.');
     }
 
     $socket = stream_socket_server('tcp://127.0.0.1:0');

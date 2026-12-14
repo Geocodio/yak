@@ -32,6 +32,9 @@ final class ThreadRequestStatus
 
     private const array STOPPED_TASK_STATUSES = [TaskStatus::Failed, TaskStatus::Expired, TaskStatus::Cancelled];
 
+    /** Only a turn moves such a task on, so without one it stands still. */
+    private const array TURN_TASK_STATUSES = [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying];
+
     private const array WORKING_TASK_STATUSES = [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying, TaskStatus::AwaitingCi];
 
     /**
@@ -120,6 +123,7 @@ final class ThreadRequestStatus
         $latestRun = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
         $hasStopped = ($head?->status === TaskStatus::Failed ? self::isFailedTask($thread, $head) : in_array($head?->status, self::STOPPED_TASK_STATUSES, true))
             || $latestRun?->turn_state === TurnState::StoppedByGuard
+            || ($latestRun?->wasStoppedByPerson() === true && in_array($head?->status, self::TURN_TASK_STATUSES, true))
             || self::hasLaterRequestFailed($head?->status, $latestRun);
 
         return match (true) {
@@ -150,6 +154,13 @@ final class ThreadRequestStatus
                 $run->whereNotExists(fn ($later) => $later->from('task_runs as later')->selectRaw('1')->whereColumn('later.thread_id', 'run.thread_id')->whereColumn('later.id', '>', 'run.id'));
             }
         });
+
+        // The SQL of TaskRun::wasStoppedByPerson(), for the latest turn.
+        $isStoppedByPerson = fn (Builder $threads) => $threads->whereExists(fn ($run) => $run->from('task_runs as run')->selectRaw('1')
+            ->whereColumn('run.thread_id', 'threads.id')
+            ->where('run.turn_state', TurnState::Interrupted->value)
+            ->whereNotNull('run.stopped_by_user_id')
+            ->whereNotExists(fn ($later) => $later->from('task_runs as later')->selectRaw('1')->whereColumn('later.thread_id', 'run.thread_id')->whereColumn('later.id', '>', 'run.id')));
 
         // The SQL of TaskRun::endedInError(), for the latest turn.
         $hasEndedInError = fn (Builder $threads) => $threads->whereExists(fn ($run) => $run->from('task_runs as run')->selectRaw('1')
@@ -186,6 +197,7 @@ final class ThreadRequestStatus
             'stopped' => fn (Builder $threads) => $threads
                 ->whereNot($hasTurnIn(ThreadTurns::ACTIVE_STATES, false))
                 ->where(fn (Builder $any) => $any->where(fn (Builder $ended) => $ended->where($headStatusIn(self::STOPPED_TASK_STATUSES))->whereNot($isAnsweredByChecks))->orWhere($hasTurnIn([TurnState::StoppedByGuard], true))
+                    ->orWhere(fn (Builder $stopped) => $stopped->where($headStatusIn(self::TURN_TASK_STATUSES))->where($isStoppedByPerson))
                     ->orWhere(fn (Builder $later) => $later->where($headStatusIn([TaskStatus::Success]))->where($hasEndedInError)->whereNot($isRecordingLast))),
             'working' => fn (Builder $threads) => $threads->where(fn (Builder $any) => $any
                 ->where($headStatusIn(self::WORKING_TASK_STATUSES))

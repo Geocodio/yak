@@ -361,3 +361,12 @@ it('still answers 503 to a repeat while the lock is held and nothing is recorded
     expect(fn () => app(ThreadMessageSender::class)->send($thread, $user, new ThreadMessageInput('Do it', null, null, SEND_KEY, MessageDelivery::Steer, null)))
         ->toThrow(fn (HttpException $exception) => expect($exception->getStatusCode())->toBe(503));
 });
+
+it('starts the turn with the model that the composer picked', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
+    YakTask::factory()->create(['thread_id' => $thread->id]);
+    $this->mock(ThreadTurns::class)->shouldReceive('start')->once()->withArgs(fn ($task, $text, $sender, $model) => $text === 'Hello' && $model === 'opus')->andReturn(new TaskRun);
+
+    $this->actingAs($user)->postJson(route('threads.messages.store', $thread), ['message' => 'Hello', 'model' => 'opus', 'send_key' => SEND_KEY])->assertOk();
+});

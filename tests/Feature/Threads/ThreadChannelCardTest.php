@@ -10,8 +10,8 @@ use App\Support\ChannelCard;
 
 it('shows a Slack reply in a card that links back to it, with mentions marked', function () {
     $root = YakTask::factory()->success()->create(['source' => 'slack']);
-    $card = ['channel' => 'slack', 'url' => 'https://acme.slack.com/archives/C1/p1', 'reference' => '#eng-support', 'title' => null, 'avatarUrl' => 'https://avatars.slack-edge.com/a.png', 'mentions' => ['Mathias Hansen']];
-    $steer = PendingSteeringMessage::queueFor($root, '@Mathias Hansen can you check the CSV path?', 'slack', authorName: 'Sarah Chen', channelCard: $card);
+    $card = ['channel' => 'slack', 'url' => 'https://acme.slack.com/archives/C1/p1', 'reference' => '#eng-support', 'title' => null, 'avatarUrl' => 'https://avatars.slack-edge.com/a.png', 'mentions' => ['Alex Morgan']];
+    $steer = PendingSteeringMessage::queueFor($root, '@Alex Morgan can you check the CSV path?', 'slack', authorName: 'Sarah Chen', channelCard: $card);
     $run = TaskRun::factory()->create(['yak_task_id' => $root->id, 'thread_id' => $root->thread_id]);
     PendingSteeringMessage::drain($root, collect([$steer]), $run);
 
@@ -19,7 +19,7 @@ it('shows a Slack reply in a card that links back to it, with mentions marked', 
 
     expect($message['channelCard'])->toBe($card)
         ->and($message['via']['url'])->toBe('https://acme.slack.com/archives/C1/p1')
-        ->and($message['bodyHtml'])->toContain('<mark data-mention>@Mathias Hansen</mark> can you check');
+        ->and($message['bodyHtml'])->toContain('<mark data-mention>@Alex Morgan</mark> can you check');
 });
 
 it('shows the request that started a thread in its channel card', function () {

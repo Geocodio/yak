@@ -1,0 +1,63 @@
+import { expect, savedPage, test } from '../support/yak.ts';
+
+test('the header lists every pull request of the family in merge order', async ({ yak, page }) => {
+    await yak.open('thread/families/pull-requests');
+
+    await expect(page.getByTestId('thread-header-pull-requests')).toContainText('2 pull requests');
+    await page.getByTestId('thread-header-pull-requests').click();
+    await expect(page.getByTestId('thread-header-pull-requests-popup')).toBeVisible();
+    await expect(page.getByTestId('pull-requests-heading')).toContainText('2 of 2 pull requests open');
+    await expect(page.getByTestId('pull-request-line-7')).toContainText('merge this one first');
+    await expect(page.getByTestId('open-all-pull-requests')).toContainText('Open all 2 in GitHub');
+});
+
+test('the sidebar shows pull request numbers on the main row and on each sub-thread row, and the open row is the current page', async ({ yak, page }) => {
+    await yak.open('thread/families/sub-thread');
+
+    await expect(page.getByTestId('thread-pull-requests-thread01')).toContainText('#7');
+    await expect(page.getByTestId('thread-pull-requests-cd000001')).toContainText('#7');
+    await expect(page.getByTestId('thread-row-cd000001').getByRole('link')).toHaveAttribute('aria-current', 'page');
+});
+
+test('a sub-thread row is one line with the name of its part and says when it asks you', async ({ yak, page }) => {
+    await yak.open('thread/families/pull-requests', (props) => {
+        props.thread.title = 'Launch the widget';
+    });
+
+    await expect(page.getByTestId('thread-title-cd000001')).toContainText('Widget API');
+    await expect(page.getByTestId('thread-title-cd000002')).toContainText('Widget page');
+    await expect(page.getByTestId('thread-title-cd000002')).toContainText('asks you');
+    await expect.poll(() => page.getByTestId('thread-row-cd000002').evaluate((element) => (element as HTMLElement).offsetHeight)).toBeLessThan(34);
+});
+
+test('a closed thread opens the Closed tab and Back to Mine returns', async ({ yak, page }) => {
+    await yak.open('thread/working', (props) => {
+        props.listTab = 'closed';
+    });
+
+    await expect(page.getByTestId('thread-filter-closed')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('thread-list-back')).toBeVisible();
+    await page.getByTestId('thread-list-back-button').click();
+    await expect(page.getByTestId('thread-filter-mine')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('thread-list-back')).toHaveCount(0);
+});
+
+test('the shortcuts dialog lists the keys for pull requests, questions and the board', async ({ yak, page }) => {
+    await yak.open('thread/working');
+    await page.getByTestId('app-shell').press('?');
+
+    for (const shortcut of ['openAllPullRequests', 'nextQuestion', 'startPlan', 'openBoardRow']) {
+        await expect(page.getByTestId(`shortcut-${shortcut}`)).toBeVisible();
+    }
+});
+
+test('failures with the same title are one row with a count and say Failed in words', async ({ yak, page }) => {
+    const fail = (list: { needsYou: object[] }) => Object.assign(list.needsYou[0], { isFailed: true, failureCount: 3, needsYouReason: null, needsYouLabel: null, status: 'failed', title: 'Fix the flaky test', children: [] });
+    const list = savedPage('thread/families/pull-requests').answers!['/threads/list'];
+    fail(list);
+    yak.answer('GET', '/threads/list', { json: list });
+    await yak.open('thread/families/pull-requests', (props) => fail(props.threadList!));
+
+    await expect(page.getByTestId('thread-failure-count-thread01')).toContainText('×3');
+    await expect(page.getByTestId('thread-row-thread01')).toContainText('Failed');
+});

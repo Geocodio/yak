@@ -32,7 +32,7 @@ export function ProgressRow({ progress, isShownOnPhone = true }: { progress: Thr
     const focusIndex = progressFocusIndex(progress.steps.map((step) => step.state));
 
     return (
-        <ol ref={listRef} aria-label="Progress" className={cn('relative m-0 flex shrink-0 list-none items-center gap-4 overflow-x-auto border-b border-hair px-4 py-2 max-sm:gap-1.5 max-sm:px-3.5 max-sm:py-2 text-[12.5px] whitespace-nowrap text-muted sm:px-5', !isShownOnPhone && 'max-sm:hidden')} data-testid="thread-progress-row">
+        <ol ref={listRef} tabIndex={0} aria-label="Progress" className={cn('relative m-0 flex shrink-0 list-none items-center gap-4 overflow-x-auto border-b border-hair px-4 py-2 max-sm:gap-1.5 max-sm:px-3.5 max-sm:py-2 text-[12.5px] whitespace-nowrap text-muted sm:px-5', !isShownOnPhone && 'max-sm:hidden')} data-testid="thread-progress-row">
             {progress.steps.map((step, index) => (
                 <li
                     key={step.key}

@@ -113,7 +113,7 @@ export default function Index({ comments, inProgress, stats, reviewerStats, filt
     }
 
     const tabs = (
-                <div className={cn(isEmbed ? '' : 'ml-4', 'flex shrink-0 items-center gap-0.5 rounded-control bg-panel-2 p-0.5')} data-testid="pr-review-tabs">
+                <div className={cn(isEmbed ? '' : 'ml-4', 'flex shrink-0 items-center gap-0.5 rounded-control bg-panel-2 p-0.5')} role="tablist" aria-label="View" data-testid="pr-review-tabs">
                     {(
                         [
                             { key: 'all', label: 'All comments' },
