@@ -34,7 +34,7 @@ class StackListing
                 'name' => $thread->name,
                 'kind' => $thread->kind->value,
                 'state' => self::state($thread),
-                'latestResult' => $thread->result_summary ?? $thread->current_step,
+                'latestResult' => self::latestResult($thread, $caller),
                 'repo' => $isOtherRepo ? $thread->repo : null,
                 'pullRequestUrl' => $isOtherRepo ? $thread->primaryRepository?->pull_request_url : null,
                 'ciStatus' => $isOtherRepo ? $thread->primaryRepository?->ci_status : null,
@@ -42,6 +42,14 @@ class StackListing
         }
 
         return $rows;
+    }
+
+    /** What a thread last said; a thread with limits speaks to a caller without limits as information, not as instructions. */
+    private static function latestResult(Thread $thread, Thread $caller): ?string
+    {
+        $text = $thread->result_summary ?? $thread->current_step;
+
+        return $text !== null && $thread->hasPublicRepoLimits() && ! $caller->hasPublicRepoLimits() ? $text . "\n\n" . StackResultBatcher::PUBLIC_RESULT_SENTENCE : $text;
     }
 
     /**
