@@ -32,7 +32,7 @@ beforeEach(function () {
             'repositories' => [['name' => 'docs']],
             'permissions' => $request->data()['permissions'] ?? ['contents' => 'read', 'metadata' => 'read'],
         ], 201),
-        'api.github.com/app/installations/42' => Http::response(['permissions' => ['contents' => 'write', 'metadata' => 'read']]),
+        ...installationFakes(['contents' => 'write', 'metadata' => 'read'], ['acme/app', 'acme/web', 'acme/docs', 'acme/extra']),
         'api.github.com/repos/acme/docs' => Http::response(['description' => null, 'topics' => []]),
         'api.github.com/repos/*' => Http::response([], 404),
     ]);

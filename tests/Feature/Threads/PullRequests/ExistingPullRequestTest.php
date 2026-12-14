@@ -11,6 +11,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Teleport\EnsurePushedBranch;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\PullRequests\ExistingPullRequest;
 use App\Services\Threads\PullRequests\OpenPullRequest;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\Repos\ThreadRepositoryBranches;
@@ -125,6 +126,17 @@ it('leaves the pull request of another thread, of a fork and of other commits al
         ->and($this->git->git(['rev-parse', 'refs/heads/yak/thread-branch']))->toBe(headOf($this->git));
 })->with(['another thread', 'fork', 'other commits']);
 
+it('does not link a pull request whose branch name is not safe for a sandbox command', function (string $branch) {
+    $url = fakeOpenPullRequest($this, ['ref' => $branch]);
+    $this->git->git(['checkout', '-B', 'yak/thread-branch'], $this->git->workspace);
+    commitFile($this->git, 'mine.txt');
+
+    app(UnpushedCommits::class)->push($this->thread);
+
+    expect($this->row->fresh())->pull_request_url->toBeNull()->branch->toBe('yak/thread-branch')
+        ->and($this->thread->fresh()->branch)->toBe('yak/thread-branch');
+})->with(['semicolon' => 'fix;id', 'variable' => 'fix$HOME', 'backtick' => 'fix`id`']);
+
 it('says so when new commits are on a branch that the thread does not push', function () {
     Http::fake(gitHubTokenFake() + ['api.github.com/*' => Http::response([])]);
     commitFile($this->git, 'mine.txt');
@@ -220,6 +232,20 @@ it('links nothing to a private thread before its owner publishes it', function (
 
     expect($this->row->fresh()->pull_request_number)->toBe(51)
         ->and($this->git->git(['rev-parse', 'refs/heads/' . PERSONS_BRANCH]))->toBe(headOf($this->git));
+});
+
+it('links nothing for a thread that lost its private access', function () {
+    fakeOpenPullRequest($this);
+    commitFile($this->git, 'mine.txt');
+    $this->thread->primaryRepository->repository->forceFill(['github_visibility' => 'public'])->save();
+    $thread = $this->thread->fresh();
+
+    app(ExistingPullRequest::class)->linkIfBuiltOn($thread, $this->row->fresh());
+
+    expect($thread->lostPrivateAccess())->toBeTrue()
+        ->and($this->row->fresh()->pull_request_url)->toBeNull()
+        ->and($thread->fresh()->branch)->toBe('yak/thread-branch');
+    Queue::assertNotPushed(RefreshSiblingBlocksJob::class);
 });
 
 it('opens no second pull request for a linked branch', function () {

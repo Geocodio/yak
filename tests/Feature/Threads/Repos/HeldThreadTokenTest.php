@@ -10,6 +10,7 @@ use App\Exceptions\PushRightNotTaken;
 use App\Jobs\PrepareTeleportDownJob;
 use App\Jobs\PrepareTeleportUpJob;
 use App\Jobs\SyncSandboxKeysJob;
+use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\User;
@@ -48,8 +49,16 @@ beforeEach(function () {
             return Http::response('', 204);
         }
 
+        if (str_contains($request->url(), '/installation/repositories')) {
+            return Http::response(['total_count' => 1, 'repositories' => [['id' => 1, 'full_name' => 'acme/app', 'name' => 'app', 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/app.git', 'private' => true]]]);
+        }
+
         if (! str_ends_with($request->url(), '/access_tokens')) {
-            return Http::response(['permissions' => ['contents' => 'write', 'metadata' => 'read']]);
+            return Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'metadata' => 'read']]);
+        }
+
+        if (! isset($request['repositories'])) {
+            return Http::response(['token' => 'installation', 'expires_at' => now()->addHour()->toIso8601String()], 201);
         }
 
         $world->minted++;
@@ -88,6 +97,7 @@ beforeEach(function () {
     app()->instance(SandboxManager::class, $sandboxes);
     $this->mock(SandboxAuthorizedKeys::class)->shouldReceive('sync');
 
+    Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
     $this->jane = User::factory()->create(['name' => 'Jane Cooper']);
     $this->thread = Thread::factory()->create(['repo' => 'acme/app', 'owner_user_id' => $this->jane->id, 'visibility' => ThreadVisibility::Team, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'box']);
     app(ThreadGitHubCredentials::class)->ensureFresh($this->thread);

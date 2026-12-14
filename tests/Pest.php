@@ -17,6 +17,7 @@ use App\Services\Threads\FakeSandboxManager;
 use Carbon\CarbonImmutable;
 use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\ParallelTesting;
 use Illuminate\Support\Facades\Storage;
@@ -127,6 +128,40 @@ foreach (glob(__DIR__ . '/Support/App/*.php') ?: [] as $featureHelpers) {
     require_once $featureHelpers;
 }
 
+/** Gives the GitHub App a signing key, for tests whose code signs a token request. */
+function useGitHubAppKey(): void
+{
+    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);
+    config()->set('yak.channels.github.app_id', '999');
+    config()->set('yak.channels.github.private_key', $privateKey);
+}
+
+/**
+ * What GitHub answers for an installation of the account `acme`.
+ *
+ * @param  array<string, string>  $permissions
+ * @param  list<string>  $privateRepositories
+ * @return array<string, mixed>
+ */
+function installationFakes(array $permissions, array $privateRepositories = ['acme/app', 'acme/lib', 'acme/docs'], int $installationId = 42, bool $withTokens = false): array
+{
+    $tokens = ! $withTokens ? [] : ["api.github.com/app/installations/{$installationId}/access_tokens" => fn (Request $request) => Http::response(isset($request['repositories'])
+        ? ['token' => 'ghs_scoped', 'repository_selection' => 'selected', 'repositories' => array_map(fn (string $name): array => ['name' => $name], $request['repositories']), 'permissions' => $request['permissions']]
+        : ['token' => 'ghs_installation', 'expires_at' => now()->addHour()->toIso8601String()], 201)];
+
+    return [
+        ...$tokens,
+        "api.github.com/app/installations/{$installationId}" => Http::response(['account' => ['login' => 'acme'], 'permissions' => $permissions]),
+        'api.github.com/installation/repositories*' => Http::response([
+            'total_count' => count($privateRepositories),
+            'repositories' => array_map(fn (string $fullName): array => [
+                'id' => crc32($fullName), 'full_name' => $fullName, 'name' => explode('/', $fullName)[1], 'default_branch' => 'main',
+                'clone_url' => "https://github.com/{$fullName}.git", 'private' => true,
+            ], $privateRepositories),
+        ]),
+    ];
+}
+
 /**
  * The card's description is a stretched link (its `::after` pseudo-element
  * covers the whole card) so tapping anywhere non-interactive on the card
@@ -221,7 +256,11 @@ function fakeGithubConfigPullRequestApi(int $pullRequestStatus = 201, array $ove
     config()->set('yak.channels.github.installation_id', 99999);
 
     Http::fake($overrides + [
-        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 't', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/app/installations/*/access_tokens' => fn (Request $request) => Http::response(isset($request['repositories'])
+            ? ['token' => 't', 'repository_selection' => 'selected', 'repositories' => array_map(fn (string $name): array => ['name' => $name], $request['repositories']), 'permissions' => $request['permissions']]
+            : ['token' => 't', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/app/installations/99999' => Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'metadata' => 'read', 'issues' => 'write']]),
+        'api.github.com/installation/repositories*' => Http::response(['total_count' => 1, 'repositories' => [['id' => 1, 'full_name' => 'acme/api', 'name' => 'api', 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/api.git', 'private' => true]]]),
         'api.github.com/repos/acme/api/branches/main' => Http::response(['commit' => ['sha' => 'base', 'commit' => ['tree' => ['sha' => 'tree']]]]),
         'api.github.com/repos/acme/api/git/blobs' => Http::response(['sha' => 'blob'], 201),
         'api.github.com/repos/acme/api/git/trees' => Http::response(['sha' => 'tree2'], 201),

@@ -13,4 +13,5 @@ enum ThreadBlockReason: string
     case RestoreFailed = 'restore_failed';
     case WaitingForRepository = 'waiting_for_repository';
     case RepositorySetupFailed = 'repository_setup_failed';
+    case RepositoryBecamePublic = 'repository_became_public';
 }

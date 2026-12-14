@@ -109,6 +109,10 @@ export function createYakTools({ write, timeoutMs = TOOL_CALL_TIMEOUT_MS, random
       repo: z.string().optional(),
       tell: z.array(z.string()).optional(),
     }),
+    define('request_details', 'This thread works in a public repo, so private repositories, connections and other threads are off. When you need information from one of them, ask the person with this tool: source says where the information lives, needed says what you need from it. The person sees the request and answers in this thread. Then end your reply.', {
+      source: z.string().describe('Where the information lives, in a few words.'),
+      needed: z.string().describe('What you need from it.'),
+    }),
     define('finish_run', 'End a run of an automation. Call it last, exactly once. Use outcome nothing when nothing needs a person: the thread closes quietly and nobody is told. Use outcome result when there is something to report, with a one-line headline: Yak sends it to the people who asked to be told. Do not call it in an ordinary thread.', {
       outcome: z.enum(['nothing', 'result']),
       headline: z.string().optional(),

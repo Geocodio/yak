@@ -3,6 +3,7 @@
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadOwnerSide;
 use App\Jobs\Threads\RetryRepositoryCiJob;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -13,6 +14,9 @@ use Tests\Support\ContractFixture;
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
     Queue::fake();
+    foreach (['example/api', 'example/web'] as $slug) {
+        Repository::factory()->create(['slug' => $slug, 'github_full_name' => $slug]);
+    }
     $this->owner = User::factory()->create(['name' => 'Test person']);
     $this->thread = threadWithChanges($this->owner);
     $this->headers = phoneHeadersFor($this->owner);

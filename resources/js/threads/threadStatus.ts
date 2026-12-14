@@ -18,6 +18,8 @@ export function threadStatus(notice: ThreadNotice | null, composerState: ThreadC
                 return { label: 'Waiting for repository setup', tone: 'warn' };
             case 'repository_setup_failed':
                 return { label: 'Repository setup failed', tone: 'fail' };
+            case 'repository_became_public':
+                return { label: 'Stopped: repo is public', tone: 'fail' };
             case 'account_invalid':
             case 'account_expired':
             case 'credential_exposure':

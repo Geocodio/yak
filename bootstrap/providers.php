@@ -7,6 +7,7 @@ use App\Providers\E2eServiceProvider;
 use App\Providers\FortifyServiceProvider;
 use App\Providers\MultiRepoServiceProvider;
 use App\Providers\NotesServiceProvider;
+use App\Providers\PublicRepoServiceProvider;
 use App\Providers\PushServiceProvider;
 use App\Providers\RefreshServiceProvider;
 use App\Providers\StackServiceProvider;
@@ -26,4 +27,5 @@ return [
     ThreadToolsServiceProvider::class,
     StackServiceProvider::class,
     ThreadSandboxServiceProvider::class,
+    PublicRepoServiceProvider::class,
 ];

@@ -21,6 +21,24 @@ final class TaskPageUrl
     private const array ANCHORS = ['questions' => 'card-question', 'co-owner' => 'card-co-owner'];
 
     /**
+     * The page of the task for a text that Yak writes to GitHub: null in a public repository, where the reader
+     * needs no Yak account and the page needs one.
+     */
+    public static function forGitHub(YakTask $task, ?string $anchor = null): ?string
+    {
+        return Repository::isPublicByName((string) $task->repo) ? null : self::for($task, $anchor);
+    }
+
+    /**
+     * The page of the task for the road a text takes: the GitHub road, for a task that came from GitHub or when
+     * `$onGitHub` says so, never links a public repository; every other channel links as before.
+     */
+    public static function forRoad(YakTask $task, ?string $anchor = null, ?bool $onGitHub = null): ?string
+    {
+        return ($onGitHub ?? $task->source === 'github') ? self::forGitHub($task, $anchor) : self::for($task, $anchor);
+    }
+
+    /**
      * The page of the task, or null when it has none: a work task whose thread is gone, a review with no pull
      * request, a setup or research run whose repository is gone. Query keys are the old names (`t`, `repo`,
      * `log`); a key the target cannot use is dropped.

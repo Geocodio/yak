@@ -73,6 +73,17 @@ function runUnpushedDown(object $test, Thread $thread): Teleport
     return $teleport->refresh();
 }
 
+it('names the branch of a thread in a public repo without the title', function () {
+    Repository::query()->where('slug', 'acme/widgets')->update(['github_visibility' => 'public']);
+    $this->git->useBranchFromDefault('scratch');
+    file_put_contents("{$this->git->workspace}/notes.txt", "wip\n");
+    $thread = unpushedThread($this, null);
+
+    runUnpushedDown($this, $thread);
+
+    expect($thread->refresh()->branch)->toBe('yak/thread-' . $thread->id);
+});
+
 it('pushes a Yak branch that was created from the default branch and never pushed', function () {
     $this->git->useBranchFromDefault('yak/fresh');
     $thread = unpushedThread($this, 'yak/fresh');

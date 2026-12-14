@@ -11,7 +11,8 @@ use Illuminate\Support\ServiceProvider;
 
 /**
  * Adds the routers of plans, connections, thread lookup and automations. It is
- * listed before StackServiceProvider so that the stack router stays the outermost.
+ * listed before StackServiceProvider so that the stack router wraps them; the router
+ * of the public repo limits is wrapped last and is the outermost.
  */
 class ThreadToolsServiceProvider extends ServiceProvider
 {

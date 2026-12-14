@@ -20,6 +20,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadAccountUnavailable;
@@ -107,6 +108,12 @@ class AutomationRunner
             'allowedWrites' => $automation->allowed_writes,
         ])->render();
 
+        $refusal = app(RepositoryMix::class)->automationCheckRefusal($automation->repository, $automation->check !== null);
+
+        if ($refusal !== null) {
+            return $this->outcomes->failed($run, $refusal);
+        }
+
         $sensitive = $this->sensitiveConnectionOfCheck($automation);
         $turnsBefore = $continued === null ? 0 : (int) TaskRun::query()->where('thread_id', $continued->id)->max('id');
 
@@ -162,6 +169,13 @@ class AutomationRunner
         }
 
         $thread = $previous->thread;
+
+        // A run goes on only in a thread that works in the repository of the automation as it is now, and what a check
+        // read never reaches a thread with limits or one that lost its private access.
+        if ($thread !== null && ($thread->repo !== ($automation->repository ?? Repository::workspace()->slug)
+            || ($automation->check !== null && ($thread->hasPublicRepoLimits() || $thread->lostPrivateAccess())))) {
+            return null;
+        }
 
         // What an automation on a personal account reads stays with its person.
         if ($automation->is_private && $thread?->isPrivate() !== true) {

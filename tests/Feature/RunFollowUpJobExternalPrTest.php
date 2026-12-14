@@ -24,6 +24,7 @@ beforeEach(function () {
     Queue::fake();
     Process::fake(['*' => Process::result('')]);
     Http::fake([
+        ...installationFakes(['contents' => 'write', 'metadata' => 'read', 'issues' => 'write'], ['acme/web'], 99, withTokens: true),
         'api.github.com/repos/acme/web/pulls/9' => Http::response([
             'html_url' => 'https://github.com/acme/web/pull/9', 'number' => 9, 'state' => 'open', 'draft' => false, 'title' => 'Split warnings',
             'head' => ['ref' => 'feature/warnings', 'sha' => str_repeat('0', 40), 'repo' => ['full_name' => 'acme/web']],
@@ -32,6 +33,7 @@ beforeEach(function () {
         ]),
         'api.github.com/*' => Http::response(['id' => 1], 201),
     ]);
+    useGitHubAppKey();
     config()->set('yak.channels.github.installation_id', 99);
     GitHubInstallationToken::create(['installation_id' => 99, 'token' => 't', 'expires_at' => now()->addHour()]);
     Repository::factory()->create(['slug' => 'web', 'github_full_name' => 'acme/web', 'ci_system' => 'github_actions', 'default_branch' => 'main']);
@@ -118,8 +120,8 @@ it('aborts the rebase, replies, and fails when the branch moved and the rebase c
     expect($sandbox->commandsMatching('git rebase --abort'))->toHaveCount(1)
         ->and($sandbox->commandsMatching('git push'))->toBe([])
         ->and($task->fresh()->status)->toBe(TaskStatus::Failed);
-    Http::assertSent(fn (Request $request): bool => str_contains((string) $request['body'], 'changed while I was working')
-        && ! str_contains((string) $request['body'], 'CONFLICT'));
+    Http::assertSent(fn (Request $request): bool => str_contains((string) ($request->data()['body'] ?? ''), 'changed while I was working')
+        && ! str_contains((string) ($request->data()['body'] ?? ''), 'CONFLICT'));
 });
 
 it('logs the git error but keeps it off the PR when the branch cannot be fetched', function () {
@@ -132,8 +134,8 @@ it('logs the git error but keeps it off the PR when the branch cannot be fetched
     expect($sandbox->commandsMatching('git push'))->toBe([])
         ->and($task->fresh()->status)->toBe(TaskStatus::Failed);
     Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context = []): bool => ($context['error'] ?? null) === 'fatal: raw fetch stderr');
-    Http::assertSent(fn (Request $request): bool => str_contains((string) $request['body'], "couldn't update the branch")
-        && ! str_contains((string) $request['body'], 'raw fetch stderr'));
+    Http::assertSent(fn (Request $request): bool => str_contains((string) ($request->data()['body'] ?? ''), "couldn't update the branch")
+        && ! str_contains((string) ($request->data()['body'] ?? ''), 'raw fetch stderr'));
 });
 
 it('fails with a crafted reply when the push is rejected', function () {
@@ -143,8 +145,8 @@ it('fails with a crafted reply when the push is rejected', function () {
     runExternal($task, $sandbox, "## What changed in this run\n\nDid it.");
 
     expect($task->fresh()->status)->toBe(TaskStatus::Failed);
-    Http::assertSent(fn (Request $request): bool => str_contains((string) $request['body'], 'GitHub rejected the push')
-        && ! str_contains((string) $request['body'], 'raw stderr'));
+    Http::assertSent(fn (Request $request): bool => str_contains((string) ($request->data()['body'] ?? ''), 'GitHub rejected the push')
+        && ! str_contains((string) ($request->data()['body'] ?? ''), 'raw stderr'));
 });
 
 it('keeps raw exception text off the PR', function () {
@@ -165,8 +167,8 @@ it('keeps raw exception text off the PR', function () {
 
     expect($task->fresh()->status)->toBe(TaskStatus::Failed)
         ->and($task->fresh()->error_log)->toContain('password=secret');
-    Http::assertSent(fn (Request $request): bool => str_starts_with((string) $request['body'], "I couldn't finish this. The details are on the thread."));
-    Http::assertNotSent(fn (Request $request): bool => str_contains((string) $request['body'], 'secret'));
+    Http::assertSent(fn (Request $request): bool => str_starts_with((string) ($request->data()['body'] ?? ''), "I couldn't finish this. The details are on the thread."));
+    Http::assertNotSent(fn (Request $request): bool => str_contains((string) ($request->data()['body'] ?? ''), 'secret'));
 });
 
 it('replies with the answer when the agent made no commits', function () {
@@ -177,7 +179,7 @@ it('replies with the answer when the agent made no commits', function () {
 
     expect($sandbox->commandsMatching('git push'))->toBe([])
         ->and($task->fresh()->status)->toBe(TaskStatus::Success);
-    Http::assertSent(fn (Request $request): bool => str_contains((string) $request['body'], 'No change needed'));
+    Http::assertSent(fn (Request $request): bool => str_contains((string) ($request->data()['body'] ?? ''), 'No change needed'));
 });
 
 it('quotes the conversation comment it answers, since it has no thread', function () {
@@ -188,7 +190,7 @@ it('quotes the conversation comment it answers, since it has no thread', functio
     runExternal($task, $sandbox, "## What changed in this run\n\nIt adds a few minutes.");
 
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/issues/9/comments')
-        && str_starts_with((string) $request['body'], "> /yak How slow is this?\n> It already takes hours.\n\nIt adds a few minutes."));
+        && str_starts_with((string) ($request->data()['body'] ?? ''), "> /yak How slow is this?\n> It already takes hours.\n\nIt adds a few minutes."));
 });
 
 it('posts thread replies instead of a summary when the agent wrote them', function () {
@@ -210,7 +212,7 @@ it('posts the summary reply when none of the agent replies match the description
 
     Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/comments/9999/replies'));
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/pulls/9/comments/4107/replies')
-        && str_contains((string) $request['body'], 'Did it.'));
+        && str_contains((string) ($request->data()['body'] ?? ''), 'Did it.'));
 });
 
 it('still succeeds without a second reply when the summary reply cannot be posted', function () {
@@ -221,7 +223,7 @@ it('still succeeds without a second reply when the summary reply cannot be poste
     runExternal($task, $sandbox, "## What changed in this run\n\nDid it.");
 
     expect($task->fresh()->status)->toBe(TaskStatus::Success);
-    Http::assertNotSent(fn (Request $request): bool => str_contains((string) $request['body'], "couldn't finish"));
+    Http::assertNotSent(fn (Request $request): bool => str_contains((string) ($request->data()['body'] ?? ''), "couldn't finish"));
 });
 
 it('parks instead of replying when the agent asks a question', function () {

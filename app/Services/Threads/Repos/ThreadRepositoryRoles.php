@@ -7,6 +7,7 @@ use App\Events\ThreadRepositoryChanged;
 use App\Exceptions\RepositoryRoleBlocked;
 use App\Models\ThreadDiffRepository;
 use App\Models\ThreadRepository;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 
 /**
  * Switches an extra repository between "changes" (gets a pull request) and
@@ -18,6 +19,10 @@ class ThreadRepositoryRoles
     {
         if ($repository->role !== RepositoryRole::Context) {
             throw new RepositoryRoleBlocked($repository->isPrimary() ? 'The primary repository always gets changes.' : 'This repo already gets changes.');
+        }
+
+        if (app(RepositoryMix::class)->isPublic($repository->repo)) {
+            throw new RepositoryRoleBlocked(RepositoryMix::publicChanges($repository->repo));
         }
 
         $thread = $repository->thread()->firstOrFail();
@@ -39,10 +44,19 @@ class ThreadRepositoryRoles
             throw new RepositoryRoleBlocked('Close the pull request first, then make this repo context only.');
         }
 
+        return $this->demote($repository);
+    }
+
+    /**
+     * Makes a repository context only whatever it did before, for one that became public: its pull request, if
+     * it has one, stays where it is.
+     */
+    public function demote(ThreadRepository $repository): ThreadRepository
+    {
         $repository->update(['role' => RepositoryRole::Context, 'branch' => null, 'merge_position' => null]);
 
         $this->syncStoredDiff($repository);
-        ThreadRepositoryChanged::dispatch($repository->thread()->firstOrFail(), $repository);
+        ThreadRepositoryChanged::dispatch($repository->thread()->withoutGlobalScopes()->firstOrFail(), $repository);
 
         return $repository;
     }

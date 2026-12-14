@@ -199,7 +199,8 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
                 $sandbox->destroyTemplate($repository);
             }
 
-            $containerName = $sandbox->create($this->task, $repository);
+            $isLimited = $repository->isPublicOnGitHub();
+            $containerName = $sandbox->create($this->task, $repository, $isLimited);
             $recorder->mark('sandbox_create');
             TaskLogger::info($this->task, 'Sandbox created', ['container' => $containerName]);
 
@@ -222,7 +223,7 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
                 maxTurns: (int) config('yak.max_turns'),
                 model: (string) config('yak.default_model'),
                 resumeSessionId: null,
-                mcpConfigPath: config('yak.mcp_config_path'),
+                mcpConfigPath: $isLimited ? null : config('yak.mcp_config_path'),
                 task: $this->task,
             );
 
@@ -312,7 +313,7 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
 
         // Configure git identity + credentials inside the sandbox.
         $sandbox->configureGitIdentity($containerName);
-        $sandbox->injectGitCredentials($containerName);
+        $sandbox->injectGitCredentials($containerName, $repository);
 
         $result = $sandbox->run(
             $containerName,

@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\RepoClarificationResolver;
 use App\Services\Tasks\TaskActions;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The task actions of a thread, for the web page and the app alike. Each method
@@ -155,7 +156,13 @@ final class ThreadTaskActions
             throw ThreadActionRefused::because(ThreadActionRefused::REPOSITORY_NOT_OFFERED, 'Pick one of the repositories Yak offered.');
         }
 
-        if (! RepoClarificationResolver::start($head, $repo, $extraRepos) || ! $thread->fresh()?->hasRepository()) {
+        try {
+            $isStarted = RepoClarificationResolver::start($head, $repo, $extraRepos) && $thread->fresh()?->hasRepository();
+        } catch (ValidationException $refusal) {
+            throw ThreadActionRefused::because(ThreadActionRefused::REPOSITORY_NOT_OFFERED, (string) collect($refusal->errors())->flatten()->first());
+        }
+
+        if (! $isStarted) {
             throw ThreadActionRefused::because(ThreadActionRefused::REPOSITORY_NOT_OFFERED, 'Yak could not start in that repository. Pick another one.');
         }
     }

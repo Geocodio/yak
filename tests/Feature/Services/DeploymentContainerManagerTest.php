@@ -220,12 +220,17 @@ it('injects a fresh installation token before fetching, without logging it', fun
     config()->set('yak.channels.github.installation_id', 4242);
 
     $github = $this->mock(GitHubAppService::class);
-    $github->shouldReceive('getInstallationToken')
-        ->with(4242)
+    $github->shouldReceive('installationAccountLogin')->with(4242)->andReturn('acme');
+    $github->shouldReceive('installationPermissions')->with(4242)->andReturn([]);
+    $github->shouldReceive('listInstallationRepositories')->with(4242)->andReturn([]);
+    $github->shouldReceive('getScopedInstallationToken')
+        ->with(4242, ['widgets'], ['contents' => 'write', 'metadata' => 'read'])
         ->once()
         ->andReturn('ghs_fresh_token_xyz');
 
     $repo = Repository::factory()->create([
+        'slug' => 'acme/widgets',
+        'github_full_name' => 'acme/widgets',
         'preview_manifest' => ['checkout_refresh_timeout_seconds' => 10],
     ]);
     $deployment = BranchDeployment::factory()->for($repo)->create([
@@ -254,7 +259,7 @@ it('skips credential injection when no installation_id is configured', function 
 
     // GitHubAppService must NOT be resolved when installation_id is unset.
     $github = $this->mock(GitHubAppService::class);
-    $github->shouldNotReceive('getInstallationToken');
+    $github->shouldNotReceive('getScopedInstallationToken');
 
     $repo = Repository::factory()->create();
     $deployment = BranchDeployment::factory()->for($repo)->create([

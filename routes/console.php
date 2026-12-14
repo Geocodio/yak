@@ -65,3 +65,5 @@ Schedule::command('yak:live-activities:prune-channels')->daily()->withoutOverlap
 Schedule::command('yak:expire-teleports')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:dataset-sweep')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:ssh-sweep')->hourly()->withoutOverlapping(120);
+Schedule::command('yak:sync-repository-visibility')->hourly()->withoutOverlapping(120);
+Schedule::command('yak:sync-repository-visibility --unknown')->everyMinute()->withoutOverlapping(15);

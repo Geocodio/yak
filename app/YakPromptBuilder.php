@@ -15,6 +15,7 @@ use App\Models\YakTask;
 use App\Prompts\PlanningRules;
 use App\Services\CoOwner\CoOwnerGate;
 use App\Services\ThreadBuilder;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadPublishGuard;
@@ -29,7 +30,8 @@ class YakPromptBuilder
      */
     public static function systemPrompt(YakTask $task, string $devEnvironmentInstructions = 'No specific dev environment instructions.', ?Thread $thread = null, ?array $pushableRepositories = null): string
     {
-        $channelRules = self::buildChannelRules();
+        $isLimited = $thread?->hasPublicRepoLimits() === true;
+        $channelRules = $isLimited ? '' : self::buildChannelRules();
         $repoInstructions = self::resolveRepoInstructions($task);
 
         $prompt = Prompts::render('system', [
@@ -41,6 +43,7 @@ class YakPromptBuilder
             'isThread' => $thread !== null,
             'isSubThread' => $thread?->isChild() === true,
             'opensPullRequest' => $thread?->opens_pull_request === true,
+            'isLimited' => $isLimited,
             'isHeldPrivate' => $thread !== null && ThreadPublishGuard::waitsForOwner($thread),
             'pushableRepositories' => $thread === null ? [] : $pushableRepositories ?? self::pushableRepositories($task, $thread),
         ]);
@@ -50,19 +53,19 @@ class YakPromptBuilder
             $prompt = str_contains($prompt, $section) ? $prompt : rtrim($prompt) . "\n\n" . $section;
         }
 
-        return $prompt . self::installationTools();
+        return $isLimited ? $prompt : $prompt . self::installationTools();
     }
 
     /**
      * The repositories of a thread where a direct push of the default branch or a tag may be requested: every person
      * who shaped the thread family has GitHub write access, whatever the repository's gate mode. Any failure leaves
-     * the repository out, and a thread whose work waits for its owner has none.
+     * the repository out, and a thread whose work waits for its owner, or that lost its private access, has none.
      *
      * @return list<string>
      */
     public static function pushableRepositories(YakTask $task, Thread $thread): array
     {
-        if (ThreadPublishGuard::waitsForOwner($thread)) {
+        if (ThreadPublishGuard::waitsForOwner($thread) || $thread->lostPrivateAccess()) {
             return [];
         }
 
@@ -70,6 +73,12 @@ class YakPromptBuilder
             $thread->repositories()->pluck('repo')->all() ?: [$thread->repo],
             fn (?string $slug): bool => $slug !== null && $slug !== Repository::WORKSPACE_SLUG,
         )));
+
+        // The tokens decide what can be pushed: a limited thread reaches its own repository, and any other thread
+        // never reaches a repository that is public or whose visibility is unknown.
+        $slugs = $thread->hasPublicRepoLimits()
+            ? array_values(array_intersect($slugs, [$thread->repo]))
+            : array_values(array_diff($slugs, app(RepositoryMix::class)->publicOf($slugs)));
         $gate = app(CoOwnerGate::class);
         $open = [];
 
@@ -121,10 +130,14 @@ class YakPromptBuilder
             $prompt .= "\n\n" . Prompts::render('partials-sensitive-connections');
         }
 
+        if ($thread->hasPublicRepoLimits()) {
+            return trim($prompt . "\n\n" . Prompts::render('partials-public-repo', ['repo' => $thread->repo]));
+        }
+
         return trim($prompt . self::followsSection($thread));
     }
 
-    /** Names the closed thread that a follow-up thread continues by its id only, never its title, so the agent can read it with `read_thread`. */
+    /** Names the closed thread that a follow-up thread continues by its id only, never its title, so the agent can read it with `read_thread`. A thread under the limits of a public repo gets none: it cannot read other threads. */
     private static function followsSection(Thread $thread): string
     {
         $followed = $thread->follows_thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($thread->follows_thread_id);
@@ -201,6 +214,10 @@ class YakPromptBuilder
 
         $otherRepositories = self::otherRepositories($task);
 
+        if ($task->thread?->hasPublicRepoLimits() === true) {
+            $metadata = self::withoutNamesAndLinks($metadata);
+        }
+
         return match ($task->source) {
             'sentry' => self::sentryFixPrompt($metadata, $otherRepositories),
             'flaky-test' => self::flakyTestPrompt($metadata, $otherRepositories),
@@ -214,6 +231,26 @@ class YakPromptBuilder
     }
 
     /**
+     * Drops what Yak adds to a request from other systems: the name of the person who asked, links and identifiers of a
+     * private tracker, and links to CI builds. The text of the request itself stays.
+     *
+     * @param  array<string, mixed>  $metadata
+     * @return array<string, mixed>
+     */
+    private static function withoutNamesAndLinks(array $metadata): array
+    {
+        unset($metadata['requester_name'], $metadata['linear_issue_identifier'], $metadata['linear_issue_url'], $metadata['build_url'], $metadata['build_urls']);
+
+        foreach (['tests', 'failures'] as $key) {
+            if (is_array($metadata[$key] ?? null)) {
+                $metadata[$key] = array_map(fn (mixed $entry): mixed => is_array($entry) ? array_diff_key($entry, ['build_url' => 1, 'build_urls' => 1, 'job_url' => 1]) : $entry, $metadata[$key]);
+            }
+        }
+
+        return $metadata;
+    }
+
+    /**
      * The other active repositories, offered to the agent so it can name the
      * right one when the checkout it was given is not where the change lives.
      * Empty when nobody guessed the repository: a thread without one adds it
@@ -223,7 +260,7 @@ class YakPromptBuilder
      */
     private static function otherRepositories(YakTask $task): array
     {
-        if ($task->repo === Repository::WORKSPACE_SLUG || $task->buildsOnExistingBranch() || $task->thread?->isChild() || $task->thread?->repositories()->count() > 1) {
+        if ($task->repo === Repository::WORKSPACE_SLUG || $task->thread?->hasPublicRepoLimits() || $task->buildsOnExistingBranch() || $task->thread?->isChild() || $task->thread?->repositories()->count() > 1) {
             return [];
         }
 

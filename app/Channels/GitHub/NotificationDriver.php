@@ -30,6 +30,10 @@ class NotificationDriver implements NotificationDriverContract
         $dashboardLink = $this->taskDashboardLink($task);
         $body = $this->formatComment($type, $message, $dashboardLink);
 
+        if (Repository::isPublicByName((string) $task->repo)) {
+            $body = $this->withoutPageLinks($body);
+        }
+
         $this->gitHubAppService
             ->installationClient($installationId)
             ->post("https://api.github.com/repos/{$repo}/issues/{$prNumber}/comments", [
@@ -40,6 +44,36 @@ class NotificationDriver implements NotificationDriverContract
     private function formatComment(NotificationType $type, string $message, ?string $dashboardLink): string
     {
         return $dashboardLink === null ? $message : "{$message}\n\n[View on Dashboard]({$dashboardLink})";
+    }
+
+    /**
+     * Takes the addresses of this Yak out of a text for a public repository, whatever the caller wrote. This Yak is the
+     * app's own host and its subdomains, which include the preview hosts. A markdown or HTML link keeps its words, an
+     * image goes away, and any other address becomes the word Yak. Only a token link to an image or video
+     * (`/artifacts/public/...`, no `..`) works without a sign-in and stays. Nothing else in the text changes.
+     */
+    private function withoutPageLinks(string $text): string
+    {
+        $bases = array_filter([parse_url(url('/'), PHP_URL_HOST), ltrim((string) config('yak.deployments.hostname_suffix'), '.')]);
+
+        if ($bases === []) {
+            return $text;
+        }
+
+        $host = '(?:[a-z0-9-]+\.)*(?:' . implode('|', array_map(fn (string $base): string => preg_quote($base, '~'), $bases)) . ')';
+        $address = "https?://{$host}(?::\\d+)?(?![\\w-]|\\.\\w)(?:[/?#][^\\s<>\"'`)\\]]*)?";
+        $isToken = function (string $url): bool {
+            $path = (string) parse_url($url, PHP_URL_PATH);
+
+            return str_starts_with($path, '/artifacts/public/') && ! str_contains(rawurldecode(rawurldecode($path)), '..');
+        };
+
+        $text = (string) preg_replace_callback("~!\\[[^\\]]*\\]\\(<?({$address})>?\\)~i", fn (array $match): string => $isToken($match[1]) ? $match[0] : '', $text);
+        $text = (string) preg_replace_callback("~\\[([^\\]]*)\\]\\(<?({$address})>?\\)~i", fn (array $match): string => $isToken($match[2]) ? $match[0] : $match[1], $text);
+        $text = (string) preg_replace_callback("~<img\\b[^>]*\\bsrc=\"({$address})\"[^>]*>~i", fn (array $match): string => $isToken($match[1]) ? $match[0] : '', $text);
+        $text = (string) preg_replace_callback("~<a\\b[^>]*\\bhref=\"({$address})\"[^>]*>(.*?)</a>~is", fn (array $match): string => $isToken($match[1]) ? $match[0] : $match[2], $text);
+
+        return (string) preg_replace_callback("~<?({$address})>?~i", fn (array $match): string => $isToken($match[1]) ? $match[0] : 'Yak', $text);
     }
 
     private function extractPrNumber(string $prUrl): ?int
@@ -53,6 +87,6 @@ class NotificationDriver implements NotificationDriverContract
 
     private function taskDashboardLink(YakTask $task): ?string
     {
-        return TaskPageUrl::for($task);
+        return TaskPageUrl::forGitHub($task);
     }
 }

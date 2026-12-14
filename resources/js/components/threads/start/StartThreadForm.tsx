@@ -318,7 +318,7 @@ export function StartThreadForm({
         }
     };
 
-    const error = Object.entries(errors).find(([key]) => key.startsWith('repositories'))?.[1] ?? errors.claude_account_id ?? errors.pull_request ?? errors.branch ?? errors.repo ?? errors.description ?? errors.model ?? errors.effort ?? errors.mode ?? errors.follows;
+    const error = Object.entries(errors).find(([key]) => key.startsWith('repositories'))?.[1] ?? errors.repos ?? errors.claude_account_id ?? errors.pull_request ?? errors.branch ?? errors.repo ?? errors.description ?? errors.model ?? errors.effort ?? errors.mode ?? errors.follows;
 
     const startLabel = work !== null ? startWorkLabel(work, isResearch, isQueueing) : `${isQueueing ? 'Queue' : 'Start'} ${isResearch ? 'research' : 'change'}`;
     const isStartDisabled = !canSubmit || isStarting;

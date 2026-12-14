@@ -92,10 +92,11 @@ it('names an outside Linear commenter as an unverified speaker', function () {
 });
 
 it('names a GitHub reviewer with no Yak account as an unverified speaker', function () {
+    useGitHubAppKey();
     config()->set('yak.channels.github.installation_id', 4242);
     GitHubInstallationToken::create(['installation_id' => 4242, 'token' => 'test-token', 'expires_at' => now()->addHour()]);
     ReviewFeedbackTriage::fake(['none']);
-    Http::fake(['api.github.com/*' => Http::response([], 200)]);
+    Http::fake([...installationFakes(['contents' => 'write', 'metadata' => 'read', 'issues' => 'write'], ['acme/widgets'], 4242, withTokens: true), 'api.github.com/*' => Http::response([], 200)]);
     $context = pendingRunYak(['source' => 'github', 'started_by_user_id' => $this->priya->id, 'branch_name' => 'yak/CSV-1', 'session_id' => 'sess', 'pr_url' => 'https://github.com/acme/web/pull/9', 'pr_number' => 9]);
     YakTask::query()->whereKey($context['task']->id)->update(['repo' => 'acme/web', 'status' => TaskStatus::Success->value]);
     Repository::factory()->create(['slug' => 'acme/web', 'path' => '/home/yak/repos/web', 'default_branch' => 'main']);

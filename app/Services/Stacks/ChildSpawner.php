@@ -5,10 +5,13 @@ namespace App\Services\Stacks;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSource;
 use App\Exceptions\StackRuleViolation;
+use App\Exceptions\ThreadActionRefused;
 use App\Jobs\StartChildThreadJob;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
@@ -16,6 +19,8 @@ use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Threads\ActiveRequester;
+use App\Services\Threads\PublicRepos\RepositoryMix;
+use App\Services\Threads\Repos\ThreadRepositoryBranches;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
@@ -92,6 +97,10 @@ class ChildSpawner
                 ? 'yak/' . ($locked->branch ?? $locked->name) . '/' . $slug
                 : null;
 
+            // A public repository sees no parent branch, sub-thread name or title in a branch name, so the child
+            // is created without one and takes its neutral name at once.
+            $isNeutralBranch = $branch !== null && Repository::isPublicByName($repo ?? (string) $locked->repo);
+
             $opensPullRequest = $opensPullRequest || ($kind === ThreadKind::Implement && $repo !== null);
 
             $child = Thread::query()->create([
@@ -111,10 +120,15 @@ class ChildSpawner
                 'claude_account_id' => $locked->claude_account_id,
                 'model' => $model ?? (string) config('yak.sandbox.default_child_model'),
                 'effort' => $effort,
-                'branch' => $branch,
+                'branch' => $isNeutralBranch ? null : $branch,
                 'opens_pull_request' => $opensPullRequest,
                 'child_awake_limit' => (int) config('yak.threads.child_awake_limit'),
             ]);
+
+            if ($isNeutralBranch) {
+                $branch = ThreadRepositoryBranches::nameFor($child);
+                $child->forceFill(['branch' => $branch])->save();
+            }
 
             $primary = $locked->primaryRepository;
             $child->repositories()->create([
@@ -219,6 +233,10 @@ class ChildSpawner
             return;
         }
 
+        if ($this->isStartRefused($child)) {
+            return;
+        }
+
         $wasQueued = $child->queued_for_slot_at !== null;
 
         if (! $this->giveSandbox($child)) {
@@ -237,6 +255,53 @@ class ChildSpawner
         $this->turns->start($task, $this->wrapBrief($child), ActiveRequester::ofSubThread($child), null, TaskRunKind::Initial);
         $this->cards->publish($child);
         $this->events->recordBetween($this->parentOf($child), $child, 'brief', (string) $child->brief);
+    }
+
+    /**
+     * A sub-thread of a limited parent in another repo gets no sandbox, the sentence of the rule is its start failure.
+     * A sub-thread of a repo that is stored as public gets no sandbox for good: it is blocked and its start failure is
+     * recorded once, the block being the marker. While the visibility is only unknown it waits like a sub-thread that
+     * waits for a place, and the sweep of queued sub-threads asks again.
+     */
+    private function isStartRefused(Thread $child): bool
+    {
+        $parent = $this->parentOf($child);
+        $isSameRepo = $child->repo === $parent->repo;
+
+        if ($parent->hasPublicRepoLimits() && ! $isSameRepo) {
+            if ($child->blocked_reason === null) {
+                $child->forceFill(['blocked_reason' => ThreadBlockReason::RepositoryBecamePublic, 'blocked_at' => now(), 'queued_for_slot_at' => null])->save();
+                app(ChildOutcomeRecorder::class)->recordStartFailed($child, RepositoryMix::SUB_THREADS_STAY);
+            }
+
+            return true;
+        }
+
+        if ($child->repositoryBecamePublic() || ($isSameRepo && $parent->repositoryBecamePublic())) {
+            if ($child->blocked_reason !== ThreadBlockReason::RepositoryBecamePublic) {
+                $child->forceFill(['blocked_reason' => ThreadBlockReason::RepositoryBecamePublic, 'blocked_at' => now(), 'queued_for_slot_at' => null])->save();
+                app(ChildOutcomeRecorder::class)->recordStartFailed($child, str_replace(':repo', $child->repo, ThreadActionRefused::REPOSITORY_BECAME_PUBLIC_SENTENCE));
+            }
+
+            return true;
+        }
+
+        if ($child->lostPrivateAccess() || ($isSameRepo && $parent->lostPrivateAccess())) {
+            $this->queueForVisibility($child);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /** The card says once that it waits, not at every new try. */
+    private function queueForVisibility(Thread $child): void
+    {
+        if ($child->queued_for_slot_at === null) {
+            $child->forceFill(['queued_for_slot_at' => now()])->save();
+            $this->cards->publish($child);
+        }
     }
 
     /**

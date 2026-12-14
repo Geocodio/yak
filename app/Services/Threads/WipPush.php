@@ -29,7 +29,7 @@ class WipPush
      */
     public function push(Thread $thread, string $repo, string $branch, Closure $git, Closure $failure, array $identity): bool
     {
-        return ThreadPublishGuard::publish($thread, fn () => $this->pushOrRescue($thread, $repo, $branch, $git, $failure, $identity));
+        return ThreadPublishGuard::publish($thread, fn () => $this->pushOrRescue($thread, $repo, $branch, $git, $failure, $identity), $repo);
     }
 
     /**

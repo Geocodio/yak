@@ -78,6 +78,15 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     /** @var array<int, int> */
     public array $backoff = [1, 5, 10];
 
+    /** The visibility answer of this run, asked once before the sandbox is created and used by everything that follows. */
+    private ?bool $sandboxIsLimited = null;
+
+    /** A run that has no answer yet asks the repository and so counts an unknown visibility as limited. */
+    private function isLimited(): bool
+    {
+        return $this->sandboxIsLimited ??= Repository::query()->where('slug', $this->task->repo)->first()?->isPublicOnGitHub() ?? true;
+    }
+
     /**
      * Size of the reviewed diff, filled when the deep review is available.
      *
@@ -228,7 +237,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         app(ReviewCheck::class)->start($this->task, $repository, $metadata);
 
         try {
-            $containerName = $sandbox->create($this->task, $repository);
+            $this->sandboxIsLimited = $repository->isPublicOnGitHub();
+            $containerName = $sandbox->create($this->task, $repository, $this->sandboxIsLimited);
             $recorder->mark('sandbox_create');
             TaskLogger::info($this->task, 'Sandbox created', ['container' => $containerName]);
 
@@ -279,7 +289,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 maxTurns: (int) config('yak.max_turns'),
                 model: (string) config('yak.default_model'),
                 resumeSessionId: null,
-                mcpConfigPath: config('yak.mcp_config_path'),
+                mcpConfigPath: $this->isLimited() ? null : config('yak.mcp_config_path'),
                 task: $this->task,
             );
 
@@ -399,6 +409,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             max(60, $this->timeout - (time() - $startedAt) - self::AGENT_SHUTDOWN_BUFFER_SECONDS),
             $readFileAtHead,
             $this->reReviewFooter(),
+            $this->isLimited(),
         );
 
         return ', deep review ' . ($review->deep_review['status'] ?? 'failed');
@@ -429,7 +440,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         // $task->branch_name (which other jobs mutate for push flows).
         $localBranch = "yak-review/pr-{$prNumber}";
 
-        $sandbox->injectGitCredentials($containerName);
+        $sandbox->injectGitCredentials($containerName, $repository);
 
         // Fetch the exact base recorded at intake, not a moving branch or
         // the potentially stale base branch inside the sandbox snapshot.
@@ -563,7 +574,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             'changedFiles' => $changedFiles,
             'repoAgentInstructions' => $repository->settings()->agentInstructions(),
             'pathExcludes' => $pathExcludes,
-            'linearTicket' => $this->tryFetchLinearTicket($metadata),
+            'linearTicket' => $this->isLimited() ? null : $this->tryFetchLinearTicket($metadata),
             'priorFindings' => $priorFindings,
             'deepReviewAvailable' => $isDeepReviewAvailable,
         ];
@@ -1355,7 +1366,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         // The re-request-review endpoint is a POST action (dashboard button),
         // so a PR-body link can't hit it directly — send reviewers to the
         // review page instead, where the button is one click away.
-        $url = TaskPageUrl::for($this->task);
+        $url = TaskPageUrl::forGitHub($this->task);
 
         return $url === null ? '' : "---\n\n_Made an update? [Request a re-review →]({$url})_";
     }

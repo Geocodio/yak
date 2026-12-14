@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\GitHubVisibility;
 use App\Models\Repository;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -33,7 +34,18 @@ class RepositoryFactory extends Factory
             'git_url' => 'https://github.com/acme/' . $slug . '.git',
             'default_branch' => 'main',
             'ci_system' => 'github_actions',
+            'github_visibility' => GitHubVisibility::Private,
         ];
+    }
+
+    public function public(): static
+    {
+        return $this->state(fn (): array => ['github_visibility' => GitHubVisibility::Public]);
+    }
+
+    public function unknownVisibility(): static
+    {
+        return $this->state(fn (): array => ['github_visibility' => null]);
     }
 
     public function pendingSetup(): static

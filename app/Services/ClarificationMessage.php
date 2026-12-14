@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Support\QuestionAttachments;
@@ -14,9 +15,15 @@ use App\Support\TaskPageUrl;
  */
 class ClarificationMessage
 {
-    public static function formLink(YakTask $task): string
+    /**
+     * The questions form, or null on the GitHub road of a public repository, whose readers need no Yak account.
+     * `$onGitHub` defaults to whether the task came from GitHub.
+     */
+    public static function formLink(YakTask $task, ?bool $onGitHub = null): ?string
     {
-        return TaskPageUrl::for($task, 'questions') ?? route('threads.log');
+        $isGitHubRoad = $onGitHub ?? $task->source === 'github';
+
+        return $isGitHubRoad && Repository::isPublicByName((string) $task->repo) ? null : (TaskPageUrl::for($task, 'questions') ?? route('threads.log'));
     }
 
     public static function answersInline(YakTask $task): bool
@@ -33,7 +40,7 @@ class ClarificationMessage
         return self::answersInline($task) || ThreadLiveQuestions::isOpen($task);
     }
 
-    public static function asked(YakTask $task): string
+    public static function asked(YakTask $task, ?bool $onGitHub = null): string
     {
         $questions = $task->pendingClarificationQuestions();
 
@@ -49,19 +56,27 @@ class ClarificationMessage
         }
 
         $headers = collect($questions)->map(fn ($question): string => $question->header)->implode(', ');
-        $link = self::formLink($task);
+        $link = self::formLink($task, $onGitHub);
 
         if (count($questions) === 1) {
-            return "I have a question before I can continue: {$headers}. Answer it here: {$link}";
+            return "I have a question before I can continue: {$headers}. " . ($link === null ? 'Answer it in Yak.' : "Answer it here: {$link}");
         }
 
-        return 'I have ' . count($questions) . " questions before I can continue: {$headers}. Answer them here: {$link}";
+        return 'I have ' . count($questions) . " questions before I can continue: {$headers}. " . ($link === null ? 'Answer them in Yak.' : "Answer them here: {$link}");
     }
 
-    public static function pointToForm(YakTask $task): string
+    public static function pointToForm(YakTask $task, ?bool $onGitHub = null): string
     {
         $count = count($task->pendingClarificationQuestions());
-        $link = self::formLink($task);
+        $link = self::formLink($task, $onGitHub);
+
+        if ($link === null) {
+            return match (true) {
+                $count === 0 => 'Please answer in Yak.',
+                $count === 1 => 'Please answer the question in Yak.',
+                default => "There are {$count} questions, so please answer them together in Yak.",
+            };
+        }
 
         return match (true) {
             $count === 0 => "Please answer on the thread: {$link}",

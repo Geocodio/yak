@@ -578,6 +578,7 @@ export type ThreadNoticeKind =
     | 'waiting_for_sandbox'
     | 'waiting_for_repository'
     | 'repository_setup_failed'
+    | 'repository_became_public'
     | 'credential_exposure'
     | 'restore_failed'
     | 'guard_turns'

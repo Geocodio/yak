@@ -49,7 +49,7 @@ it('sends start_runner with the placeholder and never a credential', function ()
         ->and($command['start']['placeholder'])->toBe('yakph-test')
         ->and($command['start']['anthropicBaseUrl'])->toBe(config('yak.threads.auth_proxy_url'))
         ->and($command['start']['disallowedTools'])->toBe(['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList'])
-        ->and($command['start']['hiddenYakTools'])->toBe(['finish_run'])
+        ->and($command['start']['hiddenYakTools'])->toBe(['finish_run', 'request_details'])
         ->and(json_encode($command))->not->toContain('supersecret');
 
     $thread->refresh();
@@ -65,20 +65,26 @@ it('hides the Yak tools that refuse every call in this kind of thread', function
 
     expect(app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['start']['hiddenYakTools'])->toBe($hidden);
 })->with([
-    'main thread' => [fn () => commandsThread(), ['finish_run']],
+    'main thread' => [fn () => commandsThread(), ['finish_run', 'request_details']],
     'automation run' => [function () {
         $thread = commandsThread();
         $thread->forceFill(['automation_run_id' => AutomationRun::factory()->create()->id])->save();
 
         return $thread;
-    }, []],
+    }, ['request_details']],
     'sub-thread' => [function () {
         $thread = commandsThread();
         $parent = Thread::factory()->create();
         $thread->forceFill(['parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id])->save();
 
         return $thread;
-    }, ['spawn_thread', 'propose_plan', 'set_checklist', 'report_joint_test', 'finish_run']],
+    }, ['spawn_thread', 'propose_plan', 'set_checklist', 'report_joint_test', 'finish_run', 'request_details']],
+    'limited thread' => [function () {
+        $thread = commandsThread();
+        Thread::query()->whereKey($thread->id)->update(['has_public_repo_limits' => true]);
+
+        return $thread->refresh();
+    }, ['finish_run', 'add_repository', 'find_threads', 'propose_automation', 'read_thread']],
 ]);
 
 it('starts the runner without partial messages when streaming is switched off', function () {

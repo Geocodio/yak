@@ -44,7 +44,7 @@ class RefreshToolRouter implements YakToolRouter
                 $results,
             ));
 
-            $secrets = array_filter($this->refresh->buildEnvironment($thread), fn (string $value): bool => $value !== '');
+            $secrets = array_filter($this->refresh->storedCredentials($thread), fn (string $value): bool => $value !== '');
             $text = str_replace($secrets, '[redacted]', $text);
             $text = (string) preg_replace('#(://)[^/@\s]+@#', '$1[redacted]@', $text);
 

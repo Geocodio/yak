@@ -11,6 +11,7 @@ use App\Services\Connections\ThreadConnections;
 use App\Services\IncusSandboxManager;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 
 /**
@@ -85,8 +86,8 @@ class ThreadCommands
                 'cwd' => $workingDirectory,
                 'additionalDirectories' => ThreadRepositoryPrompt::extraDirectories($thread),
                 'mcpServers' => (object) [],
-                'connections' => app(ThreadConnections::class)->startLine($thread),
-                'mcpConfigPath' => $this->mcpConfigPath(),
+                'connections' => $thread->hasPublicRepoLimits() ? [] : app(ThreadConnections::class)->startLine($thread),
+                'mcpConfigPath' => $thread->hasPublicRepoLimits() ? null : $this->mcpConfigPath(),
                 'settingSources' => $this->settingSourcesFor($thread),
                 'resume' => $resumeSessionId,
                 'partial' => (bool) config('yak.threads.stream_replies'),
@@ -119,11 +120,13 @@ class ThreadCommands
      */
     private function hiddenYakTools(Thread $thread): array
     {
-        return match (true) {
+        $hidden = match (true) {
             $thread->isChild() => ['spawn_thread', 'propose_plan', 'set_checklist', 'report_joint_test', 'finish_run'],
             $thread->automation_run_id === null => ['finish_run'],
             default => [],
         };
+
+        return $thread->hasPublicRepoLimits() ? [...$hidden, ...PublicRepoToolRouter::HIDDEN_TOOLS] : [...$hidden, 'request_details'];
     }
 
     /**

@@ -64,6 +64,7 @@ final class LiveActivitySteps
             ThreadBlockReason::AccountInvalid,
             ThreadBlockReason::AccountExpired,
             ThreadBlockReason::RepositorySetupFailed,
+            ThreadBlockReason::RepositoryBecamePublic,
         ], true);
     }
 }

@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Agents\BrokerAgentRunner;
 use App\Contracts\AgentRunner;
+use App\Events\RepositoryBecamePublic;
+use App\Events\RepositoryKnownNotPublic;
 use App\Models\Device;
 use App\Models\User;
 use App\Services\AppDiskUsage;
@@ -16,6 +18,11 @@ use App\Services\Telemetry\Sinks\DatabaseSink;
 use App\Services\Telemetry\Sinks\NullSink;
 use App\Services\Telemetry\Telemetry;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\PublicRepos\DemoteExtrasOfPublicRepo;
+use App\Services\Threads\PublicRepos\DestroyPreviewsOfPublicRepo;
+use App\Services\Threads\PublicRepos\RenewTokensOfPrivateThreads;
+use App\Services\Threads\PublicRepos\StartQueuesOfKnownRepo;
+use App\Services\Threads\PublicRepos\StopThreadsOfPublicRepo;
 use App\Services\Threads\RedisBrokerStreams;
 use App\Services\VideoRenderer;
 use App\Services\VideoThumbnailer;
@@ -114,6 +121,12 @@ class AppServiceProvider extends ServiceProvider
         // Flux previously registered this namespace so `<x-layouts::auth.simple>`
         // resolves to resources/views/layouts/auth/simple.blade.php.
         Blade::anonymousComponentNamespace('layouts', 'layouts');
+
+        Event::listen(RepositoryBecamePublic::class, StopThreadsOfPublicRepo::class);
+        Event::listen(RepositoryBecamePublic::class, DemoteExtrasOfPublicRepo::class);
+        Event::listen(RepositoryBecamePublic::class, RenewTokensOfPrivateThreads::class);
+        Event::listen(RepositoryBecamePublic::class, DestroyPreviewsOfPublicRepo::class);
+        Event::listen(RepositoryKnownNotPublic::class, StartQueuesOfKnownRepo::class);
 
         // Listeners in app/Listeners are auto-discovered. Registering
         // RecordAiUsage here as well made every AI SDK call write two

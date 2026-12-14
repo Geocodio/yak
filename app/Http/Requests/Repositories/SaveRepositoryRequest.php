@@ -38,7 +38,7 @@ class SaveRepositoryRequest extends FormRequest
             ...(config('yak.threads.app_notes') ? ['preview_notes_policy_rewrite_enabled' => ['sometimes', 'boolean']] : []),
             'path_excludes' => ['nullable', 'array'],
             'path_excludes.*' => ['string', 'regex:#^[A-Za-z0-9_./*?\-]+$#'],
-            'selected_github_repo' => ['nullable', 'string', 'max:255'],
+            'selected_github_repo' => ['nullable', 'string', 'max:255', 'regex:#^(?!\.\.?/)[A-Za-z0-9_.-]+/(?!\.\.?$)[A-Za-z0-9_.-]+$#'],
             'selected_github_repo_id' => ['nullable', 'integer'],
 
             // Preview manifest, submitted from the Previews section.

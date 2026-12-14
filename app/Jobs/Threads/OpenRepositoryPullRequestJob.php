@@ -42,7 +42,7 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
 
         $branch = $row->branch;
 
-        ThreadPublishGuard::publish($thread, fn () => $this->open($github, $sync, $thread, $row, $branch));
+        ThreadPublishGuard::publish($thread, fn () => $this->open($github, $sync, $thread, $row, $branch), $row->repo);
     }
 
     private function open(GitHubAppService $github, ThreadPullRequestSync $sync, Thread $thread, ThreadRepository $row, string $branch): void
@@ -56,7 +56,7 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
         $fullName = Repository::githubNameFor($row->repo);
         $installationId = (int) config('yak.channels.github.installation_id');
         $summary = YakTask::query()->where('thread_id', $thread->id)->whereNotNull('result_summary')->latest('id')->value('result_summary');
-        $title = $this->title($thread, $summary);
+        $title = $this->title($thread, $summary, $row->repo);
 
         $pull = $github->findOpenPullRequestForBranch($installationId, $fullName, $branch)
             ?? $github->createPullRequest($installationId, $fullName, [
@@ -86,10 +86,14 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
         return ! $this->isApprovedByCoOwner && $repository !== null && $gate->holds($thread, $row, $repository);
     }
 
-    private function title(Thread $thread, ?string $summary): string
+    private function title(Thread $thread, ?string $summary, string $repoSlug): string
     {
         $firstLine = Str::of((string) $summary)->trim()->before("\n")->replaceMatches('/^[#>*\-\s]+/', '')->trim()->limit(100)->toString();
 
-        return $firstLine !== '' ? $firstLine : $thread->title;
+        if ($firstLine !== '') {
+            return $firstLine;
+        }
+
+        return Repository::isPublicByName($repoSlug) ? 'Changes by Yak' : $thread->title;
     }
 }

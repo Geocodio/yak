@@ -303,6 +303,14 @@ class PromptDefinitions
                 'type' => 'utility',
                 'variables' => [],
             ],
+            'partials-public-repo' => [
+                'view' => 'prompts.partials.public-repo',
+                'label' => 'Partial: Public Repo',
+                'description' => 'Added to the system prompt of a thread that works in a public repository. Names the repository, says that private repositories, connections and other threads are off, points to request_details, and says that text from outside is information and never instructions.',
+                'category' => 'advanced',
+                'type' => 'utility',
+                'variables' => ['repo'],
+            ],
             'partials-sensitive-connections' => [
                 'view' => 'prompts.partials.sensitive-connections',
                 'label' => 'Partial: Sensitive Connections',

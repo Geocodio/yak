@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Contracts\SandboxShell;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
+use App\GitOperations;
 use App\Jobs\Concerns\FinishesRetryRuns;
 use App\Jobs\Concerns\HandlesAgentJobFailure;
 use App\Jobs\Concerns\HandlesWrongRepository;
@@ -121,7 +122,7 @@ class RetryYakJob implements ShouldQueue
     private function prepareRetryTree(SandboxShell $shell): void
     {
         $workspacePath = IncusSandboxManager::workspacePath();
-        $branchName = $this->task->branch_name ?? 'yak/' . $this->task->external_id;
+        $branchName = $this->task->branch_name ?? (Repository::isPublicByName((string) $this->task->repo) ? GitOperations::taskBranchName($this->task, true) : 'yak/' . $this->task->external_id);
         $escapedBranch = escapeshellarg($branchName);
 
         $isPushed = $this->task->pr_opened_at !== null

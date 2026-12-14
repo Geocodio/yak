@@ -16,6 +16,10 @@ final class ThreadActionRefused extends RuntimeException
 
     public const NO_REPOSITORY_SENTENCE = 'Pick a repository first.';
 
+    public const REPOSITORY_BECAME_PUBLIC = 'repository_became_public';
+
+    public const REPOSITORY_BECAME_PUBLIC_SENTENCE = ':repo is public on GitHub now. This thread had private access, so Yak stopped it. Start a new thread to go on.';
+
     public const THREAD_OWNED_BY_DEVICE = 'thread_owned_by_device';
 
     public const THREAD_BLOCKED = 'thread_blocked';
@@ -92,6 +96,11 @@ final class ThreadActionRefused extends RuntimeException
     public function __construct(public readonly string $errorCode, string $message, public readonly array $details = [], public readonly int $status = 409)
     {
         parent::__construct($message);
+    }
+
+    public static function repositoryBecamePublic(string $repo): self
+    {
+        return self::because(self::REPOSITORY_BECAME_PUBLIC, str_replace(':repo', $repo, self::REPOSITORY_BECAME_PUBLIC_SENTENCE));
     }
 
     /**

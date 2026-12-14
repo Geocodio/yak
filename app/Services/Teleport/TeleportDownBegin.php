@@ -10,6 +10,7 @@ use App\Exceptions\TeleportError;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\PrepareTeleportDownJob;
 use App\Models\Device;
+use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Services\Threads\ThreadAccess;
@@ -59,8 +60,10 @@ class TeleportDownBegin
         }
 
         $given = $validated['repos'][0]['repo'] ?? null;
+        $names = array_filter([strtolower($thread->repo), strtolower((string) Repository::query()->where('slug', $thread->repo)->value('github_full_name'))]);
+        $holdsThreadRepo = array_filter($validated['repos'] ?? [], fn (array $entry): bool => in_array(strtolower((string) $entry['repo']), $names, true)) !== [];
 
-        if ($given !== null && strtolower($given) !== strtolower($thread->repo)) {
+        if ($given !== null && ! $holdsThreadRepo) {
             throw new TeleportError('wrong_repo', "This thread is on {$thread->repo}, not {$given}.", 422, ['thread_repo' => $thread->repo, 'given_repo' => $given]);
         }
 

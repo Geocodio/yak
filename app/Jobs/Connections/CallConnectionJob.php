@@ -66,6 +66,12 @@ class CallConnectionJob implements ShouldQueue
                 return;
             }
 
+            if ($thread->refresh()->hasPublicRepoLimits()) {
+                $answers->answer($thread, $this->callId, new YakToolResult(true, 'This thread works in a public repo, so connection_call is off. Ask the person for what you need with request_details.'));
+
+                return;
+            }
+
             $person = $this->userId === null ? null : User::query()->find($this->userId);
             $sentence = app(ConnectionSensitivity::class)->guard($thread, $connection, $person);
 

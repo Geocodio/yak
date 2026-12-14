@@ -30,6 +30,9 @@ class RebuildDeploymentJob implements ShouldQueue
     {
         $deployment = BranchDeployment::with('repository')->findOrFail($this->deploymentId);
 
+        // Until the rebuild leaves its own Destroying step, that status is its own and not a teardown by somebody else.
+        $holdsOwnDestroying = true;
+
         try {
             $this->transition($deployment, DeploymentStatus::Destroying);
 
@@ -39,6 +42,7 @@ class RebuildDeploymentJob implements ShouldQueue
             $this->transition($deployment, DeploymentStatus::Starting, [
                 'template_version' => (int) $deployment->repository->current_template_version,
             ]);
+            $holdsOwnDestroying = false;
 
             $headSha = $this->resolveHeadSha($deployment);
             app(BranchDeploymentProvisioner::class)->refitHostname($deployment, app(PreviewManifestResolver::class)->for($deployment, $headSha));
@@ -46,18 +50,33 @@ class RebuildDeploymentJob implements ShouldQueue
             DeploymentLog::record($deployment, 'info', 'lifecycle', 'Cloning template snapshot v' . $deployment->template_version);
             $manager->createFromTemplate($deployment);
 
+            if ($deployment->isBeingTornDown()) {
+                $manager->destroy($deployment);
+                DeploymentLog::record($deployment, 'info', 'lifecycle', 'Destroyed while it was starting; its container was removed');
+
+                return;
+            }
+
             DeploymentLog::record($deployment, 'info', 'lifecycle', 'Starting container');
             $manager->start($deployment, $headSha);
 
-            $deployment->status = DeploymentStatus::Running;
-            $deployment->last_accessed_at = now();
-            $deployment->save();
+            if (! $deployment->moveUnlessTornDown(DeploymentStatus::Running, ['last_accessed_at' => now()])) {
+                $manager->destroy($deployment);
+                DeploymentLog::record($deployment, 'info', 'lifecycle', 'Destroyed while it was starting; its container was removed');
+
+                return;
+            }
 
             DeploymentLog::record($deployment, 'info', 'lifecycle', 'Deployment ready');
         } catch (Throwable $e) {
-            $this->transition($deployment, DeploymentStatus::Failed, [
-                'failure_reason' => 'rebuild: ' . $e->getMessage(),
-            ]);
+            $failure = ['failure_reason' => 'rebuild: ' . $e->getMessage()];
+
+            if ($holdsOwnDestroying) {
+                $this->transition($deployment, DeploymentStatus::Failed, $failure);
+            } elseif (! $deployment->moveUnlessTornDown(DeploymentStatus::Failed, $failure)) {
+                return;
+            }
+
             DeploymentLog::record($deployment, 'error', 'lifecycle', 'Rebuild failed: ' . $e->getMessage());
             throw $e;
         }

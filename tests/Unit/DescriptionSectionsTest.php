@@ -24,7 +24,7 @@ function descriptionTask(array $attributes = [], ?User $author = null): YakTask
 {
     $thread = Thread::factory()->create();
 
-    return YakTask::factory()->create([
+    $task = YakTask::factory()->create([
         'thread_id' => $thread->id,
         'author_user_id' => $author?->id,
         'author_name' => $author?->name,
@@ -33,6 +33,12 @@ function descriptionTask(array $attributes = [], ?User $author = null): YakTask
         'external_url' => null,
         ...$attributes,
     ]);
+
+    foreach ([$thread->repo, $task->repo] as $slug) {
+        Repository::query()->where('slug', $slug)->exists() || Repository::factory()->create(['slug' => $slug, 'github_full_name' => $slug]);
+    }
+
+    return $task;
 }
 
 function riskReport(string $status, int $concernCount = 6, array $touched = [], ?ConcernCheckFailure $failure = null): PullRequestRiskReport
@@ -332,7 +338,7 @@ it('names the starter and the trigger of the root task on a follow-up', function
     $reviewer = User::factory()->create(['github_login' => 'reviewer', 'name' => 'Rita Reviewer']);
     $root = descriptionTask(['external_id' => 'LINEAR-PROJ-123', 'external_url' => 'https://linear.app/acme/issue/PROJ-123', 'responsible_user_id' => $starter->id], $starter);
     $followUp = YakTask::factory()->create([
-        'thread_id' => $root->thread_id, 'parent_task_id' => $root->id, 'source' => 'github',
+        'thread_id' => $root->thread_id, 'parent_task_id' => $root->id, 'source' => 'github', 'repo' => $root->repo,
         'author_user_id' => $reviewer->id, 'author_name' => $reviewer->name, 'responsible_user_id' => $starter->id,
         'external_id' => 'LINEAR-PROJ-123-followup-987', 'external_url' => 'https://github.test/pull/9#comment',
     ]);

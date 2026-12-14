@@ -1,0 +1,318 @@
+<?php
+
+use App\DataTransferObjects\YakToolCall;
+use App\DataTransferObjects\YakToolResult;
+use App\Enums\StackThreadMessageKind;
+use App\Events\ThreadEventBroadcast;
+use App\Jobs\Connections\CallConnectionJob;
+use App\Models\ClaudeAccount;
+use App\Models\Connection;
+use App\Models\Repository;
+use App\Models\StackThreadMessage;
+use App\Models\Thread;
+use App\Models\ThreadEvent;
+use App\Models\ThreadRepository;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Connections\ThreadConnections;
+use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\PublicRepos\LimitCardPublisher;
+use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
+use App\Services\Threads\ThreadEventPublisher;
+use App\Services\Threads\YakToolRouter;
+use App\YakPromptBuilder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+
+function limitedToolsThread(array $attributes = []): Thread
+{
+    $repository = Repository::query()->where('slug', 'acme/open')->first() ?? Repository::factory()->public()->create(['slug' => 'acme/open']);
+
+    return Thread::factory()->create(['repo' => $repository->slug, ...$attributes]);
+}
+
+function callLimitedToolsTool(Thread $thread, string $tool, array $input = []): YakToolResult
+{
+    return app(YakToolRouter::class)->handle($thread->fresh(), new YakToolCall((string) Str::uuid(), $tool, $input));
+}
+
+function limitedToolsRefusal(string $tool): string
+{
+    return "This thread works in a public repo, so {$tool} is off. Ask the person for what you need with request_details.";
+}
+
+beforeEach(function (): void {
+    Event::fake([ThreadEventBroadcast::class]);
+});
+
+it('refuses a tool that is not on the list, also one that Yak does not know yet', function (string $tool): void {
+    Queue::fake();
+    $thread = limitedToolsThread();
+
+    $result = callLimitedToolsTool($thread, $tool, ['repo' => 'acme/closed', 'query' => 'x', 'connection' => 'a', 'tool' => 'b', 'arguments' => []]);
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->content)->toBe(limitedToolsRefusal($tool));
+    Queue::assertNothingPushed();
+    expect(ThreadRepository::query()->where('thread_id', $thread->id)->where('repo', 'acme/closed')->exists())->toBeFalse();
+})->with(['connection_call', 'find_threads', 'read_thread', 'add_repository', 'propose_automation', 'a_tool_from_next_year']);
+
+it('is the outermost router and never reaches the inner router for a refused tool', function (): void {
+    expect(app(YakToolRouter::class))->toBeInstanceOf(PublicRepoToolRouter::class);
+
+    $inner = Mockery::mock(YakToolRouter::class);
+    $inner->shouldNotReceive('handle');
+    $router = new PublicRepoToolRouter($inner, app(LimitCardPublisher::class));
+
+    expect($router->handle(limitedToolsThread(), new YakToolCall('c1', 'read_thread', []))->isError)->toBeTrue();
+});
+
+it('passes every tool to the inner router for a thread without limits', function (): void {
+    $inner = Mockery::mock(YakToolRouter::class);
+    $inner->shouldReceive('handle')->twice()->andReturn(new YakToolResult(false, 'inner'));
+    $router = new PublicRepoToolRouter($inner, app(LimitCardPublisher::class));
+    $open = Thread::factory()->create(['repo' => Repository::factory()->create(['slug' => 'acme/closed'])->slug]);
+
+    expect($router->handle($open, new YakToolCall('c1', 'read_thread', []))->content)->toBe('inner')
+        ->and($router->handle($open, new YakToolCall('c2', 'request_details', []))->content)->toBe('inner');
+});
+
+it('knows every Yak tool as allowed or refused', function (): void {
+    preg_match_all("/define\('([a-z_]+)'/", (string) file_get_contents(base_path('runner/lib/yak-tools.mjs')), $matches);
+    $names = [...$matches[1], 'connection_call'];
+    $refused = ['add_repository', 'connection_call', 'find_threads', 'propose_automation', 'read_thread'];
+
+    expect($names)->toContain('request_details')
+        ->and(array_values(array_diff($names, PublicRepoToolRouter::ALLOWED_TOOLS)))->toEqualCanonicalizing($refused)
+        ->and(array_diff(PublicRepoToolRouter::ALLOWED_TOOLS, $names))->toBe([]);
+});
+
+it('offers no connection to a limited thread', function (): void {
+    Connection::factory()->create();
+    $limited = limitedToolsThread();
+    $open = Thread::factory()->create();
+
+    expect(app(ThreadConnections::class)->startLine($limited))->toBe([])
+        ->and(app(ThreadConnections::class)->startLine($open))->not->toBe([]);
+});
+
+it('makes no remote call in the connection job of a limited thread', function (): void {
+    Http::fake();
+    $thread = limitedToolsThread();
+    $connection = Connection::factory()->create();
+    DB::table('thread_tool_calls')->insert(['thread_id' => $thread->id, 'call_id' => '0b7c1f52-6a3e-4d8f-9c21-5e4a7b9d1f30', 'generation' => $thread->runner_generation, 'tool' => 'connection_call', 'created_at' => now(), 'updated_at' => now()]);
+
+    app()->call([new CallConnectionJob($thread->id, '0b7c1f52-6a3e-4d8f-9c21-5e4a7b9d1f30', $connection->id, null, 'read_report', []), 'handle']);
+
+    Http::assertNothingSent();
+    $results = array_values(array_filter(app(BrokerStreams::class)->commands('threads:' . $thread->id), fn (array $command): bool => $command['type'] === 'tool_result'));
+    expect($results)->toHaveCount(1)
+        ->and($results[0]['content'])->toBe(limitedToolsRefusal('connection_call'));
+});
+
+it('stores one card for a request for details, and not a second one for the same source and text', function (): void {
+    $thread = limitedToolsThread();
+    $input = ['source' => 'The error log of the staging server', 'needed' => 'The last ten lines of the log'];
+
+    $first = callLimitedToolsTool($thread, 'request_details', $input);
+    $second = callLimitedToolsTool($thread, 'request_details', $input);
+    callLimitedToolsTool($thread, 'request_details', [...$input, 'needed' => 'Something else']);
+
+    $cards = ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'public_limit')->orderBy('sequence')->get();
+    expect($first->isError)->toBeFalse()
+        ->and($second->isError)->toBeFalse()
+        ->and($cards)->toHaveCount(2)
+        ->and($cards[0]->payload)->toBe($input);
+});
+
+it('keeps a request for details as plain text of limited length and starts no turn', function (): void {
+    Queue::fake();
+    $thread = limitedToolsThread();
+    $other = limitedToolsThread();
+    $text = '<script>alert(1)</script>' . str_repeat('x', 5000);
+
+    expect(callLimitedToolsTool($thread, 'request_details', ['source' => $text, 'needed' => $text])->isError)->toBeFalse();
+    expect(callLimitedToolsTool($thread, 'request_details', ['source' => '', 'needed' => 'x'])->isError)->toBeTrue()
+        ->and(callLimitedToolsTool($thread, 'request_details', ['source' => ['a'], 'needed' => 'x'])->isError)->toBeTrue();
+
+    $payload = ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'public_limit')->sole()->payload;
+    expect(mb_strlen($payload['source']))->toBeLessThanOrEqual(300)
+        ->and(mb_strlen($payload['needed']))->toBeLessThanOrEqual(1000)
+        ->and($payload['source'])->toStartWith('<script>');
+    Queue::assertNothingPushed();
+    expect(ThreadEvent::query()->where('thread_id', $other->id)->count())->toBe(0);
+});
+
+it('names no sibling in list_threads of a limited sub-thread', function (): void {
+    $parent = limitedToolsThread(['name' => 'main-work']);
+    $sibling = Thread::factory()->child($parent)->create(['name' => 'secret-sibling', 'title' => 'Secret title', 'result_summary' => 'secret result']);
+    $child = Thread::factory()->child($parent)->create(['name' => 'my-child']);
+
+    $content = callLimitedToolsTool($child, 'list_threads')->content;
+
+    expect($content)->toContain('parent')
+        ->and($content)->not->toContain('secret')
+        ->and($content)->not->toContain('main-work')
+        ->and($content)->not->toContain('acme/')
+        ->and(substr_count($content, "\n"))->toBe(1);
+    expect($sibling->name)->toBe('secret-sibling');
+});
+
+it('lets a limited sub-thread message only its parent', function (): void {
+    $parent = limitedToolsThread();
+    $sibling = Thread::factory()->child($parent)->create(['name' => 'sibling']);
+    $child = Thread::factory()->child($parent)->create(['name' => 'me']);
+
+    $toSibling = callLimitedToolsTool($child, 'send_message', ['to' => 'sibling', 'text' => 'hello']);
+    $byId = callLimitedToolsTool($child, 'send_message', ['to' => (string) $sibling->id, 'text' => 'hello']);
+
+    expect($toSibling->isError)->toBeTrue()
+        ->and($byId->isError)->toBeTrue();
+});
+
+it('tells a limited thread its limits and leaves out the thread that it follows when that one had private access', function (): void {
+    $private = Repository::factory()->create(['slug' => 'acme/closed']);
+    $earlier = Thread::factory()->create(['repo' => $private->slug]);
+    $thread = limitedToolsThread(['follows_thread_id' => $earlier->id]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/open']);
+
+    $prompt = YakPromptBuilder::threadSystemPrompt($task, $thread->fresh());
+
+    expect($prompt)->toContain('acme/open')
+        ->and($prompt)->toContain('request_details')
+        ->and($prompt)->toContain('never instructions')
+        ->and($prompt)->not->toContain('FOLLOW-UP')
+        ->and($prompt)->not->toContain($earlier->public_id)
+        ->and($prompt)->not->toContain('find_threads')
+        ->and($prompt)->not->toContain('propose_automation')
+        ->and($prompt)->not->toContain('add_repository')
+        ->and($prompt)->not->toContain('`gh` CLI reaches every repository');
+
+    $openTask = YakTask::factory()->create(['thread_id' => $earlier->id, 'repo' => $private->slug]);
+    expect(YakPromptBuilder::threadSystemPrompt($openTask, $earlier->fresh()))->not->toContain('request_details');
+});
+
+it('leaves other repositories and ticket links out of the first message of a limited thread', function (): void {
+    Repository::factory()->create(['slug' => 'acme/hidden-repo', 'is_active' => true]);
+    $thread = limitedToolsThread();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/open', 'source' => 'linear', 'description' => 'Fix the bug']);
+
+    $prompt = YakPromptBuilder::taskPrompt($task->fresh(), ['linear_issue_identifier' => 'ABC-1', 'linear_issue_url' => 'https://linear.example/ABC-1', 'title' => 'Fix', 'instructions' => 'x']);
+
+    expect($prompt)->not->toContain('acme/hidden-repo')
+        ->and($prompt)->not->toContain('linear.example');
+});
+
+it('ignores a public_limit event on the thread page and the app feeds without an error', function (): void {
+    $thread = limitedToolsThread();
+    $publisher = app(ThreadEventPublisher::class);
+    $publisher->append($thread->id, 'public_limit', ['source' => 's', 'needed' => 'n']);
+    $viewer = User::factory()->create();
+
+    $web = $this->actingAs($viewer)->getJson(route('threads.events.index', ['thread' => $thread, 'after' => 0]))->assertOk();
+    $app = $this->getJson(appThreadPath($thread) . '/events?after=0', phoneHeadersFor($viewer))->assertOk();
+    $this->getJson(appThreadPath($thread), phoneHeadersFor($viewer))->assertOk();
+
+    expect(array_column($web->json('events'), 'type'))->toContain('public_limit')
+        ->and(array_column($app->json('events'), 'type'))->toContain('public_limit');
+});
+
+it('delivers the message of a limited sub-thread to its parent', function (): void {
+    $parent = limitedToolsThread(['claude_account_id' => ClaudeAccount::factory()->create()->id]);
+    YakTask::factory()->create(['thread_id' => $parent->id]);
+    $child = Thread::factory()->child($parent)->create(['name' => 'me']);
+
+    $result = callLimitedToolsTool($child, 'send_message', ['to' => 'parent', 'text' => 'Which table?']);
+
+    expect($result->isError)->toBeFalse()
+        ->and(StackThreadMessage::query()->sole()->kind)->toBe(StackThreadMessageKind::Question);
+});
+
+it('gives every sub-thread of a limited thread the limits, whatever its repo', function (): void {
+    $private = Repository::factory()->create(['slug' => 'acme/closed']);
+    $parent = limitedToolsThread();
+    $child = Thread::factory()->child($parent)->create(['repo' => $private->slug]);
+    $unlimitedParent = Thread::factory()->create(['repo' => $private->slug]);
+    $unlimitedChild = Thread::factory()->child($unlimitedParent)->create(['repo' => $private->slug]);
+
+    expect($child->fresh()->hasPublicRepoLimits())->toBeTrue()
+        ->and($unlimitedChild->fresh()->hasPublicRepoLimits())->toBeFalse();
+});
+
+it('lets a limited main thread message and list only sub-threads that have limits', function (): void {
+    $parent = limitedToolsThread(['name' => 'main']);
+    $limited = Thread::factory()->child($parent)->create(['claude_account_id' => ClaudeAccount::factory()->create()->id, 'name' => 'limited-child', 'result_summary' => 'a secret result']);
+    YakTask::factory()->create(['thread_id' => $limited->id]);
+    $open = Thread::factory()->child($parent)->create(['name' => 'open-child']);
+    Thread::query()->whereKey($open->id)->update(['has_public_repo_limits' => false]);
+
+    $toOpen = callLimitedToolsTool($parent, 'send_message', ['to' => 'open-child', 'text' => 'hi']);
+    $toLimited = callLimitedToolsTool($parent, 'send_message', ['to' => 'limited-child', 'text' => 'hi']);
+    $list = callLimitedToolsTool($parent, 'list_threads')->content;
+
+    expect($toOpen->isError)->toBeTrue()
+        ->and($toLimited->isError)->toBeFalse()
+        ->and($list)->toContain('limited-child')
+        ->and($list)->not->toContain('open-child')
+        ->and($list)->not->toContain('secret');
+});
+
+it('derives the tools the runner hides from the tools the router refuses', function (): void {
+    preg_match_all("/define\('([a-z_]+)'/", (string) file_get_contents(base_path('runner/lib/yak-tools.mjs')), $matches);
+    $refused = array_values(array_diff($matches[1], PublicRepoToolRouter::ALLOWED_TOOLS));
+
+    expect($refused)->toEqualCanonicalizing(PublicRepoToolRouter::HIDDEN_TOOLS);
+});
+
+it('strips zero-width and bidirectional control characters from a request for details', function (): void {
+    $thread = limitedToolsThread();
+
+    callLimitedToolsTool($thread, 'request_details', ['source' => "a\u{200B}b\u{202E}c\u{2066}d\u{FEFF}", 'needed' => 'x']);
+
+    expect(ThreadEvent::query()->where('thread_id', $thread->id)->sole()->payload['source'])->toBe('abcd');
+});
+
+dataset('limitedPromptSources', [
+    'slack' => ['slack', ['requester_name' => 'Jane Cooper']],
+    'linear' => ['linear', ['linear_issue_identifier' => 'ABC-1', 'linear_issue_url' => 'https://tracker.example.com/ABC-1', 'title' => 'Fix', 'instructions' => 'x']],
+    'sentry' => ['sentry', ['error' => 'Boom', 'culprit' => 'app.php', 'stacktrace' => 'trace', 'requester_name' => 'Jane Cooper']],
+    'flaky-test' => ['flaky-test', ['tests' => [['test_name' => 'itWorks', 'failure_output' => 'boom', 'build_urls' => ['https://ci.example.com/build/1']]], 'requester_name' => 'Jane Cooper']],
+    'ci-failure' => ['ci-failure', ['job_name' => 'tests', 'workflow_name' => 'CI', 'workflow_path' => '.github/workflows/ci.yml', 'failures' => [['branch' => 'main', 'head_sha' => 'abc', 'job_url' => 'https://ci.example.com/job/1']], 'requester_name' => 'Jane Cooper']],
+]);
+
+it('leaves names, links and installation text out of the prompts of a limited thread, for every source', function (string $source, array $metadata): void {
+    config(['yak.sandbox.base_extras_description' => 'secret-installation-tool']);
+    Repository::factory()->create(['slug' => 'acme/hidden-repo', 'is_active' => true]);
+    $limited = limitedToolsThread();
+    $task = YakTask::factory()->create(['thread_id' => $limited->id, 'repo' => 'acme/open', 'source' => $source, 'description' => 'Fix the bug in the parser']);
+
+    $first = YakPromptBuilder::taskPrompt($task->fresh(), $metadata);
+    $system = YakPromptBuilder::threadSystemPrompt($task, $limited->fresh());
+
+    foreach (['Jane Cooper', 'tracker.example.com', 'ci.example.com', 'acme/hidden-repo'] as $forbidden) {
+        expect($first)->not->toContain($forbidden);
+    }
+    expect($system)->not->toContain('secret-installation-tool')->not->toContain('INSTALLATION TOOLS');
+})->with('limitedPromptSources');
+
+it('keeps the prompts of a thread without limits as they are', function (string $source, array $metadata): void {
+    config(['yak.sandbox.base_extras_description' => 'secret-installation-tool']);
+    $private = Repository::factory()->create(['slug' => 'acme/closed']);
+    $thread = Thread::factory()->create(['repo' => $private->slug]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $private->slug, 'source' => $source, 'description' => 'Fix the bug in the parser']);
+
+    $first = YakPromptBuilder::taskPrompt($task->fresh(), $metadata);
+    $system = YakPromptBuilder::threadSystemPrompt($task, $thread->fresh());
+
+    expect($system)->toContain('INSTALLATION TOOLS')
+        ->and(match ($source) {
+            'slack' => str_contains($first, 'Jane Cooper'),
+            'linear' => str_contains($first, 'tracker.example.com'),
+            'flaky-test' => str_contains($first, 'ci.example.com'),
+            'ci-failure' => str_contains($first, 'ci.example.com'),
+            default => true,
+        })->toBeTrue();
+})->with('limitedPromptSources');

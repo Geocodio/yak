@@ -6,6 +6,7 @@ use App\DataTransferObjects\AgentSummaryParts;
 use App\DataTransferObjects\PullRequestChangeReport;
 use App\DataTransferObjects\PullRequestRiskReport;
 use App\Enums\ConcernCheckFailure;
+use App\Models\Repository;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
@@ -69,6 +70,11 @@ final class DescriptionSections
     public static function header(YakTask $task, ?array $images = null, ?ThreadRepository $row = null): string
     {
         $root = $task->rootTask();
+
+        if (Repository::isPublicByName($row === null ? (string) $task->repo : $row->repo)) {
+            return self::publicHeader($root);
+        }
+
         $threadUrl = TaskPageUrl::for($task);
         $thread = $threadUrl === null ? '**Yak thread**' : "**[Yak thread]({$threadUrl})**";
         $starter = self::personLabel($root->author, $root->author_name);
@@ -98,6 +104,17 @@ final class DescriptionSections
         }
 
         return PullRequestBodySections::wrap(PullRequestBodySections::HEADER, $content);
+    }
+
+    /**
+     * The header of a public pull request: only the GitHub login of the person who started the run. It has no
+     * thread link, channel, ticket, name, image or preview.
+     */
+    private static function publicHeader(YakTask $root): string
+    {
+        $login = trim((string) $root->author?->github_login);
+
+        return PullRequestBodySections::wrap(PullRequestBodySections::HEADER, $login === '' ? 'Opened by Yak.' : "Opened by Yak for @{$login}.");
     }
 
     /**
@@ -280,7 +297,7 @@ final class DescriptionSections
      *
      * @param  array{light: string, dark: ?string}|null  $filesMap
      */
-    public static function risk(PullRequestRiskReport $report, string $concernsUrl, ?string $coOwnerName = null, ?array $filesMap = null, ?PullRequestChangeReport $changeReport = null): string
+    public static function risk(PullRequestRiskReport $report, ?string $concernsUrl, ?string $coOwnerName = null, ?array $filesMap = null, ?PullRequestChangeReport $changeReport = null): string
     {
         $paragraphs = $filesMap === null ? [] : [self::rows([self::picture($filesMap, self::filesMapAlt($changeReport))])];
         $paragraphs[] = self::concernsSentence($report, $concernsUrl);
@@ -385,9 +402,9 @@ final class DescriptionSections
         return $href === null ? $picture : '<a href="' . htmlspecialchars($href, ENT_QUOTES) . "\">{$picture}</a>";
     }
 
-    private static function concernsSentence(PullRequestRiskReport $report, string $concernsUrl): string
+    private static function concernsSentence(PullRequestRiskReport $report, ?string $concernsUrl): string
     {
-        $link = "[concerns]({$concernsUrl})";
+        $link = $concernsUrl === null ? 'concerns' : "[concerns]({$concernsUrl})";
         $count = $report->concernCount === 0 ? '' : "{$report->concernCount} ";
 
         return match ($report->status) {
@@ -401,7 +418,7 @@ final class DescriptionSections
             'unsure' => "Yak could not tell whether this change touches one of this repository's {$link}, so a human should look before merging.",
             'too-large' => "Yak could not check this change against the repository's {$link} (this PR changes more than " . RiskReporter::MAX_FILES . ' files).',
             'failed' => "Yak could not check this change against the repository's {$link} (" . self::failureReason($report->failure) . ').',
-            default => "This repository has no concerns file yet, so Yak did not check this change for risk. [Draft one in Yak]({$concernsUrl}).",
+            default => 'This repository has no concerns file yet, so Yak did not check this change for risk.' . ($concernsUrl === null ? '' : " [Draft one in Yak]({$concernsUrl})."),
         };
     }
 

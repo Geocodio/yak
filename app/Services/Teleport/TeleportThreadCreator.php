@@ -9,6 +9,7 @@ use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSessionKind;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
+use App\Exceptions\TeleportError;
 use App\Models\Device;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -16,8 +17,10 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadSession;
 use App\Models\YakTask;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\YakPromptBuilder;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Creates the private, device-owned thread a first teleport up lands on.
@@ -82,6 +85,116 @@ class TeleportThreadCreator
         $thread->forceFill(['append_system_prompt' => YakPromptBuilder::threadSystemPrompt($task, $thread)])->save();
 
         return $thread;
+    }
+
+    /**
+     * Puts the requested directories in the order a thread can hold them: the first private repository is the primary
+     * and a public one joins as context. The entries keep what the computer reported for them.
+     *
+     * @param  list<array<string, mixed>>  $requested
+     * @param  array<int, Repository>  $repositories  keyed like $requested
+     * @return array{requested: list<array<string, mixed>>, repositories: array<int, Repository>}
+     *
+     * @throws TeleportError when two public repositories are requested
+     */
+    public function arrange(array $requested, array $repositories): array
+    {
+        $indexBySlug = [];
+        $extras = [];
+
+        foreach ($requested as $index => $entry) {
+            $indexBySlug[$repositories[$index]->slug] = $index;
+
+            if ($index > 0) {
+                $extras[] = ['repo' => $repositories[$index]->slug, 'role' => $entry['role']];
+            }
+        }
+
+        try {
+            $arranged = app(RepositoryMix::class)->arrange($repositories[0]->slug, $extras);
+        } catch (ValidationException $refusal) {
+            throw new TeleportError('validation_failed', (string) collect($refusal->errors())->flatten()->first(), 422);
+        }
+
+        $order = [['repo' => $arranged['primary'], 'role' => RepositoryRole::Primary->value], ...$arranged['extras']];
+        $orderedEntries = [];
+        $orderedRepositories = [];
+
+        foreach ($order as $slot) {
+            $index = $indexBySlug[$slot['repo']];
+            $orderedEntries[] = [...$requested[$index], 'role' => $slot['role']];
+            $orderedRepositories[] = $repositories[$index];
+        }
+
+        return ['requested' => $orderedEntries, 'repositories' => $orderedRepositories];
+    }
+
+    /**
+     * Puts the repository that the thread already works in first and the rest in the order the computer gave. Nothing
+     * changes when the upload does not hold it.
+     *
+     * @param  list<array<string, mixed>>  $requested
+     * @param  array<int, Repository>  $repositories  keyed like $requested
+     * @return array{requested: list<array<string, mixed>>, repositories: array<int, Repository>}
+     */
+    public function primaryFirst(Thread $thread, array $requested, array $repositories): array
+    {
+        $at = array_find_key($repositories, fn (Repository $repository): bool => $repository->slug === $thread->repo);
+
+        if ($at === null || $at === 0) {
+            return ['requested' => $requested, 'repositories' => $repositories];
+        }
+
+        $order = [$at, ...array_values(array_filter(array_keys($repositories), fn (int $index): bool => $index !== $at))];
+        $orderedEntries = [];
+        $orderedRepositories = [];
+
+        foreach ($order as $position => $index) {
+            $orderedEntries[] = [...$requested[$index], 'role' => $position === 0 ? RepositoryRole::Primary->value : ($requested[$index]['role'] === RepositoryRole::Primary->value ? RepositoryRole::Changes->value : $requested[$index]['role'])];
+            $orderedRepositories[] = $repositories[$index];
+        }
+
+        return ['requested' => $orderedEntries, 'repositories' => $orderedRepositories];
+    }
+
+    /**
+     * The rules of one thread that exists already, applied to an upload that went through {@see primaryFirst()}. A
+     * thread keeps its repository; a public repository is never added to a thread beside another repository.
+     *
+     * @param  list<array<string, mixed>>  $requested
+     * @param  array<int, Repository>  $repositories
+     * @return array{requested: list<array<string, mixed>>, repositories: array<int, Repository>}
+     *
+     * @throws TeleportError when a public repository would share the thread
+     */
+    public function arrangeForThread(Thread $thread, array $requested, array $repositories): array
+    {
+        $mix = app(RepositoryMix::class);
+        $isHeld = $repositories[0]->slug === $thread->repo;
+
+        if (! $isHeld) {
+            if ($thread->hasPublicRepoLimits() || array_filter($repositories, fn (Repository $repository): bool => $mix->isPublic($repository->slug)) !== []) {
+                throw new TeleportError('validation_failed', "This thread works in {$thread->repo}, which is not in this upload. " . RepositoryMix::ONE_THREAD_EACH, 422);
+            }
+
+            return ['requested' => $requested, 'repositories' => $repositories];
+        }
+
+        if ($thread->hasPublicRepoLimits()) {
+            if (count($requested) > 1) {
+                throw new TeleportError('validation_failed', RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS, 422);
+            }
+
+            return ['requested' => $requested, 'repositories' => $repositories];
+        }
+
+        $arranged = $this->arrange($requested, $repositories);
+
+        if ($arranged['repositories'][0]->slug !== $thread->repo) {
+            throw new TeleportError('validation_failed', "This thread works in {$thread->repo}. " . RepositoryMix::ONE_THREAD_EACH, 422);
+        }
+
+        return $arranged;
     }
 
     /**

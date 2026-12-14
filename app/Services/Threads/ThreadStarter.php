@@ -20,6 +20,7 @@ use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Support\AttachmentReferences;
@@ -54,7 +55,7 @@ class ThreadStarter
      * @param  ExistingWork|null  $existingWork  a branch, checked by ExistingWorkResolver, that the thread continues as its own
      * @param  string|null  $sendKey  stored with the thread; the database allows one thread per starter and key
      *
-     * @throws ValidationException when an extra is the primary, repeated, or not reachable by the GitHub App
+     * @throws ValidationException when an extra is the primary, repeated, not reachable by the GitHub App, or a second public repository
      * @throws ThreadAccountUnavailable when no usable account exists, or the chosen one is not the starter's to use
      */
     public function start(
@@ -74,7 +75,15 @@ class ThreadStarter
         ?Thread $follows = null,
         ?ExistingWork $existingWork = null,
     ): Thread {
-        $this->assertExtrasAllowed($repo, $extraRepositories);
+        $requestedPrimary = $repo;
+        ['primary' => $repo, 'extras' => $extraRepositories] = app(RepositoryMix::class)->arrange($repo, $extraRepositories);
+
+        // The branch or pull request belongs to the repository it was picked for. Another repository does not have it.
+        if ($existingWork !== null && $repo !== $requestedPrimary) {
+            throw ValidationException::withMessages([$existingWork->pullRequest !== null ? 'pull_request' : 'branch' => RepositoryMix::separateThread($requestedPrimary)]);
+        }
+
+        $this->assertExtrasAllowed($repo, $extraRepositories, $repo === $requestedPrimary ? null : $repo);
 
         $resolved = $this->resolver->forNewThread($starter, $repo, $accountId, $model, $effort);
 
@@ -197,11 +206,20 @@ class ThreadStarter
 
     /**
      * @param  list<array{repo: string, role: string}>  $extraRepositories
+     * @param  string|null  $promoted  the extra that arranging made the primary, checked like any repo a person picks
      */
-    private function assertExtrasAllowed(string $primary, array $extraRepositories): void
+    private function assertExtrasAllowed(string $primary, array $extraRepositories, ?string $promoted = null): void
     {
         $seen = [$primary];
         $deadline = hrtime(true) + self::ACCESS_CHECK_BUDGET_SECONDS * 1_000_000_000;
+
+        if ($promoted !== null) {
+            $reason = $this->access->check($promoted)->reason;
+
+            if ($reason !== null) {
+                throw ValidationException::withMessages(['repos' => $reason]);
+            }
+        }
 
         foreach ($extraRepositories as $index => $extra) {
             if (in_array($extra['repo'], $seen, true)) {

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\DataTransferObjects\RepositorySettings;
+use App\Enums\GitHubVisibility;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Services\RepositoryConfig;
@@ -38,6 +39,7 @@ use InvalidArgumentException;
  * @property int $current_template_version
  * @property int|null $sandbox_base_version
  * @property string|null $sandbox_base_extras_hash
+ * @property GitHubVisibility|null $github_visibility
  * @property bool $is_default
  * @property bool $is_workspace
  * @property bool $is_active
@@ -108,6 +110,12 @@ class Repository extends Model
 
     protected static function booted(): void
     {
+        static::saving(function (self $repository): void {
+            if ($repository->exists && ($repository->isDirty('git_url') || $repository->isDirty('github_full_name')) && ! $repository->isDirty('github_visibility')) {
+                $repository->github_visibility = null;
+            }
+        });
+
         static::updated(function (self $repository): void {
             if ($repository->wasChanged('setup_status')) {
                 app(ThreadsAwaitingRepository::class)->repositoryStatusChanged($repository);
@@ -141,6 +149,7 @@ class Repository extends Model
         return [
             'build_credentials' => 'encrypted:array',
             'approval_checked_at' => 'immutable_datetime',
+            'github_visibility' => GitHubVisibility::class,
             'is_default' => 'boolean',
             'is_workspace' => 'boolean',
             'is_active' => 'boolean',
@@ -356,6 +365,48 @@ class Repository extends Model
         }
 
         return $byName;
+    }
+
+    /**
+     * Whether anyone on the internet can read this repository, by the stored value only.
+     * An unknown value counts as public; the workspace has no GitHub repository and never does.
+     */
+    public function isPublicOnGitHub(): bool
+    {
+        if ($this->is_workspace) {
+            return false;
+        }
+
+        return $this->github_visibility === null || $this->github_visibility === GitHubVisibility::Public;
+    }
+
+    /**
+     * Whether a pull request in the repository named by slug or GitHub name is public. A repository that Yak
+     * does not know counts as public. A name that fits several repositories (a slug of one, the GitHub name of
+     * another) counts as public when any of them is.
+     */
+    public static function isPublicByName(string $slugOrFullName): bool
+    {
+        $repositories = self::query()->where('slug', $slugOrFullName)->orWhere('github_full_name', $slugOrFullName)->get();
+
+        return $repositories->isEmpty() || $repositories->contains(fn (self $repository): bool => $repository->isPublicOnGitHub());
+    }
+
+    /**
+     * The slugs among `$slugs` of public repositories, found with one query. A slug without a repository counts as public.
+     *
+     * @param  array<int, string>  $slugs
+     * @return list<string>
+     */
+    public static function publicAmongSlugs(array $slugs): array
+    {
+        $slugs = array_values(array_unique($slugs));
+        $private = self::query()->whereIn('slug', $slugs)->get()
+            ->reject(fn (self $repository): bool => $repository->isPublicOnGitHub())
+            ->pluck('slug')
+            ->all();
+
+        return array_values(array_diff($slugs, $private));
     }
 
     public function githubUrl(): ?string

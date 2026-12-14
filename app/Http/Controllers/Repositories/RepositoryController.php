@@ -10,6 +10,7 @@ use App\Http\Resources\RepositorySettingsData;
 use App\Http\Resources\RepositorySummaryData;
 use App\Models\PrReview;
 use App\Models\Repository;
+use App\Services\Repositories\RepositoryVisibility;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -33,7 +34,7 @@ class RepositoryController extends Controller
         ]);
     }
 
-    public function store(SaveRepositoryRequest $request, ApplyPrReviewToOpenPulls $applyPrReview, DispatchRepositorySetupTask $dispatchSetup): RedirectResponse
+    public function store(SaveRepositoryRequest $request, ApplyPrReviewToOpenPulls $applyPrReview, DispatchRepositorySetupTask $dispatchSetup, RepositoryVisibility $visibility): RedirectResponse
     {
         $validated = $request->validated();
 
@@ -55,6 +56,10 @@ class RepositoryController extends Controller
 
         $repository = Repository::create($data);
 
+        if ($selectedGithubRepo !== '') {
+            $visibility->ensureKnown($repository);
+        }
+
         $dispatchSetup($repository, $request->user());
 
         if (($validated['pr_review_enabled'] ?? false) && ($validated['apply_to_open_prs'] ?? false)) {
@@ -69,7 +74,7 @@ class RepositoryController extends Controller
         return Inertia::render('Repositories/Settings/General', RepositorySettingsData::section($repository, 'general', $request->user()));
     }
 
-    public function update(SaveRepositoryRequest $request, Repository $repository, ApplyPrReviewToOpenPulls $applyPrReview): RedirectResponse
+    public function update(SaveRepositoryRequest $request, Repository $repository, ApplyPrReviewToOpenPulls $applyPrReview, RepositoryVisibility $visibility): RedirectResponse
     {
         $validated = $request->validated();
 
@@ -92,6 +97,8 @@ class RepositoryController extends Controller
         }
 
         $repository->update($data);
+
+        $visibility->ensureKnown($repository);
 
         if (($validated['pr_review_enabled'] ?? false) && ! $wasEnabled && ($validated['apply_to_open_prs'] ?? false)) {
             $applyPrReview($repository);

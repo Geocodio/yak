@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ThreadVisibility;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -10,6 +11,8 @@ use Illuminate\Support\Facades\Http;
 
 function siblingThread(): array
 {
+    Repository::factory()->create(['slug' => 'acme/api']);
+    Repository::factory()->create(['slug' => 'acme/web']);
     $thread = Thread::factory()->create(['title' => 'Secret launch plan']);
     $api = ThreadRepository::factory()->for($thread)->withPullRequest(4)->create(['repo' => 'acme/api', 'pull_request_title' => 'Rename widget', 'merge_position' => 1]);
     $web = ThreadRepository::factory()->for($thread)->changes()->withPullRequest(9)->create(['repo' => 'acme/web', 'pull_request_title' => 'Use new widget', 'merge_position' => 2]);

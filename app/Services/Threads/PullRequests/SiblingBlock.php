@@ -15,6 +15,13 @@ class SiblingBlock
     public function render(Thread $thread, ThreadRepository $forRow): ?string
     {
         $rows = app(MergeOrder::class)->forStack($thread);
+        $publicSlugs = Repository::publicAmongSlugs([$forRow->repo, ...$rows->pluck('repo')->all()]);
+        $isPublic = in_array($forRow->repo, $publicSlugs, true);
+
+        if ($isPublic) {
+            $rows = $rows->filter(fn (ThreadRepository $row): bool => in_array($row->repo, $publicSlugs, true));
+        }
+
         $isPart = $thread->isChild();
         $thread = $thread->rootThread();
 
@@ -22,7 +29,7 @@ class SiblingBlock
             return null;
         }
 
-        $showTitles = ! $thread->isPrivate();
+        $showTitles = ! $isPublic && ! $thread->isPrivate();
         $spans = $rows->pluck('repo')->unique()->count() === $rows->count() ? "{$rows->count()} repositories" : "{$rows->count()} pull requests";
         $lines = ['### Related pull requests', '', ...($isPart && $showTitles ? ['Part of [a larger change in Yak](' . route('threads.show', $thread) . ')', ''] : []), "This change spans {$spans}. Merge in this order:", ''];
 
@@ -56,7 +63,7 @@ class SiblingBlock
             $previous = $row;
         }
 
-        $context = ThreadRepository::query()->where('thread_id', $thread->id)->where('role', 'context')->orderBy('id')->pluck('repo')
+        $context = $isPublic ? collect() : ThreadRepository::query()->where('thread_id', $thread->id)->where('role', 'context')->orderBy('id')->pluck('repo')
             ->map(fn (string $slug): string => Repository::githubNameFor($slug));
 
         if ($context->isNotEmpty()) {

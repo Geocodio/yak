@@ -5,6 +5,7 @@ namespace App\Services\Stacks;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\ThreadActionRefused;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -60,6 +61,18 @@ class ChildSandboxProvisioner
             return;
         }
 
+        // The copy holds what the parent had while its repo was private.
+        if ($parent->repositoryBecamePublic()) {
+            throw ThreadActionRefused::repositoryBecamePublic($parent->repo);
+        }
+
+        // An unknown visibility is no failure: the child waits and the sweep of queued sub-threads asks again.
+        if ($parent->lostPrivateAccess()) {
+            $child->forceFill(['queued_for_slot_at' => $child->queued_for_slot_at ?? now()])->save();
+
+            return;
+        }
+
         try {
             $this->sandboxes->copyFrom($parent, $child);
         } catch (Throwable) {
@@ -80,7 +93,15 @@ class ChildSandboxProvisioner
             return;
         }
 
-        $this->sandboxes->start($child);
+        // The copy is new: when it cannot start, it is destroyed so no copy holding private access stays behind.
+        try {
+            $this->sandboxes->start($child);
+        } catch (Throwable $exception) {
+            $this->destroyOwnCopy($child);
+
+            throw $exception;
+        }
+
         $this->recordRunning($child);
         // The copied disk holds the token of the parent, which may push where the child may not.
         app(ThreadGitHubCredentials::class)->ensureFresh($child);
@@ -174,6 +195,26 @@ class ChildSandboxProvisioner
 
         $this->sandboxes->exec($child, ['git', 'fetch', 'origin', $defaultBranch]);
         $this->mustRun($child, ['git', 'checkout', '-B', (string) $child->branch, "origin/{$defaultBranch}"]);
+    }
+
+    /**
+     * Destroys the copy this call made, never a container that another thread uses: a name that the child shares
+     * with its parent or any other thread is left alone.
+     */
+    private function destroyOwnCopy(Thread $child): void
+    {
+        $isShared = $child->sandbox_container !== null
+            && Thread::query()->withoutGlobalScopes()->where('sandbox_container', $child->sandbox_container)->whereKeyNot($child->id)->exists();
+
+        if ($isShared) {
+            return;
+        }
+
+        try {
+            $this->sandboxes->destroy($child);
+        } catch (Throwable $destroyFailure) {
+            report($destroyFailure);
+        }
     }
 
     private function recordRunning(Thread $child): void

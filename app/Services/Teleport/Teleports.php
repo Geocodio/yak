@@ -15,6 +15,8 @@ use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadSession;
+use App\Services\Threads\PublicRepos\RepositoryMix;
+use App\Services\Threads\Repos\ThreadRepositoryBranches;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadSharing;
 use Illuminate\Support\Facades\Cache;
@@ -68,18 +70,35 @@ class Teleports
 
         $thread = $existing === null || $existing->status === ThreadStatus::Closed ? null : Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($existing->id);
 
+        $ordered = $thread === null
+            ? $this->creator->arrange($validated['repos'], $repositories)
+            : $this->creator->primaryFirst($thread, $validated['repos'], $repositories);
+
+        if ($thread === null) {
+            $this->assertNewThreadMayHold($existing, $repositories[0], $ordered['repositories'][0]);
+        }
+
+        $validated['repos'] = $ordered['requested'];
+        $repositories = $ordered['repositories'];
+
         if ($thread !== null) {
             $open = $thread->openTeleport();
 
             if ($open !== null) {
                 if ($open->device_id === $device->id && $open->direction === TeleportDirection::Up && $open->session_id === $validated['session_id']) {
-                    return $this->resumedResult($open, $thread, $validated, $repositories);
+                    $stored = ['repos' => $open->payload['repos'] ?? $validated['repos']] + $validated;
+
+                    return $this->resumedResult($open, $thread, $stored, $this->resolveRepositories($stored['repos']));
                 }
 
                 throw $this->inProgress($open);
             }
 
             $this->assertDeviceMayUp($thread, $device, $validated, $repositories[0]);
+
+            $ordered = $this->creator->arrangeForThread($thread, $validated['repos'], $repositories);
+            $validated['repos'] = $ordered['requested'];
+            $repositories = $ordered['repositories'];
         } else {
             $this->assertNoOpenTeleportForSession($device, $validated['session_id']);
         }
@@ -244,6 +263,21 @@ class Teleports
         return $repositories;
     }
 
+    /**
+     * A thread made for an upload holds only repositories that Yak works in. A session that an earlier thread without
+     * limits worked in may hold private work, so no public repository becomes the primary of the new thread.
+     */
+    private function assertNewThreadMayHold(?Thread $earlier, Repository $requestedPrimary, Repository $primary): void
+    {
+        if ($primary->slug !== $requestedPrimary->slug && (! $primary->is_active || $primary->is_workspace)) {
+            throw new TeleportError('repo_not_on_yak', "{$primary->slug} is not set up on Yak.", 422, ['repo' => $primary->slug]);
+        }
+
+        if ($earlier !== null && ! $earlier->hasPublicRepoLimits() && app(RepositoryMix::class)->isPublic($primary->slug)) {
+            throw new TeleportError('validation_failed', "This session may hold private work and {$primary->slug} is public on GitHub. " . RepositoryMix::separateThread($primary->slug), 422);
+        }
+    }
+
     private function threadForSession(string $sessionId): ?Thread
     {
         $threadId = ThreadSession::query()->where('session_id', $sessionId)->max('thread_id');
@@ -340,7 +374,7 @@ class Teleports
             $createBranch = ! $isContext && $this->isOnDefaultBranch($entry, $repository);
             $branch = match (true) {
                 $isContext => null,
-                $createBranch => $thread->branch ?? $this->namer->branchFor((string) $slug),
+                $createBranch => $thread->branch ?? (Repository::isPublicByName($repository->slug) ? ThreadRepositoryBranches::nameFor($thread) : $this->namer->branchFor((string) $slug)),
                 default => $entry['branch'] ?? null,
             };
 

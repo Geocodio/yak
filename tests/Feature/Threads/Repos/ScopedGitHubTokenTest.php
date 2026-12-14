@@ -6,6 +6,8 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadVisibility;
 use App\Jobs\SyncSandboxKeysJob;
+use App\Models\GitHubInstallationToken;
+use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -28,13 +30,17 @@ beforeEach(function () {
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 42);
+    foreach (['acme/app', 'acme/lib', 'acme/docs'] as $slug) {
+        Repository::factory()->create(['slug' => $slug, 'github_full_name' => $slug]);
+    }
+    GitHubInstallationToken::factory()->create(['installation_id' => 42, 'token' => 'ghs_installation', 'expires_at' => now()->addHour()]);
 });
 
 function fakeTokenEndpoint(array $body, int $status = 201): void
 {
     Http::fake([
         'api.github.com/app/installations/42/access_tokens' => Http::response($body, $status),
-        'api.github.com/app/installations/42' => Http::response(['permissions' => ['contents' => 'write', 'metadata' => 'read', 'issues' => 'write']]),
+        ...installationFakes(['contents' => 'write', 'metadata' => 'read', 'issues' => 'write']),
     ]);
 }
 
@@ -103,7 +109,7 @@ it('puts both tokens on the sandbox through stdin, context repos included', func
         'api.github.com/app/installations/42/access_tokens' => Http::sequence()
             ->push(scopedBody(['token' => 'ghs_git']))
             ->push(scopedBody(['token' => 'ghs_gh', 'permissions' => ['contents' => 'read', 'metadata' => 'read']])),
-        'api.github.com/app/installations/42' => Http::response(['permissions' => ['contents' => 'write', 'metadata' => 'read', 'pull_requests' => 'write']]),
+        ...installationFakes(['contents' => 'write', 'metadata' => 'read', 'pull_requests' => 'write']),
     ]);
 
     app(ThreadGitHubCredentials::class)->install($thread);
@@ -112,7 +118,7 @@ it('puts both tokens on the sandbox through stdin, context repos included', func
     expect($requests)->toHaveCount(2)
         ->and($requests[0]['repositories'])->toEqualCanonicalizing(['app', 'lib'])
         ->and($requests[0]['permissions'])->toBe(['contents' => 'write', 'metadata' => 'read'])
-        ->and($requests[1])->not->toHaveKey('repositories')
+        ->and($requests[1]['repositories'])->toEqualCanonicalizing(['app', 'lib', 'docs'])
         ->and($requests[1]['permissions'])->toBe(['contents' => 'read', 'metadata' => 'read', 'pull_requests' => 'write']);
 
     $execs = collect($sandbox->calls)->where('operation', 'exec');
@@ -131,7 +137,7 @@ it('adds workflows write to the git token once the installation has accepted it'
         'api.github.com/app/installations/42/access_tokens' => Http::sequence()
             ->push(scopedBody(['token' => 'ghs_git', 'repositories' => [['name' => 'app']], 'permissions' => ['contents' => 'write', 'metadata' => 'read', 'workflows' => 'write']]))
             ->push(scopedBody(['token' => 'ghs_gh', 'repositories' => [['name' => 'app']], 'permissions' => ['contents' => 'read', 'metadata' => 'read']])),
-        'api.github.com/app/installations/42' => Http::response(['permissions' => ['contents' => 'write', 'metadata' => 'read', 'workflows' => 'write']]),
+        ...installationFakes(['contents' => 'write', 'metadata' => 'read', 'workflows' => 'write']),
     ]);
 
     app(ThreadGitHubCredentials::class)->install($thread);
@@ -145,6 +151,8 @@ it('mints new tokens on the next push once expired', function () {
     $sandboxes = Mockery::mock(IncusThreadSandboxManager::class);
     $sandboxes->shouldReceive('exec')->andReturn(Process::result());
     $github = Mockery::mock(AppService::class);
+    $github->shouldReceive('installationAccountLogin')->andReturn('acme');
+    $github->shouldReceive('listInstallationRepositories')->andReturn([['full_name' => 'acme/app', 'private' => true]]);
     $github->shouldReceive('installationPermissions')->twice()->andReturn([]);
     $github->shouldReceive('getScopedInstallationToken')->twice()->andReturn('ghs_write');
     $github->shouldReceive('getAgentInstallationToken')->twice()->andReturn('ghs_agent');
@@ -164,6 +172,7 @@ it('takes the git login back after `gh auth setup-git` replaced it with two entr
         ? Process::env(['GIT_CONFIG_GLOBAL' => $config])->run($command)
         : Process::result());
     $github = Mockery::mock(AppService::class);
+    $github->shouldReceive('installationAccountLogin')->andReturn('acme');
     $github->shouldReceive('installationPermissions')->andReturn([]);
     $github->shouldReceive('getScopedInstallationToken')->andReturn('ghs_write');
     $github->shouldReceive('getAgentInstallationToken')->andReturn('ghs_agent');
@@ -202,6 +211,8 @@ it('replaces sandbox tokens only once they may have expired', function () {
     $sandboxes = Mockery::mock(IncusThreadSandboxManager::class);
     $sandboxes->shouldReceive('exec')->andReturn(Process::result());
     $github = Mockery::mock(AppService::class);
+    $github->shouldReceive('installationAccountLogin')->andReturn('acme');
+    $github->shouldReceive('listInstallationRepositories')->andReturn([['full_name' => 'acme/app', 'private' => true]]);
     $github->shouldReceive('installationPermissions')->twice()->andReturn([]);
     $github->shouldReceive('getScopedInstallationToken')->twice()->andReturn('ghs_write');
     $github->shouldReceive('getAgentInstallationToken')->twice()->andReturn('ghs_agent');
@@ -220,7 +231,7 @@ it('never mints tokens for a sandbox that is not real', function () {
     (new ThreadGitHubCredentials($github, new FakeSandboxManager))->ensureFresh(Thread::factory()->create());
 });
 
-it('mints the gh token for every repository the installation sees', function () {
+it('mints the gh token for every non-public repository the installation sees', function () {
     $sandbox = new FakeSandboxManager;
     app()->instance(SandboxManager::class, $sandbox);
     $thread = Thread::factory()->create(['repo' => 'acme/app']);
@@ -231,15 +242,15 @@ it('mints the gh token for every repository the installation sees', function () 
     Http::fake([
         'api.github.com/app/installations/42/access_tokens' => Http::sequence()
             ->push(scopedBody(['token' => 'ghs_git', 'repositories' => [['name' => 'app']]]))
-            ->push(['token' => 'ghs_gh']),
-        'api.github.com/app/installations/42' => Http::response(['permissions' => ['contents' => 'write', 'metadata' => 'read', 'issues' => 'write']]),
+            ->push(scopedBody(['token' => 'ghs_gh', 'repositories' => [['name' => 'app'], ['name' => 'lib'], ['name' => 'docs']], 'permissions' => ['contents' => 'read', 'metadata' => 'read', 'issues' => 'write']])),
+        ...installationFakes(['contents' => 'write', 'metadata' => 'read', 'issues' => 'write']),
     ]);
 
     app(ThreadGitHubCredentials::class)->install($thread);
 
     $requests = tokenRequests();
     expect($requests[0]['repositories'])->toBe(['app'])
-        ->and($requests[1])->not->toHaveKey('repositories')
+        ->and($requests[1]['repositories'])->toEqualCanonicalizing(['app', 'lib', 'docs'])
         ->and($requests[1]['permissions'])->toBe(['contents' => 'read', 'issues' => 'write', 'metadata' => 'read']);
 });
 
@@ -255,6 +266,8 @@ function gitTokenLog(): ArrayObject
     $sandboxes->shouldReceive('exec')->andReturn(Process::result());
     app()->instance(SandboxManager::class, $sandboxes);
     $github = Mockery::mock(AppService::class);
+    $github->shouldReceive('installationAccountLogin')->andReturn('acme');
+    $github->shouldReceive('listInstallationRepositories')->andReturn([['full_name' => 'acme/app', 'private' => true]]);
     $github->shouldReceive('installationPermissions')->andReturn(['workflows' => 'write']);
     $github->shouldReceive('getScopedInstallationToken')->andReturnUsing(function (int $installation, array $names, array $permissions) use ($log): string {
         $log[] = "contents {$permissions['contents']}" . (isset($permissions['workflows']) ? ', workflows ' . $permissions['workflows'] : '');

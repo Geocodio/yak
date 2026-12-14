@@ -9,6 +9,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\ThreadAccess;
 
@@ -124,6 +125,12 @@ class StackRules
             return null;
         }
 
+        $refusal = $this->publicRepoRefusal($parent, $kind, $slug);
+
+        if ($refusal !== null) {
+            throw new StackRuleViolation($refusal, personMessage: $refusal, field: 'repo');
+        }
+
         $access = app(RepositoryAccess::class)->check($slug);
 
         if (! $access->allowed) {
@@ -131,6 +138,23 @@ class StackRules
         }
 
         return $slug;
+    }
+
+    /**
+     * Why a sub-thread may not work in `$slug` because of who can read it, or null. A sub-thread of a limited thread
+     * works in its parent's repo only. A thread without limits sends a sub-thread to a public repo only to read it.
+     */
+    public function publicRepoRefusal(Thread $parent, ThreadKind $kind, string $slug): ?string
+    {
+        if ($slug === $parent->repo) {
+            return null;
+        }
+
+        if ($parent->hasPublicRepoLimits()) {
+            return RepositoryMix::SUB_THREADS_STAY;
+        }
+
+        return $kind !== ThreadKind::Research && app(RepositoryMix::class)->isPublic($slug) ? RepositoryMix::separateThread($slug) : null;
     }
 
     public function inSameStack(Thread $first, Thread $second): bool

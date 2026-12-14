@@ -26,7 +26,7 @@ class EnsurePushedBranch
     /**
      * @throws SandboxCommandFailed With a message that carries no remote URL.
      */
-    public function ensure(Thread $thread, string $path, string $branch): void
+    public function ensure(Thread $thread, string $path, string $branch, ?string $repo = null): void
     {
         app(ThreadGitHubCredentials::class)->ensureFresh($thread);
 
@@ -34,7 +34,7 @@ class EnsurePushedBranch
             return;
         }
 
-        $this->push($thread, $path, $branch);
+        $this->push($thread, $path, $branch, $repo);
     }
 
     /**
@@ -278,9 +278,9 @@ class EnsurePushedBranch
      *
      * @throws SandboxCommandFailed With a message that carries no remote URL.
      */
-    private function push(Thread $thread, string $path, string $branch): bool
+    private function push(Thread $thread, string $path, string $branch, ?string $repo = null): bool
     {
-        return ThreadPublishGuard::publish($thread, fn () => $this->pushNow($thread, $path, $branch));
+        return ThreadPublishGuard::publish($thread, fn () => $this->pushNow($thread, $path, $branch), $repo);
     }
 
     private function pushNow(Thread $thread, string $path, string $branch): void

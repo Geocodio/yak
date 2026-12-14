@@ -44,12 +44,20 @@ require_once __DIR__ . '/../../Support/FinishTurnHelpers.php';
 beforeEach(function () {
     Queue::fake();
     config()->set('yak.channels.slack', ['driver' => 'slack', 'bot_token' => 'xoxb-test-token', 'signing_secret' => 'test-slack-signing-secret']);
+    useGitHubAppKey();
     config()->set('yak.channels.github.installation_id', 4242);
     GitHubInstallationToken::create(['installation_id' => 4242, 'token' => 'test-token', 'expires_at' => now()->addHour()]);
     (new ChannelServiceProvider(app()))->boot();
     Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets', 'path' => '/home/yak/repos/widgets', 'default_branch' => 'main']);
     $slackNames = ['U_JONAS' => 'Jonas Lund', 'U_SAM' => 'Sam Example'];
-    Http::fake(function (Request $request) use ($slackNames) {
+    $installation = installationFakes(['contents' => 'write', 'metadata' => 'read', 'issues' => 'write'], ['acme/widgets'], 4242, withTokens: true);
+    Http::fake(function (Request $request) use ($slackNames, $installation) {
+        foreach ($installation as $pattern => $respond) {
+            if (Str::is("*{$pattern}", $request->url())) {
+                return $respond instanceof Closure ? $respond($request) : $respond;
+            }
+        }
+
         if (str_contains($request->url(), 'slack.com/api/users.info')) {
             return Http::response(['ok' => true, 'user' => ['real_name' => $slackNames[$request['user']] ?? 'Unknown']]);
         }

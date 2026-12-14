@@ -7,10 +7,12 @@ use App\Contracts\SandboxShell;
 use App\DataTransferObjects\TemplateSnapshotRef;
 use App\Enums\DeploymentStatus;
 use App\Enums\TaskStatus;
+use App\Exceptions\SandboxCommandFailed;
 use App\Jobs\Deployments\RebuildRepositoryDeploymentsJob;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Models\YakTask;
+use App\Services\Threads\PublicRepos\RepositoryReach;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
@@ -55,10 +57,12 @@ class IncusSandboxManager implements SandboxShell
      * Create a sandbox container for a task, cloned from the repo's snapshot.
      *
      * If the repo has a sandbox snapshot, clones from it (instant CoW).
-     * Otherwise, clones from the base template.
+     * Otherwise, clones from the base template. `$isLimited` carries the answer the caller
+     * already acted on; it defaults to the visibility of the repository.
      */
-    public function create(YakTask $task, Repository $repository): string
+    public function create(YakTask $task, Repository $repository, ?bool $isLimited = null): string
     {
+        $isLimited ??= $repository->isPublicOnGitHub();
         $containerName = $this->containerName($task);
 
         // Self-heal: reclaim any stale container left behind by a prior
@@ -83,43 +87,60 @@ class IncusSandboxManager implements SandboxShell
         // Clone from snapshot (instant with ZFS CoW)
         $this->exec("incus copy {$source} {$containerName}");
 
-        // Apply resource limits
-        $this->configureResources($containerName);
+        // A container this call just copied is destroyed when anything after the copy fails, so a failed
+        // removal never leaves a copy that holds private access.
+        try {
+            // Apply resource limits
+            $this->configureResources($containerName);
 
-        // Forward opted-in env vars (NODE_AUTH_TOKEN, NPM_TOKEN, etc.)
-        // into the container so every `incus exec` process — ours and
-        // any the agent spawns — sees them.
-        $this->configureEnvironment($containerName);
+            // A sandbox of a public repo never holds the shared variables and files, not even
+            // those a template or snapshot carried over from before. Removed while stopped,
+            // so nothing at boot can read them.
+            if ($isLimited) {
+                $this->removePrivateAccess($containerName);
+            } else {
+                // Forward opted-in env vars (NODE_AUTH_TOKEN, NPM_TOKEN, etc.)
+                // into the container so every `incus exec` process — ours and
+                // any the agent spawns — sees them.
+                $this->configureEnvironment($containerName);
+            }
 
-        // Start the container
-        $this->exec("incus start {$containerName}");
+            // Start the container
+            $this->exec("incus start {$containerName}");
 
-        // Wait for the container to be ready (systemd + Docker daemon)
-        $this->waitForReady($containerName);
+            // Wait for the container to be ready (systemd + Docker daemon)
+            $this->waitForReady($containerName);
 
-        // Hot-push the host's current yak-browser bundle so walkthrough
-        // tasks pick up new builds without rebuilding the Incus base image.
-        $this->pushYakBrowser($containerName);
+            // Hot-push the host's current yak-browser bundle so walkthrough
+            // tasks pick up new builds without rebuilding the Incus base image.
+            $this->pushYakBrowser($containerName);
 
-        // Push MCP config if configured
-        $this->pushMcpConfig($containerName);
+            if (! $isLimited) {
+                // Push MCP config if configured
+                $this->pushMcpConfig($containerName);
 
-        // Push Docker registry auth so `docker pull` inside the sandbox
-        // can fetch images from private registries without rebuilding locally.
-        $this->pushDockerConfig($containerName);
+                // Push Docker registry auth so `docker pull` inside the sandbox
+                // can fetch images from private registries without rebuilding locally.
+                $this->pushDockerConfig($containerName);
+            }
 
-        // Normalize /workspace ownership so every git operation — whether
-        // run by the agent or by job code — sees a consistently yak-owned
-        // tree. Legacy templates were built with `git clone` as root, which
-        // left `.git` root-owned and tripped git's dubious-ownership check.
-        $this->run(
-            $containerName,
-            'chown -R yak:yak ' . escapeshellarg(self::workspacePath()),
-            timeout: 30,
-            asRoot: true,
-        );
+            // Normalize /workspace ownership so every git operation — whether
+            // run by the agent or by job code — sees a consistently yak-owned
+            // tree. Legacy templates were built with `git clone` as root, which
+            // left `.git` root-owned and tripped git's dubious-ownership check.
+            $this->run(
+                $containerName,
+                'chown -R yak:yak ' . escapeshellarg(self::workspacePath()),
+                timeout: 30,
+                asRoot: true,
+            );
 
-        $this->installGlobalGitIgnore($containerName);
+            $this->installGlobalGitIgnore($containerName);
+        } catch (\Throwable $exception) {
+            $this->destroy($containerName);
+
+            throw $exception;
+        }
 
         Log::channel('yak')->info('Sandbox container ready', [
             'container' => $containerName,
@@ -225,7 +246,12 @@ class IncusSandboxManager implements SandboxShell
 
     /**
      * Inject a fresh GitHub App installation token into the sandbox as a
-     * git credential helper for github.com.
+     * git credential helper for github.com. Both the git token and the agent's
+     * `gh` token reach what {@see RepositoryReach::namesFor()} allows: a public
+     * repository gets its own name only, so its sandbox holds no access to private
+     * repositories, and a private repository gets every non-public repository, so
+     * its installs can fetch private git dependencies and submodules. A repository
+     * the installation cannot reach gets no token and is cloned without credentials.
      *
      * Tokens TTL out after ~1 hour, so callers should re-invoke this
      * before each git network operation rather than relying on the
@@ -233,7 +259,7 @@ class IncusSandboxManager implements SandboxShell
      *
      * No-op when no installation_id is configured (e.g. local dev).
      */
-    public function injectGitCredentials(string $containerName): void
+    public function injectGitCredentials(string $containerName, Repository $repository): void
     {
         $installationId = (int) config('yak.channels.github.installation_id');
 
@@ -241,30 +267,53 @@ class IncusSandboxManager implements SandboxShell
             return;
         }
 
-        $token = app(GitHubAppService::class)->getInstallationToken($installationId);
+        $github = app(GitHubAppService::class);
+        $reach = new RepositoryReach($github);
+        $names = $reach->namesFor($repository);
 
-        $this->run(
-            $containerName,
-            'git config --global --replace-all credential.https://github.com.helper '
-            . escapeshellarg("!f() { echo \"protocol=https\nhost=github.com\nusername=x-access-token\npassword={$token}\"; }; f"),
-            timeout: 10,
-        );
+        if ($names === []) {
+            $this->run($containerName, 'git config --global --unset-all credential.https://github.com.helper || true', timeout: 10);
+        } else {
+            $permissions = ['contents' => 'write', 'metadata' => 'read'];
+
+            if (($github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
+                $permissions['workflows'] = 'write';
+            }
+
+            $token = $github->getScopedInstallationToken($installationId, $names, $permissions);
+
+            $this->run(
+                $containerName,
+                'git config --global --replace-all credential.https://github.com.helper '
+                . escapeshellarg("!f() { echo \"protocol=https\nhost=github.com\nusername=x-access-token\npassword={$token}\"; }; f"),
+                timeout: 10,
+            );
+        }
 
         try {
-            $this->installAgentGhToken($containerName, $installationId);
+            $this->installAgentGhToken($containerName, $installationId, $names);
         } catch (\Throwable $e) {
             Log::channel('yak')->warning('Could not give the sandbox the agent gh token', ['container' => $containerName, 'error' => $e->getMessage()]);
+            $this->run($containerName, 'rm -f /home/yak/.config/yak/gh-token', timeout: 10);
         }
     }
 
     /**
      * Give the agent's `gh` CLI the Yak app's agent token (see AppService::getAgentInstallationToken). A wrapper on
      * PATH reads the token file on every call, so a later refresh reaches an
-     * agent that is already running.
+     * agent that is already running. Without a repository to name, the token file goes.
+     *
+     * @param  list<string>  $repositoryNames
      */
-    private function installAgentGhToken(string $containerName, int $installationId): void
+    private function installAgentGhToken(string $containerName, int $installationId, array $repositoryNames): void
     {
-        $token = app(GitHubAppService::class)->getAgentInstallationToken($installationId);
+        if ($repositoryNames === []) {
+            $this->run($containerName, 'rm -f /home/yak/.config/yak/gh-token', timeout: 10);
+
+            return;
+        }
+
+        $token = app(GitHubAppService::class)->getAgentInstallationToken($installationId, $repositoryNames);
 
         $this->run($containerName, 'mkdir -p /home/yak/.config/yak && umask 077 && cat > /home/yak/.config/yak/gh-token', timeout: 10, input: $token);
         $this->installGhWrapper($containerName);
@@ -935,6 +984,34 @@ class IncusSandboxManager implements SandboxShell
             timeout: 10,
             asRoot: true,
         );
+    }
+
+    /**
+     * Take everything out of a sandbox that the shared setup puts there: the operator's variables,
+     * the MCP config and the registry login. A copy of a template or snapshot made before the repo
+     * was public can carry them. Works on a stopped container, so every road runs it before the start
+     * and nothing at boot can read what it removes. Only the two answers Incus gives for a variable that is not set ("not currently set") and a file that is not there ("file does not exist") count as removed; any other failure, such as a missing container, throws. Throws when a step
+     * fails, so the sandbox does not go on to run with private access.
+     *
+     * @throws SandboxCommandFailed
+     */
+    public function removePrivateAccess(string $containerName): void
+    {
+        foreach (self::passthroughNames() as $name) {
+            $result = Process::timeout(self::QUERY_TIMEOUT)->run(['incus', 'config', 'unset', $containerName, "environment.{$name}"]);
+
+            if ($result->failed() && ! str_contains($result->errorOutput(), 'not currently set')) {
+                throw SandboxCommandFailed::for('removing the shared credentials of a public repo', $result);
+            }
+        }
+
+        foreach (['/home/yak/mcp-config.json', '/home/yak/.docker/config.json'] as $path) {
+            $result = Process::timeout(self::QUERY_TIMEOUT)->run(['incus', 'file', 'delete', $containerName . $path]);
+
+            if ($result->failed() && ! str_contains($result->errorOutput(), 'file does not exist')) {
+                throw SandboxCommandFailed::for('removing the shared credentials of a public repo', $result);
+            }
+        }
     }
 
     /**

@@ -3,8 +3,12 @@
 namespace App\Http\Requests\Automations;
 
 use App\Enums\AutomationTrigger;
+use App\Models\Automation;
+use App\Services\Threads\PublicRepos\RepositoryMix;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateAutomationRequest extends FormRequest
 {
@@ -45,6 +49,28 @@ class UpdateAutomationRequest extends FormRequest
             'allowedWrites.*' => ['string', 'max:300'],
             'dailyLimit' => ['sometimes', 'integer', 'between:1,48'],
         ];
+    }
+
+    /**
+     * @return list<Closure>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $automation = $this->route('automation');
+
+            if (! $automation instanceof Automation || $validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $repository = $this->has('repository') ? $this->input('repository') : $automation->repository;
+            $check = $this->has('check') ? $this->input('check') : $automation->check;
+            $refusal = app(RepositoryMix::class)->automationCheckRefusal(is_string($repository) ? $repository : null, $check !== null);
+
+            if ($refusal !== null) {
+                $validator->errors()->add($this->has('check') ? 'check' : 'repository', $refusal);
+            }
+        }];
     }
 
     /**

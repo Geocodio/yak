@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Services\Threads\PublicRepos;
+
+use App\Enums\DeploymentStatus;
+use App\Events\RepositoryBecamePublic;
+use App\Jobs\Deployments\DestroyDeploymentJob;
+use App\Models\BranchDeployment;
+
+/**
+ * A preview that runs when its repo becomes public still holds the shared variables in its processes. Every preview
+ * of the repo is taken down by the usual destroy job, one job each so a failure holds up no other, and the next
+ * visit or push builds a clean one.
+ */
+class DestroyPreviewsOfPublicRepo
+{
+    public function handle(RepositoryBecamePublic $event): void
+    {
+        BranchDeployment::query()->withoutGlobalScopes()
+            ->where('repository_id', $event->repository->id)
+            ->whereNotIn('status', [DeploymentStatus::Destroyed->value, DeploymentStatus::Destroying->value])
+            ->pluck('id')
+            ->each(fn (int $id) => DestroyDeploymentJob::dispatch($id));
+    }
+}

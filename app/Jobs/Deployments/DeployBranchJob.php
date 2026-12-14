@@ -52,18 +52,28 @@ class DeployBranchJob implements ShouldQueue
             DeploymentLog::record($deployment, 'info', 'lifecycle', 'Cloning template snapshot');
             $manager->createFromTemplate($deployment);
 
+            if ($deployment->isBeingTornDown()) {
+                $manager->destroy($deployment);
+                DeploymentLog::record($deployment, 'info', 'lifecycle', 'Destroyed while it was starting; its container was removed');
+
+                return;
+            }
+
             DeploymentLog::record($deployment, 'info', 'lifecycle', 'Starting container');
             $manager->start($deployment, $deployment->current_commit_sha);
 
-            $deployment->status = DeploymentStatus::Running;
-            $deployment->last_accessed_at = now();
-            $deployment->save();
+            if (! $deployment->moveUnlessTornDown(DeploymentStatus::Running, ['last_accessed_at' => now()])) {
+                $manager->destroy($deployment);
+                DeploymentLog::record($deployment, 'info', 'lifecycle', 'Destroyed while it was starting; its container was removed');
+
+                return;
+            }
 
             DeploymentLog::record($deployment, 'info', 'lifecycle', 'Deployment ready');
         } catch (\Throwable $e) {
-            $deployment->status = DeploymentStatus::Failed;
-            $deployment->failure_reason = 'deploy: ' . $e->getMessage();
-            $deployment->save();
+            if (! $deployment->moveUnlessTornDown(DeploymentStatus::Failed, ['failure_reason' => 'deploy: ' . $e->getMessage()])) {
+                return;
+            }
 
             DeploymentLog::record($deployment, 'error', 'lifecycle', 'Deploy failed: ' . $e->getMessage());
 

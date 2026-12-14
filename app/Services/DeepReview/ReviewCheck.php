@@ -45,7 +45,7 @@ class ReviewCheck
                     'name' => ReviewWording::CHECK_NAME,
                     'head_sha' => (string) $metadata['head_sha'],
                     'status' => 'in_progress',
-                    'details_url' => TaskPageUrl::for($task),
+                    'details_url' => TaskPageUrl::forGitHub($task),
                     'output' => ['title' => $title, 'summary' => $summary],
                 ], fn (mixed $value): bool => $value !== null),
             );

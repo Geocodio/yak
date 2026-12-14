@@ -75,6 +75,11 @@ beforeEach(function () {
 
     $github = mock(GitHubAppService::class)->shouldIgnoreMissing();
     $github->shouldReceive('getInstallationToken')->andReturn('tok');
+    $github->shouldReceive('installationAccountLogin')->andReturn('acme');
+    $github->shouldReceive('installationPermissions')->andReturn([]);
+    $github->shouldReceive('listInstallationRepositories')->andReturn([]);
+    $github->shouldReceive('getScopedInstallationToken')->andReturn('tok');
+    $github->shouldReceive('getAgentInstallationToken')->andReturn('tok');
     $github->shouldReceive('listPullRequestFiles')->andReturn([]);
     $github->shouldReceive('createPullRequestReview')->andReturn(['id' => 7777]);
     $github->shouldReceive('listReviewComments')->andReturn([]);

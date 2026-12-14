@@ -214,10 +214,10 @@ class RunYakJob implements ShouldBeUnique, ShouldQueue
     private function prepareBranch(SandboxShell $shell, Thread $thread, Repository $repository): void
     {
         $workspacePath = IncusSandboxManager::workspacePath();
-        $baseBranchName = GitOperations::branchName($this->task->external_id);
+        $baseBranchName = GitOperations::taskBranchName($this->task, $repository->isPublicOnGitHub());
         $defaultBranch = $repository->default_branch;
 
-        $this->configureGitAccess($shell, '');
+        $this->configureGitAccess($shell, '', $repository);
         $shell->run('', "cd {$workspacePath} && git fetch origin {$defaultBranch}", timeout: 60);
 
         // Avoid colliding with branches from previous attempts that may

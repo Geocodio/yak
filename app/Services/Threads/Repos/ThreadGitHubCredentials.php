@@ -3,17 +3,18 @@
 namespace App\Services\Threads\Repos;
 
 use App\Channels\GitHub\AppService;
+use App\Enums\ThreadSandboxState;
 use App\Exceptions\PushRightNotTaken;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
+use App\Services\Threads\PublicRepos\RepositoryReach;
 use App\Services\Threads\ThreadPublishGuard;
 use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
 
@@ -22,8 +23,10 @@ use Throwable;
  * a token with contents write limited to the thread's repositories (the
  * sandbox pushes work in progress), and only contents read while the work of
  * a private thread waits for its owner. The agent's `gh` wrapper holds the
- * installation-wide agent token, which writes issues and pull requests and
- * reads everything else (see AppService::getAgentInstallationToken).
+ * agent token, which writes issues and pull requests and reads everything else
+ * in the repositories it names (see AppService::getAgentInstallationToken and
+ * RepositoryReach). A thread under public repo limits gets both tokens for its own repositories only; any
+ * other thread never gets a token that names a public repository.
  * Token values travel on stdin only and never appear in a command line.
  */
 class ThreadGitHubCredentials
@@ -85,9 +88,63 @@ class ThreadGitHubCredentials
                 $this->removeGitToken($holder);
             }
 
+            if ($holder->lostPrivateAccess()) {
+                $this->removeGhToken($holder);
+            }
+
             // The current token may still work; the push reports its own failure if it does not.
             Log::warning('Refreshing the sandbox GitHub token failed', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
         }
+    }
+
+    /**
+     * Takes the GitHub tokens from a thread that lost its private access: both token files leave a running sandbox,
+     * which gets a git token that only reads and no gh token, and every push and gh token ends at GitHub. A sandbox that is not running changes its token
+     * when it wakes. Throws when a token could not be taken back, so the caller tries again.
+     */
+    public function takeTokensBack(Thread $thread): void
+    {
+        $this->exclusively($thread, function (Thread $holder): void {
+            if ($holder->sandbox_state === ThreadSandboxState::Running) {
+                $earlierPush = $this->livePushTokens($holder);
+                $earlierGh = $this->liveGhTokens($holder);
+
+                $this->write($holder);
+                $this->revokeEarlier($this->pushTokensKey($holder), $earlierPush);
+                $this->revokeEarlier($this->ghTokensKey($holder), $earlierGh);
+
+                return;
+            }
+
+            Cache::forget($this->freshKey($holder));
+            $this->revokeLivePushTokens($holder);
+            $this->revokeLiveGhTokens($holder);
+        });
+    }
+
+    /**
+     * Ends the tokens that were live before a new set was written and are still on their list, and drops them from it.
+     *
+     * @param  array<string, int>  $earlier  when each token ends, by its encrypted value
+     */
+    private function revokeEarlier(string $key, array $earlier): void
+    {
+        foreach (array_keys($earlier) as $encrypted) {
+            if (! array_key_exists($encrypted, Cache::get($key, []))) {
+                continue;
+            }
+
+            $this->github->revokeInstallationToken(Crypt::decryptString($encrypted));
+            Cache::put($key, array_diff_key(Cache::get($key, []), [$encrypted => true]), self::LIFETIME_SECONDS);
+        }
+    }
+
+    /** Whether a push token or a gh token was minted for the sandbox of this thread and has not ended. */
+    public function holdsTokensToTakeBack(Thread $thread): bool
+    {
+        $holder = $this->holder($thread);
+
+        return $this->livePushTokens($holder) !== [] || $this->liveGhTokens($holder) !== [];
     }
 
     /** Makes the next ensureFresh mint new tokens, so a permission granted since the last mint takes effect. */
@@ -111,36 +168,57 @@ class ThreadGitHubCredentials
         }
 
         $access = $this->gitAccess($thread);
+        $isAccessLost = $thread->lostPrivateAccess();
 
-        if ($access === 'read') {
+        if ($isAccessLost) {
+            $this->takeEverythingBack($thread);
+        } elseif ($access === 'read') {
             $this->takePushTokensBack($thread);
         }
 
-        $names = $this->repositoryNames($thread);
+        $slugs = $this->repositorySlugs($thread);
 
         // A thread that works only in the workspace has no repository to give tokens for.
-        if ($names === []) {
+        if ($slugs === []) {
             return;
         }
 
-        $gitPermissions = ['contents' => $access, 'metadata' => 'read'];
+        $reach = new RepositoryReach($this->github);
+        $isLimited = $thread->hasPublicRepoLimits();
+        $gitNames = $reach->ownNames($this->fullNames($isLimited ? $this->limitedSlugs($thread) : $this->slugsNotPublic($slugs)));
 
-        // GitHub rejects a push that touches .github/workflows/ unless the token holds workflows write,
-        // and refuses to mint a token asking for a permission the installation has not accepted.
-        if ($access === 'write' && ($this->github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
-            $gitPermissions['workflows'] = 'write';
+        if ($gitNames === []) {
+            $this->removeGitToken($thread);
+        } else {
+            $gitPermissions = ['contents' => $access, 'metadata' => 'read'];
+
+            // GitHub rejects a push that touches .github/workflows/ unless the token holds workflows write,
+            // and refuses to mint a token asking for a permission the installation has not accepted.
+            if ($access === 'write' && ($this->github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
+                $gitPermissions['workflows'] = 'write';
+            }
+
+            $gitToken = $this->github->getScopedInstallationToken($installationId, $gitNames, $gitPermissions);
+
+            if ($access === 'write') {
+                $this->rememberPushToken($thread, $gitToken);
+            }
+
+            $this->writeTokenFile($thread, self::GIT_TOKEN_FILE, $gitToken);
         }
 
-        $gitToken = $this->github->getScopedInstallationToken($installationId, $names, $gitPermissions);
+        // A thread that lost its private access gets no gh token: it writes issues and pull requests and reads every repo it names.
+        if (! $isAccessLost) {
+            $ghNames = $isLimited ? $gitNames : $reach->nonPublicNames();
 
-        if ($access === 'write') {
-            $this->rememberPushToken($thread, $gitToken);
+            if ($ghNames === []) {
+                $this->removeGhToken($thread);
+            } else {
+                $ghToken = $this->github->getAgentInstallationToken($installationId, $ghNames);
+                $this->rememberGhToken($thread, $ghToken);
+                $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $ghToken);
+            }
         }
-
-        $ghToken = $this->github->getAgentInstallationToken($installationId);
-
-        $this->writeTokenFile($thread, self::GIT_TOKEN_FILE, $gitToken);
-        $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $ghToken);
 
         // `gh auth setup-git` leaves several entries under this key, and a plain `git config` refuses to replace more than one.
         $configured = $this->sandboxes->exec($thread, ['git', 'config', '--global', '--replace-all', 'credential.https://github.com.helper', self::CREDENTIAL_HELPER]);
@@ -160,7 +238,11 @@ class ThreadGitHubCredentials
     {
         Cache::forget($this->freshKey($thread));
         $this->removeGitToken($thread);
+        $this->revokeLivePushTokens($thread);
+    }
 
+    private function revokeLivePushTokens(Thread $thread): void
+    {
         foreach (array_keys($this->livePushTokens($thread)) as $encrypted) {
             $this->github->revokeInstallationToken(Crypt::decryptString($encrypted));
         }
@@ -168,11 +250,68 @@ class ThreadGitHubCredentials
         Cache::forget($this->pushTokensKey($thread));
     }
 
+    /**
+     * For a thread that lost its private access: both token files go first and nothing is minted before they are gone,
+     * then the push tokens and the gh tokens are revoked, each list on its own, so a failure of one does not skip the
+     * other. A token that could not be revoked stays on its list. The first failure is thrown after everything was tried.
+     */
+    private function takeEverythingBack(Thread $thread): void
+    {
+        Cache::forget($this->freshKey($thread));
+        $failures = [];
+
+        foreach ([fn () => $this->removeGitToken($thread), fn () => $this->removeGhToken($thread), fn () => $this->revokeLivePushTokens($thread), fn () => $this->revokeLiveGhTokens($thread)] as $step) {
+            try {
+                $step();
+            } catch (Throwable $exception) {
+                $failures[] = $exception;
+            }
+        }
+
+        if ($failures !== []) {
+            throw $failures[0];
+        }
+    }
+
     private function removeGitToken(Thread $thread): void
     {
         if ($this->sandboxes->exec($thread, ['rm', '-f', self::GIT_TOKEN_FILE])->failed()) {
             throw new PushRightNotTaken;
         }
+    }
+
+    private function removeGhToken(Thread $thread): void
+    {
+        if ($this->sandboxes->exec($thread, ['rm', '-f', self::GH_TOKEN_FILE])->failed()) {
+            throw new PushRightNotTaken;
+        }
+    }
+
+    private function revokeLiveGhTokens(Thread $thread): void
+    {
+        foreach (array_keys($this->liveGhTokens($thread)) as $encrypted) {
+            $this->github->revokeInstallationToken(Crypt::decryptString($encrypted));
+        }
+
+        Cache::forget($this->ghTokensKey($thread));
+    }
+
+    private function rememberGhToken(Thread $thread, string $token): void
+    {
+        Cache::put($this->ghTokensKey($thread), [...$this->liveGhTokens($thread), Crypt::encryptString($token) => now()->addSeconds(self::LIFETIME_SECONDS)->timestamp], self::LIFETIME_SECONDS);
+    }
+
+    /**
+     * @return array<string, int> when each gh token ends, by its encrypted value
+     */
+    private function liveGhTokens(Thread $thread): array
+    {
+        return array_filter(Cache::get($this->ghTokensKey($thread), []), fn (int $endsAt): bool => $endsAt > now()->timestamp);
+    }
+
+    private function ghTokensKey(Thread $thread): string
+    {
+        return "thread-gh-tokens:{$thread->id}";
     }
 
     private function rememberPushToken(Thread $thread, string $token): void
@@ -210,7 +349,7 @@ class ThreadGitHubCredentials
     /** What the git token of the sandbox may do with the contents of the repositories. */
     private function gitAccess(Thread $thread): string
     {
-        return ThreadPublishGuard::holdsBack($thread) ? 'read' : 'write';
+        return ThreadPublishGuard::holdsBack($thread) || $thread->lostPrivateAccess() ? 'read' : 'write';
     }
 
     private function pushTokensKey(Thread $thread): string
@@ -226,14 +365,50 @@ class ThreadGitHubCredentials
     /**
      * @return list<string>
      */
-    private function repositoryNames(Thread $thread): array
+    private function repositorySlugs(Thread $thread): array
     {
-        $slugs = array_values(array_filter(
+        return array_values(array_unique(array_filter(
             $thread->repositories()->pluck('repo')->all() ?: [$thread->repo],
             fn (string $slug): bool => $slug !== Repository::WORKSPACE_SLUG,
-        ));
+        )));
+    }
 
-        return array_values(array_unique(array_map(fn (string $slug): string => Str::afterLast(Repository::githubNameFor($slug), '/'), $slugs)));
+    /**
+     * The one repository a limited thread names in a token: its own, and none for a sub-thread that works in another
+     * repo than its parent.
+     *
+     * @return list<string>
+     */
+    private function limitedSlugs(Thread $thread): array
+    {
+        $parentRepo = $thread->isChild() ? Thread::query()->withoutGlobalScopes()->whereKey($thread->parent_thread_id)->value('repo') : null;
+
+        return $parentRepo !== null && $parentRepo !== $thread->repo ? [] : [$thread->repo];
+    }
+
+    /**
+     * The slugs of repositories that Yak stores as private. A repository without a row is unknown, so it is left out.
+     *
+     * @param  list<string>  $slugs
+     * @return list<string>
+     */
+    private function slugsNotPublic(array $slugs): array
+    {
+        $private = Repository::query()->whereIn('slug', $slugs)->get()
+            ->reject(fn (Repository $repository): bool => $repository->isPublicOnGitHub())
+            ->map(fn (Repository $repository): string => $repository->slug)
+            ->all();
+
+        return array_values($private);
+    }
+
+    /**
+     * @param  list<string>  $slugs
+     * @return list<string>
+     */
+    private function fullNames(array $slugs): array
+    {
+        return array_map(fn (string $slug): string => Repository::githubNameFor($slug), $slugs);
     }
 
     private function writeTokenFile(Thread $thread, string $path, string $token): void

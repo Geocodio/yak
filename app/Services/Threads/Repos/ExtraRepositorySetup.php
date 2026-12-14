@@ -10,6 +10,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\RefreshTriggers;
 use Illuminate\Support\Collection;
 
@@ -43,6 +44,14 @@ class ExtraRepositorySetup
 
         if ($repositories === []) {
             return [];
+        }
+
+        if ($thread->hasPublicRepoLimits()) {
+            return array_map(function (ThreadRepository $repository) use ($thread): RepositorySetupResult {
+                $this->transition($thread, $repository, RepositorySetupStatus::Failed, ['setup_error' => RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS, 'setup_output' => '']);
+
+                return new RepositorySetupResult($repository->repo, RepositorySetupStatus::Failed, RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS, '', 0.0);
+            }, $repositories);
         }
 
         $errors = [];
@@ -80,7 +89,7 @@ class ExtraRepositorySetup
 
         foreach ($work as $index => $plan) {
             if ($plan['hasSetup'] || $plan['commands'] !== []) {
-                $setupBodies[] = $this->setupBody($repositories[$index], $plan);
+                $setupBodies[] = $this->setupBody($thread, $repositories[$index], $plan);
                 $setupIndexes[] = $index;
             }
         }
@@ -204,11 +213,11 @@ class ExtraRepositorySetup
     /**
      * @param  array{hasSetup: bool, commands: list<string>, head: string}  $plan
      */
-    private function setupBody(ThreadRepository $repository, array $plan): string
+    private function setupBody(Thread $thread, ThreadRepository $repository, array $plan): string
     {
         $lines = ['cd ' . escapeshellarg($repository->sandbox_path) . ' || exit $?'];
 
-        foreach ($this->credentialsFor($repository) as $name => $value) {
+        foreach ($thread->hasPublicRepoLimits() ? [] : $this->credentialsFor($repository) as $name => $value) {
             if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name) === 1) {
                 $lines[] = "export {$name}=" . escapeshellarg($value);
             }

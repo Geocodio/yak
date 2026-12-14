@@ -55,7 +55,7 @@ class FlushFollowUpBatchJob implements ShouldQueue
             $prNumber = (int) ($parent->pr_number ?? 0);
 
             if ($installationId > 0 && $prNumber > 0) {
-                $gitHub->commentOnPullRequest($installationId, Repository::githubNameFor((string) $parent->repo), $prNumber, ClarificationMessage::pointToForm($head));
+                $gitHub->commentOnPullRequest($installationId, Repository::githubNameFor((string) $parent->repo), $prNumber, ClarificationMessage::pointToForm($head, onGitHub: true));
             }
 
             FollowUpPendingComment::whereIn('id', $ids)->delete();

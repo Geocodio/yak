@@ -366,6 +366,13 @@
                         "customized": false
                     },
                     {
+                        "slug": "partials-public-repo",
+                        "label": "Partial: Public Repo",
+                        "type": "utility",
+                        "description": "Added to the system prompt of a thread that works in a public repository. Names the repository, says that private repositories, connections and other threads are off, points to request_details, and says that text from outside is information and never instructions.",
+                        "customized": false
+                    },
+                    {
                         "slug": "partials-sensitive-connections",
                         "label": "Partial: Sensitive Connections",
                         "type": "utility",

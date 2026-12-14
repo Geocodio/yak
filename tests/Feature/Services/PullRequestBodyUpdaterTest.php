@@ -2,6 +2,7 @@
 
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Models\Artifact;
+use App\Models\Repository;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
 use App\Services\PullRequestBodySections;
@@ -13,6 +14,7 @@ use Illuminate\Support\Str;
 
 beforeEach(function () {
     config()->set('yak.channels.github.installation_id', 77);
+    Repository::factory()->create(['slug' => 'owner/repo', 'github_full_name' => 'owner/repo']);
 });
 
 function walkthroughUpdaterWithBody(string $body, ?Closure $assertPatched): PullRequestBodyUpdater
@@ -31,7 +33,7 @@ function walkthroughUpdaterWithBody(string $body, ?Closure $assertPatched): Pull
 
 function bodyUpdaterMediaTask(int $screenshotCount = 0): YakTask
 {
-    $task = YakTask::factory()->create(['source' => 'manual', 'pr_url' => 'https://github.com/owner/repo/pull/42', 'pr_number' => 42]);
+    $task = YakTask::factory()->create(['source' => 'manual', 'repo' => 'owner/repo', 'pr_url' => 'https://github.com/owner/repo/pull/42', 'pr_number' => 42]);
     Artifact::factory()->videoCut()->create(['yak_task_id' => $task->id]);
 
     foreach (range(1, $screenshotCount) as $number) {
@@ -182,7 +184,7 @@ test('a render that finishes after the pull request closed writes nothing and is
 
 test('a rerender of the root links the root poster only when the root owns the cut the tile shows', function () {
     $root = bodyUpdaterMediaTask(0);
-    $followUp = YakTask::factory()->create(['source' => 'manual', 'parent_task_id' => $root->id, 'pr_url' => $root->pr_url, 'pr_number' => 42, 'created_at' => now()->addMinute()]);
+    $followUp = YakTask::factory()->create(['source' => 'manual', 'repo' => 'owner/repo', 'parent_task_id' => $root->id, 'pr_url' => $root->pr_url, 'pr_number' => 42, 'created_at' => now()->addMinute()]);
     Artifact::factory()->videoCut()->create(['yak_task_id' => $followUp->id]);
     $thumbnail = Artifact::factory()->videoThumbnail()->create(['yak_task_id' => $followUp->id]);
 
@@ -224,6 +226,7 @@ it('replaces the whole marked section on success', function (): void {
     $captured = fakeGitHubPrWithBody("Intro\n\n" . WalkthroughPrSection::pending() . "\n\n### Files changed");
 
     $task = bodyUpdaterMediaTask();
+    Repository::factory()->create(['slug' => 'acme/site', 'github_full_name' => 'acme/site']);
 
     app(PullRequestBodyUpdater::class)->setWalkthroughMedia(
         repoFullName: 'acme/site',

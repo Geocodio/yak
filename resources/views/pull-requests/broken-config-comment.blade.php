@@ -4,4 +4,4 @@
 - {!! preg_match('/^([^:\s]+): (.*)$/', $line, $parts) === 1 ? App\Support\MarkdownText::code($parts[1]) . ': ' . App\Support\MarkdownText::inline($parts[2]) : App\Support\MarkdownText::inline($line) !!}
 @endforeach
 
-Open a pull request that fixes the file. The `yak / config` check reports problems before merge. [See the repository's Yak settings]({!! $settingsUrl !!})
+Open a pull request that fixes the file. The `yak / config` check reports problems before merge.@if ($settingsUrl !== null) [See the repository's Yak settings]({!! $settingsUrl !!})@endif

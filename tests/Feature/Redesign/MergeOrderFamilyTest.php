@@ -2,6 +2,7 @@
 
 use App\Enums\ThreadVisibility;
 use App\Http\Resources\Redesign\PullRequestLinkData;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
@@ -11,6 +12,10 @@ use App\Services\Threads\PullRequests\SiblingBlock;
 
 function pullRequestFamily(): array
 {
+    foreach (['acme/app', 'acme/website'] as $slug) {
+        Repository::factory()->create(['slug' => $slug, 'github_full_name' => $slug]);
+    }
+
     $root = Thread::factory()->create(['title' => 'Launch the widget', 'repo' => 'acme/app']);
     $first = Thread::factory()->child($root)->create(['repo' => 'acme/app']);
     $second = Thread::factory()->child($root)->create(['repo' => 'acme/website']);

@@ -40,6 +40,16 @@ it('prepares the branch, writes one initial turn and pushes nothing', function (
     Queue::assertNotPushed(ProcessCIResultJob::class);
 });
 
+it('names the branch of a public repository without the ticket id', function () {
+    Queue::fake();
+    $context = pendingRunYak(['external_id' => 'LINEAR-ENG-4711']);
+    Repository::query()->where('slug', 'test-repo')->update(['github_visibility' => 'public']);
+
+    (new RunYakJob($context['task']))->handle();
+
+    expect($context['task']->refresh()->branch_name)->toBe('yak/' . $context['task']->public_id);
+});
+
 it('gives start-time changes extras the thread branch and leaves context extras alone', function () {
     Queue::fake();
     $context = pendingRunYak(['external_id' => 'ISSUE-43']);

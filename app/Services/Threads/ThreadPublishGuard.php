@@ -8,6 +8,7 @@ use App\Enums\ThreadVisibility;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Closure;
 use Illuminate\Validation\ValidationException;
@@ -73,10 +74,19 @@ class ThreadPublishGuard
      * and says so on the thread. False when it was held back.
      *
      * @param  Thread|null  $thread  Null for a task without a thread, which nobody can make private.
+     * @param  string|null  $repo  The repository that is pushed when it is not the primary one. A thread without limits never publishes a repository that is public or whose visibility is unknown.
      * @param  Closure(): mixed  $publish
      */
-    public static function publish(?Thread $thread, Closure $publish): bool
+    public static function publish(?Thread $thread, Closure $publish, ?string $repo = null): bool
     {
+        if ($thread?->lostPrivateAccess() === true) {
+            return false;
+        }
+
+        if ($thread !== null && $repo !== null && $repo !== $thread->repo && ! $thread->hasPublicRepoLimits() && app(RepositoryMix::class)->isPublic($repo)) {
+            return false;
+        }
+
         if ($thread !== null && self::hold($thread)) {
             return false;
         }

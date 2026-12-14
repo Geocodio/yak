@@ -143,6 +143,7 @@ class ThreadTurns
      *
      * @throws ThreadBusy when the thread already runs a turn
      * @throws ThreadNotOwnedByYak when a device owns the thread or a teleport is open
+     * @throws ThreadActionRefused when the repo became public and the thread had private access
      */
     public function start(YakTask $task, string $prompt, ?User $driver, ?string $model, ?TaskRunKind $kind = null, ?string $shownText = null, ?string $intent = null, ?Closure $storeAttachments = null, ?string $sendKey = null, bool $answersQuestion = false, ?string $effort = null, ?array $answeredQuestions = null, ?TurnSpeaker $speaker = null, ?array $noteSet = null): TaskRun
     {
@@ -157,6 +158,7 @@ class ThreadTurns
      * @throws ThreadBusy when the thread already runs a turn
      * @throws NothingToStart when the request is no longer waiting
      * @throws ThreadNotOwnedByYak when a device owns the thread or a teleport is open
+     * @throws ThreadActionRefused when the repo became public and the thread had private access
      */
     public function startRequest(YakTask $task, int $requestId, TaskRunKind $kind = TaskRunKind::FollowUp): TaskRun
     {
@@ -175,6 +177,10 @@ class ThreadTurns
 
             if (! $thread->hasRepository()) {
                 throw ThreadActionRefused::because(ThreadActionRefused::NO_REPOSITORY, ThreadActionRefused::NO_REPOSITORY_SENTENCE);
+            }
+
+            if ($thread->lostPrivateAccess()) {
+                throw ThreadActionRefused::repositoryBecamePublic($thread->repo);
             }
 
             if ($thread->lock_holder !== ThreadLockHolder::None || self::activeTurn($thread) !== null) {
@@ -389,6 +395,12 @@ class ThreadTurns
     public function dispatchTurn(Thread $thread, TaskRun $run): void
     {
         $thread->refresh();
+
+        if ($thread->repositoryBecamePublic()) {
+            $this->stop($thread, null, pausesQueue: false);
+
+            return;
+        }
 
         if ($run->refresh()->getAttribute('turn_state') === TurnState::Running || ! in_array($run->getAttribute('turn_state'), self::WAITING_STATES, true)) {
             return;
