@@ -50,7 +50,7 @@ class ThreadPreviewDevServer
         $result = $this->reader->read($thread);
 
         if ($result->manifest !== null) {
-            Cache::put($this->key('manifest', $thread), ['port' => $result->manifest->port, 'coldStart' => $result->manifest->coldStart, 'manifest' => $result->manifest->toArray()], self::STATE_TTL_SECONDS);
+            $this->cacheManifest($thread, $result->manifest);
         }
 
         if ($result->manifest === null) {
@@ -58,7 +58,7 @@ class ThreadPreviewDevServer
         }
 
         if ($this->probe($thread, $result->manifest)) {
-            return $this->remember($thread, 'ready', port: $result->manifest->port);
+            return $this->remember($thread, 'ready', port: $result->manifest->defaultPort());
         }
 
         if ($result->manifest->coldStart === '') {
@@ -91,6 +91,11 @@ class ThreadPreviewDevServer
         return ['port' => $hint['port'] ?? null, 'coldStart' => ($hint['coldStart'] ?? '') !== '' ? $hint['coldStart'] : null];
     }
 
+    public function cacheManifest(Thread $thread, PreviewManifest $manifest): void
+    {
+        Cache::put($this->key('manifest', $thread), ['port' => $manifest->defaultPort(), 'coldStart' => $manifest->coldStart, 'manifest' => $manifest->toArray()], self::STATE_TTL_SECONDS);
+    }
+
     /** The manifest the last read found, or null until a read happened. */
     public function cachedManifest(Thread $thread): ?PreviewManifest
     {
@@ -107,6 +112,7 @@ class ThreadPreviewDevServer
     {
         Cache::forget($this->key('state', $thread));
         Cache::forget($this->key('error', $thread));
+        Cache::forget($this->key('manifest', $thread));
     }
 
     public function state(Thread $thread): string
@@ -191,7 +197,7 @@ class ThreadPreviewDevServer
             $probe = $this->runProbe($thread, $manifest);
 
             if ($probe->successful()) {
-                $this->remember($thread, 'ready', port: $manifest->port);
+                $this->remember($thread, 'ready', port: $manifest->defaultPort());
                 $this->captureLog($thread);
 
                 return;
@@ -209,7 +215,7 @@ class ThreadPreviewDevServer
     {
         return $this->sandboxes->exec($thread, [
             'curl', '-fsS', '-o', '/dev/null', '--max-time', (string) $manifest->healthProbeTimeoutSeconds,
-            'http://127.0.0.1:' . $manifest->port . $manifest->healthProbePath,
+            'http://127.0.0.1:' . $manifest->defaultPort() . $manifest->healthProbePath,
         ]);
     }
 
@@ -218,7 +224,7 @@ class ThreadPreviewDevServer
     {
         $reason = preg_replace('/^curl: \(\d+\)\s*/', '', trim(strtok($probe->errorOutput(), "\n") ?: '')) ?: 'no answer';
 
-        return "Checking http://127.0.0.1:{$manifest->port}{$manifest->healthProbePath}: {$reason} (attempt {$attempt})";
+        return "Checking http://127.0.0.1:{$manifest->defaultPort()}{$manifest->healthProbePath}: {$reason} (attempt {$attempt})";
     }
 
     /** Saves the dev server log tail, with an optional status line after it, for the waking card. */

@@ -146,6 +146,6 @@ class DeploymentWaker
     {
         $manifest = $this->manifest($deployment);
 
-        return $app === null ? $manifest->port : $manifest->portFor($manifest->app($app));
+        return $app === null ? $manifest->defaultPort() : $manifest->portFor($manifest->app($app));
     }
 }

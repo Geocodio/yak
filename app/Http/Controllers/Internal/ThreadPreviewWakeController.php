@@ -43,6 +43,10 @@ class ThreadPreviewWakeController
             return redirect($this->bounceUrl('https://' . $hostname . $forwardedUri));
         }
 
+        if ($app !== null && $this->waker->isAppDeclared($thread, $app) === false) {
+            return $this->notFound();
+        }
+
         $this->activity->record($thread);
 
         $outcome = $this->waker->wake($thread, (int) config('yak.threads.preview_hold_seconds'));

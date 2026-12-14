@@ -91,6 +91,14 @@ class ThreadPreviewWaker
         };
     }
 
+    /** Whether the cached manifest declares the app; null when no manifest is cached yet. */
+    public function isAppDeclared(Thread $thread, ?string $app): ?bool
+    {
+        $manifest = $this->devServer->cachedManifest($thread);
+
+        return $manifest === null ? null : $manifest->app($app) !== null;
+    }
+
     /**
      * The port an app's dev server listens on, or null when the manifest does
      * not declare the app. Reads the cached manifest and falls back to the
@@ -98,7 +106,16 @@ class ThreadPreviewWaker
      */
     public function portForApp(Thread $thread, ?string $app): ?int
     {
-        $manifest = $this->devServer->cachedManifest($thread) ?? $this->reader->read($thread)->manifest;
+        $manifest = $this->devServer->cachedManifest($thread);
+
+        if ($manifest === null) {
+            $manifest = $this->reader->read($thread)->manifest;
+
+            if ($manifest !== null) {
+                $this->devServer->cacheManifest($thread, $manifest);
+            }
+        }
+
         $declared = $manifest?->app($app);
 
         return $declared === null ? null : $manifest->portFor($declared);

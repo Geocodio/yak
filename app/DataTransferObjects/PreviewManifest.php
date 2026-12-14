@@ -78,6 +78,14 @@ final readonly class PreviewManifest
         return $app->port ?? $this->port;
     }
 
+    /** The port of the default app: what the base host and the health probe use. */
+    public function defaultPort(): int
+    {
+        $default = $this->app(null);
+
+        return $default === null ? $this->port : $this->portFor($default);
+    }
+
     public function hasDeclaredApps(): bool
     {
         return $this->declaresApps;

@@ -5,6 +5,7 @@ use App\DataTransferObjects\PreviewWakeOutcome;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\PreviewAccess;
+use App\Services\Threads\Preview\ThreadPreviewActivity;
 use App\Services\Threads\Preview\ThreadPreviewHosts;
 use App\Services\Threads\Preview\ThreadPreviewWaker;
 use App\Support\PreviewHost;
@@ -126,6 +127,7 @@ it('answers the policy header only when both settings are on', function () {
 it('routes an app host to the port the waker finds for that app', function () {
     $waker = $this->mock(ThreadPreviewWaker::class);
     $waker->shouldReceive('wake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $waker->shouldReceive('isAppDeclared')->andReturn(null);
     $waker->shouldReceive('portForApp')->with(Mockery::any(), 'api')->andReturn(5173);
     $appHost = PreviewHost::appHostname($this->host, 'api');
 
@@ -138,6 +140,7 @@ it('routes an app host to the port the waker finds for that app', function () {
 it('answers an undeclared app like an unknown host', function () {
     $waker = $this->mock(ThreadPreviewWaker::class);
     $waker->shouldReceive('wake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $waker->shouldReceive('isAppDeclared')->andReturn(null);
     $waker->shouldReceive('portForApp')->with(Mockery::any(), 'nope')->andReturn(null);
     $appHost = PreviewHost::appHostname($this->host, 'nope');
 
@@ -169,4 +172,22 @@ it('finds app ports from the cached manifest', function () {
         ->and($waker->portForApp($this->thread, 'docs'))->toBe(3000)
         ->and($waker->portForApp($this->thread, 'web'))->toBe(3000)
         ->and($waker->portForApp($this->thread, 'nope'))->toBeNull();
+});
+
+it('answers an undeclared app 404 without waking when the manifest is cached', function () {
+    $manifest = PreviewManifest::fromArray(['port' => 3000, 'health_probe_path' => '/', 'apps' => [['name' => 'web', 'default' => true]]]);
+    Cache::put("thread-preview:manifest:{$this->thread->id}", ['port' => 3000, 'coldStart' => '', 'manifest' => $manifest->toArray()], 600);
+    $this->spy(ThreadPreviewActivity::class);
+    $appHost = PreviewHost::appHostname($this->host, 'nope');
+
+    wakeRequest($this, $appHost, previewCookie($appHost, $this->world->owner->id))->assertNotFound();
+    expect(Thread::withoutGlobalScopes()->find($this->thread->id)->preview_last_request_at)->toBeNull();
+    $this->app->make(ThreadPreviewActivity::class)->shouldNotHaveReceived('record');
+});
+
+it('sends the base host to the port of an app that is the default', function () {
+    $manifest = PreviewManifest::fromArray(['port' => 80, 'health_probe_path' => '/', 'apps' => [['name' => 'web', 'default' => true, 'port' => 3000], ['name' => 'api']]]);
+
+    expect($manifest->defaultPort())->toBe(3000)
+        ->and(PreviewManifest::fromArray(['port' => 80, 'health_probe_path' => '/'])->defaultPort())->toBe(80);
 });
