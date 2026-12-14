@@ -712,7 +712,20 @@ class ThreadDriver
         foreach ($change->uuidStates as $uuid => $state) {
             $this->moveMessage($run, (string) $uuid, $state);
 
-            if ($state === TurnMessageState::Started && (string) $uuid === (string) $run->getAttribute('prompt_uuid') && $run->agent_started_at === null) {
+            if ((string) $uuid !== (string) $run->getAttribute('prompt_uuid') || $run->agent_started_at !== null) {
+                continue;
+            }
+
+            // A restarted runner that completes the prompt without starting it found it in the session: the lost
+            // runner had read it. Claude skips it and gives no reply, so it is told to carry on.
+            $isAlreadyRead = $state === TurnMessageState::Completed && (int) $run->getAttribute('restart_count') > 0;
+
+            if ($isAlreadyRead) {
+                $tracker->track($this->recovery->sendContinuation($thread, $run));
+                $run->setAttribute('tracker_state', json_encode($tracker->state(), JSON_THROW_ON_ERROR));
+            }
+
+            if ($state === TurnMessageState::Started || $isAlreadyRead) {
                 $run->forceFill(['agent_started_at' => now(), 'turn_state' => TurnState::Running]);
                 $thread->forceFill(['runner_state' => RunnerState::Busy]);
                 $events[] = new TurnStarted($run);
