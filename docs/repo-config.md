@@ -184,6 +184,40 @@ The defaults are the host's `YAK_DEPLOYMENTS_DEFAULT_*` settings.
 
 If the repository also has an existing `.yak/preview.sh` hook, it wins over `checkout_refresh`.
 
+### apps
+
+A repository that runs several apps lists them under `apps`. Without `apps`, the preview serves one app.
+
+```yaml
+port: 3000
+apps:
+  - name: web
+    default: true
+    path: /
+  - name: api
+    path: /docs
+```
+
+Here both apps listen on `port` and route on the hostname they receive: `web` answers on the base address and `api` on the `--api` address. To give each app its own port instead:
+
+```yaml
+port: 3000
+apps:
+  - name: web
+    port: 3000
+  - name: api
+    port: 8080
+```
+
+| Key | Meaning | Default when absent |
+|---|---|---|
+| `name` | Lowercase letters, digits and single dashes, 1 to 20 characters. Unique. Required. | none |
+| `default` | Marks the default app, which keeps the preview's base address. At most one app sets it. | The first app |
+| `port` | The port this app listens on. 1 to 65535. | The top-level `port` |
+| `path` | The path the Preview panel opens first for this app. Starts with a slash. | `/` |
+
+See [Several apps](previews.md#several-apps) for addresses, waking and sharing.
+
 ### Which preview.yml a preview uses
 
 Config normally comes from the default branch only, but previews are the exception:
