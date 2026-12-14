@@ -23,11 +23,18 @@ class RepositoryMix
     public const AUTOMATION_CHECK = 'An automation on a public repo cannot check a connection.';
 
     /**
-     * Whether a sub-thread was refused because its limited parent works in another repo.
+     * Whether a sub-thread was refused because its limited parent works in another repo. A public sub-thread of a
+     * parent without limits is the road the limits are for, and is not refused.
      */
     public static function isRefusedSubThread(Thread $thread): bool
     {
-        return $thread->isChild() && $thread->hasPublicRepoLimits() && $thread->repo !== Thread::query()->withoutGlobalScopes()->whereKey($thread->parent_thread_id)->value('repo');
+        if (! $thread->isChild() || ! $thread->hasPublicRepoLimits()) {
+            return false;
+        }
+
+        $parent = Thread::query()->withoutGlobalScopes()->find($thread->parent_thread_id);
+
+        return $parent !== null && $parent->hasPublicRepoLimits() && $parent->repo !== $thread->repo;
     }
 
     public static function publicChanges(string $repo): string
