@@ -3,6 +3,7 @@
 use App\Channels\GitHub\AppService;
 use App\Enums\DeploymentStatus;
 use App\Models\BranchDeployment;
+use App\Models\Repository;
 use App\Services\DeploymentGitHubSync;
 
 beforeEach(function () {
@@ -94,4 +95,32 @@ it('is a no-op when github_deployment_id is null on non-starting states', functi
     $github->shouldNotReceive('deleteDeployment');
 
     app(DeploymentGitHubSync::class)->sync($deployment, DeploymentStatus::Destroyed);
+});
+
+it('writes nothing to GitHub for a public or unknown repository', function (string $visibility) {
+    $repository = Repository::factory()->{$visibility}()->create();
+    $github = Mockery::mock(AppService::class);
+    $this->app->instance(AppService::class, $github);
+    $github->shouldNotReceive('createDeployment');
+    $github->shouldNotReceive('createDeploymentStatus');
+    $github->shouldNotReceive('deleteDeployment');
+
+    foreach ([[DeploymentStatus::Starting, null], [DeploymentStatus::Running, 987], [DeploymentStatus::Failed, 987]] as [$status, $githubId]) {
+        $deployment = BranchDeployment::factory()->create(['repository_id' => $repository->id, 'github_deployment_id' => $githubId, 'current_commit_sha' => 'abc', 'failure_reason' => 'Secret failure text']);
+
+        app(DeploymentGitHubSync::class)->sync($deployment, $status);
+    }
+})->with(['public', 'unknownVisibility']);
+
+it('still removes the GitHub deployment of a repository that became public, without a status text', function () {
+    $repository = Repository::factory()->public()->create();
+    $deployment = BranchDeployment::factory()->destroyed()->create(['repository_id' => $repository->id, 'github_deployment_id' => 987]);
+    $github = Mockery::mock(AppService::class);
+    $this->app->instance(AppService::class, $github);
+    $github->shouldNotReceive('createDeploymentStatus');
+    $github->shouldReceive('deleteDeployment')->once()->with(42, $repository->github_full_name, 987);
+
+    app(DeploymentGitHubSync::class)->sync($deployment, DeploymentStatus::Destroyed);
+
+    expect($deployment->fresh()->github_deployment_id)->toBeNull();
 });

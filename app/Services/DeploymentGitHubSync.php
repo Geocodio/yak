@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Channels\GitHub\AppService;
 use App\Enums\DeploymentStatus;
 use App\Models\BranchDeployment;
+use App\Models\Repository;
 use Illuminate\Support\Str;
 
 class DeploymentGitHubSync
@@ -17,6 +18,18 @@ class DeploymentGitHubSync
 
         $installationId = (int) config('yak.channels.github.installation_id');
         $repoSlug = $deployment->repository->github_full_name;
+
+        // A public repository gets no deployment text or address; only the removal of an older deployment goes on.
+        if (Repository::isPublicByName($repoSlug)) {
+            if ($newStatus === DeploymentStatus::Destroyed && $deployment->github_deployment_id !== null) {
+                $this->github->deleteDeployment($installationId, $repoSlug, $deployment->github_deployment_id);
+                $deployment->github_deployment_id = null;
+                $deployment->save();
+            }
+
+            return;
+        }
+
         $environmentUrl = 'https://' . $deployment->hostname;
         $environment = 'preview/' . $deployment->branch_name;
 

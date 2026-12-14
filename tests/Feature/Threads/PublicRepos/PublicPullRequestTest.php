@@ -1,8 +1,11 @@
 <?php
 
+use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\PullRequestChangeReport;
 use App\DataTransferObjects\PullRequestRiskReport;
+use App\Jobs\CreatePullRequestJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
+use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -158,4 +161,24 @@ it('leaves the dashboard link out of what Yak writes to a public repo, and keeps
     $private = publicPullRequestTask('acme/secret', 'slack');
 
     expect(TaskPageUrl::forGitHub($private))->toBe(TaskPageUrl::for($private));
+});
+
+it('falls back to a neutral title in a public repo and keeps the old fallbacks in a private one', function () {
+    config()->set('yak.pr_title_writer.enabled', false);
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'github_full_name' => 'acme/open', 'default_branch' => 'main']);
+    Repository::factory()->create(['slug' => 'acme/secret', 'github_full_name' => 'acme/secret', 'default_branch' => 'main']);
+    $github = Mockery::mock(AppService::class);
+    $github->shouldReceive('compareFilesOrFail')->andReturn([]);
+    $titleOf = fn (YakTask $task): string => (fn () => $this->buildPrTitle($github, Repository::where('slug', $task->repo)->first(), 1))->call(new CreatePullRequestJob($task));
+
+    $public = publicPullRequestTask('acme/open', 'slack', ['description' => 'Fix ENG-4711 for Jane']);
+    $private = publicPullRequestTask('acme/secret', 'slack', ['description' => 'Fix ENG-4711 for Jane']);
+
+    expect($titleOf($public))->toBe('Changes by Yak')
+        ->and($titleOf($private))->toBe('Fix ENG-4711 for Jane');
+
+    $threadTitle = fn (ThreadRepository $row): string => (fn () => $this->title($row->thread, '', $row->repo))->call(new OpenRepositoryPullRequestJob($row->id));
+
+    expect($threadTitle(ThreadRepository::factory()->for(Thread::factory()->create(['title' => 'Secret roadmap rename']))->create(['repo' => 'acme/open'])))->toBe('Changes by Yak')
+        ->and($threadTitle(ThreadRepository::factory()->for(Thread::factory()->create(['title' => 'Secret roadmap rename']))->create(['repo' => 'acme/secret'])))->toBe('Secret roadmap rename');
 });

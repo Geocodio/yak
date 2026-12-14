@@ -332,6 +332,10 @@ class CreatePullRequestJob implements ShouldQueue
             return $prefix . $generated;
         }
 
+        if (Repository::isPublicByName($repository->slug)) {
+            return $prefix . 'Changes by Yak';
+        }
+
         $description = $this->task->description;
 
         // Character-aware truncation. `substr` slicing bytes mid-sequence
