@@ -5,6 +5,8 @@ namespace App\Services\Threads\ExistingWork;
 use App\Channels\GitHub\AppService;
 use App\Models\Repository;
 use App\Models\User;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
 /**
@@ -24,6 +26,8 @@ class OpenWorkList
     private const MY_PULL_REQUESTS = 5;
 
     private const TIMEOUT_SECONDS = 8;
+
+    private const REMEMBER_DAYS = 30;
 
     private const PULL_REQUEST_FIELDS = 'number title url state isDraft isCrossRepository headRefName author { login }';
 
@@ -83,17 +87,16 @@ class OpenWorkList
 
     /**
      * The person's own open pull requests in the repositories Yak knows, the newest first. Empty without a linked
-     * GitHub account.
+     * GitHub account. The answer is remembered for {@see self::rememberedMine()}.
      *
      * @return list<OpenPullRequest>
      */
     public function mine(User $viewer): array
     {
         $login = (string) $viewer->github_login;
-        $repositories = Repository::selectable()->where('is_active', true)->get()
-            ->keyBy(fn (Repository $repository): string => strtolower($repository->github_full_name));
+        $repositories = $this->repositories();
 
-        if (preg_match('/^[A-Za-z0-9-]+$/', $login) !== 1 || $repositories->isEmpty()) {
+        if (! $this->canHavePullRequests($viewer, $repositories)) {
             return [];
         }
 
@@ -123,14 +126,78 @@ class OpenWorkList
                 continue;
             }
 
-            $mine[] = $this->pullRequest($viewer, $repository->slug, $node, $this->threads->find($viewer, $repository->slug, [(int) $node['number']], [(string) $node['headRefName']]));
+            $mine[] = $this->pullRequest($viewer, $repository->slug, $node, ['pullRequests' => [], 'branches' => []]);
 
             if (count($mine) === self::MY_PULL_REQUESTS) {
                 break;
             }
         }
 
-        return $mine;
+        Cache::put($this->rememberedKey($viewer), $mine, now()->addDays(self::REMEMBER_DAYS));
+
+        return $this->withThreads($viewer, $mine);
+    }
+
+    /**
+     * What {@see self::mine()} answered last, without asking GitHub: null when there is no answer yet. The threads and
+     * the repositories are always the ones of now, because they decide what the person may see.
+     *
+     * @return list<OpenPullRequest>|null
+     */
+    public function rememberedMine(User $viewer): ?array
+    {
+        $repositories = $this->repositories();
+
+        if (! $this->canHavePullRequests($viewer, $repositories)) {
+            return [];
+        }
+
+        /** @var list<OpenPullRequest>|null $remembered */
+        $remembered = Cache::get($this->rememberedKey($viewer));
+
+        if ($remembered === null) {
+            return null;
+        }
+
+        $slugs = $repositories->pluck('slug')->all();
+
+        return $this->withThreads($viewer, array_values(array_filter($remembered, fn (array $pullRequest): bool => in_array($pullRequest['repo'], $slugs, true))));
+    }
+
+    /**
+     * @return Collection<string, Repository> by lower-case GitHub name
+     */
+    private function repositories(): Collection
+    {
+        return Repository::selectable()->where('is_active', true)->get()
+            ->toBase()
+            ->keyBy(fn (Repository $repository): string => strtolower($repository->github_full_name));
+    }
+
+    /**
+     * @param  Collection<string, Repository>  $repositories
+     */
+    private function canHavePullRequests(User $viewer, Collection $repositories): bool
+    {
+        return preg_match('/^[A-Za-z0-9-]+$/', (string) $viewer->github_login) === 1 && $repositories->isNotEmpty();
+    }
+
+    private function rememberedKey(User $viewer): string
+    {
+        return "my-pull-requests:{$viewer->id}:" . strtolower((string) $viewer->github_login);
+    }
+
+    /**
+     * @param  list<OpenPullRequest>  $pullRequests  none of them from a fork
+     * @return list<OpenPullRequest>
+     */
+    private function withThreads(User $viewer, array $pullRequests): array
+    {
+        return array_map(function (array $pullRequest) use ($viewer): array {
+            $threads = $this->threads->find($viewer, $pullRequest['repo'], [$pullRequest['number']], [$pullRequest['branch']]);
+
+            return [...$pullRequest, 'thread' => $threads['pullRequests'][$pullRequest['number']] ?? $threads['branches'][$pullRequest['branch']] ?? null];
+        }, $pullRequests);
     }
 
     /**

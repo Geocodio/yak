@@ -7,7 +7,7 @@ export type BoardAction = {
     /** The name of the action that runs now; null while nothing runs. */
     pending: string | null;
     error: string | null;
-    run: (name: string, method: Method, url: string, data?: Record<string, string | boolean | null>, onDone?: () => void) => void;
+    run: (name: string, method: Method, url: string, data?: Record<string, string | number | boolean | null>, onDone?: () => void) => void;
     clearError: () => void;
 };
 

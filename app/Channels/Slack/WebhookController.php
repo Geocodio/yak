@@ -2,9 +2,10 @@
 
 namespace App\Channels\Slack;
 
+use App\DataTransferObjects\TaskDescription;
 use App\Enums\NotificationType;
+use App\Enums\SlackReplyVerdict;
 use App\Enums\TaskMode;
-use App\Enums\TaskStatus;
 use App\Facades\Telemetry;
 use App\Http\Concerns\RecordsWebhookTelemetry;
 use App\Http\Concerns\VerifiesWebhookSignature;
@@ -28,6 +29,7 @@ use App\Services\TaskLogger;
 use App\Services\Tasks\StoppedTaskReplies;
 use App\Support\ChannelCard;
 use App\Support\Docs;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -87,7 +89,7 @@ class WebhookController extends Controller
             'app_mention' => $this->handleMention($request),
             'message' => $this->isNewDirectMessage($event)
                 ? $this->handleMention($request)
-                : $this->handleThreadReply($event),
+                : $this->handleThreadReply($request, $event),
             'app_home_opened' => $this->handleAppHomeOpened($event),
             default => response()->json(['ok' => true]),
         };
@@ -148,13 +150,23 @@ class WebhookController extends Controller
     }
 
     /**
-     * Handle an @yak app_mention event — create a task and dispatch RunYakJob.
+     * Handle an @yak app_mention event, or a new direct message to Yak.
      */
     private function handleMention(Request $request): JsonResponse
     {
-        $driver = new InputDriver;
-        $description = $driver->parse($request);
+        /** @var array<string, mixed> $event */
+        $event = $request->input('event', []);
 
+        return $this->handleAddressed($request, $event, (new InputDriver)->parse($request));
+    }
+
+    /**
+     * A message addressed to Yak: help, a stop, more work for what the thread already holds, or a new request.
+     *
+     * @param  array<string, mixed>  $event
+     */
+    private function handleAddressed(Request $request, array $event, TaskDescription $description): JsonResponse
+    {
         // Intercept help queries (`@yak`, `@yak help`, `@yak ?`) before
         // creating a task — post a capabilities card instead and exit.
         if (HelpCard::isHelpQuery($description->body)) {
@@ -171,16 +183,21 @@ class WebhookController extends Controller
         $mentionChannel = (string) ($description->metadata['slack_channel'] ?? '');
         $mentionThreadTs = (string) ($description->metadata['slack_thread_ts'] ?? '');
         $mentionTs = (string) ($description->metadata['slack_message_ts'] ?? '');
+        $tasks = $this->tasksIn($mentionChannel, $mentionThreadTs);
 
-        if ($this->wasHandledAsStoppedReply($mentionChannel, $mentionTs)) {
-            return response()->json(['ok' => true, 'skipped' => 'handled_as_stopped_reply']);
-        }
+        if ($tasks->isNotEmpty()) {
+            $gate = app(ReplyGate::class);
 
-        $stoppedTask = $this->stoppedTaskInThread($mentionChannel, $mentionThreadTs);
+            if ($gate->verdict($request, $event, $tasks) === SlackReplyVerdict::Stop) {
+                return $this->stopThread($mentionChannel, $mentionThreadTs, $mentionTs);
+            }
 
-        // A task whose co-owner request lapsed is not retried by a mention; the mention starts a new run.
-        if ($stoppedTask !== null && ! $stoppedTask->coOwnerRequests()->exists() && trim($description->body) !== '') {
-            return $this->replyToStoppedTask($stoppedTask, $description->body, $mentionChannel, $mentionTs, $description->metadata['slack_user_id'] ?? null, ChannelCard::slack($mentionChannel, $mentionTs, $mentionThreadTs, $description->metadata['slack_user_id'] ?? null));
+            $gate->lift($mentionChannel, $mentionThreadTs);
+            $work = app(ThreadWork::class)->find($mentionChannel, $mentionThreadTs, isAddressed: true);
+
+            if ($work !== null && ! $this->startsNewRequest($work, $description)) {
+                return $this->continueWork($work, $request, $event);
+            }
         }
 
         $detector = new RepoDetector;
@@ -389,10 +406,10 @@ class WebhookController extends Controller
     }
 
     /**
-     * Mark a queued steering reply with :eyes: so the person who wrote it
-     * can see Yak picked it up. Best-effort, like the status reactions.
+     * Mark a message with a reaction (:eyes: for a queued steering reply) so the
+     * person who wrote it can see Yak picked it up. Best-effort, like the status reactions.
      */
-    private function reactToReply(string $channel, string $messageTs): void
+    private function reactToReply(string $channel, string $messageTs, string $emoji = 'eyes'): void
     {
         $token = (string) config('yak.channels.slack.bot_token');
 
@@ -404,7 +421,7 @@ class WebhookController extends Controller
             ->post('https://slack.com/api/reactions.add', [
                 'channel' => $channel,
                 'timestamp' => $messageTs,
-                'name' => 'eyes',
+                'name' => $emoji,
             ]);
     }
 
@@ -428,159 +445,166 @@ class WebhookController extends Controller
     }
 
     /**
-     * Handle a thread reply — answer the pending question if the task is
-     * awaiting clarification, or create a follow-up when the task has an open PR.
+     * Handle a reply in a thread. In a thread with Yak work, a reply for Yak continues that work, a reply that stops
+     * Yak ends it, and any other reply is kept as a comment.
      *
-     * @param  array{channel?: string, thread_ts?: string, ts?: string, text?: string, subtype?: string, bot_id?: string, user?: string}  $event
+     * @param  array<string, mixed>  $event
      */
-    private function handleThreadReply(array $event): JsonResponse
+    private function handleThreadReply(Request $request, array $event): JsonResponse
     {
-        $channel = $event['channel'] ?? '';
-        $threadTs = $event['thread_ts'] ?? '';
+        $channel = (string) ($event['channel'] ?? '');
+        $threadTs = (string) ($event['thread_ts'] ?? '');
+        $gate = app(ReplyGate::class);
 
-        if ($channel === '' || $threadTs === '') {
+        if ($channel === '' || $threadTs === '' || trim((string) ($event['text'] ?? '')) === '') {
             return response()->json(['ok' => true]);
         }
 
-        if ($this->wasHandledAsStoppedReply((string) $channel, (string) ($event['ts'] ?? ''))) {
-            return response()->json(['ok' => true, 'skipped' => 'handled_as_stopped_reply']);
+        $isAddressed = $gate->isAddressed($event);
+
+        // A message that mentions Yak also arrives as an app mention, which handles it.
+        if (! $isAddressed && $gate->mentionsYak($request, (string) $event['text'])) {
+            return response()->json(['ok' => true, 'skipped' => 'handled_as_mention']);
         }
 
-        $clarificationTask = YakTask::where('slack_channel', $channel)
-            ->where('slack_thread_ts', $threadTs)
-            ->where('status', 'awaiting_clarification')
-            ->first();
+        $tasks = $this->tasksIn($channel, $threadTs);
 
-        if ($clarificationTask !== null) {
-            $replyText = $event['text'] ?? '';
-            TaskLogger::info($clarificationTask, 'Clarification received');
+        if ($tasks->isEmpty()) {
+            return response()->json(['ok' => true]);
+        }
 
-            if (RepoClarificationResolver::awaitingRepoChoice($clarificationTask)) {
-                RepoClarificationResolver::resolve($clarificationTask, $replyText);
-            } elseif (ClarificationMessage::acceptsReply($clarificationTask)) {
-                app(ClarificationAnswerSubmitter::class)->submitReply(
-                    $clarificationTask,
-                    $replyText,
-                    UserNameResolver::resolve((string) ($event['user'] ?? '')) ?? 'Slack user',
-                    'slack',
-                    $this->slackUser($event['user'] ?? null),
-                );
+        if ($isAddressed) {
+            return $this->handleAddressed($request, $event, (new InputDriver)->parse($request));
+        }
+
+        return match ($gate->verdict($request, $event, $tasks)) {
+            SlackReplyVerdict::Stop => $this->stopThread($channel, $threadTs, (string) ($event['ts'] ?? '')),
+            SlackReplyVerdict::Silent => $this->keepAsComment($gate, $event, $tasks),
+            SlackReplyVerdict::Respond => $this->continueWork(app(ThreadWork::class)->find($channel, $threadTs, isAddressed: false), $request, $event),
+        };
+    }
+
+    /**
+     * @return Collection<int, YakTask>
+     */
+    private function tasksIn(string $channel, string $threadTs): Collection
+    {
+        if ($channel === '' || $threadTs === '') {
+            return new Collection;
+        }
+
+        return YakTask::query()->where('slack_channel', $channel)->where('slack_thread_ts', $threadTs)->get();
+    }
+
+    /**
+     * @param  array<string, mixed>  $event
+     * @param  Collection<int, YakTask>  $tasks
+     */
+    private function keepAsComment(ReplyGate $gate, array $event, Collection $tasks): JsonResponse
+    {
+        $gate->keepAsComment($event, $tasks);
+
+        return response()->json(['ok' => true, 'skipped' => 'not_for_yak']);
+    }
+
+    /**
+     * Ends the thread's work, mutes its replies and acknowledges with one reaction on the message. No text is posted.
+     */
+    private function stopThread(string $channel, string $threadTs, string $messageTs): JsonResponse
+    {
+        app(ThreadStop::class)->stop($channel, $threadTs);
+        app(ReplyGate::class)->mute($channel, $threadTs);
+        $this->reactToReply($channel, $messageTs, 'white_check_mark');
+
+        return response()->json(['ok' => true, 'handled' => 'stop']);
+    }
+
+    /**
+     * Whether an addressed message starts a new request instead of continuing the work it found: it names another
+     * repository, or it asks for a code change where only a research report can be followed up.
+     *
+     * @param  array{kind: string, task: YakTask}  $work
+     */
+    private function startsNewRequest(array $work, TaskDescription $description): bool
+    {
+        return ThreadWork::namesOtherRepository($work['task'], $description->repository)
+            || ($work['kind'] === ThreadWork::RESEARCH && ($description->metadata['mode'] ?? null) === TaskMode::Fix->value);
+    }
+
+    /**
+     * Continues the work a thread reply is for: answers the open question, follows up on a held change, an open PR or
+     * a research report, queues behind a running task, or retries a stopped one.
+     *
+     * @param  array{kind: string, task: YakTask}|null  $work
+     * @param  array<string, mixed>  $event
+     */
+    private function continueWork(?array $work, Request $request, array $event): JsonResponse
+    {
+        if ($work === null) {
+            return response()->json(['ok' => true]);
+        }
+
+        $task = $work['task'];
+        $userId = $event['user'] ?? null;
+        $authorName = UserNameResolver::resolve((string) $userId);
+        $replier = $this->slackUser($userId);
+        ['text' => $text, 'card' => $card] = $this->slackReply($request, $event);
+
+        if ($work['kind'] === ThreadWork::CLARIFICATION) {
+            $replyText = app(ReplyGate::class)->withoutYakMention($request, (string) ($event['text'] ?? ''));
+            TaskLogger::info($task, 'Clarification received');
+
+            if (RepoClarificationResolver::awaitingRepoChoice($task)) {
+                RepoClarificationResolver::resolve($task, $replyText);
+            } elseif (ClarificationMessage::acceptsReply($task)) {
+                app(ClarificationAnswerSubmitter::class)->submitReply($task, $replyText, $authorName ?? 'Slack user', 'slack', $replier);
             } else {
-                SendNotificationJob::dispatch($clarificationTask, NotificationType::Clarification, ClarificationMessage::pointToForm($clarificationTask), personalize: false);
+                SendNotificationJob::dispatch($task, NotificationType::Clarification, ClarificationMessage::pointToForm($task), personalize: false);
             }
 
             return response()->json(['ok' => true, 'handled' => 'clarification_reply']);
         }
 
-        $heldTask = YakTask::where('slack_channel', $channel)
-            ->where('slack_thread_ts', $threadTs)
-            ->where('status', TaskStatus::AwaitingCoOwner)
-            ->latest('id')
-            ->first();
+        if ($work['kind'] === ThreadWork::OPEN_PULL_REQUEST && ! $task->prIsOpen()) {
+            SendNotificationJob::dispatch($task, NotificationType::Error, "This PR is already merged or closed — start a new request and I'll pick it up.");
 
-        if ($heldTask !== null) {
-            if (trim((string) ($event['text'] ?? '')) === '') {
-                return response()->json(['ok' => true]);
-            }
+            Telemetry::feature('follow_up_declined', ['reason' => 'pr_closed'], task: $task, source: 'slack');
 
-            ['text' => $text, 'card' => $card] = $this->slackReply($event);
-
-            TaskLogger::info($heldTask, 'Follow-up received via Slack thread while held for a co-owner');
-            app(FollowUpTaskFactory::class)->create($heldTask, $text, 'slack', authorName: UserNameResolver::resolve((string) ($event['user'] ?? '')), slackFollowUpUserId: $event['user'] ?? null, replier: $this->slackUser($event['user'] ?? null), channelCard: $card);
-
-            return response()->json(['ok' => true, 'handled' => 'follow_up']);
+            return response()->json(['ok' => true, 'skipped' => 'pr_closed']);
         }
 
-        $followUpTask = YakTask::where('slack_channel', $channel)
-            ->where('slack_thread_ts', $threadTs)
-            ->whereNotNull('pr_url')
-            ->latest()
-            ->first();
-
-        if ($followUpTask !== null) {
-            if (trim((string) ($event['text'] ?? '')) === '') {
-                return response()->json(['ok' => true]);
-            }
-
-            ['text' => $text, 'card' => $card] = $this->slackReply($event);
-
-            if (! $followUpTask->prIsOpen()) {
-                SendNotificationJob::dispatch($followUpTask, NotificationType::Error, "This PR is already merged or closed — start a new request and I'll pick it up.");
-
-                Telemetry::feature('follow_up_declined', ['reason' => 'pr_closed'], task: $followUpTask, source: 'slack');
-
-                return response()->json(['ok' => true, 'skipped' => 'pr_closed']);
-            }
-
-            TaskLogger::info($followUpTask, 'Follow-up received via Slack thread');
-            app(FollowUpTaskFactory::class)->create($followUpTask, $text, 'slack', authorName: UserNameResolver::resolve((string) ($event['user'] ?? '')), slackFollowUpUserId: $event['user'] ?? null, replier: $this->slackUser($event['user'] ?? null), channelCard: $card);
-
-            return response()->json(['ok' => true, 'handled' => 'follow_up']);
-        }
-
-        $researchTask = YakTask::where('slack_channel', $channel)
-            ->where('slack_thread_ts', $threadTs)
-            ->latest('id')
-            ->first();
-
-        if ($researchTask !== null && $researchTask->mode === TaskMode::Research && $researchTask->acceptsFollowUp()) {
-            if (trim((string) ($event['text'] ?? '')) === '') {
-                return response()->json(['ok' => true]);
-            }
-
-            ['text' => $text, 'card' => $card] = $this->slackReply($event);
-
-            TaskLogger::info($researchTask, 'Research follow-up received via Slack thread');
-            app(FollowUpTaskFactory::class)->create($researchTask, $text, 'slack', authorName: UserNameResolver::resolve((string) ($event['user'] ?? '')), slackFollowUpUserId: $event['user'] ?? null, replier: $this->slackUser($event['user'] ?? null), channelCard: $card);
-
-            return response()->json(['ok' => true, 'handled' => 'follow_up']);
-        }
-
-        $activeTask = YakTask::where('slack_channel', $channel)
-            ->where('slack_thread_ts', $threadTs)
-            ->whereIn('status', [TaskStatus::Running, TaskStatus::AwaitingCi, TaskStatus::Retrying])
-            ->latest()
-            ->first();
-
-        if ($activeTask !== null) {
-            if (trim((string) ($event['text'] ?? '')) === '') {
-                return response()->json(['ok' => true]);
-            }
-
-            ['text' => $text, 'card' => $card] = $this->slackReply($event);
-
-            PendingSteeringMessage::queueFor($activeTask, $text, 'slack', authorName: UserNameResolver::resolve((string) ($event['user'] ?? '')), authorUserId: $this->slackUser($event['user'] ?? null)?->id, channelCard: $card);
-            TaskLogger::info($activeTask, 'Steering reply queued (mid-run)');
-            $this->reactToReply($channel, (string) ($event['ts'] ?? ''));
+        if ($work['kind'] === ThreadWork::ACTIVE) {
+            PendingSteeringMessage::queueFor($task, $text, 'slack', authorName: $authorName, authorUserId: $replier?->id, channelCard: $card);
+            TaskLogger::info($task, 'Steering reply queued (mid-run)');
+            $this->reactToReply((string) ($event['channel'] ?? ''), (string) ($event['ts'] ?? ''));
 
             return response()->json(['ok' => true, 'handled' => 'steering']);
         }
 
-        $stoppedTask = $this->stoppedTaskInThread((string) $channel, (string) $threadTs);
-
-        if ($stoppedTask !== null) {
-            if (trim((string) ($event['text'] ?? '')) === '') {
-                return response()->json(['ok' => true]);
-            }
-
-            ['text' => $text, 'card' => $card] = $this->slackReply($event);
-
-            return $this->replyToStoppedTask($stoppedTask, $text, (string) $channel, (string) ($event['ts'] ?? ''), $event['user'] ?? null, $card);
+        if ($work['kind'] === ThreadWork::STOPPED) {
+            return $this->replyToStoppedTask($task, $text, $userId, $card);
         }
 
-        return response()->json(['ok' => true]);
+        TaskLogger::info($task, match ($work['kind']) {
+            ThreadWork::HELD => 'Follow-up received via Slack thread while held for a co-owner',
+            ThreadWork::RESEARCH => 'Research follow-up received via Slack thread',
+            default => 'Follow-up received via Slack thread',
+        });
+        app(FollowUpTaskFactory::class)->create($task, $text, 'slack', authorName: $authorName, slackFollowUpUserId: $userId, replier: $replier, channelCard: $card);
+
+        return response()->json(['ok' => true, 'handled' => 'follow_up']);
     }
 
     /**
-     * A thread reply's text as Markdown, and the card the thread shows around it.
+     * A thread reply's text as Markdown without the mention of Yak, and the card the thread shows around it.
      *
      * @param  array<string, mixed>  $event
      * @return array{text: string, card: array<string, mixed>}
      */
-    private function slackReply(array $event): array
+    private function slackReply(Request $request, array $event): array
     {
-        $markup = SlackMarkup::toMarkdown((string) ($event['text'] ?? ''));
-        $threadTs = $event['thread_ts'] ?? null;
+        $markup = SlackMarkup::toMarkdown(app(ReplyGate::class)->withoutYakMention($request, (string) ($event['text'] ?? '')));
+        $threadTs = $event['thread_ts'] ?? $event['ts'] ?? null;
         $userId = $event['user'] ?? null;
 
         return [
@@ -598,44 +622,10 @@ class WebhookController extends Controller
     }
 
     /**
-     * The thread's newest task when it stopped without a PR, so a reply can retry it.
-     */
-    private function stoppedTaskInThread(string $channel, string $threadTs): ?YakTask
-    {
-        if ($channel === '' || $threadTs === '') {
-            return null;
-        }
-
-        $task = YakTask::where('slack_channel', $channel)
-            ->where('slack_thread_ts', $threadTs)
-            ->latest('id')
-            ->first();
-
-        return $task !== null
-            && $task->pr_url === null
-            && in_array($task->status, [TaskStatus::Failed, TaskStatus::Expired, TaskStatus::Cancelled], true)
-            ? $task
-            : null;
-    }
-
-    /**
-     * A reply that mentions Yak arrives twice, as an app mention and as a message.
-     * Whichever arrives first claims the message, so the other leaves it alone.
-     */
-    private function wasHandledAsStoppedReply(string $channel, string $messageTs): bool
-    {
-        return $messageTs !== '' && Cache::has("slack-stopped-reply:{$channel}:{$messageTs}");
-    }
-
-    /**
      * @param  array<string, mixed>|null  $channelCard
      */
-    private function replyToStoppedTask(YakTask $task, string $text, string $channel, string $messageTs, ?string $userId, ?array $channelCard = null): JsonResponse
+    private function replyToStoppedTask(YakTask $task, string $text, ?string $userId, ?array $channelCard = null): JsonResponse
     {
-        if ($messageTs !== '' && ! Cache::add("slack-stopped-reply:{$channel}:{$messageTs}", true, 300)) {
-            return response()->json(['ok' => true, 'skipped' => 'handled_as_stopped_reply']);
-        }
-
         $reply = app(StoppedTaskReplies::class)->handle($task, $text, 'slack', UserNameResolver::resolve((string) $userId), authorUserId: $this->slackUser($userId)?->id, channelCard: $channelCard);
         SendNotificationJob::dispatch($task, NotificationType::Progress, $reply, personalize: false);
 

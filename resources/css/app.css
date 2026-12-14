@@ -38,6 +38,8 @@
 @theme inline {
     --color-merged: var(--merged);
     --color-merged-soft: var(--merged-soft);
+    --color-public: var(--public);
+    --color-public-soft: var(--public-soft);
 }
 
 /*
@@ -50,6 +52,12 @@
  * is the button colour at 9% (dark: 14%) so it works over any surface, and the
  * ring is the button colour at 34% alpha.
  */
+/* A public repo: its badge and the check before text reaches it. */
+:root {
+    --public: light-dark(#245f92, #8fbde6);
+    --public-soft: light-dark(#e6eff7, #1d2c3a);
+}
+
 :root {
     --accent: light-dark(#b45c35, #d58f71);
     --accent-soft: light-dark(rgba(180, 92, 53, 0.09), rgba(213, 143, 113, 0.14));

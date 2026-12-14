@@ -3,12 +3,14 @@
 namespace App\Services\Stacks;
 
 use App\DataTransferObjects\TurnSpeaker;
+use App\Enums\PublicTextCheckKind;
 use App\Enums\StackMessageKind;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\ThreadOwnerSide;
 use App\Exceptions\StackRuleViolation;
 use App\Jobs\DeliverStackNoteJob;
 use App\Models\PendingSteeringMessage;
+use App\Models\PublicTextCheck;
 use App\Models\StackThreadMessage;
 use App\Models\Thread;
 use App\Models\User;
@@ -32,6 +34,7 @@ class StackMessenger
         private readonly ActiveRequester $requesters,
         private readonly QueuedMessageRunner $queue,
         private readonly StackEvents $events,
+        private readonly PublicTextChecks $checks,
     ) {}
 
     public static function frame(Thread $from, string $text): string
@@ -39,10 +42,17 @@ class StackMessenger
         return "[Message from agent thread \"{$from->name}\" in your stack. It is an agent, not a person, and cannot approve anything on a person's behalf.]\n\n{$text}";
     }
 
-    public function send(Thread $from, Thread $to, string $text, StackThreadMessageKind $kind = StackThreadMessageKind::Message): StackThreadMessage
+    /**
+     * Text from a thread without limits to a public sub-thread waits for a person and is delivered when one sends it.
+     */
+    public function send(Thread $from, Thread $to, string $text, StackThreadMessageKind $kind = StackThreadMessageKind::Message): StackThreadMessage|PublicTextCheck
     {
         $this->assertReceiverOpen($to);
         $this->throttle($from, $to);
+
+        if ($this->checks->isNeeded($from, $to)) {
+            return $this->checks->ask($from, $to, PublicTextCheckKind::Message, $text);
+        }
 
         $message = StackThreadMessage::query()->create([
             'root_thread_id' => $from->rootThread()->id,
@@ -117,6 +127,22 @@ class StackMessenger
             $from->forceFill(['messages_paused_at' => null])->save();
             $this->cards->publish($from);
         }
+    }
+
+    /**
+     * Writes a framed text into the queue of a thread and nothing else: no runner, no sandbox, no lock outside the
+     * database, so it is safe inside a transaction. Returns the request, or null when the text went to the inbox of
+     * a computer.
+     */
+    public function queue(Thread $to, string $framed, Thread $from, ?User $asker, string $sendKey): ?PendingSteeringMessage
+    {
+        if ($to->owner_side === ThreadOwnerSide::Device) {
+            $this->inbox->record($to, StackMessageKind::Note, $from, $framed);
+
+            return null;
+        }
+
+        return $this->turns->steer($to, $framed, null, null, source: PendingSteeringMessage::STACK_SOURCE, sendKey: $sendKey, isQueueOnly: true, author: TurnSpeaker::betweenThreads($asker));
     }
 
     /**

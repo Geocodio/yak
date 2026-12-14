@@ -57,6 +57,11 @@ pest()->extend(TestCase::class)
             {
                 return true;
             }
+
+            public function botUserId(): ?string
+            {
+                return 'U_BOT_ID';
+            }
         });
 
         // Most tests never touch GitHub. They see the database values, as a

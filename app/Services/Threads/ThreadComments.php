@@ -34,15 +34,18 @@ class ThreadComments
     /**
      * Stores the comment and its event under the thread row lock: the author joins the thread's people first, so the
      * event carries their colour. A repeated `$sendKey` returns the stored comment and does nothing else.
+     *
+     * A comment carried in from a chat channel passes `$channelAuthorName`: its author may have no Yak account, never
+     * joins the thread's people, and the text names nobody, so nobody is pushed.
      */
-    public function add(Thread $thread, User $author, string $body, ?string $sendKey = null): ThreadComment
+    public function add(Thread $thread, ?User $author, string $body, ?string $sendKey = null, ?string $channelAuthorName = null): ThreadComment
     {
         $startedSharedWork = false;
         $isNew = false;
         $mentioned = [];
         $typedNames = [];
 
-        $comment = ShortLockWait::threadTransaction(function () use ($thread, $author, $body, $sendKey, &$startedSharedWork, &$isNew, &$mentioned, &$typedNames): ThreadComment {
+        $comment = ShortLockWait::threadTransaction(function () use ($thread, $author, $body, $sendKey, $channelAuthorName, &$startedSharedWork, &$isNew, &$mentioned, &$typedNames): ThreadComment {
             $locked = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
 
             if ($sendKey !== null) {
@@ -55,7 +58,10 @@ class ThreadComments
 
             $isNew = true;
             $hadSharedWork = $locked->hasSharedWork();
-            app(ThreadParticipants::class)->record($locked, $author, now());
+            if ($channelAuthorName === null) {
+                app(ThreadParticipants::class)->record($locked, $author, now());
+            }
+
             $startedSharedWork = ! $hadSharedWork && $locked->hasSharedWork();
 
             $isFirst = $locked->first_comment_at === null;
@@ -66,13 +72,14 @@ class ThreadComments
                 $locked->syncOriginalAttribute('first_comment_at');
             }
 
-            $mentioned = $this->mentionedIn($locked, $author, $body, $typedNames);
+            $mentioned = $channelAuthorName === null && $author !== null ? $this->mentionedIn($locked, $author, $body, $typedNames) : [];
             $resolver = PersonRefData::resolver($locked);
+            $authorName = $author === null ? ($channelAuthorName ?? 'Someone') : $author->name;
 
             $comment = ThreadComment::query()->create([
                 'thread_id' => $locked->id,
-                'author_user_id' => $author->id,
-                'author_name' => $author->name,
+                'author_user_id' => $author?->id,
+                'author_name' => $authorName,
                 'body' => $body,
                 'mentions' => array_map(fn (User $user): int => $user->id, $mentioned),
                 'send_key' => $sendKey,
@@ -80,7 +87,7 @@ class ThreadComments
 
             $event = $this->publisher->record($locked->id, 'comment', [
                 'id' => $comment->id,
-                'author' => $resolver($author),
+                'author' => $resolver($author, $authorName),
                 'html' => ThreadMessagesData::markNames(Markdown::toHtml($body), $typedNames),
                 'mentions' => array_map(fn (User $user): ?array => $resolver($user), $mentioned),
                 'isFirst' => $isFirst,
@@ -97,7 +104,7 @@ class ThreadComments
             ThreadShowChanged::publish($thread->id);
         }
 
-        if ($isNew) {
+        if ($isNew && $author !== null) {
             $this->pushMentions($thread, $author, $comment, $mentioned);
         }
 
@@ -120,7 +127,8 @@ class ThreadComments
     }
 
     /**
-     * What goes in front of a turn's text: each comment under its own speaker line, separated by a blank line.
+     * What goes in front of a turn's text: each comment under its own speaker line, separated by a blank line. A name
+     * with no Yak user behind it (a Slack display name, or a removed user) is marked as not verified.
      *
      * @param  Collection<int, ThreadComment>  $comments
      */
@@ -130,7 +138,7 @@ class ThreadComments
             return null;
         }
 
-        return $comments->map(fn (ThreadComment $comment): string => SpeakerLine::wrap('comment', $comment->author_name, $comment->body))->implode("\n\n");
+        return $comments->map(fn (ThreadComment $comment): string => SpeakerLine::wrap('comment', $comment->author_name, $comment->body, $comment->author_user_id === null ? 'thread' : null))->implode("\n\n");
     }
 
     /**

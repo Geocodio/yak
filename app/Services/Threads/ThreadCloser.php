@@ -5,6 +5,7 @@ namespace App\Services\Threads;
 use App\Enums\ThreadStatus;
 use App\Models\Thread;
 use App\Services\Push\LiveActivities\LiveActivities;
+use App\Services\Stacks\PublicTextChecks;
 use App\Services\Stacks\StackBranchCleanup;
 use App\Services\Stacks\StackProgress;
 use App\Services\Stacks\StackThreadCloser;
@@ -45,6 +46,7 @@ class ThreadCloser
             'closed_at' => now(),
             'close_reason' => $thread->close_reason === 'moved' ? 'moved' : $reason,
         ])->save();
+        app(PublicTextChecks::class)->closeWaitingFor($thread);
 
         try {
             app(LiveActivities::class)->threadClosed($thread);

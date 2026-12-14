@@ -178,6 +178,57 @@
 }
 
 /* The headline and subline sit on a soft glow of the page colour so the rings never cut through the words. */
+/*
+ * The pull requests under the prompt box. The placeholders shine one after the other while GitHub is asked, and the
+ * section fades when there is nothing to list. The fade always runs, because its end unmounts the section.
+ */
+.pull-request-placeholder {
+    position: relative;
+    display: block;
+    flex-shrink: 0;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--text-3) 23%, var(--panel));
+}
+
+.pull-requests-leave {
+    pointer-events: none;
+    animation: pull-requests-leave 300ms ease-out forwards;
+}
+
+@keyframes pull-requests-leave {
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes pull-request-shine {
+    from {
+        translate: -100% 0;
+    }
+
+    55%,
+    to {
+        translate: 100% 0;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .pull-request-placeholder::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        translate: -100% 0;
+        background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--panel) 75%, transparent), transparent);
+        animation: pull-request-shine 1.7s ease-in-out var(--row-delay, 0ms) infinite;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pull-requests-leave {
+        animation-duration: 1ms;
+    }
+}
+
 .start-glow {
     text-shadow:
         0 0 14px var(--bg),

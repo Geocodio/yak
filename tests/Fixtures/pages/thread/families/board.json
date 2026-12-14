@@ -380,12 +380,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -393,7 +387,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -804,6 +804,10 @@
                     ],
                     "question": null,
                     "takenOver": null,
+                    "repoIsPublic": false,
+                    "publicTextChecks": [],
+                    "publicTextIsSentAndWaits": false,
+                    "publicTextDecider": null,
                     "createdAt": "2026-03-02T09:30:00+00:00",
                     "startedAt": "2026-03-02T09:10:00+00:00",
                     "finishedAt": "2026-03-02T09:22:00+00:00",
@@ -864,6 +868,10 @@
                     ],
                     "question": null,
                     "takenOver": null,
+                    "repoIsPublic": false,
+                    "publicTextChecks": [],
+                    "publicTextIsSentAndWaits": false,
+                    "publicTextDecider": null,
                     "createdAt": "2026-03-02T09:30:00+00:00",
                     "startedAt": "2026-03-02T09:10:00+00:00",
                     "finishedAt": null,
@@ -918,6 +926,10 @@
                     ],
                     "question": null,
                     "takenOver": null,
+                    "repoIsPublic": false,
+                    "publicTextChecks": [],
+                    "publicTextIsSentAndWaits": false,
+                    "publicTextDecider": null,
                     "createdAt": "2026-03-02T09:30:00+00:00",
                     "startedAt": "2026-03-02T09:10:00+00:00",
                     "finishedAt": "2026-03-02T09:18:00+00:00",
@@ -983,7 +995,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
     "sharedProps": [
         "errors",
         "auth",
@@ -1020,7 +1032,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "ygcxc6c6",
+                        "childThreadId": "25b07qnq",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1043,7 +1055,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "t8vxx7cs",
+                        "childThreadId": "wwmcp2vf",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1066,7 +1078,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "0n7j3smz",
+                        "childThreadId": "21h3jyz5",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1095,7 +1107,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "13841e23ed12"
+                        "showKey": "fa5a72971ea2"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1109,7 +1121,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "d4e8202a8ee6"
+                        "showKey": "559a191f680f"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1123,7 +1135,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "b5e8a13f4c32"
+                        "showKey": "e37b930e37c9"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }

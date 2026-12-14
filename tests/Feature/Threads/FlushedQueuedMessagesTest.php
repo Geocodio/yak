@@ -42,6 +42,7 @@ require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 require_once __DIR__ . '/../../Support/FinishTurnHelpers.php';
 
 beforeEach(function () {
+    fakeSlackReplyCheck();
     Queue::fake();
     config()->set('yak.channels.slack', ['driver' => 'slack', 'bot_token' => 'xoxb-test-token', 'signing_secret' => 'test-slack-signing-secret']);
     useGitHubAppKey();

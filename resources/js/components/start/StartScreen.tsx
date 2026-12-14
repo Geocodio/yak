@@ -2,6 +2,7 @@ import { Search, SquarePlus, Wrench, type LucideIcon } from 'lucide-react';
 import { useMemo, useRef, useState, type ComponentProps } from 'react';
 import { YakMark } from '@/components/brand/YakMark';
 import { StartThreadPanel } from '@/components/threads/start/StartThreadPanel';
+import type { OpenPullRequest } from '@/types/existing-work';
 import { ContourField } from './ContourField';
 import { MyPullRequests } from './MyPullRequests';
 import { PromptExamples } from './PromptParts';
@@ -13,14 +14,16 @@ const EXAMPLES: { icon: LucideIcon; text: string; mode: StartExample['mode'] }[]
     { icon: Search, text: 'Find out why docs search feels slow', mode: 'research' },
 ];
 
-type Props = Omit<ComponentProps<typeof StartThreadPanel>, 'example' | 'startWork'> & { testId: string };
+type Props = Omit<ComponentProps<typeof StartThreadPanel>, 'example' | 'startWork'> & { testId: string; myPullRequests: OpenPullRequest[] | null };
 
 /**
  * The start screen: contour terrain behind a centred column with the mark, the
- * headline, the composer, the viewer's open pull requests and a few example requests. The terrain reacts to the
+ * headline, the composer, a few example requests and the viewer's open pull requests. The terrain reacts to the
  * composer through `StartFieldContext`.
+ *
+ * The column starts at a fixed height and the pull requests come last, so nothing moves when GitHub answers.
  */
-export function StartScreen({ testId, ...panelProps }: Props) {
+export function StartScreen({ testId, myPullRequests, ...panelProps }: Props) {
     const composerRef = useRef<HTMLDivElement>(null);
     const handleRef = useRef<StartFieldHandle | null>(null);
     const [example, setExample] = useState<StartExample | undefined>(undefined);
@@ -39,7 +42,7 @@ export function StartScreen({ testId, ...panelProps }: Props) {
 
     return (
         <div className="relative min-h-0 flex-1 overflow-y-auto" data-testid={testId}>
-            <div className="relative flex min-h-full items-center justify-center overflow-hidden pb-8 pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pt-16 max-sm:pt-[60px]">
+            <div className="relative flex min-h-full items-start justify-center overflow-hidden pb-8 pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pt-[max(60px,calc(50svh-350px))]">
                 <ContourField anchorRef={composerRef} handleRef={handleRef} />
                 <div className="relative z-[2] flex w-full min-w-0 max-w-[700px] flex-col items-center" data-testid="start-screen">
                     <YakMark className="mb-2.5 size-[52px] drop-shadow-[0_6px_10px_rgba(26,26,31,0.14)] sm:size-[60px]" title="Yak" />
@@ -54,8 +57,8 @@ export function StartScreen({ testId, ...panelProps }: Props) {
                         </StartFieldContext>
                     </div>
 
-                    <MyPullRequests onContinue={(work) => setStartWork({ id: ++pickCount.current, work })} />
                     <PromptExamples examples={EXAMPLES} onPick={({ text, mode }) => setExample({ id: ++pickCount.current, text, mode })} testId="start-examples" />
+                    <MyPullRequests remembered={myPullRequests} onContinue={(work) => setStartWork({ id: ++pickCount.current, work })} />
                 </div>
             </div>
         </div>
