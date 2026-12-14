@@ -1,6 +1,116 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Approve this Mac in your browser. The code there must be %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Approve this Mac in your browser. The code there must be %@."
+          }
+        }
+      }
+    },
+    "Approve this Mac in your browser. The code there must be **%@**." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Approve this Mac in your browser. The code there must be **%@**."
+          }
+        }
+      }
+    },
+    "Cancel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "Check again" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check again"
+          }
+        }
+      }
+    },
+    "Connect to your Yak" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect to your Yak"
+          }
+        }
+      }
+    },
+    "Connected to %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected to %@."
+          }
+        }
+      }
+    },
+    "Enter the address you open in the browser." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the address you open in the browser."
+          }
+        }
+      }
+    },
+    "Found Yak. This app works with it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Found Yak. This app works with it."
+          }
+        }
+      }
+    },
+    "Looking for Yak" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for Yak"
+          }
+        }
+      }
+    },
+    "No answer from this address. Check your connection or VPN." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No answer from this address. Check your connection or VPN."
+          }
+        }
+      }
+    },
+    "Open the browser again" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the browser again"
+          }
+        }
+      }
+    },
     "Quit Yak" : {
       "localizations" : {
         "en" : {
@@ -11,12 +121,122 @@
         }
       }
     },
+    "Sign in with your browser" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in with your browser"
+          }
+        }
+      }
+    },
+    "Start again" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start again"
+          }
+        }
+      }
+    },
+    "The sign-in did not finish. Try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sign-in did not finish. Try again."
+          }
+        }
+      }
+    },
+    "The sign-in was not approved in time. Start again when you are ready." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sign-in was not approved in time. Start again when you are ready."
+          }
+        }
+      }
+    },
+    "There is no Yak at this address. Use the address you open in the browser." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is no Yak at this address. Use the address you open in the browser."
+          }
+        }
+      }
+    },
+    "This Yak needs an update before the Mac app works with it. Ask the person who runs it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Yak needs an update before the Mac app works with it. Ask the person who runs it."
+          }
+        }
+      }
+    },
+    "This app is too old for this Yak. Update the app, then try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app is too old for this Yak. Update the app, then try again."
+          }
+        }
+      }
+    },
+    "Try again" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again"
+          }
+        }
+      }
+    },
+    "Use an address that starts with https." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use an address that starts with https."
+          }
+        }
+      }
+    },
     "Yak Quick" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yak Quick"
+          }
+        }
+      }
+    },
+    "Yak address" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yak address"
+          }
+        }
+      }
+    },
+    "Your browser opens, you approve this Mac, and you come back here signed in." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your browser opens, you approve this Mac, and you come back here signed in."
           }
         }
       }

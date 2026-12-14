@@ -18,23 +18,39 @@ struct QuickApp: App {
 /// Keeps one copy of the app running, builds the sessions of every installation and tells them when the Mac wakes.
 @MainActor
 final class QuickAppDelegate: NSObject, NSApplicationDelegate {
-    private var sessions: QuickSessions?
+    private var services: AppServices?
+    private var connectWindow: ConnectWindowController?
     private var wakeObserver: (any NSObjectProtocol)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+            if let folder = StateRenderer.requestedFolder {
+                StateRenderer.render(into: folder)
+                NSApplication.shared.terminate(nil)
+                return
+            }
+        #endif
         guard !activateRunningCopy() else {
             NSApplication.shared.terminate(nil)
             return
         }
-        let sessions = QuickSessions.makeForApp()
-        self.sessions = sessions
+        let services = AppServices.make()
+        let sessions = services.sessions
+        self.services = services
+        connectWindow = ConnectWindowController(makeModel: { services.makeConnectModel() })
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { _ in
             Task { @MainActor in await sessions.wake() }
         }
-        Task { await sessions.start() }
+        Task {
+            await sessions.start()
+            if sessions.installations.isEmpty { showConnect() }
+        }
     }
+
+    /// Opens the Connect window, or brings the open one to the front.
+    func showConnect() { connectWindow?.show() }
 
     /// True when an older copy of this app is running, which is then brought to the front. Of two copies started
     /// together the older one stays, so they never both quit.
