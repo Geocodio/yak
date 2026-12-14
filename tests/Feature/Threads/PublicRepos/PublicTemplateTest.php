@@ -7,9 +7,11 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Events\RepositoryBecamePublic;
 use App\Jobs\SetupYakJob;
+use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
+use App\Services\DeploymentContainerManager;
 use App\Services\IncusSandboxManager;
 use App\Services\Threads\PublicRepos\InvalidateTemplateOfPublicRepo;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
@@ -131,4 +133,40 @@ it('makes a thread wait while the template of a public repo is not built limited
 
     expect(app(RepositoryTemplateDrift::class)->mustWait($repository))->toBeTrue()
         ->and(YakTask::query()->where('repo', 'acme/api')->where('mode', TaskMode::Setup)->count())->toBe(1);
+});
+
+it('does not copy a template that was not built limited into a preview of a public repo, and sets it up once', function (): void {
+    Queue::fake();
+    Process::fake(['*' => Process::result()]);
+    app()->instance(IncusSandboxManager::class, new FakeSandboxManager);
+    $repository = Repository::factory()->public()->create(['slug' => 'acme/api', 'sandbox_snapshot' => 'yak-tpl-acme-api/v1', 'sandbox_built_limited' => false, 'current_template_version' => 1]);
+    $deployment = BranchDeployment::factory()->for($repository)->create(['container_name' => 'deploy-1', 'template_version' => 1]);
+    $manager = app(DeploymentContainerManager::class);
+
+    foreach ([1, 2] as $ignored) {
+        expect(fn () => $manager->createFromTemplate($deployment->fresh()))->toThrow(RuntimeException::class, 'The sandbox of this repo is being set up again. Start the preview again when it is ready.');
+    }
+
+    Process::assertNotRan(fn ($process): bool => str_contains((string) $process->command, 'incus copy'));
+    expect(YakTask::query()->where('repo', 'acme/api')->where('mode', TaskMode::Setup)->count())->toBe(1);
+});
+
+it('copies the template into a preview when the repo is private or the template was built limited', function (bool $isPublic, ?bool $builtLimited): void {
+    Process::fake(['*' => Process::result()]);
+    app()->instance(IncusSandboxManager::class, new FakeSandboxManager);
+    $factory = $isPublic ? Repository::factory()->public() : Repository::factory();
+    $repository = $factory->create(['slug' => 'acme/api', 'sandbox_snapshot' => 'yak-tpl-acme-api/v1', 'sandbox_built_limited' => $builtLimited, 'current_template_version' => 1]);
+    $deployment = BranchDeployment::factory()->for($repository)->create(['container_name' => 'deploy-1', 'template_version' => 1]);
+
+    app(DeploymentContainerManager::class)->createFromTemplate($deployment);
+
+    Process::assertRan(fn ($process): bool => str_contains((string) $process->command, 'incus copy'));
+})->with(['private, no mark' => [false, null], 'public, built limited' => [true, true]]);
+
+it('refuses a template of a setup that started while the repo was private and finished after it became public', function (): void {
+    [$repository] = runPublicSetup(['github_visibility' => GitHubVisibility::Private, 'sandbox_snapshot' => null]);
+    $repository->update(['github_visibility' => GitHubVisibility::Public]);
+
+    expect($repository->fresh()->sandbox_built_limited)->toBeFalse()
+        ->and(app(IncusSandboxManager::class)->isTemplateUpToDate($repository->fresh()))->toBeFalse();
 });
