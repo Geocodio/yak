@@ -180,6 +180,11 @@ class StackActions
         if ($brief !== null) {
             $child->brief = $brief;
             $child->brief_by_user_id = $actor?->id;
+
+            if (! $child->runs()->exists()) {
+                app(PublicTextChecks::class)->recordPersonEdit($child, $brief);
+            }
+
             $task->description = $brief;
             $part?->writtenBy($actor?->id)->forceFill(['brief' => $brief])->save();
         }

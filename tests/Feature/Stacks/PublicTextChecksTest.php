@@ -548,3 +548,104 @@ it('still waits for the text when the repo turns private and starts after the pe
 
     expect(publicTextStarts())->toBe(1);
 });
+
+it('starts a sent sub-thread with the brief that a person edited on Run again before the first run', function () {
+    $child = publicTextChild($this->parent);
+    app(PublicTextChecks::class)->send(publicTextBrief($child), "Sent title\n\nSent brief.", $this->owner);
+    $before = publicTextStarts();
+
+    expect(app(StackActions::class)->rerun($child, $this->owner, 'Edited brief.', isPersonRequest: true))->toBeTrue();
+
+    $fresh = $child->fresh();
+
+    expect($fresh->brief)->toBe('Edited brief.')
+        ->and(app(PublicTextChecks::class)->briefIsSent($fresh))->toBeTrue()
+        ->and(publicTextBrief($child)->sent_text)->toBe("Sent title\n\nEdited brief.")
+        ->and(publicTextStarts())->toBe($before + 1);
+
+    (new StartChildThreadJob($child->id))->handle(app(ChildSpawner::class));
+
+    expect(TaskRun::query()->where('thread_id', $child->id)->exists())->toBeTrue();
+});
+
+it('brings a left-out part back with a new sub-thread when a later plan names it again', function () {
+    proposePlan($this->parent, [planPart('site', ['repo' => 'acme/open']), planPart('api')]);
+    $old = ThreadPlanPart::query()->where('key', 'site')->sole()->childThread;
+    proposePlan($this->parent, [planPart('api')], callId: 'c2');
+
+    expect(ThreadPlanPart::query()->where('key', 'site')->sole()->child_thread_id)->toBeNull();
+
+    proposePlan($this->parent, [planPart('site', ['repo' => 'acme/open', 'brief' => 'New site text.']), planPart('api')], callId: 'c3');
+
+    $part = ThreadPlanPart::query()->where('key', 'site')->sole();
+    $new = $part->childThread;
+
+    expect($part->left_out_at)->toBeNull()->and($new->id)->not->toBe($old->id)->and($new->status)->not->toBe(ThreadStatus::Closed)
+        ->and(publicTextBrief($new)->state)->toBe(PublicTextCheckState::Waiting)
+        ->and(publicTextBrief($new)->text)->toContain('New site text.');
+});
+
+function publicTextFlakyEvents(int $failures): void
+{
+    app()->instance(StackEvents::class, new class(app(ThreadEventPublisher::class), $failures) extends StackEvents
+    {
+        public function __construct(ThreadEventPublisher $events, public int $failures)
+        {
+            parent::__construct($events);
+        }
+
+        public function recordBetween(Thread $from, Thread $to, string $kind, string $text, ?int $seconds = null): void
+        {
+            if ($this->failures-- > 0) {
+                throw new RuntimeException('down');
+            }
+
+            parent::recordBetween($from, $to, $kind, $text, $seconds);
+        }
+    });
+}
+
+it('delivers one message when the delivery fails after the text was queued, a second press and the sweep follow', function () {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'steer', 'queue')->andReturnNull()->byDefault();
+    $child = publicTextChild($this->parent);
+    app(PublicTextChecks::class)->send(publicTextBrief($child), 'Rename the flag', $this->owner);
+    $check = app(PublicTextChecks::class)->ask($this->parent, $child, PublicTextCheckKind::Message, 'Use the helper.');
+    publicTextFlakyEvents(1);
+
+    expect(fn () => app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner))->toThrow(RuntimeException::class);
+
+    app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner);
+    $this->travel(5)->minutes();
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($check->fresh()->delivered_at)->not->toBeNull()
+        ->and(StackThreadMessage::query()->where('to_thread_id', $child->id)->count())->toBe(1)
+        ->and(PendingSteeringMessage::query()->where('text', 'like', '%Use the helper.%')->count())->toBe(1);
+});
+
+it('delivers a message once when the process stopped between the commit and the delivery', function () {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'steer', 'queue')->andReturnNull()->byDefault();
+    $child = publicTextChild($this->parent);
+    app(PublicTextChecks::class)->send(publicTextBrief($child), 'Rename the flag', $this->owner);
+    $check = app(PublicTextChecks::class)->ask($this->parent, $child, PublicTextCheckKind::Message, 'Use the helper.');
+    $check->forceFill(['state' => PublicTextCheckState::Sent, 'sent_text' => 'Use the helper.', 'decided_by_user_id' => $this->owner->id, 'decided_at' => now()->subMinutes(5)])->save();
+
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+    app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner);
+
+    expect(StackThreadMessage::query()->where('to_thread_id', $child->id)->count())->toBe(1)
+        ->and(PendingSteeringMessage::query()->where('text', 'like', '%Use the helper.%')->count())->toBe(1);
+});
+
+it('answers a failed joint test with a very long summary without counting a send-back', function () {
+    proposePlan($this->parent, [planPart('site', ['repo' => 'acme/open']), planPart('api')], ['needs_joint_test' => true]);
+    $child = ThreadPlanPart::query()->where('key', 'site')->sole()->childThread;
+    app(PublicTextChecks::class)->send(publicTextBrief($child), 'Build the site', $this->owner);
+    jointTestTurn($this->parent);
+
+    $answer = app(YakToolRouter::class)->handle($this->parent->refresh(), new YakToolCall('c2', 'report_joint_test', ['passed' => false, 'summary' => 'The site and the api disagree. ' . str_repeat('x', PublicTextChecks::MAX_LENGTH + 5), 'must_change' => ['site']]));
+
+    expect($answer->isError)->toBeFalse()
+        ->and(mb_strlen(PublicTextCheck::query()->where('kind', PublicTextCheckKind::Rerun)->sole()->text))->toBeLessThanOrEqual(PublicTextChecks::MAX_LENGTH);
+});

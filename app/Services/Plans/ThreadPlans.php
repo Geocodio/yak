@@ -121,7 +121,7 @@ class ThreadPlans
 
                 if ($omittedChildId !== null && $this->checks->abandonWaitingBrief($omittedChildId)) {
                     $abandoned[] = $omittedChildId;
-                    $omittedPart->forceFill(['left_out_at' => now(), 'start_error' => null])->save();
+                    $omittedPart->forceFill(['left_out_at' => now(), 'start_error' => null, 'child_thread_id' => null])->save();
                 }
             }
 

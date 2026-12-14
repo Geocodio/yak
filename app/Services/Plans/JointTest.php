@@ -145,7 +145,7 @@ class JointTest
                 $text = "The test of all parts together failed:\n{$summary}";
 
                 if ($this->checks->isNeeded($thread, $child)) {
-                    $this->checks->ask($thread, $child, PublicTextCheckKind::Rerun, $text);
+                    $this->checks->ask($thread, $child, PublicTextCheckKind::Rerun, mb_substr($text, 0, PublicTextChecks::MAX_LENGTH));
                     $isSentBack = true;
                 } else {
                     $isSentBack = $this->stack->rerun($child, null, errorText: $text, speaker: $speaker);
