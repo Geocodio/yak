@@ -9,6 +9,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\ThreadPublishGuard;
 use Throwable;
 
 /**
@@ -29,6 +30,11 @@ class ExistingPullRequest
     public function linkIfBuiltOn(Thread $thread, ThreadRepository $primary): void
     {
         if ($primary->pull_request_url !== null || $primary->isWorkspace() || blank($primary->sandbox_path)) {
+            return;
+        }
+
+        // A link writes to GitHub as well: the list of related pull requests goes into the description.
+        if (ThreadPublishGuard::holdsBack($thread)) {
             return;
         }
 
@@ -67,25 +73,43 @@ class ExistingPullRequest
         $log = $this->sandboxes->exec($thread, ['git', '-C', $primary->sandbox_path, 'rev-list', '--max-count=' . self::MAX_COMMITS, "origin/{$defaultBranch}..HEAD"]);
         $commits = $log->successful() ? array_filter(explode("\n", trim($log->output()))) : [];
 
-        if ($commits === []) {
+        if ($commits === [] || ! $this->hasCommitMadeHere($thread, $primary, $commits)) {
             return null;
         }
 
-        $byHead = collect($this->github->listOpenPullRequests($installationId, $repository->github_full_name, orFail: true))
+        $open = collect($this->github->listOpenPullRequests($installationId, $repository->github_full_name, orFail: true));
+        $bases = $open->map(fn (array $pullRequest): string => (string) data_get($pullRequest, 'base.ref'))->push($defaultBranch);
+        $byHead = $open
             ->filter(fn (array $pullRequest): bool => strcasecmp((string) data_get($pullRequest, 'head.repo.full_name'), $repository->github_full_name) === 0
-                && data_get($pullRequest, 'head.ref') !== $defaultBranch)
+                && ! $bases->contains(data_get($pullRequest, 'head.ref')))
             ->keyBy(fn (array $pullRequest): string => (string) data_get($pullRequest, 'head.sha'));
 
         foreach ($commits as $commit) {
             $pullRequest = $byHead->get($commit);
 
             if ($pullRequest !== null) {
-                // Another thread's pull request is the base of this work, not its destination.
-                return ThreadRepository::query()->where('pull_request_url', $pullRequest['html_url'])->exists() ? null : $pullRequest;
+                // Another thread's pull request is the base of this work, not its destination. The same goes for a branch
+                // that several people share, such as a protected one or one that other pull requests merge into.
+                $isBaseOnly = ThreadRepository::query()->where('pull_request_url', $pullRequest['html_url'])->exists()
+                    || $this->github->isBranchProtected($installationId, $repository->github_full_name, (string) data_get($pullRequest, 'head.ref'));
+
+                return $isBaseOnly ? null : $pullRequest;
             }
         }
 
         return null;
+    }
+
+    /**
+     * Whether one of the commits was made in this sandbox. A thread that only checks out a pull request to read it does not continue it.
+     *
+     * @param  array<int, string>  $commits
+     */
+    private function hasCommitMadeHere(Thread $thread, ThreadRepository $primary, array $commits): bool
+    {
+        $made = $this->sandboxes->exec($thread, ['git', '-C', $primary->sandbox_path, 'log', '--walk-reflogs', '--extended-regexp', '--grep-reflog=^(commit|cherry-pick|revert)|\\(pick\\)', '--format=%H', 'HEAD']);
+
+        return $made->successful() && array_intersect($commits, explode("\n", trim($made->output()))) !== [];
     }
 
     /**
