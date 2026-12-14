@@ -1,5 +1,6 @@
 <?php
 
+use App\Ai\Agents\SlackReplyCheck;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\YakTask;
@@ -67,4 +68,12 @@ function heldRequest(array $attributes = [], array $taskAttributes = []): CoOwne
         'held_at' => now()->setTime(14, 5),
         ...$attributes,
     ]);
+}
+
+/**
+ * Fakes the check that decides whether a thread reply is for Yak.
+ */
+function fakeSlackReplyCheck(string $verdict = 'respond'): void
+{
+    SlackReplyCheck::fake(fn (): array => ['verdict' => $verdict, 'reason' => 'test']);
 }

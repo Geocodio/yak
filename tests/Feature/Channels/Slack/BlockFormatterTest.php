@@ -63,7 +63,19 @@ it('omits context chips for Clarification because the message already carries th
     );
 
     $types = array_column($blocks, 'type');
-    expect($types)->toBe(['section', 'actions']);
+    expect($types)->toBe(['section', 'actions', 'context']);
+});
+
+it('adds the mention hint to results and questions in a channel thread but not in a DM', function () {
+    $hint = fn (YakTask $task, NotificationType $type): bool => str_contains(json_encode(BlockFormatter::blocks($task, $type, 'Done', null)), 'Mention @Yak if I miss something');
+    $channelTask = YakTask::factory()->create(['slack_channel' => 'C123']);
+    $directTask = YakTask::factory()->create(['slack_channel' => 'D123']);
+
+    expect($hint($channelTask, NotificationType::Result))->toBeTrue()
+        ->and($hint($channelTask, NotificationType::Clarification))->toBeTrue()
+        ->and($hint($channelTask, NotificationType::Progress))->toBeFalse()
+        ->and($hint($directTask, NotificationType::Result))->toBeFalse()
+        ->and($hint($directTask, NotificationType::Clarification))->toBeFalse();
 });
 
 it('adds a View PR button when the task has a PR URL', function () {

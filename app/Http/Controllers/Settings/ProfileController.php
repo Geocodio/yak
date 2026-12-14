@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Settings;
 
 use App\Channels\ChannelRegistry;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureNotDesktopSession;
 use App\Http\Requests\Settings\UpdateDirectMessagesRequest;
 use App\Http\Requests\Settings\UpdateProfileRequest;
 use App\Models\User;
@@ -40,6 +41,11 @@ class ProfileController extends Controller
     public function update(UpdateProfileRequest $request): RedirectResponse
     {
         $user = $this->authenticatedUser();
+
+        // A new sign-in address would outlive the Mac that set it: the address lets whoever owns it sign in as this person.
+        if (EnsureNotDesktopSession::isDesktopSession($request) && $request->validated('email') !== $user->email) {
+            EnsureNotDesktopSession::refuse($request);
+        }
 
         $user->fill($request->validated());
 

@@ -24,14 +24,14 @@ Route::middleware(['auth'])->group(function () {
     Route::patch('settings/profile/direct-messages', [ProfileController::class, 'updateDirectMessages'])->name('profile.direct-messages.update');
     Route::post('settings/profile/resend-verification', [ProfileController::class, 'resendVerification'])->name('verification.resend');
 
-    Route::post('settings/profile/email-addresses', [EmailAddressController::class, 'store'])->name('profile.email-addresses.store');
-    Route::post('settings/profile/email-addresses/{emailAddress}/resend', [EmailAddressController::class, 'resend'])->name('profile.email-addresses.resend');
+    Route::post('settings/profile/email-addresses', [EmailAddressController::class, 'store'])->middleware('not.desktop')->name('profile.email-addresses.store');
+    Route::post('settings/profile/email-addresses/{emailAddress}/resend', [EmailAddressController::class, 'resend'])->middleware('not.desktop')->name('profile.email-addresses.resend');
     Route::delete('settings/profile/email-addresses/{emailAddress}', [EmailAddressController::class, 'destroy'])->name('profile.email-addresses.destroy');
     Route::get('email-addresses/{emailAddress}/confirm', [EmailAddressController::class, 'show'])->middleware('signed')->name('email-addresses.confirm.show');
     Route::post('email-addresses/{emailAddress}/confirm', [EmailAddressController::class, 'confirm'])->middleware('signed')->name('email-addresses.confirm');
 
-    Route::get('settings/github/connect', [GitHubAccountController::class, 'connect'])->name('settings.github.connect');
-    Route::get('settings/github/callback', [GitHubAccountController::class, 'callback'])->name('settings.github.callback');
+    Route::get('settings/github/connect', [GitHubAccountController::class, 'connect'])->middleware('not.desktop')->name('settings.github.connect');
+    Route::get('settings/github/callback', [GitHubAccountController::class, 'callback'])->middleware('not.desktop')->name('settings.github.callback');
     Route::delete('settings/github', [GitHubAccountController::class, 'disconnect'])->name('settings.github.disconnect');
 
     Route::delete('settings/account', [AccountController::class, 'destroy'])->name('account.destroy');
@@ -42,7 +42,7 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('settings/notifications', [NotificationController::class, 'edit'])->name('settings.notifications');
     Route::put('settings/notifications', [NotificationController::class, 'updatePreferences'])->name('settings.notifications.preferences');
-    Route::post('settings/notifications/devices', [PushDeviceController::class, 'store'])->name('settings.notifications.devices.store');
+    Route::post('settings/notifications/devices', [PushDeviceController::class, 'store'])->middleware('not.desktop')->name('settings.notifications.devices.store');
     Route::patch('settings/notifications/devices/{pushDevice}', [PushDeviceController::class, 'update'])->name('settings.notifications.devices.update');
     Route::delete('settings/notifications/devices/{pushDevice}', [PushDeviceController::class, 'destroy'])->name('settings.notifications.devices.destroy');
     Route::post('settings/notifications/devices/{pushDevice}/test', [PushDeviceController::class, 'test'])->name('settings.notifications.devices.test');
@@ -60,7 +60,7 @@ Route::middleware(['auth'])->group(function () {
     Route::patch('settings/claude-accounts/{account}', [ClaudeAccountController::class, 'update'])->name('settings.claude-accounts.update');
     Route::delete('settings/claude-accounts/{account}', [ClaudeAccountController::class, 'destroy'])->name('settings.claude-accounts.destroy');
     Route::get('settings/devices', [SettingsDeviceController::class, 'index'])->name('settings.devices');
-    Route::post('settings/devices/pairing-codes', [DevicePairingCodeController::class, 'store'])->middleware('throttle:10,1')->name('settings.devices.pairing-codes.store');
+    Route::post('settings/devices/pairing-codes', [DevicePairingCodeController::class, 'store'])->middleware(['throttle:10,1', 'not.desktop'])->name('settings.devices.pairing-codes.store');
     Route::get('settings/devices/pairing-codes/{devicePairingCode}', [DevicePairingCodeController::class, 'show'])->name('settings.devices.pairing-codes.show');
     Route::delete('settings/devices/{device}', [SettingsDeviceController::class, 'destroy'])->name('settings.devices.destroy');
     Route::get('settings/limits', [LimitsController::class, 'index'])->name('settings.limits');
@@ -69,7 +69,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('settings/people', [PeopleController::class, 'index'])->name('settings.people');
     Route::patch('settings/people/{user}', [PeopleController::class, 'update'])->name('settings.people.update');
     Route::get('settings/ssh-keys', [SshKeyController::class, 'index'])->name('settings.ssh-keys');
-    Route::post('settings/ssh-keys', [SshKeyController::class, 'store'])->name('settings.ssh-keys.store');
+    Route::post('settings/ssh-keys', [SshKeyController::class, 'store'])->middleware('not.desktop')->name('settings.ssh-keys.store');
     Route::post('settings/ssh-keys/refresh', [SshKeyController::class, 'refresh'])->name('settings.ssh-keys.refresh');
     Route::delete('settings/ssh-keys/{key}', [SshKeyController::class, 'destroy'])->name('settings.ssh-keys.destroy');
 });

@@ -125,7 +125,7 @@ class StackRules
             return null;
         }
 
-        $refusal = $this->publicRepoRefusal($parent, $kind, $slug);
+        $refusal = $this->publicRepoRefusal($parent, $slug);
 
         if ($refusal !== null) {
             throw new StackRuleViolation($refusal, personMessage: $refusal, field: 'repo');
@@ -142,19 +142,12 @@ class StackRules
 
     /**
      * Why a sub-thread may not work in `$slug` because of who can read it, or null. A sub-thread of a limited thread
-     * works in its parent's repo only. A thread without limits sends a sub-thread to a public repo only to read it.
+     * works in its parent's repo only. A thread without limits may send a sub-thread to a public repo: it is limited,
+     * and the text that it gets waits for a person.
      */
-    public function publicRepoRefusal(Thread $parent, ThreadKind $kind, string $slug): ?string
+    public function publicRepoRefusal(Thread $parent, string $slug): ?string
     {
-        if ($slug === $parent->repo) {
-            return null;
-        }
-
-        if ($parent->hasPublicRepoLimits()) {
-            return RepositoryMix::SUB_THREADS_STAY;
-        }
-
-        return $kind !== ThreadKind::Research && app(RepositoryMix::class)->isPublic($slug) ? RepositoryMix::separateThread($slug) : null;
+        return $slug !== $parent->repo && $parent->hasPublicRepoLimits() ? RepositoryMix::SUB_THREADS_STAY : null;
     }
 
     public function inSameStack(Thread $first, Thread $second): bool

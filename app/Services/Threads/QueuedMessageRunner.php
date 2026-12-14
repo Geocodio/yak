@@ -17,6 +17,7 @@ use App\Models\YakTask;
 use App\Services\FollowUpTaskFactory;
 use App\Services\Push\PushEvent;
 use App\Services\Push\ThreadPush;
+use App\Services\Stacks\PublicTextChecks;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -68,7 +69,8 @@ class QueuedMessageRunner
     /**
      * Starts the thread's next waiting request, or `$requestId` when it still waits. Nothing starts while the thread
      * is closed, has no repository, is blocked, is paused (unless `$ignoresPause`), runs a turn, waits on an answer,
-     * or its head is a follow-up task that has not started yet. `$resumedBecause` names why a block cleared, for the
+     * or its head is a follow-up task that has not started yet. A named request of a {@see PublicTextChecks} also
+     * waits when the work was stopped after it was written. `$resumedBecause` names why a block cleared, for the
      * handover line.
      */
     public function startNext(Thread $thread, bool $ignoresPause = false, ?int $requestId = null, int $attempt = 1, ?string $resumedBecause = null): ?TaskRun
@@ -176,7 +178,7 @@ class QueuedMessageRunner
             default => PendingSteeringMessage::nextRequestFor($thread),
         };
 
-        if ($request === null) {
+        if ($request === null || ($requestId !== null && ! $ignoresPause && PublicTextChecks::holdsRequest($thread, $request))) {
             return null;
         }
 

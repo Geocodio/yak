@@ -373,6 +373,25 @@ class AppService
     }
 
     /**
+     * Like findOpenPullRequestForBranch, but any failed answer throws, so a caller never mistakes an outage or a
+     * rate limit for a branch without a pull request.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findOpenPullRequestForBranchOrFail(int $installationId, string $repoSlug, string $branch, bool $isTimeBounded = false): ?array
+    {
+        $owner = explode('/', $repoSlug)[0];
+
+        /** @var array<int, array<string, mixed>> $pullRequests */
+        $pullRequests = $this->installationClient($installationId, $isTimeBounded)
+            ->get("https://api.github.com/repos/{$repoSlug}/pulls", ['head' => "{$owner}:{$branch}", 'state' => 'open'])
+            ->throw()
+            ->json();
+
+        return $pullRequests[0] ?? null;
+    }
+
+    /**
      * Returns whether GitHub accepted the comment; callers that care whether
      * it landed check the result, other callers may ignore it.
      */

@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api\App;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StartDeviceFlowRequest extends FormRequest
 {
@@ -19,11 +20,12 @@ class StartDeviceFlowRequest extends FormRequest
     }
 
     /**
-     * @return array<string, list<string>>
+     * @return array<string, list<mixed>>
      */
     public function rules(): array
     {
         return [
+            'kind' => ['nullable', Rule::in(['phone', 'mac'])],
             'name' => ['required', 'string', 'max:100', 'regex:/^[^\x00-\x1F\x7F]+$/u'],
             'model' => ['required', 'string', 'max:64'],
             'os_version' => ['required', 'string', 'max:32'],

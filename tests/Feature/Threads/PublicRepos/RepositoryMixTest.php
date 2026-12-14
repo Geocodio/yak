@@ -5,6 +5,7 @@ use App\DataTransferObjects\YakToolCall;
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
 use App\Enums\GitHubVisibility;
+use App\Enums\PublicTextCheckState;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\TeleportState;
@@ -18,6 +19,7 @@ use App\Jobs\Deployments\DestroyDeploymentJob;
 use App\Models\Automation;
 use App\Models\BranchDeployment;
 use App\Models\ClaudeAccount;
+use App\Models\PublicTextCheck;
 use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
@@ -234,20 +236,20 @@ it('refuses a plan part in another repo from a limited thread', function () {
     expect(ThreadPlanPart::query()->sole()->start_error)->toBe(RepositoryMix::SUB_THREADS_STAY);
 });
 
-it('sends a public repo to a separate thread when a private thread would build in it, and lets research read it', function () {
+it('lets a private thread give a public repo to a limited sub-thread whose brief waits, and lets research read it', function () {
     $parent = planParent();
     Repository::query()->where('slug', 'acme/website')->update(['github_visibility' => 'public']);
-    $implement = fn () => app(ChildSpawner::class)->spawn($parent, 'helper', 'Do it.', ThreadKind::Implement, null, repo: 'acme/website');
 
-    expect($implement)->toThrow(StackRuleViolation::class, 'Start a separate thread for acme/website.');
-
+    $implement = app(ChildSpawner::class)->spawn($parent, 'helper', 'Do it.', ThreadKind::Implement, null, repo: 'acme/website');
     $research = app(ChildSpawner::class)->spawn($parent, 'reader', 'Read it.', ThreadKind::Research, null, repo: 'acme/website');
 
-    expect($research->repo)->toBe('acme/website');
+    expect($implement->hasPublicRepoLimits())->toBeTrue()
+        ->and(PublicTextCheck::query()->where('to_thread_id', $implement->id)->sole()->state)->toBe(PublicTextCheckState::Waiting)
+        ->and($research->repo)->toBe('acme/website')->and($research->hasPublicRepoLimits())->toBeFalse();
 
     proposePlan($parent, [planPart('site', ['repo' => 'acme/website'])]);
 
-    expect(ThreadPlanPart::query()->sole()->start_error)->toBe('Start a separate thread for acme/website.');
+    expect(ThreadPlanPart::query()->sole()->start_error)->toBeNull();
 });
 
 it('tells a private thread to give the work of its public repo to a sub-thread', function () {

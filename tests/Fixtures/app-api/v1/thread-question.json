@@ -303,7 +303,7 @@
         "environmentSwitch": null,
         "environmentSwitches": [],
         "failure": null,
-        "hasDevices": true,
+        "hasDevices": false,
         "heldEvents": [],
         "link": "<volatile:string>",
         "openTeleportState": null,

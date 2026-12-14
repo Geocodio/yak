@@ -105,6 +105,16 @@ class BlockFormatter
             ];
         }
 
+        // 5. Channel threads only: replies are not all for Yak, so a result
+        // or a question says how to reach it. A DM thread is always for Yak.
+        $isChannelThread = ! str_starts_with((string) $task->slack_channel, 'D');
+        if ($isChannelThread && in_array($type, [NotificationType::Result, NotificationType::Clarification], true)) {
+            $blocks[] = [
+                'type' => 'context',
+                'elements' => [['type' => 'mrkdwn', 'text' => 'Mention @Yak if I miss something']],
+            ];
+        }
+
         return $blocks;
     }
 

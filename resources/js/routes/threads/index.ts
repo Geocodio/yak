@@ -9,6 +9,7 @@ import decisions from './decisions'
 import stepLimit from './step-limit'
 import connectionRequests from './connection-requests'
 import plan from './plan'
+import publicText from './public-text'
 import checklist from './checklist'
 import repositoryAnswer from './repository-answer'
 import ci from './ci'
@@ -1254,7 +1255,7 @@ repositoryAccess.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::existingWork
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:23
 * @route '/threads/new/existing-work'
 */
 export const existingWork = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1269,7 +1270,7 @@ existingWork.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::existingWork
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:23
 * @route '/threads/new/existing-work'
 */
 existingWork.url = (options?: RouteQueryOptions) => {
@@ -1278,7 +1279,7 @@ existingWork.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::existingWork
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:23
 * @route '/threads/new/existing-work'
 */
 existingWork.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1288,7 +1289,7 @@ existingWork.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::existingWork
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:23
 * @route '/threads/new/existing-work'
 */
 existingWork.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1298,7 +1299,7 @@ existingWork.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::myPullRequests
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:38
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:39
 * @route '/threads/new/my-pull-requests'
 */
 export const myPullRequests = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1313,7 +1314,7 @@ myPullRequests.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::myPullRequests
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:38
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:39
 * @route '/threads/new/my-pull-requests'
 */
 myPullRequests.url = (options?: RouteQueryOptions) => {
@@ -1322,7 +1323,7 @@ myPullRequests.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::myPullRequests
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:38
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:39
 * @route '/threads/new/my-pull-requests'
 */
 myPullRequests.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1332,7 +1333,7 @@ myPullRequests.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::myPullRequests
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:38
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:39
 * @route '/threads/new/my-pull-requests'
 */
 myPullRequests.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1385,7 +1386,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:605
+* @see routes/web.php:612
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1399,7 +1400,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:605
+* @see routes/web.php:612
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1425,7 +1426,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:605
+* @see routes/web.php:612
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1434,7 +1435,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:605
+* @see routes/web.php:612
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1454,6 +1455,7 @@ const threads = {
     stepLimit: Object.assign(stepLimit, stepLimit),
     connectionRequests: Object.assign(connectionRequests, connectionRequests),
     plan: Object.assign(plan, plan),
+    publicText: Object.assign(publicText, publicText),
     checklist: Object.assign(checklist, checklist),
     repositoryAnswer: Object.assign(repositoryAnswer, repositoryAnswer),
     retry: Object.assign(retry, retry),

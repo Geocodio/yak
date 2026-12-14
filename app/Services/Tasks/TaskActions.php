@@ -78,7 +78,7 @@ class TaskActions
     public const RECOVERY_OUTCOME_FOLLOW_UP_RESTARTED = 'follow_up_restarted';
 
     /** @var list<TaskStatus> */
-    private const CANCELLABLE = [
+    public const CANCELLABLE = [
         TaskStatus::Pending,
         TaskStatus::Running,
         TaskStatus::AwaitingClarification,
@@ -192,7 +192,10 @@ class TaskActions
             });
     }
 
-    public function cancel(YakTask $task, User $canceller): TaskActionOutcome
+    /**
+     * `$isQuiet` cancels without the cancelled notice, for a stop the channel already acknowledged.
+     */
+    public function cancel(YakTask $task, ?User $canceller, bool $isQuiet = false): TaskActionOutcome
     {
         /** @var ?TaskStatus $statusBefore */
         $statusBefore = $this->locked($task, function (YakTask $locked): ?TaskStatus {
@@ -224,12 +227,14 @@ class TaskActions
             Log::channel('yak')->warning('Sandbox destroy failed during cancel', ['task_id' => $task->id, 'error' => $e->getMessage()]);
         }
 
-        SendNotificationJob::dispatch(
-            $task,
-            NotificationType::Cancelled,
-            $task->source === 'github' && Repository::isPublicByName((string) $task->repo) ? 'Task cancelled from the dashboard.' : 'Task cancelled from the dashboard by ' . ($canceller->name ?? 'someone') . '.',
-            actingUser: $canceller,
-        );
+        if (! $isQuiet) {
+            SendNotificationJob::dispatch(
+                $task,
+                NotificationType::Cancelled,
+                $task->source === 'github' && Repository::isPublicByName((string) $task->repo) ? 'Task cancelled from the dashboard.' : 'Task cancelled from the dashboard by ' . ($canceller->name ?? 'someone') . '.',
+                actingUser: $canceller,
+            );
+        }
 
         if ($task->source === 'linear') {
             $linear = app(LinearNotificationDriver::class);

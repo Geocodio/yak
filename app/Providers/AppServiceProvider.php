@@ -242,6 +242,8 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('app-embed-redeem', fn (Request $request): Limit => Limit::perMinute(30)->by('embed-redeem:' . $request->ip()));
 
+        RateLimiter::for('app-desktop-redeem', fn (Request $request): Limit => Limit::perMinute(30)->by('desktop-redeem:' . $request->ip()));
+
         RateLimiter::for('app-device', function (Request $request): Limit {
             if ($request->is(...self::APP_DEVICE_UNTHROTTLED_PATHS)) {
                 return Limit::none();

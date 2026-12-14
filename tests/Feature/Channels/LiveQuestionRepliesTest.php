@@ -46,7 +46,7 @@ function postSlackReply(string $text): void
 
 it('tells the Slack thread about a live question and answers it from a reply', function () {
     [$thread, , $task] = threadWithRunningTurn();
-    $task->update(['source' => 'slack', 'slack_channel' => 'C_LIVE', 'slack_thread_ts' => '1700000000.000100']);
+    $task->update(['source' => 'slack', 'slack_channel' => 'C_LIVE', 'slack_thread_ts' => '1700000000.000100', 'slack_user_id' => 'U_REPLY_USER']);
 
     questionLineFor($thread, [widthQuestion()]);
 
@@ -62,7 +62,7 @@ it('tells the Slack thread about a live question and answers it from a reply', f
 it('credits the Yak user behind the Slack account that answered a live question', function () {
     $jonas = User::factory()->create(['name' => 'Jonas Lund', 'slack_user_id' => 'U_REPLY_USER']);
     [$thread, , $task] = threadWithRunningTurn();
-    $task->update(['source' => 'slack', 'slack_channel' => 'C_LIVE', 'slack_thread_ts' => '1700000000.000100']);
+    $task->update(['source' => 'slack', 'slack_channel' => 'C_LIVE', 'slack_thread_ts' => '1700000000.000100', 'slack_user_id' => 'U_REPLY_USER']);
     questionLineFor($thread, [widthQuestion()]);
 
     postSlackReply('2');
@@ -72,7 +72,7 @@ it('credits the Yak user behind the Slack account that answered a live question'
 
 it('passes a Slack reply to a multi-question live round to Claude in words', function () {
     [$thread, , $task] = threadWithRunningTurn();
-    $task->update(['source' => 'slack', 'slack_channel' => 'C_LIVE', 'slack_thread_ts' => '1700000000.000100']);
+    $task->update(['source' => 'slack', 'slack_channel' => 'C_LIVE', 'slack_thread_ts' => '1700000000.000100', 'slack_user_id' => 'U_REPLY_USER']);
     questionLineFor($thread, [colourQuestion(), widthQuestion()]);
 
     postSlackReply('Contacts, on a laptop');

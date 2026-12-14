@@ -96,6 +96,23 @@ class ThreadPreviewDevServer
         Cache::put($this->key('manifest', $thread), ['port' => $manifest->defaultPort(), 'coldStart' => $manifest->coldStart, 'manifest' => $manifest->toArray()], self::STATE_TTL_SECONDS);
     }
 
+    /**
+     * Reads `.yak/preview.yml` again after the working tree changed under a
+     * running dev server, so the cached apps and ports follow the checkout.
+     */
+    public function refreshManifest(Thread $thread): void
+    {
+        $manifest = $this->reader->read($thread)->manifest;
+
+        if ($manifest === null) {
+            Cache::forget($this->key('manifest', $thread));
+
+            return;
+        }
+
+        $this->cacheManifest($thread, $manifest);
+    }
+
     /** The manifest the last read found, or null until a read happened. */
     public function cachedManifest(Thread $thread): ?PreviewManifest
     {
