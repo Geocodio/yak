@@ -29,6 +29,7 @@ final class ThreadComposerData
         ThreadBlockReason::RestoreFailed,
         ThreadBlockReason::WaitingForRepository,
         ThreadBlockReason::RepositorySetupFailed,
+        ThreadBlockReason::RepositoryBecamePublic,
     ];
 
     /**

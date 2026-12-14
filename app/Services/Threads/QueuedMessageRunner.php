@@ -7,6 +7,7 @@ use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
+use App\Exceptions\ThreadActionRefused;
 use App\Jobs\AfterTurn\RetryQueuedMessageStartJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
@@ -149,6 +150,7 @@ class QueuedMessageRunner
             && $thread->hasRepository()
             && $thread->status === ThreadStatus::Open
             && $thread->blocked_reason === null
+            && ! $thread->lostPrivateAccess()
             && ThreadTurns::activeTurn($thread) === null
             && $head->status !== TaskStatus::AwaitingClarification
             && ($head->parent_task_id === null
@@ -194,7 +196,7 @@ class QueuedMessageRunner
 
         try {
             $run = $this->turns->startRequest($head, $request->id, $kind);
-        } catch (ThreadBusy|ThreadNotOwnedByYak|NothingToStart) {
+        } catch (ThreadBusy|ThreadNotOwnedByYak|NothingToStart|ThreadActionRefused) {
             return null;
         }
 

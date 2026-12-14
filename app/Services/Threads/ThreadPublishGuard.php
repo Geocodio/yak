@@ -77,6 +77,10 @@ class ThreadPublishGuard
      */
     public static function publish(?Thread $thread, Closure $publish): bool
     {
+        if ($thread?->lostPrivateAccess() === true) {
+            return false;
+        }
+
         if ($thread !== null && self::hold($thread)) {
             return false;
         }

@@ -112,6 +112,7 @@ final class ThreadQueueData
             ThreadBlockReason::WaitingForAccount => 'Paused: waiting for an account slot',
             ThreadBlockReason::WaitingForRepository, ThreadBlockReason::RepositorySetupFailed => 'Paused: the repository is not ready',
             ThreadBlockReason::CredentialExposure => 'Paused: blocked',
+            ThreadBlockReason::RepositoryBecamePublic => 'Stopped: the repository is public now',
         };
     }
 
