@@ -764,7 +764,15 @@ class IncusSandboxManager implements SandboxShell
             return "{$templateName}/{$snapshotName}";
         }
 
-        // Fall back to base template
+        return $this->resolveBaseSource();
+    }
+
+    /**
+     * The trusted base template: its snapshot when it has one, else the template itself.
+     */
+    public function resolveBaseSource(): string
+    {
+        $snapshotName = (string) config('yak.sandbox.snapshot_name', 'ready');
         $baseTemplate = (string) config('yak.sandbox.base_template', 'yak-base');
         $baseResult = Process::timeout(self::QUERY_TIMEOUT)->run("incus snapshot list {$baseTemplate} --format csv 2>/dev/null");
 

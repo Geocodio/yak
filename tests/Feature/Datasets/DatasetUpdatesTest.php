@@ -750,16 +750,64 @@ it('reads the switch, the approval and the visibility fresh before it stops the 
     'public now' => [fn ($test) => $test->repository->update(['github_visibility' => GitHubVisibility::Public])],
 ]);
 
-it('reads the visibility again right before the command starts', function () {
-    $this->sandbox->afterCreate = fn () => $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+it('reads the gate again after the sandbox is made and right before the login reaches it', function (Closure $change, string $sentence) {
+    $this->sandbox->afterCreate = fn () => $change($this);
 
     ($this->advance)();
 
     $update = $this->dataset->updates()->sole();
     expect($update->status)->toBe(DatasetUpdateStatus::Failed)
-        ->and($update->error)->toBe('A public repository cannot use a login for its data.')
+        ->and($update->error)->toBe($sentence)
+        ->and($update->sandbox_name)->toBeNull()
         ->and($this->sandbox->calls)->toBe(['create', 'remove']);
+})->with([
+    'disabled' => [fn ($test) => Dataset::whereKey($test->dataset->id)->update(['enabled_at' => null]), 'Updates were turned off.'],
+    'approval no longer valid' => [fn ($test) => Dataset::whereKey($test->dataset->id)->update(['size_cap_gb' => 100]), 'The data settings changed and need a new yes.'],
+    'became public' => [fn ($test) => $test->repository->update(['github_visibility' => GitHubVisibility::Public]), 'A public repository cannot use a login for its data.'],
+]);
+
+it('deletes the container when the dataset row is gone after create', function () {
+    $this->sandbox->afterCreate = fn () => Dataset::whereKey($this->dataset->id)->delete();
+
+    ($this->advance)();
+
+    expect($this->sandbox->calls)->toBe(['create', 'remove']);
 });
+
+it('keeps an ended row that still names a snapshot when it prunes', function () {
+    DatasetUpdate::factory()->count(35)->create(['dataset_id' => $this->dataset->id, 'status' => DatasetUpdateStatus::Failed, 'finished_at' => now()]);
+    $kept = $this->dataset->updates()->oldest('id')->first();
+    DatasetUpdate::whereKey($kept->id)->update(['snapshot_name' => '20261214-030000', 'updated_at' => now()]);
+
+    ($this->advance)();
+
+    expect($this->dataset->updates()->whereKey($kept->id)->exists())->toBeTrue();
+});
+
+it('waits for the next call when too little time is left for the next phase', function (string $movesAt, int $minutes, bool $isSame, bool $hasFingerprint, array $absent) {
+    $this->travelTo('2026-12-14 03:00:00');
+    publishedVersion($this->dataset, $isSame ? 'fingerprint-1' : 'fingerprint-0');
+    $update = activeUpdate($this->dataset);
+    $this->sandbox->unit = DatasetUnitState::Succeeded;
+    $this->sandbox->onCall = function (string $call) use ($movesAt, $minutes): void {
+        if ($call === $movesAt) {
+            $this->travelTo(now()->addMinutes($minutes));
+        }
+    };
+
+    ($this->advance)();
+
+    $update->refresh();
+    expect($update->status)->toBe(DatasetUpdateStatus::Running)
+        ->and($update->fingerprint !== null)->toBe($hasFingerprint);
+    foreach ($absent as $call) {
+        expect($this->sandbox->calls)->not->toContain($call);
+    }
+})->with([
+    'no time for the fingerprint' => ['outputTail', 10, false, false, ['fingerprint', 'stop', 'remove']],
+    'no time for stop, delete and snapshot' => ['fingerprint', 6, false, true, ['stop', 'remove']],
+    'no time to delete an unchanged sandbox' => ['fingerprint', 8, true, true, ['remove']],
+]);
 
 it('starts the S3 form without a commit', function () {
     fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data\n  prefix: data/acme\n  version_key: data/acme/CURRENT\n"]);

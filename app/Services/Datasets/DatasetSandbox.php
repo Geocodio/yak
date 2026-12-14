@@ -102,7 +102,7 @@ class DatasetSandbox
         $isPublic = ($repository->fresh() ?? $repository)->isPublicOnGitHub();
         $source = $config->isCommand()
             ? $this->sandboxes->resolveSource($repository)
-            : config('yak.sandbox.base_template') . '/' . config('yak.sandbox.snapshot_name');
+            : $this->sandboxes->resolveBaseSource();
 
         $this->remove($sandbox);
 

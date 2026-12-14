@@ -26,6 +26,12 @@ it('builds volume names from slug output only', function () {
         ->and(Dataset::volumeNameFor($repository))->toMatch('/^[a-z0-9-]+$/');
 });
 
+it('does not end a volume name in a hyphen when the slug is empty', function () {
+    $repository = Repository::factory()->create(['slug' => '...']);
+
+    expect(Dataset::volumeNameFor($repository))->toBe("yak-data-{$repository->id}");
+});
+
 it('keeps two slugs that slug to the same text apart', function () {
     $dotted = Repository::factory()->create(['slug' => 'a.b']);
     $dashed = Repository::factory()->create(['slug' => 'a-b']);

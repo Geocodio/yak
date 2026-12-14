@@ -456,7 +456,11 @@ it('builds the environment before touching the sandbox and leaves a running unit
 
 it('runs the S3 form in the trusted base template with no checkout, no git credentials and no login shell', function () {
     config(['yak.sandbox.base_template' => 'yak-base', 'yak.sandbox.snapshot_name' => 'ready']);
-    fakeReadySandbox();
+    Process::fake(fn (PendingProcess $process) => match (true) {
+        str_contains(sandboxCommand($process), 'snapshot list') => Process::result("ready,2026-12-01 00:00:00,\n"),
+        str_contains(sandboxCommand($process), 'is-system-running') => Process::result("running\n"),
+        default => Process::result(),
+    });
     $s3 = DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data', 'prefix' => 'data/acme', 'version_key' => 'data/acme/CURRENT']);
 
     $commit = $this->sandbox->create($this->dataset, $this->repository, $s3);
@@ -471,6 +475,19 @@ it('runs the S3 form in the trusted base template with no checkout, no git crede
     fakeLostUnit();
     $this->sandbox->start($this->dataset, $s3, []);
     expect(sandboxCommand(sandboxProcess('systemd-run')))->toContain('WorkingDirectory=/tmp')->toEndWith('bash /run/yak-data/command')->not->toContain('/workspace')->not->toContain('-l');
+});
+
+it('falls back to the base template itself when it has no snapshot of that name', function () {
+    config(['yak.sandbox.base_template' => 'yak-base', 'yak.sandbox.snapshot_name' => 'ready']);
+    Process::fake(fn (PendingProcess $process) => match (true) {
+        str_contains(sandboxCommand($process), 'is-system-running') => Process::result("running\n"),
+        default => Process::result(),
+    });
+    $s3 = DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data', 'prefix' => 'data/acme', 'version_key' => 'data/acme/CURRENT']);
+
+    $this->sandbox->create($this->dataset, $this->repository, $s3);
+
+    expect(ranProcessCommands())->toContain('incus copy yak-base yak-data-acme-app');
 });
 
 it('clears git credentials for a public repository too', function () {

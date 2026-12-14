@@ -31,6 +31,9 @@ class FakeDatasetSandbox extends DatasetSandbox
     /** Runs at the end of create(), as a change of the world while the sandbox is made. */
     public ?Closure $afterCreate = null;
 
+    /** Runs at the start of each call with its name, e.g. to move the clock. */
+    public ?Closure $onCall = null;
+
     /** @var array<string, Throwable> */
     public array $failures = [];
 
@@ -91,6 +94,7 @@ class FakeDatasetSandbox extends DatasetSandbox
     private function record(string $call): void
     {
         $this->calls[] = $call;
+        $this->onCall?->__invoke($call);
 
         if (isset($this->failures[$call])) {
             throw $this->failures[$call];

@@ -43,9 +43,11 @@ use Throwable;
  * timeout; the queue kills a job at 900.
  *
  * Time budget of one call, in seconds. Every step after the command has ended checks what is left and
- * waits for the next call when it needs more: fingerprint 700 (state 60 and output 60 before it), then
- * clean stop 150 + delete 300 + snapshot 120 = 570, then deleting old snapshots 120 each (a failure
- * there is only logged). Starting is not bounded by a sum: delete a leftover 300, create the sandbox
+ * waits for the next call when it needs more. Before them: config read 30 (the GitHub client's own
+ * limit), state 60, output 60. Then fingerprint 700; for the same data, delete 300 + one old snapshot
+ * 120 = 420; otherwise clean stop 150 + delete 300 + snapshot 120 = 570, then deleting old snapshots 120
+ * each (a failure there is only logged). The elapsed time counts from the start of the call, so the
+ * config read and the first two queries are already spent when a step checks. Starting is not bounded by a sum: delete a leftover 300, create the sandbox
  * (copy 600, limits, volume, device, start, ready check, owner, checkout 600) and write the command
  * can add up to more than 870 when everything is slow. A job killed there leaves a `Starting` row,
  * which the next call ends as failed and cleans up.
@@ -61,6 +63,8 @@ class DatasetUpdates
     private const FINGERPRINT_SECONDS = 700;
 
     private const PUBLISH_SECONDS = 570;
+
+    private const UNCHANGED_SECONDS = 420;
 
     private const NO_ANSWER_GRACE_MINUTES = 30;
 
@@ -109,7 +113,7 @@ class DatasetUpdates
             $fresh = Dataset::find($dataset->id);
 
             if ($fresh !== null) {
-                $this->deadline = microtime(true) + self::JOB_SECONDS;
+                $this->deadline = (float) now()->format('U.u') + self::JOB_SECONDS;
                 $this->step($fresh);
             }
         } finally {
@@ -298,8 +302,19 @@ class DatasetUpdates
         try {
             $commit = $this->sandbox->create($dataset, $dataset->repository, $config);
 
-            if ($config->loginNames() !== [] && Repository::find($dataset->repository_id)?->isPublicOnGitHub() !== false) {
-                $this->end($update, DatasetUpdateStatus::Failed, self::PUBLIC_LOGIN);
+            // The login reaches the container only after the same gate that every other step passes, read fresh.
+            $fresh = Dataset::with('repository')->find($dataset->id);
+
+            if ($fresh === null) {
+                $this->sandbox->remove((string) $update->sandbox_name);
+
+                return;
+            }
+
+            $reason = $this->stopReason($fresh, $config);
+
+            if ($reason !== null) {
+                $this->end($update, DatasetUpdateStatus::Failed, $reason);
 
                 return;
             }
@@ -417,6 +432,10 @@ class DatasetUpdates
             $current = $fresh->currentVersion;
 
             if ($current !== null && $this->isSameData($current, (string) $update->fingerprint, $held)) {
+                if (! $this->hasTime(self::UNCHANGED_SECONDS)) {
+                    return;
+                }
+
                 $this->sandbox->remove($name);
                 $this->deleteUnusedSnapshot($update);
                 $this->succeed($fresh, $update, DatasetUpdateStatus::Unchanged);
@@ -564,13 +583,13 @@ class DatasetUpdates
         $oldest = $dataset->updates()->latest('id')->skip(self::KEEP_UPDATES)->value('id');
 
         if ($oldest !== null) {
-            $dataset->updates()->where('id', '<=', $oldest)->whereNull('sandbox_name')->delete();
+            $dataset->updates()->where('id', '<=', $oldest)->whereNull('sandbox_name')->whereNull('snapshot_name')->delete();
         }
     }
 
     private function hasTime(int $seconds): bool
     {
-        return microtime(true) + $seconds <= $this->deadline;
+        return (float) now()->format('U.u') + $seconds <= $this->deadline;
     }
 
     private function tail(string $sandbox, DatasetSecrets $secrets): ?string

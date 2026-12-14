@@ -60,7 +60,9 @@ class Dataset extends Model
      */
     public static function volumeNameFor(Repository $repository): string
     {
-        return 'yak-data-' . $repository->id . '-' . Str::slug((string) $repository->slug);
+        $slug = Str::slug((string) $repository->slug);
+
+        return 'yak-data-' . $repository->id . ($slug === '' ? '' : '-' . $slug);
     }
 
     /**
