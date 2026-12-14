@@ -322,6 +322,8 @@ export type ThreadPageData = {
     brief: { text: string; kind: string; model: string | null; startedAt: string; branch: string | null } | null;
     teleport: TeleportData;
     publishWarning: boolean;
+    /** Present only when the thread works in a public repo; mirrors `App\Http\Resources\PublicRepoLimitsData`. */
+    publicRepoLimits?: { repo: string; activeConnections: string[]; hasHiddenConnections: boolean };
     walkthrough: ThreadWalkthrough | null;
     earlierWalkthroughs: EarlierWalkthrough[];
     researchReport: ThreadResearchReport | null;

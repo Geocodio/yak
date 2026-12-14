@@ -13,6 +13,7 @@ import { AgentContinuedRow, AgentItemCard } from './AgentCard';
 import { ChildCard } from './ChildCard';
 import { ActionRow } from './ActionRow';
 import { CommentMessage } from './CommentMessage';
+import { PublicLimitCard } from './PublicLimitCard';
 import { DecisionCard, DecisionOutcomeRow, VariantsCard } from './DecisionCard';
 import { chooseDecision, pickVariant, refusalOf, withdrawDecision } from '@/threads/decisions/decisionsApi';
 import { variantFiles } from '@/threads/decisions/decisionWords';
@@ -103,6 +104,10 @@ function EventRow({ item, canDrive, isLast, threadId, modelLabels, onOpenChanges
         }
 
         return <DecisionOutcomeRow decision={decision} isShared={decisions.isShared} onView={(variant) => decisions.viewVariant(decision, variant)} />;
+    }
+
+    if (item.kind === 'publicLimit') {
+        return item.publicLimit ? <PublicLimitCard limit={item.publicLimit} isAnswered={item.isAnswered === true} canAnswer={canDrive} /> : null;
     }
 
     if (item.kind === 'comment') {

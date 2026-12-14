@@ -1,6 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { Field, Textarea, TextInput } from '@geocodio/console-ui';
-import { BookOpen, Check, X } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ExpandableCodeField } from '@/components/editor/ExpandableCodeField';
 import { ConfigSourceBadge, LockedField, ProposeChangeLink } from '@/components/repositories/ConfigSourceBadge';
@@ -13,13 +13,11 @@ import { AppLayout } from '@/layouts/AppLayout';
 import { RepositorySettingsLayout } from '@/layouts/RepositorySettingsLayout';
 import { useLeaveGuard } from '@/lib/useLeaveGuard';
 import { useRetained } from '@/lib/useRetained';
+import { PublicRepoLimits, type PublicLimits } from '@/threads/panels/environment/PublicRepoLimits';
 import repos from '@/routes/repos';
 import type { PageProps } from '@/types/shared';
 import type { RepositoryDocsLinks, RepositoryOptions, SandboxData, YakConfig } from '@/types/repositories';
 import type { GeneralRepository, RepositorySettingsHeader } from '@/types/repositorySettings';
-
-/** Mirrors PublicRepoLimitsData. */
-type PublicLimits = { repo: string; activeConnections: string[]; hasHiddenConnections: boolean };
 
 type Props = PageProps<{
     header: RepositorySettingsHeader;
@@ -45,22 +43,8 @@ function DocsLink({ href, children }: { href: string; children: ReactNode }) {
     );
 }
 
-function LimitRow({ isAllowed, title, children }: { isAllowed: boolean; title: string; children: ReactNode }) {
-    const Icon = isAllowed ? Check : X;
-
-    return (
-        <li className="flex items-start gap-3 text-[13px]">
-            <Icon size={14} className={`mt-[3px] shrink-0 ${isAllowed ? 'text-ok' : 'text-muted'}`} aria-label={isAllowed ? 'Allowed' : 'Off'} />
-            <span className="min-w-0 [overflow-wrap:anywhere]">
-                <span className="block font-medium">{title}</span>
-                <span className="block text-[12px] text-muted">{children}</span>
-            </span>
-        </li>
-    );
-}
-
-/** What a thread in a public repo may use. The connection names are the ones active now. */
-function PublicRepoLimits({ limits, isUnknown }: { limits: PublicLimits; isUnknown: boolean }) {
+/** What a thread in a public repo may use, in the card of the repo's settings. */
+function PublicRepoLimitsCard({ limits, isUnknown }: { limits: PublicLimits; isUnknown: boolean }) {
     return (
         <SettingsCard
             title="What Yak can use in this repo"
@@ -71,26 +55,7 @@ function PublicRepoLimits({ limits, isUnknown }: { limits: PublicLimits; isUnkno
             }
             testId="public-repo-limits"
         >
-            <div className="flex flex-col gap-2">
-                <h4 className="text-[12.5px] font-semibold">Yak can use</h4>
-                <ul className="flex flex-col gap-2.5">
-                    <LimitRow isAllowed title={limits.repo}>Read code, push branches, open pull requests</LimitRow>
-                    <LimitRow isAllowed title="The internet">Docs and public packages</LimitRow>
-                </ul>
-            </div>
-            <div className="mt-4 flex flex-col gap-2">
-                <h4 className="text-[12.5px] font-semibold">Off for public repos</h4>
-                <ul className="flex flex-col gap-2.5">
-                    <LimitRow isAllowed={false} title="Private repos">Yak cannot read or add them</LimitRow>
-                    <LimitRow isAllowed={false} title="All connections">
-                        <span data-testid="public-limits-connections">{limits.activeConnections.length > 0 ? `Active now: ${limits.activeConnections.join(', ')}` : limits.hasHiddenConnections ? 'All connections are off' : 'None are active'}</span>
-                    </LimitRow>
-                    <LimitRow isAllowed={false} title="Other Yak threads">Yak cannot look them up</LimitRow>
-                </ul>
-            </div>
-            <p className="mt-4 border-t border-hair pt-4 text-[12.5px] leading-relaxed text-muted">
-                <strong className="font-semibold text-body">Why?</strong> Anyone can write issues and comments on a public repo, and Yak reads them. These limits keep private information out of reach if one of them tries to trick Yak.
-            </p>
+            <PublicRepoLimits limits={limits} hasWhyLabel />
         </SettingsCard>
     );
 }
@@ -158,7 +123,7 @@ export default function General({ header, repository, options, sandbox, docsLink
                 }
             />
 
-            {publicLimits !== null && <PublicRepoLimits limits={publicLimits} isUnknown={header.isVisibilityUnknown} />}
+            {publicLimits !== null && <PublicRepoLimitsCard limits={publicLimits} isUnknown={header.isVisibilityUnknown} />}
 
             {yakConfig ? <SetupChecklist header={header} yakConfig={yakConfig} hasSandbox={sandbox.snapshot !== null} shadowDays={shadowDays} concernsPullRequest={concernsPullRequest} /> : null}
 

@@ -1,10 +1,11 @@
 import { router } from '@inertiajs/react';
 import { Button, Menu, toast } from '@geocodio/console-ui';
-import { ChevronDown, GitPullRequest, Video } from 'lucide-react';
+import { ChevronDown, GitPullRequest, Globe, Video } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PrivatePublishGate } from '@/components/threads/share/PrivatePublishGate';
 import { store as storeMessage } from '@/routes/threads/messages';
 import { store } from '@/routes/threads/pull-request';
+import { PUBLIC_PULL_REQUEST_LABEL, usePublicRepoLimits } from '@/threads/usePublicRepoLimits';
 import type { ThreadData } from '@/types/threads';
 
 const REQUEST_TEXT = 'Record a walkthrough video and screenshots of this change.';
@@ -54,6 +55,9 @@ const chevronClass = 'h-8 w-8 shrink-0 justify-center rounded-l-none rounded-r-[
  */
 export function OpenPullRequestButton({ thread, publishWarning, variant = 'primary', className, isRecording = false }: { thread: ThreadData; publishWarning: boolean; variant?: 'primary' | 'secondary'; className?: string; isRecording?: boolean }) {
     const [processing, setProcessing] = useState(false);
+    const isPublicRepo = usePublicRepoLimits() !== undefined;
+    const openLabel = isPublicRepo ? PUBLIC_PULL_REQUEST_LABEL : 'Open PR';
+    const OpenIcon = isPublicRepo ? Globe : GitPullRequest;
     const isOpening = processing || thread.pullRequestOpening?.state === 'opening';
     const openingKey = `${thread.pullRequestOpening?.state ?? 'none'}:${thread.pullRequestOpening?.at ?? ''}`;
 
@@ -79,17 +83,17 @@ export function OpenPullRequestButton({ thread, publishWarning, variant = 'prima
                 <PrivatePublishGate required={publishWarning} onConfirm={() => requestWalkthrough(thread.id, 'record_walkthrough_and_open_pr', publishWarning)}>
                     {(recordAndOpen) => (
                         <span className="inline-flex" data-testid="open-pull-request-split">
-                            <Button variant={variant} icon={<GitPullRequest size={13} />} pending={isOpening} disabled={isOpening} onClick={openPullRequest} className={`${className ?? ''} rounded-r-none`} data-testid="open-pull-request">
-                                {isOpening ? 'Opening PR…' : 'Open PR'}
+                            <Button variant={variant} icon={<OpenIcon size={13} />} pending={isOpening} disabled={isOpening} onClick={openPullRequest} className={`${className ?? ''} rounded-r-none`} data-testid="open-pull-request">
+                                {isOpening ? 'Opening PR…' : openLabel}
                             </Button>
                             <Menu
                                 trigger={<ChevronDown size={14} aria-hidden />}
-                                aria-label="More ways to open a PR"
+                                aria-label={isPublicRepo ? 'More ways to open a public pull request' : 'More ways to open a PR'}
                                 align="end"
                                 items={[
-                                    { key: 'open', label: 'Open PR', icon: <GitPullRequest size={14} />, onSelect: openPullRequest, testId: 'open-pull-request-menu-open' },
+                                    { key: 'open', label: openLabel, icon: <OpenIcon size={14} />, onSelect: openPullRequest, testId: 'open-pull-request-menu-open' },
                                     recordItem(thread, isRecording, () => requestWalkthrough(thread.id, 'record_walkthrough', false)),
-                                    { key: 'record-open', label: 'Record walkthrough & open PR', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: recordAndOpen, testId: 'record-walkthrough-and-open-pull-request' },
+                                    { key: 'record-open', label: isPublicRepo ? 'Record walkthrough & open public pull request' : 'Record walkthrough & open PR', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: recordAndOpen, testId: 'record-walkthrough-and-open-pull-request' },
                                 ]}
                                 className={`${chevronClass} ${triggerClass}`}
                                 data-testid="open-pull-request-menu"

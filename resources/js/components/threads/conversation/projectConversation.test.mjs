@@ -435,3 +435,14 @@ test("Yak's own tools draw no step, and a connected service reads as words", () 
 
     assert.deepEqual(items.map((item) => item.steps.map((step) => step.label)), [['Read another thread', 'linear: get issue']]);
 });
+
+test('a public_limit card is an item that waits until a person writes after it', () => {
+    const card = { sequence: 2, type: 'public_limit', createdAt: at, data: { source: 'Tracker', needed: 'ENG-1' } };
+    const waiting = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'hi' }]), card)).items.find((item) => item.kind === 'publicLimit');
+
+    assert.deepEqual([waiting.key, waiting.sequence, waiting.publicLimit, waiting.isAnswered], ['public-limit:2', 2, { source: 'Tracker', needed: 'ENG-1' }, false]);
+
+    const answered = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'hi' }]), card, entry(3, { role: 'user', text: 'ENG-1 asks for a flag', kind: 'steer' }))).items.find((item) => item.kind === 'publicLimit');
+
+    assert.equal(answered.isAnswered, true);
+});

@@ -113,12 +113,13 @@ test('keeps unknown event types ignored by the reducer', () => {
     assert.equal(state.entries.length, 0);
 });
 
-test('ignores a public_limit event without adding a row', () => {
-    const state = apply(initialEventState(), { sequence: 1, type: 'public_limit', createdAt: at, data: { source: 'a log', needed: 'the last line' } });
+test('keeps a public_limit event as a card, once, and does not add a transcript entry', () => {
+    const event = { sequence: 1, type: 'public_limit', createdAt: at, data: { source: 'a log', needed: 'the last line' } };
+    const state = apply(initialEventState(), event, { ...event, sequence: 2 });
 
-    assert.equal(state.lastSequence, 1);
+    assert.equal(state.lastSequence, 2);
     assert.equal(state.entries.length, 0);
-    assert.deepEqual(state.actions, []);
+    assert.deepEqual(state.limitCards, [{ sequence: 1, at, data: { source: 'a log', needed: 'the last line' } }]);
 });
 
 test('keeps an agent entry out of the transcript and tracks the agent from its events', () => {
