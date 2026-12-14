@@ -51,10 +51,11 @@ jobs:
           flux-license-key: ${{ secrets.FLUX_LICENSE_KEY }}
 
       # The package starts Redis on port 6379. The tests of live updates also start a Redis of their own with its program.
-      - name: Install Redis
+      # tzdata-legacy holds old zone names such as Asia/Calcutta, which browsers still send and the production image knows.
+      - name: Install Redis and time zones
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends redis-server
+          sudo apt-get install -y --no-install-recommends redis-server tzdata-legacy
 
       - name: Setup Node
         uses: actions/setup-node@v7

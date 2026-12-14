@@ -10,6 +10,7 @@ use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Automations\AutomationSchedule;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Queue;
 
@@ -39,6 +40,10 @@ it('a sentence becomes a draft and nothing runs', function () {
 });
 
 it('reads the time in the time zone of the person when the sentence names none', function (?string $named, ?string $browser, string $expected) {
+    if ($expected !== 'UTC' && ! in_array($expected, AutomationSchedule::timezones(), true)) {
+        $this->markTestSkipped("PHP on this machine does not know {$expected}; on Ubuntu, install tzdata-legacy.");
+    }
+
     AutomationDraftAgent::fake([json_encode(['name' => 'Morning check', 'prompt' => 'Look.', 'trigger' => 'time', 'timezone' => $named])]);
 
     $this->actingAs($this->person)->post(route('automations.store'), ['text' => 'Every morning at 8', 'timezone' => $browser])->assertSessionHasNoErrors();
