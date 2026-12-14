@@ -23,8 +23,8 @@ it('counts a public repo as public however its name is spelled, and returns the 
         ->and(Repository::isPublicByName('Acme/Closed'))->toBeFalse();
 });
 
-it('counts a name without a repository as public only where the thread does not work with it', function (): void {
-    expect(app(RepositoryMix::class)->isPublic('acme/ghost'))->toBeFalse()
+it('counts a name without a repository as public', function (): void {
+    expect(app(RepositoryMix::class)->isPublic('acme/ghost'))->toBeTrue()
         ->and(Repository::publicAmongSlugs(['acme/ghost', 'acme/closed']))->toBe(['acme/ghost'])
         ->and(app(RepositoryMix::class)->publicOf([Repository::WORKSPACE_SLUG]))->toBe([]);
 });

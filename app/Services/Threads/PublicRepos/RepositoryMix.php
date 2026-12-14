@@ -65,7 +65,7 @@ class RepositoryMix
      */
     public function publicOf(array $slugs): array
     {
-        return Repository::publicAmongSlugs($slugs, unknownIsPublic: false);
+        return Repository::publicAmongSlugs($slugs);
     }
 
     /**

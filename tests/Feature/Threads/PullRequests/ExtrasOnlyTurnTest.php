@@ -4,12 +4,17 @@ use App\Enums\TaskRunKind;
 use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
 use App\Jobs\AfterTurn\FinishRetryTurnJob;
 use App\Jobs\AfterTurn\FinishRunYakTurnJob;
+use App\Models\Repository;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeSandboxManager;
+
+beforeEach(function (): void {
+    Repository::query()->where('slug', 'acme/web')->exists() || Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web']);
+});
 
 require_once __DIR__ . '/../../../Support/FinishTurnHelpers.php';
 

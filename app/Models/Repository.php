@@ -406,13 +406,12 @@ class Repository extends Model
 
     /**
      * The names among `$slugs`, as given, of public repositories, found with one query. Names are compared without
-     * regard to case. A name without a repository counts as public unless `$unknownIsPublic` is false; the workspace
-     * never counts.
+     * regard to case. A name without a repository counts as public; the workspace never counts.
      *
      * @param  array<int, string>  $slugs
      * @return list<string>
      */
-    public static function publicAmongSlugs(array $slugs, bool $unknownIsPublic = true): array
+    public static function publicAmongSlugs(array $slugs): array
     {
         $slugs = array_values(array_unique($slugs));
         $lowered = array_map('mb_strtolower', $slugs);
@@ -420,7 +419,7 @@ class Repository extends Model
         $known = $rows->map(fn (self $repository): string => mb_strtolower($repository->slug))->all();
         $public = $rows->filter(fn (self $repository): bool => $repository->isPublicOnGitHub())->map(fn (self $repository): string => mb_strtolower($repository->slug))->all();
 
-        return array_values(array_filter($slugs, fn (string $slug): bool => $slug !== self::WORKSPACE_SLUG && (in_array(mb_strtolower($slug), $public, true) || ($unknownIsPublic && ! in_array(mb_strtolower($slug), $known, true)))));
+        return array_values(array_filter($slugs, fn (string $slug): bool => $slug !== self::WORKSPACE_SLUG && (in_array(mb_strtolower($slug), $public, true) || (! in_array(mb_strtolower($slug), $known, true)))));
     }
 
     public function githubUrl(): ?string
