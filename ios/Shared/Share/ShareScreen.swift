@@ -235,8 +235,8 @@ struct ShareScreen: View {
             title.map { Text(ShareText.resource("share.cannotSend \($0)")) }
                 ?? ShareText.text("share.cannotSendPrivate")
         case .noRepository: ShareText.text("share.noRepository")
-        case .repositoryNotReady(let slug, let step):
-            Text(ShareText.resource("share.notReady \(slug) \(step ?? "")"))
+        case .repositoryNotReady(let slug, _):
+            Text(ShareText.resource("share.notReady \(slug)"))
         case .textTooShort(let minimum): Text(ShareText.resource("share.minText \(minimum)"))
         }
     }

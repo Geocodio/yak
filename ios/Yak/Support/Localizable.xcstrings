@@ -5838,22 +5838,12 @@
         }
       }
     },
-    "newThread.problem.notReady %@ %@" : {
+    "newThread.problem.notReady %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ is still being set up: %2$@"
-          }
-        }
-      }
-    },
-    "newThread.problem.notReadyNoStep %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ is still being set up."
+            "value" : "Setup failed for %@. Open the repository in Yak and run setup again."
           }
         }
       }

@@ -653,6 +653,11 @@ public actor InstanceSession {
         return try await client.send(.newThreadOptions())
     }
 
+    public func openWork(repo: String, search: String, number: Int?) async throws(APIFailure) -> OpenWorkList {
+        guard let client else { throw .network(.notConnectedToInternet) }
+        return try await client.send(.openWork(repo: repo, search: search, number: number))
+    }
+
     public func repositoryAccess(_ repo: String) async throws(APIFailure) -> RepositoryAccess {
         guard let client else { throw .network(.notConnectedToInternet) }
         return try await client.send(.repositoryAccess(repo: repo))

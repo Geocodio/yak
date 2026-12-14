@@ -47,7 +47,40 @@ struct NewThreadFormTests {
         form.selectRepository("example/web", options: options)
         #expect(
             form.problem(text: "Fix it", options: options, access: [:])
-                == .repositoryNotReady(slug: "example/web", step: "Installing dependencies"))
+                == nil)
+    }
+
+    @Test func aFailedSetupStopsTheStart() throws {
+        let failed = NewThreadOptions(
+            repos: [NewThreadRepository(slug: "example/web", name: "web", setupStatus: "failed", setupStep: "Cloning")],
+            picker: try options().picker, models: [])
+        var form = try form()
+        form.selectRepository("example/web", options: failed)
+        #expect(
+            form.problem(text: "Fix it", options: failed, access: [:])
+                == .repositoryNotReady(slug: "example/web", step: nil))
+    }
+
+    @Test func anotherRepositoryDropsTheWork() throws {
+        let options = try options()
+        var form = try form()
+        form.selectWork(ContinuedWork(pullRequest: 412, branch: "try-new-hero", title: "New hero"))
+        #expect(form.draft?.pullRequest == 412 && form.draft?.branch == "try-new-hero")
+        form.selectRepository("example/api", options: options)
+        #expect(form.work != nil)
+        form.selectRepository("example/web", options: options)
+        #expect(form.work == nil && form.draft?.pullRequest == nil && form.draft?.branch == nil)
+    }
+
+    @Test func aSavedDraftKeepsTheWork() throws {
+        let saved = NewThreadDraft(repo: "example/api", mode: "fix", pullRequest: 7, branch: "topic")
+        #expect(try form(saved: saved).work == ContinuedWork(pullRequest: 7, branch: "topic", title: nil))
+    }
+
+    @Test func aDraftFromBeforeTheseFieldsDecodes() throws {
+        let data = Data(#"{"repo":"example/api","mode":"fix","repositories":[]}"#.utf8)
+        let draft = try JSONDecoder().decode(NewThreadDraft.self, from: data)
+        #expect(draft.pullRequest == nil && draft.branch == nil)
     }
 
     @Test func anUnusableAccountStopsTheSend() throws {

@@ -89,7 +89,7 @@ private func readOnlyCopy(of show: ThreadShow) throws -> ThreadShow {
             form.selectRepository("example/web", options: context.options!)
             return form
         }(), model: nil, context: context)
-    #expect(running.problem == .repositoryNotReady(slug: "example/web", step: "Installing dependencies"))
+    #expect(running.problem == nil)
     #expect(draft("hi", repo: "example/api", context: context).problem == .textTooShort(minimum: 3))
     let ready = draft("Fix it please", repo: "example/api", context: context)
     #expect(ready.problem == nil)

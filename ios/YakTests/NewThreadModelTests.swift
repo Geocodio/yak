@@ -39,7 +39,7 @@ private final class NewThreadTransport: HTTPTransport, @unchecked Sendable {
 
     static let options = """
         {"repos":[{"slug":"example/api","name":"api","setupStatus":"ready","setupStep":null},
-        {"slug":"example/web","name":"web","setupStatus":"running","setupStep":"Installing dependencies"},
+        {"slug":"example/web","name":"web","setupStatus":"failed","setupStep":"Installing dependencies"},
         {"slug":"example/docs","name":"docs","setupStatus":"ready","setupStep":null}],
         "picker":{"accounts":[{"id":3,"name":"Test account","kind":"team","icon":"users","color":"slate",
         "isSystem":false,"isDefault":true,"defaultModel":"sonnet","usable":true,"status":"ok"}],
@@ -158,14 +158,14 @@ private final class NewThreadTransport: HTTPTransport, @unchecked Sendable {
     await fixture.session.stop()
 }
 
-@MainActor @Test func aRepositoryThatIsNotReadyBlocksTheSend() async throws {
+@MainActor @Test func aRepositoryWhoseSetupFailedBlocksTheSend() async throws {
     let fixture = try await Fixture()
     let model = fixture.model()
     await model.start()
     model.selectRepository("example/web")
     model.text = "Fix the importer"
     await model.send()
-    #expect(model.problem == .repositoryNotReady(slug: "example/web", step: "Installing dependencies"))
+    #expect(model.problem == .repositoryNotReady(slug: "example/web", step: nil))
     #expect(fixture.transport.requestCount("POST threads") == 0)
     await model.stop()
     await fixture.session.stop()

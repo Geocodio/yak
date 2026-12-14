@@ -538,9 +538,7 @@ private struct NewThreadContent: View {
         case .noText: String(localized: "newThread.problem.noText")
         case .noRepository: String(localized: "newThread.problem.noRepository")
         case .optionsNotLoaded: String(localized: "newThread.problem.notLoaded")
-        case .repositoryNotReady(let slug, let step?):
-            String(localized: "newThread.problem.notReady \(slug) \(step)")
-        case .repositoryNotReady(let slug, nil): String(localized: "newThread.problem.notReadyNoStep \(slug)")
+        case .repositoryNotReady(let slug, _): String(localized: "newThread.problem.notReady \(slug)")
         case .accountUnusable(let name): String(localized: "newThread.problem.account \(name)")
         case .extraRepositoryRepeated(let slug): String(localized: "newThread.problem.repeated \(slug)")
         case .extraRepositoryRefused(let slug, let reason?):

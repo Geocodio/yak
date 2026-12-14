@@ -122,9 +122,7 @@ public struct ShareDraft: Equatable, Sendable {
             guard let repository = context.options?.repos.first(where: { $0.slug == slug }) else {
                 return .noRepository
             }
-            if repository.setupStatus != "ready" {
-                return .repositoryNotReady(slug: slug, step: repository.setupStep)
-            }
+            if repository.setupStatus == "failed" { return .repositoryNotReady(slug: slug, step: nil) }
             return Self.codePointCount(text.trimmingCharacters(in: .whitespacesAndNewlines)) < Self.newThreadMinimum
                 ? .textTooShort(minimum: Self.newThreadMinimum) : nil
         }

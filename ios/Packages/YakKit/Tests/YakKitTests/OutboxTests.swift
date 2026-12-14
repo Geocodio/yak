@@ -323,6 +323,24 @@ private struct Harness {
         #expect(await harness.outbox.items().isEmpty)
     }
 
+    @Test func aNewThreadKeepsTheChosenEffortAndWork() async throws {
+        let harness = Harness()
+        await harness.transport.on("POST threads", try .scenario(201, "scenario-thread-store"))
+        let deliveries = StreamRecorder(await harness.outbox.deliveries())
+        _ = try await harness.outbox.enqueue(
+            OutboxDraft(
+                target: .newThread(
+                    NewThreadDraft(
+                        repo: "example/api", mode: "fix", model: "opus", effort: .high, pullRequest: 412,
+                        branch: "try-new-hero")),
+                text: "Do it"))
+        _ = try await deliveries.next { _ in true }
+        let sent = body(try #require(await harness.transport.requests(on: "POST threads").first))
+        #expect(sent["effort"] as? String == "high")
+        #expect(sent["model"] as? String == "opus")
+        #expect(sent["pull_request"] as? Int == 412 && sent["branch"] == nil)
+    }
+
     @Test func aQueuedAnswerLeavesTheOutbox() async throws {
         let harness = Harness()
         await harness.transport.on(threadRoute, try .scenario(200, "scenario-message-queued"))
