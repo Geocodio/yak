@@ -35,7 +35,11 @@ it('queues a job for each enabled dataset that is due, running, paused or has a 
     $disabledRunning = Dataset::factory()->command()->create(['next_check_at' => now()->addHour()]);
     DatasetUpdate::factory()->running()->create(['dataset_id' => $disabledRunning->id]);
     $leftover = $make();
-    DatasetUpdate::factory()->create(['dataset_id' => $leftover->id, 'status' => DatasetUpdateStatus::Failed, 'sandbox_name' => 'yak-data-x']);
+    $left = DatasetUpdate::factory()->create(['dataset_id' => $leftover->id, 'status' => DatasetUpdateStatus::Failed, 'sandbox_name' => 'yak-data-x']);
+    DatasetUpdate::whereKey($left->id)->update(['updated_at' => now()->subMinutes(11)]);
+    $snapshotLeft = $make();
+    $freshLeft = DatasetUpdate::factory()->create(['dataset_id' => $snapshotLeft->id, 'status' => DatasetUpdateStatus::Failed, 'snapshot_name' => '20261214-030000']);
+    DatasetUpdate::whereKey($freshLeft->id)->update(['updated_at' => now()->subMinutes(3)]);
     $make();
     Dataset::factory()->command()->create(['next_check_at' => now()->subMinute()]);
 

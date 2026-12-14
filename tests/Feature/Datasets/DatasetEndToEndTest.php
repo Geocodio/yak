@@ -75,7 +75,7 @@ it('updates, clones, swaps versions and retires the old snapshot', function () {
     $clones->destroyFor($preview);
 
     expect($v1->fresh()->status)->toBe(DatasetVersionStatus::Retired);
-    Process::assertRan(fn (PendingProcess $process) => implode(' ', (array) $process->command) === 'incus storage volume snapshot delete tank yak-data-demo 20261214-030000');
+    Process::assertRan(fn (PendingProcess $process) => implode(' ', (array) $process->command) === "incus storage volume snapshot delete tank {$dataset->volume_name} 20261214-030000");
     foreach (ranProcesses() as $process) {
         expect(implode(' ', (array) $process->command))->not->toContain('token-value-1');
     }

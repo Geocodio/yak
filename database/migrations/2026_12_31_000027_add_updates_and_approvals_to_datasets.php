@@ -80,6 +80,12 @@ return new class extends Migration
                 $table->index(['dataset_id', 'status']);
             });
         }
+
+        foreach (['fingerprint' => fn (Blueprint $table) => $table->string('fingerprint', 64)->nullable(), 'snapshot_name' => fn (Blueprint $table) => $table->string('snapshot_name', 32)->nullable()] as $column => $add) {
+            if (! Schema::hasColumn('dataset_updates', $column)) {
+                Schema::table('dataset_updates', $add);
+            }
+        }
     }
 
     public function down(): void

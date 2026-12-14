@@ -16,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $dataset_id
  * @property DatasetUpdateStatus $status
  * @property string|null $sandbox_name
+ * @property string|null $fingerprint
+ * @property string|null $snapshot_name
  * @property list<string>|null $wanted_versions
  * @property string|null $commit_sha
  * @property int|null $downloaded_bytes

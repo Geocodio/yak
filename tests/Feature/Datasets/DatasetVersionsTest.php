@@ -7,6 +7,7 @@ use App\Models\Dataset;
 use App\Models\DatasetClone;
 use App\Models\DatasetVersion;
 use App\Services\Datasets\DatasetVersions;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Process;
 
 beforeEach(function () {
@@ -19,9 +20,7 @@ beforeEach(function () {
 /** Publishes at the given UTC time and returns the new version. */
 function publishAt(Dataset $dataset, string $time, string $fingerprint = 'fp'): DatasetVersion
 {
-    test()->travelTo($time);
-
-    return app(DatasetVersions::class)->publish($dataset->fresh(), [], $fingerprint);
+    return app(DatasetVersions::class)->publish($dataset->fresh(), CarbonImmutable::parse($time, 'UTC')->format('Ymd-His'), [], $fingerprint);
 }
 
 function assertSnapshotDeletes(int $times): void
@@ -32,10 +31,10 @@ function assertSnapshotDeletes(int $times): void
 it('publishes a version as current and ready, named after the UTC time', function () {
     $this->dataset->update(['last_error' => 'old', 'status' => DatasetStatus::Failed]);
 
-    $v1 = app(DatasetVersions::class)->publish($this->dataset, ['1441'], 'abc');
+    $v1 = app(DatasetVersions::class)->publish($this->dataset, '20261214-030000', ['1441'], 'abc');
 
-    Process::assertRan(fn ($p) => implode(' ', $p->command) === 'incus storage volume snapshot create tank yak-data-demo ' . $v1->version);
-    expect($v1->version)->toMatch('/^\d{8}-\d{6}$/')
+    Process::assertRan(fn ($p) => implode(' ', $p->command) === 'incus storage volume snapshot create tank yak-data-demo 20261214-030000');
+    expect($v1->version)->toBe('20261214-030000')
         ->and($v1->status)->toBe(DatasetVersionStatus::Ready)
         ->and($v1->fingerprint)->toBe('abc')
         ->and($v1->held_versions)->toBe(['1441'])
@@ -47,11 +46,11 @@ it('publishes a version as current and ready, named after the UTC time', functio
 
 it('writes no rows when the snapshot fails and runs more row changes in the same transaction', function () {
     Process::fake(['*' => Process::result('', 'Error: no space', 1)]);
-    expect(fn () => app(DatasetVersions::class)->publish($this->dataset, [], 'abc'))->toThrow(DatasetCommandFailed::class);
+    expect(fn () => app(DatasetVersions::class)->publish($this->dataset, '20261214-030000', [], 'abc'))->toThrow(DatasetCommandFailed::class);
     expect($this->dataset->versions()->count())->toBe(0);
 
     Process::fake();
-    expect(fn () => app(DatasetVersions::class)->publish($this->dataset, [], 'abc', fn () => throw new RuntimeException('rows failed')))->toThrow(RuntimeException::class);
+    expect(fn () => app(DatasetVersions::class)->publish($this->dataset, '20261214-030000', [], 'abc', fn () => throw new RuntimeException('rows failed')))->toThrow(RuntimeException::class);
     expect($this->dataset->versions()->count())->toBe(0)->and($this->dataset->fresh()->current_version_id)->toBeNull();
 });
 

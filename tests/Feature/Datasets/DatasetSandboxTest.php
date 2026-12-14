@@ -8,6 +8,8 @@ use App\Models\Repository;
 use App\Services\Datasets\DatasetConfig;
 use App\Services\Datasets\DatasetSandbox;
 use App\Services\Datasets\DatasetSecrets;
+use App\Services\Datasets\DatasetVolumes;
+use App\Services\IncusSandboxManager;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Process\ProcessResult;
@@ -78,7 +80,7 @@ function fakeReadySandbox(): void
 it('creates the sandbox in order and returns the commit', function () {
     fakeReadySandbox();
 
-    $commit = $this->sandbox->create($this->dataset, $this->repository);
+    $commit = $this->sandbox->create($this->dataset, $this->repository, $this->config);
 
     $commands = array_map(sandboxCommand(...), sandboxProcesses());
     $at = fn (string $needle): int => (int) array_key_first(array_filter($commands, fn (string $command): bool => str_contains($command, $needle)));
@@ -102,7 +104,7 @@ it('removes private access of a public repository before the first start only', 
     fakeReadySandbox();
     $this->repository->update(['github_visibility' => $isPublic ? GitHubVisibility::Public : GitHubVisibility::Private]);
 
-    $this->sandbox->create($this->dataset, Repository::find($this->repository->id));
+    $this->sandbox->create($this->dataset, Repository::find($this->repository->id), $this->config);
 
     $commands = array_map(sandboxCommand(...), sandboxProcesses());
     $removed = array_keys(array_filter($commands, fn (string $command): bool => str_contains($command, 'file delete yak-data-acme-app/home/yak/mcp-config.json')));
@@ -117,7 +119,7 @@ it('removes private access of a public repository before the first start only', 
 it('deletes the sandbox when creating it fails', function () {
     Process::fake(fn (PendingProcess $process) => str_contains(sandboxCommand($process), 'incus start') ? Process::result('', 'boom', 1) : Process::result());
 
-    expect(fn () => $this->sandbox->create($this->dataset, $this->repository))->toThrow(DatasetCommandFailed::class);
+    expect(fn () => $this->sandbox->create($this->dataset, $this->repository, $this->config))->toThrow(DatasetCommandFailed::class);
 
     $deletes = array_filter(array_map(sandboxCommand(...), sandboxProcesses()), fn (string $command): bool => str_contains($command, 'incus delete --force yak-data-acme-app'));
     expect($deletes)->toHaveCount(2);
@@ -384,7 +386,7 @@ it('fails create and deletes the sandbox when the credential clean-up fails', fu
         };
     });
 
-    expect(fn () => $this->sandbox->create($this->dataset, $this->repository))->toThrow(DatasetCommandFailed::class, 'clear git credentials');
+    expect(fn () => $this->sandbox->create($this->dataset, $this->repository, $this->config))->toThrow(DatasetCommandFailed::class, 'clear git credentials');
 
     expect(array_filter(ranProcessCommands(), fn (string $command): bool => str_contains($command, 'incus delete --force yak-data-acme-app')))->toHaveCount(2);
 });
@@ -405,7 +407,7 @@ it('keeps the checkout error when the clean-up fails too, and the original error
         };
     });
 
-    expect(fn () => $this->sandbox->create($this->dataset, $this->repository))->toThrow(DatasetCommandFailed::class, 'fetch failed');
+    expect(fn () => $this->sandbox->create($this->dataset, $this->repository, $this->config))->toThrow(DatasetCommandFailed::class, 'fetch failed');
 });
 
 it('turns a timed out process into a command failure', function () {
@@ -418,7 +420,7 @@ it('turns a timed out process into a command failure', function () {
     expect(fn () => $this->sandbox->state('c'))->toThrow(DatasetCommandFailed::class);
     expect(fn () => $this->sandbox->remove('c'))->toThrow(DatasetCommandFailed::class);
     expect(fn () => $this->sandbox->fingerprint('c'))->toThrow(DatasetCommandFailed::class);
-    expect(fn () => $this->sandbox->create($this->dataset, $this->repository))->toThrow(DatasetCommandFailed::class);
+    expect(fn () => $this->sandbox->create($this->dataset, $this->repository, $this->config))->toThrow(DatasetCommandFailed::class);
 });
 
 it('goes on to the forced stop when the clean stop times out', function () {
@@ -450,4 +452,62 @@ it('builds the environment before touching the sandbox and leaves a running unit
     $this->sandbox->start($this->dataset, $this->config, []);
 
     expect(ranProcessCommands())->toHaveCount(1);
+});
+
+it('runs the S3 form in the trusted base template with no checkout, no git credentials and no login shell', function () {
+    config(['yak.sandbox.base_template' => 'yak-base', 'yak.sandbox.snapshot_name' => 'ready']);
+    fakeReadySandbox();
+    $s3 = DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data', 'prefix' => 'data/acme', 'version_key' => 'data/acme/CURRENT']);
+
+    $commit = $this->sandbox->create($this->dataset, $this->repository, $s3);
+
+    $commands = array_map(sandboxCommand(...), sandboxProcesses());
+    expect($commit)->toBeNull()
+        ->and($commands)->toContain('incus copy yak-base/ready yak-data-acme-app');
+    foreach ($commands as $command) {
+        expect($command)->not->toContain('yak-tpl-acme-app')->not->toContain('git init')->not->toContain('gh-token')->not->toContain('credential');
+    }
+
+    fakeLostUnit();
+    $this->sandbox->start($this->dataset, $s3, []);
+    expect(sandboxCommand(sandboxProcess('systemd-run')))->toContain('WorkingDirectory=/tmp')->toEndWith('bash /run/yak-data/command')->not->toContain('/workspace')->not->toContain('-l');
+});
+
+it('clears git credentials for a public repository too', function () {
+    fakeReadySandbox();
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+
+    $this->sandbox->create($this->dataset, Repository::find($this->repository->id), $this->config);
+
+    expect(array_filter(ranProcessCommands(), fn (string $command): bool => str_contains($command, 'gh-token')))->not->toBeEmpty();
+});
+
+it('proves the credentials are gone by the exit status of git config', function (string $setup, int $exitCode) {
+    $home = sys_get_temp_dir() . '/yak-home-' . bin2hex(random_bytes(4));
+    mkdir($home . '/.config/yak', 0777, true);
+    file_put_contents($home . '/.config/yak/gh-token', 'token');
+    $setup === 'helper' && shell_exec('HOME=' . escapeshellarg($home) . ' git config --global credential.https://github.com.helper foo');
+    $setup === 'broken' && file_put_contents($home . '/.gitconfig', "[broken\n");
+    $script = str_replace('/home/yak', $home, (new ReflectionClassConstant(DatasetSandbox::class, 'CLEAR_CREDENTIALS'))->getValue());
+
+    $result = Process::env(['HOME' => $home, 'GIT_CONFIG_NOSYSTEM' => '1'])->run(['sh', '-c', $script]);
+
+    expect($result->exitCode())->toBe($exitCode)->and(file_exists($home . '/.config/yak/gh-token'))->toBeFalse();
+    shell_exec('rm -rf ' . escapeshellarg($home));
+})->with([['nothing set', 0], ['helper', 0], ['broken', 1]]);
+
+it('turns a timeout of the sandbox manager into a command failure and deletes the sandbox', function () {
+    $manager = Mockery::mock(IncusSandboxManager::class);
+    $manager->shouldReceive('resolveSource')->andReturn('yak-tpl-acme-app/ready-v1');
+    $manager->shouldReceive('removePrivateAccess')->andThrow(new ProcessTimedOutException(
+        new Symfony\Component\Process\Exception\ProcessTimedOutException(new Symfony\Component\Process\Process(['x']), 1),
+        new ProcessResult(new Symfony\Component\Process\Process(['x'])),
+    ));
+    Process::fake();
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+
+    expect(fn () => (new DatasetSandbox(app(DatasetVolumes::class), $manager))->create($this->dataset, Repository::find($this->repository->id), $this->config))
+        ->toThrow(DatasetCommandFailed::class, 'timed out');
+
+    expect(array_filter(ranProcessCommands(), fn (string $command): bool => str_contains($command, 'incus delete --force yak-data-acme-app')))->toHaveCount(2);
 });

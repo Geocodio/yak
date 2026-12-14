@@ -24,7 +24,8 @@ class DatasetUpdatesCommand extends Command
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $enabled) => $enabled->whereNotNull('enabled_at')->where(fn (Builder $due) => $due
                     ->whereNull('next_check_at')->orWhere('next_check_at', '<=', now())->orWhereNotNull('pause_reason')))
-                ->orWhereHas('updates', fn (Builder $updates) => $updates->whereNotNull('sandbox_name')->orWhereIn('status', [DatasetUpdateStatus::Starting, DatasetUpdateStatus::Running])))
+                ->orWhereHas('updates', fn (Builder $updates) => $updates->whereIn('status', [DatasetUpdateStatus::Starting, DatasetUpdateStatus::Running])
+                    ->orWhere(fn (Builder $ended) => $ended->where(fn (Builder $named) => $named->whereNotNull('sandbox_name')->orWhereNotNull('snapshot_name'))->where('updated_at', '<=', now()->subMinutes(10)))))
             ->pluck('id');
 
         foreach ($ids as $id) {

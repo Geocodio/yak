@@ -86,6 +86,20 @@ it('finishes a migration that stopped half way and leaves declared rows alone', 
         ->and($declared->refresh()->enabled_at)->toBeNull();
 });
 
+it('adds the stored progress columns to an update table that exists without them', function () {
+    $migration = require database_path('migrations/2026_12_31_000027_add_updates_and_approvals_to_datasets.php');
+    Schema::table('dataset_updates', fn ($table) => $table->dropColumn(['fingerprint', 'snapshot_name']));
+
+    $migration->up();
+    $migration->up();
+
+    expect(Schema::hasColumns('dataset_updates', ['fingerprint', 'snapshot_name']))->toBeTrue();
+    $migration->down();
+    expect(Schema::hasTable('dataset_updates'))->toBeFalse();
+    $migration->up();
+    expect(Schema::hasColumns('dataset_updates', ['fingerprint', 'snapshot_name']))->toBeTrue();
+});
+
 it('needs approval until enabled', function () {
     $dataset = Dataset::factory()->command()->create();
     expect($dataset->needsApproval(datasetConfig()))->toBeTrue();

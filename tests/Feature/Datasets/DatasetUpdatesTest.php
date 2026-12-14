@@ -278,13 +278,17 @@ it('retries now without losing the count', function () {
     Queue::assertPushed(AdvanceDatasetJob::class, fn (AdvanceDatasetJob $job) => $job->datasetId === $this->dataset->id);
 });
 
-it('starts a row that stayed in Starting after a killed worker', function () {
-    $stale = activeUpdate($this->dataset, DatasetUpdateStatus::Starting, ['started_at' => now()->subMinutes(20), 'wanted_versions' => ['1441']]);
+it('ends a row that stayed in Starting as failed, with the normal backoff, and does not start it again', function () {
+    $this->travelTo('2026-12-14 03:00:00');
+    $stale = activeUpdate($this->dataset, DatasetUpdateStatus::Starting, ['started_at' => now()->subMinutes(2)]);
 
     ($this->advance)();
 
-    expect($this->sandbox->calls)->toBe(['create', 'start'])
-        ->and($stale->fresh()->status)->toBe(DatasetUpdateStatus::Running)
+    expect($this->sandbox->calls)->toBe(['remove'])
+        ->and($stale->fresh()->status)->toBe(DatasetUpdateStatus::Failed)
+        ->and($stale->fresh()->error)->toBe('The data sandbox could not be started in time.')
+        ->and($stale->fresh()->sandbox_name)->toBeNull()
+        ->and($this->dataset->fresh()->next_check_at->toDateTimeString())->toBe('2026-12-14 03:10:00')
         ->and($this->dataset->updates()->count())->toBe(1);
 });
 
@@ -319,6 +323,10 @@ it('ends an update as failed when a command of the sandbox fails and tries the c
     unset($this->sandbox->failures['remove']);
     $this->dataset->update(['next_check_at' => now()->addHour()]);
     $this->sandbox->calls = [];
+    ($this->advance)();
+    expect($this->sandbox->calls)->toBe([]);
+
+    DatasetUpdate::whereKey($update->id)->update(['updated_at' => now()->subMinutes(11)]);
     ($this->advance)();
 
     expect($this->sandbox->calls)->toBe(['remove'])
@@ -370,7 +378,8 @@ it('clears a pause by itself even when the dataset is not due', function () {
         ->and($this->sandbox->calls)->toBe([]);
 });
 
-it('stops a running update that crosses the watermark and keeps the schedule', function () {
+it('stops a running update that crosses the watermark and waits 30 minutes before the next try', function () {
+    $this->travelTo('2026-12-14 03:00:00');
     ($this->advance)();
     app(SandboxManager::class)->poolPercent = 85.0;
     $this->sandbox->calls = [];
@@ -381,7 +390,18 @@ it('stops a running update that crosses the watermark and keeps the schedule', f
     expect($this->sandbox->count('remove'))->toBe(1)
         ->and($dataset->updates()->sole()->status)->toBe(DatasetUpdateStatus::Failed)
         ->and($dataset->pause_reason)->toBe('Updates are paused: the server has 84 GB free.')
-        ->and($dataset->failed_attempts)->toBe(0);
+        ->and($dataset->failed_attempts)->toBe(0)
+        ->and($dataset->next_check_at->toDateTimeString())->toBe('2026-12-14 03:30:00');
+
+    $this->sandbox->calls = [];
+    ($this->advance)();
+    expect($this->sandbox->calls)->toBe([])
+        ->and($this->dataset->fresh()->pause_reason)->not->toBeNull();
+
+    app(SandboxManager::class)->poolPercent = 50.0;
+    ($this->advance)();
+    expect($this->dataset->fresh()->pause_reason)->toBeNull()
+        ->and($this->sandbox->calls)->toBe([]);
 });
 
 it('stores a sentence instead of starting', function (Closure $arrange, string $sentence) {
@@ -418,6 +438,7 @@ it('stops an active update and starts nothing when the block needs a new yes', f
     'a login was added' => [fn () => fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data\n  command: .yak/data.sh\n  secrets: [STORE_USERNAME, STORE_PASSWORD, EXTRA]\n  size_gb: 900\n"])],
     'the size grew' => [fn () => fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data\n  command: .yak/data.sh\n  secrets: [STORE_USERNAME, STORE_PASSWORD]\n  size_gb: 1200\n"])],
     'the block is gone' => [fn () => fakeYakFiles(['config.yml' => "version: 1\n"])],
+    'the repository became public' => [fn ($test) => $test->repository->update(['github_visibility' => GitHubVisibility::Public])],
 ]);
 
 it('disables by changing rows only, then the next step stops the update and keeps the data', function () {
@@ -606,4 +627,147 @@ it('has one try, a timeout below the queue limit and one unique job per dataset'
         ->and($job->queue)->toBe('yak-deployments')
         ->and($job->uniqueId())->toBe('7')
         ->and($job->uniqueFor)->toBe(900);
+});
+
+/** A row as a killed worker leaves it after the command ended well. */
+function endedUpdate(Dataset $dataset, array $attributes = []): DatasetUpdate
+{
+    return activeUpdate($dataset, attributes: $attributes + ['fingerprint' => 'fingerprint-1', 'started_at' => now()->subMinutes(30)]);
+}
+
+it('stores the output of a successful run and the fingerprint before anything else', function () {
+    ($this->advance)();
+    $this->sandbox->unit = DatasetUnitState::Succeeded;
+    $this->sandbox->tail = 'done with store-pass-9';
+
+    ($this->advance)();
+
+    $update = $this->dataset->updates()->sole();
+    expect($update->output_tail)->toBe('done with [redacted]')
+        ->and($update->fingerprint)->toBe('fingerprint-1')
+        ->and($update->snapshot_name)->toBeNull();
+});
+
+it('publishes after a kill that left only the fingerprint, and never asks the unit or the command again', function () {
+    $this->travelTo('2026-12-14 03:00:00');
+    $update = endedUpdate($this->dataset);
+    $this->sandbox->failures['state'] = DatasetCommandFailed::for('read download state', 1, 'Instance not found');
+    $this->sandbox->failures['fingerprint'] = DatasetCommandFailed::for('fingerprint', 1, 'Instance not found');
+
+    ($this->advance)();
+
+    $version = $this->dataset->fresh()->currentVersion;
+    expect($this->sandbox->calls)->toBe(['stop', 'remove'])
+        ->and($version->version)->toBe('20261214-030000')
+        ->and($version->fingerprint)->toBe('fingerprint-1')
+        ->and($update->fresh()->status)->toBe(DatasetUpdateStatus::Changed)
+        ->and($update->fresh()->snapshot_name)->toBeNull()
+        ->and($update->fresh()->sandbox_name)->toBeNull();
+});
+
+it('takes the snapshot under the name the row stored, whatever the clock says, after a kill at any later step', function (string $snapshotOutcome) {
+    $this->travelTo('2026-12-14 09:00:00');
+    $update = endedUpdate($this->dataset, ['snapshot_name' => '20261214-030000']);
+    Process::fake(fn (PendingProcess $process) => str_contains(implode(' ', (array) $process->command), 'snapshot create') && $snapshotOutcome === 'exists'
+        ? Process::result('', 'Error: Snapshot "20261214-030000" already in use', 1)
+        : Process::result());
+
+    ($this->advance)();
+
+    expect($this->dataset->fresh()->currentVersion->version)->toBe('20261214-030000')
+        ->and($update->fresh()->status)->toBe(DatasetUpdateStatus::Changed);
+    Process::assertRan(fn (PendingProcess $process) => implode(' ', (array) $process->command) === 'incus storage volume snapshot create tank yak-data-acme-app 20261214-030000');
+})->with(['new' => 'new', 'killed after the snapshot' => 'exists']);
+
+it('stores the snapshot name before it stops the sandbox', function () {
+    $update = endedUpdate($this->dataset);
+    $this->sandbox->failures['stop'] = DatasetCommandFailed::for('stop', 1, 'busy');
+
+    ($this->advance)();
+
+    expect($update->fresh()->status)->toBe(DatasetUpdateStatus::Failed)
+        ->and($update->fresh()->snapshot_name)->toBeNull();
+    Process::assertRan(fn (PendingProcess $process) => str_contains(implode(' ', (array) $process->command), 'snapshot delete tank yak-data-acme-app'));
+});
+
+it('ends as unchanged from a stored fingerprint when the container is gone', function () {
+    publishedVersion($this->dataset, 'fingerprint-1');
+    $update = endedUpdate($this->dataset);
+    $this->sandbox->failures['state'] = DatasetCommandFailed::for('read download state', 1, 'Instance not found');
+
+    ($this->advance)();
+
+    expect($update->fresh()->status)->toBe(DatasetUpdateStatus::Unchanged)
+        ->and($this->sandbox->calls)->toBe(['remove'])
+        ->and($this->dataset->versions()->count())->toBe(1);
+});
+
+it('deletes the snapshot an update named when it ends in another way, unless a version has the name', function (bool $hasVersion) {
+    $update = endedUpdate($this->dataset, ['snapshot_name' => '20261214-030000']);
+    $hasVersion && publishedVersion($this->dataset, 'fingerprint-0', '20261214-030000');
+    $this->dataset->update(['enabled_at' => null]);
+
+    ($this->advance)();
+
+    expect($update->fresh()->snapshot_name)->toBeNull()
+        ->and($update->fresh()->status)->toBe(DatasetUpdateStatus::Failed);
+    $deleted = collect(ranProcessCommands())->contains(fn (string $command): bool => str_contains($command, 'snapshot delete tank yak-data-acme-app 20261214-030000'));
+    expect($deleted)->toBe(! $hasVersion);
+})->with([false, true]);
+
+it('keeps the snapshot name on the row when the delete fails and tries again after 10 minutes', function () {
+    $update = endedUpdate($this->dataset, ['snapshot_name' => '20261214-030000']);
+    $this->dataset->update(['enabled_at' => null]);
+    Process::fake(fn (PendingProcess $process) => str_contains(implode(' ', (array) $process->command), 'snapshot delete') ? Process::result('', 'busy', 1) : Process::result());
+
+    ($this->advance)();
+    expect($update->fresh()->snapshot_name)->toBe('20261214-030000');
+
+    Process::fake();
+    ($this->advance)();
+    $deletes = fn (): int => count(array_filter(ranProcessCommands(), fn (string $command): bool => str_contains($command, 'snapshot delete')));
+    expect($deletes())->toBe(1);
+
+    DatasetUpdate::whereKey($update->id)->update(['updated_at' => now()->subMinutes(11)]);
+    ($this->advance)();
+
+    expect($update->fresh()->snapshot_name)->toBeNull()
+        ->and($deletes())->toBe(2);
+});
+
+it('reads the switch, the approval and the visibility fresh before it stops the sandbox', function (Closure $arrange) {
+    $update = endedUpdate($this->dataset);
+    $arrange($this);
+
+    ($this->advance)();
+
+    expect($update->fresh()->status)->toBe(DatasetUpdateStatus::Failed)
+        ->and($this->sandbox->calls)->toBe(['remove']);
+    Process::assertNotRan(fn (PendingProcess $process) => str_contains(implode(' ', (array) $process->command), 'snapshot create'));
+})->with([
+    'turned off' => [fn ($test) => $test->dataset->update(['enabled_at' => null])],
+    'needs a yes' => [fn ($test) => $test->dataset->update(['size_cap_gb' => 100])],
+    'public now' => [fn ($test) => $test->repository->update(['github_visibility' => GitHubVisibility::Public])],
+]);
+
+it('reads the visibility again right before the command starts', function () {
+    $this->sandbox->afterCreate = fn () => $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+
+    ($this->advance)();
+
+    $update = $this->dataset->updates()->sole();
+    expect($update->status)->toBe(DatasetUpdateStatus::Failed)
+        ->and($update->error)->toBe('A public repository cannot use a login for its data.')
+        ->and($this->sandbox->calls)->toBe(['create', 'remove']);
+});
+
+it('starts the S3 form without a commit', function () {
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data\n  prefix: data/acme\n  version_key: data/acme/CURRENT\n"]);
+    config(['yak.datasets.s3' => ['endpoint' => 'https://s.test', 'region' => 'us-east-1', 'bucket' => 'b', 'access_key' => 'k', 'secret' => 's', 'use_path_style_endpoint' => true]]);
+    $this->dataset->update(['approved_secret_names' => ['S3 store (data/acme)'], 'size_cap_gb' => null]);
+
+    ($this->advance)();
+
+    expect($this->dataset->updates()->sole()->commit_sha)->toBeNull()
+        ->and($this->dataset->updates()->sole()->status)->toBe(DatasetUpdateStatus::Running);
 });

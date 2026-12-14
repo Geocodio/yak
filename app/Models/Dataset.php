@@ -55,11 +55,12 @@ class Dataset extends Model
     protected $attributes = ['status' => 'absent', 'check_every_hours' => 24, 'failed_attempts' => 0];
 
     /**
-     * Incus volume name for a repository's dataset; built from slug output only.
+     * Incus volume name for a repository's dataset; built from the repository id and slug output only.
+     * The id keeps two slugs that Str::slug maps to the same text apart.
      */
     public static function volumeNameFor(Repository $repository): string
     {
-        return 'yak-data-' . Str::slug((string) $repository->slug);
+        return 'yak-data-' . $repository->id . '-' . Str::slug((string) $repository->slug);
     }
 
     /**

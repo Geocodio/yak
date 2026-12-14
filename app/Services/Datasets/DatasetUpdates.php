@@ -14,6 +14,8 @@ use App\Models\DatasetVersion;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -23,42 +25,50 @@ use Throwable;
  * Keeps a dataset current, one small step per call of `advance()`.
  *
  * One call looks at the stored state and does the next thing: starts the download command in a data
- * sandbox, checks on it, or finishes it. Every step can be repeated, and a worker killed between two
- * steps leaves a state that the next call reads correctly:
+ * sandbox, checks on it, or finishes it. The update row keeps what each step learned, so a worker killed
+ * between two steps loses nothing:
  *
- * - A row in `Starting` is started again, which deletes the container of the same name first.
- * - A finished command whose container is gone ends as `Lost`; the retry runs the command again (it
- *   ends at once, the files are there) and sees the files against the last published version.
- * - A container that could not be deleted keeps `sandbox_name` on its ended row until a later call
- *   deletes it, so no container stays behind and idle datasets cost no Incus call.
- *
- * When the command exits with 0: fingerprint, compare, stop (clean, so the files are on disk),
- * delete the sandbox, snapshot, then the rows in one transaction. The fingerprint is stored only with
- * the published version.
+ * - A row still in `Starting` at the start of a call means the worker died while creating the sandbox.
+ *   It ends as failed (normal backoff) and its container is deleted; it is not started again in place.
+ * - When the command has exited with 0, the call stores the fingerprint of the files on the row. From
+ *   then on nobody asks the unit again and nobody runs the command again: the container may be gone.
+ * - Before the container is stopped, the snapshot name is stored on the row. The snapshot is taken under
+ *   that name (one that exists already is reused), then the rows change in one transaction.
+ * - An update that ends in any other way deletes the snapshot it named unless a version row has the name.
+ *   A container or snapshot that cannot be deleted stays named on its ended row, and a later call tries
+ *   again, at most every 10 minutes, so a broken Incus does not hold a worker every minute.
  *
  * One lock per dataset surrounds every call, because creating the sandbox deletes a container of the
- * same name. A call that cannot get the lock returns silently. The lock outlives the job's 870
- * second timeout; the job queue kills a job at 900.
+ * same name. A call that cannot get the lock returns silently. The lock outlives the job's 870 second
+ * timeout; the queue kills a job at 900.
  *
- * Time budget of one call, in seconds (the timeouts of the Incus commands add up to more than the job
- * allows when everything is slow, so each step checks what is left and the next call continues):
- * config read 30, delete a leftover container 300, create sandbox (copy 600, volume, start, checkout)
- * until it ends or the job is killed, state 60, output 60, fingerprint 480, clean stop 150, delete 300,
- * snapshot 120, delete old snapshots 120 each. Fingerprint needs 480 left, stop to snapshot 570.
+ * Time budget of one call, in seconds. Every step after the command has ended checks what is left and
+ * waits for the next call when it needs more: fingerprint 700 (state 60 and output 60 before it), then
+ * clean stop 150 + delete 300 + snapshot 120 = 570, then deleting old snapshots 120 each (a failure
+ * there is only logged). Starting is not bounded by a sum: delete a leftover 300, create the sandbox
+ * (copy 600, limits, volume, device, start, ready check, owner, checkout 600) and write the command
+ * can add up to more than 870 when everything is slow. A job killed there leaves a `Starting` row,
+ * which the next call ends as failed and cleans up.
  */
 class DatasetUpdates
 {
+    private const PUBLIC_LOGIN = 'A public repository cannot use a login for its data.';
+
     private const LOCK_SECONDS = 1200;
 
     private const JOB_SECONDS = 870;
 
-    private const FINGERPRINT_SECONDS = 480;
+    private const FINGERPRINT_SECONDS = 700;
 
     private const PUBLISH_SECONDS = 570;
 
     private const NO_ANSWER_GRACE_MINUTES = 30;
 
     private const KEEP_UPDATES = 30;
+
+    private const CLEANUP_RETRY_MINUTES = 10;
+
+    private const PAUSE_RETRY_MINUTES = 30;
 
     private float $deadline = 0.0;
 
@@ -145,12 +155,7 @@ class DatasetUpdates
         $dataset = $config === null ? $dataset : $this->write($repository, $config);
         $active = $dataset->activeUpdate();
 
-        $stopReason = match (true) {
-            ! $dataset->isEnabled() => 'Updates were turned off.',
-            $config === null => 'The repository no longer declares this data.',
-            $dataset->needsApproval($config) => 'The data settings changed and need a new yes.',
-            default => null,
-        };
+        $stopReason = $this->stopReason($dataset, $config);
 
         if ($stopReason !== null || $config === null) {
             if ($active !== null) {
@@ -159,8 +164,10 @@ class DatasetUpdates
 
             $this->removeLeftovers($dataset);
 
-            if ($dataset->pause_reason !== null) {
-                $dataset->update(['pause_reason' => null]);
+            $pause = $stopReason === self::PUBLIC_LOGIN ? $stopReason : null;
+
+            if ($dataset->pause_reason !== $pause) {
+                $dataset->update(['pause_reason' => $pause]);
             }
 
             return;
@@ -189,6 +196,18 @@ class DatasetUpdates
         }
     }
 
+    /** Why an update may not run at all, or null. A public repository's threads hold nothing private. */
+    private function stopReason(Dataset $dataset, ?DatasetConfig $config): ?string
+    {
+        return match (true) {
+            ! $dataset->isEnabled() => 'Updates were turned off.',
+            $config === null => 'The repository no longer declares this data.',
+            $dataset->needsApproval($config) => 'The data settings changed and need a new yes.',
+            $dataset->repository->isPublicOnGitHub() && $config->loginNames() !== [] => self::PUBLIC_LOGIN,
+            default => null,
+        };
+    }
+
     private function write(Repository $repository, DatasetConfig $config): Dataset
     {
         $dataset = Dataset::firstOrNew(['repository_id' => $repository->id]);
@@ -214,15 +233,11 @@ class DatasetUpdates
     }
 
     /**
-     * The sentence that says why nothing starts, or null when it may. A public repository's threads hold
-     * nothing private, so its data cannot use a login.
+     * The sentence that says why nothing starts, or null when it may (a public repository is caught by
+     * `stopReason()` before this).
      */
     private function refusal(Dataset $dataset, DatasetConfig $config, DatasetSecrets $secrets): ?string
     {
-        if ($dataset->repository->isPublicOnGitHub() && $config->loginNames() !== []) {
-            return 'A public repository cannot use a login for its data.';
-        }
-
         $missing = $secrets->missing();
 
         if ($missing !== []) {
@@ -281,7 +296,14 @@ class DatasetUpdates
     private function launch(Dataset $dataset, DatasetUpdate $update, DatasetConfig $config, DatasetSecrets $secrets): void
     {
         try {
-            $commit = $this->sandbox->create($dataset, $dataset->repository);
+            $commit = $this->sandbox->create($dataset, $dataset->repository, $config);
+
+            if ($config->loginNames() !== [] && Repository::find($dataset->repository_id)?->isPublicOnGitHub() !== false) {
+                $this->end($update, DatasetUpdateStatus::Failed, self::PUBLIC_LOGIN);
+
+                return;
+            }
+
             $this->sandbox->start($dataset, $config, $update->wanted_versions ?? []);
             $update->update(['status' => DatasetUpdateStatus::Running, 'commit_sha' => $commit]);
         } catch (Throwable $failure) {
@@ -296,7 +318,13 @@ class DatasetUpdates
     private function progress(Dataset $dataset, DatasetUpdate $update, DatasetConfig $config, DatasetSecrets $secrets): void
     {
         if ($update->status === DatasetUpdateStatus::Starting) {
-            $this->launch($dataset, $update, $config, $secrets);
+            $this->end($update, DatasetUpdateStatus::Failed, 'The data sandbox could not be started in time.', isFailure: true);
+
+            return;
+        }
+
+        if ($update->fingerprint !== null) {
+            $this->finish($dataset, $update, $config, $secrets);
 
             return;
         }
@@ -324,7 +352,7 @@ class DatasetUpdates
         $tail = $state === DatasetUnitState::Lost ? null : $this->tail($name, $secrets);
 
         match ($state) {
-            DatasetUnitState::Succeeded => $this->finish($dataset, $update, $config, $secrets),
+            DatasetUnitState::Succeeded => $this->finish($dataset, $update, $config, $secrets, $tail),
             DatasetUnitState::Failed => $this->end($update, DatasetUpdateStatus::Failed, 'The command stopped with an error.', $tail, isFailure: true),
             DatasetUnitState::TimedOut => $this->end($update, DatasetUpdateStatus::TimedOut, "The command ran longer than {$minutes} minutes.", $tail, isFailure: true),
             default => $this->end($update, DatasetUpdateStatus::Lost, 'The sandbox stopped before the command ended.', isFailure: true),
@@ -344,7 +372,7 @@ class DatasetUpdates
 
         if ($this->poolIsFull() === true) {
             $sentence = $this->pausedSentence();
-            $this->end($update, DatasetUpdateStatus::Failed, $sentence, $this->tail($name, $secrets), pauseReason: $sentence);
+            $this->end($update, DatasetUpdateStatus::Failed, $sentence, $this->tail($name, $secrets), pauseReason: $sentence, nextCheckAt: now()->addMinutes(self::PAUSE_RETRY_MINUTES));
 
             return;
         }
@@ -355,29 +383,43 @@ class DatasetUpdates
         ]);
     }
 
-    private function finish(Dataset $dataset, DatasetUpdate $update, DatasetConfig $config, DatasetSecrets $secrets): void
+    private function finish(Dataset $dataset, DatasetUpdate $update, DatasetConfig $config, DatasetSecrets $secrets, ?string $tail = null): void
     {
         $name = $update->sandbox_name ?? $this->sandbox->name($dataset);
 
-        if (! $this->hasTime(self::FINGERPRINT_SECONDS)) {
-            return;
-        }
-
         try {
-            $fingerprint = $this->sandbox->fingerprint($name);
+            if ($update->fingerprint === null) {
+                if (! $this->hasTime(self::FINGERPRINT_SECONDS)) {
+                    return;
+                }
 
-            if ($fingerprint === null) {
-                $this->end($update, DatasetUpdateStatus::Failed, 'The command finished, but the folder is empty.', $this->tail($name, $secrets), isFailure: true);
+                $fingerprint = $this->sandbox->fingerprint($name);
+
+                if ($fingerprint === null) {
+                    $this->end($update, DatasetUpdateStatus::Failed, 'The command finished, but the folder is empty.', $tail, isFailure: true);
+
+                    return;
+                }
+
+                $update->update(['fingerprint' => $fingerprint, 'output_tail' => $tail ?: $update->output_tail]);
+            }
+
+            $fresh = Dataset::with('repository')->find($dataset->id) ?? $dataset;
+            $reason = $this->stopReason($fresh, $config);
+
+            if ($reason !== null) {
+                $this->end($update, DatasetUpdateStatus::Failed, $reason);
 
                 return;
             }
 
             $held = $update->wanted_versions ?? [];
-            $current = $dataset->currentVersion;
+            $current = $fresh->currentVersion;
 
-            if ($current !== null && $this->isSameData($current, $fingerprint, $held)) {
+            if ($current !== null && $this->isSameData($current, (string) $update->fingerprint, $held)) {
                 $this->sandbox->remove($name);
-                $this->succeed($dataset, $update, DatasetUpdateStatus::Unchanged);
+                $this->deleteUnusedSnapshot($update);
+                $this->succeed($fresh, $update, DatasetUpdateStatus::Unchanged);
 
                 return;
             }
@@ -386,9 +428,13 @@ class DatasetUpdates
                 return;
             }
 
+            if ($update->snapshot_name === null) {
+                $update->update(['snapshot_name' => CarbonImmutable::now('UTC')->format('Ymd-His')]);
+            }
+
             $this->sandbox->stop($name);
             $this->sandbox->remove($name);
-            $this->versions->publish($dataset, $held, $fingerprint, fn () => $this->succeed($dataset, $update, DatasetUpdateStatus::Changed));
+            $this->versions->publish($fresh, (string) $update->snapshot_name, $held, (string) $update->fingerprint, fn () => $this->succeed($fresh, $update, DatasetUpdateStatus::Changed));
         } catch (DatasetCommandFailed $failure) {
             $this->end($update, DatasetUpdateStatus::Failed, 'The update could not be finished.', $secrets->redact($failure->getMessage()), isFailure: true);
         }
@@ -410,7 +456,7 @@ class DatasetUpdates
     private function succeed(Dataset $dataset, DatasetUpdate $update, DatasetUpdateStatus $status): void
     {
         DB::transaction(function () use ($dataset, $update, $status): void {
-            $update->update(['status' => $status, 'sandbox_name' => null, 'error' => null, 'finished_at' => now()]);
+            $update->update(['status' => $status, 'sandbox_name' => null, 'snapshot_name' => null, 'error' => null, 'finished_at' => now()]);
             $dataset->update([
                 'status' => DatasetStatus::Ready,
                 'last_error' => null,
@@ -427,17 +473,17 @@ class DatasetUpdates
      * moves the next check back: 10 minutes, 1 hour, then the regular time. Other endings leave the
      * schedule alone. A sandbox that cannot be deleted keeps `sandbox_name`, so a later call tries again.
      */
-    private function end(DatasetUpdate $update, DatasetUpdateStatus $status, string $sentence, ?string $tail = null, bool $isFailure = false, ?string $pauseReason = null): void
+    private function end(DatasetUpdate $update, DatasetUpdateStatus $status, string $sentence, ?string $tail = null, bool $isFailure = false, ?string $pauseReason = null, ?CarbonInterface $nextCheckAt = null): void
     {
         $dataset = $update->dataset;
         $attempts = $dataset->failed_attempts + 1;
 
-        DB::transaction(function () use ($update, $dataset, $status, $sentence, $tail, $isFailure, $pauseReason, $attempts): void {
+        DB::transaction(function () use ($update, $dataset, $status, $sentence, $tail, $isFailure, $pauseReason, $attempts, $nextCheckAt): void {
             $update->update(['status' => $status, 'error' => $sentence, 'output_tail' => $tail === '' ? null : $tail, 'finished_at' => now()]);
             $dataset->update([
                 'status' => $dataset->current_version_id === null ? ($isFailure ? DatasetStatus::Failed : DatasetStatus::Absent) : DatasetStatus::Ready,
                 'pause_reason' => $pauseReason ?? $dataset->pause_reason,
-            ] + (! $isFailure ? [] : [
+            ] + (! $isFailure ? ($nextCheckAt === null ? [] : ['next_check_at' => $nextCheckAt]) : [
                 'last_error' => mb_substr($sentence, 0, 1000),
                 'failed_attempts' => $attempts,
                 'next_check_at' => match (true) {
@@ -449,6 +495,7 @@ class DatasetUpdates
         });
 
         $this->removeSandbox($update);
+        $this->removeSnapshot($update);
     }
 
     private function removeSandbox(DatasetUpdate $update): void
@@ -457,23 +504,58 @@ class DatasetUpdates
             $this->sandbox->remove((string) $update->sandbox_name);
             $update->update(['sandbox_name' => null]);
         } catch (DatasetCommandFailed $failure) {
+            $update->touch();
             Log::channel('yak')->warning('Could not delete the data sandbox; a later update step tries again', ['sandbox' => $update->sandbox_name, 'error' => $failure->getMessage()]);
         }
     }
 
+    private function removeSnapshot(DatasetUpdate $update): void
+    {
+        try {
+            $this->deleteUnusedSnapshot($update);
+        } catch (DatasetCommandFailed $failure) {
+            $update->touch();
+            Log::channel('yak')->warning('Could not delete a dataset snapshot; a later update step tries again', ['snapshot' => $update->snapshot_name, 'error' => $failure->getMessage()]);
+        }
+    }
+
+    /** Deletes the snapshot an update named, unless a version row has that name, and forgets the name. */
+    private function deleteUnusedSnapshot(DatasetUpdate $update): void
+    {
+        if ($update->snapshot_name === null) {
+            return;
+        }
+
+        $dataset = $update->dataset;
+
+        if (! $dataset->versions()->where('version', $update->snapshot_name)->exists()) {
+            $this->volumes->deleteSnapshot($dataset->volume_name, $update->snapshot_name);
+        }
+
+        $update->update(['snapshot_name' => null]);
+    }
+
     /**
-     * Deletes the container of ended updates that could not delete it. A dataset without such a row
-     * costs no Incus call. Returns false while a container is still there.
+     * Deletes the containers and snapshots that ended updates still name. Each is tried every 10 minutes
+     * at most. A dataset without such a row costs no Incus call. Returns false while a container is
+     * still there.
      */
     private function removeLeftovers(Dataset $dataset): bool
     {
-        $leftovers = $dataset->updates()->whereNotNull('sandbox_name')->whereNotIn('status', [DatasetUpdateStatus::Starting, DatasetUpdateStatus::Running])->get();
+        $leftovers = $dataset->updates()
+            ->whereNotIn('status', [DatasetUpdateStatus::Starting, DatasetUpdateStatus::Running])
+            ->where(fn ($query) => $query->whereNotNull('sandbox_name')->orWhereNotNull('snapshot_name'))
+            ->get();
 
-        foreach ($leftovers as $update) {
-            $this->removeSandbox($update);
+        foreach ($leftovers->filter(fn (DatasetUpdate $update): bool => $update->updated_at?->lte(now()->subMinutes(self::CLEANUP_RETRY_MINUTES)) ?? true) as $update) {
+            if ($update->sandbox_name !== null) {
+                $this->removeSandbox($update);
+            }
+
+            $this->removeSnapshot($update);
         }
 
-        return $leftovers->every(fn (DatasetUpdate $update): bool => $update->sandbox_name === null);
+        return $dataset->updates()->whereNotIn('status', [DatasetUpdateStatus::Starting, DatasetUpdateStatus::Running])->whereNotNull('sandbox_name')->doesntExist();
     }
 
     /** Keeps the newest updates; a row that still names a container stays until it is deleted. */

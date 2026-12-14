@@ -10,6 +10,7 @@ use App\Services\Datasets\DatasetSandbox;
 use App\Services\Datasets\DatasetSecrets;
 use App\Services\Datasets\DatasetVolumes;
 use App\Services\IncusSandboxManager;
+use Closure;
 use Throwable;
 
 /**
@@ -27,6 +28,9 @@ class FakeDatasetSandbox extends DatasetSandbox
 
     public string $tail = '';
 
+    /** Runs at the end of create(), as a change of the world while the sandbox is made. */
+    public ?Closure $afterCreate = null;
+
     /** @var array<string, Throwable> */
     public array $failures = [];
 
@@ -35,11 +39,12 @@ class FakeDatasetSandbox extends DatasetSandbox
         parent::__construct(app(DatasetVolumes::class), app(IncusSandboxManager::class));
     }
 
-    public function create(Dataset $dataset, Repository $repository): string
+    public function create(Dataset $dataset, Repository $repository, DatasetConfig $config): ?string
     {
         $this->record('create');
+        $this->afterCreate?->__invoke();
 
-        return str_repeat('a', 40);
+        return $config->isCommand() ? str_repeat('a', 40) : null;
     }
 
     public function start(Dataset $dataset, DatasetConfig $config, array $versions): void

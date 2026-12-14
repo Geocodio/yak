@@ -8,7 +8,6 @@ use App\Exceptions\DatasetCommandFailed;
 use App\Models\Dataset;
 use App\Models\DatasetClone;
 use App\Models\DatasetVersion;
-use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -22,7 +21,8 @@ class DatasetVersions
     public function __construct(private readonly DatasetVolumes $volumes) {}
 
     /**
-     * Snapshots the volume under the UTC time (`Ymd-His`) and makes the snapshot current. The snapshot is
+     * Snapshots the volume under the given name (a UTC time, `Ymd-His`, chosen and stored by the caller
+     * before the first step) and makes the snapshot current. The snapshot is
      * the only Incus call; the rows change together in one transaction. A snapshot of that name that an
      * earlier run took without writing rows is reused. The caller stopped the sandbox first, so the
      * files are on disk.
@@ -30,10 +30,8 @@ class DatasetVersions
      * @param  list<string>  $heldVersions  the wanted versions the volume holds
      * @param  Closure(DatasetVersion): void|null  $inTransaction  more rows that must change with the version
      */
-    public function publish(Dataset $dataset, array $heldVersions, string $fingerprint, ?Closure $inTransaction = null): DatasetVersion
+    public function publish(Dataset $dataset, string $name, array $heldVersions, string $fingerprint, ?Closure $inTransaction = null): DatasetVersion
     {
-        $name = CarbonImmutable::now('UTC')->format('Ymd-His');
-
         if ($dataset->versions()->where('version', $name)->exists()) {
             throw DatasetCommandFailed::for('snapshot', 0, "A version named {$name} exists already.");
         }

@@ -39,18 +39,22 @@ class DatasetSandbox
 
     private const TIMED_OUT = 124;
 
-    /** Removes what injectGitCredentials writes for the `yak` user (the git helper and the gh token file), then proves both are gone. */
+    /**
+     * Removes what injectGitCredentials writes for the `yak` user (the git helper and the gh token file), then
+     * proves both are gone: `git config --get-all` must answer 1 (no such key); any other status is an error.
+     */
     private const CLEAR_CREDENTIALS = <<<'SH'
         git config --global --unset-all credential.https://github.com.helper
         rm -f /home/yak/.config/yak/gh-token
-        [ -z "$(git config --global --get-all credential.https://github.com.helper 2>/dev/null)" ] && [ ! -e /home/yak/.config/yak/gh-token ]
+        git config --global --get-all credential.https://github.com.helper >/dev/null 2>&1
+        [ "$?" -eq 1 ] && [ ! -e /home/yak/.config/yak/gh-token ]
         SH;
 
     private const COPY_TIMEOUT = 600;
 
     private const STOP_SECONDS = 60;
 
-    private const FINGERPRINT_TIMEOUT = 480;
+    private const FINGERPRINT_TIMEOUT = 700;
 
     private const TAIL_BYTES = 65536;
 
@@ -86,19 +90,24 @@ class DatasetSandbox
     }
 
     /**
-     * Copies the template, attaches the master volume and checks out the head of the default branch.
+     * Copies the template, attaches the master volume and, for a repository's own command, checks out the
+     * head of the default branch. The S3 form shares one login between all repositories, so it never runs in
+     * a container that a repository controls: it copies the trusted base template and checks out nothing.
      *
-     * @return string the commit that is checked out
+     * @return string|null the commit that is checked out, null for the S3 form
      */
-    public function create(Dataset $dataset, Repository $repository): string
+    public function create(Dataset $dataset, Repository $repository, DatasetConfig $config): ?string
     {
         $sandbox = $this->name($dataset);
         $isPublic = ($repository->fresh() ?? $repository)->isPublicOnGitHub();
+        $source = $config->isCommand()
+            ? $this->sandboxes->resolveSource($repository)
+            : config('yak.sandbox.base_template') . '/' . config('yak.sandbox.snapshot_name');
 
         $this->remove($sandbox);
 
         try {
-            $this->must('copy', ['incus', 'copy', $this->sandboxes->resolveSource($repository), $sandbox], timeout: self::COPY_TIMEOUT);
+            $this->must('copy', ['incus', 'copy', $source, $sandbox], timeout: self::COPY_TIMEOUT);
             $this->limit($sandbox);
 
             if ($isPublic) {
@@ -111,7 +120,7 @@ class DatasetSandbox
             $this->waitUntilReady($sandbox);
             $this->volumes->giveToSandboxUser($sandbox, self::VOLUME_PATH);
 
-            return $this->checkOut($sandbox, $repository, $isPublic);
+            return $config->isCommand() ? $this->checkOut($sandbox, $repository, $isPublic) : null;
         } catch (Throwable $failure) {
             try {
                 $this->remove($sandbox);
@@ -162,12 +171,12 @@ class DatasetSandbox
             $this->must('start download', $this->asRoot($sandbox, [
                 'systemd-run', '--unit=' . self::UNIT, '--remain-after-exit',
                 '-p', 'User=yak',
-                '-p', 'WorkingDirectory=' . IncusSandboxManager::workspacePath(),
+                '-p', 'WorkingDirectory=' . ($config->isCommand() ? IncusSandboxManager::workspacePath() : '/tmp'),
                 '-p', "EnvironmentFile={$folder}/environment",
                 '-p', 'RuntimeMaxSec=' . (int) config('yak.datasets.fetch_timeout_minutes') * 60,
                 '-p', 'StandardOutput=append:' . self::LOG,
                 '-p', 'StandardError=append:' . self::LOG,
-                'bash', '-l', "{$folder}/command",
+                ...($config->isCommand() ? ['bash', '-l'] : ['bash']), "{$folder}/command",
             ]));
         } catch (DatasetCommandFailed $failure) {
             throw new DatasetCommandFailed($secrets->redact($failure->getMessage()), $failure->getCode());
@@ -318,12 +327,12 @@ class DatasetSandbox
                 'sh', '-c', self::CHECKOUT, 'sh', (string) $repository->git_url, (string) $repository->default_branch, $workspace,
             ]), timeout: 600);
         } catch (Throwable $failure) {
-            $isPublic || $this->process($this->asYak($sandbox, ['sh', '-c', self::CLEAR_CREDENTIALS]));
+            $this->process($this->asYak($sandbox, ['sh', '-c', self::CLEAR_CREDENTIALS]));
 
             throw $failure;
         }
 
-        $isPublic || $this->must('clear git credentials', $this->asYak($sandbox, ['sh', '-c', self::CLEAR_CREDENTIALS]));
+        $this->must('clear git credentials', $this->asYak($sandbox, ['sh', '-c', self::CLEAR_CREDENTIALS]));
 
         $commit = trim($result->output());
 
