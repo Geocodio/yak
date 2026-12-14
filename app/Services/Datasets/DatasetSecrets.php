@@ -98,7 +98,7 @@ final class DatasetSecrets
     {
         $forms = [];
 
-        foreach ([...array_values($this->environment())] as $value) {
+        foreach ($this->environment() as $value) {
             if ($value === '') {
                 continue;
             }
