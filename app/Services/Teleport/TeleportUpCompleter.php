@@ -190,7 +190,7 @@ class TeleportUpCompleter
                 $lockedThread->forceFill(['claude_account_id' => $account->id, 'model' => $resolved->model, 'effort' => $resolved->effort]);
             }
 
-            $primary = $this->entryOfThreadRepo($lockedThread, $validated['repos']);
+            $primary = $this->entryOfThreadRepo($lockedThread, $validated['repos']) ?? $this->firstEntryUnlessPublic($validated['repos']);
             $lockedThread->branch ??= $primary['branch'] ?? null;
             $lockedThread->save();
 
@@ -224,6 +224,21 @@ class TeleportUpCompleter
         $names = array_filter([strtolower($thread->repo), strtolower((string) Repository::query()->where('slug', $thread->repo)->value('github_full_name'))]);
 
         return array_find($repos, fn (array $entry): bool => in_array(strtolower((string) $entry['repo']), $names, true));
+    }
+
+    /**
+     * The first entry of an upload that does not hold the thread's repo, unless it is public: a public repo never
+     * gives its branch to a thread.
+     *
+     * @param  list<array<string, mixed>>  $repos
+     * @return array<string, mixed>|null
+     */
+    private function firstEntryUnlessPublic(array $repos): ?array
+    {
+        $name = strtolower((string) ($repos[0]['repo'] ?? ''));
+        $repository = Repository::query()->whereRaw('LOWER(github_full_name) = ?', [$name])->first() ?? Repository::query()->whereRaw('LOWER(slug) = ?', [$name])->first();
+
+        return $repository?->isPublicOnGitHub() === true ? null : ($repos[0] ?? null);
     }
 
     private function startTurn(Thread $thread, Teleport $teleport, string $prompt): bool

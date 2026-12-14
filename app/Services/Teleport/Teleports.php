@@ -85,7 +85,9 @@ class Teleports
 
             if ($open !== null) {
                 if ($open->device_id === $device->id && $open->direction === TeleportDirection::Up && $open->session_id === $validated['session_id']) {
-                    return $this->resumedResult($open, $thread, $validated, $repositories);
+                    $stored = ['repos' => $open->payload['repos'] ?? $validated['repos']] + $validated;
+
+                    return $this->resumedResult($open, $thread, $stored, $this->resolveRepositories($stored['repos']));
                 }
 
                 throw $this->inProgress($open);

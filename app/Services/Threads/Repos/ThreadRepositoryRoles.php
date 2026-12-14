@@ -56,7 +56,7 @@ class ThreadRepositoryRoles
         $repository->update(['role' => RepositoryRole::Context, 'branch' => null, 'merge_position' => null]);
 
         $this->syncStoredDiff($repository);
-        ThreadRepositoryChanged::dispatch($repository->thread()->firstOrFail(), $repository);
+        ThreadRepositoryChanged::dispatch($repository->thread()->withoutGlobalScopes()->firstOrFail(), $repository);
 
         return $repository;
     }

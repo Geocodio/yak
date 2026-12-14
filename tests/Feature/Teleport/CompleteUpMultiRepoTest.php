@@ -169,3 +169,29 @@ it('reports sandbox repos with a failed context clone and still completes', func
         ->assertJsonPath('sandbox.repos.1.repo', 'acme/lib')
         ->assertJsonPath('sandbox.repos.2.status', 'failed');
 });
+
+it('completes a teleport begun with a public and a private repo with the body in the original order', function () {
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'github_full_name' => 'acme/open', 'git_url' => 'https://github.com/acme/open.git']);
+    $repos = [
+        ['repo' => 'acme/open', 'role' => 'primary', 'local_path' => '/Users/ada/open', 'branch' => 'feature/p', 'head_sha' => MULTI_HEAD],
+        ['repo' => 'acme/lib', 'role' => 'changes', 'local_path' => '/Users/ada/lib', 'branch' => 'feature/x', 'head_sha' => MULTI_HEAD],
+    ];
+    $begin = $this->postJson('/api/cli/v1/teleports', ['direction' => 'up', 'session_id' => MULTI_SESSION, 'title_hint' => 'Mixed', 'local_path' => '/Users/ada/open', 'repos' => $repos], cliHeaders($this->token))->assertOk()->json();
+    $base = "/api/cli/v1/threads/{$begin['thread']['id']}/session";
+    $chunk = "{\"type\":\"user\"}\n";
+    $rel = MULTI_SESSION . '.jsonl';
+    $this->postJson("{$base}/append", ['session_id' => MULTI_SESSION, 'rel_path' => $rel, 'offset' => 0, 'chunk' => base64_encode($chunk), 'chunk_sha256' => hash('sha256', $chunk), 'tail_sha256' => hash('sha256', '')], cliHeaders($this->token))->assertOk();
+    $this->postJson("{$base}/checkpoint", ['session_id' => MULTI_SESSION, 'rel_path' => $rel, 'sha256' => hash('sha256', $chunk)], cliHeaders($this->token))->assertOk();
+    Thread::withoutGlobalScopes()->whereKey($begin['thread']['id'])->update(['sandbox_state' => ThreadSandboxState::Running]);
+
+    $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", ['repos' => array_map(
+        fn (array $entry): array => ['repo' => $entry['repo'], 'branch' => $entry['branch'], 'head_sha' => $entry['head_sha']],
+        $repos,
+    )], cliHeaders($this->token))->assertOk();
+
+    $thread = Thread::withoutGlobalScopes()->findOrFail($begin['thread']['id']);
+
+    expect($thread->repo)->toBe('acme/lib')
+        ->and($thread->branch)->toBe('feature/x')
+        ->and($thread->repositories()->where('repo', 'acme/open')->value('branch'))->toBe('feature/p');
+});

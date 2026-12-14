@@ -16,7 +16,7 @@ class DestroyPreviewsOfPublicRepo
 {
     public function handle(RepositoryBecamePublic $event): void
     {
-        BranchDeployment::query()
+        BranchDeployment::query()->withoutGlobalScopes()
             ->where('repository_id', $event->repository->id)
             ->whereNotIn('status', [DeploymentStatus::Destroyed->value, DeploymentStatus::Destroying->value])
             ->pluck('id')
