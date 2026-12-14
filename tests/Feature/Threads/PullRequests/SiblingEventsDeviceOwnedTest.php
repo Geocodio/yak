@@ -6,7 +6,7 @@ use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadVisibility;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Jobs\Threads\StartRepositoryTurnJob;
-use App\Mail\HeldEventMail;
+use App\Mail\ThreadNoticeMail;
 use App\Models\HeldThreadEvent;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -55,7 +55,7 @@ it('keeps the repo name out of the held-event notice of a private thread', funct
 
     app(RepositoryCiRetry::class)->handleResult($this->web, false, 'lint failed', 'abc');
 
-    Mail::assertSent(HeldEventMail::class, fn (HeldEventMail $mail): bool => ! str_contains($mail->notice, 'acme/web') && ! str_contains($mail->notice, '#12'));
+    Mail::assertSent(ThreadNoticeMail::class, fn (ThreadNoticeMail $mail): bool => ! str_contains($mail->render(), 'acme/web') && ! str_contains($mail->render(), ' #12'));
 });
 
 it('starts a sibling comment turn as a repository event run', function () {

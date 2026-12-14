@@ -78,9 +78,9 @@ it('emails the owner beside Slack with the account name and settings link', func
 
     Mail::assertSent(AccountProblemMail::class, 1);
     Mail::assertSent(AccountProblemMail::class, fn ($mail) => $mail->hasTo($owner->email)
-        && str_contains($mail->notice, 'Work')
-        && str_contains($mail->notice, route('settings.claude-accounts'))
-        && ! str_contains($mail->notice, $account->secret));
+        && str_contains($mail->envelope()->subject, 'Work')
+        && str_contains($mail->render(), route('settings.claude-accounts'))
+        && ! str_contains($mail->render(), $account->secret));
     expect(sentTexts())->toHaveCount(1);
 });
 

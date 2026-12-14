@@ -43,7 +43,7 @@ it('tells the owner and the driver once however many threads the limit blocks', 
 
     expect(slackChannels())->toBe(['UOWNER', 'UDRIVER']);
     Mail::assertSent(AccountProblemMail::class, 2);
-    Mail::assertSent(AccountProblemMail::class, fn ($mail) => $mail->hasTo($driver->email) && str_contains($mail->notice, 'resets'));
+    Mail::assertSent(AccountProblemMail::class, fn ($mail) => $mail->hasTo($driver->email) && str_contains($mail->sentence, 'resets'));
 });
 
 it('tells a second driver once as well', function () {

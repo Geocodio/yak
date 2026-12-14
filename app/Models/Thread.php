@@ -106,7 +106,6 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $restore_requested_at
  * @property string|null $current_step
  * @property int $stack_alert_turn_mark
- * @property int $stack_alert_hours_mark
  * @property int $stack_alert_child_mark
  * @property CarbonImmutable|null $stack_stopped_at
  * @property CarbonImmutable|null $split_requested_at

@@ -10,6 +10,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
+use App\Mail\ThreadNoticeMail;
 use App\Models\PendingSteeringMessage;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
@@ -169,7 +170,7 @@ class ChildOutcomeRecorder
         $this->queueFailure($child, "Sub-thread {$child->name} {$what}. Last progress: {$last}.{$branch} {$this->retryNote($child)}", $run);
 
         if ($usageLimit) {
-            $this->notifier->notifyOwner($child->rootThread(), "sub-thread {$child->name} hit its usage limit");
+            $this->notifier->notifyOwner($child->rootThread(), "sub-thread {$child->name} hit its usage limit", ThreadNoticeMail::usageLimit($child->rootThread(), $child));
 
             return;
         }

@@ -11,7 +11,7 @@ use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Jobs\AfterTurn\FinishResearchTurnJob;
 use App\Jobs\AfterTurn\FinishRunYakTurnJob;
-use App\Mail\HeldEventMail;
+use App\Mail\ThreadNoticeMail;
 use App\Models\StackMessage;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
@@ -257,9 +257,23 @@ it('notifies the owner on usage limit with generic text for private threads', fu
 
     app(ChildOutcomeRecorder::class)->recordFailed($child, outcomeRun($child, TurnState::Failed));
 
-    Mail::assertSent(HeldEventMail::class, fn (HeldEventMail $mail): bool => $mail->hasTo($owner->email)
-        && ! str_contains($mail->notice, 'Secret migration plan')
-        && ! str_contains($mail->notice, 'scout'));
+    Mail::assertSent(ThreadNoticeMail::class, fn (ThreadNoticeMail $mail): bool => $mail->hasTo($owner->email)
+        && ! str_contains($mail->render(), 'Secret migration plan')
+        && ! str_contains($mail->render(), 'scout'));
+});
+
+it('links the stopped sub-thread and its main thread when a usage limit is hit', function () {
+    Mail::fake();
+    $owner = User::factory()->create();
+    $root = Thread::factory()->create(['title' => 'Tidy the exports', 'owner_user_id' => $owner->id]);
+    $child = Thread::factory()->child($root)->create(['title' => 'Scout', 'blocked_reason' => ThreadBlockReason::UsageLimit]);
+    YakTask::factory()->create(['thread_id' => $child->id]);
+
+    app(ChildOutcomeRecorder::class)->recordFailed($child, outcomeRun($child, TurnState::Failed));
+
+    $mail = Mail::sent(ThreadNoticeMail::class)->sole();
+    $mail->assertHasSubject('Needs you: Tidy the exports');
+    $mail->assertSeeInOrderInHtml(['Scout', route('threads.show', $child), route('threads.show', $root)]);
 });
 
 it('records an implement child result once when TurnCompleted is dispatched twice', function () {
