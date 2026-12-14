@@ -25,6 +25,7 @@ use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
 use App\Services\TaskLogger;
+use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\Repos\ThreadRepositoryBranches;
 use App\Support\TaskContext;
 use App\YakPromptBuilder;
@@ -206,6 +207,9 @@ class RunYakJob implements ShouldBeUnique, ShouldQueue
                 } else {
                     $this->prepareBranch($shell, $thread, $repository);
                 }
+
+                // A new sandbox starts from the repository template's older checkout, so the dev server's cached manifest predates this tree.
+                app(ThreadPreviewDevServer::class)->refreshManifest($thread);
             },
             $this->task->attachments->all(),
         );
