@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\DataTransferObjects\PreviewApp;
+use App\DataTransferObjects\PreviewManifest;
 use App\Enums\DeploymentStatus;
 use App\Enums\TaskMode;
 use App\Models\BranchDeployment;
@@ -10,11 +12,14 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Support\BranchHostname;
+use App\Support\PreviewHost;
 use App\Support\ReleaseBranch;
 use Illuminate\Support\Str;
 
 class BranchDeploymentProvisioner
 {
+    public function __construct(private readonly PreviewManifestResolver $manifests) {}
+
     public function provision(
         Repository $repository,
         string $branchName,
@@ -32,7 +37,7 @@ class BranchDeploymentProvisioner
                 'branch_name' => $branchName,
             ],
             [
-                'hostname' => $this->uniqueHostname($repository, $branchName),
+                'hostname' => $this->uniqueHostname($repository, $branchName, $this->branchManifest($repository, $branchName, $pullRequestNumber, $headSha)),
                 'container_name' => 'deploy-' . Str::lower((string) Str::ulid()),
                 'template_version' => max(1, $repository->current_template_version ?? 0),
                 'status' => DeploymentStatus::Pending,
@@ -116,15 +121,44 @@ class BranchDeploymentProvisioner
         return $task === null ? null : (int) $task->id;
     }
 
-    private function uniqueHostname(Repository $repository, string $branchName): string
+    /**
+     * Gives a deployment whose hostname leaves no room for one of its apps a
+     * fresh hostname sized for the recipe it now runs.
+     */
+    public function refitHostname(BranchDeployment $deployment, PreviewManifest $manifest): void
+    {
+        $fits = collect($manifest->apps)->every(
+            fn (PreviewApp $app): bool => PreviewHost::appHostnameFits($deployment->hostname, $app->isDefault ? null : $app->name),
+        );
+
+        if (! $fits) {
+            $deployment->update(['hostname' => $this->uniqueHostname($deployment->repository, $deployment->branch_name, $manifest)]);
+        }
+    }
+
+    /** The recipe the branch will run: its own copy when the pull request changes it, else the repository's. */
+    private function branchManifest(Repository $repository, string $branchName, ?int $pullRequestNumber, ?string $headSha): PreviewManifest
+    {
+        $candidate = (new BranchDeployment)->forceFill([
+            'repository_id' => $repository->id,
+            'branch_name' => $branchName,
+            'pr_number' => $pullRequestNumber,
+            'current_commit_sha' => $headSha,
+        ])->setRelation('repository', $repository);
+
+        return $this->manifests->for($candidate);
+    }
+
+    private function uniqueHostname(Repository $repository, string $branchName, PreviewManifest $manifest): string
     {
         $suffix = (string) config('yak.deployments.hostname_suffix');
-        $natural = BranchHostname::build($repository->slug, $branchName, $suffix);
+        $reserve = $manifest->longestAppSuffixLength();
+        $natural = BranchHostname::build($repository->slug, $branchName, $suffix, $reserve);
 
         $exists = BranchDeployment::where('hostname', $natural)->exists();
 
         return $exists
-            ? BranchHostname::withCollisionSuffix($repository->slug, $branchName, $suffix)
+            ? BranchHostname::withCollisionSuffix($repository->slug, $branchName, $suffix, $reserve)
             : $natural;
     }
 }

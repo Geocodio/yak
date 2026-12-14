@@ -8,6 +8,7 @@
 - `wake_timeout_seconds`: deprecated and ignored. Do not add it.
 - `checkout_refresh_timeout_seconds` (integer >= 1, default {{ config('yak.deployments.default_checkout_refresh_timeout_seconds') }})
 - `health_probe_timeout_seconds` (integer >= 1, default {{ config('yak.deployments.default_health_probe_timeout_seconds') }})
+- `apps` (list, optional): several apps served from one sandbox, each on its own preview host. Each entry has `name` (lowercase letters, digits and single dashes, max 20, unique, REQUIRED), `default` (boolean, at most one), `port` (integer; defaults to the top-level `port`) and `path` (starts with `/`, defaults to `/`). Without `apps` the preview is one app.
 
 Example:
 

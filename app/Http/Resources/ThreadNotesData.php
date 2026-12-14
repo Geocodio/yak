@@ -14,7 +14,7 @@ use Closure;
 /**
  * The notes of a thread as its page reads them. Mirrored by `ThreadNotesResponse` in resources/js/types/thread-notes.ts.
  *
- * @phpstan-type ThreadNoteItem array{id: int, number: int, state: string, surface: string, anchor: array{repo: string, path: string, side: string, startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}|array{path: string, selector: string, tag: string, text: string, frameWidth: int, screenshotUrl: ?string}, body: string, isMine: bool, canEdit: bool, author: array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}|null, sendKey: ?string, sentAt: ?string, answeredAt: ?string, outcome: string|null, outcomeSummary: ?string, createdAt: string}
+ * @phpstan-type ThreadNoteItem array{id: int, number: int, state: string, surface: string, anchor: array{repo: string, path: string, side: string, startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}|array{app: ?string, path: string, selector: string, tag: string, text: string, frameWidth: int, screenshotUrl: ?string}, body: string, isMine: bool, canEdit: bool, author: array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}|null, sendKey: ?string, sentAt: ?string, answeredAt: ?string, outcome: string|null, outcomeSummary: ?string, createdAt: string}
  */
 final class ThreadNotesData
 {
@@ -104,7 +104,7 @@ final class ThreadNotesData
      * The page, the element and the address of the picture of the page once it exists. The picture's address is built
      * from the id the anchor holds, so listing notes never reads attachments.
      *
-     * @return array{path: string, selector: string, tag: string, text: string, frameWidth: int, screenshotUrl: ?string}
+     * @return array{app: ?string, path: string, selector: string, tag: string, text: string, frameWidth: int, screenshotUrl: ?string}
      */
     private static function appAnchor(ThreadNote $note): array
     {
@@ -112,6 +112,7 @@ final class ThreadNotesData
         $screenshotId = $anchor['screenshotAttachmentId'];
 
         return [
+            'app' => $anchor['app'],
             'path' => $anchor['path'],
             'selector' => $anchor['selector'],
             'tag' => $anchor['tag'],

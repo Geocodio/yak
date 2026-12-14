@@ -212,3 +212,26 @@ test("drops a sender's cursor and draft when their where moves to another spot a
     assert.deepEqual(cursorsAt(state, [priya, jonas], 1, board, 700), []);
     assert.deepEqual(draftsAt(state, [priya, jonas], 1, board), []);
 });
+
+test('keeps people and pointers on different apps of one preview apart, and reads no app as the default app', () => {
+    const web = { target: 'app', path: '/deals' };
+    const api = { target: 'app', path: '/deals', app: 'api' };
+    let state = applyWhere(EMPTY_LIVE_STATE, 2, readWherePayload({ target: 'app', path: '/deals', app: 'api', scrollY: null }), 100);
+    state = applyCursor(state, 2, readCursorPayload({ target: 'app', path: '/deals', app: 'api', anchor, x: 0.5, y: 0.5, mode: 'point' }), 100);
+
+    assert.deepEqual(spotOf(state, 2), api);
+    assert.deepEqual(ids(peopleAt(state, [priya, jonas], 1, api)), [2]);
+    assert.deepEqual(peopleAt(state, [priya, jonas], 1, web), []);
+    assert.equal(cursorsAt(state, [priya, jonas], 1, api, 200).length, 1);
+    assert.equal(cursorsAt(state, [priya, jonas], 1, web, 200).length, 0);
+    assert.equal(isSameSpot(web, { target: 'app', path: '/deals', app: null }), true);
+    assert.equal(isSameSpot(web, api), false);
+    assert.deepEqual(readWherePayload(where('app', '/deals')), where('app', '/deals'));
+    assert.equal(readWherePayload({ target: 'app', path: '/deals', app: 'Not An App', scrollY: null }), null);
+});
+
+test('hands the follower the app of the person they follow', () => {
+    const state = applyWhere(EMPTY_LIVE_STATE, 2, readWherePayload({ target: 'app', path: '/v1/deals', app: 'api', scrollY: 0.2 }), 100);
+
+    assert.deepEqual(followedSpot(state, [priya, jonas], 2), { spot: { target: 'app', path: '/v1/deals', app: 'api' }, scrollY: 0.2 });
+});

@@ -3,7 +3,7 @@ import hibernation from './hibernation'
 import share from './share'
 /**
 * @see \App\Http\Controllers\Deployments\DeploymentController::show
-* @see app/Http/Controllers/Deployments/DeploymentController.php:33
+* @see app/Http/Controllers/Deployments/DeploymentController.php:36
 * @route '/deployments/{deployment}'
 */
 export const show = (args: { deployment: string | { public_id: string } } | [deployment: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -18,7 +18,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Deployments\DeploymentController::show
-* @see app/Http/Controllers/Deployments/DeploymentController.php:33
+* @see app/Http/Controllers/Deployments/DeploymentController.php:36
 * @route '/deployments/{deployment}'
 */
 show.url = (args: { deployment: string | { public_id: string } } | [deployment: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -51,7 +51,7 @@ show.url = (args: { deployment: string | { public_id: string } } | [deployment: 
 
 /**
 * @see \App\Http\Controllers\Deployments\DeploymentController::show
-* @see app/Http/Controllers/Deployments/DeploymentController.php:33
+* @see app/Http/Controllers/Deployments/DeploymentController.php:36
 * @route '/deployments/{deployment}'
 */
 show.get = (args: { deployment: string | { public_id: string } } | [deployment: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -61,7 +61,7 @@ show.get = (args: { deployment: string | { public_id: string } } | [deployment: 
 
 /**
 * @see \App\Http\Controllers\Deployments\DeploymentController::show
-* @see app/Http/Controllers/Deployments/DeploymentController.php:33
+* @see app/Http/Controllers/Deployments/DeploymentController.php:36
 * @route '/deployments/{deployment}'
 */
 show.head = (args: { deployment: string | { public_id: string } } | [deployment: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -187,7 +187,7 @@ destroy.delete = (args: { deployment: string | { public_id: string } } | [deploy
 
 /**
 * @see \App\Http\Controllers\Internal\DeploymentWakeController::__invoke
-* @see app/Http/Controllers/Internal/DeploymentWakeController.php:23
+* @see app/Http/Controllers/Internal/DeploymentWakeController.php:24
 * @route '/internal/deployments/wake'
 */
 export const wake = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -202,7 +202,7 @@ wake.definition = {
 
 /**
 * @see \App\Http\Controllers\Internal\DeploymentWakeController::__invoke
-* @see app/Http/Controllers/Internal/DeploymentWakeController.php:23
+* @see app/Http/Controllers/Internal/DeploymentWakeController.php:24
 * @route '/internal/deployments/wake'
 */
 wake.url = (options?: RouteQueryOptions) => {
@@ -211,7 +211,7 @@ wake.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Internal\DeploymentWakeController::__invoke
-* @see app/Http/Controllers/Internal/DeploymentWakeController.php:23
+* @see app/Http/Controllers/Internal/DeploymentWakeController.php:24
 * @route '/internal/deployments/wake'
 */
 wake.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -221,7 +221,7 @@ wake.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Internal\DeploymentWakeController::__invoke
-* @see app/Http/Controllers/Internal/DeploymentWakeController.php:23
+* @see app/Http/Controllers/Internal/DeploymentWakeController.php:24
 * @route '/internal/deployments/wake'
 */
 wake.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -319,7 +319,7 @@ authBounce.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Internal\DeploymentStatusController::__invoke
-* @see app/Http/Controllers/Internal/DeploymentStatusController.php:12
+* @see app/Http/Controllers/Internal/DeploymentStatusController.php:13
 * @route '/internal/deployments/status'
 */
 export const status = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -334,7 +334,7 @@ status.definition = {
 
 /**
 * @see \App\Http\Controllers\Internal\DeploymentStatusController::__invoke
-* @see app/Http/Controllers/Internal/DeploymentStatusController.php:12
+* @see app/Http/Controllers/Internal/DeploymentStatusController.php:13
 * @route '/internal/deployments/status'
 */
 status.url = (options?: RouteQueryOptions) => {
@@ -343,7 +343,7 @@ status.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Internal\DeploymentStatusController::__invoke
-* @see app/Http/Controllers/Internal/DeploymentStatusController.php:12
+* @see app/Http/Controllers/Internal/DeploymentStatusController.php:13
 * @route '/internal/deployments/status'
 */
 status.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -353,7 +353,7 @@ status.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Internal\DeploymentStatusController::__invoke
-* @see app/Http/Controllers/Internal/DeploymentStatusController.php:12
+* @see app/Http/Controllers/Internal/DeploymentStatusController.php:13
 * @route '/internal/deployments/status'
 */
 status.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

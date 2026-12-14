@@ -23,7 +23,7 @@ const SCROLL_MARGIN = 80;
 const PIN_SIZE = 22;
 
 /** What the stage shows: a version of a shared file, saved against that version, or the running app at a page. */
-export type OutputStageTarget = { kind: 'shared_file'; artifactId: string; version: number } | { kind: 'app'; path: string };
+export type OutputStageTarget = { kind: 'shared_file'; artifactId: string; version: number } | { kind: 'app'; path: string; app: string | null };
 
 type TrackedElement = { id: string | null; selector: string; tag: string; text: string };
 
@@ -265,7 +265,7 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
         if (target.kind === 'shared_file') {
             await notes.add({ body, surface: 'shared_file', anchor: { artifactId: target.artifactId, version: draft.version, yakId: anchor.id, selector: anchor.selector, tag: anchor.tag, text: anchor.text, elementPath: anchor.path ?? null } }, isSentNow);
         } else {
-            await notes.add({ body, surface: 'app', anchor: { path: appPath(output.location, target.path), selector: anchor.selector, tag: anchor.tag, text: anchor.text, elementPath: anchor.path ?? null, frameWidth: Math.round(frame?.clientWidth ?? 0), rect: draft.rect } }, isSentNow);
+            await notes.add({ body, surface: 'app', anchor: { app: target.app, path: appPath(output.location, target.path), selector: anchor.selector, tag: anchor.tag, text: anchor.text, elementPath: anchor.path ?? null, frameWidth: Math.round(frame?.clientWidth ?? 0), rect: draft.rect } }, isSentNow);
         }
 
         setDraft(null);

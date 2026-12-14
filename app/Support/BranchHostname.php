@@ -22,22 +22,27 @@ final class BranchHostname
         return trim($collapsed, '-');
     }
 
-    public static function build(string $repoSlug, string $branchName, string $suffix): string
+    /**
+     * The first label is at most 63 - $reserve characters, leaving room for
+     * a later "--<app>" suffix.
+     */
+    public static function build(string $repoSlug, string $branchName, string $suffix, int $reserve = 0): string
     {
         $label = self::sanitize($repoSlug) . '-' . self::sanitize($branchName);
+        $maxLength = self::MAX_LABEL_LENGTH - $reserve;
 
-        if (strlen($label) > self::MAX_LABEL_LENGTH) {
+        if (strlen($label) > $maxLength) {
             $hash = substr(hash('sha256', $repoSlug . '/' . $branchName), 0, self::HASH_SUFFIX_LENGTH);
-            $keep = self::MAX_LABEL_LENGTH - self::HASH_SUFFIX_LENGTH - 1;
-            $label = substr($label, 0, $keep) . '-' . $hash;
+            $keep = $maxLength - self::HASH_SUFFIX_LENGTH - 1;
+            $label = rtrim(substr($label, 0, $keep), '-') . '-' . $hash;
         }
 
         return $label . '.' . $suffix;
     }
 
-    public static function withCollisionSuffix(string $repoSlug, string $branchName, string $suffix): string
+    public static function withCollisionSuffix(string $repoSlug, string $branchName, string $suffix, int $reserve = 0): string
     {
-        $base = self::build($repoSlug, $branchName, $suffix);
+        $base = self::build($repoSlug, $branchName, $suffix, $reserve + self::COLLISION_SUFFIX_LENGTH + 1);
         [$label, $rest] = explode('.', $base, 2);
         $collisionHash = substr(hash('sha256', $repoSlug . '|' . $branchName), 0, self::COLLISION_SUFFIX_LENGTH);
 

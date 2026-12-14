@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\PreviewManifest;
 use App\Enums\ThreadKind;
 use App\Enums\TurnState;
 use App\Models\TaskRun;
@@ -8,6 +9,7 @@ use App\Models\ThreadShare;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\Preview\ThreadPreviewPanelState;
 use Illuminate\Support\Facades\Cache;
 
@@ -149,4 +151,69 @@ it('does not report a failed setup once a manifest exists', function () {
     setupRequest($thread, 'add_preview_manifest', TurnState::Completed);
 
     expect(panelState($thread)['setup']['endedWithoutManifest'])->toBeFalse();
+});
+
+it('lists one default app without declared apps', function () {
+    $thread = previewRunningThread();
+    Cache::put("thread-preview:state:{$thread->id}", 'ready');
+
+    expect(panelState($thread)['apps'])->toBe([['name' => 'default', 'url' => panelState($thread)['url'], 'path' => '/', 'isDefault' => true]]);
+});
+
+it('lists declared apps with the default first and an app hostname for the others', function () {
+    $thread = previewRunningThread();
+    $thread->forceFill(['preview_hostname' => 't-abc.yak.example.com'])->save();
+    Cache::put("thread-preview:state:{$thread->id}", 'ready');
+    app(ThreadPreviewDevServer::class)->cacheManifest($thread, PreviewManifest::fromArray([
+        'apps' => [['name' => 'api', 'path' => '/docs'], ['name' => 'web', 'default' => true]],
+    ]));
+
+    expect(panelState($thread)['apps'])->toBe([
+        ['name' => 'web', 'url' => 'https://t-abc.yak.example.com/', 'path' => '/', 'isDefault' => true],
+        ['name' => 'api', 'url' => 'https://t-abc--api.yak.example.com/', 'path' => '/docs', 'isDefault' => false],
+    ]);
+});
+
+it('gives no url to an app whose hostname would be too long', function () {
+    $thread = previewRunningThread();
+    $thread->forceFill(['preview_hostname' => 't-abc.yak.example.com'])->save();
+    Cache::put("thread-preview:state:{$thread->id}", 'ready');
+    app(ThreadPreviewDevServer::class)->cacheManifest($thread, PreviewManifest::fromArray([
+        'apps' => [['name' => 'web', 'default' => true], ['name' => str_repeat('a', 62)]],
+    ]));
+
+    expect(panelState($thread)['apps'][1]['url'])->toBeNull();
+});
+
+it('gives every target the apps of its own sandbox on its own hostname', function () {
+    $parent = previewRunningThread();
+    $child = Thread::factory()->child($parent)->create(['sandbox_state' => 'running', 'preview_hostname' => 't-def.yak.example.com']);
+    Cache::put("thread-preview:state:{$child->id}", 'ready');
+    app(ThreadPreviewDevServer::class)->cacheManifest($child, PreviewManifest::fromArray([
+        'apps' => [['name' => 'web', 'default' => true], ['name' => 'api']],
+    ]));
+
+    $targets = panelState($parent)['targets'];
+
+    expect($targets[0]['apps'])->toHaveCount(1)
+        ->and($targets[1]['apps'])->toBe([
+            ['name' => 'web', 'url' => 'https://t-def.yak.example.com/', 'path' => '/', 'isDefault' => true],
+            ['name' => 'api', 'url' => 'https://t-def--api.yak.example.com/', 'path' => '/', 'isDefault' => false],
+        ]);
+});
+
+it('keeps the apps and the waking hint after a turn forgets the dev server state', function () {
+    $thread = previewRunningThread();
+    app(ThreadPreviewDevServer::class)->cacheManifest($thread, PreviewManifest::fromArray([
+        'port' => 3000,
+        'cold_start' => 'bin/serve',
+        'apps' => [['name' => 'web', 'default' => true], ['name' => 'api', 'port' => 4000]],
+    ]));
+
+    app(ThreadPreviewDevServer::class)->forgetState($thread);
+    $state = panelState($thread);
+
+    expect(array_column($state['apps'], 'name'))->toBe(['web', 'api'])
+        ->and($state['port'])->toBe(3000)
+        ->and($state['coldStartCommand'])->toBe('bin/serve');
 });

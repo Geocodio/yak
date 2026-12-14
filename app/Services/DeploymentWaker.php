@@ -26,14 +26,20 @@ class DeploymentWaker
      * cold-boot shim. The shim auto-refreshes; once the job flips status
      * to Running, the next request resolves to `ready` and Caddy proxies.
      *
-     * @return array{state: 'ready', host: string, port: int}|array{state: 'pending'}|array{state: 'failed', reason: string}
+     * @return array{state: 'ready', host: string, port: int}|array{state: 'pending'}|array{state: 'failed', reason: string}|array{state: 'unknown_app'}
      */
-    public function ensureReady(BranchDeployment $deployment): array
+    public function ensureReady(BranchDeployment $deployment, ?string $app = null): array
     {
         $deployment->loadMissing('repository');
 
+        $manifest = $this->manifest($deployment);
+        $previewApp = $app === null ? null : $manifest->appForHostSuffix($app);
+        if ($app !== null && $previewApp === null) {
+            return ['state' => 'unknown_app'];
+        }
+
         return match ($deployment->status) {
-            DeploymentStatus::Running => $this->ready($deployment),
+            DeploymentStatus::Running => $this->ready($deployment, $previewApp === null ? $manifest->defaultPort() : $manifest->portFor($previewApp)),
 
             // A destroyed row of an open PR rebuilds on this hit.
             DeploymentStatus::Destroyed => $deployment->isRedeployable()
@@ -124,17 +130,17 @@ class DeploymentWaker
     /**
      * @return array{state: 'ready', host: string, port: int}
      */
-    private function ready(BranchDeployment $deployment): array
+    private function ready(BranchDeployment $deployment, int $port): array
     {
         return [
             'state' => 'ready',
             'host' => $this->manager->resolveContainerIp($deployment->container_name),
-            'port' => $this->manifestPort($deployment),
+            'port' => $port,
         ];
     }
 
-    private function manifestPort(BranchDeployment $deployment): int
+    private function manifest(BranchDeployment $deployment): PreviewManifest
     {
-        return PreviewManifest::fromArray($deployment->preview_manifest ?? $deployment->repository->settings()->previewManifest())->port;
+        return PreviewManifest::fromArray($deployment->preview_manifest ?? $deployment->repository->settings()->previewManifest());
     }
 }

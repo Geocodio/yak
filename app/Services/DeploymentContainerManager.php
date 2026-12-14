@@ -92,7 +92,7 @@ class DeploymentContainerManager
 
         $this->waitForHealthProbe(
             $ip,
-            $manifest->port,
+            $manifest->defaultPort(),
             $manifest->healthProbePath,
             $manifest->healthProbeTimeoutSeconds,
         );
