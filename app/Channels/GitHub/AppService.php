@@ -1594,9 +1594,9 @@ GRAPHQL;
      *
      * @return array<string, mixed>|null
      */
-    public function getPullRequestOrFail(int $installationId, string $repoSlug, int $prNumber): ?array
+    public function getPullRequestOrFail(int $installationId, string $repoSlug, int $prNumber, bool $isTimeBounded = false): ?array
     {
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient($installationId, $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/pulls/{$prNumber}");
 
         if ($response->status() === 404) {

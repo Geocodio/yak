@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ThreadDraftController::__invoke
-* @see app/Http/Controllers/Threads/ThreadDraftController.php:17
+* @see app/Http/Controllers/Threads/ThreadDraftController.php:18
 * @route '/threads/{thread}/draft'
 */
 const ThreadDraftController4baa3b9dd9321585de0830ed8b74711f = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -16,7 +16,7 @@ ThreadDraftController4baa3b9dd9321585de0830ed8b74711f.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadDraftController::__invoke
-* @see app/Http/Controllers/Threads/ThreadDraftController.php:17
+* @see app/Http/Controllers/Threads/ThreadDraftController.php:18
 * @route '/threads/{thread}/draft'
 */
 ThreadDraftController4baa3b9dd9321585de0830ed8b74711f.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ ThreadDraftController4baa3b9dd9321585de0830ed8b74711f.url = (args: { thread: str
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadDraftController::__invoke
-* @see app/Http/Controllers/Threads/ThreadDraftController.php:17
+* @see app/Http/Controllers/Threads/ThreadDraftController.php:18
 * @route '/threads/{thread}/draft'
 */
 ThreadDraftController4baa3b9dd9321585de0830ed8b74711f.put = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -59,7 +59,7 @@ ThreadDraftController4baa3b9dd9321585de0830ed8b74711f.put = (args: { thread: str
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadDraftController::__invoke
-* @see app/Http/Controllers/Threads/ThreadDraftController.php:17
+* @see app/Http/Controllers/Threads/ThreadDraftController.php:18
 * @route '/api/app/v1/threads/{thread}/draft'
 */
 const ThreadDraftControllercf5058e1ca64196d053a486a04cc8209 = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -74,7 +74,7 @@ ThreadDraftControllercf5058e1ca64196d053a486a04cc8209.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadDraftController::__invoke
-* @see app/Http/Controllers/Threads/ThreadDraftController.php:17
+* @see app/Http/Controllers/Threads/ThreadDraftController.php:18
 * @route '/api/app/v1/threads/{thread}/draft'
 */
 ThreadDraftControllercf5058e1ca64196d053a486a04cc8209.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -107,7 +107,7 @@ ThreadDraftControllercf5058e1ca64196d053a486a04cc8209.url = (args: { thread: str
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadDraftController::__invoke
-* @see app/Http/Controllers/Threads/ThreadDraftController.php:17
+* @see app/Http/Controllers/Threads/ThreadDraftController.php:18
 * @route '/api/app/v1/threads/{thread}/draft'
 */
 ThreadDraftControllercf5058e1ca64196d053a486a04cc8209.put = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({

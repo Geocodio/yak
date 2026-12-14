@@ -7,7 +7,8 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 
 /**
- * A Changes extra works on the thread branch, the same name the primary uses.
+ * A Changes extra works on the thread branch, the same name the primary uses. When the primary continues a branch that
+ * existed before, the extra gets a name of its own, because that name can exist in the extra too.
  * A row's own branch always wins over the thread branch.
  */
 class ThreadRepositoryBranches
@@ -20,6 +21,12 @@ class ThreadRepositoryBranches
         return 'yak/thread-' . $thread->id;
     }
 
+    /** The branch a Changes extra of the thread gets. */
+    public static function extraBranchFor(Thread $thread): string
+    {
+        return $thread->builds_on_existing_branch || blank($thread->branch) ? self::nameFor($thread) : (string) $thread->branch;
+    }
+
     public function assign(Thread $thread): void
     {
         if (blank($thread->branch)) {
@@ -29,11 +36,15 @@ class ThreadRepositoryBranches
         $thread->repositories()
             ->where('role', RepositoryRole::Changes)
             ->whereNull('branch')
-            ->update(['branch' => $thread->branch]);
+            ->update(['branch' => self::extraBranchFor($thread)]);
     }
 
     public function branchFor(Thread $thread, ThreadRepository $row): ?string
     {
+        if ($row->branch === null && $row->isExtra() && $thread->builds_on_existing_branch) {
+            return self::extraBranchFor($thread);
+        }
+
         return $row->branch ?? (filled($thread->branch) ? $thread->branch : ($thread->isWorkspaceOnly() ? "yak/thread-{$thread->id}" : null));
     }
 }

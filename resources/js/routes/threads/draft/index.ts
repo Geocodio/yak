@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ThreadDraftController::__invoke
-* @see app/Http/Controllers/Threads/ThreadDraftController.php:17
+* @see app/Http/Controllers/Threads/ThreadDraftController.php:18
 * @route '/threads/{thread}/draft'
 */
 export const update = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -16,7 +16,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadDraftController::__invoke
-* @see app/Http/Controllers/Threads/ThreadDraftController.php:17
+* @see app/Http/Controllers/Threads/ThreadDraftController.php:18
 * @route '/threads/{thread}/draft'
 */
 update.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ update.url = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadDraftController::__invoke
-* @see app/Http/Controllers/Threads/ThreadDraftController.php:17
+* @see app/Http/Controllers/Threads/ThreadDraftController.php:18
 * @route '/threads/{thread}/draft'
 */
 update.put = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({

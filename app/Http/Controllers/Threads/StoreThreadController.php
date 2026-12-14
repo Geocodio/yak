@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Threads\StoreThreadRequest;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
+use App\Services\Threads\ExistingWork\ExistingWorkResolver;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Http\RedirectResponse;
@@ -16,9 +17,11 @@ use Throwable;
 
 class StoreThreadController extends Controller
 {
-    public function __invoke(StoreThreadRequest $request, ThreadStarter $starter): RedirectResponse
+    public function __invoke(StoreThreadRequest $request, ThreadStarter $starter, ExistingWorkResolver $existingWork): RedirectResponse
     {
         $validated = $request->validated();
+
+        $continues = $existingWork->resolve($validated['repo'], isset($validated['pull_request']) ? (int) $validated['pull_request'] : null, $validated['branch'] ?? null);
 
         $attachments = TaskAttachment::storeFromRequest($request);
 
@@ -36,6 +39,7 @@ class StoreThreadController extends Controller
                 $validated['repositories'] ?? [],
                 effort: $validated['effort'] ?? null,
                 follows: $follows,
+                existingWork: $continues,
                 visibility: $follows?->isPrivate() === true ? ThreadVisibility::Private : ThreadVisibility::Team,
             );
         } catch (Throwable $exception) {

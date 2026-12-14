@@ -231,7 +231,7 @@ class ApprovalReplayCommand extends Command
                 return $this->inner->appBotLogin();
             }
 
-            public function getPullRequestOrFail(int $installationId, string $repoSlug, int $prNumber): array
+            public function getPullRequestOrFail(int $installationId, string $repoSlug, int $prNumber, bool $isTimeBounded = false): array
             {
                 return $this->pullRequest;
             }

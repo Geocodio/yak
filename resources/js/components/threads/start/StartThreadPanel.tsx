@@ -4,7 +4,7 @@ import { Loader2, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AccountDialog } from '@/components/accounts/AccountDialog';
 import { YakMark } from '@/components/brand/YakMark';
-import type { StartExample } from '@/components/start/StartFieldContext';
+import type { StartExample, StartWork } from '@/components/start/StartFieldContext';
 import { useDocsUrl } from '@/lib/docsUrl';
 import { create as createRepository, edit as editRepository } from '@/routes/repos';
 import { repositorySetup } from '@/routes/threads';
@@ -23,6 +23,8 @@ type Props = Omit<NewThreadPageData, 'emailToYakAddress'> & {
     isEmbedded?: boolean;
     /** A request dropped into the composer by an example chip. */
     example?: StartExample;
+    /** A pull request picked outside the composer, which the thread continues. */
+    startWork?: StartWork;
     /** Text the description starts with. */
     initialDescription?: string;
 };

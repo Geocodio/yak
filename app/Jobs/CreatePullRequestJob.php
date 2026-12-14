@@ -133,7 +133,7 @@ class CreatePullRequestJob implements ShouldQueue
                     $installationId,
                     $repository->github_full_name,
                     (int) $existing['number'],
-                    mb_convert_encoding("Yak pushed changes addressing your feedback:\n\n" . ($summary ?? '_No summary available._'), 'UTF-8', 'UTF-8'),
+                    mb_convert_encoding(($this->task->parent_task_id === null && $this->task->buildsOnExistingBranch() ? 'Yak pushed changes to this pull request:' : 'Yak pushed changes addressing your feedback:') . "\n\n" . ($summary ?? '_No summary available._'), 'UTF-8', 'UTF-8'),
                 );
             }
 

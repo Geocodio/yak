@@ -46,6 +46,7 @@ import Preview from './Preview'
 import ThreadFileController from './ThreadFileController'
 import TerminalSessionController from './TerminalSessionController'
 import RepositoryAccessController from './RepositoryAccessController'
+import ExistingWorkController from './ExistingWorkController'
 import RepositorySetupStatusController from './RepositorySetupStatusController'
 import ThreadRepositoryProgressController from './ThreadRepositoryProgressController'
 import ThreadRepositoryController from './ThreadRepositoryController'
@@ -100,6 +101,7 @@ const Threads = {
     ThreadFileController: Object.assign(ThreadFileController, ThreadFileController),
     TerminalSessionController: Object.assign(TerminalSessionController, TerminalSessionController),
     RepositoryAccessController: Object.assign(RepositoryAccessController, RepositoryAccessController),
+    ExistingWorkController: Object.assign(ExistingWorkController, ExistingWorkController),
     RepositorySetupStatusController: Object.assign(RepositorySetupStatusController, RepositorySetupStatusController),
     ThreadRepositoryProgressController: Object.assign(ThreadRepositoryProgressController, ThreadRepositoryProgressController),
     ThreadRepositoryController: Object.assign(ThreadRepositoryController, ThreadRepositoryController),

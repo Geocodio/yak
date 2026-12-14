@@ -31,6 +31,7 @@ use App\Models\BranchDeployment;
 use App\Models\FollowUpPendingComment;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\BranchDeploymentProvisioner;
@@ -47,6 +48,7 @@ use App\Services\Threads\PullRequests\RoutedPullRequest;
 use App\Services\Threads\PullRequests\SiblingFeedbackGate;
 use App\Services\Threads\PullRequests\ThreadPullRequestRouter;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -297,7 +299,9 @@ class WebhookController extends Controller
         /** @var string $branch */
         $branch = $request->input('check_suite.head_branch', '');
 
-        if (! str_starts_with($branch, 'yak/')) {
+        $repository = $this->resolveRepositoryFromPayload($request);
+
+        if (! str_starts_with($branch, 'yak/') && ! $this->isContinuedBranch($repository, $branch)) {
             return response()->json(['ok' => true, 'skipped' => 'not a yak branch']);
         }
 
@@ -318,7 +322,7 @@ class WebhookController extends Controller
 
         // A thread's primary repo belongs to the task path only while a run waits on its CI. Later turns push
         // to the branch without a run, so their CI goes through the repo row like any other repo of the thread.
-        if ($routed !== null && (! $routed->isPrimary || ($routed->thread->isOpen() && ! $this->hasCodeRunAwaitingCi($branch)))) {
+        if ($routed !== null && (! $routed->isPrimary || ($routed->thread->isOpen() && ! $this->codeRunsOn($repository, $branch)->whereIn('status', [TaskStatus::AwaitingCi, TaskStatus::Running, TaskStatus::Retrying])->exists()))) {
             return $this->handleThreadRepositoryCheckSuite($request, $github, $routed);
         }
 
@@ -326,12 +330,17 @@ class WebhookController extends Controller
         // an older one waits on CI, and it has not pushed yet, so the result
         // belongs to the newest run waiting on CI; ProcessCIResultJob hands it
         // on to the newer run. With no run waiting, the newest run gets it.
-        $codeRuns = YakTask::where('branch_name', $branch)->where('answer_only', false);
+        $codeRuns = $this->codeRunsOn($repository, $branch);
         $task = (clone $codeRuns)->whereIn('status', [TaskStatus::AwaitingCi, TaskStatus::Retrying])->latest('id')->first()
             ?? $codeRuns->latest('id')->first();
 
         if (! $task) {
             return response()->json(['ok' => true, 'skipped' => 'no task found for branch']);
+        }
+
+        // The run has pushed nothing yet, so the result is about a commit that a person pushed before.
+        if ($task->status === TaskStatus::Running && $task->buildsOnExistingBranch()) {
+            return response()->json(['ok' => true, 'skipped' => 'the run has not pushed yet']);
         }
 
         $repository = Repository::where('slug', $task->repo)->first();
@@ -422,16 +431,36 @@ class WebhookController extends Controller
         ));
     }
 
+    /** Whether a thread continues this branch, which a person made. Other branches without the `yak/` prefix are not Yak's to answer for. */
+    private function isContinuedBranch(?Repository $repository, string $branch): bool
+    {
+        return $branch !== '' && $this->threadsContinuing($repository, $branch)->exists();
+    }
+
     /**
-     * Whether a code run on the branch still waits on CI, so a result for it goes to that run.
+     * @return Builder<Thread>
      */
-    private function hasCodeRunAwaitingCi(string $branch): bool
+    private function threadsContinuing(?Repository $repository, string $branch): Builder
+    {
+        return Thread::query()->withoutGlobalScopes()
+            ->where('builds_on_existing_branch', true)
+            ->where('repo', $repository?->slug)
+            ->whereIn('id', YakTask::query()->withoutGlobalScopes()->whereNotNull('thread_id')->where('branch_name', $branch)->select('thread_id'))
+            ->select('id');
+    }
+
+    /**
+     * The code runs that a CI result of the branch can belong to. Reviews and `/yak` comments have a person's branch on
+     * their tasks too, so on such a branch only the runs of the threads that continue it count.
+     *
+     * @return Builder<YakTask>
+     */
+    private function codeRunsOn(?Repository $repository, string $branch): Builder
     {
         return YakTask::query()
             ->where('branch_name', $branch)
             ->where('answer_only', false)
-            ->whereIn('status', [TaskStatus::AwaitingCi, TaskStatus::Running, TaskStatus::Retrying])
-            ->exists();
+            ->when(! str_starts_with($branch, 'yak/'), fn (Builder $query) => $query->whereIn('thread_id', $this->threadsContinuing($repository, $branch)));
     }
 
     private function handleThreadRepositoryCheckSuite(Request $request, AppService $github, RoutedPullRequest $routed): JsonResponse

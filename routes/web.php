@@ -84,6 +84,7 @@ use App\Http\Controllers\TaskAttachmentController;
 use App\Http\Controllers\Tasks\PullRequestImageController;
 use App\Http\Controllers\Tasks\TaskRedirectController;
 use App\Http\Controllers\Threads\ContinueTurnController;
+use App\Http\Controllers\Threads\ExistingWorkController;
 use App\Http\Controllers\Threads\LocalTurnsController;
 use App\Http\Controllers\Threads\NewThreadController;
 use App\Http\Controllers\Threads\OpenQuestionsController;
@@ -566,6 +567,14 @@ Route::middleware(['auth'])->group(function () {
     Route::get('threads/new/repository-access', RepositoryAccessController::class)
         ->middleware('throttle:30,1')
         ->name('threads.repository-access');
+
+    Route::get('threads/new/existing-work', [ExistingWorkController::class, 'index'])
+        ->middleware('throttle:60,1')
+        ->name('threads.existing-work');
+
+    Route::get('threads/new/my-pull-requests', [ExistingWorkController::class, 'mine'])
+        ->middleware('throttle:60,1')
+        ->name('threads.my-pull-requests');
 
     Route::get('threads/new/repository-setup', RepositorySetupStatusController::class)
         ->middleware('throttle:60,1')

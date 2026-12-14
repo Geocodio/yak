@@ -82,6 +82,8 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $lock_acquired_at
  * @property CarbonImmutable|null $blocked_at
  * @property CarbonImmutable|null $last_activity_at
+ * @property bool $builds_on_existing_branch the branch existed before the thread, so Yak only adds commits to it
+ * @property int|null $started_from_pull_request the pull request a person started the thread from
  * @property CarbonImmutable|null $closed_at
  * @property CarbonImmutable|null $shared_work_started_at
  * @property CarbonImmutable|null $first_comment_at
@@ -160,6 +162,7 @@ class Thread extends Model
         'fresh_session_pending' => false,
         'sandbox_oom_kills_seen' => 0,
         'needs_sandbox_restart' => false,
+        'builds_on_existing_branch' => false,
     ];
 
     /**
@@ -188,6 +191,7 @@ class Thread extends Model
             'wip_rescue' => 'array',
             'slash_commands_captured_at' => 'immutable_datetime',
             'is_legacy' => 'boolean',
+            'builds_on_existing_branch' => 'boolean',
             'sandbox_state_changed_at' => 'immutable_datetime',
             'runner_started_at' => 'immutable_datetime',
             'lock_acquired_at' => 'immutable_datetime',

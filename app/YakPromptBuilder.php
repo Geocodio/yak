@@ -144,7 +144,7 @@ class YakPromptBuilder
         }
 
         // The round awaiting a resume is sent by the resume prompt, so it is left out here.
-        $answeredRounds = self::answeredRoundsSection($task, includesAwaitingResume: false);
+        $answeredRounds = self::existingWorkSection($task) . self::answeredRoundsSection($task, includesAwaitingResume: false);
 
         // An automation's own text says what its run may do, so no other prompt is put around it.
         if ($task->source === ThreadSource::Automation->value) {
@@ -179,7 +179,7 @@ class YakPromptBuilder
      */
     private static function otherRepositories(YakTask $task): array
     {
-        if ($task->repo === Repository::WORKSPACE_SLUG || $task->thread?->isChild() || $task->thread?->repositories()->count() > 1) {
+        if ($task->repo === Repository::WORKSPACE_SLUG || $task->buildsOnExistingBranch() || $task->thread?->isChild() || $task->thread?->repositories()->count() > 1) {
             return [];
         }
 
@@ -257,6 +257,16 @@ class YakPromptBuilder
             })
             ->values()
             ->all();
+    }
+
+    /**
+     * The rules for a branch that a person made, for a thread that continues it. Empty for every other task.
+     */
+    private static function existingWorkSection(YakTask $task): string
+    {
+        return $task->buildsOnExistingBranch()
+            ? "\n\n" . trim(view('prompts.tasks.existing-work', ['branch' => $task->branch_name, 'pullRequestNumber' => $task->pr_number, 'isResearch' => $task->mode === TaskMode::Research])->render())
+            : '';
     }
 
     /**
