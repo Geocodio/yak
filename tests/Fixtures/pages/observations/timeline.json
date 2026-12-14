@@ -38,15 +38,21 @@
         },
         "operationsPanel": {
             "counts": {
-                "repositories": 0,
-                "deployments": 0,
+                "repositories": 1,
+                "deployments": 1,
                 "prReviews": 0,
                 "observations": 10
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
             "observationsNew": 8,
-            "repositories": []
+            "repositories": [
+                {
+                    "slug": "est-et",
+                    "initials": "EE",
+                    "status": "Quiet"
+                }
+            ]
         },
         "setup": {
             "hasOwnAccount": false,
@@ -148,7 +154,7 @@
                     "kind": "ci_failure.task_created",
                     "kindLabel": "Opened a thread",
                     "outcome": "acted",
-                    "summary": "Eaque doloribus delectus earum autem ipsum ut veritatis.",
+                    "summary": "Voluptatem modi quaerat aut veritatis impedit ut est.",
                     "subject": "Static analysis",
                     "referenceUrl": null,
                     "createdAgo": "15m ago",
@@ -219,7 +225,7 @@
                     "kind": "preview_repair.capped",
                     "kindLabel": "Daily limit reached",
                     "outcome": "declined",
-                    "summary": "Est et corrupti commodi ab.",
+                    "summary": "Alias quidem voluptas atque.",
                     "subject": "deployment:1",
                     "referenceUrl": "https://yak.example.com/deployments/1",
                     "createdAgo": "40m ago",
@@ -301,7 +307,7 @@
                     "kind": "preview_repair.capped",
                     "kindLabel": "Daily limit reached",
                     "outcome": "declined",
-                    "summary": "Velit ex id sint quia velit nihil.",
+                    "summary": "Commodi ab doloremque quos perspiciatis tempora.",
                     "subject": "deployment:1",
                     "referenceUrl": "https://yak.example.com/deployments/1",
                     "createdAgo": "1h ago",
@@ -1033,7 +1039,7 @@
         }
     },
     "url": "/observations",
-    "version": "9296640c5352d750e550820ab7e95a9b",
+    "version": "70ad3ec10515450de46522fe5db7e17b",
     "sharedProps": [
         "errors",
         "auth",

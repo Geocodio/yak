@@ -2,13 +2,17 @@
 
 namespace App\Services;
 
+use App\Models\BranchDeployment;
 use App\Models\Observation;
+use App\Services\PreviewRepair\PreviewFailureReporter;
 use App\Services\Threads\ThreadList;
 use App\Support\ObservationKind;
 use App\Support\ObservationSource;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * The observations list for the web and the app: filtered rows, newest first, and the repositories to filter by.
@@ -42,7 +46,35 @@ class ObservationQuery
             ->orderByDesc('id')
             ->paginate(self::PER_PAGE, ['*'], 'page', $page);
 
+        self::withholdHiddenPreviews($observations->getCollection());
+
         return $observations;
+    }
+
+    /**
+     * Keeps a failed preview's branch, error and link from a person who may not see the preview: its thread is private.
+     * A preview that no longer exists counts as hidden, because nothing tells whose it was.
+     *
+     * @param  Collection<int, Observation>  $observations
+     */
+    private static function withholdHiddenPreviews(Collection $observations): void
+    {
+        $previews = $observations->where('source', PreviewFailureReporter::SOURCE);
+
+        if ($previews->isEmpty()) {
+            return;
+        }
+
+        $visible = BranchDeployment::query()
+            ->whereIn('id', $previews->map(fn (Observation $observation): int => (int) Str::after((string) $observation->subject, 'deployment:')))
+            ->pluck('id')
+            ->map(fn (int $id): string => "deployment:{$id}");
+
+        $previews->whereNotIn('subject', $visible)->each(fn (Observation $observation) => $observation->forceFill([
+            'summary' => 'The preview failed.',
+            'metadata' => null,
+            'reference_url' => null,
+        ]));
     }
 
     /**

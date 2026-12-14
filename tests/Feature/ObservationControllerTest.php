@@ -169,6 +169,35 @@ test('says nothing about a private thread to a person who cannot open it', funct
         ->where('week.threads', []));
 });
 
+test('shows the details of a private preview only to a person who can open its thread', function () {
+    $thread = Thread::factory()->private()->create();
+    $deployment = BranchDeployment::factory()->create([
+        'branch_name' => 'feature/hidden-work',
+        'yak_task_id' => YakTask::factory()->create(['thread_id' => $thread->id])->id,
+    ]);
+    Observation::factory()->declined()->create([
+        'source' => 'preview-repair',
+        'kind' => 'preview_repair.capped',
+        'subject' => "deployment:{$deployment->id}",
+        'summary' => 'The preview for feature/hidden-work failed.',
+        'reference_url' => 'https://yak.test/deployments/hidden-link',
+        'metadata' => ['branch' => 'feature/hidden-work', 'commit_sha' => 'abcdef0123456789', 'error' => 'hidden error'],
+    ]);
+
+    $this->get(route('observations'))
+        ->assertDontSee('hidden-work')->assertDontSee('hidden-link')->assertDontSee('hidden error')->assertDontSee('abcdef012')
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('observations.data.0.title', 'The preview failed.')
+            ->where('observations.data.0.facts', []));
+    $this->getJson('/api/app/v1/observations', phoneHeadersFor(User::factory()->create()))->assertOk()
+        ->assertJsonPath('observations.0.summary', 'The preview failed.')
+        ->assertJsonPath('observations.0.referenceUrl', null);
+
+    $this->actingAs($thread->owner)->get(route('observations'))->assertInertia(fn (Assert $page) => $page
+        ->where('observations.data.0.title', 'The preview of feature/hidden-work failed')
+        ->where('observations.data.0.error', 'hidden error'));
+});
+
 test('reads the threads and previews of a page at once', function () {
     $queries = function (): int {
         $this->get(route('observations'))->assertOk();

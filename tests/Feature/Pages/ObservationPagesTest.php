@@ -2,6 +2,7 @@
 
 use App\Enums\TaskStatus;
 use App\Enums\ThreadStatus;
+use App\Models\BranchDeployment;
 use App\Models\Observation;
 use App\Models\Thread;
 use App\Models\User;
@@ -35,6 +36,8 @@ it('saves two days of decisions with and without a thread', function (): void {
     }
     $opened('review01', '2026-03-02 07:40:00', ['repo' => 'acme/site', 'source' => 'sentry', 'kind' => 'sentry.task_created', 'subject' => '8123', 'reference_url' => 'https://sentry.example.com/issues/8123', 'metadata' => ['title' => 'TypeError: Cannot read properties of undefined (reading "price")']],
         ['status' => TaskStatus::Success, 'result_summary' => 'The cart page read the price before the plan had loaded. It now waits for the plan.', 'pr_url' => 'https://github.com/acme/site/pull/88', 'pr_opened_at' => '2026-03-02 08:05:00', 'completed_at' => '2026-03-02 08:05:00']);
+    BranchDeployment::factory()->create(['id' => 1, 'yak_task_id' => null]);
+
     foreach (['feature/new-header' => '2026-03-02 08:30:00', 'feature/footer-links' => '2026-03-02 08:50:00'] as $branch => $at) {
         $declined($at, ['repo' => 'acme/site', 'source' => 'preview-repair', 'kind' => 'preview_repair.capped', 'subject' => 'deployment:1', 'reference_url' => 'https://yak.example.com/deployments/1', 'metadata' => ['branch' => $branch, 'pr_number' => 90, 'commit_sha' => 'c0ffee12ab34', 'phase' => 'lifecycle', 'error' => 'npm error Missing script: "build:preview"']]);
     }
