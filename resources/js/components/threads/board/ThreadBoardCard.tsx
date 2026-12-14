@@ -14,7 +14,7 @@ import { BoardRowItem } from './BoardRowItem';
 import { elapsedOf, roughDuration, wallClockOf } from './boardTime';
 import { BoardTimeline } from './BoardTimeline';
 import { BoardWires } from './BoardWires';
-import { boardTitle, inMergeOrder, isLive, mergeFirstKey, openPullRequestsOf, orderSentence, toneOf, type BoardTone } from './boardWords';
+import { boardTitle, openForNewChecks, inMergeOrder, isLive, mergeFirstKey, openPullRequestsOf, orderSentence, toneOf, type BoardTone } from './boardWords';
 import { useBoardAction } from './useBoardAction';
 import { BOARD_PROPS } from './useBoardRefresh';
 import { useNow } from './useNow';
@@ -86,13 +86,14 @@ export function ThreadBoardCard({ board, threadId, canDrive, models, liveChildre
     useEffect(() => rememberView(threadId, view), [threadId, view]);
 
     // A text that waits for a person opens its row, once: a row that the person closed stays closed for the same text.
-    const knownChecks = useRef(new Set<string>());
+    const knownChecks = useRef(new Set(rememberedView(threadId)?.known ?? []));
     useEffect(() => {
-        const fresh = rows.filter((row) => row.publicTextChecks.some((check) => !knownChecks.current.has(check.id))).map((row) => row.key);
-        rows.forEach((row) => row.publicTextChecks.forEach((check) => knownChecks.current.add(check.id)));
+        const { keys, known } = openForNewChecks(rows, knownChecks.current);
+        const hasNewIds = known.size !== knownChecks.current.size;
+        knownChecks.current = known;
 
-        if (fresh.length > 0) {
-            setView((current) => ({ ...current, open: [...current.open, ...fresh.filter((key) => !current.open.includes(key))] }));
+        if (keys.length > 0 || hasNewIds) {
+            setView((current) => ({ ...current, open: [...current.open, ...keys.filter((key) => !current.open.includes(key))], known: [...known] }));
         }
     }, [rows]);
 

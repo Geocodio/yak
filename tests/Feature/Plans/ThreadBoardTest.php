@@ -6,6 +6,7 @@ use App\Enums\RepositoryRole;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadListFilter;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
@@ -423,24 +424,60 @@ it('marks a row whose sent text has not arrived yet', function () {
         ->and($row['publicTextIsSentAndWaits'])->toBeTrue();
 });
 
-it('gives a working row the same state words for a waiting message as for a waiting brief, and names the person to everybody else', function () {
+it('keeps the own state of a row whose message waits, and lets only a waiting brief make the row wait', function () {
     $owner = User::factory()->create(['name' => 'Jane Cooper']);
     $parent = planParent(['owner_user_id' => $owner->id]);
     Repository::factory()->public()->create(['slug' => 'acme/open', 'is_active' => true]);
     proposePlan($parent, [planPart('cli', ['repo' => 'acme/open'])]);
     $cli = Thread::query()->where('name', 'cli')->sole();
-    PublicTextCheck::query()->where('to_thread_id', $cli->id)->update(['state' => PublicTextCheckState::Sent, 'sent_text' => 'x', 'delivered_at' => now()]);
+    $brief = PublicTextCheck::query()->where('to_thread_id', $cli->id)->sole();
+
+    $waiting = ThreadBoardData::for($parent->refresh(), $owner)['rows'][0];
+
+    expect($waiting['state'])->toBe('needs_you')->and($waiting['stateText'])->toBe('Waits for you');
+
+    $brief->forceFill(['state' => PublicTextCheckState::Sent, 'sent_text' => 'x', 'delivered_at' => now()])->save();
     TaskRun::factory()->create(['thread_id' => $cli->id, 'turn_state' => TurnState::Running, 'started_at' => now()->subMinute()]);
     app(PublicTextChecks::class)->ask($parent, $cli, PublicTextCheckKind::Message, 'A note.');
 
     $row = ThreadBoardData::for($parent->refresh(), $owner)['rows'][0];
 
-    expect($row['state'])->toBe('needs_you')
-        ->and($row['stateText'])->toBe('Waits for you')
+    expect($row['state'])->toBe('working')
+        ->and($row['actions']['canStop'])->toBeTrue()
         ->and(array_column($row['publicTextChecks'], 'kind'))->toBe(['message']);
 
-    Gate::before(fn (User $user, string $ability) => $ability === 'drive' ? false : null);
-    $other = ThreadBoardData::for($parent->refresh(), User::factory()->create())['rows'][0] ?? null;
+    $list = ThreadList::for($owner, ThreadListFilter::Everyone);
 
-    expect($other === null || $other['state'] !== 'needs_you')->toBeTrue();
+    expect($list['needsYouCount'])->toBe(1)
+        ->and($list['needsYou'][0]['needsYouReason'])->toBe('public_text');
+});
+
+it('keeps a failed row failed while a rerun text waits', function () {
+    $owner = User::factory()->create();
+    $parent = planParent(['owner_user_id' => $owner->id]);
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'is_active' => true]);
+    proposePlan($parent, [planPart('cli', ['repo' => 'acme/open'])]);
+    $cli = Thread::query()->where('name', 'cli')->sole();
+    PublicTextCheck::query()->where('to_thread_id', $cli->id)->update(['state' => PublicTextCheckState::Sent, 'sent_text' => 'x', 'delivered_at' => now()]);
+    $cli->tasks()->update(['status' => TaskStatus::Failed]);
+    app(PublicTextChecks::class)->ask($parent, $cli, PublicTextCheckKind::Rerun, 'It failed.');
+
+    $row = ThreadBoardData::for($parent->refresh(), $owner)['rows'][0];
+
+    expect($row['state'])->toBe('failed')
+        ->and(array_column($row['publicTextChecks'], 'kind'))->toBe(['rerun']);
+});
+
+it('names who decides to a viewer who cannot drive and still lists the row', function () {
+    $owner = User::factory()->create(['name' => 'Jane Cooper']);
+    $parent = planParent(['owner_user_id' => $owner->id]);
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'is_active' => true]);
+    proposePlan($parent, [planPart('cli', ['repo' => 'acme/open'])]);
+    Gate::before(fn (User $user, string $ability) => $ability === 'drive' ? false : null);
+
+    $rows = ThreadBoardData::for($parent->refresh(), User::factory()->create())['rows'];
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0]['publicTextDecider'])->toBe('Jane Cooper')
+        ->and($rows[0]['state'])->not->toBe('needs_you');
 });

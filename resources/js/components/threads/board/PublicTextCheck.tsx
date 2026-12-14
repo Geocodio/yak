@@ -46,13 +46,22 @@ function CheckCard({ check, label, rootId, canDrive, decider, onDecided }: CardP
 
     useEffect(() => rememberCheckView(check.id, view), [check.id, view]);
 
+    // A newer revision that holds the words already in the box changes nothing for the person, so it is taken over quietly.
+    useEffect(() => {
+        if (hasChanged && check.text.trim() === text.trim()) {
+            setView((current) => ({ ...current, revision: check.revision }));
+        }
+    }, [hasChanged, check.revision, check.text, text]);
+
     // A refusal leaves the buttons as they were, and the focus on the one that was pressed.
     useEffect(() => {
         if (action.pending === null && action.error !== null && pressed.current !== null) {
-            section.current?.querySelector<HTMLButtonElement>(`[data-testid="public-text-${pressed.current}"]`)?.focus();
+            // A refusal because the text changed turns Send off, so the focus goes to the way on.
+            const target = hasChanged ? 'show-new' : pressed.current;
+            section.current?.querySelector<HTMLButtonElement>(`[data-testid="public-text-${target}"]`)?.focus();
             pressed.current = null;
         }
-    }, [action.pending, action.error]);
+    }, [action.pending, action.error, hasChanged]);
 
     const decide = (name: 'send' | 'leave-out') => {
         pressed.current = name;
@@ -69,7 +78,7 @@ function CheckCard({ check, label, rootId, canDrive, decider, onDecided }: CardP
     };
 
     return (
-        <section ref={section} aria-label={label} className="grid gap-2 rounded-card bg-public-soft p-3.5 text-[13px] leading-5 text-body" data-testid="public-text-check" data-kind={check.kind}>
+        <section ref={section} aria-label={label} className="grid gap-2 rounded-card bg-public-soft p-3.5 text-[13px] leading-5 text-body" data-testid="public-text-check" data-kind={check.kind} data-revision={view.revision}>
             <h4 id={labelId} className="m-0 text-[13px] font-semibold text-public">
                 {words.title}
             </h4>

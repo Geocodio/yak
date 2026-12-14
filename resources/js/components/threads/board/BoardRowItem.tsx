@@ -163,7 +163,7 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
                         >
                             {number !== null && <span className="mr-1.5 text-[12px] font-normal text-muted tabular-nums">{number}</span>}
                             {row.name}
-                            <span className="sr-only">, {marker ?? stateWord(row)}</span>
+                            <span className="sr-only">, {marker !== null && row.state !== 'needs_you' ? `${stateWord(row)}, ${marker.toLowerCase()}` : (marker ?? stateWord(row))}</span>
                         </button>
                         {row.repo !== null && <span className="min-w-0 shrink-[0.5] truncate font-mono text-[11.5px] text-muted @max-[34rem]:hidden">{row.repo}</span>}
                         {row.repoIsPublic && (

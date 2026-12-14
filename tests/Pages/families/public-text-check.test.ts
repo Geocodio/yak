@@ -204,6 +204,63 @@ test('shows the same line when the server refuses a press because the text chang
     await expect(send(page, 0)).toBeDisabled();
 });
 
+test('takes over the new revision quietly when the newer text is the one in the box', async ({ yak, page }) => {
+    await yak.open(saved);
+    const read = revisionOf(yak, 'chk00001');
+    await input(page, 0).fill('The same words.');
+
+    await rewrite(yak, 'chk00001', 'The same words.');
+
+    await expect(checks(page).nth(0)).toHaveAttribute('data-revision', String(read + 1));
+    await expect(checks(page).nth(0).getByTestId('public-text-changed')).toHaveCount(0);
+    await expect(send(page, 0)).toBeEnabled();
+    await send(page, 0).click();
+    expect((await yak.waitForSent('POST', sendPath('chk00001'))).body).toEqual({ text: 'The same words.', revision: read + 1 });
+});
+
+test('puts the focus on Show the new text when the server refuses a press because the text changed', async ({ yak, page }) => {
+    await yak.open(saved);
+    yak.answer('POST', sendPath('chk00001'), () => {
+        const check = cliRow(yak.props).publicTextChecks[0];
+        check.text = 'Rewritten by the agent.';
+        check.revision += 1;
+        yak.props.errors = { stack: 'Yak changed this text. Read it again.' };
+    });
+
+    await input(page, 0).fill('Typed by Jane.');
+    await send(page, 0).click();
+
+    await expect(checks(page).nth(0).getByTestId('public-text-show-new')).toBeFocused();
+});
+
+test('a row that works keeps its state, its Stop button and ring, and says that a text waits', async ({ yak, page }) => {
+    await yak.open(saved, (props) => {
+        const target = cliRow(props);
+        target.publicTextChecks.shift();
+        target.state = 'working';
+        target.stateText = 'Running the tests';
+        target.steps = [{ title: 'Add the flag', state: 'done' }, { title: 'Run the tests', state: 'active' }];
+        target.actions.canStop = true;
+    });
+
+    await expect(row(page).getByTestId('board-stop')).toBeVisible();
+    await expect(row(page).getByTestId('board-row-steps')).toContainText('1 of 2 steps');
+    await expect(row(page).getByTestId('board-row-text-waits')).toHaveText('Text waits for you');
+    await expect(row(page).getByTestId('board-row-toggle')).toContainText('Working, text waits for you');
+});
+
+test('a failed row is still announced as failed while a text waits', async ({ yak, page }) => {
+    await yak.open(saved, (props) => {
+        const target = cliRow(props);
+        target.publicTextChecks.shift();
+        target.state = 'failed';
+        target.stateText = 'Failed';
+    });
+
+    await expect(row(page).getByTestId('board-row-toggle')).toContainText('Failed, text waits for you');
+    await expect(row(page).getByTestId('board-row-text-waits')).toBeVisible();
+});
+
 test('keeps a draft when the row is closed and opened again', async ({ yak, page }) => {
     await yak.open(saved);
     await input(page, 1).fill('A draft that stays.');

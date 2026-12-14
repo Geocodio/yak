@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PUBLIC_TEXT_LIMIT, boardTitle, checkLabel, checkWords, publicTextProblem, inMergeOrder, isLive, lastMessage, mergeFirstKey, messageTitle, openPullRequestsOf, orderSentence, rowLine, stateWord, stepsWords, toneOf, visibleSteps } from './boardWords.ts';
+import { PUBLIC_TEXT_LIMIT, openForNewChecks, boardTitle, checkLabel, checkWords, publicTextProblem, inMergeOrder, isLive, lastMessage, mergeFirstKey, messageTitle, openPullRequestsOf, orderSentence, rowLine, stateWord, stepsWords, toneOf, visibleSteps } from './boardWords.ts';
 
 const pullRequest = (extra = {}) => ({ number: 12, url: 'https://github.com/acme/app/pull/12', state: 'open', ciStatus: 'passing', repo: 'acme/app', additions: 30, deletions: 4, changedFiles: 3, ...extra });
 const row = (key, extra = {}) => ({ key, threadId: key, position: null, name: key, title: `Build ${key}`, repo: 'acme/app', why: null, state: 'working', stateText: 'Working', steps: [], pullRequest: null, resultSummary: null, messages: [], question: null, takenOver: null, repoIsPublic: false, publicTextChecks: [], publicTextIsSentAndWaits: false, publicTextDecider: null, ...extra });
@@ -131,4 +131,14 @@ test('the text can be sent unless it is empty or over the limit', () => {
     assert.equal(publicTextProblem('x'.repeat(PUBLIC_TEXT_LIMIT)), null);
     assert.match(publicTextProblem('  \n '), /Write the text/);
     assert.match(publicTextProblem('x'.repeat(PUBLIC_TEXT_LIMIT + 5)), /^5 characters over the limit of 20,000/);
+});
+
+test('a row opens for a text it has not met, and a row the person closed stays closed for the same text', () => {
+    const withCheck = (key, id) => row(key, { publicTextChecks: [{ id, kind: 'message', text: 't', repo: 'acme/cli', reason: null, revision: 1 }] });
+    const first = openForNewChecks([withCheck('cli', 'a'), row('api')], new Set());
+
+    assert.deepEqual(first.keys, ['cli']);
+    assert.deepEqual([...first.known], ['a']);
+    assert.deepEqual(openForNewChecks([withCheck('cli', 'a'), row('api')], first.known).keys, []);
+    assert.deepEqual(openForNewChecks([withCheck('cli', 'a'), withCheck('api', 'b')], first.known).keys, ['api']);
 });

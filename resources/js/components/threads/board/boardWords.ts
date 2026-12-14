@@ -201,6 +201,15 @@ export function visibleSteps(steps: Step[], limit = 8): { steps: Step[]; hidden:
     return { steps: steps.slice(start, start + limit), hidden: steps.length - limit };
 }
 
+/** The rows that hold a text the person has not met yet, and every text seen so far. A row the person closed stays closed for a text it already held. */
+export function openForNewChecks(rows: Pick<BoardRow, 'key' | 'publicTextChecks'>[], known: ReadonlySet<string>): { keys: string[]; known: Set<string> } {
+    const seen = new Set(known);
+    const keys = rows.filter((row) => row.publicTextChecks.some((check) => !seen.has(check.id))).map((row) => row.key);
+    rows.forEach((row) => row.publicTextChecks.forEach((check) => seen.add(check.id)));
+
+    return { keys, known: seen };
+}
+
 /** The most characters one text for a public repo may have; the server refuses more. */
 export const PUBLIC_TEXT_LIMIT = 20000;
 
