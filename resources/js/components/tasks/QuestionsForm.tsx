@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { store as storeThreadAnswers } from '@/routes/threads/clarification-answers';
 import { Prose } from '@/components/Prose';
 import { QuestionAttachment } from '@/components/tasks/questions/QuestionAttachment';
-import { firstQuestionWithError, visibleStep } from '@/components/tasks/questions/steps';
+import { firstQuestionWithError, nextStep, visibleStep } from '@/components/tasks/questions/steps';
 import { cardDraftKey, useCardDraft } from '@/components/threads/cards/useCardDraft';
 import type { QuestionAttachmentData, QuestionData, QuestionOptionData } from '@/types/tasks';
 
@@ -17,10 +17,12 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
     const draft = (field: string) => cardDraftKey(threadId, 'question', `${questions.map((question) => `${question.id}=${question.question}`).join('|')}:${field}`);
     const [answers, setAnswers] = useCardDraft<Record<string, Answer>>(draft('answers'), Object.fromEntries(questions.map((question) => [question.id, { choices: [], other: null, otherOpen: false, note: '', noteOpen: false }])));
     const [note, setNote] = useCardDraft(draft('note'), '');
-    const [pendingAction, setPendingAction] = useState<'decide' | 'cancel' | null>(null);
+    const [isCancelling, setIsCancelling] = useState(false);
     const errors = form.errors as Record<string, string | undefined>;
     const [chosenStep, setChosenStep] = useCardDraft(draft('step'), 0);
     const step = visibleStep(chosenStep, questions.length);
+    const [shownSteps, setShownSteps] = useCardDraft<number[]>(draft('shown-steps'), [0]);
+    const next = nextStep(step, questions.length, shownSteps);
     const isStepped = questions.length > 1;
     const shouldFocusStep = useRef(false);
 
@@ -28,6 +30,7 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
     const setStep = (index: number) => {
         shouldFocusStep.current = true;
         setChosenStep(index);
+        setShownSteps((shown) => (shown.includes(index) ? shown : [...shown, index]));
     };
 
     useEffect(() => {
@@ -90,11 +93,10 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
         form.post(storeThreadAnswers.url(threadId), { preserveScroll: true });
     };
 
-    // The turn waits for the answer: the person can hand the choice back instead of answering.
-    const sendAction = (action: 'decide' | 'cancel') => {
-        setPendingAction(action);
-        form.transform(() => ({ [action]: true }));
-        form.post(storeThreadAnswers.url(threadId), { preserveScroll: true, onFinish: () => setPendingAction(null) });
+    const cancel = () => {
+        setIsCancelling(true);
+        form.transform(() => ({ cancel: true }));
+        form.post(storeThreadAnswers.url(threadId), { preserveScroll: true, onFinish: () => setIsCancelling(false) });
     };
 
     const title = questions.length === 1 ? `${who} has a question before it can continue` : `${who} has ${questions.length} questions before it can continue`;
@@ -208,22 +210,6 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
                             <p role="alert" className="text-[12px] text-fail">{errors[`answers.${question.id}`] ?? errors[`answers.${question.id}.other`]}</p>
                         )}
                     </div>
-                    {isStepped && index === step && (
-                        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                            {index > 0 ? (
-                                <Button variant="secondary" onClick={() => setStep(index - 1)} data-testid="questions-back">
-                                    <ArrowLeft className="size-3.5" aria-hidden />
-                                    Back
-                                </Button>
-                            ) : <span />}
-                            {index < questions.length - 1 && (
-                                <Button variant="secondary" onClick={() => setStep(index + 1)} data-testid="questions-next">
-                                    Next: {questions[index + 1].header}
-                                    <ArrowRight className="size-3.5" aria-hidden />
-                                </Button>
-                            )}
-                        </div>
-                    )}
                 </fieldset>
             ))}
 
@@ -233,20 +219,31 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
                 {errors.note && <p role="alert" className="text-[12px] text-fail">{errors.note}</p>}
             </div>}
 
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-b-card bg-app px-6 py-3.5">
+            <div className="flex flex-col gap-3 rounded-b-card bg-app px-6 py-3.5">
                 <span className="text-[12px] text-muted">{footer}</span>
-                <div className="flex flex-wrap items-center gap-2">
-                    <Button variant="tertiary" onClick={() => sendAction('cancel')} pending={form.processing && pendingAction === 'cancel'} disabled={form.processing} data-testid="questions-cancel">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Button variant="tertiary" onClick={cancel} pending={form.processing && isCancelling} disabled={form.processing} data-testid="questions-cancel">
                         Cancel questions
                     </Button>
-                    {isLive && (
-                        <Button variant="secondary" onClick={() => sendAction('decide')} pending={form.processing && pendingAction === 'decide'} disabled={form.processing} data-testid="questions-decide">
-                            Let {who} decide
-                        </Button>
-                    )}
-                    <Button variant="primary" onClick={submit} pending={form.processing && pendingAction === null} disabled={answeredCount === 0 || form.processing} data-testid="questions-submit">
-                        Send answers
-                    </Button>
+                    <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                        {step > 0 && (
+                            <Button variant="secondary" onClick={() => setStep(step - 1)} disabled={form.processing} data-testid="questions-back">
+                                <ArrowLeft className="size-3.5" aria-hidden />
+                                Back
+                            </Button>
+                        )}
+                        {next !== null ? (
+                            <Button variant="primary" onClick={() => setStep(next)} disabled={form.processing} data-testid="questions-next">
+                                Next: {questions[next].header}
+                                <ArrowRight className="size-3.5" aria-hidden />
+                            </Button>
+                        ) : (
+                            // Send takes the place of Next, so the second click of a double click on Next must not send.
+                            <Button variant="primary" onClick={(event) => event.detail < 2 && submit()} pending={form.processing && !isCancelling} disabled={answeredCount === 0 || form.processing} data-testid="questions-submit">
+                                Send answers
+                            </Button>
+                        )}
+                    </div>
                 </div>
             </div>
         </section>
