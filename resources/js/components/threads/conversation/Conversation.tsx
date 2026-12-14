@@ -107,7 +107,7 @@ function EventRow({ canAddDetails = true, isAnnounced = false, item, canDrive, i
     }
 
     if (item.kind === 'publicLimit') {
-        return item.publicLimit ? <PublicLimitCard limit={item.publicLimit} isAnswered={item.isAnswered === true} canAnswer={canDrive && canAddDetails} isAnnounced={isAnnounced} /> : null;
+        return item.publicLimit ? <PublicLimitCard limit={item.publicLimit} canAnswer={canDrive && canAddDetails && item.isLatest === true} isAnnounced={isAnnounced} /> : null;
     }
 
     if (item.kind === 'comment') {
@@ -221,12 +221,14 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     const { entries: allEntries, liveSteps, lastSequence, connection, link, agents: liveAgents, children: liveChildren, notesVersion, decisions } = useConversation(threadId, messages, runs.at(-2)?.afterSequence ?? 0);
     const agents = useAgents();
     // A limit card is announced to a screen reader only when it arrives after the history has loaded.
-    const baselineLimitKeys = useRef<Set<string> | null>(null);
     const limitKeys = allEntries.flatMap((entry) => (entry.type === 'event' && entry.item.kind === 'publicLimit' ? [entry.item.key] : []));
-    if (baselineLimitKeys.current === null && connection === 'live') {
-        baselineLimitKeys.current = new Set(limitKeys);
-    }
-    const liveLimitKeys = new Set(baselineLimitKeys.current === null ? [] : limitKeys.filter((key) => !baselineLimitKeys.current?.has(key)));
+    const [baselineLimitKeys, setBaselineLimitKeys] = useState<Set<string> | null>(null);
+    useEffect(() => {
+        if (baselineLimitKeys === null && connection === 'live') {
+            setBaselineLimitKeys(new Set(limitKeys));
+        }
+    }, [baselineLimitKeys, connection, limitKeys.join()]);
+    const liveLimitKeys = new Set(baselineLimitKeys === null ? [] : limitKeys.filter((key) => !baselineLimitKeys.has(key)));
     // A sub-thread with a row on the board has no card of its own.
     const isOnBoard = (item: ConversationItem) => item.child !== undefined && board !== null && board.threadIds.includes(item.child.childThreadId);
     const isSettled = connection === 'live' || connection === 'offline';

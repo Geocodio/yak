@@ -286,10 +286,8 @@ export function projectConversation(state: Source, entrySequences: number[], ent
         }
     });
 
-    (state.limitCards ?? []).forEach(({ sequence, at, data }) => {
-        const isAnswered = state.entries.some((entry, index) => entry.role === 'user' && (entrySequences[index] ?? 0) > sequence);
-
-        items.push({ kind: 'publicLimit', key: `public-limit:${sequence}`, sequence, role: 'assistant', at, publicLimit: data, isAnswered });
+    (state.limitCards ?? []).forEach(({ sequence, at, data }, index, cards) => {
+        items.push({ kind: 'publicLimit', key: `public-limit:${sequence}`, sequence, role: 'assistant', at, publicLimit: data, isLatest: index === cards.length - 1 });
     });
 
     Object.values(state.repositories ?? {}).forEach(({ sequence, data }) => {

@@ -79,15 +79,17 @@ test.describe('a thread in a public repo', () => {
         expect(await body.evaluate((element) => element.scrollHeight <= element.clientHeight + 1)).toBe(true);
     });
 
-    test('a card stays readable after the person answered, without its button', async ({ yak, page }) => {
+    test('only the newest card has the button, and a prompt after it does not take it away', async ({ yak, page }) => {
         await yak.open('thread/public/limited');
         await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
 
-        yak.append('entry', { role: 'user', text: 'ENG-123 asks for a flag', kind: 'steer' });
+        yak.append('public_limit', { source: 'Error tracker', needed: 'issue 42' });
+        await expect(page.getByTestId('public-limit-card')).toHaveCount(2);
+        yak.append('entry', { role: 'user', text: 'The CI run failed on the branch', kind: 'prompt' });
 
-        await expect(page.getByTestId('public-limit-card')).toHaveAttribute('data-answered', 'true');
-        await expect(page.getByTestId('public-limit-add-details')).toHaveCount(0);
-        await expect(page.getByTestId('public-limit-body')).toBeVisible();
+        await expect(page.getByTestId('public-limit-add-details')).toHaveCount(1);
+        await expect(page.getByTestId('public-limit-card').nth(1).getByTestId('public-limit-add-details')).toBeVisible();
+        await expect(page.getByTestId('public-limit-card').first().getByTestId('public-limit-body')).toContainText('ENG-123');
     });
 
     test('keeps the card after a reload', async ({ yak, page }) => {
@@ -165,19 +167,6 @@ test.describe('a thread in a public repo', () => {
         await expect(page.getByTestId('public-limit-card')).toHaveCount(2);
         await expect(page.getByTestId('public-limit-card').nth(1)).toHaveAttribute('role', 'status');
         await expect(page.getByTestId('public-limit-card').first()).not.toHaveAttribute('role', 'status');
-    });
-
-    test('a request that comes again after the person answered waits again, with its own button', async ({ yak, page }) => {
-        await yak.open('thread/public/limited');
-        await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
-
-        yak.append('entry', { role: 'user', text: 'ENG-123 asks for a flag', kind: 'steer' });
-        await expect(page.getByTestId('public-limit-card')).toHaveAttribute('data-answered', 'true');
-        yak.append('public_limit', { source: 'Tracker', needed: 'ENG-123' });
-
-        await expect(page.getByTestId('public-limit-card')).toHaveCount(2);
-        await expect(page.getByTestId('public-limit-card').nth(1)).toHaveAttribute('data-answered', 'false');
-        await expect(page.getByTestId('public-limit-add-details')).toHaveCount(1);
     });
 
     test('keeps a long repo name inside the header', async ({ yak, page }) => {

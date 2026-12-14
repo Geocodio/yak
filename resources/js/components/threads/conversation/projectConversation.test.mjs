@@ -436,28 +436,13 @@ test("Yak's own tools draw no step, and a connected service reads as words", () 
     assert.deepEqual(items.map((item) => item.steps.map((step) => step.label)), [['Read another thread', 'linear: get issue']]);
 });
 
-test('a public_limit card is an item that waits until a person writes after it', () => {
-    const card = { sequence: 2, type: 'public_limit', createdAt: at, data: { source: 'Tracker', needed: 'ENG-1' } };
-    const waiting = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'hi' }]), card)).items.find((item) => item.kind === 'publicLimit');
+test('only the newest public_limit card is the latest, and a person, CI or stack prompt after it changes nothing', () => {
+    const first = { sequence: 2, type: 'public_limit', createdAt: at, data: { source: 'Tracker', needed: 'ENG-1' } };
+    const second = { sequence: 3, type: 'public_limit', createdAt: at, data: { source: 'Logs', needed: 'the last line' } };
+    const cards = (...events) => project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'hi' }]), ...events)).items.filter((item) => item.kind === 'publicLimit');
 
-    assert.deepEqual([waiting.key, waiting.sequence, waiting.publicLimit, waiting.isAnswered], ['public-limit:2', 2, { source: 'Tracker', needed: 'ENG-1' }, false]);
-
-    const answered = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'hi' }]), card, entry(3, { role: 'user', text: 'ENG-1 asks for a flag', kind: 'steer' }))).items.find((item) => item.kind === 'publicLimit');
-
-    assert.equal(answered.isAnswered, true);
-});
-
-test('a queued or a withdrawn message is not an answer to a public_limit card', () => {
-    const card = { sequence: 2, type: 'public_limit', createdAt: at, data: { source: 'Tracker', needed: 'ENG-1' } };
-    const states = ['queued', 'cancelled'].map((state, index) => ({ sequence: 3 + index, type: 'message.state', createdAt: at, data: { uuid: 'u1', state } }));
-    const item = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'hi' }]), card, ...states)).items.find((candidate) => candidate.kind === 'publicLimit');
-
-    assert.equal(item.isAnswered, false);
-});
-
-test('a repeated public_limit card after an answer waits again', () => {
-    const data = { source: 'Tracker', needed: 'ENG-1' };
-    const items = project(feedOf({ sequence: 1, type: 'public_limit', createdAt: at, data }, entry(2, { role: 'user', text: 'ENG-1 asks for a flag', kind: 'steer' }), { sequence: 3, type: 'public_limit', createdAt: at, data })).items.filter((item) => item.kind === 'publicLimit');
-
-    assert.deepEqual(items.map((item) => item.isAnswered), [true, false]);
+    assert.deepEqual(cards(first).map((item) => [item.key, item.publicLimit, item.isLatest]), [['public-limit:2', first.data, true]]);
+    assert.deepEqual(cards(first, second).map((item) => item.isLatest), [false, true]);
+    assert.deepEqual(cards(first, second, entry(4, { role: 'user', text: 'CI failed on the branch', kind: 'prompt' })).map((item) => item.isLatest), [false, true]);
+    assert.equal(cards(first, { sequence: 3, type: 'message.state', createdAt: at, data: { uuid: 'u1', state: 'cancelled' } })[0].isLatest, true);
 });

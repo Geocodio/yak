@@ -123,9 +123,9 @@ test('keeps a public_limit event as a card without a transcript entry or an acti
     assert.deepEqual(state.limitCards, [{ sequence: 1, at, data: { source: 'a log', needed: 'the last line' } }]);
 });
 
-test('the same public_limit request after a person wrote is a second card', () => {
+test('the same public_limit request at another sequence is a second card', () => {
     const data = { source: 'a log', needed: 'the last line' };
-    const state = apply(initialEventState(), { sequence: 1, type: 'public_limit', createdAt: at, data }, user(2), { sequence: 3, type: 'public_limit', createdAt: at, data });
+    const state = apply(initialEventState(), { sequence: 1, type: 'public_limit', createdAt: at, data }, { sequence: 3, type: 'public_limit', createdAt: at, data });
 
     assert.deepEqual(state.limitCards.map((card) => card.sequence), [1, 3]);
 });

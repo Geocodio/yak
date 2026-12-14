@@ -47,8 +47,8 @@ export type ConversationItem = {
     decision?: ThreadDecision;
     /** What Yak asked for in a `publicLimit` item. */
     publicLimit?: ThreadEventDataMap['public_limit'];
-    /** True on a `publicLimit` item once a person wrote after it. */
-    isAnswered?: boolean;
+    /** True on the newest `publicLimit` item of the thread; only that one offers Add details. */
+    isLatest?: boolean;
     /** The tool call of an `agent` item; the agent started by it carries the same id. */
     toolUseId?: string;
     /** What a `steps` item holds, in order: the steps of one turn and the short words between them. */
