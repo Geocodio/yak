@@ -34,7 +34,7 @@ class EnsureNotDesktopSession
      */
     public static function refuse(Request $request): never
     {
-        AppEmbedAudit::log('desktop_session.refused', $request, ['route' => $request->route()?->getName()]);
+        AppEmbedAudit::log('desktop_session.action_refused', $request, ['route' => $request->route()?->getName()]);
 
         abort(403, self::MESSAGE);
     }

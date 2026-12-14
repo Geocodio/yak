@@ -8,7 +8,7 @@ const PUBLIC_APP_ROUTES = ['app.instance', 'app.device.code', 'app.device.token'
 const REQUIRED_APP_MIDDLEWARE = ['client.protocol:app', 'auth.device:phone,mac'];
 
 /**
- * The app routes that miss the protocol check or the phone token, or that are not
+ * The app routes that miss the protocol check or the app token, or that are not
  * controller actions (a closure would escape the visibility coverage and sweep).
  *
  * @return list<string>
@@ -33,7 +33,7 @@ function offendingAppRoutes(): array
 it('puts every app route behind a device token except discovery and pairing', function (): void {
     $offending = offendingAppRoutes();
 
-    expect($offending)->toBe([], 'App routes without a phone token: ' . implode(', ', $offending));
+    expect($offending)->toBe([], 'App routes without an app token: ' . implode(', ', $offending));
 });
 
 it('flags a route that removes the device token, and a closure route', function (): void {
