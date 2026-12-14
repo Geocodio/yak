@@ -11,6 +11,27 @@ test('the header lists every pull request of the family in merge order', async (
     await expect(page.getByTestId('open-all-pull-requests')).toContainText('Open all 2 in GitHub');
 });
 
+test('the header names each sub-thread without its own pull request with its state, and counts only real pull requests', async ({ yak, page }) => {
+    await yak.open('thread/families/pull-requests', (props) => {
+        const [first, second] = props.board!.rows;
+        props.board!.rows = [
+            first,
+            { ...second, pullRequest: null },
+            { ...second, key: 'update-the-app', threadId: 'cd000003', name: 'update-the-app', state: 'failed', stateText: 'Failed', pullRequest: null },
+            { ...second, key: 'planned', threadId: null, name: 'Later part', state: 'planned', stateText: 'Planned', pullRequest: null },
+            { ...second, key: 'over', threadId: 'cd000004', name: 'Finished part', state: 'done', stateText: 'Done', pullRequest: null },
+        ];
+    });
+
+    await expect(page.getByTestId('thread-header-pull-requests')).toContainText('2 pull requests');
+    await page.getByTestId('thread-header-pull-requests').click();
+    const list = page.getByTestId('without-pull-request');
+
+    await expect(list.getByRole('listitem')).toHaveText(['Widget pageAsks you', 'Update the appFailed', 'Later partPlanned']);
+    await expect(list.getByRole('link')).toHaveCount(2);
+    await expect(list.getByRole('link', { name: 'Update the app' })).toHaveAttribute('href', '/threads/cd000003');
+});
+
 test('the sidebar shows pull request numbers on the main row and on each sub-thread row, and the open row is the current page', async ({ yak, page }) => {
     await yak.open('thread/families/sub-thread');
 

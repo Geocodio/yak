@@ -28,8 +28,17 @@ export type RunSummary = {
     descriptionHtml: string | null;
 };
 
+/** The closing summary of work that has no pull request yet; mirrors ThreadEventProjector::summary(). */
+export type WorkSummary = {
+    summaryHtml: string;
+    /** Each point of "What to check", rendered. */
+    checks: string[];
+    /** The other sections with their headings, rendered. */
+    restHtml: string;
+};
+
 export type AssistantBlock =
-    | { type: 'text'; text: string; html?: string; summary?: RunSummary }
+    | { type: 'text'; text: string; html?: string; summary?: RunSummary; workSummary?: WorkSummary }
     | { type: 'thinking'; text: string }
     | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> };
 
@@ -45,6 +54,7 @@ export type TranscriptEntry = (
           text: string;
           html?: string;
           summary?: RunSummary;
+          workSummary?: WorkSummary;
           costUsd: number;
           durationMs: number;
           numTurns: number;
