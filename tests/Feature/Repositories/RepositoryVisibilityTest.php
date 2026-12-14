@@ -10,6 +10,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * @param  array<string, mixed>|int  $repositoryResponse  A response body, or a status for a failing answer.
@@ -36,7 +37,7 @@ function fakeGitHubVisibility(array|int $repositoryResponse): void
 
 function acmeRepository(GitHubVisibility $visibility = GitHubVisibility::Private): Repository
 {
-    return Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'github_visibility' => $visibility]);
+    return Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'git_url' => 'https://github.com/acme/api.git', 'github_visibility' => $visibility]);
 }
 
 it('treats an unknown visibility as public', fn () => expect(Repository::factory()->unknownVisibility()->create()->isPublicOnGitHub())->toBeTrue());
@@ -62,7 +63,7 @@ it('returns null without a call for a repo without a GitHub name', function (): 
 it('does not announce a repo that was unknown and is public now', function (): void {
     fakeGitHubVisibility(['visibility' => 'public']);
     Event::fake([RepositoryBecamePublic::class]);
-    $repository = Repository::factory()->unknownVisibility()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api']);
+    $repository = Repository::factory()->unknownVisibility()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'git_url' => 'https://github.com/acme/api.git']);
 
     expect(app(RepositoryVisibility::class)->refresh($repository))->toBe(GitHubVisibility::Public);
     Event::assertNotDispatched(RepositoryBecamePublic::class);
@@ -104,8 +105,8 @@ it('finds a missed change in the hourly run', function (): void {
 
 it('asks only about unknown repos with --unknown', function (): void {
     fakeGitHubVisibility(['visibility' => 'public']);
-    $known = Repository::factory()->create(['github_full_name' => 'acme/known']);
-    $unknown = Repository::factory()->unknownVisibility()->create(['github_full_name' => 'acme/unknown']);
+    $known = Repository::factory()->create(['github_full_name' => 'acme/known', 'git_url' => 'https://github.com/acme/known.git']);
+    $unknown = Repository::factory()->unknownVisibility()->create(['github_full_name' => 'acme/unknown', 'git_url' => 'https://github.com/acme/unknown.git']);
     $workspace = Repository::workspace();
 
     $this->artisan('yak:sync-repository-visibility --unknown')->assertSuccessful();
@@ -139,3 +140,149 @@ it('stores the visibility when a repo is added', function (): void {
 
     expect(Repository::where('slug', 'acme/api')->first()->github_visibility)->toBe(GitHubVisibility::Public);
 });
+
+it('falls back to the private flag when GitHub sends no visibility', function (array $body, ?GitHubVisibility $expected): void {
+    fakeGitHubVisibility($body);
+    $repository = acmeRepository(GitHubVisibility::Internal);
+
+    $result = app(RepositoryVisibility::class)->refresh($repository);
+
+    expect($result)->toBe($expected)
+        ->and($repository->fresh()->github_visibility)->toBe($expected ?? GitHubVisibility::Internal);
+})->with([
+    'private flag true' => [['private' => true], GitHubVisibility::Private],
+    'private flag false' => [['private' => false], GitHubVisibility::Public],
+    'no flag either' => [[], null],
+    'unrecognised value' => [['visibility' => 'secret', 'private' => true], null],
+]);
+
+it('sends the event when an internal repo becomes public', function (): void {
+    fakeGitHubVisibility(['visibility' => 'public']);
+    Event::fake([RepositoryBecamePublic::class]);
+
+    app(RepositoryVisibility::class)->refresh(acmeRepository(GitHubVisibility::Internal));
+
+    Event::assertDispatchedTimes(RepositoryBecamePublic::class, 1);
+});
+
+it('sends the event once when two refreshes hold the same stale value', function (): void {
+    fakeGitHubVisibility(['visibility' => 'public']);
+    Event::fake([RepositoryBecamePublic::class]);
+    $first = acmeRepository();
+    $second = Repository::find($first->id);
+
+    app(RepositoryVisibility::class)->refresh($first);
+    app(RepositoryVisibility::class)->refresh($second);
+
+    Event::assertDispatchedTimes(RepositoryBecamePublic::class, 1);
+});
+
+it('warns in the full run, not the unknown run, when a visibility cannot be learned', function (): void {
+    fakeGitHubVisibility(500);
+    Repository::factory()->unknownVisibility()->create(['github_full_name' => 'acme/api', 'git_url' => 'https://github.com/acme/api.git']);
+    Log::spy();
+
+    $this->artisan('yak:sync-repository-visibility --unknown')->assertSuccessful();
+    Log::shouldNotHaveReceived('warning');
+
+    $this->artisan('yak:sync-repository-visibility')->assertSuccessful();
+    Log::shouldHaveReceived('warning')->once();
+});
+
+function sendRepositoryEvent(string $action, string $visibility, ?int $status = null): void
+{
+    fakeGitHubVisibility($status ?? ['visibility' => $visibility]);
+    $payload = ['action' => $action, 'repository' => ['full_name' => 'acme/api']];
+
+    test()->postJson('/webhooks/ci/github', $payload, [
+        'X-GitHub-Event' => 'repository',
+        'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', (string) json_encode($payload), 'secret'),
+    ])->assertOk();
+}
+
+it('trusts a publicized event when GitHub does not answer', function (): void {
+    Event::fake([RepositoryBecamePublic::class]);
+    $repository = acmeRepository();
+
+    sendRepositoryEvent('publicized', 'public', 500);
+
+    expect($repository->fresh()->github_visibility)->toBe(GitHubVisibility::Public);
+    Event::assertDispatchedTimes(RepositoryBecamePublic::class, 1);
+});
+
+it('keeps the old value on a privatized event when GitHub does not answer', function (): void {
+    $repository = acmeRepository(GitHubVisibility::Public);
+
+    sendRepositoryEvent('privatized', 'private', 500);
+
+    expect($repository->fresh()->github_visibility)->toBe(GitHubVisibility::Public);
+});
+
+it('forgets the visibility when the clone URL or the GitHub name changes', function (): void {
+    $repository = acmeRepository(GitHubVisibility::Private);
+    $repository->update(['git_url' => 'https://github.com/acme/other.git']);
+    expect($repository->fresh()->github_visibility)->toBeNull();
+
+    $repository->update(['github_visibility' => GitHubVisibility::Private]);
+    $repository->update(['github_full_name' => 'acme/renamed', 'github_visibility' => GitHubVisibility::Public]);
+    expect($repository->fresh()->github_visibility)->toBe(GitHubVisibility::Public);
+});
+
+it('asks nothing when the clone URL names another repo than the checked name', function (string $gitUrl, bool $isAsked): void {
+    fakeGitHubVisibility(['visibility' => 'public']);
+    $repository = acmeRepository();
+    $repository->forceFill(['git_url' => $gitUrl])->saveQuietly();
+
+    $result = app(RepositoryVisibility::class)->refresh($repository);
+
+    expect($result)->toBe($isAsked ? GitHubVisibility::Public : null);
+})->with([
+    'https' => ['https://github.com/acme/api.git', true],
+    'https without .git, other case' => ['https://GitHub.com/Acme/API', true],
+    'ssh' => ['git@github.com:acme/api.git', true],
+    'ssh url form' => ['ssh://git@github.com/acme/api.git', true],
+    'empty' => ['', true],
+    'another repo' => ['https://github.com/acme/other.git', false],
+    'not GitHub' => ['https://example.com/acme/api.git', false],
+]);
+
+it('sends the event for a repo that became public in the same moment as a rename', function (): void {
+    fakeGitHubVisibility(['visibility' => 'public']);
+    Event::fake([RepositoryBecamePublic::class]);
+    $repository = acmeRepository(GitHubVisibility::Private);
+    $previous = $repository->github_visibility;
+    $repository->update(['github_full_name' => 'acme/api', 'git_url' => 'https://github.com/acme/api2.git']);
+    $repository->update(['github_full_name' => 'acme/api2']);
+    Http::fake(['api.github.com/repos/*' => Http::response(['visibility' => 'public'])]);
+
+    app(RepositoryVisibility::class)->ensureKnown($repository, $previous);
+
+    expect($repository->fresh()->github_visibility)->toBe(GitHubVisibility::Public);
+    Event::assertDispatchedTimes(RepositoryBecamePublic::class, 1);
+});
+
+it('refreshes after a rename through the webhook', function (): void {
+    fakeGitHubVisibility(['visibility' => 'public']);
+    Event::fake([RepositoryBecamePublic::class]);
+    $repository = acmeRepository(GitHubVisibility::Private);
+    $payload = ['action' => 'renamed', 'repository' => ['full_name' => 'acme/api2', 'id' => 9, 'clone_url' => 'https://github.com/acme/api2.git']];
+    $repository->update(['github_repo_id' => 9]);
+
+    $this->postJson('/webhooks/ci/github', $payload, [
+        'X-GitHub-Event' => 'repository',
+        'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', (string) json_encode($payload), 'secret'),
+    ])->assertOk();
+
+    expect($repository->fresh()->github_visibility)->toBe(GitHubVisibility::Public);
+    Event::assertDispatchedTimes(RepositoryBecamePublic::class, 1);
+});
+
+it('refuses a selected repo that is not a plain owner/name', function (string $name): void {
+    linkGitHubPerson();
+    $this->actingAs(User::factory()->create());
+
+    $this->post(route('repos.store'), [
+        'name' => 'Api', 'selected_github_repo' => $name, 'git_url' => 'https://github.com/acme/api.git',
+        'default_branch' => 'main', 'ci_system' => 'github_actions',
+    ])->assertSessionHasErrors('selected_github_repo');
+})->with(['acme/..', '../api', 'acme/./x', 'acme', 'acme/api/extra', 'acme/a pi', 'acme/api?x=1']);

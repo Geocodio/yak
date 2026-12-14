@@ -232,8 +232,8 @@ class AppService
     }
 
     /**
-     * The `visibility` of a repository (`public`, `private` or `internal`); `private` when GitHub
-     * does not say, null when GitHub does not answer.
+     * The `visibility` of a repository (`public`, `private` or `internal`); the boolean `private`
+     * field when GitHub sends no visibility, null when GitHub does not answer or says neither.
      */
     public function getRepositoryVisibility(int $installationId, string $repoSlug): ?string
     {
@@ -246,7 +246,13 @@ class AppService
 
         $visibility = $response->json('visibility');
 
-        return is_string($visibility) ? $visibility : 'private';
+        if (is_string($visibility)) {
+            return $visibility;
+        }
+
+        $isPrivate = $response->json('private');
+
+        return is_bool($isPrivate) ? ($isPrivate ? 'private' : 'public') : null;
     }
 
     /**

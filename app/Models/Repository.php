@@ -110,6 +110,12 @@ class Repository extends Model
 
     protected static function booted(): void
     {
+        static::saving(function (self $repository): void {
+            if ($repository->exists && ($repository->isDirty('git_url') || $repository->isDirty('github_full_name')) && ! $repository->isDirty('github_visibility')) {
+                $repository->github_visibility = null;
+            }
+        });
+
         static::updated(function (self $repository): void {
             if ($repository->wasChanged('setup_status')) {
                 app(ThreadsAwaitingRepository::class)->repositoryStatusChanged($repository);

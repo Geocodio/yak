@@ -74,7 +74,7 @@ class RepositoryController extends Controller
         return Inertia::render('Repositories/Settings/General', RepositorySettingsData::section($repository, 'general', $request->user()));
     }
 
-    public function update(SaveRepositoryRequest $request, Repository $repository, ApplyPrReviewToOpenPulls $applyPrReview): RedirectResponse
+    public function update(SaveRepositoryRequest $request, Repository $repository, ApplyPrReviewToOpenPulls $applyPrReview, RepositoryVisibility $visibility): RedirectResponse
     {
         $validated = $request->validated();
 
@@ -96,7 +96,11 @@ class RepositoryController extends Controller
             ];
         }
 
+        $previousVisibility = $repository->github_visibility;
+
         $repository->update($data);
+
+        $visibility->ensureKnown($repository, $previousVisibility);
 
         if (($validated['pr_review_enabled'] ?? false) && ! $wasEnabled && ($validated['apply_to_open_prs'] ?? false)) {
             $applyPrReview($repository);
