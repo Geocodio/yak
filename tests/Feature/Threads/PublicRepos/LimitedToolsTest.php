@@ -103,9 +103,9 @@ it('makes no remote call in the connection job of a limited thread', function ()
     Http::fake();
     $thread = limitedToolsThread();
     $connection = Connection::factory()->create();
-    DB::table('thread_tool_calls')->insert(['thread_id' => $thread->id, 'call_id' => 'call-1', 'generation' => $thread->runner_generation, 'tool' => 'connection_call', 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('thread_tool_calls')->insert(['thread_id' => $thread->id, 'call_id' => '0b7c1f52-6a3e-4d8f-9c21-5e4a7b9d1f30', 'generation' => $thread->runner_generation, 'tool' => 'connection_call', 'created_at' => now(), 'updated_at' => now()]);
 
-    app()->call([new CallConnectionJob($thread->id, 'call-1', $connection->id, null, 'read_report', []), 'handle']);
+    app()->call([new CallConnectionJob($thread->id, '0b7c1f52-6a3e-4d8f-9c21-5e4a7b9d1f30', $connection->id, null, 'read_report', []), 'handle']);
 
     Http::assertNothingSent();
     $results = array_values(array_filter(app(BrokerStreams::class)->commands('threads:' . $thread->id), fn (array $command): bool => $command['type'] === 'tool_result'));
