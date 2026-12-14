@@ -75,6 +75,17 @@ class LocalDatasetSandbox extends DatasetSandbox
         return $this->root . '/snapshots/' . $name;
     }
 
+    public function workspacePath(): string
+    {
+        return $this->root . '/workspace';
+    }
+
+    /** The command's output so far. */
+    public function output(): string
+    {
+        return (string) @file_get_contents($this->root . '/run/log');
+    }
+
     /** A folder for the files the command reads. */
     public function sourcePath(): string
     {

@@ -103,7 +103,11 @@ function contractCutOff(string $path, string $partialInVolume): void
     fflush($test->fifo);
 
     $partial = $test->local->volumePath() . '/' . $partialInVolume;
-    $test->local->waitUntil(fn (): bool => file_exists($partial), "the half-written file {$partialInVolume}");
+    $test->local->waitUntil(function () use ($test, $partial, $partialInVolume): bool {
+        expect($test->local->state(''))->toBe(DatasetUnitState::Running, "The command ended before {$partialInVolume} appeared: " . $test->local->output());
+
+        return file_exists($partial);
+    }, "the half-written file {$partialInVolume}");
 
     $test->local->kill();
     fclose($test->fifo);
@@ -307,7 +311,7 @@ it('builds an index per wanted version and removes the one that is no longer wan
         ->and(contractTimes($this->local->volumePath()))->toBe(array_diff_key($times, ['beta/index.tsv' => true, 'beta/stopwords.txt' => true]));
 });
 
-it('refuses a version that is not a plain folder name before it touches a file', function (string $version) {
+it('refuses a version that is not a plain folder name before it touches a file', function (array $versions) {
     contractWorld('search-index', ['main/words.txt' => "red\n", 'main/stopwords.txt' => "the\n"]);
     contractSandboxRun(['main']);
     $outside = fn (): array => array_filter(
@@ -315,16 +319,29 @@ it('refuses a version that is not a plain folder name before it touches a file',
         fn (string $path): bool => ! str_starts_with($path, 'run/') && ! str_starts_with($path, 'workspace/'),
         ARRAY_FILTER_USE_KEY,
     );
-    $before = $outside();
 
     $this->local->create($this->dataset, $this->repository, DatasetConfig::fromRepository($this->repository));
-    $this->local->start($this->dataset, DatasetConfig::fromRepository($this->repository), ['main', $version]);
+    file_put_contents($this->local->workspacePath() . '/notes', 'a file in the working directory');
+    mkdir($this->local->volumePath() . '/other');
+    file_put_contents($this->local->volumePath() . '/other/keep.txt', 'a folder that no version names');
+    $before = $outside();
+    $this->local->start($this->dataset, DatasetConfig::fromRepository($this->repository), $versions);
     $this->local->waitForExit();
 
     expect($this->local->state(''))->toBe(DatasetUnitState::Failed)
         ->and($this->local->outputTail('', DatasetSecrets::for(DatasetConfig::fromRepository($this->repository))))->toContain('refusing version')
         ->and($outside())->toBe($before);
-})->with(['..', '-p', 'a/b']);
+})->with([[['..']], [['-p']], [['a/b']], [['*']], [['main', '*']]]);
+
+it('builds the main version when the list of versions only holds white space', function () {
+    contractWorld('search-index', ['main/words.txt' => "red\n", 'main/stopwords.txt' => "the\n"]);
+    mkdir($this->local->volumePath() . '/old');
+    file_put_contents($this->local->volumePath() . '/old/index.tsv', "gone\t1\n");
+
+    contractSandboxRun(['  ']);
+
+    expect(array_keys(contractFiles($this->local->volumePath())))->toBe(['main/index.tsv', 'main/stopwords.txt']);
+});
 
 /** One run of the command in the sandbox itself, with the wanted versions; returns the fingerprint. */
 function contractSandboxRun(array $versions): ?string
