@@ -297,6 +297,13 @@
                         "customized": false
                     },
                     {
+                        "slug": "agents-slack-reply-check",
+                        "label": "Slack Reply Check",
+                        "type": "agent",
+                        "description": "Instructions for the SlackReplyCheck, which decides whether a reply in a Slack thread where Yak works is meant for Yak, is a remark between colleagues, or tells Yak to stop.",
+                        "customized": false
+                    },
+                    {
                         "slug": "agents-open-questions",
                         "label": "Open Questions Finder",
                         "type": "agent",
