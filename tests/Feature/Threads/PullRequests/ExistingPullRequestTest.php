@@ -2,14 +2,20 @@
 
 use App\Enums\RepositoryRole;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadVisibility;
 use App\Http\Resources\Redesign\PullRequestLinkData;
+use App\Jobs\CreatePullRequestJob;
+use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Teleport\EnsurePushedBranch;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\PullRequests\OpenPullRequest;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\Repos\ThreadRepositoryBranches;
+use App\Services\Threads\Repos\ThreadRepositoryRoles;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\UnpushedCommits;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -58,14 +64,15 @@ function headOf(LocalGitSandboxManager $git): string
 }
 
 /** @param  array<string, mixed>  $head */
-function fakeOpenPullRequest(object $test, array $head = []): string
+function fakeOpenPullRequest(object $test, array $head = [], bool $isProtected = false, array $others = []): string
 {
     $name = $test->thread->primaryRepository->repository->github_full_name;
     $url = "https://github.com/{$name}/pull/51";
     Http::fake(gitHubTokenFake() + [
-        "api.github.com/repos/{$name}/pulls*" => Http::response([[
+        "api.github.com/repos/{$name}/branches/*" => Http::response(['protected' => $isProtected, 'commit' => ['sha' => $test->personsHead]]),
+        "api.github.com/repos/{$name}/pulls*" => Http::response([...$others, [
             'number' => 51, 'html_url' => $url, 'title' => 'Fix sign-up', 'draft' => false, 'created_at' => '2026-03-01T10:00:00Z',
-            'head' => ['sha' => $test->personsHead, 'ref' => PERSONS_BRANCH, 'repo' => ['full_name' => $name], ...$head],
+            'base' => ['ref' => 'main'], 'head' => ['sha' => $test->personsHead, 'ref' => PERSONS_BRANCH, 'repo' => ['full_name' => $name], ...$head],
         ]]),
         'api.github.com/*' => Http::response([]),
     ]);
@@ -171,4 +178,75 @@ it('keeps a thread on the branch a person started it on, when that branch builds
         ->and($this->git->git(['rev-parse', 'refs/heads/' . PERSONS_BRANCH]))->toBe($this->personsHead)
         ->and($this->thread->fresh()->branch)->toBe('stacked')
         ->and($this->row->fresh()->pull_request_number)->toBeNull();
+});
+
+it('links nothing to a thread that only reads the pull request', function () {
+    fakeOpenPullRequest($this);
+    $this->git->git(['checkout', 'main'], $this->git->workspace);
+    $this->git->git(['reflog', 'expire', '--expire=now', '--all'], $this->git->workspace);
+
+    app(EnsurePushedBranch::class)->pushPrimaryIfBehind($this->thread);
+
+    expect($this->row->fresh()->pull_request_url)->toBeNull();
+});
+
+it('never pushes to a branch that several people share', function (bool $isProtected, array $others) {
+    fakeOpenPullRequest($this, isProtected: $isProtected, others: $others);
+    $this->git->git(['checkout', '-B', 'yak/thread-branch'], $this->git->workspace);
+    commitFile($this->git, 'mine.txt');
+
+    app(UnpushedCommits::class)->push($this->thread);
+
+    expect($this->row->fresh())->pull_request_url->toBeNull()->branch->toBe('yak/thread-branch')
+        ->and($this->git->git(['rev-parse', 'refs/heads/' . PERSONS_BRANCH]))->toBe($this->personsHead);
+})->with([
+    'a protected branch' => [true, []],
+    'the base of another pull request' => [false, [['number' => 52, 'html_url' => 'https://github.com/acme/app/pull/52', 'base' => ['ref' => PERSONS_BRANCH], 'head' => ['sha' => 'b', 'ref' => 'fix/other']]]],
+]);
+
+it('links nothing to a private thread before its owner publishes it', function () {
+    fakeOpenPullRequest($this);
+    $this->thread->forceFill(['visibility' => ThreadVisibility::Private])->save();
+    commitFile($this->git, 'mine.txt');
+
+    app(UnpushedCommits::class)->push($this->thread->fresh());
+
+    expect($this->row->fresh()->pull_request_url)->toBeNull()
+        ->and($this->git->git(['rev-parse', 'refs/heads/' . PERSONS_BRANCH]))->toBe($this->personsHead);
+    Queue::assertNotPushed(RefreshSiblingBlocksJob::class);
+
+    ThreadPublishGuard::acknowledge($this->thread->fresh());
+    app(UnpushedCommits::class)->push($this->thread->fresh());
+
+    expect($this->row->fresh()->pull_request_number)->toBe(51)
+        ->and($this->git->git(['rev-parse', 'refs/heads/' . PERSONS_BRANCH]))->toBe(headOf($this->git));
+});
+
+it('opens no second pull request for a linked branch', function () {
+    fakeOpenPullRequest($this);
+    commitFile($this->git, 'mine.txt');
+    app(UnpushedCommits::class)->push($this->thread);
+
+    app(OpenPullRequest::class)->openAfterTurn($this->thread->fresh());
+
+    Queue::assertNotPushed(CreatePullRequestJob::class);
+});
+
+it('gives a context repository a branch of its own when it gets changes', function () {
+    $extra = ThreadRepository::factory()->create(['thread_id' => $this->thread->id, 'role' => RepositoryRole::Context, 'branch' => null]);
+    $this->thread->update(['branch' => PERSONS_BRANCH]);
+
+    expect(app(ThreadRepositoryRoles::class)->promoteToChanges($extra)->branch)->toBe("yak/thread-{$this->thread->id}");
+});
+
+it('links the pull request of a branch that a person chose, also when others share the branch', function () {
+    fakeOpenPullRequest($this, isProtected: true, others: [['number' => 52, 'html_url' => 'https://github.com/acme/app/pull/52', 'base' => ['ref' => PERSONS_BRANCH], 'head' => ['sha' => 'b', 'ref' => 'fix/other']]]);
+    $this->git->git(['checkout', '-B', PERSONS_BRANCH], $this->git->workspace);
+    $this->git->git(['reflog', 'expire', '--expire=now', '--all'], $this->git->workspace);
+    $this->thread->update(['branch' => PERSONS_BRANCH, 'builds_on_existing_branch' => true]);
+    $this->row->update(['branch' => PERSONS_BRANCH]);
+
+    app(EnsurePushedBranch::class)->pushPrimaryIfBehind($this->thread);
+
+    expect($this->row->fresh()->pull_request_number)->toBe(51);
 });
