@@ -32,6 +32,7 @@ class AuthenticateDevice
     public function handle(Request $request, Closure $next, string ...$kinds): Response
     {
         $expectedKinds = $kinds === [] ? [DeviceKind::Computer] : array_map(DeviceKind::from(...), $kinds);
+        $expectedNouns = implode(' or ', array_map(fn (DeviceKind $kind): string => $kind->noun(), $expectedKinds));
         $isAppRoute = $expectedKinds[0]->usesApp();
         $notRecognized = $isAppRoute ? 'This device token is not recognized. Pair this device with Yak again.' : 'This device token is not recognized. Run yak login.';
         $token = $request->bearerToken();
@@ -43,7 +44,7 @@ class AuthenticateDevice
         $device = $this->deviceTokens->resolve($token);
 
         if ($device === null || ! in_array($device->kind, $expectedKinds, true)) {
-            return $this->fail($request, 'invalid_token', $device === null ? $notRecognized : ($isAppRoute ? 'This token does not belong to a phone. Pair this device with Yak again.' : 'This token does not belong to a computer. Run yak login.'));
+            return $this->fail($request, 'invalid_token', $device === null ? $notRecognized : ($isAppRoute ? "This token does not belong to a {$expectedNouns}. Pair this device with Yak again." : 'This token does not belong to a computer. Run yak login.'));
         }
 
         if ($device->isRevoked()) {

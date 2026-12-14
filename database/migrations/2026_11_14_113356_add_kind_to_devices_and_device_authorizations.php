@@ -23,7 +23,7 @@ return new class extends Migration
     public function down(): void
     {
         foreach (['device_authorizations', 'devices'] as $tableName) {
-            DB::table($tableName)->where('kind', 'phone')->delete();
+            DB::table($tableName)->whereIn('kind', ['phone', 'mac'])->delete();
         }
 
         foreach (['devices', 'device_authorizations'] as $tableName) {

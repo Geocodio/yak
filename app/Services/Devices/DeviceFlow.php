@@ -9,7 +9,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Crypt;
 
 /**
- * The device authorization flow: a client (the CLI or a phone) starts it, a signed-in user approves it, the client redeems the token once.
+ * The device authorization flow: a client (the CLI, a phone or a Mac) starts it, a signed-in user approves it, the client redeems the token once.
  */
 class DeviceFlow
 {
@@ -23,7 +23,7 @@ class DeviceFlow
     public function __construct(private DeviceTokens $deviceTokens) {}
 
     /**
-     * A computer reports `os` and `arch`; a phone reports its OS version as `os`, plus `model` and `app_version`.
+     * A computer reports `os` and `arch`; a phone or a Mac reports its OS version as `os`, plus `model` and `app_version`.
      *
      * @param  array{name: string, os: string, arch?: string|null, cli_version?: string|null, kind?: DeviceKind, model?: string|null, app_version?: string|null}  $reported
      * @return array{device_code: string, authorization: DeviceAuthorization}

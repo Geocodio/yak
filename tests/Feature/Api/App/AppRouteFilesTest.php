@@ -30,13 +30,13 @@ function offendingAppRoutes(): array
         ->all();
 }
 
-it('puts every app route behind a phone token except discovery and pairing', function (): void {
+it('puts every app route behind a device token except discovery and pairing', function (): void {
     $offending = offendingAppRoutes();
 
     expect($offending)->toBe([], 'App routes without a phone token: ' . implode(', ', $offending));
 });
 
-it('flags a route that removes the phone token, and a closure route', function (): void {
+it('flags a route that removes the device token, and a closure route', function (): void {
     Route::middleware(REQUIRED_APP_MIDDLEWARE)->prefix('api/app/v1')->group(function (): void {
         Route::get('guard-probe-removed', [stdClass::class, 'index'])->withoutMiddleware('auth.device:phone,mac')->name('guard.removed');
         Route::get('guard-probe-closure', fn (): string => 'x')->name('guard.closure');

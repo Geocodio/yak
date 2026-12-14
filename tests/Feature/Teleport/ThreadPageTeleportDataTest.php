@@ -130,3 +130,16 @@ it('exposes the teleport block as an Inertia prop', function () {
     $this->actingAs(User::factory()->create())->get(route('threads.show', $thread))
         ->assertInertia(fn (Assert $page) => $page->has('teleport.state')->has('teleport.canTeleport'));
 });
+
+it('does not count a phone or a Mac as a computer', function () {
+    $user = User::factory()->create();
+    Device::factory()->phone()->create(['user_id' => $user->id]);
+    Device::factory()->mac()->create(['user_id' => $user->id]);
+    $thread = Thread::factory()->create();
+
+    expect(teleportProp($user, $thread)['hasDevices'])->toBeFalse();
+
+    Device::factory()->create(['user_id' => $user->id]);
+
+    expect(teleportProp($user, $thread)['hasDevices'])->toBeTrue();
+});

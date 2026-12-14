@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\DeviceKind;
 use App\Enums\ThreadListFilter;
 use App\Models\Device;
 use App\Models\User;
@@ -65,7 +66,7 @@ final class AppMeData
                 'bundleId' => $apns->bundleId(),
                 'environment' => $apns->environment(),
             ],
-            'features' => ['liveActivities' => $isApnsConfigured, 'widgets' => true],
+            'features' => ['liveActivities' => $isApnsConfigured && $device->kind === DeviceKind::Phone, 'widgets' => true],
             'web' => ['embed' => 1, 'pages' => ['deployments', 'pr-reviews']],
             'threadFilters' => array_map(fn (ThreadListFilter $filter): string => $filter->value, ThreadListFilter::cases()),
         ];

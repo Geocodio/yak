@@ -96,3 +96,12 @@ it('counts needs-you tasks in me', function () {
 
     $this->getJson('/api/app/v1/me', $headers)->assertOk()->assertJsonPath('needsYouCount', 1);
 });
+
+it('does not offer live activities to a Mac', function () {
+    fakeApns();
+    [, $headers] = macWithHeaders();
+
+    $this->getJson('/api/app/v1/me', $headers)->assertOk()
+        ->assertJsonPath('device.kind', 'mac')
+        ->assertJsonPath('features.liveActivities', false);
+});

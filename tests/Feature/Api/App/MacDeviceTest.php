@@ -55,13 +55,21 @@ it('lets a Mac read the thread list and the start options', function () {
 });
 
 it('refuses phone-only routes for a Mac', function (string $method, string $path) {
-    [, $headers] = macWithHeaders();
+    [$device, $headers] = macWithHeaders();
+    $path = str_replace('{thread}', privateThreadOf($device->user)->public_id, $path);
 
     $this->json($method, "/api/app/v1/{$path}", [], $headers)
         ->assertForbidden()
         ->assertJsonPath('error', 'wrong_device_kind')
         ->assertJsonPath('message', 'This is not available on a Mac.');
-})->with([['POST', 'web-session'], ['PUT', 'push-tokens/alert'], ['PUT', 'live-activities']]);
+})->with([
+    ['POST', 'web-session'],
+    ['PUT', 'push-tokens/alert'],
+    ['DELETE', 'push-tokens/alert'],
+    ['POST', 'push-tokens/alert/test'],
+    ['PUT', 'live-activities'],
+    ['POST', 'threads/{thread}/live-activity-channel'],
+]);
 
 it('refuses a computer token on the app API', function () {
     $token = app(DeviceTokens::class)->generate();
@@ -69,7 +77,8 @@ it('refuses a computer token on the app API', function () {
 
     $this->getJson('/api/app/v1/threads', $this->headers + ['Authorization' => "Bearer {$token}"])
         ->assertUnauthorized()
-        ->assertJsonPath('error', 'invalid_token');
+        ->assertJsonPath('error', 'invalid_token')
+        ->assertJsonPath('message', 'This token does not belong to a phone or Mac. Pair this device with Yak again.');
 });
 
 it('names the Mac when it was removed', function () {
@@ -79,4 +88,42 @@ it('names the Mac when it was removed', function () {
         ->assertUnauthorized()
         ->assertJsonPath('error', 'device_revoked')
         ->assertJsonPath('message', 'This Mac was removed in Yak. Sign in again in the Yak app.');
+});
+
+it('words a turned down Mac sign-in for the Mac', function () {
+    $start = $this->postJson('/api/app/v1/device/code', $this->mac, $this->headers)->assertSuccessful();
+    app(DeviceFlow::class)->deny(app(DeviceFlow::class)->find($start->json('user_code')));
+
+    $this->postJson('/api/app/v1/device/token', ['device_code' => $start->json('device_code')], $this->headers)
+        ->assertStatus(400)
+        ->assertJsonPath('error', 'access_denied')
+        ->assertJsonPath('message', 'The sign-in was turned down in the browser. Start signing in again in the app.');
+});
+
+it('refuses a Mac token on a CLI route', function () {
+    [, $headers] = macWithHeaders();
+
+    $this->getJson('/api/cli/v1/me', $headers)->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
+});
+
+it('does not redeem a Mac code at the CLI token route', function () {
+    $start = $this->postJson('/api/app/v1/device/code', $this->mac, $this->headers)->assertSuccessful();
+    $deviceFlow = app(DeviceFlow::class);
+    $deviceFlow->approve($deviceFlow->find($start->json('user_code')), User::factory()->create(), null);
+    $before = DeviceAuthorization::query()->sole()->only(['status', 'redeemed_at', 'encrypted_token']);
+
+    $this->postJson('/api/cli/v1/device/token', ['device_code' => $start->json('device_code')], $this->headers)->assertStatus(400)->assertJsonPath('error', 'expired_token');
+
+    expect(DeviceAuthorization::query()->sole()->only(['status', 'redeemed_at', 'encrypted_token']))->toBe($before);
+});
+
+it('does not redeem a CLI code at the app token route', function () {
+    $deviceFlow = app(DeviceFlow::class);
+    ['device_code' => $deviceCode, 'authorization' => $authorization] = $deviceFlow->start(['name' => 'laptop', 'os' => 'darwin', 'arch' => 'arm64'], null);
+    $deviceFlow->approve($authorization, User::factory()->create(), null);
+    $before = DeviceAuthorization::query()->sole()->only(['status', 'redeemed_at', 'encrypted_token']);
+
+    $this->postJson('/api/app/v1/device/token', ['device_code' => $deviceCode], $this->headers)->assertStatus(400)->assertJsonPath('error', 'expired_token');
+
+    expect(DeviceAuthorization::query()->sole()->only(['status', 'redeemed_at', 'encrypted_token']))->toBe($before);
 });

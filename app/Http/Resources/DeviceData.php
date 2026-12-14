@@ -7,7 +7,7 @@ use App\Models\User;
 use App\Services\Threads\ThreadAccess;
 
 /**
- * A paired computer or phone on Settings > Devices. Mirrored by resources/js/types/devices.ts.
+ * A paired computer, phone or Mac on Settings > Devices. Mirrored by resources/js/types/devices.ts.
  */
 final class DeviceData
 {
