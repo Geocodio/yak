@@ -40,6 +40,7 @@ use App\Http\Controllers\Deployments\AuthBounceController;
 use App\Http\Controllers\Deployments\DeploymentActionController;
 use App\Http\Controllers\Deployments\DeploymentController;
 use App\Http\Controllers\Deployments\ShareLinkController;
+use App\Http\Controllers\Desktop\SessionController as DesktopSessionController;
 use App\Http\Controllers\Devices\DeviceApprovalController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\Home\HomeController;
@@ -169,6 +170,9 @@ Route::get('letmein', function () {
 
 // The phone's embedded web view: the hand-off (no session yet) and the thread page on its restricted guard.
 Route::post('app/embed/session', AppEmbedSessionController::class)->middleware('throttle:app-embed-redeem')->name('app.embed.session');
+// The Mac's main window: the hand-off (no session yet) that gives it a full web session.
+Route::post('desktop/session', DesktopSessionController::class)->middleware('throttle:app-desktop-redeem')->name('desktop.session');
+
 Route::get('app/embed/threads/{thread}', [ThreadController::class, 'show'])->middleware('auth:app-embed')->name('app.embed.threads.show');
 // The same Deployments and PR reviews pages as the web, read-only: the pages hide their write controls in the embed.
 Route::middleware('auth:app-embed')->prefix('app/embed')->group(function (): void {
@@ -512,7 +516,7 @@ Route::middleware(['auth'])->group(function () {
 
     // Device approval and teleport requests.
     Route::get('device', [DeviceApprovalController::class, 'show'])->name('device.show');
-    Route::post('device/approve', [DeviceApprovalController::class, 'approve'])->name('device.approve');
+    Route::post('device/approve', [DeviceApprovalController::class, 'approve'])->middleware('not.desktop')->name('device.approve');
     Route::post('device/deny', [DeviceApprovalController::class, 'deny'])->name('device.deny');
 
     Route::post('threads/{thread}/teleport-request', [ThreadTeleportRequestController::class, 'store'])
@@ -623,18 +627,19 @@ Route::prefix('api/cli/v1')->middleware('client.protocol:cli')->withoutMiddlewar
 // App discovery: public and outside the protocol check, so an app that is too old can still read the supported range.
 Route::get('api/app/v1/instance', AppInstanceController::class)->middleware('throttle:app-instance')->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE)->name('app.instance');
 
-// App API: phones, authenticated by device tokens of kind phone.
+// App API: phones and Macs, authenticated by device tokens of kind phone or mac.
 Route::prefix('api/app/v1')->middleware('client.protocol:app')->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE)->group(function (): void {
     Route::post('device/code', AppDeviceCodeController::class)->middleware('throttle:app-device-code')->name('app.device.code');
     Route::post('device/token', AppDeviceTokenController::class)->name('app.device.token');
     Route::post('device/pair', AppDevicePairController::class)->middleware('throttle:app-device-code')->name('app.device.pair');
 
-    Route::middleware('auth.device:phone')->group(function (): void {
+    Route::middleware('auth.device:phone,mac')->group(function (): void {
         Route::get('me', AppMeController::class)->name('app.me');
         Route::delete('device', [AppDeviceController::class, 'destroy'])->name('app.device.destroy');
         Route::get('threads', AppThreadListController::class)->name('app.threads.index');
         Route::get('threads/new', [AppNewThreadController::class, 'create'])->name('app.threads.new');
         Route::get('threads/new/repository-access', RepositoryAccessController::class)->middleware('throttle:30,1')->name('app.threads.repository-access');
+        Route::get('threads/new/existing-work', [ExistingWorkController::class, 'index'])->middleware('throttle:app-existing-work')->name('app.threads.existing-work');
         Route::post('threads', [AppNewThreadController::class, 'store'])->name('app.threads.store');
         Route::get('threads/{thread}', [AppThreadController::class, 'show'])->name('app.threads.show');
         Route::post('threads/{thread}/messages', [AppThreadMessageController::class, 'store'])->name('app.threads.messages.store');
@@ -652,7 +657,7 @@ Route::prefix('api/app/v1')->middleware('client.protocol:app')->withoutMiddlewar
         Route::get('threads/{thread}/events', [AppThreadEventController::class, 'index'])->middleware('throttle:app-events')->name('app.threads.events.index');
         Route::get('threads/{thread}/events/{sequence}', [AppThreadEventController::class, 'show'])->middleware('throttle:app-events')->where('sequence', '[0-9]{1,10}')->name('app.threads.events.show');
 
-        /** Each feature's app routes live in routes/app/<feature>.php and inherit the protocol check and the phone token above. */
+        /** Each feature's app routes live in routes/app/<feature>.php and inherit the protocol check and the device token above. */
         foreach (glob(__DIR__ . '/app/*.php') ?: [] as $featureRoutes) {
             require $featureRoutes;
         }

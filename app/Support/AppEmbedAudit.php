@@ -6,7 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
 /**
- * The audit trail of the phone's embedded web sessions. A line never carries the code, the session id or the token.
+ * The audit trail of the phone's embedded web sessions and of a Mac's web session. A line never carries the code, the session id or the token.
  */
 final class AppEmbedAudit
 {

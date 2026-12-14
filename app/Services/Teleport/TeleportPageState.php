@@ -2,6 +2,7 @@
 
 namespace App\Services\Teleport;
 
+use App\Enums\DeviceKind;
 use App\Enums\TeleportDirection;
 use App\Enums\TeleportState;
 use App\Enums\ThreadOwnerSide;
@@ -76,7 +77,7 @@ class TeleportPageState
             'viewerIsOwner' => $viewerIsOwner,
             'command' => $onDevice && ! $viewerIsOwner ? '' : "yak teleport {$thread->public_id}",
             'link' => "yak://teleport/{$thread->public_id}",
-            'hasDevices' => $viewer !== null && Device::query()->where('user_id', $viewer->id)->whereNull('revoked_at')->exists(),
+            'hasDevices' => $viewer !== null && Device::query()->active()->where('kind', DeviceKind::Computer)->where('user_id', $viewer->id)->exists(),
             'runningTurn' => TaskRun::query()->where('thread_id', $thread->id)->where('turn_state', TurnState::Running)->exists(),
             'requestedRunningTurn' => $thread->teleport_requested_running_turn,
             'openTeleportState' => $open?->state->value,

@@ -11,7 +11,7 @@ class RevokeIdlePhonesCommand extends Command
 {
     protected $signature = 'yak:revoke-idle-phones {--chunk=500 : Rows read per batch}';
 
-    protected $description = 'Revoke phones that have not connected for the configured number of idle days';
+    protected $description = 'Revoke phones and Macs that have not connected for the configured number of idle days';
 
     public function handle(DeviceRevoker $revoker): int
     {
@@ -20,7 +20,7 @@ class RevokeIdlePhonesCommand extends Command
 
         Device::query()
             ->active()
-            ->where('kind', DeviceKind::Phone)
+            ->whereIn('kind', [DeviceKind::Phone, DeviceKind::Mac])
             ->where(fn ($query) => $query
                 ->where('last_seen_at', '<', $cutoff)
                 ->orWhere(fn ($never) => $never->whereNull('last_seen_at')->where('created_at', '<', $cutoff)))
@@ -29,7 +29,7 @@ class RevokeIdlePhonesCommand extends Command
                 $revoked++;
             }, max(1, (int) $this->option('chunk')));
 
-        $this->info("Revoked {$revoked} idle phones.");
+        $this->info("Revoked {$revoked} idle phones and Macs.");
 
         return self::SUCCESS;
     }

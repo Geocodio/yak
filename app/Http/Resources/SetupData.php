@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\DeviceKind;
 use App\Models\ClaudeAccount;
 use App\Models\Device;
 use App\Models\User;
@@ -31,7 +32,7 @@ final class SetupData
     {
         $ownAccounts = ClaudeAccount::query()->where('owner_user_id', $user->id)->orderBy('name')->get();
         $brokenAccount = $ownAccounts->first(fn (ClaudeAccount $account): bool => ! $account->isUsable());
-        $latestDevice = Device::query()->active()->where('user_id', $user->id)->latest()->first();
+        $latestDevice = Device::query()->active()->where('kind', DeviceKind::Computer)->where('user_id', $user->id)->latest()->first();
         $systemAccount = ClaudeAccount::globalSystemAccount();
         $instanceUrl = rtrim((string) config('app.url'), '/');
 

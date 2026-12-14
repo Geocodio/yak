@@ -286,7 +286,7 @@ class VisibilityRoutes
      */
     public static function appThreads(string $directory = self::GROUPS_DIRECTORY): array
     {
-        return ['app.threads.index', 'app.threads.show', 'app.threads.seen', 'app.threads.events.index', 'app.threads.events.show', 'app.threads.messages.store', 'app.threads.queued-messages.update', 'app.threads.queued-messages.destroy', 'app.threads.clarification-answers.store', 'app.threads.stop', 'app.threads.continue', 'app.threads.restore.retry', 'app.threads.new', 'app.threads.repository-access', 'app.threads.store', 'app.threads.share.show', 'app.threads.share.update', 'app.broadcasting.auth', ...self::groupNames('appThreads', $directory)];
+        return ['app.threads.index', 'app.threads.show', 'app.threads.seen', 'app.threads.events.index', 'app.threads.events.show', 'app.threads.messages.store', 'app.threads.queued-messages.update', 'app.threads.queued-messages.destroy', 'app.threads.clarification-answers.store', 'app.threads.stop', 'app.threads.continue', 'app.threads.restore.retry', 'app.threads.new', 'app.threads.repository-access', 'app.threads.existing-work', 'app.threads.store', 'app.threads.share.show', 'app.threads.share.update', 'app.broadcasting.auth', ...self::groupNames('appThreads', $directory)];
     }
 
     /**

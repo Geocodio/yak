@@ -5,7 +5,7 @@ namespace App\Http\Resources;
 use App\Models\Device;
 
 /**
- * The response a phone gets when pairing finishes: its token once, the device and the user behind it.
+ * The response a phone or Mac gets when signing in finishes: its token once, the device and the user behind it.
  */
 final class AppDeviceData
 {

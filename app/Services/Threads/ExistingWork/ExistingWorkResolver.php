@@ -4,6 +4,7 @@ namespace App\Services\Threads\ExistingWork;
 
 use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\ExistingWork;
+use App\Exceptions\ExistingWorkUnavailable;
 use App\Models\Repository;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -19,6 +20,7 @@ class ExistingWorkResolver
     public function __construct(private readonly AppService $github) {}
 
     /**
+     * @throws ExistingWorkUnavailable when GitHub does not answer
      * @throws ValidationException when the work cannot be continued, with the reason for the person
      */
     public function resolve(string $repo, ?int $pullRequestNumber, ?string $branch): ?ExistingWork
@@ -43,7 +45,7 @@ class ExistingWorkResolver
         } catch (Throwable $exception) {
             report($exception);
 
-            throw ValidationException::withMessages([$field => 'GitHub did not answer. Try again in a moment.']);
+            throw ExistingWorkUnavailable::withMessages([$field => ExistingWorkUnavailable::MESSAGE]);
         }
     }
 
@@ -87,7 +89,7 @@ class ExistingWorkResolver
             throw ValidationException::withMessages(['branch' => $reason]);
         }
 
-        $pullRequest = $this->github->findOpenPullRequestForBranch($this->installationId(), $repository->github_full_name, $branch);
+        $pullRequest = $this->github->findOpenPullRequestForBranchOrFail($this->installationId(), $repository->github_full_name, $branch, isTimeBounded: true);
 
         return new ExistingWork($branch, $pullRequest);
     }

@@ -3,6 +3,7 @@
         "current": 1,
         "min": 1
     },
+    "macApp": true,
     "name": "Example Yak",
     "pairing": {
         "address": true,

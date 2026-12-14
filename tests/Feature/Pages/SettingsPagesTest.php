@@ -198,6 +198,18 @@ it('saves the page that approves a phone', function (): void {
     SavedPage::matches('settings/device-approve-phone', $this->get(route('device.show', ['code' => $authorization->user_code])));
 });
 
+it('saves the page that approves a Mac', function (): void {
+    ['authorization' => $authorization] = app(DeviceFlow::class)->start(['name' => 'Test Mac', 'os' => '27.2', 'kind' => DeviceKind::Mac, 'model' => 'Mac16,1', 'app_version' => '1.0.0'], null);
+
+    SavedPage::matches('settings/device-approve-mac', $this->get(route('device.show', ['code' => $authorization->user_code])));
+});
+
+it('saves the devices of a person with a Mac', function (): void {
+    Device::factory()->mac()->forUser($this->jane)->create();
+
+    SavedPage::matches('settings/devices-mac', $this->get(route('settings.devices')));
+});
+
 it('saves the page for a code that matches no computer', function (): void {
     SavedPage::matches('settings/device-approve-unknown', $this->get(route('device.show', ['code' => 'ZZZZ-ZZZZ'])));
 });
