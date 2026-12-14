@@ -47,21 +47,33 @@ class NotificationDriver implements NotificationDriverContract
     }
 
     /**
-     * Takes the links to pages of this Yak out of a text for a public repository, whatever the caller wrote: a
-     * markdown link keeps its words, a bare address goes away. Links to images and videos by token work without a
-     * sign-in and stay.
+     * Takes the addresses of this Yak out of a text for a public repository, whatever the caller wrote. This Yak is the
+     * app's own host and its subdomains, which include the preview hosts. A markdown or HTML link keeps its words, an
+     * image goes away, and any other address becomes the word Yak. Only a token link to an image or video
+     * (`/artifacts/public/...`, no `..`) works without a sign-in and stays. Nothing else in the text changes.
      */
     private function withoutPageLinks(string $text): string
     {
-        $host = preg_quote(rtrim(url('/'), '/'), '~');
-        $isPage = fn (string $url): bool => ! str_starts_with((string) parse_url($url, PHP_URL_PATH), '/artifacts/public/');
+        $bases = array_filter([parse_url(url('/'), PHP_URL_HOST), ltrim((string) config('yak.deployments.hostname_suffix'), '.')]);
 
-        $text = (string) preg_replace_callback("~(!?)\\[([^\\]]*)\\]\\(({$host}(?:[/?#][^\\s)]*)?)\\)~", fn (array $match): string => $isPage($match[3]) ? ($match[1] === '' ? $match[2] : '') : $match[0], $text);
-        $text = (string) preg_replace_callback("~<a\\b[^>]*href=\"({$host}(?:[/?#][^\"]*)?)\"[^>]*>(.*?)</a>~s", fn (array $match): string => $isPage($match[1]) ? $match[2] : $match[0], $text);
-        $text = (string) preg_replace_callback("~{$host}(?:[/?#][^\\s)\"<>]*)?~", fn (array $match): string => $isPage($match[0]) ? '' : $match[0], $text);
-        $text = (string) preg_replace('~\\[\\]\\(\\)|(?<=\\S)[ \\t]{2,}~', ' ', $text);
+        if ($bases === []) {
+            return $text;
+        }
 
-        return (string) preg_replace('~[ \\t]+(\\n|$)~', '$1', $text);
+        $host = '(?:[a-z0-9-]+\.)*(?:' . implode('|', array_map(fn (string $base): string => preg_quote($base, '~'), $bases)) . ')';
+        $address = "https?://{$host}(?::\\d+)?(?![\\w-]|\\.\\w)(?:[/?#][^\\s<>\"'`)\\]]*)?";
+        $isToken = function (string $url): bool {
+            $path = (string) parse_url($url, PHP_URL_PATH);
+
+            return str_starts_with($path, '/artifacts/public/') && ! str_contains(rawurldecode(rawurldecode($path)), '..');
+        };
+
+        $text = (string) preg_replace_callback("~!\\[[^\\]]*\\]\\(<?({$address})>?\\)~i", fn (array $match): string => $isToken($match[1]) ? $match[0] : '', $text);
+        $text = (string) preg_replace_callback("~\\[([^\\]]*)\\]\\(<?({$address})>?\\)~i", fn (array $match): string => $isToken($match[2]) ? $match[0] : $match[1], $text);
+        $text = (string) preg_replace_callback("~<img\\b[^>]*\\bsrc=\"({$address})\"[^>]*>~i", fn (array $match): string => $isToken($match[1]) ? $match[0] : '', $text);
+        $text = (string) preg_replace_callback("~<a\\b[^>]*\\bhref=\"({$address})\"[^>]*>(.*?)</a>~is", fn (array $match): string => $isToken($match[1]) ? $match[0] : $match[2], $text);
+
+        return (string) preg_replace_callback("~<?({$address})>?~i", fn (array $match): string => $isToken($match[1]) ? $match[0] : 'Yak', $text);
     }
 
     private function extractPrNumber(string $prUrl): ?int

@@ -210,7 +210,7 @@ it('takes links to pages of this Yak out of a text for a public repo and keeps t
     app(PublicTextsGitHubDriver::class)->send($private, NotificationType::Error, $text);
 
     $bodies = Http::recorded(fn ($request): bool => str_contains($request->url(), 'comments'))->map(fn ($pair): string => $pair[0]['body'])->values();
-    expect($bodies[0])->toBe("A turn stopped. See the thread or now.\n\n![shot]({$token})\n\nMore at other.")
+    expect($bodies[0])->toBe("A turn stopped. See the thread or Yak now.\n\n![shot]({$token})\n\nMore at other.")
         ->and($bodies[1])->toContain("[the thread]({$page})");
 });
 
@@ -276,3 +276,24 @@ it('picks a neutral branch for a new teleported thread in a public repo and the 
 
     expect($plan[0]['branch'])->toBe('yak/thread-' . $thread->id)->and($plan[1]['branch'])->toBe('yak/secret-plan');
 });
+
+it('rewrites only the addresses of this Yak in a text for a public repo', function (string $text, string $expected) {
+    config()->set('yak.deployments.hostname_suffix', '.previews.test');
+    $driver = app(PublicTextsGitHubDriver::class);
+
+    expect((fn () => $this->withoutPageLinks($text))->call($driver))->toBe($expected);
+})->with([
+    'no address, nothing changes' => ["```\n  code   x\n```\n| a    | b |\n|------|---|\nline  \nbreak  \n", "```\n  code   x\n```\n| a    | b |\n|------|---|\nline  \nbreak  \n"],
+    'markdown link keeps its words' => ['see [the thread](http://localhost/threads/9) now', 'see the thread now'],
+    'html link keeps its words' => ['see <a href="http://localhost/threads/9">the thread</a> now', 'see the thread now'],
+    'bare address becomes Yak' => ['see http://localhost/threads/9', 'see Yak'],
+    'angle brackets go with the address' => ['see <http://localhost/threads/9> now', 'see Yak now'],
+    'image of a page goes away' => ['a ![shot](http://localhost/threads/9/shot.png) b', 'a  b'],
+    'address in code is replaced' => ['run `curl http://localhost/x`', 'run `curl Yak`'],
+    'any case, port and https' => ['HTTPS://LOCALHOST:8000/x?y#z', 'Yak'],
+    'subdomain and preview host' => ['http://pr.localhost/y and https://feature-x.previews.test/', 'Yak and Yak'],
+    'address without a path' => ['at http://localhost', 'at Yak'],
+    'other hosts stay' => ['http://localhost.other.net/x http://localhostx.com/y http://example.com/localhost', 'http://localhost.other.net/x http://localhostx.com/y http://example.com/localhost'],
+    'token link stays' => ['![s](http://localhost/artifacts/public/01A)', '![s](http://localhost/artifacts/public/01A)'],
+    'token link with dots in the path goes' => ['http://localhost/artifacts/public/../threads/1 http://localhost/artifacts/public/%2e%2e/threads/1 http://localhost/artifacts/public/%252e%252e/x', 'Yak Yak Yak'],
+]);
