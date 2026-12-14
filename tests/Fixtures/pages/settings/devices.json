@@ -126,6 +126,7 @@
             "maxFiles": 8,
             "maxFileBytes": 10485760
         },
+        "isDesktopSession": false,
         "installCommand": "curl -fsSL http://localhost/install | sh",
         "loginCommand": "yak login --url http://localhost",
         "devices": [
@@ -177,7 +178,7 @@
                 "last_teleport": null,
                 "owned_threads": [
                     {
-                        "id": "m6cxzdgz",
+                        "id": "3qan343x",
                         "title": "Fix the billing export"
                     }
                 ]
@@ -185,7 +186,7 @@
         ]
     },
     "url": "/settings/devices",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "4a110b01d402a4025777beba893da11f",
     "sharedProps": [
         "errors",
         "auth",

@@ -513,7 +513,7 @@ Route::middleware(['auth'])->group(function () {
 
     // Device approval and teleport requests.
     Route::get('device', [DeviceApprovalController::class, 'show'])->name('device.show');
-    Route::post('device/approve', [DeviceApprovalController::class, 'approve'])->name('device.approve');
+    Route::post('device/approve', [DeviceApprovalController::class, 'approve'])->middleware('not.desktop')->name('device.approve');
     Route::post('device/deny', [DeviceApprovalController::class, 'deny'])->name('device.deny');
 
     Route::post('threads/{thread}/teleport-request', [ThreadTeleportRequestController::class, 'store'])

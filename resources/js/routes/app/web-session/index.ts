@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Api\App\WebSessionController::__invoke
-* @see app/Http/Controllers/Api/App/WebSessionController.php:28
+* @see app/Http/Controllers/Api/App/WebSessionController.php:24
 * @route '/api/app/v1/web-session'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\WebSessionController::__invoke
-* @see app/Http/Controllers/Api/App/WebSessionController.php:28
+* @see app/Http/Controllers/Api/App/WebSessionController.php:24
 * @route '/api/app/v1/web-session'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Api\App\WebSessionController::__invoke
-* @see app/Http/Controllers/Api/App/WebSessionController.php:28
+* @see app/Http/Controllers/Api/App/WebSessionController.php:24
 * @route '/api/app/v1/web-session'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({

@@ -9,6 +9,7 @@ use App\Support\AppEmbedAudit;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -32,6 +33,10 @@ class DesktopSession
         $reason = $this->reasonToEnd($session->get('desktop_session'), $guard->user());
 
         if ($reason !== null) {
+            // A remember cookie would sign the person in again later in this request, in a session nobody checks.
+            $recaller = $guard->getRecallerName();
+            $request->cookies->remove($recaller);
+            Cookie::queue(Cookie::forget($recaller));
             $guard->forgetUser();
             $session->invalidate();
             AppEmbedAudit::log('desktop_session.ended', $request, ['reason' => $reason]);

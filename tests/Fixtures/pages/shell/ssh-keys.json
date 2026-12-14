@@ -141,10 +141,11 @@
             "command": "yak ssh --config <thread id>",
             "docsUrl": "https://geocodio.github.io/yak/ssh/",
             "jumpHost": "ssh.localhost:2222"
-        }
+        },
+        "isDesktopSession": false
     },
     "url": "/settings/ssh-keys",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "0fbfc6c10a7c029e6af69f8e5adfdfb4",
     "sharedProps": [
         "errors",
         "auth",

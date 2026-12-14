@@ -9,6 +9,7 @@ use App\Http\Middleware\AuthenticateDevice;
 use App\Http\Middleware\ClientProtocol;
 use App\Http\Middleware\DesktopSession;
 use App\Http\Middleware\EnsureDeviceKind;
+use App\Http\Middleware\EnsureNotDesktopSession;
 use App\Http\Middleware\EnsureTaskDriveRights;
 use App\Http\Middleware\EnsureThreadDriveRights;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -64,6 +65,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'client.protocol' => ClientProtocol::class,
             'auth.device' => AuthenticateDevice::class,
             'device.kind' => EnsureDeviceKind::class,
+            'not.desktop' => EnsureNotDesktopSession::class,
             'task.drive' => EnsureTaskDriveRights::class,
             'thread.drive' => EnsureThreadDriveRights::class,
         ]);

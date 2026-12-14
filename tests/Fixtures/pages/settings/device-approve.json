@@ -127,7 +127,7 @@
             "maxFileBytes": 10485760
         },
         "state": "confirm",
-        "code": "5D38-TBGB",
+        "code": "2SCS-NHRN",
         "name": "work-mac",
         "kind": "computer",
         "model": null,
@@ -136,10 +136,11 @@
         "arch": "arm64",
         "cli_version": "0.4.2",
         "requested_at": "2026-03-02T09:30:00+00:00",
-        "email": "jane@example.com"
+        "email": "jane@example.com",
+        "isDesktopSession": false
     },
-    "url": "/device?code=5D38-TBGB",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "url": "/device?code=2SCS-NHRN",
+    "version": "4a110b01d402a4025777beba893da11f",
     "sharedProps": [
         "errors",
         "auth",

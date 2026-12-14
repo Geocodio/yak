@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Api\App\DesktopSessionController::__invoke
-* @see app/Http/Controllers/Api/App/DesktopSessionController.php:19
+* @see app/Http/Controllers/Api/App/DesktopSessionController.php:20
 * @route '/api/app/v1/desktop-session'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\DesktopSessionController::__invoke
-* @see app/Http/Controllers/Api/App/DesktopSessionController.php:19
+* @see app/Http/Controllers/Api/App/DesktopSessionController.php:20
 * @route '/api/app/v1/desktop-session'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Api\App\DesktopSessionController::__invoke
-* @see app/Http/Controllers/Api/App/DesktopSessionController.php:19
+* @see app/Http/Controllers/Api/App/DesktopSessionController.php:20
 * @route '/api/app/v1/desktop-session'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({

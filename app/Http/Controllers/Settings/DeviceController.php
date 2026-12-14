@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureNotDesktopSession;
 use App\Http\Resources\DeviceData;
 use App\Http\Resources\SetupData;
 use App\Models\Device;
@@ -29,6 +30,7 @@ class DeviceController extends Controller
                 ->get()
                 ->map(fn (Device $device): array => DeviceData::from($device, $user))
                 ->all(), 'devices'),
+            'isDesktopSession' => EnsureNotDesktopSession::isDesktopSession($request),
             'installCommand' => $setup['installCommand'] ?? '',
             'loginCommand' => $setup['loginCommand'] ?? '',
         ]);

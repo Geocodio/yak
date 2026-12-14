@@ -24,8 +24,28 @@ final class DesktopPaths
             return false;
         }
 
-        $location = strtolower(rtrim(rawurldecode((string) strtok($path, '?#')), '/'));
+        $raw = self::withoutQuery($path);
+        $decoded = rawurldecode($raw);
+
+        if (str_contains($raw, '\\') || str_contains($decoded, '\\')) {
+            return false;
+        }
+
+        // A browser resolves dot segments before it asks, so `/x/../login` is `/login`.
+        if (in_array('.', explode('/', $decoded), true) || in_array('..', explode('/', $decoded), true)) {
+            return false;
+        }
+
+        $location = strtolower(rtrim($decoded, '/'));
 
         return ! in_array($location, ['/login', '/logout', '/desktop'], true) && ! str_starts_with($location, '/desktop/');
+    }
+
+    /**
+     * The path without its query string and fragment, which can carry a code or a token and never reach a log.
+     */
+    public static function withoutQuery(string $path): string
+    {
+        return (string) strtok($path, '?#');
     }
 }

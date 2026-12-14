@@ -207,3 +207,46 @@ test.describe('the page that approves a device', () => {
         });
     });
 });
+
+test.describe('a session that came from the Mac app', () => {
+    const notice = 'Use your browser for this. The Yak app cannot add devices or keys.';
+
+    test('shows the notice in place of the Approve button and keeps the deny button', async ({ yak, page }) => {
+        await yak.open('settings/device-approve-mac', (props) => {
+            props.isDesktopSession = true;
+        });
+
+        await expect(page.getByTestId('device-desktop-notice')).toHaveText(notice);
+        await expect(page.getByTestId('device-approve')).toHaveCount(0);
+        await expect(page.getByTestId('device-deny')).toBeVisible();
+    });
+
+    test('shows the notice on the devices page in place of the add controls', async ({ yak, page }) => {
+        await yak.open('settings/devices', (props) => {
+            props.isDesktopSession = true;
+        });
+
+        await expect(page.getByTestId('desktop-notice')).toHaveText(notice);
+        await expect(page.getByTestId('add-phone')).toHaveCount(0);
+        await expect(page.getByTestId('add-computer')).toHaveCount(0);
+        await expect(page.getByTestId('device-row')).toHaveCount(3);
+    });
+
+    test('shows the notice on the SSH keys page in place of the add button', async ({ yak, page }) => {
+        await yak.open('settings/ssh-keys', (props) => {
+            props.isDesktopSession = true;
+        });
+
+        await expect(page.getByTestId('desktop-notice')).toHaveText(notice);
+        await expect(page.getByTestId('ssh-add-key')).toHaveCount(0);
+    });
+
+    test('keeps every add control in a browser session', async ({ yak, page }) => {
+        await yak.open('settings/devices');
+        await expect(page.getByTestId('add-phone')).toBeVisible();
+        await expect(page.getByTestId('desktop-notice')).toHaveCount(0);
+
+        await yak.open('settings/ssh-keys');
+        await expect(page.getByTestId('ssh-add-key')).toBeVisible();
+    });
+});

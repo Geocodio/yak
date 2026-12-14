@@ -10,6 +10,7 @@ use App\Support\DesktopPaths;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
@@ -29,7 +30,8 @@ class SessionController extends Controller
     {
         $failureKey = 'desktop-session-failures:' . $request->ip();
 
-        // A valid code is never refused by the failure counter, so bad codes from a shared address cannot lock a real Mac out.
+        // The code is checked first, so the failure counter never refuses a valid code. The route throttle (30 a minute per address) still
+        // counts every request, valid or not.
         $result = $this->redeem($request);
 
         if (is_string($result)) {
@@ -61,11 +63,12 @@ class SessionController extends Controller
         }
 
         $request->session()->invalidate();
+        Cookie::queue(Cookie::forget(Auth::guard('web')->getRecallerName()));
         Auth::guard('web')->login($user, false);
         $request->session()->regenerate();
         $request->session()->put('desktop_session', ['device_id' => $device->id]);
 
-        AppEmbedAudit::log('desktop_session.redeemed', $request, ['device_id' => $device->id, 'user_id' => $user->id, 'path' => $path]);
+        AppEmbedAudit::log('desktop_session.redeemed', $request, ['device_id' => $device->id, 'user_id' => $user->id, 'path' => DesktopPaths::withoutQuery($path)]);
 
         return redirect($path, 303)->header('Cache-Control', 'no-store');
     }

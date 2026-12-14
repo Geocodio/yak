@@ -16,10 +16,6 @@ use Illuminate\Http\JsonResponse;
  */
 class WebSessionController extends Controller
 {
-    public const CODE_PREFIX = 'yakweb_';
-
-    public const CODE_TTL_SECONDS = SessionCodes::TTL_SECONDS;
-
     public static function cacheKey(string $code): string
     {
         return SessionCodes::cacheKey(SessionCodePurpose::Embed, $code);

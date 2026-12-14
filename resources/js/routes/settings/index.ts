@@ -186,7 +186,7 @@ claudeAccounts.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => 
 
 /**
 * @see \App\Http\Controllers\Settings\DeviceController::devices
-* @see app/Http/Controllers/Settings/DeviceController.php:17
+* @see app/Http/Controllers/Settings/DeviceController.php:18
 * @route '/settings/devices'
 */
 export const devices = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -201,7 +201,7 @@ devices.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\DeviceController::devices
-* @see app/Http/Controllers/Settings/DeviceController.php:17
+* @see app/Http/Controllers/Settings/DeviceController.php:18
 * @route '/settings/devices'
 */
 devices.url = (options?: RouteQueryOptions) => {
@@ -210,7 +210,7 @@ devices.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\DeviceController::devices
-* @see app/Http/Controllers/Settings/DeviceController.php:17
+* @see app/Http/Controllers/Settings/DeviceController.php:18
 * @route '/settings/devices'
 */
 devices.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -220,7 +220,7 @@ devices.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\DeviceController::devices
-* @see app/Http/Controllers/Settings/DeviceController.php:17
+* @see app/Http/Controllers/Settings/DeviceController.php:18
 * @route '/settings/devices'
 */
 devices.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -318,7 +318,7 @@ people.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\SshKeyController::sshKeys
-* @see app/Http/Controllers/Settings/SshKeyController.php:22
+* @see app/Http/Controllers/Settings/SshKeyController.php:23
 * @route '/settings/ssh-keys'
 */
 export const sshKeys = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -333,7 +333,7 @@ sshKeys.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\SshKeyController::sshKeys
-* @see app/Http/Controllers/Settings/SshKeyController.php:22
+* @see app/Http/Controllers/Settings/SshKeyController.php:23
 * @route '/settings/ssh-keys'
 */
 sshKeys.url = (options?: RouteQueryOptions) => {
@@ -342,7 +342,7 @@ sshKeys.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\SshKeyController::sshKeys
-* @see app/Http/Controllers/Settings/SshKeyController.php:22
+* @see app/Http/Controllers/Settings/SshKeyController.php:23
 * @route '/settings/ssh-keys'
 */
 sshKeys.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -352,7 +352,7 @@ sshKeys.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\SshKeyController::sshKeys
-* @see app/Http/Controllers/Settings/SshKeyController.php:22
+* @see app/Http/Controllers/Settings/SshKeyController.php:23
 * @route '/settings/ssh-keys'
 */
 sshKeys.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

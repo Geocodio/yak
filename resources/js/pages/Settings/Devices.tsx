@@ -3,6 +3,7 @@ import { Badge, Button, ConfirmDialog, EmptyState, Skeleton, StatusPill } from '
 import { AlertTriangle, Check, Laptop, Monitor, Plus, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Card } from '@/components/accounts/AccountsSection';
+import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
 import { AddPhoneDialog } from '@/components/settings/AddPhoneDialog';
 import { AddComputerCard } from '@/components/settings/devices/AddComputerCard';
 import { systemLabel } from '@/components/settings/devices/systemLabel';
@@ -15,6 +16,7 @@ import type { PageProps } from '@/types/shared';
 
 type Props = PageProps<{
     devices?: Device[];
+    isDesktopSession: boolean;
 }>;
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
@@ -50,7 +52,7 @@ function LoadingRows() {
     );
 }
 
-function EmptyDevices() {
+function EmptyDevices({ isDesktopSession }: { isDesktopSession: boolean }) {
     const guideUrl = useDocsUrl('teleport/');
 
     return (
@@ -63,7 +65,7 @@ function EmptyDevices() {
                     action={<a href={guideUrl} target="_blank" rel="noreferrer" className={`rounded-[3px] text-[12.5px] text-accent-text hover:underline ${FOCUS}`}>How teleport works</a>}
                 />
             </Card>
-            <AddComputerCard heading="Pair your first computer" />
+            {!isDesktopSession && <AddComputerCard heading="Pair your first computer" />}
         </div>
     );
 }
@@ -133,7 +135,7 @@ function revokeBody(device: Device | null): ReactNode {
     return <>This computer can no longer teleport. Its token stops working at once, and a teleport in progress there stops with a message that says so. You can pair it again with <code className="font-mono">yak login</code>.</>;
 }
 
-export default function Devices({ devices }: Props) {
+export default function Devices({ devices, isDesktopSession }: Props) {
     const [revoking, setRevoking] = useState<Device | null>(null);
     const [isBusy, setIsBusy] = useState(false);
     const [revoked, setRevoked] = useState<Device | null>(null);
@@ -203,7 +205,9 @@ export default function Devices({ devices }: Props) {
                 <section className="flex flex-col gap-3" aria-labelledby="devices-heading">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 id="devices-heading" className="text-[14px] font-semibold">Paired devices</h3>
-                        <Button variant="secondary" icon={<Plus size={13} />} onClick={() => { setPairedName(null); setIsAddingPhone(true); }} data-testid="add-phone">Add a phone</Button>
+                        {isDesktopSession
+                            ? <p className="max-w-[300px] text-[12.5px] text-muted" data-testid="desktop-notice">{DESKTOP_SESSION_NOTICE}</p>
+                            : <Button variant="secondary" icon={<Plus size={13} />} onClick={() => { setPairedName(null); setIsAddingPhone(true); }} data-testid="add-phone">Add a phone</Button>}
                     </div>
                     {didLoadFail && devices === undefined ? failedCard : (
                         <Deferred data="devices" fallback={<LoadingRows />}>
@@ -211,10 +215,10 @@ export default function Devices({ devices }: Props) {
                                 ? (
                                     <div className="flex flex-col gap-4">
                                         <Card><ul className="divide-y divide-hair">{devices.map((device) => <DeviceRow key={device.id} device={device} onRevoke={setRevoking} />)}</ul></Card>
-                                        <AddComputerCard heading="Add a computer" />
+                                        {!isDesktopSession && <AddComputerCard heading="Add a computer" />}
                                     </div>
                                 )
-                                : <EmptyDevices />}
+                                : <EmptyDevices isDesktopSession={isDesktopSession} />}
                         </Deferred>
                     )}
                 </section>

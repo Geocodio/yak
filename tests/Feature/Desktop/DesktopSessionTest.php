@@ -1,8 +1,11 @@
 <?php
 
+use App\Enums\SessionCodePurpose;
 use App\Models\User;
 use App\Services\Devices\DeviceRevoker;
+use App\Services\Devices\SessionCodes;
 use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia;
 
 const DESKTOP_USER_AGENT = 'Mozilla/5.0 YakDesktop/1.0 (Electron)';
 
@@ -54,7 +57,8 @@ it('answers the mint with a redeem address, the code and its expiry', function (
         ->assertJsonStructure(['redeemUrl', 'code', 'expiresAt']);
 });
 
-it('refuses', function (string $case) {
+it('refuses', function (string $case, string $reason) {
+    $file = captureYakLog();
     [$device, $headers] = macWithHeaders();
     $code = mintDesktopCode($headers);
     $extra = [];
@@ -86,9 +90,15 @@ it('refuses', function (string $case) {
         case 'code in the query string':
             app('auth')->forgetGuards();
             $this->flushHeaders()->withHeader('User-Agent', DESKTOP_USER_AGENT)->post("http://localhost/desktop/session?code={$code}")->assertForbidden();
-            expect(auth('web')->check())->toBeFalse();
+            expect((string) file_get_contents($file))->toContain("\"reason\":\"{$reason}\"")->not->toContain($code);
 
             return;
+        case 'Mac that changed owner':
+            $device->forceFill(['user_id' => User::factory()->create()->id])->save();
+            break;
+        case 'path that is not allowed':
+            $code = app(SessionCodes::class)->mint($device, SessionCodePurpose::Desktop, 'localhost', '/login')['code'];
+            break;
     }
 
     redeemDesktopCode($code, $extra, $uri)->assertForbidden()->assertSee('Forbidden.');
@@ -96,7 +106,41 @@ it('refuses', function (string $case) {
     if ($case !== 'used code') {
         expect(auth('web')->check())->toBeFalse();
     }
-})->with(['used code', 'code after 61 seconds', 'other host', 'removed Mac', 'embed code', 'browser user agent', 'cross-site request', 'code in the query string']);
+
+    expect((string) file_get_contents($file))->toContain("\"reason\":\"{$reason}\"")->not->toContain($code);
+})->with([
+    ['used code', 'replayed'],
+    ['code after 61 seconds', 'expired'],
+    ['other host', 'host'],
+    ['removed Mac', 'revoked'],
+    ['embed code', 'malformed'],
+    ['browser user agent', 'agent'],
+    ['cross-site request', 'site'],
+    ['code in the query string', 'malformed'],
+    ['Mac that changed owner', 'user'],
+    ['path that is not allowed', 'path'],
+]);
+
+it('accepts a valid code after ten failures', function () {
+    [, $headers] = macWithHeaders();
+    $code = mintDesktopCode($headers);
+    foreach (range(1, 10) as $attempt) {
+        redeemDesktopCode('yakmac_' . str_repeat('a', 48))->assertForbidden();
+    }
+    redeemDesktopCode('yakmac_' . str_repeat('a', 48))->assertStatus(429);
+
+    redeemDesktopCode($code)->assertStatus(303);
+});
+
+it('lets an embed code work at its own endpoint after the desktop endpoint refused it', function () {
+    [, , $phoneHeaders] = embedPhone();
+    $code = mintEmbedCode($phoneHeaders);
+
+    redeemDesktopCode($code)->assertForbidden();
+
+    app('auth')->forgetGuards();
+    $this->flushHeaders()->withHeader('User-Agent', EMBED_USER_AGENT)->post('http://localhost/app/embed/session', ['code' => $code])->assertStatus(303);
+});
 
 it('does not burn a code that the other endpoint refused', function () {
     [, $headers] = macWithHeaders();
@@ -118,7 +162,7 @@ it('refuses a path that leaves this Yak', function (string $path) {
     [, $headers] = macWithHeaders();
 
     $this->postJson('/api/app/v1/desktop-session', ['path' => $path], $headers)->assertUnprocessable();
-})->with(['//evil.example', '/\\evil.example', 'https://evil.example', "/a\r\nb", 'threads', '/desktop/session', '/desktop', '/login', '/login?next=/', '/logout', '/%64esktop/session', '']);
+})->with(['//evil.example', '/\\evil.example', 'https://evil.example', "/a\r\nb", 'threads', '/desktop/session', '/desktop', '/login', '/login?next=/', '/logout', '/%64esktop/session', '/./login', '/x/../login', '/%2e/logout', '/x/../desktop/session', '/desktop\\session', '/a%5cb', '']);
 
 it('refuses a path longer than 2048 characters', function () {
     [, $headers] = macWithHeaders();
@@ -209,7 +253,7 @@ it('sets no remember cookie', function () {
 
     $response = redeemDesktopCode(mintDesktopCode($headers))->assertStatus(303);
 
-    expect(collect($response->headers->getCookies())->map(fn ($cookie) => $cookie->getName())->filter(fn (string $name) => str_starts_with($name, 'remember_')))->toBeEmpty();
+    expect(collect($response->headers->getCookies())->filter(fn ($cookie) => str_starts_with($cookie->getName(), 'remember_') && $cookie->getExpiresTime() > now()->getTimestamp()))->toBeEmpty();
 });
 
 it('stores only a hash of the code', function () {
@@ -253,3 +297,82 @@ it('writes the end of a session to the audit log', function () {
 
     expect((string) file_get_contents($file))->toContain('desktop_session.ended');
 });
+
+it('logs the path without its query string', function () {
+    $file = captureYakLog();
+    [, $headers] = macWithHeaders();
+    $code = mintDesktopCode($headers, '/device?code=ABCD-1234');
+    redeemDesktopCode($code)->assertStatus(303)->assertRedirect('/device?code=ABCD-1234');
+
+    $logged = (string) file_get_contents($file);
+
+    expect($logged)->toContain('desktop_session.minted')->toContain('desktop_session.redeemed')->toContain('"path":"/device"')->not->toContain('ABCD-1234');
+});
+
+it('does not let a remember cookie bring a removed Mac back', function () {
+    [$device, $headers] = macWithHeaders();
+    $user = $device->user;
+    $user->forceFill(['remember_token' => 'remember-token-of-the-person', 'password' => 'a-password'])->save();
+    $user = $user->fresh();
+    $recaller = Auth::guard('web')->getRecallerName();
+    $cookie = $user->getAuthIdentifier() . '|remember-token-of-the-person|' . $user->getAuthPassword();
+
+    // The cookie alone signs a person in, so the test below proves the session end removes it.
+    app('auth')->forgetGuards();
+    $this->withCookie($recaller, $cookie)->get('/settings/devices')->assertOk();
+    $this->flushSession();
+
+    redeemDesktopCode(mintDesktopCode($headers))->assertStatus(303);
+    app(DeviceRevoker::class)->revoke($device);
+
+    asDesktopWebView();
+    $response = $this->withCookie($recaller, $cookie)->get('/settings/devices');
+
+    $response->assertRedirect('/login')->assertCookieExpired($recaller);
+    expect($user->fresh()->getRememberToken())->toBe('remember-token-of-the-person');
+});
+
+it('queues the deletion of a remember cookie when a code is redeemed', function () {
+    [$device, $headers] = macWithHeaders();
+    $recaller = Auth::guard('web')->getRecallerName();
+
+    redeemDesktopCode(mintDesktopCode($headers))->assertStatus(303)->assertCookieExpired($recaller);
+});
+
+it('refuses what hands out access that outlives the Mac, only in a Mac session', function (string $method, string $uri) {
+    $file = captureYakLog();
+    [$device, $headers] = macWithHeaders();
+    redeemDesktopCode(mintDesktopCode($headers))->assertStatus(303);
+
+    asDesktopWebView();
+    $this->{$method}($uri, [])->assertForbidden();
+    expect((string) file_get_contents($file))->toContain('desktop_session.refused')->toContain('"route"');
+
+    $this->flushSession();
+    app('auth')->forgetGuards();
+    $this->flushHeaders();
+    $this->actingAs($device->user);
+    expect($this->{$method}($uri, [])->status())->not->toBe(403);
+})->with([
+    'approve a device' => ['post', '/device/approve'],
+    'pairing code' => ['post', '/settings/devices/pairing-codes'],
+    'SSH key' => ['post', '/settings/ssh-keys'],
+    'push device' => ['post', '/settings/notifications/devices'],
+]);
+
+it('tells the pages that this is a Mac session', function (string $uri, string $component) {
+    [$device, $headers] = macWithHeaders();
+    redeemDesktopCode(mintDesktopCode($headers))->assertStatus(303);
+
+    asDesktopWebView();
+    $this->get($uri)->assertInertia(fn (AssertableInertia $page) => $page->component($component)->where('isDesktopSession', true));
+
+    $this->flushSession();
+    app('auth')->forgetGuards();
+    $this->flushHeaders();
+    $this->actingAs($device->user)->get($uri)->assertInertia(fn (AssertableInertia $page) => $page->component($component)->where('isDesktopSession', false));
+})->with([
+    ['/device', 'Device/Approve'],
+    ['/settings/devices', 'Settings/Devices'],
+    ['/settings/ssh-keys', 'Settings/SshKeys'],
+]);

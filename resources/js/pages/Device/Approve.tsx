@@ -3,6 +3,7 @@ import { BrandMarkIcon, Button, TextInput, cn } from '@geocodio/console-ui';
 import { Check, Laptop, Monitor, ShieldAlert, Smartphone, TimerOff } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { systemLabel } from '@/components/settings/devices/systemLabel';
+import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
 import { useDocsUrl } from '@/lib/docsUrl';
 import { YAK_MARK } from '@/lib/brand';
 import { approve, deny, show } from '@/routes/device';
@@ -161,7 +162,9 @@ function Confirm({ device }: { device: DeviceApproval }) {
             <div className="mt-4"><Facts device={device} /></div>
             <p className="mt-4 text-[12.5px] leading-relaxed text-muted">{texts.approvalNote}</p>
             <div className="mt-5 flex flex-col gap-2 sm:flex-row-reverse">
-                <Button variant="primary" className="min-h-10 w-full justify-center sm:flex-1" data-testid="device-approve" onClick={() => router.post(approve.url(), { code })}>{texts.approveButton}</Button>
+                {device.isDesktopSession
+                    ? <p className="flex-1 self-center text-center text-[12.5px] leading-relaxed text-muted" data-testid="device-desktop-notice">{DESKTOP_SESSION_NOTICE}</p>
+                    : <Button variant="primary" className="min-h-10 w-full justify-center sm:flex-1" data-testid="device-approve" onClick={() => router.post(approve.url(), { code })}>{texts.approveButton}</Button>}
                 <Button variant="secondary" className="min-h-10 w-full justify-center sm:flex-1" data-testid="device-deny" onClick={() => router.post(deny.url(), { code })}>This is not me</Button>
             </div>
             <p className="mt-4 text-center text-[12px] text-faint">Signed in as {device.email}</p>

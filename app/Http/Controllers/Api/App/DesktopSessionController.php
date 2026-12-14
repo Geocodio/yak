@@ -8,6 +8,7 @@ use App\Http\Middleware\AuthenticateDevice;
 use App\Http\Requests\Api\App\DesktopSessionRequest;
 use App\Services\Devices\SessionCodes;
 use App\Support\AppEmbedAudit;
+use App\Support\DesktopPaths;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -22,7 +23,7 @@ class DesktopSessionController extends Controller
         $path = $request->desktopPath();
         ['code' => $code, 'expiresAt' => $expiresAt] = $sessionCodes->mint($device, SessionCodePurpose::Desktop, $request->getHost(), $path);
 
-        AppEmbedAudit::log('desktop_session.minted', $request, ['device_id' => $device->id, 'user_id' => $device->user_id, 'path' => $path]);
+        AppEmbedAudit::log('desktop_session.minted', $request, ['device_id' => $device->id, 'user_id' => $device->user_id, 'path' => DesktopPaths::withoutQuery($path)]);
 
         return response()->json([
             'redeemUrl' => $request->getSchemeAndHttpHost() . route('desktop.session', [], false),

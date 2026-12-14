@@ -8,6 +8,7 @@ import { AddKeyDialog } from '@/components/settings/ssh/AddKeyDialog';
 import { ConfigSnippet } from '@/components/settings/ssh/ConfigSnippet';
 import { GithubKeysSection } from '@/components/settings/ssh/GithubKeysSection';
 import { KeyList } from '@/components/settings/ssh/KeyList';
+import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { destroy } from '@/routes/settings/ssh-keys';
 import type { PageProps } from '@/types/shared';
@@ -15,13 +16,13 @@ import type { SshKey, SshKeysPageData } from '@/types/sshKeys';
 
 type Props = PageProps<SshKeysPageData>;
 
-export default function SshKeys({ githubKeys, uploadedKeys, github, config }: Props) {
+export default function SshKeys({ githubKeys, uploadedKeys, github, config, isDesktopSession }: Props) {
     const [isAdding, setIsAdding] = useState(false);
     const [removing, setRemoving] = useState<SshKey | null>(null);
     const [isBusy, setIsBusy] = useState(false);
     const hasNoKeys = githubKeys.length === 0 && uploadedKeys.length === 0;
 
-    const actions = useMemo<PaletteAction[]>(() => [{ id: 'ssh-add-key', label: 'Add SSH key', keywords: ['upload', 'public key', 'new', 'extra'], run: () => setIsAdding(true) }], []);
+    const actions = useMemo<PaletteAction[]>(() => isDesktopSession ? [] : [{ id: 'ssh-add-key', label: 'Add SSH key', keywords: ['upload', 'public key', 'new', 'extra'], run: () => setIsAdding(true) }], [isDesktopSession]);
     useCommandPaletteActions('SSH keys', actions);
 
     const confirmRemove = () => {
@@ -63,9 +64,13 @@ export default function SshKeys({ githubKeys, uploadedKeys, github, config }: Pr
                             <h3 id="ssh-extra-heading" className="text-[14px] font-semibold">Extra keys</h3>
                             <p className="mt-1 text-[12.5px] text-muted">For a key that is not on GitHub, like one on a work computer or a hardware token.</p>
                         </div>
-                        <Button variant="secondary" icon={<Plus size={13} />} onClick={() => setIsAdding(true)} data-testid="ssh-add-key">
-                            Add a key
-                        </Button>
+                        {isDesktopSession
+                            ? <p className="max-w-[260px] text-[12.5px] text-muted" data-testid="desktop-notice">{DESKTOP_SESSION_NOTICE}</p>
+                            : (
+                                <Button variant="secondary" icon={<Plus size={13} />} onClick={() => setIsAdding(true)} data-testid="ssh-add-key">
+                                    Add a key
+                                </Button>
+                            )}
                     </div>
                     <KeyList keys={uploadedKeys} onRemove={setRemoving} empty={<>No extra keys. You do not need any if your GitHub keys already cover the computers you connect from.</>} testId="ssh-extra-keys" />
                 </section>
