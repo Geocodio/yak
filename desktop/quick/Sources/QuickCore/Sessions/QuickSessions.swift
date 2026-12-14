@@ -73,7 +73,7 @@ public final class QuickSessions {
     public func start() async {
         let stored = await instances.all()
         installations = Self.ordered(stored)
-        removeFolders(keeping: Set(stored.map(\.id)))
+        await eraseReplaced()
         if networkWatcher == nil {
             let updates = networkUpdates()
             networkWatcher = Task { [weak self] in
@@ -108,8 +108,7 @@ public final class QuickSessions {
         installations = Self.ordered(installations.filter { $0.url != instance.url } + [instance])
         if let existing, existing.id != instance.id {
             statuses[existing.id] = nil
-            removeFolders(keeping: Set(installations.map(\.id)))
-            if defaultID == existing.id { setDefault(instance.id) }
+            await eraseReplaced()
         }
         if defaultID == nil || defaultInstallation == nil { setDefault(instance.id) }
         await startSession(for: instance)
@@ -212,18 +211,22 @@ public final class QuickSessions {
         }
     }
 
-    /// Erases the folder of every instance that is not in `known`, so what another person left is gone and nothing can
-    /// send from it. A folder that cannot be erased is logged and tried again at the next start.
-    private func removeFolders(keeping known: Set<UUID>) {
+    /// Moves the default away from every replaced instance and erases the replaced folders, so what another person left
+    /// is gone and nothing can send from it. Only an id the store recorded is erased, never one that is merely unknown.
+    /// A folder that cannot be erased is logged and keeps its record for the next start.
+    private func eraseReplaced() async {
+        let replaced = await instances.replacedInstances()
+        // Oldest first, so a default that was replaced more than once ends at the last one.
+        if let defaultID { setDefault(replaced.reduce(defaultID) { $1.old == $0 ? $1.new : $0 }) }
         let files = makeEnvironment().files
-        let names: [String]
-        do { names = try files.list(InstanceFolders.instances) } catch { return }
-        for name in names {
-            guard let id = UUID(uuidString: name), !known.contains(id) else { continue }
-            do { try files.remove(InstanceFolders.folder(id)) } catch {
+        // An open session still writes to its folder; `add` ends it first.
+        for entry in replaced where sessions[entry.old] == nil {
+            do { try files.remove(InstanceFolders.folder(entry.old)) } catch {
                 Logger(subsystem: "QuickCore", category: "QuickSessions")
                     .error("folder not erased: \(String(describing: type(of: error)), privacy: .public)")
+                continue
             }
+            await instances.forgetReplaced(entry.old)
         }
     }
 

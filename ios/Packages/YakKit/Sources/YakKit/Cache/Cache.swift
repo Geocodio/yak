@@ -286,11 +286,18 @@ public actor Cache {
     /// stay where they are, so no failure and no crash can lose them.
     public func eraseKeepingComposerDrafts() {
         let keptAtRoot: Set<String> = ["threads", "new-thread.json"]
-        for name in (try? files.list(root)) ?? [] where !keptAtRoot.contains(name) { delete("\(root)/\(name)") }
-        for thread in (try? files.list("\(root)/threads")) ?? [] {
-            for name in (try? files.list("\(root)/threads/\(thread)")) ?? [] where name != "composer.json" {
+        for name in namesToErase(root) where !keptAtRoot.contains(name) { delete("\(root)/\(name)") }
+        for thread in namesToErase("\(root)/threads") {
+            for name in namesToErase("\(root)/threads/\(thread)") where name != "composer.json" {
                 delete("\(root)/threads/\(thread)/\(name)")
             }
+        }
+    }
+
+    private func namesToErase(_ folder: String) -> [String] {
+        do { return try files.list(folder) } catch {
+            logFailure("cache folder not listed, not erased: \(Swift.type(of: error))")
+            return []
         }
     }
 

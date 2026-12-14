@@ -4,8 +4,6 @@ import Foundation
 public enum InstanceFolders {
     /// Everything of one instance: its cache, outbox and uploads.
     public static func folder(_ instance: UUID) -> String { "instances/\(instance.uuidString)" }
-    /// The folder that holds one folder per instance.
-    public static let instances = "instances"
     public static func cache(_ instance: UUID) -> String { "instances/\(instance.uuidString)/cache" }
     public static func outbox(_ instance: UUID) -> String { "instances/\(instance.uuidString)/outbox" }
     public static func uploads(_ instance: UUID) -> String { "\(outbox(instance))/uploads" }

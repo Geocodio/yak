@@ -57,6 +57,25 @@ private let twoHost = "two.example.test"
     /// A new `QuickSessions` over the same stores, as after the app starts again.
     func restarted() -> QuickSessions { Self.make(instances, tokens, defaults, environment, clock) }
 
+    /// Like `restarted`, with the stored list read again from the defaults.
+    func relaunched() -> QuickSessions {
+        let stored = InstanceStore(defaults: defaults, tokens: tokens, now: { Date() })
+        return Self.make(stored, tokens, defaults, environment, clock)
+    }
+
+    func writeDraft(_ id: UUID) throws {
+        try environment.files.write(Data("x".utf8), to: draftPath(id), protection: .untilFirstUnlock)
+    }
+    func hasDraft(_ id: UUID) throws -> Bool { try environment.files.read(draftPath(id)) != nil }
+    private func draftPath(_ id: UUID) -> String { InstanceFolders.cache(id) + "/kept.json" }
+
+    /// While locked, the content of the instance's folder cannot be removed.
+    func lockFolder(_ id: UUID, _ isLocked: Bool) throws {
+        try FileManager.default.setAttributes(
+            [.posixPermissions: isLocked ? 0o500 : 0o700],
+            ofItemAtPath: folder.appending(path: InstanceFolders.cache(id)).path)
+    }
+
     /// A sign-in as `userID`, the way the Mac app signs in: through `Pairing`, which stores the entry.
     @discardableResult
     func signIn(_ host: String, as userID: String, token: String) async throws -> Instance {
@@ -279,16 +298,70 @@ private let twoHost = "two.example.test"
         await waitUntil("accepted") { await session.outbox()?.items().map(\.text) == ["typed offline"] }
     }
 
-    @Test func foldersOfNoKnownInstallationGoAtStart() async throws {
+    @Test func aFolderOfAnUnknownInstanceStays() async throws {
         let harness = Harness([oneHost: ok])
         let one = try await harness.signIn(oneHost, as: "u1", token: "one")
-        let orphan = UUID()
-        let files = harness.environment.files
-        try files.write(Data("x".utf8), to: InstanceFolders.cache(orphan) + "/a.json", protection: .untilFirstUnlock)
-        try files.write(Data("x".utf8), to: InstanceFolders.cache(one.id) + "/a.json", protection: .untilFirstUnlock)
+        let unknown = UUID()
+        try harness.writeDraft(unknown)
         await harness.sessions.start()
-        #expect(try files.list(InstanceFolders.folder(orphan)).isEmpty)
-        #expect(try files.read(InstanceFolders.cache(one.id) + "/a.json") != nil)
+        let second = try await harness.signIn(oneHost, as: "u2", token: "two")
+        await harness.sessions.add(second)
+        #expect(second.id != one.id)
+        #expect(try harness.hasDraft(unknown))
+    }
+
+    /// Nothing is erased while the list is missing or does not decode: neither the folder of an instance that list
+    /// held nor one that waits to be erased.
+    @Test(arguments: [nil, Data("not a list".utf8)] as [Data?])
+    func anUnreadableListErasesNothing(stored: Data?) async throws {
+        let harness = Harness([oneHost: ok, twoHost: ok])
+        let replaced = try await harness.signIn(oneHost, as: "u1", token: "one")
+        let current = try await harness.signIn(oneHost, as: "u2", token: "two")
+        let other = try await harness.signIn(twoHost, as: "u1", token: "three")
+        for id in [replaced.id, current.id, other.id] { try harness.writeDraft(id) }
+        harness.defaults.set(stored, forKey: "instances.v1")
+        let relaunched = harness.relaunched()
+        await relaunched.start()
+        #expect(relaunched.installations.isEmpty)
+        for id in [replaced.id, current.id, other.id] { #expect(try harness.hasDraft(id)) }
+    }
+
+    @Test func stoppingBeforeTheEraseErasesAtTheNextStartAndMovesTheDefault() async throws {
+        let harness = Harness([
+            oneHost: .answer(200, meBody(name: "Zulu")), twoHost: .answer(200, meBody(name: "Alpha")),
+        ])
+        let first = try await harness.signIn(oneHost, as: "u1", token: "one")
+        let other = try await harness.signIn(twoHost, as: "u1", token: "three")
+        await harness.sessions.start()
+        harness.sessions.setDefault(first.id)
+        try harness.writeDraft(first.id)
+        try harness.writeDraft(other.id)
+
+        let second = try await harness.signIn(oneHost, as: "u2", token: "two")
+        #expect(try harness.hasDraft(first.id))
+        let relaunched = harness.relaunched()
+        await relaunched.start()
+        #expect(try harness.environment.files.list(InstanceFolders.folder(first.id)).isEmpty)
+        #expect(try harness.hasDraft(other.id))
+        #expect(relaunched.defaultInstallation?.id == second.id)
+    }
+
+    @Test func anEraseThatFailsIsTriedAgainAtTheNextStart() async throws {
+        let harness = Harness([oneHost: ok])
+        let first = try await harness.signIn(oneHost, as: "u1", token: "one")
+        await harness.sessions.start()
+        try harness.writeDraft(first.id)
+        try harness.lockFolder(first.id, true)
+        await harness.sessions.add(try await harness.signIn(oneHost, as: "u2", token: "two"))
+        #expect(try harness.hasDraft(first.id))
+        try harness.lockFolder(first.id, false)
+        await harness.relaunched().start()
+        #expect(try harness.environment.files.list(InstanceFolders.folder(first.id)).isEmpty)
+
+        // The record went with the folder: a later folder of that id is not erased.
+        try harness.writeDraft(first.id)
+        await harness.relaunched().start()
+        #expect(try harness.hasDraft(first.id))
     }
 
     // MARK: Independence
