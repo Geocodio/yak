@@ -258,11 +258,11 @@ it('puts the files map above the sentence, without the heading', function (): vo
         ->not->toContain('### Where the risk is');
 });
 
-it('writes the notes with the verified line as its own paragraph', function (): void {
-    $parts = AgentSummaryParts::fromMarkdown("## Summary\n\nDone.\n\n## What to check\n\n- the migration\n- the cache key\n\n## Verified\n\nRan the export test.");
+it('writes the merge danger, the checks and the evidence under their own headings', function (): void {
+    $parts = AgentSummaryParts::fromMarkdown("## Summary\n\nDone.\n\n## Merge danger\n\n**Door:** two-way.\n\n## What to check\n\n- the migration\n- the cache key\n\n## Verified\n\n- **After:** the export test passes.");
 
-    expect(DescriptionSections::notes($parts))->toBe(wrapped('notes', "### What to check\n\n- the migration\n- the cache key\n\nRan the export test."))
-        ->and(DescriptionSections::notes(AgentSummaryParts::fromMarkdown("## Verified\n\nRan it.")))->toBe(wrapped('notes', "### What to check\n\nRan it."))
+    expect(DescriptionSections::notes($parts))->toBe(wrapped('notes', "### Merge danger\n\n**Door:** two-way.\n\n### What to check\n\n- the migration\n- the cache key\n\n### Verified\n\n- **After:** the export test passes."))
+        ->and(DescriptionSections::notes(AgentSummaryParts::fromMarkdown("## Verified\n\nRan it.")))->toBe(wrapped('notes', "### Verified\n\nRan it."))
         ->and(DescriptionSections::notes(AgentSummaryParts::fromMarkdown('Only a summary.')))->toBe('');
 });
 
