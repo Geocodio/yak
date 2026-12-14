@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\Route;
 
 const PUBLIC_APP_ROUTES = ['app.instance', 'app.device.code', 'app.device.token', 'app.device.pair'];
 
-const REQUIRED_APP_MIDDLEWARE = ['client.protocol:app', 'auth.device:phone'];
+const REQUIRED_APP_MIDDLEWARE = ['client.protocol:app', 'auth.device:phone,mac'];
 
 /**
  * The app routes that miss the protocol check or the phone token, or that are not
@@ -38,7 +38,7 @@ it('puts every app route behind a phone token except discovery and pairing', fun
 
 it('flags a route that removes the phone token, and a closure route', function (): void {
     Route::middleware(REQUIRED_APP_MIDDLEWARE)->prefix('api/app/v1')->group(function (): void {
-        Route::get('guard-probe-removed', [stdClass::class, 'index'])->withoutMiddleware('auth.device:phone')->name('guard.removed');
+        Route::get('guard-probe-removed', [stdClass::class, 'index'])->withoutMiddleware('auth.device:phone,mac')->name('guard.removed');
         Route::get('guard-probe-closure', fn (): string => 'x')->name('guard.closure');
         Route::get('guard-probe-ok', [stdClass::class, 'index'])->name('guard.ok');
     });

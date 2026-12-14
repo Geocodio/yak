@@ -112,29 +112,32 @@ class DeviceFlow
     }
 
     /**
+     * @param  list<DeviceKind>  $kinds  The kinds of authorization this poll may redeem.
      * @return array{token: string, device: Device}
      *
      * @throws DeviceFlowException
      */
-    public function poll(#[\SensitiveParameter] string $deviceCode, DeviceKind $kind = DeviceKind::Computer, #[\SensitiveParameter] ?string $requestId = null): array
+    public function poll(#[\SensitiveParameter] string $deviceCode, array $kinds = [DeviceKind::Computer], #[\SensitiveParameter] ?string $requestId = null): array
     {
-        $outcome = ShortLockWait::transaction(function () use ($deviceCode, $kind, $requestId): array|DeviceFlowException {
+        $outcome = ShortLockWait::transaction(function () use ($deviceCode, $kinds, $requestId): array|DeviceFlowException {
             $authorization = DeviceAuthorization::query()
                 ->lockForUpdate()
                 ->where('device_code_hash', $this->deviceTokens->hash($deviceCode))
-                ->where('kind', $kind->value)
+                ->whereIn('kind', array_map(fn (DeviceKind $kind): string => $kind->value, $kinds))
                 ->first();
+
+            $kind = $authorization->kind ?? $kinds[0];
 
             if ($authorization !== null && $authorization->status === 'redeemed') {
                 return $this->repeat($authorization, $kind, $requestId);
             }
 
             if ($authorization === null || $authorization->isExpired()) {
-                return new DeviceFlowException('expired_token', $kind === DeviceKind::Phone ? 'This sign-in code expired. Start pairing again in the app.' : 'This sign-in code expired. Run yak login again.');
+                return new DeviceFlowException('expired_token', $this->expiredText($kind));
             }
 
             if ($authorization->status === 'denied') {
-                return new DeviceFlowException('access_denied', $kind === DeviceKind::Phone ? 'The sign-in was turned down in the browser. Start pairing again in the app.' : 'The sign-in was denied.');
+                return new DeviceFlowException('access_denied', $kind === DeviceKind::Computer ? 'The sign-in was denied.' : 'The sign-in was turned down in the browser. Start ' . $this->startAgainText($kind) . ' again in the app.');
             }
 
             if ($this->isPolledTooFast($authorization)) {
@@ -221,6 +224,16 @@ class DeviceFlow
             return ['token' => Crypt::decryptString($authorization->encrypted_token), 'device' => $device];
         }
 
-        return new DeviceFlowException('expired_token', $kind === DeviceKind::Phone ? 'This sign-in code expired. Start pairing again in the app.' : 'This sign-in code expired. Run yak login again.');
+        return new DeviceFlowException('expired_token', $this->expiredText($kind));
+    }
+
+    private function expiredText(DeviceKind $kind): string
+    {
+        return $kind === DeviceKind::Computer ? 'This sign-in code expired. Run yak login again.' : 'This sign-in code expired. Start ' . $this->startAgainText($kind) . ' again in the app.';
+    }
+
+    private function startAgainText(DeviceKind $kind): string
+    {
+        return $kind === DeviceKind::Mac ? 'signing in' : 'pairing';
     }
 }

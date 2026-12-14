@@ -620,13 +620,13 @@ Route::prefix('api/cli/v1')->middleware('client.protocol:cli')->withoutMiddlewar
 // App discovery: public and outside the protocol check, so an app that is too old can still read the supported range.
 Route::get('api/app/v1/instance', AppInstanceController::class)->middleware('throttle:app-instance')->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE)->name('app.instance');
 
-// App API: phones, authenticated by device tokens of kind phone.
+// App API: phones and Macs, authenticated by device tokens of kind phone or mac.
 Route::prefix('api/app/v1')->middleware('client.protocol:app')->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE)->group(function (): void {
     Route::post('device/code', AppDeviceCodeController::class)->middleware('throttle:app-device-code')->name('app.device.code');
     Route::post('device/token', AppDeviceTokenController::class)->name('app.device.token');
     Route::post('device/pair', AppDevicePairController::class)->middleware('throttle:app-device-code')->name('app.device.pair');
 
-    Route::middleware('auth.device:phone')->group(function (): void {
+    Route::middleware('auth.device:phone,mac')->group(function (): void {
         Route::get('me', AppMeController::class)->name('app.me');
         Route::delete('device', [AppDeviceController::class, 'destroy'])->name('app.device.destroy');
         Route::get('threads', AppThreadListController::class)->name('app.threads.index');
@@ -649,7 +649,7 @@ Route::prefix('api/app/v1')->middleware('client.protocol:app')->withoutMiddlewar
         Route::get('threads/{thread}/events', [AppThreadEventController::class, 'index'])->middleware('throttle:app-events')->name('app.threads.events.index');
         Route::get('threads/{thread}/events/{sequence}', [AppThreadEventController::class, 'show'])->middleware('throttle:app-events')->where('sequence', '[0-9]{1,10}')->name('app.threads.events.show');
 
-        /** Each feature's app routes live in routes/app/<feature>.php and inherit the protocol check and the phone token above. */
+        /** Each feature's app routes live in routes/app/<feature>.php and inherit the protocol check and the device token above. */
         foreach (glob(__DIR__ . '/app/*.php') ?: [] as $featureRoutes) {
             require $featureRoutes;
         }

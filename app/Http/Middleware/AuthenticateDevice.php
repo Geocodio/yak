@@ -29,25 +29,29 @@ class AuthenticateDevice
         return $request->attributes->get('device');
     }
 
-    public function handle(Request $request, Closure $next, string $kind = 'computer'): Response
+    public function handle(Request $request, Closure $next, string ...$kinds): Response
     {
-        $expectedKind = DeviceKind::from($kind);
-        $isPhoneRoute = $expectedKind === DeviceKind::Phone;
-        $notRecognized = $isPhoneRoute ? 'This device token is not recognized. Pair this device with Yak again.' : 'This device token is not recognized. Run yak login.';
+        $expectedKinds = $kinds === [] ? [DeviceKind::Computer] : array_map(DeviceKind::from(...), $kinds);
+        $isAppRoute = $expectedKinds[0]->usesApp();
+        $notRecognized = $isAppRoute ? 'This device token is not recognized. Pair this device with Yak again.' : 'This device token is not recognized. Run yak login.';
         $token = $request->bearerToken();
 
         if ($token === null || $token === '') {
-            return $this->reject('unauthenticated', ClientApi::unauthenticatedMessage($isPhoneRoute ? 'app' : 'cli'));
+            return $this->reject('unauthenticated', ClientApi::unauthenticatedMessage($isAppRoute ? 'app' : 'cli'));
         }
 
         $device = $this->deviceTokens->resolve($token);
 
-        if ($device === null || $device->kind !== $expectedKind) {
-            return $this->fail($request, 'invalid_token', $device === null ? $notRecognized : ($isPhoneRoute ? 'This token does not belong to a phone. Pair this device with Yak again.' : 'This token does not belong to a computer. Run yak login.'));
+        if ($device === null || ! in_array($device->kind, $expectedKinds, true)) {
+            return $this->fail($request, 'invalid_token', $device === null ? $notRecognized : ($isAppRoute ? 'This token does not belong to a phone. Pair this device with Yak again.' : 'This token does not belong to a computer. Run yak login.'));
         }
 
         if ($device->isRevoked()) {
-            return $this->fail($request, 'device_revoked', $isPhoneRoute ? 'This phone was removed in Yak. Pair it with Yak again.' : 'This computer was removed in Yak. Run yak login to connect it again.');
+            return $this->fail($request, 'device_revoked', match ($device->kind) {
+                DeviceKind::Mac => 'This Mac was removed in Yak. Sign in again in the Yak app.',
+                DeviceKind::Phone => 'This phone was removed in Yak. Pair it with Yak again.',
+                DeviceKind::Computer => 'This computer was removed in Yak. Run yak login to connect it again.',
+            });
         }
 
         $user = $device->user;
@@ -57,7 +61,7 @@ class AuthenticateDevice
         }
 
         if ($device->last_seen_at === null || $device->last_seen_at->lt(now()->subSeconds(60))) {
-            $appVersion = $isPhoneRoute ? $this->appVersion($request) : null;
+            $appVersion = $isAppRoute ? $this->appVersion($request) : null;
             $device->forceFill(['last_seen_at' => now()] + ($appVersion !== null ? ['app_version' => $appVersion] : []))->saveQuietly();
         }
 
@@ -65,7 +69,7 @@ class AuthenticateDevice
         $request->setUserResolver(fn () => $user);
         Auth::guard('web')->setUser($user);
 
-        return $this->throttle->handle($request, $next, $isPhoneRoute ? 'app-device' : 'cli-device');
+        return $this->throttle->handle($request, $next, $isAppRoute ? 'app-device' : 'cli-device');
     }
 
     /**

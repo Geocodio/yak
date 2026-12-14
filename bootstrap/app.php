@@ -7,6 +7,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Http\Middleware\AppEmbedSession;
 use App\Http\Middleware\AuthenticateDevice;
 use App\Http\Middleware\ClientProtocol;
+use App\Http\Middleware\EnsureDeviceKind;
 use App\Http\Middleware\EnsureTaskDriveRights;
 use App\Http\Middleware\EnsureThreadDriveRights;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -61,6 +62,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'ssh-internal-token' => VerifySshInternalToken::class,
             'client.protocol' => ClientProtocol::class,
             'auth.device' => AuthenticateDevice::class,
+            'device.kind' => EnsureDeviceKind::class,
             'task.drive' => EnsureTaskDriveRights::class,
             'thread.drive' => EnsureThreadDriveRights::class,
         ]);

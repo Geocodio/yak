@@ -36,3 +36,12 @@ it('revokes every idle phone when they span several chunks', function () {
 
     expect(Device::query()->whereIn('id', $idle->pluck('id'))->whereNull('revoked_at')->count())->toBe(0);
 });
+
+it('revokes an idle Mac and leaves an idle computer', function () {
+    $mac = Device::factory()->mac()->create(['last_seen_at' => now()->subDays(91)]);
+    $computer = Device::factory()->create(['last_seen_at' => now()->subDays(91)]);
+
+    $this->artisan('yak:revoke-idle-phones')->expectsOutput('Revoked 1 idle phones and Macs.')->assertSuccessful();
+
+    expect($mac->fresh()->isRevoked())->toBeTrue()->and($computer->fresh()->isRevoked())->toBeFalse();
+});
