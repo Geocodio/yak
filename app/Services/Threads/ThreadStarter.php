@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\ExistingWork;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\ThreadBlockReason;
@@ -19,6 +20,7 @@ use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Support\AttachmentReferences;
 use Illuminate\Support\Collection;
@@ -49,6 +51,7 @@ class ThreadStarter
     /**
      * @param  Collection<int, TaskAttachment>  $attachments  already stored, not yet tied to a task
      * @param  list<array{repo: string, role: string}>  $extraRepositories  research mode treats every extra as context
+     * @param  ExistingWork|null  $existingWork  a branch, checked by ExistingWorkResolver, that the thread continues as its own
      * @param  string|null  $sendKey  stored with the thread; the database allows one thread per starter and key
      *
      * @throws ValidationException when an extra is the primary, repeated, or not reachable by the GitHub App
@@ -69,6 +72,7 @@ class ThreadStarter
         ThreadVisibility $visibility = ThreadVisibility::Team,
         ?int $automationRunId = null,
         ?Thread $follows = null,
+        ?ExistingWork $existingWork = null,
     ): Thread {
         $this->assertExtrasAllowed($repo, $extraRepositories);
 
@@ -91,7 +95,7 @@ class ThreadStarter
         $isRepositorySettingUp = in_array($setupStatus, ['pending', 'running'], true);
         $description = trim($description);
 
-        $task = DB::transaction(function () use ($starter, $repo, $mode, $description, $resolved, $attachments, $extraRepositories, $sendKey, $source, $visibility, $automationRunId, $follows): YakTask {
+        $task = DB::transaction(function () use ($starter, $repo, $mode, $description, $resolved, $attachments, $extraRepositories, $sendKey, $source, $visibility, $automationRunId, $follows, $existingWork): YakTask {
             $thread = Thread::query()->create([
                 'name' => Str::slug(Str::limit($description, 40, '')) . '-' . Str::lower(Str::random(6)),
                 'title' => Str::limit(AttachmentReferences::stripFromText((string) strtok($description, "\n")), 120, '...'),
@@ -107,13 +111,16 @@ class ThreadStarter
                 'effort' => $resolved->effort,
                 'send_key' => $sendKey,
                 'follows_thread_id' => $follows?->id,
+                'branch' => $existingWork?->branch,
+                'builds_on_existing_branch' => $existingWork !== null,
+                'started_from_pull_request' => $existingWork?->pullRequestNumber(),
             ]);
 
             if ($follows !== null) {
                 app(ConnectionSensitivity::class)->copyUses($follows, $thread);
             }
 
-            ThreadRepository::query()->create(['thread_id' => $thread->id, 'repo' => $repo, 'role' => RepositoryRole::Primary, 'sandbox_path' => ThreadRepository::sandboxPathFor($repo, RepositoryRole::Primary)]);
+            ThreadRepository::query()->create(['thread_id' => $thread->id, 'repo' => $repo, 'role' => RepositoryRole::Primary, 'sandbox_path' => ThreadRepository::sandboxPathFor($repo, RepositoryRole::Primary), 'branch' => $existingWork?->branch]);
 
             $takenPaths = [];
 
@@ -138,6 +145,9 @@ class ThreadStarter
                 'author_name' => $starter->name,
                 'started_by_user_id' => $starter->id,
                 'thread_id' => $thread->id,
+                'branch_name' => $existingWork?->branch,
+                'pr_number' => $existingWork?->pullRequestNumber(),
+                'pr_url' => $existingWork?->pullRequest['html_url'] ?? null,
             ]);
 
             $attachments->each(fn (TaskAttachment $attachment) => $attachment->update(['yak_task_id' => $task->id]));
@@ -148,6 +158,10 @@ class ThreadStarter
         $thread = $task->thread()->firstOrFail();
 
         GenerateThreadTitleJob::startFor($thread->id);
+
+        if ($existingWork?->pullRequest !== null) {
+            $this->recordPullRequest($thread, $existingWork);
+        }
 
         // A repository still being set up has no sandbox template to start from, so the
         // first turn waits; ThreadsAwaitingRepository dispatches it when setup finishes.
@@ -168,6 +182,17 @@ class ThreadStarter
         }
 
         return $thread;
+    }
+
+    /** The pull request is the thread's own from the start, so its page shows it and its CI results and reviews arrive here. */
+    private function recordPullRequest(Thread $thread, ExistingWork $existingWork): void
+    {
+        try {
+            app(ThreadPullRequestSync::class)->recordLinked($thread->primaryRepository()->firstOrFail(), (array) $existingWork->pullRequest);
+        } catch (Throwable $exception) {
+            // The row is saved before its refresh jobs are queued; a queue failure must not fail the request.
+            report($exception);
+        }
     }
 
     /**

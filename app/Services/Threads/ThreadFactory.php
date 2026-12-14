@@ -156,7 +156,7 @@ class ThreadFactory
 
     /**
      * What a thread keeps when its conversation goes on in a new one: the people it is shared with, the connections it
-     * read, and its automation. A run that has not ended moves along, because its message waits in the conversation.
+     * read, its automation, and whose branch it works on. A run that has not ended moves along, because its message waits in the conversation.
      */
     private function carryOver(Thread $from, Thread $to): void
     {
@@ -164,6 +164,11 @@ class ThreadFactory
             ->each(fn (int $userId) => ThreadShare::query()->create(['thread_id' => $to->id, 'user_id' => $userId]));
 
         app(ConnectionSensitivity::class)->copyUses($from, $to);
+
+        // Another repository does not have that branch.
+        if ($from->builds_on_existing_branch && $from->repo === $to->repo) {
+            $to->forceFill(['builds_on_existing_branch' => true, 'started_from_pull_request' => $from->started_from_pull_request])->save();
+        }
 
         if ($from->automation_run_id !== null) {
             $to->forceFill(['automation_run_id' => $from->automation_run_id, 'title' => $from->title, 'title_source' => $from->title_source])->save();

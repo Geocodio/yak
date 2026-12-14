@@ -157,3 +157,18 @@ it('keeps the branch of a person out of the other repositories of the thread', f
 
     expect($extra->fresh()->branch)->toBe("yak/thread-{$this->thread->id}");
 });
+
+it('keeps a thread on the branch a person started it on, when that branch builds on another pull request', function () {
+    fakeOpenPullRequest($this);
+    $this->git->git(['checkout', '-B', 'stacked'], $this->git->workspace);
+    $this->thread->update(['branch' => 'stacked', 'builds_on_existing_branch' => true]);
+    $this->row->update(['branch' => 'stacked']);
+    commitFile($this->git, 'mine.txt');
+
+    app(UnpushedCommits::class)->push($this->thread);
+
+    expect($this->git->git(['rev-parse', 'refs/heads/stacked']))->toBe(headOf($this->git))
+        ->and($this->git->git(['rev-parse', 'refs/heads/' . PERSONS_BRANCH]))->toBe($this->personsHead)
+        ->and($this->thread->fresh()->branch)->toBe('stacked')
+        ->and($this->row->fresh()->pull_request_number)->toBeNull();
+});

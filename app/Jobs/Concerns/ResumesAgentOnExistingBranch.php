@@ -60,9 +60,35 @@ trait ResumesAgentOnExistingBranch
     }
 
     /**
+     * Puts the working tree on the pushed head of a branch that existed before the thread. Such a branch is never
+     * created here: when it is gone, its work is gone too, and the run says so.
+     */
+    private function checkOutExistingWork(SandboxShell $sandbox, Repository $repository, string $branchName): void
+    {
+        $workspacePath = IncusSandboxManager::workspacePath();
+        $escapedBranch = escapeshellarg($branchName);
+
+        $this->configureGitAccess($sandbox, '', withIdentity: true);
+
+        $sandbox->run('', "cd {$workspacePath} && git fetch origin {$repository->default_branch}", timeout: 60);
+
+        if ($sandbox->run('', "cd {$workspacePath} && git ls-remote --exit-code --heads origin {$escapedBranch}", timeout: 30)->exitCode() === 2) {
+            throw new \RuntimeException("The branch {$branchName} is no longer on GitHub, so Yak cannot continue it.");
+        }
+
+        foreach (["git fetch origin {$escapedBranch}" => 60, "git checkout -B {$escapedBranch} " . escapeshellarg("origin/{$branchName}") => 30] as $command => $timeout) {
+            $result = $sandbox->run('', "cd {$workspacePath} && {$command}", timeout: $timeout);
+
+            if ($result->exitCode() !== 0) {
+                throw new \RuntimeException("Could not check out the branch {$branchName}: " . trim($result->errorOutput()));
+            }
+        }
+    }
+
+    /**
      * Refuse-to-push-on-default-branch safety check, refresh the credential
      * helper (the token may have expired during a long run), then force-push
-     * with lease.
+     * with lease. A branch that existed before the thread is never forced.
      */
     protected function pushExistingBranch(
         SandboxShell $sandbox,
@@ -70,6 +96,12 @@ trait ResumesAgentOnExistingBranch
         Repository $repository,
         string $branchName,
     ): void {
+        if ($this->task->buildsOnExistingBranch()) {
+            $this->pushOntoExternalBranch($sandbox, $containerName, $repository, $branchName);
+
+            return;
+        }
+
         $workspacePath = IncusSandboxManager::workspacePath();
 
         $branchResult = $sandbox->run($containerName, "cd {$workspacePath} && git rev-parse --abbrev-ref HEAD", timeout: 10);

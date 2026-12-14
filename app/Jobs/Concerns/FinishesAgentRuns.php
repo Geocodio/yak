@@ -47,6 +47,8 @@ trait FinishesAgentRuns
     use CompletesTeleportTurns;
     use EndsHeldTurns;
     use GuardsTerminalTaskStatus;
+    use KnowsPushedTurns;
+    use ResumesAgentOnExistingBranch;
 
     /**
      * Turns a returned result into the task's next state. Records the run's
@@ -125,7 +127,11 @@ trait FinishesAgentRuns
                 throw new \RuntimeException("Sandbox is on the default branch '{$currentBranch}'. Refusing to push.");
             }
 
-            $hasCommits = GitOperations::hasNewCommits($shell, $container, $workspacePath, $repository->default_branch);
+            // A branch that existed before the thread is ahead of the default branch already, so only commits beyond its own head are new.
+            $buildsOnExistingBranch = $this->task->buildsOnExistingBranch();
+            $baseBranch = $buildsOnExistingBranch ? $this->task->branch_name : $repository->default_branch;
+            $hasCommits = GitOperations::hasNewCommits($shell, $container, $workspacePath, $baseBranch)
+                || ($buildsOnExistingBranch && $this->isCommitOfTurnPushed($shell, $container));
 
             if (! $hasCommits) {
                 app(ThreadRepositoryPullRequests::class)->publishForTask($this->task);
@@ -161,17 +167,21 @@ trait FinishesAgentRuns
                 return;
             }
 
-            $recorder->gitStats(GitOperations::changeStats($shell, $container, $workspacePath, "origin/{$repository->default_branch}"));
+            $recorder->gitStats(GitOperations::changeStats($shell, $container, $workspacePath, "origin/{$baseBranch}"));
 
             $this->task->update($this->postAgentUpdate($repository, $result));
 
-            ThreadPublishGuard::publish($this->task->thread, function () use ($shell, $container, $workspacePath): void {
-                $pushResult = $shell->run($container, "cd {$workspacePath} && git push origin {$this->task->branch_name}", timeout: 60);
+            if ($buildsOnExistingBranch) {
+                $this->pushOntoExternalBranch($shell, $container, $repository, $this->task->branch_name);
+            } else {
+                ThreadPublishGuard::publish($this->task->thread, function () use ($shell, $container, $workspacePath): void {
+                    $pushResult = $shell->run($container, "cd {$workspacePath} && git push origin {$this->task->branch_name}", timeout: 60);
 
-                if ($pushResult->exitCode() !== 0) {
-                    throw new \RuntimeException("Git push failed in sandbox: {$pushResult->errorOutput()}");
-                }
-            });
+                    if ($pushResult->exitCode() !== 0) {
+                        throw new \RuntimeException("Git push failed in sandbox: {$pushResult->errorOutput()}");
+                    }
+                });
+            }
 
             app(ThreadRepositoryPullRequests::class)->publishForTask($this->task);
 
@@ -189,7 +199,8 @@ trait FinishesAgentRuns
         if ($repository->settings()->ciSystem() === 'none') {
             ProcessCIResultJob::dispatch($this->task, passed: true)->afterCommit();
         } else {
-            $message = YakPersonality::generate(NotificationType::Progress, "Pushed fix on branch {$this->task->branch_name}, waiting for CI to finish before opening a PR.");
+            $next = $this->task->pr_url === null ? 'waiting for CI to finish before opening a PR.' : 'waiting for CI to finish.';
+            $message = YakPersonality::generate(NotificationType::Progress, "Pushed fix on branch {$this->task->branch_name}, {$next}");
             SendNotificationJob::dispatch($this->task, NotificationType::Progress, $message);
         }
     }

@@ -30,6 +30,9 @@ class StoreThreadRequest extends FormRequest
                 }
             }],
             'mode' => ['required', 'in:fix,research'],
+            // The work the thread continues. ExistingWorkResolver checks it with GitHub.
+            'pull_request' => ['nullable', 'integer', 'min:1', 'max:2147483647'],
+            'branch' => ['nullable', 'string', 'max:255', 'prohibits:pull_request'],
             'repositories' => ['nullable', 'array', 'max:10'],
             'repositories.*.repo' => ['required', 'string', 'max:255', 'distinct', 'different:repo'],
             'repositories.*.role' => ['required', Rule::in([RepositoryRole::Changes->value, RepositoryRole::Context->value])],

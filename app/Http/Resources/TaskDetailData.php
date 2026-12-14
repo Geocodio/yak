@@ -822,7 +822,7 @@ final class TaskDetailData
             TaskStatus::Retrying,
         ], true);
 
-        $canReroute = ! in_array($task->mode, [TaskMode::Setup, TaskMode::Review], true) && $task->pr_url === null;
+        $canReroute = ! in_array($task->mode, [TaskMode::Setup, TaskMode::Review], true) && $task->pr_url === null && ! $task->buildsOnExistingBranch();
 
         $rerouteTargets = $canReroute
             ? Repository::selectable()->where('is_active', true)->where('slug', '!=', (string) $task->repo)->orderBy('slug')->pluck('slug')->all()

@@ -7,7 +7,8 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 
 /**
- * A Changes extra works on the thread branch, the same name the primary uses.
+ * A Changes extra works on the thread branch, the same name the primary uses. When the primary continues a branch that
+ * existed before, the extra gets a name of its own, because that name can exist in the extra too.
  * A row's own branch always wins over the thread branch.
  */
 class ThreadRepositoryBranches
@@ -21,11 +22,11 @@ class ThreadRepositoryBranches
     }
 
     /**
-     * The branch of a person's pull request belongs to the primary repository only, so the other repositories get a name of Yak's own.
+     * The branch of a person belongs to the primary repository only, so the other repositories get a name of Yak's own.
      */
     public static function extraBranchFor(Thread $thread): string
     {
-        return str_starts_with((string) $thread->branch, 'yak/') ? (string) $thread->branch : self::nameFor($thread);
+        return ! $thread->builds_on_existing_branch && str_starts_with((string) $thread->branch, 'yak/') ? (string) $thread->branch : self::nameFor($thread);
     }
 
     public function assign(Thread $thread): void

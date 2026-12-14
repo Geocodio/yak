@@ -82,7 +82,6 @@ it('every git push of Yak goes through the private publish gate', function () {
     // A new push belongs inside ThreadPublishGuard::publish(), and then in this list.
     expect(gitPushPlaces())->toBe([
         'Jobs/Concerns/FinishesAgentRuns.php' => ['pushes' => 1, 'gates' => 1],
-        'Jobs/Concerns/FinishesRetryRuns.php' => ['pushes' => 1, 'gates' => 1],
         'Jobs/Concerns/ResumesAgentOnExistingBranch.php' => ['pushes' => 2, 'gates' => 2],
         'Services/Teleport/EnsurePushedBranch.php' => ['pushes' => 1, 'gates' => 1],
         'Services/Threads/PullRequests/ThreadRepositoryPullRequests.php' => ['pushes' => 1, 'gates' => 1],

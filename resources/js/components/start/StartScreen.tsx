@@ -3,8 +3,9 @@ import { useMemo, useRef, useState, type ComponentProps } from 'react';
 import { YakMark } from '@/components/brand/YakMark';
 import { StartThreadPanel } from '@/components/threads/start/StartThreadPanel';
 import { ContourField } from './ContourField';
+import { MyPullRequests } from './MyPullRequests';
 import { PromptExamples } from './PromptParts';
-import { StartFieldContext, type StartExample, type StartFieldHandle } from './StartFieldContext';
+import { StartFieldContext, type StartExample, type StartFieldHandle, type StartWork } from './StartFieldContext';
 
 const EXAMPLES: { icon: LucideIcon; text: string; mode: StartExample['mode'] }[] = [
     { icon: Wrench, text: 'Fix the footer links on mobile', mode: 'fix' },
@@ -12,18 +13,19 @@ const EXAMPLES: { icon: LucideIcon; text: string; mode: StartExample['mode'] }[]
     { icon: Search, text: 'Find out why docs search feels slow', mode: 'research' },
 ];
 
-type Props = Omit<ComponentProps<typeof StartThreadPanel>, 'example'> & { testId: string };
+type Props = Omit<ComponentProps<typeof StartThreadPanel>, 'example' | 'startWork'> & { testId: string };
 
 /**
  * The start screen: contour terrain behind a centred column with the mark, the
- * headline, the composer and a few example requests. The terrain reacts to the
+ * headline, the composer, the viewer's open pull requests and a few example requests. The terrain reacts to the
  * composer through `StartFieldContext`.
  */
 export function StartScreen({ testId, ...panelProps }: Props) {
     const composerRef = useRef<HTMLDivElement>(null);
     const handleRef = useRef<StartFieldHandle | null>(null);
     const [example, setExample] = useState<StartExample | undefined>(undefined);
-    const exampleCount = useRef(0);
+    const [startWork, setStartWork] = useState<StartWork | undefined>(undefined);
+    const pickCount = useRef(0);
 
     // A stable proxy, so the composer never re-renders when the field mounts.
     const field = useMemo<StartFieldHandle>(
@@ -48,11 +50,12 @@ export function StartScreen({ testId, ...panelProps }: Props) {
 
                     <div ref={composerRef} className="w-full">
                         <StartFieldContext value={field}>
-                            <StartThreadPanel {...panelProps} example={example} />
+                            <StartThreadPanel {...panelProps} example={example} startWork={startWork} />
                         </StartFieldContext>
                     </div>
 
-                    <PromptExamples examples={EXAMPLES} onPick={({ text, mode }) => setExample({ id: ++exampleCount.current, text, mode })} testId="start-examples" />
+                    <MyPullRequests onContinue={(work) => setStartWork({ id: ++pickCount.current, work })} />
+                    <PromptExamples examples={EXAMPLES} onPick={({ text, mode }) => setExample({ id: ++pickCount.current, text, mode })} testId="start-examples" />
                 </div>
             </div>
         </div>

@@ -73,7 +73,9 @@ class ExistingPullRequest
 
         $byHead = collect($this->github->listOpenPullRequests($installationId, $repository->github_full_name, orFail: true))
             ->filter(fn (array $pullRequest): bool => strcasecmp((string) data_get($pullRequest, 'head.repo.full_name'), $repository->github_full_name) === 0
-                && data_get($pullRequest, 'head.ref') !== $defaultBranch)
+                && data_get($pullRequest, 'head.ref') !== $defaultBranch
+                // A thread that a person started on a branch stays on it, also when the branch builds on another pull request.
+                && (! $thread->builds_on_existing_branch || data_get($pullRequest, 'head.ref') === $thread->branch))
             ->keyBy(fn (array $pullRequest): string => (string) data_get($pullRequest, 'head.sha'));
 
         foreach ($commits as $commit) {
