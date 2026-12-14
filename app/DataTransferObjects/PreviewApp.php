@@ -9,5 +9,6 @@ final readonly class PreviewApp
         public ?int $port,
         public string $path,
         public bool $isDefault,
+        public ?ApiAppConfig $api = null,
     ) {}
 }

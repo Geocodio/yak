@@ -11,6 +11,32 @@ function yakSchemaPath(string $file): string
 }
 
 /**
+ * Replaces every local `$ref` with the definition it points to.
+ *
+ * @param  array<string, mixed>  $node
+ * @param  array<string, mixed>  $root
+ * @return array<string, mixed>
+ */
+function yakInlineRefs(array $node, array $root): array
+{
+    if (isset($node['$ref'])) {
+        $target = $root;
+        foreach (explode('/', ltrim($node['$ref'], '#/')) as $segment) {
+            $target = $target[$segment];
+        }
+        unset($node['$ref']);
+        $node = [...$target, ...$node];
+    }
+    foreach ($node as $key => $child) {
+        if (is_array($child) && $key !== 'enum') {
+            $node[$key] = yakInlineRefs($child, $root);
+        }
+    }
+
+    return $node;
+}
+
+/**
  * @param  array<string, mixed>  $schema
  * @return array<string, mixed>
  */
@@ -38,7 +64,7 @@ it('has a schema whose id is its published url', function (string $file) {
 it('allows exactly the keys the parser allows, at every level', function (string $file) {
     $schema = json_decode(file_get_contents(yakSchemaPath($file)), true, flags: JSON_THROW_ON_ERROR);
 
-    expect(yakSchemaKeyTree($schema))->toEqual(RepositoryConfigParser::keyTree($file));
+    expect(yakSchemaKeyTree(yakInlineRefs($schema, $schema)))->toEqual(RepositoryConfigParser::keyTree($file));
 })->with('yak schema files');
 
 it('matches the parser limits for every bounded value', function () {
@@ -84,7 +110,7 @@ function yakOpenObjectPaths(array $schema, string $path = '#'): array
 it('closes every object at every depth', function (string $file) {
     $schema = json_decode(file_get_contents(yakSchemaPath($file)), true, flags: JSON_THROW_ON_ERROR);
 
-    expect(yakOpenObjectPaths($schema))->toBe([]);
+    expect(yakOpenObjectPaths(yakInlineRefs($schema, $schema)))->toBe([]);
 })->with('yak schema files');
 
 it('requires exactly the keys the parser requires', function () {
