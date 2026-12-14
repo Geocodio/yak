@@ -25,6 +25,8 @@ type Props = {
     isEnabled: boolean;
     /** The target picker, first in the bar. */
     picker?: ReactNode;
+    /** The app switcher of the chosen sandbox; null with one app. */
+    apps?: ReactNode;
     /** The chip that says a teammate is followed; null when nobody is. */
     following?: ReactNode;
     /** The Add note switch of the running app; placed after the address field. */
@@ -33,7 +35,7 @@ type Props = {
     pointerToggle?: ReactNode;
 };
 
-export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled, picker, following = null, noteToggle = null, pointerToggle = null }: Props) {
+export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled, picker, apps = null, following = null, noteToggle = null, pointerToggle = null }: Props) {
     const [draft, setDraft] = useState(path);
 
     useEffect(() => setDraft(path), [path]);
@@ -41,6 +43,7 @@ export function PreviewToolbar({ host, path, onPathChange, onReload, device, onD
     return (
         <div className="@container flex shrink-0 items-center gap-2 border-b border-hair px-3 py-2" data-testid="preview-toolbar" data-follow-bar>
             {picker}
+            {apps}
             {following}
             <button
                 type="button"
@@ -89,7 +92,7 @@ export function PreviewToolbar({ host, path, onPathChange, onReload, device, onD
             {pointerToggle}
             {noteToggle}
 
-            <div role="radiogroup" aria-label="Preview width" className="hidden shrink-0 gap-px rounded-chip border border-hair bg-hair sm:flex">
+            <div role="radiogroup" aria-label="Preview width" className="flex shrink-0 gap-px rounded-chip border border-hair bg-hair @max-[36rem]:hidden">
                 {DEVICES.map(({ id, label, icon: Icon }) => (
                     <Tooltip key={id} label={label}>
                         <button

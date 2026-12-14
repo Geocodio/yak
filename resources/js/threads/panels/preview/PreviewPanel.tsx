@@ -9,6 +9,7 @@ import { isWithoutRepository } from '@/threads/workspaceRepository';
 import type { PanelProps } from '@/threads/panels';
 import type { SharedProps } from '@/types/shared';
 import { FollowChip } from './FollowChip';
+import { AppSwitcher } from './AppSwitcher';
 import { AppNotesUnavailable } from './AppNotesUnavailable';
 import { AppPreviewView } from './AppPreviewView';
 import { PreviewFrame } from './PreviewFrame';
@@ -25,6 +26,7 @@ import type { ThreadPreviewState } from '@/types/threads';
 
 const LIVE_PILL_MILLISECONDS = 4_000;
 const TARGET_KEY = 'yak.preview.target.';
+const APP_KEY = 'yak.preview.app.';
 
 /** What the person looked at last in this thread, for this browser tab only, so that a reload shows it again. */
 function rememberedTarget(threadId: string): string | null {
@@ -44,6 +46,23 @@ function rememberTarget(threadId: string, id: string | null): void {
         window.sessionStorage.setItem(TARGET_KEY + threadId, id);
     } catch {
         // Without storage the preview starts with its first choice again.
+    }
+}
+
+/** The app that the person chose last in this sandbox, for this browser tab only. */
+function rememberedApp(threadId: string): string | null {
+    try {
+        return window.sessionStorage.getItem(APP_KEY + threadId);
+    } catch {
+        return null;
+    }
+}
+
+function rememberApp(threadId: string, name: string): void {
+    try {
+        window.sessionStorage.setItem(APP_KEY + threadId, name);
+    } catch {
+        // Without storage the preview starts with its default app again.
     }
 }
 
@@ -111,11 +130,30 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
             }
         }
     }, [variantsDecision]);
+    // Only the thread's own sandbox declares its apps; another target shows one app.
+    const apps = target.threadId === thread.id ? preview.apps : [];
+    const [chosenApps, setChosenApps] = useState<Record<string, string | null>>({});
+    const chosenApp = chosenApps[target.threadId] ?? rememberedApp(target.threadId);
+    const app = apps.find((candidate) => candidate.name === chosenApp && candidate.url !== null) ?? apps.find((candidate) => candidate.isDefault) ?? apps[0];
+    const pathsByApp = useRef<Record<string, string>>({});
+    const chooseApp = (name: string): void => {
+        const next = apps.find((candidate) => candidate.name === name);
+
+        if (next === undefined || next.name === app.name) {
+            return;
+        }
+
+        onPersonNavigate?.();
+        pathsByApp.current[`${target.threadId}:${app.name}`] = path;
+        rememberApp(target.threadId, name);
+        setChosenApps((chosen) => ({ ...chosen, [target.threadId]: name }));
+        setPath(pathsByApp.current[`${target.threadId}:${name}`] ?? next.path);
+    };
     const initial = useMemo(() => ({ state: target.state as ThreadPreviewState, url: target.url }), [target.state, target.url]);
     // Without a repository there is no app to run: the panel is for the pages that Yak shares.
     const isEmpty = !hasRepository && selected.kind === 'app';
     const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, initial, selected.kind !== 'file' && !isEmpty);
-    const [path, setPath] = useState('/');
+    const [path, setPath] = useState(app?.path ?? '/');
     const [device, setDevice] = useState<DeviceWidth>('desktop');
     const [reloadKey, setReloadKey] = useState(0);
     const [isLiveShown, setIsLiveShown] = useState(false);
@@ -131,7 +169,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
         return () => clearTimeout(timer);
     }, [reloadKey]);
 
-    const baseUrl = status.url ?? target.url;
+    const baseUrl = (apps.length >= 2 ? app.url : null) ?? status.url ?? target.url;
     const host = baseUrl === null ? null : new URL(baseUrl).host;
     const isReady = status.state === 'ready' && status.url !== null;
     const useFallback = isReady && preview.safariFallback && isDesktopSafari(navigator.userAgent);
@@ -140,6 +178,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const toolbarFor = (switches: { noteToggle?: ReactNode; pointerToggle?: ReactNode }) => (
         <PreviewToolbar
             picker={picker}
+            apps={apps.length >= 2 ? <AppSwitcher apps={apps} selectedName={app.name} onSelect={chooseApp} /> : null}
             following={follow === null ? null : <FollowChip person={follow.person} onStop={follow.onStop} />}
             host={host}
             path={path}
