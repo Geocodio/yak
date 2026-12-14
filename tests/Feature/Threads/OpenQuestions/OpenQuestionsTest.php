@@ -2,12 +2,14 @@
 
 use App\Ai\Agents\OpenQuestionsAgent;
 use App\DataTransferObjects\ClarificationQuestion;
+use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\ThreadListFilter;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\Redesign\ThreadOpenQuestionsData;
+use App\Http\Resources\ThreadMessagesData;
 use App\Jobs\Threads\FindOpenQuestionsJob;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -21,6 +23,7 @@ use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadQueue;
 use App\Services\Threads\ThreadShowChanged;
+use App\Services\Threads\ThreadTurns;
 use Laravel\Ai\Ai;
 use Mockery\MockInterface;
 
@@ -199,7 +202,7 @@ it('sends a late answer to the thread as a message and says who came first', fun
     $answer($priya, 'New endpoint')->assertOk()->assertJsonPath('message', 'Sent.');
     $this->actingAs($sam)->deleteJson(route('threads.open-questions.dismiss', $child), ['id' => $id])->assertOk();
 
-    expect($sent)->toBe([['Priya Shah', 'New endpoint'], ['Jane Cooper', 'Use the new endpoint? Old endpoint']])
+    expect($sent)->toBe([['Priya Shah', 'New endpoint'], ['Jane Cooper', "**Use the new endpoint?**\nOld endpoint"]])
         ->and(shownActions($root))->toBe([['question.answered', 'Priya Shah']]);
 });
 
@@ -219,7 +222,7 @@ it('sends an answer that comes after Not now and names who put the question away
         ->and(shownActions($root))->toBe([['question.put_away', 'Priya Shah']]);
 
     $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()
-        ->withArgs(fn (Thread $sent, User $user, $input): bool => $sent->is($child) && $user->is($jane) && $input->text === 'Use the new endpoint? New endpoint')
+        ->withArgs(fn (Thread $sent, User $user, $input): bool => $sent->is($child) && $user->is($jane) && $input->text === "**Use the new endpoint?**\nNew endpoint")
         ->andReturn(new ThreadMessageResult('sent', null, null));
 
     $this->actingAs($jane)->postJson(route('threads.open-questions.answer', $child), ['id' => $id, 'answers' => ['New endpoint']])
@@ -364,4 +367,40 @@ it('a question for a sender without an account never replaces the question of th
     event(new TurnCompleted($recording));
 
     expect($thread->fresh()->open_questions)->toHaveCount(2);
+});
+
+it('the conversation shows the answers as a card with the questions, not as a message the person typed', function () {
+    fakeQuestions([...ENDPOINT_QUESTION, ['text' => 'Who updates the docs?', 'options' => ['I do', 'Yak does']]]);
+    [$thread, $task] = openQuestionsThread();
+    $asker = User::factory()->create();
+    event(new TurnCompleted(completedReply($thread, $task, $asker)));
+    $sent = null;
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->andReturnUsing(function (Thread $thread, User $user, ThreadMessageInput $input) use (&$sent): ThreadMessageResult {
+        $sent = $input;
+
+        return new ThreadMessageResult('sent', null, null);
+    });
+
+    $this->actingAs($asker)->postJson(route('threads.open-questions.answer', $thread), ['answers' => ['Old endpoint', 'What do you mean?']])->assertOk();
+
+    $option = fn (string $label, bool $chosen): array => ['label' => $label, 'description' => null, 'chosen' => $chosen];
+    expect($sent->text)->toBe("**Use the new endpoint?**\nOld endpoint\n\n**Who updates the docs?**\nWhat do you mean?")
+        ->and($sent->answeredQuestions)->toBe([
+            'questions' => [
+                ['header' => '', 'question' => 'Use the new endpoint?', 'options' => [$option('New endpoint', false), $option('Old endpoint', true)], 'other' => null, 'skipped' => false],
+                ['header' => '', 'question' => 'Who updates the docs?', 'options' => [$option('I do', false), $option('Yak does', false)], 'other' => 'What do you mean?', 'skipped' => false],
+            ],
+            'note' => null, 'leftToClaude' => false, 'cancelled' => false,
+        ]);
+});
+
+it('keeps the card of an answer that waits behind a running turn, and nobody edits its text', function () {
+    [$thread, $task] = openQuestionsThread();
+    $asker = User::factory()->create();
+    $card = ['questions' => [['header' => '', 'question' => 'Use the new endpoint?', 'options' => [], 'other' => 'Yes', 'skipped' => false]], 'note' => null, 'leftToClaude' => false, 'cancelled' => false];
+
+    $message = app(ThreadTurns::class)->steer($thread, 'Yes', $asker, null, source: 'thread', isQueueOnly: true, answeredQuestions: $card);
+
+    $shown = collect(ThreadMessagesData::for($thread->fresh(), $asker))->firstWhere('uuid', $message->uuid);
+    expect($shown['answeredQuestions'])->toBe($card)->and($shown['canEditText'])->toBeFalse();
 });

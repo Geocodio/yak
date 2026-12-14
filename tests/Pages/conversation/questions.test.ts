@@ -88,3 +88,26 @@ test('shows the question of a sub-thread on the main thread and answers it there
     await expect(page.getByTestId('open-question-position')).toHaveCount(0);
     await expect(card(page)).toContainText('Should I also change the export?');
 });
+
+test('shows answers as a card with the questions, not as a message', async ({ yak, page }) => {
+    const option = (label: string, chosen = false) => ({ label, description: null, chosen });
+    await yak.open('thread/conversation/question', (props) => {
+        props.openQuestions = [];
+        props.messages[0].answeredQuestions = {
+            questions: [
+                { header: '', question: 'Should I also change the export?', options: [option('Yes, change it', true), option('No')], other: null, skipped: false },
+                { header: '', question: 'Which size should the test use?', options: [option('310 MB'), option('1 GB')], other: 'What is the limit today?', skipped: false },
+            ],
+            note: null,
+            leftToClaude: false,
+            cancelled: false,
+        };
+    });
+
+    const questions = page.getByTestId('answered-question');
+    await expect(page.getByTestId('thread-message').first()).toContainText("answered Yak's questions");
+    await expect(questions).toHaveCount(2);
+    await expect(questions.nth(0).getByTestId('answered-option-chosen')).toContainText('Yes, change it');
+    await expect(questions.nth(1)).toContainText('Which size should the test use?');
+    await expect(questions.nth(1).getByTestId('answered-option-other')).toContainText('What is the limit today?');
+});

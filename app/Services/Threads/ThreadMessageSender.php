@@ -67,13 +67,13 @@ class ThreadMessageSender
     }
 
     /**
-     * A message typed in the composer is the draft it replaces. A button's message (an intent) and a note set leave the draft alone.
+     * A message typed in the composer is the draft it replaces. A button's message (an intent), a note set and the answer of a question card leave the draft alone.
      */
     private function sendAndClearDraft(Thread $thread, User $user, ThreadMessageInput $input): ThreadMessageResult
     {
         $result = $this->sendOnce($thread, $user, $input);
 
-        if ($input->intent === null && $input->noteSet === null) {
+        if ($input->intent === null && $input->noteSet === null && $input->answeredQuestions === null) {
             ThreadDraft::forget($user, $thread);
             app(ThreadOpenQuestions::class)->answeredInPrompt($thread, $user);
         }
@@ -136,7 +136,7 @@ class ThreadMessageSender
     private function queueUntilRepository(Thread $thread, User $user, ThreadMessageInput $input): ThreadMessageResult
     {
         try {
-            $message = $this->turns->steer($thread, $input->text, $user, $input->model, $input->storeAttachments, 'thread', $input->sendKey, true, $input->effort);
+            $message = $this->turns->steer($thread, $input->text, $user, $input->model, $input->storeAttachments, 'thread', $input->sendKey, true, $input->effort, answeredQuestions: $input->answeredQuestions);
         } catch (ThreadNotOwnedByYak) {
             throw ThreadActionRefused::because(ThreadActionRefused::THREAD_OWNED_BY_DEVICE, self::DEVICE_SENTENCE);
         }
@@ -157,6 +157,7 @@ class ThreadMessageSender
             authorName: $user->name,
             afterNoteQueued: $storeAttachments === null ? null : fn (PendingSteeringMessage $note): mixed => $storeAttachments($note),
             authorUserId: $user->id,
+            answeredQuestions: $input->answeredQuestions,
         );
 
         return new ThreadMessageResult('sent', null, null, $sentence);
@@ -255,6 +256,7 @@ class ThreadMessageSender
                         sendKey: $input->sendKey,
                         answersQuestion: $input->intent === null && $input->noteSet === null,
                         effort: $input->effort,
+                        answeredQuestions: $input->answeredQuestions,
                         noteSet: $input->noteSet,
                     );
                 } catch (ThreadBusy $busy) {
@@ -263,7 +265,7 @@ class ThreadMessageSender
                         throw $busy;
                     }
 
-                    $message = $this->turns->steer($thread, $input->text, $user, $input->model, $input->storeAttachments, 'thread', $input->sendKey, true, $input->effort, noteSet: $input->noteSet);
+                    $message = $this->turns->steer($thread, $input->text, $user, $input->model, $input->storeAttachments, 'thread', $input->sendKey, true, $input->effort, noteSet: $input->noteSet, answeredQuestions: $input->answeredQuestions);
 
                     return new ThreadMessageResult('queued', $message->uuid, null);
                 }
@@ -292,6 +294,7 @@ class ThreadMessageSender
                 $isRecording || ! $mayRedirect || $input->delivery === MessageDelivery::AfterTurn || app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text),
                 $input->effort,
                 noteSet: $input->noteSet,
+                answeredQuestions: $input->answeredQuestions,
             );
 
             // The recording gives way to a person: it stops, and the request starts its own turn.

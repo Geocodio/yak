@@ -177,6 +177,7 @@
             },
             {
                 "id": "queued-message-1",
+                "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
                 "uuid": "8d1d9a4e-5d46-4b0e-9f3e-2f2b5f6a7c11",
@@ -213,7 +214,7 @@
             "isRecording": false,
             "isRendering": false,
             "video": {
-                "url": "/artifacts/heaqrkvz/walkthrough.mp4?expires=1773050400&signature=514b76343eee942f0acf94e7e759c43e2c7da821f0fbb4740afb9cca3c0866f6",
+                "url": "/artifacts/mk1y5jxe/walkthrough.mp4?expires=1773050400&signature=7d42e53b351eb5a4f026fdbb4d424654f45ff48d3b5d5c28f89eef666312049c",
                 "thumbnailUrl": null,
                 "durationSeconds": 0,
                 "width": null,
@@ -230,11 +231,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9R21QEWAD5VS91DEDTHAWXX",
+                "id": "01M9T3MPZKHAWCGND2CTS2X2DE",
                 "name": "research-report.html",
                 "kind": "report",
                 "sizeBytes": 212000,
-                "url": "/files/01M9R21QEWAD5VS91DEDTHAWXX",
+                "url": "/files/01M9T3MPZKHAWCGND2CTS2X2DE",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -345,7 +346,7 @@
         },
         "stackParent": null,
         "question": {
-            "taskId": "cv4eqynw",
+            "taskId": "s5q23fqs",
             "expiresAt": "2026-03-09T09:30:00+00:00",
             "questions": [
                 {
@@ -485,7 +486,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "heaqrkvz": "message-89079764-f041-395d-9c37-d1d2bed08f98"
+            "mk1y5jxe": "message-89079764-f041-395d-9c37-d1d2bed08f98"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -599,7 +600,7 @@
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "44cd6e66f330e592903e69754ef44b8e",
     "sharedProps": [
         "errors",
         "auth",

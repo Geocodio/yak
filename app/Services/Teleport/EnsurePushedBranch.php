@@ -8,6 +8,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\PullRequests\ExistingPullRequest;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\Repos\ThreadRepositoryBranches;
 use App\Services\Threads\ThreadPublishGuard;
@@ -49,6 +50,8 @@ class EnsurePushedBranch
             return false;
         }
 
+        app(ExistingPullRequest::class)->linkIfBuiltOn($thread, $primary);
+
         $branch = blank($primary->branch) ? $thread->branch : $primary->branch;
 
         // A private thread gets no branch before its owner publishes it.
@@ -66,7 +69,33 @@ class EnsurePushedBranch
             return false;
         }
 
-        return $this->pushIfBehind($thread, $primary->sandbox_path, (string) $branch);
+        $isPushed = $this->pushIfBehind($thread, $primary->sandbox_path, (string) $branch);
+
+        if (! $isPushed) {
+            $this->assertNoCommitsOnAnotherBranch($thread, $primary->sandbox_path, (string) $branch);
+        }
+
+        return $isPushed;
+    }
+
+    /**
+     * Only the thread's own branch is pushed, so commits on another one would stay in the sandbox without a word.
+     *
+     * @throws SandboxCommandFailed
+     */
+    private function assertNoCommitsOnAnotherBranch(Thread $thread, string $path, string $branch): void
+    {
+        $current = trim($this->sandboxes->exec($thread, ['git', '-C', $path, 'rev-parse', '--abbrev-ref', 'HEAD'])->output());
+
+        if ($current === '' || $current === $branch) {
+            return;
+        }
+
+        $unpushed = $this->sandboxes->exec($thread, ['git', '-C', $path, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin']);
+
+        if ($unpushed->successful() && (int) trim($unpushed->output()) > 0) {
+            throw new SandboxCommandFailed("New commits are on {$current}, but this thread pushes {$branch}.", 1);
+        }
     }
 
     /**

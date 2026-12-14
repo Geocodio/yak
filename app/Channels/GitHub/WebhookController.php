@@ -297,10 +297,6 @@ class WebhookController extends Controller
         /** @var string $branch */
         $branch = $request->input('check_suite.head_branch', '');
 
-        if (! str_starts_with($branch, 'yak/')) {
-            return response()->json(['ok' => true, 'skipped' => 'not a yak branch']);
-        }
-
         $routed = $this->routeThreadRepository(
             $request,
             $this->checkSuitePullRequestNumbers($request),
@@ -308,6 +304,14 @@ class WebhookController extends Controller
             (string) $request->input('check_suite.head_sha', ''),
             (string) $request->input('check_suite.head_repository.full_name', ''),
         );
+
+        // A person's branch counts only when its pull request belongs to an open thread. The result goes to the repo row,
+        // because the tasks that name such a branch are reviews and comments.
+        $isPersonsBranch = ! str_starts_with($branch, 'yak/');
+
+        if ($isPersonsBranch && ($routed?->row->pull_request_url === null || $routed->row->branch !== $branch || ! $routed->thread->isOpen())) {
+            return response()->json(['ok' => true, 'skipped' => 'not a yak branch']);
+        }
 
         // GitHub names the commit of every check suite; one that does not cannot be about the pushed commit.
         $hasNoCommit = blank($request->input('check_suite.head_sha')) && $routed?->row?->last_pushed_sha !== null;
@@ -318,7 +322,7 @@ class WebhookController extends Controller
 
         // A thread's primary repo belongs to the task path only while a run waits on its CI. Later turns push
         // to the branch without a run, so their CI goes through the repo row like any other repo of the thread.
-        if ($routed !== null && (! $routed->isPrimary || ($routed->thread->isOpen() && ! $this->hasCodeRunAwaitingCi($branch)))) {
+        if ($routed !== null && ($isPersonsBranch || ! $routed->isPrimary || ($routed->thread->isOpen() && ! $this->hasCodeRunAwaitingCi($branch)))) {
             return $this->handleThreadRepositoryCheckSuite($request, $github, $routed);
         }
 
