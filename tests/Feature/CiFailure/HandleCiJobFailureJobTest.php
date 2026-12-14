@@ -172,7 +172,7 @@ it('creates a ci-failure Fix task with context and claims when qualified', funct
         ->and($context['failures'][0]['failed_step'])->toBe('Run phpstan')
         ->and($context['failures'][0]['log_excerpt'])->toBe('boom')
         ->and(CiFailureClaim::where('yak_task_id', $task->id)->count())->toBe(1)
-        ->and(Observation::where('kind', 'ci_failure.task_created')->count())->toBe(1);
+        ->and(Observation::where('kind', 'ci_failure.task_created')->sole()->metadata)->toMatchArray(['branch' => 'main', 'failed_step' => 'Run phpstan']);
 
     Queue::assertPushed(RunYakJob::class);
 });

@@ -19,6 +19,7 @@ use App\Services\CiFailure\CiFailureQualifier;
 use App\Services\CiFailure\CiFailureTaskCreator;
 use App\Services\ObservationRecorder;
 use App\Services\TestFailureParser;
+use App\Support\ObservationKind;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Queue\Queueable;
@@ -71,13 +72,13 @@ class HandleCiJobFailureJob implements ShouldQueue
         $run = $github->getWorkflowRun($installationId, $repository->github_full_name, (int) ($job['run_id'] ?? 0));
 
         if ($run['head_repository_full_name'] !== $repository->github_full_name) {
-            $this->declined($repository, 'ci_failure.fork_run', $run['path'] . ':' . $jobName, "{$jobName} failed in a run from a fork, so it is ignored.");
+            $this->declined($repository, 'ci_failure.fork_run', $run['path'] . ':' . $jobName, "{$jobName} failed in a run from a fork, so it is ignored.", self::jobUrl($job));
 
             return;
         }
 
         if (! in_array($run['event'], CiFailureIntake::TRUSTED_EVENTS, true)) {
-            $this->declined($repository, 'ci_failure.untrusted_event', $run['path'] . ':' . $jobName, "{$jobName} failed in a run triggered by a {$run['event']} event, so it is ignored.");
+            $this->declined($repository, 'ci_failure.untrusted_event', $run['path'] . ':' . $jobName, "{$jobName} failed in a run triggered by a {$run['event']} event, so it is ignored.", self::jobUrl($job), metadata: ['event' => $run['event']]);
 
             return;
         }
@@ -100,7 +101,8 @@ class HandleCiJobFailureJob implements ShouldQueue
 
         if (! $qualification->qualifies) {
             if (in_array($qualification->reason, ['different_causes', 'shared_parent', 'stale_after_green', 'deferred_to_flaky_scan'], true)) {
-                $this->declined($repository, 'ci_failure.' . $qualification->reason, $failure->job_name, "{$failure->job_name} failed on {$failure->branch}, but it does not qualify ({$qualification->reason}).");
+                $kind = 'ci_failure.' . $qualification->reason;
+                $this->declinedFailure($repository, $failure, $kind, "{$failure->job_name} failed on {$failure->branch}. " . ObservationKind::named($kind)->why);
             }
 
             return;
@@ -110,7 +112,7 @@ class HandleCiJobFailureJob implements ShouldQueue
 
         // The failure stays recorded, so the job has its evidence when an admin turns it on again.
         if (! $builtIns->allows(BuiltInAutomation::CiFailures, $repository)) {
-            $builtIns->recordStopped(BuiltInAutomation::CiFailures, $repository, "{$failure->job_name} is failing", $failure->job_name, $failure->job_url);
+            $builtIns->recordStopped(BuiltInAutomation::CiFailures, $repository, "{$failure->job_name} is failing", $failure->job_name, $failure->job_url ?: null, self::details($failure));
 
             return;
         }
@@ -145,6 +147,7 @@ class HandleCiJobFailureJob implements ShouldQueue
             subject: $failure->job_name,
             referenceUrl: $task->external_url,
             task: $task,
+            metadata: [...self::details($failure), 'evidence' => $qualification->reason],
         );
     }
 
@@ -252,7 +255,7 @@ class HandleCiJobFailureJob implements ShouldQueue
         $testClasses = array_values(array_filter(array_column($keys, 'test_class')));
 
         if (array_intersect($testClasses, array_keys(FlakyTestClaim::liveClassesFor($repository->slug))) !== []) {
-            $this->declined($repository, 'ci_failure.flaky_claimed', $failure->job_name, "{$failure->job_name} is failing, but the flaky test scan already covers its tests.");
+            $this->declinedFailure($repository, $failure, 'ci_failure.flaky_claimed', "{$failure->job_name} is failing, but the flaky test scan already covers its tests.");
 
             return null;
         }
@@ -260,7 +263,7 @@ class HandleCiJobFailureJob implements ShouldQueue
         $claim = $this->liveClaim($repository, $failure, $keys, $containsFix);
 
         if ($claim !== null) {
-            $this->declined($repository, 'ci_failure.already_claimed', $failure->job_name, "{$failure->job_name} is still failing, but Yak already has it covered.", $claim->task, $claim->skipped_pr_url);
+            $this->declinedFailure($repository, $failure, 'ci_failure.already_claimed', "{$failure->job_name} is still failing, but Yak already has it covered.", $claim->task, $claim->skipped_pr_url);
 
             return null;
         }
@@ -280,7 +283,7 @@ class HandleCiJobFailureJob implements ShouldQueue
         if ($inFlight->count() >= self::MAX_IN_FLIGHT_TASKS) {
             // No claim is written: the failure is not the running tasks' to fix,
             // so its next failure gets a task once one of them opens a PR.
-            $this->declined($repository, 'ci_failure.task_in_flight', $failure->job_name, "{$failure->job_name} is failing, but Yak is already fixing " . self::MAX_IN_FLIGHT_TASKS . ' other CI failures.', $inFlight->first());
+            $this->declinedFailure($repository, $failure, 'ci_failure.task_in_flight', "{$failure->job_name} is failing, but Yak is already fixing " . self::MAX_IN_FLIGHT_TASKS . ' other CI failures.', $inFlight->first());
 
             return null;
         }
@@ -338,7 +341,37 @@ class HandleCiJobFailureJob implements ShouldQueue
                 || ! ($claim->fix_merge_sha !== null && ($containsFix[$claim->fix_merge_sha] ?? false)));
     }
 
-    private function declined(Repository $repository, string $kind, string $subject, string $summary, ?YakTask $task = null, ?string $referenceUrl = null): void
+    private function declinedFailure(Repository $repository, CiJobFailure $failure, string $kind, string $summary, ?YakTask $task = null, ?string $referenceUrl = null): void
+    {
+        $this->declined($repository, $kind, $failure->job_name, $summary, $referenceUrl ?? ($failure->job_url ?: null), $task, self::details($failure));
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function details(CiJobFailure $failure): array
+    {
+        return array_filter([
+            'branch' => $failure->branch,
+            'commit_sha' => $failure->head_sha,
+            'failed_step' => (string) $failure->failed_step,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $job
+     */
+    private static function jobUrl(array $job): ?string
+    {
+        $url = (string) ($job['html_url'] ?? '');
+
+        return $url === '' ? null : $url;
+    }
+
+    /**
+     * @param  array<string, mixed>  $metadata
+     */
+    private function declined(Repository $repository, string $kind, string $subject, string $summary, ?string $referenceUrl = null, ?YakTask $task = null, array $metadata = []): void
     {
         if (! Cache::add("ci-failure-observed:{$repository->slug}:{$kind}:{$subject}", true, 3600)) {
             return;
@@ -352,6 +385,7 @@ class HandleCiJobFailureJob implements ShouldQueue
             subject: $subject,
             referenceUrl: $referenceUrl,
             task: $task,
+            metadata: $metadata,
             dedupeWithinHours: null,
         );
     }

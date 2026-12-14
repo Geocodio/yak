@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
 use App\Services\Automations\BuiltInAutomations;
+use App\Support\ObservationKind;
 use Illuminate\Support\Facades\Queue;
 
 /**
@@ -771,6 +772,6 @@ it('answers an alert but opens no task while the job is turned off', function ()
         ->assertOk()->assertJson(['skipped' => 'turned off']);
 
     expect(YakTask::count())->toBe(0)
-        ->and(Observation::where('kind', 'sentry.turned_off')->where('subject', '99001')->exists())->toBeTrue();
+        ->and(ObservationKind::of(Observation::where('kind', 'sentry.turned_off')->where('subject', '99001')->sole())->label)->toBe('Turned off');
     Queue::assertNothingPushed();
 });

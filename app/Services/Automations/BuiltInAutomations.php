@@ -87,8 +87,10 @@ class BuiltInAutomations
 
     /**
      * Leaves a trace of work that the switch stopped, so a quiet job never looks like a broken one.
+     *
+     * @param  array<string, mixed>  $metadata  what the Observations page shows about it
      */
-    public function recordStopped(BuiltInAutomation $automation, Repository $repository, string $what, ?string $subject = null, ?string $referenceUrl = null): void
+    public function recordStopped(BuiltInAutomation $automation, Repository $repository, string $what, ?string $subject = null, ?string $referenceUrl = null, array $metadata = []): void
     {
         $why = $this->isOn($automation) ? "\"{$automation->label()}\" does not work in {$repository->slug}" : "\"{$automation->label()}\" is off";
 
@@ -99,6 +101,7 @@ class BuiltInAutomations
             repo: $repository->slug,
             subject: $subject,
             referenceUrl: $referenceUrl,
+            metadata: $metadata,
         );
     }
 

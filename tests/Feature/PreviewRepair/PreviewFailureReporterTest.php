@@ -57,7 +57,9 @@ it('attaches a second failure with the same cause', function () {
     expect($second->id)->toBe($first->id)
         ->and(YakTask::count())->toBe(1)
         ->and($first->fresh()->deployments)->toHaveCount(2)
-        ->and(Observation::where('kind', 'preview_repair.duplicate')->exists())->toBeTrue();
+        ->and(Observation::where('kind', 'preview_repair.duplicate')->sole())
+        ->yak_task_id->toBe($first->yak_task_id)
+        ->metadata->toHaveKeys(['branch', 'phase', 'error']);
 });
 
 it('creates one repair for concurrent reports', function () {
