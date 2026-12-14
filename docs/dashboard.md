@@ -142,7 +142,11 @@ Feedback on the reviews Yak writes on pull requests. View all comments or group 
 
 ### Observations
 
-A log of what Yak noticed during scans and what it decided to do, including the times it took no action. Each row has the time, outcome (Acted or Took no action), source, repository and a short description, with a link to the task or the Sentry issue or commit behind it. Filter by repository and outcome. The page refreshes every 30 seconds.
+A timeline of what Yak noticed and what it decided, including the times it took no action. Each entry says what happened, the decision and the reason for it, and where a thread exists, how that thread stands. Entries of one day that repeat the same decision fold into one.
+
+Open an entry to see the checks Yak ran in order and the one that ended them, what Yak saw (branch, commit, step, error) and what came of the thread.
+
+Filter by outcome, repository and source, or search. The summary of the last 7 days filters too: choose a day, a reason, or a thread result. Choose it again to take the filter away. The page refreshes every 30 seconds.
 
 ## Insights
 

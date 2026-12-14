@@ -339,9 +339,9 @@ class ScanCiCommand extends Command
                     summary: "{$testClass} is still failing, but Yak is already on it.",
                     repo: $repository->slug,
                     subject: $testClass,
-                    referenceUrl: $claim->skipped_pr_url,
+                    referenceUrl: $claim->skipped_pr_url ?? $failure->buildUrl,
                     task: $claim->task,
-                    metadata: ['test_name' => $failure->testName],
+                    metadata: self::details($failure),
                 );
 
                 return false;
@@ -358,9 +358,9 @@ class ScanCiCommand extends Command
                     summary: "{$testClass} is covered by a ci-failure fix, so the flaky scan stepped aside.",
                     repo: $repository->slug,
                     subject: $testClass,
-                    referenceUrl: $ciFailureClaim->skipped_pr_url,
+                    referenceUrl: $ciFailureClaim->skipped_pr_url ?? $failure->buildUrl,
                     task: $ciFailureClaim->task,
-                    metadata: ['test_name' => $failure->testName],
+                    metadata: self::details($failure),
                 );
 
                 return false;
@@ -380,6 +380,18 @@ class ScanCiCommand extends Command
 
             return true;
         })->values();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function details(CIBuildFailure $failure): array
+    {
+        return array_filter([
+            'test_name' => $failure->testName,
+            'branch' => (string) $failure->branch,
+            'commit_sha' => (string) $failure->commitSha,
+        ]);
     }
 
     /**
