@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Channels\ChannelRegistry;
 use App\Channels\Contracts\NotificationDriver;
 use App\Channels\Slack\NotificationDriver as SlackNotificationDriver;
+use App\Channels\Slack\SlackText;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\NotificationType;
 use App\Enums\TaskMode;
@@ -44,6 +45,11 @@ class SendNotificationJob implements ShouldQueue
     private const int HEADLINE_TITLE_LENGTH = 80;
 
     /**
+     * An ordinary property with a default, so a job queued before it existed still has a value when it is read.
+     */
+    public ?string $publicRepoSentence = null;
+
+    /**
      * @param  bool  $personalize  False when the message is already in the Yak voice, for example a research answer with a report link appended after the rewrite.
      * @param  User|null  $actingUser  Who caused the event; a Cancelled notice names them.
      * @param  bool  $directMessagesOnly  True when the source channel was already told directly, as Linear's webhook does within its ten-second limit.
@@ -58,8 +64,9 @@ class SendNotificationJob implements ShouldQueue
         public readonly ?User $actingUser = null,
         public readonly bool $directMessagesOnly = false,
         public readonly ?TaskStop $stop = null,
-        public readonly ?string $publicRepoSentence = null,
+        ?string $publicRepoSentence = null,
     ) {
+        $this->publicRepoSentence = $publicRepoSentence;
         $this->onQueue('default');
     }
 
@@ -103,9 +110,8 @@ class SendNotificationJob implements ShouldQueue
             $personalizedMessage = $this->personalize && $this->stop === null
                 ? $this->keepNumberedOptions(YakPersonality::generate($this->type, $this->message))
                 : $this->message;
-            $personalizedMessage = PublicRepoSentence::appendTo($personalizedMessage, $this->publicRepoSentence);
-            $sourceMessage = $this->stop !== null ? StopMessage::forSourceChannel($this->task, $this->stop) : $personalizedMessage;
-            $directMessage = $this->stop !== null ? StopMessage::forDirectMessage($this->task, $this->stop) : $personalizedMessage;
+            $sourceMessage = $this->stop !== null ? StopMessage::forSourceChannel($this->task, $this->stop) : PublicRepoSentence::appendTo($personalizedMessage, $this->sentenceFor((string) $this->task->source === 'slack'));
+            $directMessage = $this->stop !== null ? StopMessage::forDirectMessage($this->task, $this->stop) : PublicRepoSentence::appendTo($personalizedMessage, $this->sentenceFor(true));
 
             if ($driver !== null) {
                 Telemetry::time('notification.sent', fn () => $driver->send($this->task, $this->type, $sourceMessage), [
@@ -121,6 +127,14 @@ class SendNotificationJob implements ShouldQueue
         } finally {
             TaskContext::clear();
         }
+    }
+
+    /**
+     * The fixed sentence for a destination; Slack reads `&`, `<` and `>` as markup, so it is escaped there.
+     */
+    private function sentenceFor(bool $isSlack): ?string
+    {
+        return $this->publicRepoSentence !== null && $isSlack ? SlackText::escape($this->publicRepoSentence) : $this->publicRepoSentence;
     }
 
     /**

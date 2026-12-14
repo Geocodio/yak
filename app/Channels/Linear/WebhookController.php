@@ -533,12 +533,12 @@ class WebhookController extends Controller
         $message = $parsedMessage['text'];
 
         if ($status === TaskStatus::AwaitingClarification && RepoClarificationResolver::awaitingRepoChoice($task)) {
-            RepoClarificationResolver::resolve($task, $message);
+            RepoClarificationResolver::resolve($task, $message, announcesPublicRepo: false);
 
             $task->refresh();
 
             if ($task->repo !== 'unknown') {
-                SendNotificationJob::dispatch($task, NotificationType::Progress, "Working in {$task->repo} now.", personalize: false);
+                SendNotificationJob::dispatch($task, NotificationType::Progress, "Working in {$task->repo} now.", personalize: false, publicRepoSentence: PublicRepoSentence::for($task));
             }
 
             return response()->json(['ok' => true, 'handled' => 'repo_clarification_reply']);

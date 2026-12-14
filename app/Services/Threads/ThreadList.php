@@ -381,13 +381,14 @@ class ThreadList
             // Everyone who can see a thread drives it and its sub-threads.
             $children = array_values($root->children->map(fn (Thread $child): array => [
                 ...self::row($child, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, [], false, false, $waits[$child->id]),
+                'isPublic' => $child->isResearchChild() ? (bool) $root->has_public_repo_limits : (bool) $child->has_public_repo_limits,
                 ...self::subThreadKeys($child, $subThreads[$child->id]),
                 'canClose' => $child->isOpen(),
             ])->all());
             $row = self::row($root, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, $children, in_array($root->id, $starredIds, true), true, $waits[$root->id]);
 
             if ($root->isChild()) {
-                $row = [...$row, ...self::subThreadKeys($root, $subThreads[$root->id])];
+                $row = [...$row, ...self::subThreadKeys($root, $subThreads[$root->id]), 'isPublic' => $root->hasPublicRepoLimits()];
             }
 
             if ($row['needsYouReason'] === null && $root->isOpen() && isset($accessRequests[$root->id])) {

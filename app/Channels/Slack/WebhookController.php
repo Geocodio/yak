@@ -221,7 +221,7 @@ class WebhookController extends Controller
                 ->first();
 
             if ($dummyTask !== null) {
-                SendNotificationJob::dispatch($dummyTask, NotificationType::Acknowledgment, "Working across repos: {$repoList}", publicRepoSentence: self::slackSentence(PublicRepoSentence::for($dummyTask, array_values(array_map(fn ($repository): string => $repository->slug, $detection->repositories->all())))));
+                SendNotificationJob::dispatch($dummyTask, NotificationType::Acknowledgment, "Working across repos: {$repoList}", publicRepoSentence: PublicRepoSentence::for($dummyTask, array_values(array_map(fn ($repository): string => $repository->slug, $detection->repositories->all()))));
             }
 
             Telemetry::feature('multi_repo_task', ['repos' => $detection->repositories->count()], source: 'slack');
@@ -284,17 +284,12 @@ class WebhookController extends Controller
         ]);
 
         TaskLogger::info($task, 'Task created', ['source' => 'slack', 'repo' => $repoSlug]);
-        SendNotificationJob::dispatch($task, NotificationType::Acknowledgment, "Task: {$task->description}", publicRepoSentence: self::slackSentence(PublicRepoSentence::for($task)));
+        SendNotificationJob::dispatch($task, NotificationType::Acknowledgment, "Task: {$task->description}", publicRepoSentence: PublicRepoSentence::for($task));
 
         $this->dispatchAgentJob($task);
         SendEarlyWarningJob::dispatch($task);
 
         return response()->json(['ok' => true, 'handled' => 'task_created', 'task_id' => $task->id]);
-    }
-
-    private static function slackSentence(?string $sentence): ?string
-    {
-        return $sentence === null ? null : SlackText::escape($sentence);
     }
 
     /**

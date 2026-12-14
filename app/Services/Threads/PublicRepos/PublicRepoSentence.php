@@ -4,9 +4,7 @@ namespace App\Services\Threads\PublicRepos;
 
 use App\Enums\GitHubVisibility;
 use App\Models\Repository;
-use App\Models\ThreadRepository;
 use App\Models\YakTask;
-use Illuminate\Support\Arr;
 
 /**
  * The fixed sentence that tells a person, in the first reply of a channel, that a request is about a public repo.
@@ -16,33 +14,38 @@ use Illuminate\Support\Arr;
 class PublicRepoSentence
 {
     /**
+     * Matches the last paragraph of a reply when it is this sentence, one line for each public repo of a request.
+     */
+    private const TRAILING_PATTERN = '/\n\n((?:[^\n]* (?:is a public repo|are public repos), so Yak works [^\n]*(?:\n|$))+)$/';
+
+    /**
      * The sentence for a task, or null when no repo of the request is known to be public. Once the task has a thread,
      * the thread's own flag decides for a request about one repo. `$otherRepos` are the repos of the same request
-     * that run as tasks of their own.
+     * that run as tasks of their own; each public one gets a line.
      *
      * @param  list<string>  $otherRepos
      */
     public static function for(YakTask $task, array $otherRepos = []): ?string
     {
-        $thread = $task->thread;
         $slugs = array_values(array_unique(array_filter(
-            [$task->repo, ...$otherRepos, ...($thread === null ? [] : ThreadRepository::query()->where('thread_id', $thread->id)->pluck('repo')->all())],
-            fn (mixed $slug): bool => is_string($slug) && $slug !== '' && $slug !== 'unknown',
+            [$task->repo, ...$otherRepos],
+            fn (string $slug): bool => $slug !== '' && $slug !== 'unknown',
         )));
-        $repositories = Repository::query()->whereIn('slug', $slugs)->get();
-        $publicSlugs = $repositories->filter(fn (Repository $repository): bool => ! $repository->is_workspace && $repository->github_visibility === GitHubVisibility::Public)->pluck('slug')->all();
+        $publicSlugs = Repository::query()->whereIn('slug', $slugs)->get()
+            ->filter(fn (Repository $repository): bool => ! $repository->is_workspace && $repository->github_visibility === GitHubVisibility::Public)
+            ->pluck('slug')
+            ->all();
+        $thread = $task->thread;
 
-        if ($publicSlugs === [] || ($thread !== null && count($slugs) === 1 && ! $thread->hasPublicRepoLimits())) {
+        if ($publicSlugs === [] || ($otherRepos === [] && $thread !== null && ! $thread->hasPublicRepoLimits())) {
             return null;
         }
 
-        $names = Arr::join($publicSlugs, ', ', ' and ');
-
-        if (count($publicSlugs) < count($slugs)) {
-            return "{$names} is a public repo, so its part runs in its own sub-thread with limited access, and that pull request is public.";
+        if ($otherRepos !== []) {
+            return implode("\n", array_map(fn (string $slug): string => "{$slug} is a public repo, so Yak works on it with limited access, and that pull request is public.", array_values(array_intersect($slugs, $publicSlugs))));
         }
 
-        return (count($publicSlugs) === 1 ? "{$names} is a public repo" : "{$names} are public repos") . ', so Yak works with limited access: private repos and connections are off, and the pull request is public.';
+        return "{$publicSlugs[0]} is a public repo, so Yak works with limited access: private repos and connections are off, and the pull request is public.";
     }
 
     /**
@@ -51,5 +54,19 @@ class PublicRepoSentence
     public static function appendTo(string $message, ?string $sentence): string
     {
         return $sentence === null ? $message : rtrim($message) . "\n\n" . $sentence;
+    }
+
+    /**
+     * A reply split into its text and the trailing sentence, so a channel can give the sentence a block of its own.
+     *
+     * @return array{0: string, 1: ?string}
+     */
+    public static function split(string $message): array
+    {
+        if (preg_match(self::TRAILING_PATTERN, $message, $matches, PREG_OFFSET_CAPTURE) !== 1) {
+            return [$message, null];
+        }
+
+        return [substr($message, 0, $matches[0][1]), rtrim($matches[1][0])];
     }
 }
