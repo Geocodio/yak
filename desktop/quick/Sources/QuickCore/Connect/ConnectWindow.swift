@@ -8,17 +8,17 @@ public final class ConnectWindow: NSWindow {
     override public var canBecomeKey: Bool { true }
 
     override public func sendEvent(_ event: NSEvent) {
-        let isPlainEscape =
-            event.type == .keyDown && event.keyCode == 53
-            && event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty
-        if isPlainEscape, let onEscape {
-            onEscape()
-            return
+        switch EscapeKey.action(for: event, firstResponder: firstResponder) {
+        case .handle where onEscape != nil:
+            onEscape?()
+        case .swallow:
+            break
+        default:
+            super.sendEvent(event)
         }
-        super.sendEvent(event)
     }
 
     override public func cancelOperation(_ sender: Any?) {
-        onEscape?()
+        if !EscapeKey.isComposing(firstResponder) { onEscape?() }
     }
 }
