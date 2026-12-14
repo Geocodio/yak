@@ -94,4 +94,69 @@ struct QuickPanelTests {
         panel.cancelOperation(nil)
         #expect(count == 1)
     }
+
+    private func shortcut(_ character: String, keyCode: UInt16, in panel: NSWindow, isARepeat: Bool = false)
+        -> NSEvent
+    {
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
+            windowNumber: panel.windowNumber, context: nil, characters: character,
+            charactersIgnoringModifiers: character, isARepeat: isARepeat, keyCode: keyCode)!
+    }
+
+    @Test(arguments: [("й", UInt16(12)), ("ц", UInt16(13)), ("ό", UInt16(12)), ("ς", UInt16(13))])
+    func theShortcutsWorkOnLayoutsWithoutLatinLetters(character: String, keyCode: UInt16) {
+        let panel = makePanel()
+        var closed = 0
+        panel.onCloseShortcut = { closed += 1 }
+        #expect(panel.performKeyEquivalent(with: shortcut(character, keyCode: keyCode, in: panel)))
+        #expect(closed == 1)
+    }
+
+    @Test func aLatinLetterOnAnotherKeyCodeIsJudgedByTheLetter() {
+        let panel = makePanel()
+        var closed = 0
+        panel.onCloseShortcut = { closed += 1 }
+        #expect(!panel.performKeyEquivalent(with: shortcut("x", keyCode: 12, in: panel)))
+        #expect(panel.performKeyEquivalent(with: shortcut("q", keyCode: 7, in: panel)))
+        #expect(closed == 1)
+    }
+
+    @Test func aHeldShortcutClosesOnceAndItsRepeatsAndTheReleaseAreHeldBack() {
+        let panel = makePanel()
+        var closed = 0
+        var released = 0
+        panel.onCloseShortcut = { closed += 1 }
+        panel.onCloseShortcutReleased = { released += 1 }
+        #expect(panel.performKeyEquivalent(with: shortcut("w", keyCode: 13, in: panel)))
+        #expect(panel.performKeyEquivalent(with: shortcut("w", keyCode: 13, in: panel, isARepeat: true)))
+        #expect(panel.performKeyEquivalent(with: shortcut("w", keyCode: 13, in: panel, isARepeat: true)))
+        #expect(closed == 1)
+        #expect(released == 0)
+        let keyUp = NSEvent.keyEvent(
+            with: .keyUp, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
+            context: nil, characters: "w", charactersIgnoringModifiers: "w", isARepeat: false, keyCode: 13)!
+        panel.sendEvent(keyUp)
+        #expect(released == 1)
+        #expect(panel.performKeyEquivalent(with: shortcut("w", keyCode: 13, in: panel)))
+        #expect(closed == 2)
+    }
+
+    private func click(at point: CGPoint, in panel: NSWindow) -> NSEvent {
+        NSEvent.mouseEvent(
+            with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+            windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+    }
+
+    @Test func aClickOutsideTheCardCountsAsOutside() {
+        let panel = makePanel()
+        var outside = 0
+        panel.cardFrame = { NSRect(x: 60, y: 84, width: 750, height: 142) }
+        panel.onClickOutside = { outside += 1 }
+        panel.sendEvent(click(at: CGPoint(x: 10, y: 10), in: panel))
+        panel.sendEvent(click(at: CGPoint(x: 400, y: 60), in: panel))
+        #expect(outside == 2)
+        panel.sendEvent(click(at: CGPoint(x: 400, y: 150), in: panel))
+        #expect(outside == 2)
+    }
 }

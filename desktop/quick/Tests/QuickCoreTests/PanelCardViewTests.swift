@@ -44,4 +44,15 @@ struct PanelCardViewTests {
         #expect(view.card.frame.minX == margins.left)
         #expect(view.frame.height - view.card.frame.maxY == margins.top)
     }
+
+    @Test func theShadowFollowsTheCardWithoutAnimation() {
+        let (window, view) = makeView()
+        _ = window
+        view.shadowLayer.removeAllAnimations()
+        view.setFrameSize(NSSize(width: view.frame.width, height: view.frame.height + 200))
+        view.needsLayout = true
+        view.layoutSubtreeIfNeeded()
+        #expect(view.shadowLayer.animationKeys() == nil)
+        #expect(view.shadowLayer.frame == view.card.frame)
+    }
 }

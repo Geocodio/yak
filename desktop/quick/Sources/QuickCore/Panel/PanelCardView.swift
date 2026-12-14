@@ -47,6 +47,10 @@ public final class PanelCardView: NSView {
     override public func layout() {
         super.layout()
         // The card keeps its size and its distance from the top, the window grows or shrinks below it.
+        // The shadow layer is not a view's own layer, so Core Animation would animate it behind the card.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         card.frame = NSRect(
             x: Self.margins.left, y: bounds.height - Self.margins.top - cardHeight, width: Self.cardWidth,
             height: cardHeight)

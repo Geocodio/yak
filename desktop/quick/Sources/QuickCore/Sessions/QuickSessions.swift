@@ -69,7 +69,8 @@ public final class QuickSessions {
         if failed { failedRequests.insert(id) } else { failedRequests.remove(id) }
     }
 
-    /// Reads the stored installations from disk and nothing else: no network, no session. After this `installations`
+    /// Reads the stored installations from disk and erases the folders of replaced sign-ins; no network, no session.
+    /// After this `installations`
     /// is complete, so the hotkey can work while the Yaks still have to answer.
     public func loadInstallations() async {
         installations = Self.ordered(await instances.all())

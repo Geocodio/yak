@@ -31,16 +31,6 @@ public struct Hotkey: Codable, Equatable, Sendable {
     @MainActor
     public var label: String { label(keyName: KeyboardLayout.character(forKeyCode:)) }
 
-    /// The modifiers as the flags of `NSEvent` and of the system's own shortcut list.
-    var cocoaModifiers: UInt32 {
-        var flags: UInt32 = 0
-        if modifiers & UInt32(cmdKey) != 0 { flags |= 1 << 20 }
-        if modifiers & UInt32(optionKey) != 0 { flags |= 1 << 19 }
-        if modifiers & UInt32(controlKey) != 0 { flags |= 1 << 18 }
-        if modifiers & UInt32(shiftKey) != 0 { flags |= 1 << 17 }
-        return flags
-    }
-
     /// `keyName` gives the character a key types, or nil when it types none.
     public func label(keyName: (UInt32) -> String?) -> String {
         var symbols = ""
@@ -84,25 +74,35 @@ public enum KeyboardLayout {
 }
 
 /// One of the keyboard shortcuts of macOS itself (Spotlight, screenshots, Mission Control), from `CopySymbolicHotKeys`.
-/// Carbon does not report these as taken.
+/// Carbon does not report these as taken. Its modifiers are Carbon values (`cmdKey`, `shiftKey`, `optionKey`,
+/// `controlKey`, and 131072 for the fn key).
 public struct SymbolicHotkey: Equatable, Sendable {
     public var keyCode: UInt32
-    public var cocoaModifiers: UInt32
+    public var modifiers: UInt32
     public var isEnabled: Bool
 
-    public init(keyCode: UInt32, cocoaModifiers: UInt32, isEnabled: Bool) {
+    /// Nil when a value does not fit, which a real entry never does.
+    public init?(keyCode: Int, modifiers: Int, isEnabled: Bool) {
+        guard let keyCode = UInt32(exactly: keyCode), let modifiers = UInt32(exactly: modifiers) else { return nil }
         self.keyCode = keyCode
-        self.cocoaModifiers = cocoaModifiers
+        self.modifiers = modifiers
         self.isEnabled = isEnabled
     }
 
-    private static let modifierMask: UInt32 = 1 << 20 | 1 << 19 | 1 << 18 | 1 << 17
+    private static let fnBit: UInt32 = 131_072
+    private static let ordinaryBits = UInt32(cmdKey | shiftKey | optionKey | controlKey)
+    /// Function keys, arrows and the keys beside them always carry the fn bit, so it says nothing there.
+    private static let keysWithFnBitAlwaysSet: Set<UInt32> = [
+        122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90,
+        123, 124, 125, 126, 115, 119, 116, 121, 117,
+    ]
 
     /// True when an enabled shortcut has the same key code and the same modifiers.
     public static func isTaken(_ hotkey: Hotkey, by shortcuts: [SymbolicHotkey]) -> Bool {
-        shortcuts.contains {
-            $0.isEnabled && $0.keyCode == hotkey.keyCode
-                && $0.cocoaModifiers & modifierMask == hotkey.cocoaModifiers
+        shortcuts.contains { shortcut in
+            guard shortcut.isEnabled, shortcut.keyCode == hotkey.keyCode else { return false }
+            let bits = keysWithFnBitAlwaysSet.contains(shortcut.keyCode) ? ordinaryBits : ordinaryBits | fnBit
+            return shortcut.modifiers & bits == hotkey.modifiers
         }
     }
 
@@ -117,7 +117,7 @@ public struct SymbolicHotkey: Equatable, Sendable {
                 let modifiers = entry[kHISymbolicHotKeyModifiers as String] as? Int,
                 let enabled = entry[kHISymbolicHotKeyEnabled as String] as? Bool
             else { return nil }
-            return SymbolicHotkey(keyCode: UInt32(code), cocoaModifiers: UInt32(modifiers), isEnabled: enabled)
+            return SymbolicHotkey(keyCode: code, modifiers: modifiers, isEnabled: enabled)
         }
     }
 }

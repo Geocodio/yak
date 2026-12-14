@@ -16,8 +16,9 @@ private let hotkeyIdentifier: UInt32 = 1
 ///
 /// What it can tell: the registration is exclusive, so a key that another app registered exclusively is refused
 /// (`takenByAnotherApp`), and so is a key that an enabled shortcut of macOS itself uses. What it cannot tell: an app
-/// that registered the same key without the exclusive option, or watches keys by another means, is not detected; both
-/// then receive the key.
+/// that registered the same key without the exclusive option is not detected, and our exclusive registration then
+/// takes the key from it: the Carbon header says an exclusive registration stops normal registrants from receiving it.
+/// An app that watches keys by another means (an event tap) is not detected and still sees the key.
 @MainActor
 final class HotkeyCenter {
     var onPress: () -> Void = {}

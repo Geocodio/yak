@@ -81,11 +81,9 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
     /// or Connect is open, and the hotkey window when not.
     func hotkeyPressed() {
         guard let panel, let services else { return }
-        panel.beginOpeningInterval()
         if panel.isOpen {
             panel.close()
         } else if services.sessions.installations.isEmpty || connectWindow?.isOpen == true {
-            panel.dropOpeningInterval()
             showConnect()
         } else {
             panel.show()

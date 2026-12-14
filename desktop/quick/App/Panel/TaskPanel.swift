@@ -20,6 +20,7 @@ final class TaskPanel: NSObject, NSWindowDelegate {
     private let textView: QuickTextView
     private var lifecycle = PanelLifecycle()
     private var ghost: NSPanel?
+    private var isHoldingKey = false
     private var visibleFrame: CGRect?
     private let signposter = OSSignposter(subsystem: Bundle.main.bundleIdentifier ?? "quick", category: "panel")
     private var openingInterval: OSSignpostIntervalState?
@@ -32,20 +33,20 @@ final class TaskPanel: NSObject, NSWindowDelegate {
         panel.contentView = content
         panel.delegate = self
         panel.onEscape = { [weak self] in self?.close() }
-        panel.onCloseShortcut = { [weak self] in self?.close() }
+        panel.onCloseShortcut = { [weak self] in self?.close(keepingKeyUntilReleased: true) }
+        panel.onCloseShortcutReleased = { [weak self] in self?.finishHeldClose() }
+        panel.cardFrame = { [weak content] in content?.cardFrame ?? .zero }
+        panel.onClickOutside = { [weak self] in self?.close() }
         textView.onFirstKey = { [weak self] in self?.endOpeningInterval() }
     }
 
     /// True from the moment the panel is shown until it starts to close.
     var isOpen: Bool { lifecycle.isOpen }
 
-    /// The hotkey was pressed: the interval of the measurement starts here, before anything decides what opens.
-    func beginOpeningInterval() {
+    /// Starts the interval of the measurement, once, when the press opens the panel.
+    private func beginOpeningInterval() {
         if openingInterval == nil { openingInterval = signposter.beginInterval("open") }
     }
-
-    /// The press opens another window: nothing is measured.
-    func dropOpeningInterval() { endOpeningInterval() }
 
     func toggle() {
         if isOpen { close() } else { show() }
@@ -55,6 +56,7 @@ final class TaskPanel: NSObject, NSWindowDelegate {
     /// once with full opacity.
     func show() {
         beginOpeningInterval()
+        finishHeldClose()
         if lifecycle.open() { removeGhost() }
         let displays = NSScreen.screens.map { PanelPlacement.Display(frame: $0.frame, visibleFrame: $0.visibleFrame) }
         if let visible = PanelPlacement.visibleFrame(containing: NSEvent.mouseLocation, in: displays) {
@@ -69,13 +71,21 @@ final class TaskPanel: NSObject, NSWindowDelegate {
         panel.makeFirstResponder(textView)
     }
 
-    func close() {
+    /// Closes the panel. With `keepingKeyUntilReleased` (a held Command-W or Command-Q) the panel stays invisible and
+    /// keeps the keyboard until the key is released, so key repeats do not reach the app that comes to the front.
+    func close(keepingKeyUntilReleased: Bool = false) {
         let frame = panel.frame
         let outcome = lifecycle.close(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         guard outcome != .none else { return }
-        endOpeningInterval()
+        abandonOpeningInterval()
         let picture = snapshot()
-        panel.orderOut(nil)
+        if keepingKeyUntilReleased {
+            panel.alphaValue = 0
+            panel.ignoresMouseEvents = true
+            isHoldingKey = true
+        } else {
+            panel.orderOut(nil)
+        }
         guard case .fade(let generation) = outcome, let picture else { return }
         showGhost(picture, frame: frame)
         NSAnimationContext.runAnimationGroup { context in
@@ -95,7 +105,17 @@ final class TaskPanel: NSObject, NSWindowDelegate {
         panel.setFrame(PanelPlacement.resized(panel.frame, toHeight: height, in: visible), display: true)
     }
 
+    /// The held key was released, or the panel lost the keyboard: the invisible panel leaves the screen.
+    private func finishHeldClose() {
+        guard isHoldingKey else { return }
+        isHoldingKey = false
+        panel.orderOut(nil)
+        panel.alphaValue = 1
+        panel.ignoresMouseEvents = false
+    }
+
     func windowDidResignKey(_ notification: Notification) {
+        finishHeldClose()
         if isOpen, !keepsOpenWhenResigned() { close() }
     }
 
@@ -142,7 +162,13 @@ final class TaskPanel: NSObject, NSWindowDelegate {
 
     private func endOpeningInterval() {
         guard let openingInterval else { return }
-        signposter.endInterval("open", openingInterval)
+        signposter.endInterval("open", openingInterval, "first key")
+        self.openingInterval = nil
+    }
+
+    private func abandonOpeningInterval() {
+        guard let openingInterval else { return }
+        signposter.endInterval("open", openingInterval, "closed before a key")
         self.openingInterval = nil
     }
 }
@@ -200,6 +226,9 @@ final class QuickPanelContent: NSView {
             scroll.heightAnchor.constraint(equalToConstant: 56),
         ])
     }
+
+    /// The card in window coordinates.
+    var cardFrame: NSRect { cardView.card.frame }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 }

@@ -94,26 +94,55 @@ struct HotkeyHoldFilterTests {
 struct SymbolicHotkeyTests {
     private let command = UInt32(cmdKey)
     private let option = UInt32(optionKey)
+    private let shift = UInt32(shiftKey)
+    private let control = UInt32(controlKey)
 
-    @Test func carbonModifiersBecomeTheFlagsOfTheSystemList() {
-        let flags = Hotkey(keyCode: 49, modifiers: command | option | UInt32(controlKey) | UInt32(shiftKey))
-            .cocoaModifiers
-        #expect(flags == (1 << 20 | 1 << 19 | 1 << 18 | 1 << 17))
+    /// Entries as `CopySymbolicHotKeys` gives them: Carbon modifier values.
+    private func entry(_ keyCode: Int, _ modifiers: Int, enabled: Bool = true) -> SymbolicHotkey? {
+        SymbolicHotkey(keyCode: keyCode, modifiers: modifiers, isEnabled: enabled)
     }
 
-    @Test func anEnabledSystemShortcutOnTheSameKeyIsTaken() {
-        let spotlight = SymbolicHotkey(keyCode: 49, cocoaModifiers: 1 << 20, isEnabled: true)
-        #expect(SymbolicHotkey.isTaken(Hotkey(keyCode: 49, modifiers: command), by: [spotlight]))
+    @Test func spotlightOnOptionCommandSpaceIsTaken() throws {
+        let spotlight = try #require(entry(49, 2304))
+        #expect(SymbolicHotkey.isTaken(Hotkey(keyCode: 49, modifiers: option | command), by: [spotlight]))
+        #expect(!SymbolicHotkey.isTaken(Hotkey(keyCode: 49, modifiers: command), by: [spotlight]))
     }
 
-    @Test func aDisabledOrDifferentShortcutIsNotInTheWay() {
-        let disabled = SymbolicHotkey(keyCode: 49, cocoaModifiers: 1 << 20, isEnabled: false)
-        let other = SymbolicHotkey(keyCode: 49, cocoaModifiers: 1 << 20 | 1 << 19, isEnabled: true)
-        #expect(!SymbolicHotkey.isTaken(Hotkey(keyCode: 49, modifiers: command), by: [disabled, other]))
+    @Test func shiftCommandSpaceIsNotOptionCommandSpace() throws {
+        let other = try #require(entry(49, 768))
+        #expect(!SymbolicHotkey.isTaken(Hotkey(keyCode: 49, modifiers: option | command), by: [other]))
+        #expect(SymbolicHotkey.isTaken(Hotkey(keyCode: 49, modifiers: shift | command), by: [other]))
     }
 
-    @Test func theFunctionKeyFlagOfTheSystemListIsIgnored() {
-        let entry = SymbolicHotkey(keyCode: 96, cocoaModifiers: 1 << 23, isEnabled: true)
-        #expect(SymbolicHotkey.isTaken(Hotkey(keyCode: 96, modifiers: 0), by: [entry]))
+    @Test func theFunctionBitIsAlwaysSetOnAFunctionKey() throws {
+        let f11 = try #require(entry(103, 131072))
+        #expect(SymbolicHotkey.isTaken(Hotkey(keyCode: 103, modifiers: 0), by: [f11]))
+        #expect(!SymbolicHotkey.isTaken(Hotkey(keyCode: 103, modifiers: shift), by: [f11]))
+    }
+
+    @Test func theFunctionBitCountsOnALetter() throws {
+        let fnControlF = try #require(entry(3, 135168))
+        #expect(!SymbolicHotkey.isTaken(Hotkey(keyCode: 3, modifiers: control), by: [fnControlF]))
+        #expect(!SymbolicHotkey.isTaken(Hotkey(keyCode: 3, modifiers: 0), by: [fnControlF]))
+    }
+
+    @Test func anArrowIgnoresTheFunctionBitToo() throws {
+        let arrow = try #require(entry(126, 131072 | 4096))
+        #expect(SymbolicHotkey.isTaken(Hotkey(keyCode: 126, modifiers: control), by: [arrow]))
+    }
+
+    @Test func anEntryWithoutAKeyMatchesNothing() throws {
+        let none = try #require(entry(65535, 0))
+        #expect(!SymbolicHotkey.isTaken(Hotkey(keyCode: 16, modifiers: command), by: [none]))
+    }
+
+    @Test func aDisabledEntryIsNotInTheWay() throws {
+        let disabled = try #require(entry(49, 2304, enabled: false))
+        #expect(!SymbolicHotkey.isTaken(Hotkey(keyCode: 49, modifiers: option | command), by: [disabled]))
+    }
+
+    @Test func aValueThatIsNotAKeyCodeIsNoEntry() {
+        #expect(entry(-1, 0) == nil)
+        #expect(entry(49, -5) == nil)
     }
 }
