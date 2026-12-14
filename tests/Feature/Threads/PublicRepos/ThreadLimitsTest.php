@@ -527,13 +527,13 @@ it('keeps a run that waits or recovers while the visibility is only unknown', fu
         app(RunnerRecovery::class)->recover($thread->fresh(), $events);
     }
 
-    expect($run->fresh()->turn_state)->toBe($road === 'dispatch' ? TurnState::Running : TurnState::Running);
+    expect($run->fresh()->turn_state)->toBe(TurnState::Running);
 })->with(['dispatch', 'recovery']);
 
 it('records an account failure that comes in the same change as a stop for a public repo', function (): void {
     [$thread, $run] = publicRepoLostAccessWorld();
-    $run->forceFill(['prompt_uuid' => 'prompt-1', 'restart_count' => 1])->save();
-    $change = new TurnTrackerChange(uuidStates: ['prompt-1' => TurnMessageState::Completed], failure: new AccountFailure(AccountFailureKind::UsageLimit));
+    $run->forceFill(['prompt_uuid' => '0b7c1f52-6a3e-4d8f-9c21-5e4a7b9d1f30', 'restart_count' => 1])->save();
+    $change = new TurnTrackerChange(uuidStates: ['0b7c1f52-6a3e-4d8f-9c21-5e4a7b9d1f30' => TurnMessageState::Completed], failure: new AccountFailure(AccountFailureKind::UsageLimit));
     $events = [];
 
     $apply = new ReflectionMethod(ThreadDriver::class, 'applyChange');
