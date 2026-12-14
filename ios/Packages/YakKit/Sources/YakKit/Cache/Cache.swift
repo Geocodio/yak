@@ -282,17 +282,14 @@ public actor Cache {
         delete(root)
     }
 
-    /// Removes every cached copy of server content and keeps what the person wrote: the composer drafts.
+    /// Removes every cached copy of server content and keeps what the person wrote: the composer drafts. The drafts
+    /// stay where they are, so no failure and no crash can lose them.
     public func eraseKeepingComposerDrafts() {
-        let threads = (try? files.list("\(root)/threads")) ?? []
-        var kept: [(path: String, data: Data)] = []
-        for path in threads.map({ "\(root)/threads/\($0)/composer.json" }) + [composerPath(.newThread)] {
-            if let data = (try? files.read(path)) ?? nil { kept.append((path, data)) }
-        }
-        delete(root)
-        for entry in kept {
-            do { try files.write(entry.data, to: entry.path, protection: .complete) } catch {
-                logFailure("draft not kept: \(Swift.type(of: error))")
+        let keptAtRoot: Set<String> = ["threads", "new-thread.json"]
+        for name in (try? files.list(root)) ?? [] where !keptAtRoot.contains(name) { delete("\(root)/\(name)") }
+        for thread in (try? files.list("\(root)/threads")) ?? [] {
+            for name in (try? files.list("\(root)/threads/\(thread)")) ?? [] where name != "composer.json" {
+                delete("\(root)/threads/\(thread)/\(name)")
             }
         }
     }

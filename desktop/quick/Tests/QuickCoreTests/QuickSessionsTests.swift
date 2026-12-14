@@ -57,6 +57,23 @@ private let twoHost = "two.example.test"
     /// A new `QuickSessions` over the same stores, as after the app starts again.
     func restarted() -> QuickSessions { Self.make(instances, tokens, defaults, environment, clock) }
 
+    /// A sign-in as `userID`, the way the Mac app signs in: through `Pairing`, which stores the entry.
+    @discardableResult
+    func signIn(_ host: String, as userID: String, token: String) async throws -> Instance {
+        transport.setPair(host, userID: userID, token: token)
+        let transport = transport
+        let pairing = Pairing(
+            makeClient: {
+                APIClient(
+                    baseURL: $0, token: nil, transport: transport, appVersion: "1.0", systemDescription: "test",
+                    sleep: { _ in })
+            }, instances: instances, sleep: { _ in }, platform: .mac)
+        let link = try #require(
+            PairingLink(url: URL(string: "yak://pair?url=https%3A%2F%2F\(host)&code=abc")!))
+        let device = DeviceDescription(name: "Mac", model: "Mac", osVersion: "15", appVersion: "1")
+        return try await pairing.pair(link: link, device: device)
+    }
+
     @discardableResult
     func pair(_ host: String, token: String = "secret", name: String? = nil) async throws -> Instance {
         try await instances.add(url: URL(string: "https://\(host)")!, name: name ?? host, userName: "Sam", token: token)
@@ -190,6 +207,88 @@ private let twoHost = "two.example.test"
         #expect(try harness.tokens.token(for: one.id) == "new")
         #expect(harness.sessions.health(one.id) == .ready)
         #expect(await harness.sessions.session(one.id)?.composerDraft(.newThread)?.text == "kept text")
+    }
+
+    // MARK: People
+
+    @Test func theSamePersonSigningInAgainKeepsTheDraftAndTheWaitingTask() async throws {
+        let harness = Harness([oneHost: ok])
+        let first = try await harness.signIn(oneHost, as: "u1", token: "one")
+        await harness.sessions.start()
+        let session = try #require(harness.sessions.session(first.id))
+        await session.saveComposerDraft(ComposerDraft(text: "half a thought"), for: .newThread)
+        harness.transport.setOthers(oneHost, .fail)
+        _ = try await session.send(OutboxDraft(target: .thread("t1"), text: "waiting task"))
+        let again = try await harness.signIn(oneHost, as: "u1", token: "two")
+        #expect(again.id == first.id)
+        await harness.sessions.add(again)
+        let renewed = try #require(harness.sessions.session(first.id))
+        #expect(await renewed.composerDraft(.newThread)?.text == "half a thought")
+        await waitUntil("outbox loaded") { await renewed.outbox()?.items().map(\.text) == ["waiting task"] }
+    }
+
+    @Test func anotherPersonGetsNeitherAndNothingIsSentWithTheNewToken() async throws {
+        let harness = Harness([oneHost: ok])
+        let first = try await harness.signIn(oneHost, as: "u1", token: "one")
+        await harness.sessions.start()
+        harness.sessions.setDefault(first.id)
+        let session = try #require(harness.sessions.session(first.id))
+        await session.saveComposerDraft(ComposerDraft(text: "first person's text"), for: .newThread)
+        harness.transport.setOthers(oneHost, .fail)
+        _ = try await session.send(OutboxDraft(target: .thread("t1"), text: "first person's task"))
+        harness.transport.setOthers(oneHost, .ok)
+
+        let second = try await harness.signIn(oneHost, as: "u2", token: "two")
+        #expect(second.id != first.id)
+        harness.transport.setMe(oneHost, .hang)
+        let adding = Task { await harness.sessions.add(second) }
+        await waitUntil("the new session asks me") { harness.sessions.session(second.id) != nil }
+        let requestsBefore = harness.transport.requests.filter {
+            $0.hasPrefix("POST") && $0.contains("/device") == false
+        }
+        await harness.sessions.wake()
+        await harness.sessions.networkChanged(isOnline: true)
+        #expect(
+            harness.transport.requests.filter { $0.hasPrefix("POST") && $0.contains("/device") == false }
+                == requestsBefore)
+        adding.cancel()
+        await adding.value
+
+        #expect(harness.sessions.installations.map(\.id) == [second.id])
+        #expect(harness.sessions.defaultInstallation?.id == second.id)
+        #expect(harness.sessions.session(first.id) == nil)
+        #expect(try harness.environment.files.list(InstanceFolders.folder(first.id)).isEmpty)
+        #expect(try harness.tokens.token(for: first.id) == nil)
+        let fresh = try #require(harness.sessions.session(second.id))
+        #expect(await fresh.composerDraft(.newThread) == nil)
+        #expect(await fresh.outbox()?.items().isEmpty == true)
+    }
+
+    @Test func anOfflineStartWithAKnownPersonShowsTheDraftAtOnceAndAcceptsATask() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.signIn(oneHost, as: "u1", token: "one")
+        await harness.sessions.start()
+        await harness.sessions.session(one.id)?.saveComposerDraft(ComposerDraft(text: "typed"), for: .newThread)
+        harness.transport.setMe(oneHost, .fail(.notConnectedToInternet))
+        harness.transport.setOthers(oneHost, .fail)
+        let offline = harness.restarted()
+        await offline.start()
+        let session = try #require(offline.session(one.id))
+        #expect(await session.composerDraft(.newThread)?.text == "typed")
+        _ = try await session.send(OutboxDraft(target: .thread("t1"), text: "typed offline"))
+        await waitUntil("accepted") { await session.outbox()?.items().map(\.text) == ["typed offline"] }
+    }
+
+    @Test func foldersOfNoKnownInstallationGoAtStart() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.signIn(oneHost, as: "u1", token: "one")
+        let orphan = UUID()
+        let files = harness.environment.files
+        try files.write(Data("x".utf8), to: InstanceFolders.cache(orphan) + "/a.json", protection: .untilFirstUnlock)
+        try files.write(Data("x".utf8), to: InstanceFolders.cache(one.id) + "/a.json", protection: .untilFirstUnlock)
+        await harness.sessions.start()
+        #expect(try files.list(InstanceFolders.folder(orphan)).isEmpty)
+        #expect(try files.read(InstanceFolders.cache(one.id) + "/a.json") != nil)
     }
 
     // MARK: Independence

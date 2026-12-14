@@ -162,7 +162,7 @@ public actor Pairing {
         do {
             instance = try await instances.add(
                 url: url, name: url.host ?? url.absoluteString, userName: response.user.name,
-                token: response.token)
+                token: response.token, userID: response.user.id.value, separatesPeople: platform == .mac)
         } catch { throw .other("storage_failed") }
         do {
             let me = try await client.authenticated(token: response.token).send(.me())

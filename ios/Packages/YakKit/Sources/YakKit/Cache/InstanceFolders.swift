@@ -2,10 +2,12 @@ import Foundation
 
 /// Every path under the app group, so the app and its extensions agree on where things live.
 public enum InstanceFolders {
+    /// Everything of one instance: its cache, outbox and uploads.
+    public static func folder(_ instance: UUID) -> String { "instances/\(instance.uuidString)" }
+    /// The folder that holds one folder per instance.
+    public static let instances = "instances"
     public static func cache(_ instance: UUID) -> String { "instances/\(instance.uuidString)/cache" }
     public static func outbox(_ instance: UUID) -> String { "instances/\(instance.uuidString)/outbox" }
-    /// Whose drafts and waiting tasks an instance's folder holds; outside the cache, so a wipe of the cache keeps it.
-    public static func person(_ instance: UUID) -> String { "instances/\(instance.uuidString)/person.json" }
     public static func uploads(_ instance: UUID) -> String { "\(outbox(instance))/uploads" }
     /// The web archives of threads, for reading them offline; part of the cache, so erasing the cache erases them.
     public static func offlineCopies(_ instance: UUID) -> String { "\(cache(instance))/offline-copies" }

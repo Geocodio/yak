@@ -146,8 +146,17 @@ public actor InstanceStore {
     }
 
     /// An entry with the same URL is replaced in place, so there is never a duplicate row.
+    /// With `separatesPeople`, an entry of the same address that belongs to another person (or to nobody known) is
+    /// replaced by a new instance with a new id, and the old entry and its token go in the same step. The id keys
+    /// every draft, waiting task and cache, so the new person starts with none of them.
     @discardableResult
-    public func add(url: URL, name: String, userName: String, token: String, id: UUID? = nil) throws -> Instance {
+    public func add(
+        url: URL, name: String, userName: String, token: String, id: UUID? = nil, userID: String? = nil,
+        separatesPeople: Bool = false
+    ) throws -> Instance {
+        if separatesPeople, let old = instances.first(where: { $0.url == url }), old.userID != userID || userID == nil {
+            return try replace(old, url: url, name: name, userName: userName, token: token, id: id, userID: userID)
+        }
         let existingIndex = instances.firstIndex { $0.url == url }
         var instance =
             existingIndex.map { instances[$0] }
@@ -155,6 +164,7 @@ public actor InstanceStore {
         instance.name = name
         instance.userName = userName
         instance.lastUsedAt = now()
+        if let userID { instance.userID = userID }
         try tokens.setToken(token, for: instance.id)
         if let existingIndex {
             instances[existingIndex] = instance
@@ -162,6 +172,24 @@ public actor InstanceStore {
             instance.tint = InstanceTint.assign(for: instance.id, taken: instances.compactMap(\.tint))
             instances.append(instance)
         }
+        activeID = instance.id
+        try persist()
+        return instance
+    }
+
+    private func replace(
+        _ old: Instance, url: URL, name: String, userName: String, token: String, id: UUID?, userID: String?
+    ) throws -> Instance {
+        let instance = Instance(
+            id: id ?? UUID(), url: url, name: name, userName: userName, lastUsedAt: now(), tint: old.tint,
+            userID: userID)
+        try tokens.setToken(token, for: instance.id)
+        do { try tokens.removeToken(for: old.id) } catch {
+            try? tokens.removeToken(for: instance.id)
+            throw error
+        }
+        instances.removeAll { $0.id == old.id }
+        instances.append(instance)
         activeID = instance.id
         try persist()
         return instance

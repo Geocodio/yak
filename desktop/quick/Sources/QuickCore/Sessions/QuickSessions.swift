@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import Observation
 import YakKit
 
@@ -70,7 +71,9 @@ public final class QuickSessions {
     /// Starts a session for every stored installation at the same time, watches the network and asks the installations
     /// that are too old again every half hour.
     public func start() async {
-        installations = Self.ordered(await instances.all())
+        let stored = await instances.all()
+        installations = Self.ordered(stored)
+        removeFolders(keeping: Set(stored.map(\.id)))
         if networkWatcher == nil {
             let updates = networkUpdates()
             networkWatcher = Task { [weak self] in
@@ -92,8 +95,9 @@ public final class QuickSessions {
         }
     }
 
-    /// Adds an installation the sign-in just stored, or replaces the sign-in of one that is already here. The
-    /// installation keeps its id, so its drafts and waiting tasks stay where they are.
+    /// Adds an installation the sign-in just stored, or replaces the sign-in of one that is already here. The same
+    /// person keeps the id, so drafts and waiting tasks stay where they are. Another person arrives with a new id: the
+    /// old session ends and the old id's folder is erased, and the default moves to the new id.
     public func add(_ instance: Instance) async {
         let existing = installations.first { $0.url == instance.url }
         if let existing {
@@ -102,6 +106,11 @@ public final class QuickSessions {
         }
         failedRequests.remove(instance.id)
         installations = Self.ordered(installations.filter { $0.url != instance.url } + [instance])
+        if let existing, existing.id != instance.id {
+            statuses[existing.id] = nil
+            removeFolders(keeping: Set(installations.map(\.id)))
+            if defaultID == existing.id { setDefault(instance.id) }
+        }
         if defaultID == nil || defaultInstallation == nil { setDefault(instance.id) }
         await startSession(for: instance)
     }
@@ -200,6 +209,21 @@ public final class QuickSessions {
     private func forEachInstallation(_ work: @escaping @MainActor @Sendable (Instance) async -> Void) async {
         await withTaskGroup(of: Void.self) { group in
             for instance in installations { group.addTask { await work(instance) } }
+        }
+    }
+
+    /// Erases the folder of every instance that is not in `known`, so what another person left is gone and nothing can
+    /// send from it. A folder that cannot be erased is logged and tried again at the next start.
+    private func removeFolders(keeping known: Set<UUID>) {
+        let files = makeEnvironment().files
+        let names: [String]
+        do { names = try files.list(InstanceFolders.instances) } catch { return }
+        for name in names {
+            guard let id = UUID(uuidString: name), !known.contains(id) else { continue }
+            do { try files.remove(InstanceFolders.folder(id)) } catch {
+                Logger(subsystem: "QuickCore", category: "QuickSessions")
+                    .error("folder not erased: \(String(describing: type(of: error)), privacy: .public)")
+            }
         }
     }
 

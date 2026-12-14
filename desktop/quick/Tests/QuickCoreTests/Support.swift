@@ -54,10 +54,17 @@ final class HostTransport: HTTPTransport, @unchecked Sendable {
     private var me: [String: MeAnswer]
     private var others: [String: OtherAnswer] = [:]
     private var seen: [String] = []
+    private var pairing: [String: String] = [:]
 
     init(_ me: [String: MeAnswer]) { self.me = me }
 
     func setMe(_ host: String, _ answer: MeAnswer) { lock.withLock { me[host] = answer } }
+    /// The answer of `device/pair` on a host: the person it signs in and the token it hands out.
+    func setPair(_ host: String, userID: String, token: String) {
+        let body =
+            #"{"token":"\#(token)","device":{"id":"d1","name":"Mac","kind":"mac"},"user":{"id":"\#(userID)","name":"Sam","email":"person@example.test"}}"#
+        lock.withLock { pairing[host] = body }
+    }
     func setOthers(_ host: String, _ answer: OtherAnswer) { lock.withLock { others[host] = answer } }
     var requests: [String] { lock.withLock { seen } }
 
@@ -65,6 +72,10 @@ final class HostTransport: HTTPTransport, @unchecked Sendable {
         let url = try #require(request.url)
         let host = url.host() ?? ""
         let isMe = url.path.hasSuffix("/me")
+        if url.path.hasSuffix("/device/pair"), let body = lock.withLock({ pairing[host] }) {
+            lock.withLock { seen.append("POST \(host)/device/pair") }
+            return try reply(url, 200, body, [:])
+        }
         let (meAnswer, otherAnswer) = lock.withLock {
             seen.append("\(request.httpMethod ?? "GET") \(host)\(isMe ? "/me" : "")")
             return (me[host], others[host] ?? .ok)

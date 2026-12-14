@@ -158,61 +158,49 @@ private func listPath(_ id: UUID) -> String { "\(InstanceFolders.cache(id))/list
         await rig.session.stop()
     }
 
-    @Test func theSamePersonSigningInAgainKeepsTheDraftAndTheWaitingTask() async throws {
-        let rig = try await makeRig(keepsLocalData: true)
+    @Test func erasingAfterAnUnseenRevokeClosesTheOpenThreadsFirst() async throws {
+        let rig = try await makeRig(keepsLocalData: false)
+        let show = try decoded(ThreadShow.self, "scenario-thread-show")
+        let cache = Cache(instance: rig.instance.id, files: rig.files, clock: rig.clock)
+        await cache.saveThread(threadID, CachedThread(show: show, events: [], lastSequence: 0, firstLoadedAfter: 0))
         await rig.session.start()
-        await rig.transport.hold(messages)
-        let item = try await rig.session.send(OutboxDraft(target: .thread(threadID), text: "waiting task"))
-        await rig.session.saveComposerDraft(ComposerDraft(text: "half a thought"), for: .newThread)
-        try await revoke(rig)
-        try rig.tokens.setToken("new-token", for: rig.instance.id)
-        let statuses = StreamRecorder(await rig.session.statuses())
-        await rig.session.start()
-        _ = try await statuses.next { $0 == .active }
-        #expect(await rig.session.composerDraft(.newThread)?.text == "half a thought")
-        let outbox = try #require(await rig.session.outbox())
-        #expect(await outbox.items().map(\.id) == [item.id])
-        await rig.transport.release(messages)
+        _ = await rig.session.openThread(threadID)
+        await rig.session.eraseCachedContent()
         await rig.session.stop()
+        #expect(try rig.files.list(InstanceFolders.cache(rig.instance.id)).isEmpty)
     }
 
-    @Test func anotherPersonGetsNeitherAndNothingIsSent() async throws {
-        let rig = try await makeRig(keepsLocalData: true)
-        await rig.session.start()
-        await rig.transport.hold(messages)
-        _ = try await rig.session.send(OutboxDraft(target: .thread(threadID), text: "first person's task"))
-        await rig.transport.waitForRequests(1, on: messages)
-        await rig.session.saveComposerDraft(ComposerDraft(text: "first person's text"), for: .newThread)
-        try await revoke(rig)
-        await rig.transport.on(meRoute, try meAnswer(userID: "second"))
-        try rig.tokens.setToken("new-token", for: rig.instance.id)
-        let statuses = StreamRecorder(await rig.session.statuses())
-        await rig.session.start()
-        _ = try await statuses.next { $0 == .active }
-        #expect(await rig.session.composerDraft(.newThread) == nil)
-        #expect(await rig.session.outbox()?.items().isEmpty == true)
-        #expect(await rig.transport.requests(on: messages).count == 1)
-        await rig.session.stop()
+    @Test func keepingTheDraftsNeverRewritesThem() async throws {
+        let base = InMemoryFileStore()
+        let files = WriteBlockingStore(base: base)
+        let id = UUID()
+        let cache = Cache(instance: id, files: files, clock: ManualClock())
+        await cache.saveComposerDraft(ComposerDraft(text: "kept"), for: .newThread)
+        await cache.saveComposerDraft(ComposerDraft(text: "thread draft"), for: .thread("d0e515ef"))
+        await cache.saveThreadList(try decoded(ThreadList.self, "scenario-thread-list"), filter: .mine)
+        files.blocksWrites = true
+        await cache.eraseKeepingComposerDrafts()
+        #expect(await cache.composerDraft(.newThread)?.text == "kept")
+        #expect(await cache.composerDraft(.thread("d0e515ef"))?.text == "thread draft")
+        #expect(try base.read(listPath(id)) == nil)
     }
+}
 
-    @Test func whenThePersonIsNotKnownYetNothingIsSentAndNoDraftShows() async throws {
-        let rig = try await makeRig(keepsLocalData: true)
-        await rig.session.start()
-        await rig.transport.hold(messages)
-        _ = try await rig.session.send(OutboxDraft(target: .thread(threadID), text: "waiting task"))
-        await rig.transport.waitForRequests(1, on: messages)
-        await rig.session.saveComposerDraft(ComposerDraft(text: "half a thought"), for: .newThread)
-        try await revoke(rig)
-        await rig.transport.on(meRoute, .json(503, #"{"error":"unavailable","message":"Down."}"#))
-        try rig.tokens.setToken("new-token", for: rig.instance.id)
-        let statuses = StreamRecorder(await rig.session.statuses())
-        await rig.session.start()
-        _ = try await statuses.next { $0 == .active }
-        #expect(await rig.session.composerDraft(.newThread) == nil)
-        await #expect(throws: SendProblem.notActive) {
-            _ = try await rig.session.send(OutboxDraft(target: .thread(threadID), text: "typed meanwhile"))
-        }
-        #expect(await rig.transport.requests(on: messages).count == 1)
-        await rig.session.stop()
+/// Passes everything through until `blocksWrites` is set; then every write fails.
+private final class WriteBlockingStore: FileStore, @unchecked Sendable {
+    let base: InMemoryFileStore
+    private let lock = NSLock()
+    private var blocked = false
+    init(base: InMemoryFileStore) { self.base = base }
+    var blocksWrites: Bool {
+        get { lock.withLock { blocked } }
+        set { lock.withLock { blocked = newValue } }
     }
+    func read(_ path: String) throws(FileStoreError) -> Data? { try base.read(path) }
+    func write(_ data: Data, to path: String, protection: FileProtection) throws(FileStoreError) {
+        if blocksWrites { throw .unreadable }
+        try base.write(data, to: path, protection: protection)
+    }
+    func remove(_ path: String) throws(FileStoreError) { try base.remove(path) }
+    func list(_ folder: String) throws(FileStoreError) -> [String] { try base.list(folder) }
 }

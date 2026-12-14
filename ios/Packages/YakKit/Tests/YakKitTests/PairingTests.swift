@@ -392,4 +392,23 @@ private final class MemoryDefaults: KeyValueStore, @unchecked Sendable {
         #expect(me.previews?.hostSuffix == "preview.example.test")
         #expect(try JSONDecoder().decode(Me.self, from: Data(meOK.utf8)).previews == nil)
     }
+
+    @Test func macPairingAsAnotherPersonMakesANewInstance() async throws {
+        let harness = Harness(
+            ["device/pair": [.json(200, pairOK)], "me": [.json(200, meOK)]], platform: .mac)
+        let first = try await harness.pairing.pair(link: link, device: device)
+        let sameAgain = try await harness.pairing.pair(link: link, device: device)
+        #expect(sameAgain.id == first.id)
+        let other = Harness(
+            [
+                "device/pair": [.json(200, pairOK.replacingOccurrences(of: #""id":1,"#, with: #""id":2,"#))],
+                "me": [.json(200, meOK)],
+            ], platform: .mac)
+        _ = try await other.store.add(
+            url: address, name: "Yak", userName: "Sam", token: "old", userID: "1", separatesPeople: true)
+        let before = await other.store.all()
+        let second = try await other.pairing.pair(link: link, device: device)
+        #expect(second.id != before.first?.id)
+        #expect(await other.store.all().map(\.id) == [second.id])
+    }
 }
