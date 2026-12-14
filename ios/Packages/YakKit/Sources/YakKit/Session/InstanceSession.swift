@@ -94,6 +94,9 @@ public actor InstanceSession {
     private let connectionBroadcast = Broadcast(ConnectionState.offline)
 
     private var isStarted = false
+    /// A Mac that keeps text across a revoke does not show a draft or send a waiting task until `me` says the same
+    /// person is signed in again.
+    private var isIdentityPending = false
     /// A running stop; a start that arrives meanwhile waits for it instead of being undone by it.
     private var stopping: Task<Void, Never>?
     /// Counts starts and stops, so an answer that arrives after a stop is dropped.
@@ -179,6 +182,7 @@ public actor InstanceSession {
             return
         }
         currentOutbox = nil
+        isIdentityPending = environment.keepsLocalDataWhenSignedOut && storedPerson() != nil
         if hasErasedOfflineCopies {
             offlineCopyStore = nil
             hasErasedOfflineCopies = false
@@ -245,16 +249,52 @@ public actor InstanceSession {
         feed = newFeed
         lifecycle = ThreadLifecycle(
             client: client, cache: newCache, feed: newFeed, offlineCopies: offlineCopies(), outbox: newOutbox)
+        let waitsForIdentity = isIdentityPending
         Task {
             await newCache.removeRemovedFeatureData()
+            guard !waitsForIdentity else { return }
             await newOutbox.load()
             await newOutbox.sweepAttachmentFolders(keeping: await newCache.composerAttachmentFolders())
+        }
+    }
+
+    // MARK: Whose text it is
+
+    private func storedPerson() -> String? {
+        guard let data = (try? environment.files.read(InstanceFolders.person(instance.id))) ?? nil else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// Compares the person `me` names with the one whose text is on the disk. Another person's drafts and waiting
+    /// tasks are erased before the outbox loads, so nothing of the first person is shown or sent to the second.
+    private func resolveIdentity(_ me: Me, run: Int) async {
+        guard environment.keepsLocalDataWhenSignedOut else { return }
+        let person = me.user.id.value
+        if isIdentityPending {
+            if let stored = storedPerson(), stored != person {
+                await cache?.eraseAll()
+                do { try environment.files.remove(InstanceFolders.outbox(instance.id)) } catch {
+                    logFailure("outbox not erased: \(type(of: error))")
+                }
+            }
+            isIdentityPending = false
+            if isCurrent(run), let currentOutbox, let cache {
+                await currentOutbox.load()
+                await currentOutbox.sweepAttachmentFolders(keeping: await cache.composerAttachmentFolders())
+            }
+        }
+        do {
+            try environment.files.write(
+                Data(person.utf8), to: InstanceFolders.person(instance.id), protection: .untilFirstUnlock)
+        } catch {
+            logFailure("person not stored: \(type(of: error))")
         }
     }
 
     /// Stores what `me` says, then starts realtime and puts every open thread on it.
     private func connect(_ me: Me, run: Int) async {
         currentMe = me
+        await resolveIdentity(me, run: run)
         await cache?.saveThreadFilters(me.threadFilterWords)
         do { try await instances.update(instance.id, from: me) } catch {
             logFailure("instance not updated: \(type(of: error))")
@@ -383,17 +423,24 @@ public actor InstanceSession {
     /// to an old sign-in and must not end the new one.
     func handle(_ signal: SessionTransport.Signal, run: Int? = nil, token: String? = nil) async {
         guard !hasEnded, !isUnpairing else { return }
-        if let run, runID != run || !isStarted { return }
-        if let token, (try? tokens.token(for: instance.id)) != token { return }
         hasEnded = true
         switch signal {
         case .unauthorized(let code):
-            do { try await instances.markRevoked(instance.id) } catch {
+            do {
+                if let token {
+                    guard try await instances.markRevoked(instance.id, ifTokenIs: token) else {
+                        hasEnded = false
+                        return
+                    }
+                } else {
+                    try await instances.markRevoked(instance.id)
+                }
+            } catch {
                 logFailure("instance not marked revoked: \(type(of: error))")
             }
             await pauseOutboxForRevoke(code: code)
             await tearDown(closingThreads: true)
-            if !environment.keepsLocalDataWhenSignedOut { await eraseCache() }
+            await eraseCache(keepingDrafts: environment.keepsLocalDataWhenSignedOut)
             await releaseParts(keepingOutbox: true)
             isStarted = false
             statusBroadcast.send(.needsPairing)
@@ -428,10 +475,16 @@ public actor InstanceSession {
         for entry in threads.values { await entry.engine.setVisible(false) }
     }
 
-    private func eraseCache() async {
+    private func eraseCache(keepingDrafts: Bool = false) async {
         let target = cache ?? Cache(instance: instance.id, files: environment.files, clock: environment.clock)
-        await target.eraseAll()
+        if keepingDrafts { await target.eraseKeepingComposerDrafts() } else { await target.eraseAll() }
         await eraseOfflineCopies()
+    }
+
+    /// Erases the cached copies of the instance the way a revoke does: all of them, or all but the composer drafts
+    /// when the environment keeps local data. For an app that learns of the revoke from the token and not from a request.
+    public func eraseCachedContent() async {
+        await eraseCache(keepingDrafts: environment.keepsLocalDataWhenSignedOut)
     }
 
     /// The saved web archives of the instance's threads. One store serves every scene. After the copies were erased
@@ -570,7 +623,7 @@ public actor InstanceSession {
 
     /// Saves the draft in the outbox, which sends it as soon as it can.
     public func send(_ draft: OutboxDraft) async throws(SendProblem) -> OutboxItem {
-        guard isActive, let currentOutbox else { throw .notActive }
+        guard isActive, !isIdentityPending, let currentOutbox else { throw .notActive }
         do { return try await currentOutbox.enqueue(draft) } catch { throw .notSaved }
     }
 
@@ -596,7 +649,8 @@ public actor InstanceSession {
     }
 
     public func composerDraft(_ key: ComposerDraftKey) async -> ComposerDraft? {
-        await draftCache().composerDraft(key)
+        if isIdentityPending { return nil }
+        return await draftCache().composerDraft(key)
     }
 
     public func saveComposerDraft(_ draft: ComposerDraft?, for key: ComposerDraftKey) async {
@@ -734,6 +788,7 @@ public actor InstanceSession {
         do { try environment.files.remove(InstanceFolders.outbox(instance.id)) } catch {
             logFailure("outbox not erased: \(type(of: error))")
         }
+        try? environment.files.remove(InstanceFolders.person(instance.id))
         await releaseParts()
         isStarted = false
         statusBroadcast.send(.needsPairing)
@@ -757,6 +812,7 @@ public actor InstanceSession {
         do { try environment.files.remove(InstanceFolders.outbox(instance.id)) } catch {
             logFailure("outbox not erased: \(type(of: error))")
         }
+        try? environment.files.remove(InstanceFolders.person(instance.id))
         do { try await instances.remove(instance.id) } catch {
             logFailure("instance not removed: \(type(of: error))")
         }

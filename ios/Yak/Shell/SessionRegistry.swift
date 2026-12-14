@@ -37,6 +37,16 @@ final class SessionRegistry {
     /// The session of the instance if one exists; never creates one.
     func existingSession(for instance: UUID) -> InstanceSession? { sessions[instance] }
 
+    /// Erases the cached copies of an instance whose token is gone, through its live session when there is one, so
+    /// the session's copy store also refuses later writes.
+    func eraseAfterRevoke(_ instance: Instance) async {
+        let session =
+            sessions[instance.id]
+            ?? InstanceSession(
+                instance: instance, instances: instances, tokens: tokens, environment: makeEnvironment())
+        await session.eraseCachedContent()
+    }
+
     func stop(_ instance: UUID) async {
         guard let session = sessions.removeValue(forKey: instance) else { return }
         await session.stop()

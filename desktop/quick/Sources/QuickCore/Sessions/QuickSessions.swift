@@ -23,6 +23,7 @@ public final class QuickSessions {
     @ObservationIgnored private var sessions: [UUID: InstanceSession] = [:]
     @ObservationIgnored private var watchers: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var networkWatcher: Task<Void, Never>?
+    @ObservationIgnored private var networkReaction: Task<Void, Never>?
     private var statuses: [UUID: SessionStatus] = [:]
     private var failedRequests: Set<UUID> = []
     private var hasNetwork = true
@@ -73,7 +74,7 @@ public final class QuickSessions {
         if networkWatcher == nil {
             let updates = networkUpdates()
             networkWatcher = Task { [weak self] in
-                for await isOnline in updates { await self?.networkChanged(isOnline: isOnline) }
+                for await isOnline in updates { self?.networkUpdated(isOnline) }
             }
         }
         if recheckWatcher == nil {
@@ -149,9 +150,25 @@ public final class QuickSessions {
         await restart(id, session)
     }
 
+    /// One path change: the state is set at once, and what follows (restarting sessions that are too old) runs in a task
+    /// that the next change cancels, so an installation that does not answer never delays the next change.
+    private func networkUpdated(_ isOnline: Bool) {
+        setNetwork(isOnline)
+        networkReaction?.cancel()
+        networkReaction = Task { [weak self] in await self?.reactToNetwork(isOnline) }
+    }
+
     func networkChanged(isOnline: Bool) async {
+        setNetwork(isOnline)
+        await reactToNetwork(isOnline)
+    }
+
+    private func setNetwork(_ isOnline: Bool) {
         hasNetwork = isOnline
         if isOnline { failedRequests.removeAll() }
+    }
+
+    private func reactToNetwork(_ isOnline: Bool) async {
         await forEachSession { id, session in
             if isOnline, self.isTooOld(id) {
                 await self.restart(id, session)
@@ -208,6 +225,7 @@ public final class QuickSessions {
         defer { rechecking.remove(id) }
         let settled = await watch(id, session, awaitingChange: true)
         await session.stop()
+        guard sessions[id] === session else { return }
         await session.start()
         for await _ in settled { break }
         guard sessions[id] === session else { return }

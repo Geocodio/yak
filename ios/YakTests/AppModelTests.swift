@@ -66,7 +66,8 @@ private struct HealthyInstanceTransport: HTTPTransport {
 }
 
 @MainActor func makeLinkModel(
-    observers: [any InstanceLifecycleObserver] = [], observerTimeout: Duration = .seconds(5)
+    observers: [any InstanceLifecycleObserver] = [], observerTimeout: Duration = .seconds(5),
+    files: (any FileStore)? = nil
 ) -> (AppModel, InstanceStore) {
     let tokens = InMemoryTokenStore()
     let instances = InstanceStore(defaults: MemoryDefaults(), tokens: tokens, now: { Date() })
@@ -77,7 +78,11 @@ private struct HealthyInstanceTransport: HTTPTransport {
                 baseURL: $0, token: nil, transport: HealthyInstanceTransport(), appVersion: "1",
                 systemDescription: "test", sleep: { _ in })
         },
-        observers: observers, observerTimeout: observerTimeout)
+        makeEnvironment: {
+            .app(
+                version: "0.0.0", system: "Unit test", files: files ?? InMemoryFileStore(),
+                allowsInsecureRealtime: false)
+        }, observers: observers, observerTimeout: observerTimeout)
     return (model, instances)
 }
 
@@ -354,6 +359,19 @@ private final class SleeperCount: @unchecked Sendable {
     await model.markRevoked(instance)
     #expect(await store.save(Data(repeating: 1, count: 10), thread: "d0e515ef") == .notSaved)
     #expect(await session.offlineCopies().entries().isEmpty)
+}
+
+@MainActor @Test func aRevokeFoundByTheTokenErasesTheWholeCacheOfThatInstallation() async throws {
+    let files = InMemoryFileStore()
+    let (model, instances) = makeLinkModel(files: files)
+    let instance = try await instances.add(
+        url: URL(string: "https://first.example.com")!, name: "Example Yak", userName: "Test person", token: "secret")
+    let cache = Cache(instance: instance.id, files: files, clock: SystemClock())
+    await cache.saveComposerDraft(ComposerDraft(text: "a draft"), for: .newThread)
+    await cache.markOpened("d0e515ef")
+    #expect(try !files.list(InstanceFolders.cache(instance.id)).isEmpty)
+    await model.markRevoked(instance)
+    #expect(try files.list(InstanceFolders.cache(instance.id)).isEmpty)
 }
 
 @MainActor @Test func aSlowObserverDoesNotHoldTheRoute() async throws {

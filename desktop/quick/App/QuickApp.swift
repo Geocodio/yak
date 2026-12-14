@@ -41,13 +41,13 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
     private func activateRunningCopy() -> Bool {
         guard let identifier = Bundle.main.bundleIdentifier else { return false }
         let me = NSRunningApplication.current
-        let older = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
             .filter { $0.processIdentifier != me.processIdentifier && !$0.isTerminated }
-            .filter {
-                LaunchStamp(date: $0.launchDate, processIdentifier: $0.processIdentifier)
-                    .isOlder(than: LaunchStamp(date: me.launchDate, processIdentifier: me.processIdentifier))
-            }
-        older.first?.activate()
-        return !older.isEmpty
+        func stamp(_ application: NSRunningApplication) -> LaunchStamp {
+            LaunchStamp(date: application.launchDate, processIdentifier: application.processIdentifier)
+        }
+        guard LaunchStamp.shouldYield(mine: stamp(me), others: others.map(stamp)) else { return false }
+        others.first { stamp($0).isOlder(than: stamp(me)) }?.activate()
+        return true
     }
 }

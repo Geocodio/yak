@@ -214,6 +214,18 @@ public actor InstanceStore {
         try tokens.removeToken(for: instance)
     }
 
+    /// Removes the token only while the stored one is the token the revoked request carried, in one step on the
+    /// store, so a sign-in that is being stored cannot be deleted by the answer to the old one. No stored token and a
+    /// token that cannot be read count as revoked. False when a different token is stored.
+    public func markRevoked(_ instance: UUID, ifTokenIs token: String) throws -> Bool {
+        guard instances.contains(where: { $0.id == instance }) else {
+            throw InstanceStoreError.unknownInstance
+        }
+        if let stored = (try? tokens.token(for: instance)) ?? nil, !stored.isEmpty, stored != token { return false }
+        try tokens.removeToken(for: instance)
+        return true
+    }
+
     public func remove(_ instance: UUID) throws {
         try tokens.removeToken(for: instance)
         instances.removeAll { $0.id == instance }

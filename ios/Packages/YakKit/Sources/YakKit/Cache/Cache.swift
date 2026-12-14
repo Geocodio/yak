@@ -282,6 +282,21 @@ public actor Cache {
         delete(root)
     }
 
+    /// Removes every cached copy of server content and keeps what the person wrote: the composer drafts.
+    public func eraseKeepingComposerDrafts() {
+        let threads = (try? files.list("\(root)/threads")) ?? []
+        var kept: [(path: String, data: Data)] = []
+        for path in threads.map({ "\(root)/threads/\($0)/composer.json" }) + [composerPath(.newThread)] {
+            if let data = (try? files.read(path)) ?? nil { kept.append((path, data)) }
+        }
+        delete(root)
+        for entry in kept {
+            do { try files.write(entry.data, to: entry.path, protection: .complete) } catch {
+                logFailure("draft not kept: \(Swift.type(of: error))")
+            }
+        }
+    }
+
     // MARK: Index
 
     private func loadIndex() -> [String: Date] {

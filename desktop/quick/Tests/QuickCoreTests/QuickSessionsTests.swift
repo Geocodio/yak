@@ -29,6 +29,7 @@ private let twoHost = "two.example.test"
     let clock = TickClock()
     let folder: URL
     let environment: SessionEnvironment
+    let network = AsyncStream<Bool>.makeStream()
     let sessions: QuickSessions
 
     init(_ hosts: [String: MeAnswer]) {
@@ -39,18 +40,18 @@ private let twoHost = "two.example.test"
             http: transport, webSockets: NoSockets(), files: DiskFileStore(root: folder), clock: SystemClock(),
             makeID: UUID.init, appVersion: "1.0", systemDescription: "test", allowsInsecureRealtime: false,
             keepsLocalDataWhenSignedOut: true)
-        sessions = Self.make(instances, tokens, defaults, environment, clock)
+        sessions = Self.make(instances, tokens, defaults, environment, clock, network.stream)
     }
 
     deinit { try? FileManager.default.removeItem(at: folder) }
 
     private static func make(
         _ instances: InstanceStore, _ tokens: RefusableTokens, _ defaults: Memory, _ environment: SessionEnvironment,
-        _ clock: TickClock
+        _ clock: TickClock, _ updates: AsyncStream<Bool> = AsyncStream { _ in }
     ) -> QuickSessions {
         QuickSessions(
             instances: instances, tokens: tokens, defaults: defaults, makeEnvironment: { environment },
-            networkUpdates: { AsyncStream { _ in } }, clock: clock)
+            networkUpdates: { updates }, clock: clock)
     }
 
     /// A new `QuickSessions` over the same stores, as after the app starts again.
@@ -206,6 +207,20 @@ private let twoHost = "two.example.test"
         #expect(harness.sessions.health(silent.id) == .starting)
         waking.cancel()
         await waking.value
+    }
+
+    @Test func aSilentHostDoesNotBlockTheNextNetworkChange() async throws {
+        let harness = Harness([oneHost: tooOld, twoHost: ok])
+        try await harness.pair(oneHost, name: "a")
+        let healthy = try await harness.pair(twoHost, name: "b")
+        await harness.sessions.start()
+        harness.transport.setMe(oneHost, .hang)
+        harness.network.continuation.yield(true)
+        await waitUntil("the silent host is asked") {
+            harness.transport.requests.filter { $0 == "GET \(oneHost)/me" }.count == 2
+        }
+        harness.network.continuation.yield(false)
+        await waitUntil("the healthy host reads offline") { harness.sessions.health(healthy.id) == .offline }
     }
 
     @Test func aNetworkChangeDoesNotWaitForAnInstallationThatDoesNotAnswer() async throws {
