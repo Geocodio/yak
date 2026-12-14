@@ -30,13 +30,24 @@ class HeldEventDelivery
     }
 
     /**
-     * A question held for the root comes from a child agent; it is framed as such, and marked when the child has limits and the root has none.
+     * A question held for the root comes from a child agent; it is framed as such, and marked when the child has limits and the root has none. A child that is gone counts as limited.
      */
     private function summaryOf(HeldThreadEvent $event, Thread $thread): string
     {
-        $child = isset($event->payload['child_thread_id']) ? Thread::query()->find((int) $event->payload['child_thread_id']) : null;
+        if (! isset($event->payload['child_thread_id'])) {
+            return (string) $event->summary;
+        }
 
-        return $child === null ? (string) $event->summary : StackMessenger::frame($child, StackResultBatcher::marked($child, $thread, (string) $event->summary));
+        $child = Thread::query()->withoutGlobalScopes()->find((int) $event->payload['child_thread_id']);
+        $text = (string) $event->summary;
+
+        if ($child === null) {
+            $text .= $thread->hasPublicRepoLimits() ? '' : "\n\n" . StackResultBatcher::PUBLIC_RESULT_SENTENCE;
+        } else {
+            $text = StackResultBatcher::marked($child, $thread, $text);
+        }
+
+        return StackMessenger::frame($child, $text);
     }
 
     public function markDelivered(Thread $thread): int

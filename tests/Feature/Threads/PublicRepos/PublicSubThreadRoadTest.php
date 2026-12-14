@@ -264,3 +264,19 @@ it('keeps the sentence on a long answer from a limited thread, and the cut on a 
 
     expect($kept->text)->toEndWith(StackResultBatcher::PUBLIC_RESULT_SENTENCE)->and(mb_strlen($kept->text))->toBeLessThan(20200);
 });
+
+it('marks the held question of a limited child that the signed-in person cannot see, and of a child that is gone', function () {
+    $this->parent->forceFill(['owner_side' => ThreadOwnerSide::Device])->save();
+    $child = roadPublicChild($this->parent);
+    $gone = roadPublicChild($this->parent);
+
+    app(StackToolRouter::class)->handle($child, new YakToolCall('call-1', 'send_message', ['to' => 'parent', 'text' => 'First question.']));
+    app(StackToolRouter::class)->handle($gone, new YakToolCall('call-2', 'send_message', ['to' => 'parent', 'text' => 'Second question.']));
+    $gone->delete();
+    $this->actingAs(User::factory()->create());
+
+    $first = (string) app(HeldEventDelivery::class)->firstMessageFor($this->parent);
+
+    expect($first)->toContain('First question.')->toContain('Second question.')
+        ->and(substr_count($first, StackResultBatcher::PUBLIC_RESULT_SENTENCE))->toBe(2);
+});
