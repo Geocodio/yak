@@ -1,12 +1,17 @@
 <?php
 
 use App\Enums\DatasetStatus;
+use App\Enums\DatasetUpdateStatus;
 use App\Models\Dataset;
 use App\Models\DatasetClone;
+use App\Models\DatasetUpdate;
 use App\Models\DatasetVersion;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\User;
+use App\Services\Datasets\DatasetConfig;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 
 it('creates a dataset with versions and clones through factories', function () {
     $dataset = Dataset::factory()->for(Repository::factory())->create();
@@ -31,4 +36,78 @@ it('creates a dataset with versions and clones through factories', function () {
 it('exposes the s3 config keys with a path style default of true', function () {
     expect(config('yak.datasets.s3.use_path_style_endpoint'))->toBeTrue()
         ->and(array_keys(config('yak.datasets.s3')))->toBe(['endpoint', 'region', 'bucket', 'access_key', 'secret', 'use_path_style_endpoint']);
+});
+
+function datasetConfig(array $overrides = []): DatasetConfig
+{
+    return DatasetConfig::fromArray($overrides + [
+        'name' => 'acme', 'mount_path' => '/data', 'command' => 'make download',
+        'version_file' => 'VERSION', 'secrets' => ['DATA_TOKEN', 'OTHER'], 'size_gb' => 10,
+    ]);
+}
+
+it('applies the migration twice without enabling an unapproved dataset', function () {
+    $migration = require database_path('migrations/2026_12_31_000027_add_updates_and_approvals_to_datasets.php');
+    $migration->down();
+
+    $repositoryId = Repository::factory()->create()->id;
+    DB::table('datasets')->insert([
+        'repository_id' => $repositoryId, 'name' => 'acme', 'source_prefix' => 'data/acme', 'version_key' => 'data/acme/CURRENT',
+        'mount_path' => '/data', 'declared_size_gb' => 7, 'volume_name' => 'yak-data-acme', 'created_at' => '2026-01-02 03:04:05', 'updated_at' => now(),
+    ]);
+
+    $migration->up();
+    $dataset = Dataset::firstOrFail();
+    expect($dataset->enabled_at->toDateTimeString())->toBe('2026-01-02 03:04:05')
+        ->and($dataset->approved_secret_names)->toBe(['S3 store (data/acme)'])
+        ->and($dataset->secret_names)->toBe(['S3 store (data/acme)'])
+        ->and($dataset->size_cap_gb)->toBe(7)
+        ->and($dataset->check_every_hours)->toBe(24);
+
+    $dataset->update(['enabled_at' => null, 'size_cap_gb' => null]);
+    $migration->up();
+    expect($dataset->refresh()->enabled_at)->toBeNull()->and($dataset->size_cap_gb)->toBeNull();
+});
+
+it('needs approval until enabled', function () {
+    $dataset = Dataset::factory()->command()->create();
+    expect($dataset->needsApproval(datasetConfig()))->toBeTrue();
+});
+
+it('needs approval for each reason only', function () {
+    $dataset = Dataset::factory()->command()->enabled()->create([
+        'approved_secret_names' => ['OTHER', 'DATA_TOKEN'], 'size_cap_gb' => 10,
+    ]);
+
+    expect($dataset->needsApproval(datasetConfig()))->toBeFalse()
+        ->and($dataset->needsApproval(datasetConfig(['size_gb' => 3, 'command' => 'other command'])))->toBeFalse()
+        ->and($dataset->needsApproval(datasetConfig(['secrets' => ['DATA_TOKEN', 'OTHER', 'NEW']])))->toBeTrue()
+        ->and($dataset->needsApproval(datasetConfig(['secrets' => ['DATA_TOKEN']])))->toBeTrue()
+        ->and($dataset->needsApproval(datasetConfig(['size_gb' => 11])))->toBeTrue()
+        ->and($dataset->needsApproval(datasetConfig(['size_gb' => null])))->toBeTrue()
+        ->and($dataset->needsApproval(datasetConfig(['command' => null, 'prefix' => 'data/acme', 'version_key' => 'k'])))->toBeTrue();
+
+    $dataset->update(['size_cap_gb' => null]);
+    expect($dataset->needsApproval(datasetConfig(['size_gb' => 999])))->toBeFalse()
+        ->and($dataset->needsApproval(datasetConfig(['size_gb' => null])))->toBeFalse();
+});
+
+it('finds the active update and deletes updates with the repository', function () {
+    $dataset = Dataset::factory()->command()->enabled()->running()->create();
+    DatasetUpdate::factory()->for($dataset)->create(['status' => DatasetUpdateStatus::Failed]);
+
+    expect($dataset->activeUpdate()->status)->toBe(DatasetUpdateStatus::Running)
+        ->and(DatasetUpdateStatus::Starting->isActive())->toBeTrue()
+        ->and(DatasetUpdateStatus::Changed->isActive())->toBeFalse()
+        ->and($dataset->isEnabled())->toBeTrue();
+
+    $dataset->repository->delete();
+    expect(DatasetUpdate::count())->toBe(0);
+});
+
+it('clears the enabling user when that user is deleted', function () {
+    $user = User::factory()->create();
+    $dataset = Dataset::factory()->command()->enabled()->create(['enabled_by_user_id' => $user->id]);
+    $user->delete();
+    expect($dataset->refresh()->enabled_by_user_id)->toBeNull();
 });

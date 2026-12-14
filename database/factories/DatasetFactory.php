@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\Dataset;
+use App\Models\DatasetUpdate;
 use App\Models\Repository;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -28,5 +29,29 @@ class DatasetFactory extends Factory
             'mount_path' => '/data',
             'volume_name' => 'yak-data-' . $name,
         ];
+    }
+
+    public function command(): static
+    {
+        return $this->state([
+            'source_prefix' => null,
+            'version_key' => null,
+            'command' => 'make download',
+            'version_file' => 'VERSION',
+            'secret_names' => ['DATA_TOKEN'],
+        ]);
+    }
+
+    public function enabled(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'enabled_at' => now(),
+            'approved_secret_names' => $attributes['secret_names'] ?? ["S3 store ({$attributes['source_prefix']})"],
+        ]);
+    }
+
+    public function running(): static
+    {
+        return $this->afterCreating(fn (Dataset $dataset) => DatasetUpdate::factory()->running()->for($dataset)->create());
     }
 }
