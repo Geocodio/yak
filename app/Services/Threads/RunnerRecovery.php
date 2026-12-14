@@ -7,6 +7,7 @@ use App\Enums\RunnerState;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
+use App\Exceptions\TurnStuck;
 use App\Jobs\RestartSandboxAfterOutOfMemoryJob;
 use App\Models\ClaudeAccount;
 use App\Models\TaskRun;
@@ -277,11 +278,7 @@ class RunnerRecovery
         if ($promptNeverStarted && $note === null) {
             $this->commands->turn($thread, $promptUuid, (string) $run->getAttribute('prompt'));
         } else {
-            $uuid = (string) Str::uuid();
-
-            $this->commands->turn($thread, $uuid, $note ?? self::CONTINUATION_TEXT);
-            ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'intent' => self::INTENT]);
-            ThreadTurns::trackUuid($run, $uuid);
+            ThreadTurns::trackUuid($run, $this->sendContinuation($thread, $run, $note ?? self::CONTINUATION_TEXT));
         }
 
         if ($countsTowardCap) {
@@ -291,6 +288,19 @@ class RunnerRecovery
         } else {
             $thread->forceFill(['runner_restart_at' => now()->addSeconds(2)]);
         }
+    }
+
+    /**
+     * Tells Claude to carry on with the turn. Returns the message's uuid, which the caller adds to the turn's tracker.
+     */
+    public function sendContinuation(Thread $thread, TaskRun $run, string $text = self::CONTINUATION_TEXT): string
+    {
+        $uuid = (string) Str::uuid();
+
+        $this->commands->turn($thread, $uuid, $text);
+        ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'intent' => self::INTENT]);
+
+        return $uuid;
     }
 
     /**
@@ -321,6 +331,7 @@ class RunnerRecovery
                         if ($thread !== null && $this->startTimedOut($thread)) {
                             $thread->forceFill(['runner_state' => RunnerState::None]);
                             $this->commands->revokePlaceholder($thread);
+                            $events[] = fn () => report(new TurnStuck("The runner of thread {$threadId} never said it started, so Yak treats it as lost."));
                         }
 
                         // A restart job that never finished is queued again.

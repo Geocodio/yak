@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\TaskRunKind;
+use App\Enums\TurnMessageState;
 use App\Http\Resources\ThreadMessagesData;
 use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
@@ -68,4 +69,22 @@ it('stores the answered questions on the prompt row so the timeline shows them a
     $run = app(ThreadTurns::class)->start($task, 'p', null, null, shownText: 'Keep an eye on it', answeredQuestions: $answered);
 
     expect(ThreadTurnMessage::query()->where('task_run_id', $run->id)->sole()->answered_questions)->toBe($answered);
+});
+
+it('places a message that a lost runner took in where it was sent', function () {
+    fakeTurnCommands();
+    [$thread, $task] = threadWithTask();
+    $event = fn (int $sequence, DateTimeInterface $at) => ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => $sequence, 'type' => 'entry', 'payload' => ['role' => 'assistant'], 'created_at' => $at]);
+    $event(7, now()->subDay());
+
+    $run = app(ThreadTurns::class)->start($task, 'one', null, null, shownText: 'Asked today');
+    $message = ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->sole();
+    $event(8, now()->addMinutes(15));
+
+    expect(ThreadMessagesData::for($thread)[0]['readAfterSequence'])->toBeNull();
+
+    $message->update(['state' => TurnMessageState::Completed]);
+    $run->forceFill(['restart_count' => 1])->save();
+
+    expect(ThreadMessagesData::for($thread)[0]['readAfterSequence'])->toBe(7);
 });

@@ -238,7 +238,12 @@ class ThreadCommands
     {
         $channel = $this->channel($thread);
 
-        $this->streams->register($channel);
+        // The broker numbers a new channel from 1. The thread's own numbers come from a channel that was deleted,
+        // for example when the thread was closed, and would make the driver drop every line as already handled.
+        if ($this->streams->register($channel) && $thread->runner_state === RunnerState::None) {
+            $thread->forceFill(['runner_generation' => 0, 'applied_generation' => 0, 'applied_sequence' => 0])->save();
+        }
+
         $this->streams->command($channel, $command);
     }
 
