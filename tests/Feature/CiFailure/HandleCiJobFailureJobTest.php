@@ -11,6 +11,7 @@ use App\Models\CiJobFailure;
 use App\Models\FlakyTestClaim;
 use App\Models\Observation;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\CiFailure\CiFailureNotificationGate;
@@ -236,6 +237,33 @@ it('declines with task_in_flight without claiming the job once three ci-failure 
     expect(ciFailureTasks()->count())->toBe(3)
         ->and(Observation::where('kind', 'ci_failure.task_in_flight')->count())->toBe(1)
         ->and(CiFailureClaim::count())->toBe(0);
+});
+
+it('ignores a claim whose task waits on a question in a closed thread', function () {
+    fakeFailureGitHub();
+    $question = YakTask::factory()->create([
+        'repo' => 'acme/widgets', 'source' => 'ci-failure', 'status' => TaskStatus::AwaitingClarification,
+        'pr_url' => null, 'thread_id' => Thread::factory()->closed()->create()->id,
+    ]);
+    CiFailureClaim::factory()->create(['job_name' => 'Static Analysis', 'yak_task_id' => $question->id]);
+
+    runFailureJob($this->repository);
+
+    expect(ciFailureTasks()->whereKeyNot($question->id)->count())->toBe(1)
+        ->and(Observation::where('kind', 'ci_failure.already_claimed')->count())->toBe(0);
+});
+
+it('leaves tasks of closed threads out of the in-flight cap', function () {
+    fakeFailureGitHub();
+    YakTask::factory()->count(3)->create([
+        'repo' => 'acme/widgets', 'source' => 'ci-failure', 'status' => TaskStatus::AwaitingClarification,
+        'pr_url' => null, 'thread_id' => Thread::factory()->closed()->create()->id,
+    ]);
+
+    runFailureJob($this->repository);
+
+    expect(ciFailureTasks()->count())->toBe(4)
+        ->and(Observation::where('kind', 'ci_failure.task_in_flight')->count())->toBe(0);
 });
 
 it('declines an already claimed job while the fix PR is open', function () {

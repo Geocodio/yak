@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\TaskStatus;
+use App\Enums\ThreadStatus;
 use Carbon\CarbonInterface;
 use Database\Factories\CiFailureClaimFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -146,12 +147,38 @@ class CiFailureClaim extends Model
         $task = $this->task;
 
         return $task === null
-            || (! in_array($task->status->value, TaskStatus::activeValues(), true) && ! $task->prIsOpen());
+            || (! self::isWorking($task) && ! $task->prIsOpen());
+    }
+
+    /**
+     * Whether the claiming task is still at work: an active status in a
+     * thread that is not closed. A closed thread's task, even one still
+     * waiting on a question, will never fix anything.
+     */
+    private static function isWorking(YakTask $task): bool
+    {
+        return in_array($task->status->value, TaskStatus::activeValues(), true)
+            && $task->thread()->withoutGlobalScopes()->where('status', ThreadStatus::Closed)->doesntExist();
+    }
+
+    /**
+     * Narrows a task query to tasks that are still at work, as isWorking.
+     *
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $tasks
+     * @return Builder<TModel>
+     */
+    public static function constrainToWorking(Builder $tasks): Builder
+    {
+        return $tasks
+            ->whereIn('status', TaskStatus::activeValues())
+            ->whereDoesntHave('thread', fn (Builder $thread) => $thread->withoutGlobalScopes()->where('status', ThreadStatus::Closed));
     }
 
     /**
      * Claims that still suppress a new task for the repository: the claiming
-     * task is active or has an open PR, the claim is blocked, or it is a
+     * task is at work (constrainToWorking) or has an open PR, the claim is blocked, or it is a
      * recent skip or recent fix. A claim with a fix merge sha is only live
      * for failures whose head lacks that sha, which the caller checks.
      *
@@ -175,7 +202,7 @@ class CiFailureClaim extends Model
                     }))
                     ->orWhereHas('task', function (Builder $task): void {
                         $task
-                            ->whereIn('status', TaskStatus::activeValues())
+                            ->where(fn (Builder $working) => static::constrainToWorking($working))
                             ->orWhere(fn (Builder $open) => $open->whereNotNull('pr_url')->whereNull('pr_merged_at')->whereNull('pr_closed_at'));
                     });
             })

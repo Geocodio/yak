@@ -20,6 +20,7 @@ use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadAgent;
 use App\Models\ThreadComment;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -27,6 +28,7 @@ use App\Models\YakTask;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionReadyTurn;
+use App\Services\Connections\ThreadConnections;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Stacks\ResearchChildRunner;
 use App\Services\TaskAttachmentStager;
@@ -390,6 +392,18 @@ class ThreadTurns
     }
 
     /**
+     * Whether the live runner offers other connection tools than the thread has now. A runner with background agents
+     * keeps its tools until they are done, because a restart would end their work. A runner without a fingerprint
+     * started before fingerprints were kept, and keeps its tools too.
+     */
+    private function hasOtherConnectionTools(Thread $thread): bool
+    {
+        return $thread->runner_connections_fingerprint !== null
+            && $thread->runner_connections_fingerprint !== app(ThreadConnections::class)->fingerprint($thread)
+            && ! ThreadAgent::query()->where('thread_id', $thread->id)->running()->exists();
+    }
+
+    /**
      * Sends the turn to the runner and marks it running.
      */
     public function dispatchTurn(Thread $thread, TaskRun $run): void
@@ -408,14 +422,14 @@ class ThreadTurns
 
         $systemPrompt = null;
 
-        // The runner holds the system prompt it started with, and that prompt says where a push of the default branch
-        // may be asked for. A turn starts with the list worked out now: a runner that started with another list
-        // starts again, resuming its session. Nothing runs on the thread between turns, and the agents of the old
+        // The runner holds the system prompt and the connection tools it started with, and that prompt says where a push
+        // of the default branch may be asked for. A turn starts with both worked out now: a runner that started with
+        // others starts again, resuming its session. Nothing runs on the thread between turns, and the agents of the old
         // runner are failed the way a lost runner's are.
         if ($thread->runner_state !== RunnerState::None && self::runningTurn($thread) === null) {
             $pushable = YakPromptBuilder::pushableRepositories($run->task ?? throw new \LogicException('A turn has a task.'), $thread);
 
-            if ($this->sorted($pushable) !== $this->sorted($thread->runner_pushable_repositories ?? [])) {
+            if ($this->sorted($pushable) !== $this->sorted($thread->runner_pushable_repositories ?? []) || $this->hasOtherConnectionTools($thread)) {
                 $systemPrompt = YakPromptBuilder::refreshThreadSystemPrompt($thread, $run->task);
                 $this->commands->kill($thread);
                 $thread->forceFill(['runner_state' => RunnerState::None]);

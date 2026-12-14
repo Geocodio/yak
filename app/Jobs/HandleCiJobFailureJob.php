@@ -18,6 +18,7 @@ use App\Services\CiFailure\CiFailureTaskCreator;
 use App\Services\ObservationRecorder;
 use App\Services\TestFailureParser;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -256,7 +257,7 @@ class HandleCiJobFailureJob implements ShouldQueue
         $inFlight = YakTask::query()
             ->where('repo', $repository->slug)
             ->where('source', CiFailureTaskCreator::SOURCE)
-            ->whereIn('status', TaskStatus::activeValues())
+            ->where(fn (Builder $working) => CiFailureClaim::constrainToWorking($working))
             ->whereNull('pr_url')
             ->oldest('id')
             ->get();

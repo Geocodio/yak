@@ -209,26 +209,119 @@ test.describe('work that has a thread', () => {
 });
 
 test.describe('your pull requests under the start screen', () => {
+    const address = '/threads/new/my-pull-requests';
+    const section = (page: Page) => page.getByTestId('my-pull-requests');
+    const rowsOf = (page: Page) => section(page).getByRole('listitem');
+    const remember = (pullRequests: OpenPullRequest[] | null) => (props: { myPullRequests: OpenPullRequest[] | null }): void => {
+        props.myPullRequests = pullRequests;
+    };
+    const five = [482, 481, 480, 479, 478].map((number) => pullRequest({ number, title: `Change ${number}` }));
+
+    /** Holds the answer of GitHub back until `give` is called. */
+    function heldAnswer(yak: Yak, pullRequests: OpenPullRequest[]): () => void {
+        let give = (): void => {};
+        const held = new Promise<void>((resolve) => (give = resolve));
+        yak.answer('GET', address, async () => {
+            await held;
+
+            return { json: { pullRequests } };
+        });
+
+        return () => give();
+    }
+
     test('continues one in the text box and opens the thread of another', async ({ yak, page }) => {
-        yak.answer('GET', '/threads/new/my-pull-requests', { json: { pullRequests: [pullRequest({ failedChecks: 2 }), list.pullRequests[1]] } });
+        yak.answer('GET', address, { json: { pullRequests: [pullRequest({ failedChecks: 2 }), list.pullRequests[1]] } });
         await yak.open('home/start');
 
-        const section = page.getByTestId('my-pull-requests');
-        await expect(section).toContainText('acme/app #482, draft, 2 checks failed');
-        await expect(section.getByRole('link', { name: 'Open thread of #479' })).toHaveAttribute('href', '/threads/thread01');
+        await expect(section(page)).toContainText('acme/app #482, draft, 2 checks failed');
+        await expect(section(page).getByRole('link', { name: 'Open thread of #479' })).toHaveAttribute('href', '/threads/thread01');
 
-        await section.getByRole('button', { name: 'Continue #482' }).click();
+        await section(page).getByRole('button', { name: 'Continue #482' }).click();
         await expect(page.getByTestId('work-chip')).toContainText('#482');
         await expect(description(page)).toBeFocused();
     });
 
-    test('is not there without pull requests', async ({ yak, page }) => {
-        yak.answer('GET', '/threads/new/my-pull-requests', { json: { pullRequests: [] } });
-        await yak.open('home/start');
-        await yak.waitForSent('GET', '/threads/new/my-pull-requests');
+    for (const height of [720, 860, 1100]) {
+        test(`placeholders become rows and nothing above moves, ${height} px high`, async ({ yak, page }) => {
+            await page.setViewportSize({ width: 1280, height });
+            const give = heldAnswer(yak, five);
+            await yak.open('home/start', remember(null));
+            await expect(page.getByRole('status', { name: 'Looking for your open pull requests' })).toBeVisible();
+            const places = () => Promise.all([description(page), page.getByTestId('start-examples'), section(page).getByRole('heading')].map(async (part) => (await part.boundingBox())!.y));
+            const before = await places();
 
+            give();
+            await expect(rowsOf(page)).toHaveCount(5);
+            await expect(page.getByTestId('my-pull-requests-loading')).toHaveCount(0);
+            expect(await places()).toEqual(before);
+        });
+    }
+
+    test('leaves when GitHub has none, and stays away when the last answer had none', async ({ yak, page }) => {
+        const give = heldAnswer(yak, []);
+        await yak.open('home/start', remember(null));
+        await expect(section(page)).toBeVisible();
+        give();
+        await expect(section(page)).toHaveCount(0);
+
+        await yak.open('home/start', remember([]));
         await expect(page.getByTestId('start-examples')).toBeVisible();
-        await expect(page.getByTestId('my-pull-requests')).toHaveCount(0);
+        await expect(section(page)).toHaveCount(0);
+    });
+
+    test('leaves with reduced motion too', async ({ yak, page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        yak.answer('GET', address, { json: { pullRequests: [] } });
+        await yak.open('home/start', remember(null));
+        await yak.waitForSent('GET', address);
+        await expect(section(page)).toHaveCount(0);
+    });
+
+    test('shows the last known list at once and the new answer after it', async ({ yak, page }) => {
+        const give = heldAnswer(yak, [pullRequest({ failedChecks: 1 })]);
+        await yak.open('home/start', remember([pullRequest({}), list.pullRequests[1]]));
+        await expect(rowsOf(page)).toHaveCount(2);
+
+        give();
+        await expect(rowsOf(page)).toHaveCount(1);
+        await expect(section(page)).toContainText('1 check failed');
+    });
+
+    test('keeps the rows still under the pointer', async ({ yak, page }) => {
+        const give = heldAnswer(yak, [list.pullRequests[1]]);
+        await yak.open('home/start', remember([pullRequest({})]));
+        await section(page).getByRole('button', { name: 'Continue #482' }).hover();
+
+        const answered = page.waitForResponse((response) => response.url().endsWith(address));
+        give();
+        await (await answered).finished();
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))));
+        await expect(rowsOf(page)).toContainText('#482');
+
+        await page.getByRole('heading', { name: 'Where to next?' }).hover();
+        await expect(rowsOf(page)).toContainText('#479');
+    });
+
+    test('says that GitHub did not answer, and tries again', async ({ yak, page }) => {
+        yak.answer('GET', address, { status: 503, json: {} });
+        await yak.open('home/start', remember(null));
+        await expect(section(page).getByRole('alert')).toContainText('GitHub did not answer');
+
+        const give = heldAnswer(yak, [pullRequest({})]);
+        await section(page).getByRole('button', { name: 'Try again' }).click();
+        await expect(page.getByTestId('my-pull-requests-loading')).toBeVisible();
+        await expect(section(page)).toBeFocused();
+        give();
+        await expect(rowsOf(page)).toHaveCount(1);
+    });
+
+    test('keeps the last known list when GitHub does not answer', async ({ yak, page }) => {
+        yak.answer('GET', address, { status: 503, json: {} });
+        await yak.open('home/start', remember([pullRequest({})]));
+        await yak.waitForSent('GET', address);
+        await expect(rowsOf(page)).toHaveCount(1);
+        await expect(section(page).getByRole('alert')).toHaveCount(0);
     });
 });
 

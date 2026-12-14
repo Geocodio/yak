@@ -69,6 +69,7 @@ use Illuminate\Support\Str;
  * @property int $runner_generation
  * @property list<string>|null $prompt_pushable_repositories repositories where the stored system prompt allows a default branch or tag push
  * @property list<string>|null $runner_pushable_repositories the same list for the prompt the live runner started with
+ * @property string|null $runner_connections_fingerprint the connection tools the live runner started with, see ThreadConnections::fingerprint()
  * @property ThreadLockHolder $lock_holder
  * @property ThreadOwnerSide $owner_side
  * @property ThreadBlockReason|null $blocked_reason

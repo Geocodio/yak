@@ -5,6 +5,7 @@ use App\Models\AutomationRun;
 use App\Models\ClaudeAccount;
 use App\Models\Thread;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\Connections\ThreadConnections;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -32,6 +33,7 @@ it('sends start_runner with the placeholder and never a credential', function ()
     $command = app(BrokerStreams::class)->commands('threads:' . $thread->id)[0];
 
     expect($thread->fresh()->runner_pushable_repositories)->toBe(['acme/app'])
+        ->and($thread->fresh()->runner_connections_fingerprint)->toBe(app(ThreadConnections::class)->fingerprint($thread))
         ->and($command['type'])->toBe('start_runner')
         ->and($command['container'])->toBe('thread-1')
         ->and($command['uid'])->toBe(1001)

@@ -28,12 +28,46 @@ class ThreadConnections
         }
 
         app(LinearConnectionRow::class)->ensure();
-        $peopleIds = app(ThreadAccess::class)->peopleWhoCanSee($thread)->pluck('id');
 
         // A shared connection whose tools were never read, or not for a day, is read in the background for the next thread.
         Connection::query()->where('is_active', true)->where('account_mode', 'shared')
             ->where(fn ($query) => $query->whereNull('tools_checked_at')->orWhere('tools_checked_at', '<', now()->subDay()))
             ->pluck('id')->each(fn (int $id) => CheckConnectionJob::dispatch($id)->afterCommit());
+
+        return $this->offered($thread);
+    }
+
+    /**
+     * Changes when the thread gains or loses a connection or a tool. A runner keeps the tools it started with, so a
+     * live runner with another fingerprint offers the wrong ones. A new description of the same tool does not count.
+     *
+     * @param  list<array{slug: string, name: string, tools: list<array{name: string, description: string, inputSchema: array<string, mixed>|object}>}>|null  $startLine  the entries a runner starts with; worked out now when left out
+     */
+    public function fingerprint(Thread $thread, ?array $startLine = null): string
+    {
+        $tools = [];
+
+        foreach ($startLine ?? $this->offered($thread) as $entry) {
+            $names = array_column($entry['tools'], 'name');
+            sort($names);
+            $tools[$entry['slug']] = $names;
+        }
+
+        ksort($tools);
+
+        return hash('sha256', (string) json_encode($tools));
+    }
+
+    /**
+     * @return list<array{slug: string, name: string, tools: list<array{name: string, description: string, inputSchema: array<string, mixed>|object}>}>
+     */
+    private function offered(Thread $thread): array
+    {
+        if ($thread->hasPublicRepoLimits()) {
+            return [];
+        }
+
+        $peopleIds = app(ThreadAccess::class)->peopleWhoCanSee($thread)->pluck('id');
 
         $entries = Connection::query()
             ->where('is_active', true)
