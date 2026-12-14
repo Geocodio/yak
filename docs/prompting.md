@@ -91,7 +91,7 @@ The system prompt is the `system` prompt at `/prompts` (**System Rules**). It st
 | SCOPE, UNDERSTAND FIRST, SCOPE CHECK | Do what was asked and no more, read the code before changing it, and ask only when the answer changes the result |
 | TEST LOCALLY | Run the project's tests before committing |
 | COMMIT FORMAT, COMMIT BEFORE EXIT | Commit with `[<task id>] Short description`. A dirty tree with no commit counts as a failed task |
-| BRANCH DISCIPLINE, NO GIT REMOTE OPS | Work on the current branch. No pushes, no PRs, no merges, no reviews. `gh` acts as the Yak bot: read freely; comment on, label or close issues and PRs only when asked; ask before bulk, destructive or widely visible writes. Yak does the remote git work |
+| BRANCH DISCIPLINE, NO GIT REMOTE OPS | Work on the current branch. No pushes, no PRs, no merges, no reviews. A person in the thread can explicitly ask for a push to the default branch or a new tag (never a force push, never moving a tag); Yak checks for branch protection first and reports instead of working around it. `gh` acts as the Yak bot: read freely; comment on, label or close issues and PRs only when asked; ask before bulk, destructive or widely visible writes. Yak does the remote git work |
 | VISUAL CAPTURE | Look at your own change in a browser, and ask for a walkthrough instead of recording one. See [Visual capture](#visual-capture) |
 | IF STUCK | Stop and report after three attempts |
 | CONTEXT7, DEV ENVIRONMENT | Use Context7 for library docs. Dev environment instructions for the repo |

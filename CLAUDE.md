@@ -247,7 +247,7 @@ This project has domain-specific skills available. You MUST activate the relevan
 
 ## Writing about Yak
 
-Yak is an end-to-end development tool. It works through whole issues, fixes and features: it reads the task, writes and tests the code, records a walkthrough, and opens a PR for human review. It also serves branch *preview* deployments. It never merges, deploys to production, or ships release artifacts. When writing any Yak copy (README, docs, landing pages, social posts, slides, PR descriptions, commit messages, marketing), describe its work with phrasings like "works the issue end to end", "develops the feature and opens a PR", "opens a PR for review", "serves a preview". Avoid:
+Yak is an end-to-end development tool. It works through whole issues, fixes and features: it reads the task, writes and tests the code, records a walkthrough, and opens a PR for human review. It also serves branch *preview* deployments. It never merges or deploys on its own, and never releases on its own initiative. It pushes the default branch or a new tag only when a person in the thread explicitly asks for that push. When writing any Yak copy (README, docs, landing pages, social posts, slides, PR descriptions, commit messages, marketing), describe its work with phrasings like "works the issue end to end", "develops the feature and opens a PR", "opens a PR for review", "serves a preview". Avoid:
 
 - "does the first pass", "first draft", "drafts a PR", "paper cuts" -- Yak develops complete issues, fixes and features, not a starting point for someone else to finish
 - "ships PRs", "ships code", "ships features" -- Yak stops at opening a PR; humans review and merge

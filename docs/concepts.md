@@ -44,7 +44,7 @@ A Claude account is the subscription or API key a thread runs on. Yak picks it w
 
 ## Where the work ends
 
-Yak opens pull requests for human review. It never merges, deploys to production or releases anything. You can also look at a running preview of the branch (see [Previews](previews.md)). A person reviews and merges.
+Yak opens pull requests for human review. It never merges or deploys on its own. It pushes the default branch or a new tag only when a person in the thread explicitly asks for that push, and never past branch protection. You can also look at a running preview of the branch (see [Previews](previews.md)). A person reviews and merges.
 
 ## Term map
 
