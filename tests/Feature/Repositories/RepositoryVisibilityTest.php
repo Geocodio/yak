@@ -2,6 +2,7 @@
 
 use App\Enums\GitHubVisibility;
 use App\Events\RepositoryBecamePublic;
+use App\Events\RepositoryKnownNotPublic;
 use App\Models\Repository;
 use App\Models\User;
 use App\Providers\ChannelServiceProvider;
@@ -70,6 +71,17 @@ it('sends the event once when an unknown repo becomes public, and none when publ
 
     Event::assertDispatchedTimes(RepositoryBecamePublic::class, 1);
 });
+
+it('sends the known-not-public event only when an unknown value becomes private or internal', function (string $visibility, int $times): void {
+    fakeGitHubVisibility(['visibility' => $visibility]);
+    Event::fake([RepositoryKnownNotPublic::class]);
+    $repository = Repository::factory()->unknownVisibility()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'git_url' => 'https://github.com/acme/api.git']);
+
+    app(RepositoryVisibility::class)->refresh($repository);
+    app(RepositoryVisibility::class)->refresh($repository);
+
+    Event::assertDispatchedTimes(RepositoryKnownNotPublic::class, $times);
+})->with([['private', 1], ['internal', 1], ['public', 0]]);
 
 it('follows the publicized and privatized events of GitHub', function (): void {
     Event::fake([RepositoryBecamePublic::class]);

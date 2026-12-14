@@ -7,6 +7,7 @@ use App\Enums\RunnerState;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
+use App\Exceptions\ThreadActionRefused;
 use App\Exceptions\TurnStuck;
 use App\Jobs\RestartSandboxAfterOutOfMemoryJob;
 use App\Models\ClaudeAccount;
@@ -56,6 +57,10 @@ class RunnerRecovery
         $run = ThreadTurns::runningTurn($thread);
 
         if ($run === null) {
+            return;
+        }
+
+        if ($this->endIfPrivateAccessLost($thread, $run, $events)) {
             return;
         }
 
@@ -203,7 +208,9 @@ class RunnerRecovery
                 $run = ThreadTurns::runningTurn($thread);
                 $account = $run === null ? null : ($run->claudeAccount ?? $thread->claudeAccount);
 
-                if ($run !== null && ($restarted && $account !== null)) {
+                if ($run !== null && $this->endIfPrivateAccessLost($thread, $run, $events)) {
+                    // Nothing restarts for a thread that lost its private access.
+                } elseif ($run !== null && ($restarted && $account !== null)) {
                     $this->restartRunner($thread, $run, $account, $pending['note'], countsTowardCap: false);
                 } elseif ($run !== null) {
                     $this->failOutOfMemory($thread, $run, $events);
@@ -251,6 +258,24 @@ class RunnerRecovery
         $thread->forceFill(['runner_state' => RunnerState::None]);
     }
 
+    /**
+     * Ends the turn the way a stop ends it when the thread lost its private access, so no runner starts for it.
+     *
+     * @param  list<object>  $events
+     */
+    public function endIfPrivateAccessLost(Thread $thread, TaskRun $run, array &$events): bool
+    {
+        if (! $thread->lostPrivateAccess()) {
+            return false;
+        }
+
+        $this->commands->kill($thread);
+        $this->finisher->finish($thread, $run, TurnState::Interrupted, $events);
+        $thread->forceFill(['runner_state' => RunnerState::None]);
+
+        return true;
+    }
+
     private function restartRunner(Thread $thread, TaskRun $run, ClaudeAccount $account, ?string $note, bool $countsTowardCap): void
     {
         $messages = ThreadTurnMessage::query()->where('task_run_id', $run->id)->with('pendingSteeringMessage')->get();
@@ -295,6 +320,10 @@ class RunnerRecovery
      */
     public function sendContinuation(Thread $thread, TaskRun $run, string $text = self::CONTINUATION_TEXT): string
     {
+        if ($thread->lostPrivateAccess()) {
+            throw ThreadActionRefused::repositoryBecamePublic($thread->repo);
+        }
+
         $uuid = (string) Str::uuid();
 
         $this->commands->turn($thread, $uuid, $text);

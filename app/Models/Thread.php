@@ -232,8 +232,8 @@ class Thread extends Model
     }
 
     /**
-     * Whether the thread works under the limits of a public repo. A thread without runs follows its primary repo, as a
-     * thread from a channel can get its repo later. Once a run exists the value never changes. A research sub-thread
+     * Whether the thread works under the limits of a public repo. A thread that has no run and no sandbox follows its primary repo, as a
+     * thread from a channel can get its repo later. Once a run or a sandbox exists the value never changes. A research sub-thread
      * works in its parent's sandbox and takes the parent's value. The stored visibility decides; GitHub is never asked here.
      */
     private function settlePublicRepoLimits(): void
@@ -242,7 +242,7 @@ class Thread extends Model
             return;
         }
 
-        if ($this->exists && $this->runs()->exists()) {
+        if ($this->exists && $this->hasStartedWork()) {
             $this->has_public_repo_limits = (bool) $this->getOriginal('has_public_repo_limits');
 
             return;
@@ -251,6 +251,17 @@ class Thread extends Model
         $this->has_public_repo_limits = $this->isResearchChild()
             ? (bool) self::query()->withoutGlobalScopes()->whereKey($this->parent_thread_id)->value('has_public_repo_limits')
             : $this->primaryRepositoryRow()?->isPublicOnGitHub() === true;
+    }
+
+    /**
+     * True once a run exists or a sandbox was made. A sandbox is built with the access the repo had then, so from here
+     * on the thread keeps the limits it started with.
+     */
+    public function hasStartedWork(): bool
+    {
+        return $this->sandbox_container !== null
+            || $this->sandbox_state !== ThreadSandboxState::None
+            || $this->runs()->exists();
     }
 
     private function primaryRepositoryRow(): ?Repository

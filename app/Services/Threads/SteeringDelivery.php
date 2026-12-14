@@ -34,6 +34,11 @@ class SteeringDelivery
                 return false;
             }
 
+            // A thread that lost its private access reads nothing more; the message stays queued.
+            if ($locked->lostPrivateAccess()) {
+                return false;
+            }
+
             // A new prompt may have drained this message between the insert and the lock; it was already sent.
             if (! PendingSteeringMessage::query()->whereKey($message->id)->lockForUpdate()->exists()) {
                 return true;

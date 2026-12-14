@@ -5,6 +5,7 @@ namespace App\Services\Repositories;
 use App\Channels\GitHub\AppService;
 use App\Enums\GitHubVisibility;
 use App\Events\RepositoryBecamePublic;
+use App\Events\RepositoryKnownNotPublic;
 use App\Models\Repository;
 use Throwable;
 
@@ -95,6 +96,8 @@ class RepositoryVisibility
 
         if ($visibility === GitHubVisibility::Public) {
             RepositoryBecamePublic::dispatch($repository);
+        } elseif ($expected === null) {
+            RepositoryKnownNotPublic::dispatch($repository);
         }
 
         return $visibility;

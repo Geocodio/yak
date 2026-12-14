@@ -390,6 +390,12 @@ class ThreadTurns
     {
         $thread->refresh();
 
+        if ($thread->lostPrivateAccess()) {
+            $this->stop($thread, null, pausesQueue: false);
+
+            return;
+        }
+
         if ($run->refresh()->getAttribute('turn_state') === TurnState::Running || ! in_array($run->getAttribute('turn_state'), self::WAITING_STATES, true)) {
             return;
         }

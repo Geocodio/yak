@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Agents\BrokerAgentRunner;
 use App\Contracts\AgentRunner;
 use App\Events\RepositoryBecamePublic;
+use App\Events\RepositoryKnownNotPublic;
 use App\Models\Device;
 use App\Models\User;
 use App\Services\AppDiskUsage;
@@ -17,6 +18,7 @@ use App\Services\Telemetry\Sinks\DatabaseSink;
 use App\Services\Telemetry\Sinks\NullSink;
 use App\Services\Telemetry\Telemetry;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\PublicRepos\StartQueuesOfKnownRepo;
 use App\Services\Threads\PublicRepos\StopThreadsOfPublicRepo;
 use App\Services\Threads\RedisBrokerStreams;
 use App\Services\VideoRenderer;
@@ -118,6 +120,7 @@ class AppServiceProvider extends ServiceProvider
         Blade::anonymousComponentNamespace('layouts', 'layouts');
 
         Event::listen(RepositoryBecamePublic::class, StopThreadsOfPublicRepo::class);
+        Event::listen(RepositoryKnownNotPublic::class, StartQueuesOfKnownRepo::class);
 
         // Listeners in app/Listeners are auto-discovered. Registering
         // RecordAiUsage here as well made every AI SDK call write two

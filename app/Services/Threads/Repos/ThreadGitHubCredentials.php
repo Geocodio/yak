@@ -3,6 +3,7 @@
 namespace App\Services\Threads\Repos;
 
 use App\Channels\GitHub\AppService;
+use App\Enums\ThreadSandboxState;
 use App\Exceptions\PushRightNotTaken;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -90,6 +91,31 @@ class ThreadGitHubCredentials
         }
     }
 
+    /**
+     * Takes the push right from a thread that lost its private access: the token file leaves a running sandbox, which
+     * gets a token that only reads, and every push token ends at GitHub. A sandbox that is not running changes its token
+     * when it wakes. Throws when a token could not be taken back, so the caller tries again.
+     */
+    public function takePushRightBack(Thread $thread): void
+    {
+        $this->exclusively($thread, function (Thread $holder): void {
+            if ($holder->sandbox_state === ThreadSandboxState::Running) {
+                $this->write($holder);
+
+                return;
+            }
+
+            Cache::forget($this->freshKey($holder));
+            $this->revokeLivePushTokens($holder);
+        });
+    }
+
+    /** Whether a token that pushes was minted for the sandbox of this thread and has not ended. */
+    public function holdsPushRight(Thread $thread): bool
+    {
+        return $this->livePushTokens($this->holder($thread)) !== [];
+    }
+
     /** Makes the next ensureFresh mint new tokens, so a permission granted since the last mint takes effect. */
     public function expire(Thread $thread): void
     {
@@ -159,7 +185,11 @@ class ThreadGitHubCredentials
     {
         Cache::forget($this->freshKey($thread));
         $this->removeGitToken($thread);
+        $this->revokeLivePushTokens($thread);
+    }
 
+    private function revokeLivePushTokens(Thread $thread): void
+    {
         foreach (array_keys($this->livePushTokens($thread)) as $encrypted) {
             $this->github->revokeInstallationToken(Crypt::decryptString($encrypted));
         }
@@ -209,7 +239,7 @@ class ThreadGitHubCredentials
     /** What the git token of the sandbox may do with the contents of the repositories. */
     private function gitAccess(Thread $thread): string
     {
-        return ThreadPublishGuard::holdsBack($thread) ? 'read' : 'write';
+        return ThreadPublishGuard::holdsBack($thread) || $thread->lostPrivateAccess() ? 'read' : 'write';
     }
 
     private function pushTokensKey(Thread $thread): string
