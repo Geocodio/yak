@@ -69,6 +69,7 @@ use Illuminate\Support\Str;
  * @property int $runner_generation
  * @property list<string>|null $prompt_pushable_repositories repositories where the stored system prompt allows a default branch or tag push
  * @property list<string>|null $runner_pushable_repositories the same list for the prompt the live runner started with
+ * @property string|null $code_fingerprint
  * @property string|null $runner_connections_fingerprint the connection tools the live runner started with, see ThreadConnections::fingerprint()
  * @property ThreadLockHolder $lock_holder
  * @property ThreadOwnerSide $owner_side
@@ -794,6 +795,14 @@ class Thread extends Model
         }
 
         return $this->sandbox_container === self::query()->withoutGlobalScopes()->whereKey($this->parent_thread_id)->value('sandbox_container');
+    }
+
+    /**
+     * @return HasMany<ThreadApiRequest, $this>
+     */
+    public function apiRequests(): HasMany
+    {
+        return $this->hasMany(ThreadApiRequest::class);
     }
 
     /**
