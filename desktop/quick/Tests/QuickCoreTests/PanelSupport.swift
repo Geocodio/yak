@@ -1,0 +1,171 @@
+import Foundation
+import Testing
+
+@testable import QuickCore
+@testable import YakKit
+
+/// Options with the given repositories, one usable default account unless `accounts` says otherwise.
+func panelOptions(
+    repos: [String] = ["example/web", "example/api"], accounts: [ClaudeAccount]? = nil, failedSetup: Set<String> = []
+) -> NewThreadOptions {
+    let work = ClaudeAccount(
+        id: LenientID("1"), name: "Work", kind: "team", isDefault: true, defaultModel: "opus", usable: true,
+        status: "ok")
+    return NewThreadOptions(
+        repos: repos.map {
+            NewThreadRepository(slug: $0, name: $0, setupStatus: failedSetup.contains($0) ? "failed" : "ready")
+        },
+        picker: AccountPicker(accounts: accounts ?? [work], defaultsByRepo: [:]), defaultRepo: repos.first, models: [])
+}
+
+private func meBody(_ host: String) -> String {
+    """
+    {"user":{"id":1,"name":"Sam Lee","email":"person@example.test","initials":"SL","isAdmin":false},
+     "device":{"id":"d1","name":"Mac","kind":"mac"},
+     "instance":{"name":"\(host)","url":"https://\(host)","version":"1"},
+     "needsYouCount":0,"realtime":null,"terminal":{"wsUrl":"wss://\(host)/ws"},
+     "attachments":{"maxFiles":4,"maxFileBytes":100},"push":{"apns":false,"bundleId":null,"environment":null},
+     "features":{}}
+    """
+}
+
+/// What the test transport answers to one kind of request.
+enum PanelAnswer: Sendable {
+    case json(Int, String)
+    case fail(URLError.Code)
+    case hang
+    case gated(Gate, Int, String)
+}
+
+/// Answers `me`, the lists, the work lookup and the start of a task by what the request is.
+final class PanelTransport: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var answers: [String: PanelAnswer] = ["start": .hang]
+    private var queued: [String: [PanelAnswer]] = [:]
+    private var counts: [String: Int] = [:]
+
+    func set(_ key: String, _ answer: PanelAnswer) { lock.withLock { answers[key] = answer } }
+    /// The next requests of this kind get these answers, one each, before `set`'s answer applies again.
+    func queue(_ key: String, _ list: [PanelAnswer]) { lock.withLock { queued[key] = list } }
+    func count(_ key: String) -> Int { lock.withLock { counts[key] ?? 0 } }
+
+    func setOptions(_ options: NewThreadOptions) throws {
+        set("options", .json(200, String(decoding: try JSONEncoder().encode(options), as: UTF8.self)))
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let url = try #require(request.url)
+        let path = url.path
+        let key =
+            if path.hasSuffix("/me") {
+                "me"
+            } else if path.hasSuffix("/threads/new/existing-work") {
+                "work"
+            } else if path.hasSuffix("/threads/new") {
+                "options"
+            } else if path.hasSuffix("/threads") && request.httpMethod == "POST" {
+                "start"
+            } else {
+                "other"
+            }
+        let host = url.host() ?? ""
+        let answer = lock.withLock { () -> PanelAnswer in
+            counts[key, default: 0] += 1
+            if var list = queued[key], !list.isEmpty {
+                let first = list.removeFirst()
+                queued[key] = list
+                return first
+            }
+            return answers[key] ?? (key == "me" ? .json(200, meBody(host)) : .json(204, ""))
+        }
+        switch answer {
+        case .json(let status, let body): return try reply(url, status, body)
+        case .fail(let code): throw URLError(code)
+        case .hang:
+            try await Task.sleep(for: .seconds(3600))
+            throw URLError(.timedOut)
+        case .gated(let gate, let status, let body):
+            await gate.wait()
+            return try reply(url, status, body)
+        }
+    }
+
+    private func reply(_ url: URL, _ status: Int, _ body: String) throws -> (Data, HTTPURLResponse) {
+        let response = try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: [:]))
+        return (Data(body.utf8), response)
+    }
+}
+
+/// Every sleep lasts a thousandth of what it asks for, so retries of the sessions do not hold a test up.
+struct ScaledClock: YakClock {
+    func now() -> Date { Date() }
+    func sleep(for duration: Duration) async throws { try await Task.sleep(for: duration / 1000) }
+}
+
+@MainActor final class PanelHarness {
+    let transport = PanelTransport()
+    let instances: InstanceStore
+    let tokens = InMemoryTokenStore()
+    let defaults = Memory()
+    let folder: URL
+    let files: DiskFileStore
+    let modelClock = TickClock()
+    let network = AsyncStream<Bool>.makeStream()
+    let sessions: QuickSessions
+
+    init() {
+        instances = InstanceStore(defaults: defaults, tokens: tokens, now: { Date() })
+        folder = FileManager.default.temporaryDirectory.appending(path: "panel-model-\(UUID().uuidString)")
+        files = DiskFileStore(root: folder)
+        let environment = SessionEnvironment(
+            http: transport, webSockets: NoSockets(), files: files, clock: ScaledClock(), makeID: UUID.init,
+            appVersion: "1.0", systemDescription: "test", allowsInsecureRealtime: false,
+            keepsLocalDataWhenSignedOut: true)
+        let updates = network.stream
+        sessions = QuickSessions(
+            instances: instances, tokens: tokens, defaults: defaults, makeEnvironment: { environment },
+            networkUpdates: { updates })
+    }
+
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    @discardableResult
+    func pair(_ host: String) async throws -> Instance {
+        try await instances.add(url: URL(string: "https://\(host)")!, name: host, userName: "Sam", token: "secret")
+    }
+
+    /// The model of an installation that the sessions already know.
+    func model(_ instance: Instance, settleTimeout: Duration = .seconds(5)) async -> TaskPanelModel {
+        await sessions.loadInstallations()
+        return TaskPanelModel(
+            sessions: sessions, files: files, clock: modelClock, installation: instance, settleTimeout: settleTimeout)
+    }
+
+    /// The lists that an earlier run left on disk.
+    func seedLists(_ instance: Instance, _ options: NewThreadOptions, lastRepo: String? = nil, age: Duration = .zero)
+        throws
+    {
+        let context = ShareContext(
+            instanceName: instance.name, limits: ShareLimits(maxFiles: 4, maxFileBytes: 100), options: options,
+            lastRepo: lastRepo, updatedAt: Date().addingTimeInterval(-Double(age.components.seconds)))
+        try ShareContextStore.write(context, instance: instance.id, files: files)
+    }
+
+    func draft(_ instance: Instance) async -> ComposerDraft? {
+        await Cache(instance: instance.id, files: files, clock: modelClock).composerDraft(.newThread)
+    }
+
+    func saveDraft(_ instance: Instance, _ draft: ComposerDraft) async {
+        await Cache(instance: instance.id, files: files, clock: modelClock).saveComposerDraft(draft, for: .newThread)
+    }
+
+    func outboxItems(_ instance: Instance) async -> [OutboxItem] {
+        await sessions.session(instance.id)?.outbox()?.items() ?? []
+    }
+
+    /// The outbox list as it is on disk.
+    func savedOutbox(_ instance: Instance) throws -> [OutboxItem] {
+        guard let data = try files.read(OutboxInbox.itemsPath(instance.id)) else { return [] }
+        return try JSONDecoder().decode([OutboxItem].self, from: data)
+    }
+}

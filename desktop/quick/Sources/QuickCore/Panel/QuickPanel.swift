@@ -6,8 +6,8 @@ import AppKit
 public final class QuickPanel: NSPanel {
     public var onEscape: (() -> Void)?
     /// Command-W closes the panel on the first press, like Escape; a repeat that still arrives is swallowed.
-    /// Command-Q, also with Option or Shift, does nothing here (quitting is in the menu bar): it is swallowed with its repeats, so it never
-    /// reaches the app behind.
+    /// Command-Q, also with Option or Shift, does nothing here (quitting is in the menu bar): it is swallowed with its
+    /// repeats, so it never reaches the app behind.
     public var onCloseShortcut: (() -> Void)?
     /// The card in window coordinates. A click in the window outside it (shadow or margin) is a click outside.
     public var cardFrame: (() -> NSRect)?

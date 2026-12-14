@@ -1,6 +1,76 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ cannot be used right now. Pick another account." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ cannot be used right now. Pick another account."
+          }
+        }
+      }
+    },
+    "%@ does not answer. Yak keeps trying and starts this when it is back." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ does not answer. Yak keeps trying and starts this when it is back."
+          }
+        }
+      }
+    },
+    "%@ is no longer in Yak. Pick another repository." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is no longer in Yak. Pick another repository."
+          }
+        }
+      }
+    },
+    "%@ is no longer open in Yak. Pick another or start a new branch." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is no longer open in Yak. Pick another or start a new branch."
+          }
+        }
+      }
+    },
+    "%@ needs a newer version of this app." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ needs a newer version of this app."
+          }
+        }
+      }
+    },
+    "%@ needs an update before this app works with it. Ask the person who runs it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ needs an update before this app works with it. Ask the person who runs it."
+          }
+        }
+      }
+    },
+    "%@ needs you to sign in again. Your text and waiting tasks are kept." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ needs you to sign in again. Your text and waiting tasks are kept."
+          }
+        }
+      }
+    },
     "Approve this Mac in your browser. The code there must be **%@**." : {
       "localizations" : {
         "en" : {
@@ -111,12 +181,32 @@
         }
       }
     },
+    "Pick a repository first." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick a repository first."
+          }
+        }
+      }
+    },
     "Quit Yak" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quit Yak"
+          }
+        }
+      }
+    },
+    "Setup failed. Open Yak to try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setup failed. Open Yak to try again."
           }
         }
       }
@@ -151,6 +241,26 @@
         }
       }
     },
+    "Still loading your repositories. Keep writing, nothing is lost." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Still loading your repositories. Keep writing, nothing is lost."
+          }
+        }
+      }
+    },
+    "The account you picked is gone. Pick another account." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The account you picked is gone. Pick another account."
+          }
+        }
+      }
+    },
     "The sign-in did not finish. Try again." : {
       "localizations" : {
         "en" : {
@@ -177,6 +287,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "There is no Yak at this address. Use the address you open in the browser."
+          }
+        }
+      }
+    },
+    "There is no space left on this Mac, so the task could not be saved." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is no space left on this Mac, so the task could not be saved."
           }
         }
       }
@@ -221,6 +341,16 @@
         }
       }
     },
+    "Write what you want done first." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write what you want done first."
+          }
+        }
+      }
+    },
     "Yak Quick" : {
       "localizations" : {
         "en" : {
@@ -237,6 +367,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yak address"
+          }
+        }
+      }
+    },
+    "Yak did not accept %@ for this task. Pick another repository." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yak did not accept %@ for this task. Pick another repository."
+          }
+        }
+      }
+    },
+    "You are offline, and your repositories have not loaded yet. Your text is kept." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You are offline, and your repositories have not loaded yet. Your text is kept."
+          }
+        }
+      }
+    },
+    "You are offline. Yak starts this when you are back online." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You are offline. Yak starts this when you are back online."
           }
         }
       }
