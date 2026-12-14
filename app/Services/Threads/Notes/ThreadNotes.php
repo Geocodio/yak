@@ -51,7 +51,7 @@ class ThreadNotes
      * Stores a ready note under the thread row lock: the author joins the thread's people first, so the note carries
      * their colour, and the next number comes from the thread, so a removed number is never reused.
      *
-     * @param  array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath?: ?string}|array{path: string, selector: string, tag: string, text: string, elementPath?: ?string, frameWidth: int, rect: array{x: float|int|string, y: float|int|string, width: float|int|string, height: float|int|string}}  $anchor
+     * @param  array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath?: ?string}|array{app?: ?string, path: string, selector: string, tag: string, text: string, elementPath?: ?string, frameWidth: int, rect: array{x: float|int|string, y: float|int|string, width: float|int|string, height: float|int|string}}  $anchor
      *
      * @throws ThreadActionRefused
      */
@@ -129,7 +129,7 @@ class ThreadNotes
                 'lines' => $anchor['lines'],
             ],
             NoteSurface::SharedFile => $this->storedSharedFileAnchor($thread, $anchor),
-            NoteSurface::App => [
+            NoteSurface::App => (isset($anchor['app']) ? ['app' => (string) $anchor['app']] : []) + [
                 'path' => (string) $anchor['path'],
                 'selector' => (string) $anchor['selector'],
                 'tag' => (string) $anchor['tag'],

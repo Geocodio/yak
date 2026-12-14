@@ -508,7 +508,7 @@ it('creates the sandbox yak user with the uid the app runs the agent as', functi
 it('matches thread preview hosts with a Host regex, since Caddy host wildcards cover whole labels only', function () {
     $template = file_get_contents(base_path('ansible/roles/ssl/templates/thread-preview.caddy.j2'));
 
-    expect($template)->toContain('@threadPreview header_regexp Host ^t-[a-z0-9]+\.')
+    expect($template)->toContain('@threadPreview header_regexp Host ^t-[a-z0-9]+(--[a-z0-9]+(-[a-z0-9]+)*)?\.')
         ->not->toMatch('/@threadPreview host t-\*/');
 });
 

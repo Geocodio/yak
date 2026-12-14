@@ -475,7 +475,7 @@ final class TaskDetailData
         }
 
         if ($entry->run?->mode === TaskMode::Research) {
-            $researchArtifact = $entry->run->artifacts()->where('type', 'research')->first();
+            $researchArtifact = $entry->run->artifacts()->researchReports()->latest('id')->first();
 
             if ($researchArtifact !== null) {
                 $links[] = [

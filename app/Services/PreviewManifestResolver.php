@@ -57,7 +57,7 @@ class PreviewManifestResolver
             return null;
         }
 
-        $cacheKey = "preview-manifest:{$deployment->id}:{$commitSha}";
+        $cacheKey = "preview-manifest:{$deployment->repository_id}:{$deployment->pr_number}:{$commitSha}";
 
         if (Cache::has($cacheKey)) {
             return Cache::get($cacheKey) ?: null;

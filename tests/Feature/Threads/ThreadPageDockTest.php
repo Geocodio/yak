@@ -16,6 +16,8 @@ test('the thread page renders with the preview props', function () {
         ->has('thread.preview.targets', 1)
         ->where('thread.preview.targets.0.threadId', $thread->public_id)
         ->where('thread.preview.safariFallback', true)
+        ->has('thread.preview.apps', 1)
+        ->where('thread.preview.apps.0.isDefault', true)
         ->where('thread.preview.awakeCap', 8)
         ->where('thread.preview.personAwakeCap', 4));
 });

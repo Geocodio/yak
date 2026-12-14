@@ -218,7 +218,15 @@
                         "kind": "general",
                         "url": "https://t-acmeapp01.yak.example.com/",
                         "state": "ready",
-                        "canRestore": false
+                        "canRestore": false,
+                        "apps": [
+                            {
+                                "name": "default",
+                                "url": "https://t-acmeapp01.yak.example.com/",
+                                "path": "/",
+                                "isDefault": true
+                            }
+                        ]
                     }
                 ],
                 "awakeCap": 8,
@@ -230,7 +238,15 @@
                     "isRunning": false,
                     "endedWithoutManifest": false
                 },
-                "teleportCommand": null
+                "teleportCommand": null,
+                "apps": [
+                    {
+                        "name": "default",
+                        "url": "https://t-acmeapp01.yak.example.com/",
+                        "path": "/",
+                        "isDefault": true
+                    }
+                ]
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -980,6 +996,7 @@
                     "state": "ready",
                     "surface": "app",
                     "anchor": {
+                        "app": null,
                         "path": "/",
                         "selector": "#marta",
                         "tag": "li",

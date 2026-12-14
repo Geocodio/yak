@@ -23,7 +23,8 @@ class ShareLinkController extends Controller
 
         return redirect()->route('deployments.show', $deployment)
             ->with('success', 'Share link created.')
-            ->with('mintedUrl', $url);
+            ->with('mintedUrl', $url)
+            ->with('mintedToken', $token);
     }
 
     public function destroy(BranchDeployment $deployment, DeploymentShareTokens $tokens): RedirectResponse

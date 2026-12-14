@@ -13,6 +13,9 @@ final readonly class PreviewManifest
         public int $coldStartTimeoutSeconds,
         public int $checkoutRefreshTimeoutSeconds,
         public int $healthProbeTimeoutSeconds,
+        /** @var list<PreviewApp> never empty: a manifest without `apps` has one implicit app named `default` */
+        public array $apps = [],
+        private bool $declaresApps = false,
     ) {}
 
     /**
@@ -21,6 +24,7 @@ final readonly class PreviewManifest
     public static function fromArray(?array $data): self
     {
         $data ??= [];
+        $declared = is_array($data['apps'] ?? null) ? array_values($data['apps']) : [];
 
         return new self(
             port: (int) ($data['port'] ?? config('yak.deployments.default_port')),
@@ -31,7 +35,83 @@ final readonly class PreviewManifest
             coldStartTimeoutSeconds: (int) ($data['cold_start_timeout_seconds'] ?? config('yak.deployments.default_cold_start_timeout_seconds')),
             checkoutRefreshTimeoutSeconds: (int) ($data['checkout_refresh_timeout_seconds'] ?? config('yak.deployments.default_checkout_refresh_timeout_seconds')),
             healthProbeTimeoutSeconds: (int) ($data['health_probe_timeout_seconds'] ?? config('yak.deployments.default_health_probe_timeout_seconds')),
+            apps: self::buildApps($declared),
+            declaresApps: $declared !== [],
         );
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $declared
+     * @return list<PreviewApp>
+     */
+    private static function buildApps(array $declared): array
+    {
+        if ($declared === []) {
+            return [new PreviewApp('default', null, '/', true)];
+        }
+
+        $defaultIndex = array_search(true, array_map(fn (array $app): bool => (bool) ($app['default'] ?? false), $declared), true);
+        $defaultIndex = $defaultIndex === false ? 0 : $defaultIndex;
+
+        return array_map(fn (array $app, int $index): PreviewApp => new PreviewApp(
+            name: (string) $app['name'],
+            port: isset($app['port']) ? (int) $app['port'] : null,
+            path: (string) ($app['path'] ?? '/'),
+            isDefault: $index === $defaultIndex,
+        ), $declared, array_keys($declared));
+    }
+
+    /** The app for a name; a null name is the default app, an unknown name is null. */
+    public function app(?string $name): ?PreviewApp
+    {
+        foreach ($this->apps as $app) {
+            if ($name === null ? $app->isDefault : $app->name === $name) {
+                return $app;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The app a `--<name>` host suffix addresses: only a declared, non-default app.
+     * The default app lives on the base host alone.
+     */
+    public function appForHostSuffix(string $name): ?PreviewApp
+    {
+        $app = $this->declaresApps ? $this->app($name) : null;
+
+        return $app === null || $app->isDefault ? null : $app;
+    }
+
+    public function portFor(PreviewApp $app): int
+    {
+        return $app->port ?? $this->port;
+    }
+
+    /** The port of the default app: what the base host and the health probe use. */
+    public function defaultPort(): int
+    {
+        $default = $this->app(null);
+
+        return $default === null ? $this->port : $this->portFor($default);
+    }
+
+    public function hasDeclaredApps(): bool
+    {
+        return $this->declaresApps;
+    }
+
+    /** Room a `--<app>` hostname suffix needs: 2 for the dashes plus the longest non-default name; 0 without declared apps. */
+    public function longestAppSuffixLength(): int
+    {
+        if (! $this->declaresApps) {
+            return 0;
+        }
+
+        $lengths = array_map(fn (PreviewApp $app): int => strlen($app->name), array_filter($this->apps, fn (PreviewApp $app): bool => ! $app->isDefault));
+
+        return $lengths === [] ? 0 : 2 + max($lengths);
     }
 
     /**
@@ -39,7 +119,7 @@ final readonly class PreviewManifest
      */
     public function toArray(): array
     {
-        return [
+        $data = [
             'port' => $this->port,
             'health_probe_path' => $this->healthProbePath,
             'cold_start' => $this->coldStart,
@@ -49,5 +129,16 @@ final readonly class PreviewManifest
             'checkout_refresh_timeout_seconds' => $this->checkoutRefreshTimeoutSeconds,
             'health_probe_timeout_seconds' => $this->healthProbeTimeoutSeconds,
         ];
+
+        if ($this->declaresApps) {
+            $data['apps'] = array_map(fn (PreviewApp $app): array => array_filter([
+                'name' => $app->name,
+                'default' => $app->isDefault ?: null,
+                'port' => $app->port,
+                'path' => $app->path === '/' ? null : $app->path,
+            ], fn (mixed $value): bool => $value !== null), $this->apps);
+        }
+
+        return $data;
     }
 }

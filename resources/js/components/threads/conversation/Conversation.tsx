@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from '
 import { MediaLightbox } from '@/components/tasks/MediaLightbox';
 import type { MediaItem } from '@/types/tasks';
 import type { PersonRef } from '@/types/people';
-import type { EarlierWalkthrough, LocalTurnsData, SharedFile, ThreadMessage, ThreadMilestone, ThreadNotice as ThreadNoticeData, ThreadResearchReport, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
+import type { EarlierWalkthrough, LocalTurnsData, ResearchReport, SharedFile, ThreadMessage, ThreadMilestone, ThreadNotice as ThreadNoticeData, ThreadResearchReport, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
 import { useEmbed, useEmbedMessage, useEmbedUnsent } from '@/embed/useEmbed';
 import { visibleOutbox } from '@/embed/outboxSource';
 import { outbox, useUnsentMessages } from '@/threads/outbox/useOutbox';
@@ -286,7 +286,13 @@ export function Conversation({ working = false, isQueued = false, modelLabels = 
         <SharedFileUpdate key={`${file.id}-v${version.version}`} file={file} version={version} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />
     );
     const continuedBefore = placeContinuedRows(entries, runs, continuedByRun(agents?.rows ?? []));
-    const { after: reportAfter, trailing: trailingReport } = placeWalkthroughs(entries, researchReport === null ? [] : [{ anchorSequence: researchReport.afterSequence }]);
+    const { after: reportAfter, trailing: trailingReport } = placeWalkthroughs(entries, researchReport === null ? [] : [...researchReport.earlier, researchReport].map((report) => ({ report, anchorSequence: report.afterSequence })));
+    // The wrapper is where "Show in thread" scrolls to, so it opens the newest report.
+    const renderReport = (report: ResearchReport) => (
+        <div key={`report-${report.url}`} id={report === researchReport ? 'research-report-latest' : undefined}>
+            <ResearchReportCard report={report} />
+        </div>
+    );
     const { after: boardAfter, trailing: trailingBoard } = placeWalkthroughs(entries, board === null ? [] : [board]);
     const footersAfter = placeRunFooters(entries, onOpenRunLog === undefined ? [] : runs);
     // A turn with a steps line keeps its footer inside that line: the line already says how long it took.
@@ -459,7 +465,7 @@ export function Conversation({ working = false, isQueued = false, modelLabels = 
                                 {(boardAfter.get(index) ?? []).map(({ card }) => (
                                     <Fragment key="board">{card}</Fragment>
                                 ))}
-                                {researchReport !== null && reportAfter.has(index) && <ResearchReportCard report={researchReport} />}
+                                {(reportAfter.get(index) ?? []).map(({ report }) => renderReport(report))}
                                 {(footersAfter.get(index) ?? []).map((run) => {
                                     const reached = milestones.filter((milestone) => milestone.runId === run.runId);
 
@@ -521,7 +527,7 @@ export function Conversation({ working = false, isQueued = false, modelLabels = 
                     />
                 ))}
                 {trailingBoard.length > 0 && board?.card}
-                {researchReport !== null && trailingReport.length > 0 && <ResearchReportCard report={researchReport} />}
+                {trailingReport.filter(({ report }) => report === researchReport).map(({ report }) => renderReport(report))}
                 {trailingWalkthroughs.map(renderWalkthrough)}
                 {walkthrough?.isRecording === true && <WalkthroughRecordingRow number={walkthrough.nextNumber} />}
                 {trailingFiles.length > 0 && <SharedFilesCard files={trailingFiles} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />}

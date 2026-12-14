@@ -6,17 +6,19 @@ import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActi
 import type { PaletteAction } from '@/commandPalette/types';
 import { useEmbed } from '@/embed/useEmbed';
 import { AppLayout } from '@/layouts/AppLayout';
+import { AppsCard } from '@/components/deployments/AppsCard';
 import { ActivityLog } from '@/components/deployments/ActivityLog';
 import { HibernationCard } from '@/components/deployments/HibernationCard';
 import { ManifestCard } from '@/components/deployments/ManifestCard';
 import { ShareLinkCard } from '@/components/deployments/ShareLinkCard';
 import deployments from '@/routes/deployments';
 import type { ManifestData } from '@/types/repositories';
-import type { DeploymentDetail, DeploymentLogEntry, HibernationData, ShareLinkData } from '@/types/deployments';
+import type { DeploymentApp, DeploymentDetail, DeploymentLogEntry, HibernationData, ShareLinkData } from '@/types/deployments';
 import type { PageProps } from '@/types/shared';
 
 type Props = PageProps<{
     deployment: DeploymentDetail;
+    apps: DeploymentApp[];
     hibernation: HibernationData;
     manifest: ManifestData;
     shareLink: ShareLinkData;
@@ -25,7 +27,7 @@ type Props = PageProps<{
     pollInterval: number;
 }>;
 
-export default function Show({ deployment, hibernation, manifest, shareLink, mintedUrl, logs, pollInterval }: Props) {
+export default function Show({ deployment, apps, hibernation, manifest, shareLink, mintedUrl, logs, pollInterval }: Props) {
     usePoll(pollInterval);
     // The phone's web view only reads: no rebuild, destroy, hibernation, share link or manifest edit.
     const isEmbed = useEmbed() !== null;
@@ -140,6 +142,7 @@ export default function Show({ deployment, hibernation, manifest, shareLink, min
 
                         {!isEmbed && (
                             <div className="flex flex-col gap-4">
+                                {apps.length >= 2 && <AppsCard apps={apps} />}
                                 <HibernationCard deploymentId={deployment.id} hibernation={hibernation} />
                                 <ManifestCard repoSlug={deployment.repoSlug} manifest={manifest} />
                                 <ShareLinkCard deploymentId={deployment.id} shareLink={shareLink} mintedUrl={mintedUrl} />

@@ -15,6 +15,7 @@ use App\Jobs\Middleware\ClaimsTaskAtomically;
 use App\Jobs\Middleware\EnsureDailyBudget;
 use App\Jobs\Middleware\EnsureRepoReady;
 use App\Jobs\Middleware\PausesDuringDrain;
+use App\Models\Artifact;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
@@ -46,7 +47,7 @@ class ResearchFollowUpJob implements ShouldBeUnique, ShouldQueue
     use StartsThreadTurns;
 
     /** Where the previous report sits in the sandbox for the agent to read. */
-    private const PREVIOUS_REPORT_PATH = '.yak-artifacts/previous-research.html';
+    private const PREVIOUS_REPORT_PATH = '.yak-artifacts/' . Artifact::PREVIOUS_REPORT_FILENAME;
 
     public int $timeout = 3600;
 

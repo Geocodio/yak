@@ -36,3 +36,16 @@ it('offers a chosen connection when one of the people who can see the thread may
 
     expect(app(ThreadConnections::class)->startLine($thread->fresh()))->toBe([]);
 });
+
+it('keeps the empty objects of a tool schema, so the agent does not refuse the whole server', function () {
+    $inputSchema = '{"type":"object","properties":{"anchor":{"type":"object","additionalProperties":{}},"required":{"type":"array","items":{},"default":[]}},"required":[],"additionalProperties":false}';
+    Connection::factory()->create(['tools' => [
+        ['name' => 'whoami', 'description' => '', 'inputSchema' => json_decode('{"type":"object","properties":{}}', true)],
+        ['name' => 'save_comment', 'description' => '', 'inputSchema' => json_decode($inputSchema, true)],
+    ]]);
+
+    $tools = app(ThreadConnections::class)->startLine(Thread::factory()->create())[0]['tools'];
+
+    expect(json_encode($tools[0]['inputSchema']))->toBe('{"type":"object","properties":{}}')
+        ->and(json_encode($tools[1]['inputSchema']))->toBe($inputSchema);
+});

@@ -2,6 +2,8 @@
 
 namespace App\Services\Threads\Preview;
 
+use App\DataTransferObjects\PreviewApp;
+use App\DataTransferObjects\PreviewManifest;
 use App\DataTransferObjects\PreviewWakeOutcome;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
@@ -24,6 +26,7 @@ class ThreadPreviewWaker
         private ThreadSandbox $sandbox,
         private ThreadPreviewDevServer $devServer,
         private DeploymentContainerManager $containers,
+        private ThreadPreviewManifestReader $reader,
     ) {}
 
     /**
@@ -88,6 +91,50 @@ class ThreadPreviewWaker
             'invalid_manifest', 'failing' => PreviewWakeOutcome::failing($this->devServer->error($thread) ?? 'The dev server did not start.', $steps),
             default => PreviewWakeOutcome::waking($steps),
         };
+    }
+
+    /** Whether the cached manifest declares the app; null when no manifest is cached yet. */
+    public function isAppDeclared(Thread $thread, ?string $app): ?bool
+    {
+        $manifest = $this->devServer->cachedManifest($thread);
+
+        return $manifest === null ? null : ($app === null || $manifest->appForHostSuffix($app) !== null);
+    }
+
+    /**
+     * The port an app's dev server listens on, or null when the manifest does
+     * not declare the app. Reads the cached manifest and falls back to the
+     * sandbox once.
+     */
+    public function portForApp(Thread $thread, ?string $app): ?int
+    {
+        $manifest = $this->manifestFor($thread);
+        $declared = $app === null ? $manifest?->app(null) : $manifest?->appForHostSuffix($app);
+
+        return $declared === null ? null : $manifest->portFor($declared);
+    }
+
+    /** The declared app for a name (null is the default app), or null when the manifest does not declare it. */
+    public function appFor(Thread $thread, ?string $app): ?PreviewApp
+    {
+        $manifest = $this->manifestFor($thread);
+
+        return $app !== null && $manifest?->hasDeclaredApps() !== true ? null : $manifest?->app($app);
+    }
+
+    private function manifestFor(Thread $thread): ?PreviewManifest
+    {
+        $manifest = $this->devServer->cachedManifest($thread);
+
+        if ($manifest === null) {
+            $manifest = $this->reader->read($thread)->manifest;
+
+            if ($manifest !== null) {
+                $this->devServer->cacheManifest($thread, $manifest);
+            }
+        }
+
+        return $manifest;
     }
 
     /** @param list<string> $steps */

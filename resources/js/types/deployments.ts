@@ -30,6 +30,14 @@ export type DeploymentDetail = {
     failure: string | null;
 };
 
+export type DeploymentApp = {
+    name: string;
+    url: string | null;
+    shareUrl: string | null;
+    isDefault: boolean;
+    needsRebuild: boolean;
+};
+
 export type HibernationData = {
     longLived: boolean;
     autoLongLived: boolean;

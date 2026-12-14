@@ -1,15 +1,15 @@
 import { Badge } from '@geocodio/console-ui';
 import { useEffect, useRef, useState } from 'react';
 import { ReportThumbnail } from '@/components/threads/ReportThumbnail';
-import type { ThreadResearchReport } from '@/types/threads';
+import type { ResearchReport } from '@/types/threads';
 
 /** The pills of a report: its figures as "7 clients", then the reading time. */
-export function reportPills(report: ThreadResearchReport): string[] {
+export function reportPills(report: ResearchReport): string[] {
     return [...report.figures.map((figure) => `${figure.value} ${figure.label.toLowerCase()}`), ...(report.readingTime === null ? [] : [report.readingTime])];
 }
 
 /** The research report where its run ended: a page thumbnail, the bottom line and the key figures, with the report one click away. */
-export function ResearchReportCard({ report }: { report: ThreadResearchReport }) {
+export function ResearchReportCard({ report }: { report: ResearchReport }) {
     const [isCopied, setIsCopied] = useState(false);
     const timer = useRef<number | undefined>(undefined);
     const pills = reportPills(report);

@@ -13,8 +13,8 @@ use Illuminate\Support\Collection;
  * name) is collapsed to one line and cleaned, so no note can forge a second note or a Yak line.
  *
  * @phpstan-type NoteSetCodeNote array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}
- * @phpstan-type NoteSetSharedFileNote array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string, elementPath?: ?string, claudeYakId?: ?string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}
- * @phpstan-type NoteSetAppNote array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}
+ * @phpstan-type NoteSetSharedFileNote array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string, elementPath?: ?string, claudeYakId?: ?string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', app?: ?string, path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}
+ * @phpstan-type NoteSetAppNote array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', app?: ?string, path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}
  * @phpstan-type NoteSetCardNote NoteSetCodeNote|NoteSetSharedFileNote|NoteSetAppNote
  * @phpstan-type NoteSetCard array{notes: list<NoteSetCardNote>}
  */
@@ -54,6 +54,7 @@ final class NoteSetText
                 $anchor = $note->appAnchor();
                 $cards[] = $who + [
                     'surface' => 'app',
+                    'app' => $anchor['app'],
                     'path' => $anchor['path'],
                     'selector' => $anchor['selector'],
                     'tag' => $anchor['tag'],
@@ -96,7 +97,7 @@ final class NoteSetText
             $place = match ($note['surface']) {
                 'code' => self::clean($note['path']) . ', ' . self::lines($note),
                 'shared_file' => self::clean($note['fileName']) . ', ' . self::element($note),
-                'app' => 'Running app ' . self::clean($note['path']) . ', ' . self::element($note),
+                'app' => 'Running app ' . (isset($note['app']) ? self::clean($note['app']) . ' ' : '') . self::clean($note['path']) . ', ' . self::element($note),
             };
             $lines[] = "{$note['number']}. {$place}: " . self::clean($note['body']);
         }
@@ -118,7 +119,7 @@ final class NoteSetText
             $place = match ($note['surface']) {
                 'code' => 'on ' . self::clean($note['path']) . ' ' . self::lines($note),
                 'shared_file' => 'on shared file ' . self::clean($note['fileName']) . " (version {$note['version']}) at the " . self::clean($note['tag']) . ' element ' . self::clean(self::placeInClaudesFile($note)),
-                'app' => 'on the running app at page ' . self::clean($note['path']) . ', at the ' . self::clean($note['tag']) . ' element ' . self::clean($note['elementPath'] ?? $note['selector']),
+                'app' => 'on the running ' . (isset($note['app']) ? self::clean($note['app']) . ' ' : '') . 'app at page ' . self::clean($note['path']) . ', at the ' . self::clean($note['tag']) . ' element ' . self::clean($note['elementPath'] ?? $note['selector']),
             };
             $lines[] = "{$note['number']}. " . self::cleanName($note['authorName']) . ", {$place}" . ($quote === '' ? '' : " \"{$quote}\"") . ': ' . self::clean($note['body']);
         }

@@ -87,15 +87,22 @@ test('leaves a finished video alone once the recording it watched is done', asyn
     await expect(video).toHaveAttribute('src', source as string);
 });
 
-test('shows the research report as a card and a sidebar row that scrolls to the card', async ({ yak, page }) => {
+test('shows each research report after the run that wrote it and a sidebar row that scrolls to the newest', async ({ yak, page }) => {
     await yak.open('thread/conversation/research');
+    const reports = page.getByTestId('thread-research-report');
 
-    await expect(page.getByTestId('thread-research-report')).toContainText('Which HTTP client retries idempotent requests');
-    await expect(page.getByTestId('thread-research-report')).toContainText('7 clients');
-    await expect(page.getByTestId('thread-research-report')).toContainText('6 min read');
-    await expect(page.getByTestId('environment-research-report')).toContainText('Which HTTP client retries idempotent requests');
+    await expect(reports).toHaveCount(2);
+    await expect(reports.first()).toContainText('Which HTTP client retries idempotent requests');
+    await expect(reports.first()).toContainText('7 clients');
+    await expect(reports.first()).toContainText('6 min read');
+    await expect(reports.last()).toContainText('with Guzzle added');
+    await expect(page.getByTestId('environment-research-report')).toContainText('with Guzzle added');
 
+    const tops = await Promise.all([page.getByText('Reply 40.'), reports.first(), page.getByText('Guzzle is in the report now.'), reports.last()].map(async (part) => (await part.boundingBox())?.y ?? NaN));
+    expect(tops).toEqual([...tops].sort((one, other) => one - other));
+
+    await reports.first().scrollIntoViewIfNeeded();
     await page.getByTestId('environment-research-report-show').click();
 
-    await expect.poll(() => isInView(page, '[data-testid="thread-research-report"]')).toBe(true);
+    await expect.poll(() => isInView(page, '#research-report-latest')).toBe(true);
 });

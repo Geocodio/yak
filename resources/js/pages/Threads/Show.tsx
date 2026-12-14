@@ -360,9 +360,9 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         setPhoneTab('preview');
     };
     /** Opens Preview on the running app at a page, on a note's pin. */
-    const openRunningApp = (path: string, noteNumber: number) => {
+    const openRunningApp = (path: string, noteNumber: number, app: string | null = null) => {
         previewRequestCounter.current += 1;
-        setPreviewRequest({ target: 'app', noteNumber, id: previewRequestCounter.current, path });
+        setPreviewRequest({ target: 'app', noteNumber, id: previewRequestCounter.current, path, app });
         selectDock('preview');
         setPhoneTab('preview');
     };
@@ -374,7 +374,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
             openFile(spot.target.slice('code:'.length));
         } else {
             previewRequestCounter.current += 1;
-            setPreviewRequest({ target: spot.target, noteNumber: null, id: previewRequestCounter.current, path: spot.path });
+            setPreviewRequest({ target: spot.target, noteNumber: null, id: previewRequestCounter.current, path: spot.path, app: spot.app ?? null });
             selectDock('preview');
             setPhoneTab('preview');
         }
@@ -459,7 +459,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
             return;
         }
         if (note !== undefined && isAppNote(note)) {
-            openRunningApp(note.anchor.path, number);
+            openRunningApp(note.anchor.path, number, note.anchor.app);
 
             return;
         }
@@ -478,7 +478,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
     const joinChip = isEmbed || following !== null || live.threadId !== thread.id ? null : joinChipOf(live.state, members, myId, live.mine);
     // Following opens what the teammate has open whenever it changes, and ends when they leave the thread or every output.
     const followed = following === null || live.threadId !== thread.id ? null : followedSpot(live.state, members, following);
-    const followedKey = followed === null || followed === 'gone' ? null : `${followed.spot.target}|${followed.spot.path ?? ''}`;
+    const followedKey = followed === null || followed === 'gone' ? null : `${followed.spot.target}|${followed.spot.path ?? ''}|${followed.spot.app ?? ''}`;
     const isFollowedGone = followed === 'gone';
     const openedByFollow = useRef<string | null>(null);
     const followedPerson = following === null ? null : (members.find((member) => member.id === following) ?? null);

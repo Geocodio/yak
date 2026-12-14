@@ -155,13 +155,13 @@ final class ThreadMilestonesData
     private static function loaded(Collection $tasks): array
     {
         $ids = $tasks->pluck('id')->all();
-        $artifacts = Artifact::query()->whereIn('yak_task_id', $ids)->where(fn ($query) => $query->where('role', 'cut')->orWhere('type', 'research'))->orderBy('id')->get();
+        $artifacts = Artifact::query()->whereIn('yak_task_id', $ids)->where(fn ($query) => $query->where('role', 'cut')->orWhere(fn ($reports) => $reports->researchReports()))->orderBy('id')->get();
 
         return [
             'logs' => TaskLog::query()->whereIn('yak_task_id', $ids)->where('message', ProcessCIResultJob::RESULT_LOG_MESSAGE)->orderBy('id')->get()->groupBy('yak_task_id'),
             'held' => array_fill_keys(CoOwnerRequest::query()->whereIn('task_id', $ids)->where('status', CoOwnerRequestStatus::Pending)->get()->map(fn (CoOwnerRequest $request): int => $request->task_id)->all(), true),
             'cut' => $artifacts->where('role', 'cut')->groupBy('yak_task_id')->map(fn (Collection $group) => $group->last())->filter(),
-            'reports' => $artifacts->where('type', 'research')->groupBy('yak_task_id')->map(fn (Collection $group) => $group->first())->filter(),
+            'reports' => $artifacts->where('type', 'research')->groupBy('yak_task_id')->map(fn (Collection $group) => $group->last())->filter(),
         ];
     }
 

@@ -11,8 +11,10 @@ use App\Models\ThreadNote;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Notes\ThreadNotes;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
+use App\Services\Threads\Preview\ThreadPreviewHosts;
 use App\Services\Threads\ThreadShell;
 use App\Services\Threads\ThreadTasks;
+use App\Support\PreviewHost;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -61,7 +63,7 @@ class CaptureAppNoteScreenshotJob implements ShouldQueue
 
     public function __construct(public int $noteId) {}
 
-    public function handle(SandboxManager $sandboxes, ThreadPreviewDevServer $devServer): void
+    public function handle(SandboxManager $sandboxes, ThreadPreviewDevServer $devServer, ThreadPreviewHosts $hosts): void
     {
         $note = ThreadNote::query()->find($this->noteId);
 
@@ -76,14 +78,26 @@ class CaptureAppNoteScreenshotJob implements ShouldQueue
         }
 
         $port = $devServer->readyPort($thread);
-        $head = ThreadTasks::head($thread);
+        $appName = $note->appAnchor()['app'];
 
-        if ($port === null || $head === null) {
+        $app = null;
+
+        // The ready port is the default app's; another app is reached on the port its manifest entry declares.
+        if ($port !== null && $appName !== null) {
+            $manifest = $devServer->cachedManifest($thread);
+            $app = $manifest?->app($appName);
+            $port = $manifest === null || $app === null ? null : $manifest->portFor($app);
+        }
+        $head = ThreadTasks::head($thread);
+        $base = $hosts->hostnameFor($thread);
+        $hostApp = $app === null || $app->isDefault ? null : $app->name;
+
+        if ($port === null || $head === null || ! PreviewHost::appHostnameFits($base, $hostApp)) {
             return;
         }
 
         try {
-            $png = $this->capture($sandboxes, $thread, $note, $port);
+            $png = $this->capture($sandboxes, $thread, $note, $port, PreviewHost::appHostname($base, $hostApp));
 
             if ($png === null) {
                 return;
@@ -110,7 +124,7 @@ class CaptureAppNoteScreenshotJob implements ShouldQueue
      *
      * @throws Throwable
      */
-    private function capture(SandboxManager $sandboxes, Thread $thread, ThreadNote $note, int $port): ?string
+    private function capture(SandboxManager $sandboxes, Thread $thread, ThreadNote $note, int $port, string $host): ?string
     {
         $anchor = $note->appAnchor();
         $session = "yak-note-{$note->id}-" . Str::lower(Str::random(16));
@@ -121,7 +135,7 @@ class CaptureAppNoteScreenshotJob implements ShouldQueue
         try {
             foreach ([
                 ['set', 'viewport', (string) $anchor['frameWidth'], (string) self::VIEWPORT_HEIGHT],
-                ['open', "http://localhost:{$port}{$anchor['path']}"],
+                ['open', "http://localhost:{$port}{$anchor['path']}", '--headers', json_encode(['Host' => $host], JSON_THROW_ON_ERROR)],
                 ['wait', '1500'],
             ] as $arguments) {
                 $this->run($sandboxes, $thread, ['yak-browser', '--session', $session, ...$arguments]);

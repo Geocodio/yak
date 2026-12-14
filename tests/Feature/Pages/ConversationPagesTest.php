@@ -402,7 +402,7 @@ it('saves a thread whose walkthrough was recorded', function (): void {
     SavedPage::thread('thread/conversation/walkthrough-recorded', $this->thread);
 });
 
-it('saves a research thread with its report', function (): void {
+it('saves a research thread with a report and its revision', function (): void {
     YakTask::query()->whereKey($this->task->id)->update(['mode' => TaskMode::Research, 'status' => TaskStatus::Success]);
     $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'yak_task_id' => $this->task->id, 'commits' => 0]);
     $html = '<html><body><header><h1>Which HTTP client retries idempotent requests</h1><div class="byline"><span>2026-12-03</span><span>acme/app</span><span>6 min read</span></div></header><div class="bottom-line"><p>Three of the seven clients retry safe methods on their own.</p></div><dl class="figures"><div><dt>Clients</dt><dd>7<small>checked</small></dd></div></dl></body></html>';
@@ -414,7 +414,14 @@ it('saves a research thread with its report', function (): void {
         ThreadEvent::factory()->create(['thread_id' => $this->thread->id, 'sequence' => $sequence, 'type' => 'entry', 'payload' => ['role' => 'assistant', 'messageId' => "m{$sequence}", 'blocks' => [['type' => 'text', 'text' => "Reply {$sequence}.", 'html' => "<p>Reply {$sequence}.</p>"]]]]);
     }
 
-    $this->thread->forceFill(['event_sequence' => 40])->save();
+    $followUp = YakTask::factory()->success()->create(['public_id' => 'task0002', 'thread_id' => $this->thread->id, 'parent_task_id' => $this->task->id, 'mode' => TaskMode::Research]);
+    $secondRun = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'yak_task_id' => $followUp->id, 'commits' => 0]);
+    Storage::disk('artifacts')->put("{$followUp->id}/research.html", str_replace('Which HTTP client retries idempotent requests', 'Which HTTP client retries, with Guzzle added', $html));
+    Artifact::create(['yak_task_id' => $followUp->id, 'type' => 'research', 'role' => null, 'filename' => 'research.html', 'disk_path' => "{$followUp->id}/research.html", 'size_bytes' => strlen($html)]);
+    ThreadEvent::factory()->create(['thread_id' => $this->thread->id, 'sequence' => 41, 'type' => 'turn', 'payload' => ['turnId' => $secondRun->id, 'state' => 'running']]);
+    ThreadEvent::factory()->create(['thread_id' => $this->thread->id, 'sequence' => 42, 'type' => 'entry', 'payload' => ['role' => 'assistant', 'messageId' => 'm42', 'blocks' => [['type' => 'text', 'text' => 'Guzzle is in the report now.', 'html' => '<p>Guzzle is in the report now.</p>']]]]);
+
+    $this->thread->forceFill(['event_sequence' => 42])->save();
 
     SavedPage::thread('thread/conversation/research', $this->thread);
 });

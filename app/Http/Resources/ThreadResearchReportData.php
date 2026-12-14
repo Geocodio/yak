@@ -9,18 +9,20 @@ use App\Models\YakTask;
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
- * The newest research report of a thread, summed up for its card and sidebar row: the title, the bottom line, up
+ * The research reports of a thread, each summed up for its card, the newest also for its sidebar row: the title, the bottom line, up
  * to three figures and where to read it. The array shape is the source of truth for `ThreadResearchReport` in
  * `resources/js/types/threads.ts`.
  *
  * @phpstan-import-type ThreadMilestone from ThreadMilestonesData
  *
- * @phpstan-type ThreadResearchReport array{title: string, summary: ?string, readingTime: ?string, figures: list<array{label: string, value: string}>, url: string, writtenAt: string, runId: string, afterSequence: int}
+ * @phpstan-type ReportEntry array{title: string, summary: ?string, readingTime: ?string, figures: list<array{label: string, value: string}>, url: string, writtenAt: string, runId: string, afterSequence: int}
+ * @phpstan-type ThreadResearchReport array{title: string, summary: ?string, readingTime: ?string, figures: list<array{label: string, value: string}>, url: string, writtenAt: string, runId: string, afterSequence: int, earlier: list<ReportEntry>}
  */
 final class ThreadResearchReportData
 {
@@ -29,27 +31,48 @@ final class ThreadResearchReportData
     private const int FIGURE_LIMIT = 3;
 
     /**
-     * Null when no research task of the thread has a report.
+     * The newest report, with the ones before it in `earlier`, oldest first. Null when no research task of the thread
+     * has a report.
      *
-     * @param  list<ThreadMilestone>  $milestones  the thread's milestones, which say which run wrote the report
+     * @param  list<ThreadMilestone>  $milestones  the thread's milestones, which say which run wrote each report
      * @return ?ThreadResearchReport
      */
     public static function for(Thread $thread, array $milestones): ?array
     {
-        $report = Artifact::query()
-            ->where('type', 'research')
+        $runs = collect($milestones)->where('key', 'research_report')->keyBy('url');
+        $reports = Artifact::query()
+            ->researchReports()
             ->whereIn('yak_task_id', $thread->tasks()->where('mode', TaskMode::Research)->select('id'))
             ->with('task')
-            ->latest('id')
-            ->first();
-        $task = $report?->task;
+            ->orderBy('id')
+            ->get()
+            ->keyBy('yak_task_id')
+            ->sortBy('id')
+            ->map(fn (Artifact $report): ?array => self::entry($report, $runs))
+            ->filter()
+            ->values()
+            ->all();
+        $newest = array_pop($reports);
 
-        if ($report === null || $task === null) {
+        return $newest === null ? null : [...$newest, 'earlier' => array_values($reports)];
+    }
+
+    /**
+     * Null when the run that wrote the report has no events yet, so the report has no place in the conversation.
+     *
+     * @param  Collection<string, ThreadMilestone>  $runs  the report milestones by their url
+     * @return ?ReportEntry
+     */
+    private static function entry(Artifact $report, Collection $runs): ?array
+    {
+        $task = $report->task;
+
+        if ($task === null) {
             return null;
         }
 
         $url = route('artifacts.viewer', ['task' => $task, 'filename' => $report->filename]);
-        $milestone = collect($milestones)->first(fn (array $candidate): bool => $candidate['key'] === 'research_report' && str_contains((string) $candidate['url'], $task->public_id));
+        $milestone = $runs[$url] ?? null;
 
         if ($milestone === null) {
             return null;

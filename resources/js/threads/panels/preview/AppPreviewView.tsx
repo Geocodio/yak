@@ -20,6 +20,8 @@ type Props = {
     /** The framed address: the preview's origin plus the page path. */
     address: string;
     path: string;
+    /** The non-default app that is framed; null for the default app. Notes belong to one app. */
+    app: string | null;
     device: DeviceWidth;
     reloadKey: number;
     title: string;
@@ -36,14 +38,14 @@ type Props = {
  * The running app in the Preview tab with notes: the toolbar with Add note, the framed app inside the stage, and the
  * line that says why notes are unavailable when the app's page never starts the notes script.
  */
-export function AppPreviewView({ thread, notes, isLayerOn, address, path, device, reloadKey, title, appNotes, focusNoteNumber = null, focusToken = 0, renderToolbar, overlay = null }: Props) {
+export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, device, reloadKey, title, appNotes, focusNoteNumber = null, focusToken = 0, renderToolbar, overlay = null }: Props) {
     const [isNoteMode, setIsNoteMode] = useState(false);
     const [isReady, setIsReady] = useState(false);
     const [loadCount, setLoadCount] = useState(0);
     const [hasTimedOut, setHasTimedOut] = useState(false);
     const [location, setLocation] = useState<string | null>(null);
     const origin = useMemo(() => new URL(address).origin, [address]);
-    const spot = useMemo(() => ({ target: 'app', path }), [path]);
+    const spot = useMemo(() => ({ target: 'app', path, app }), [path, app]);
     const live = useLiveSpot(thread, spot);
 
     // A new address or a reload starts the wait for the script again.
@@ -69,7 +71,7 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, device
 
     const reason = appNotesUnavailableReason({ isSafari: false, isReady, hasTimedOut });
     const pagePath = location ?? path.split('#')[0];
-    const shownNotes = useMemo(() => notes.notes.filter((note): note is AppNote => isAppNote(note) && note.anchor.path === pagePath), [notes.notes, pagePath]);
+    const shownNotes = useMemo(() => notes.notes.filter((note): note is AppNote => isAppNote(note) && note.anchor.app === app && note.anchor.path === pagePath), [notes.notes, app, pagePath]);
 
     const handleKey = useCallback(
         (key: 'n' | 'Escape') => {
@@ -105,7 +107,7 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, device
                         key={reloadKey}
                         src={address}
                         title={title}
-                        target={{ kind: 'app', path }}
+                        target={{ kind: 'app', path, app }}
                         sandbox={previewSandbox}
                         referrerPolicy={previewReferrerPolicy}
                         origin={origin}

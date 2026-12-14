@@ -6,6 +6,7 @@ use App\Models\BranchDeployment;
 use App\Services\DeploymentShareTokens;
 use App\Services\DeploymentWaker;
 use App\Services\PreviewAccess;
+use App\Support\PreviewHost;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
 use Symfony\Component\HttpFoundation\Response;
@@ -26,7 +27,8 @@ class DeploymentWakeController
         $forwardedUri = $request->header('X-Forwarded-Uri', '/');
 
         $previewCookie = $request->cookie(PreviewAccess::COOKIE_NAME);
-        $deployment = BranchDeployment::where('hostname', $hostname)->first();
+        $resolved = PreviewHost::resolve($hostname);
+        $deployment = $resolved === null ? null : BranchDeployment::where('hostname', $resolved->baseHostname)->first();
 
         // A cookie of someone who may not see the preview's thread gets the
         // answer an unknown host gets.
@@ -111,7 +113,11 @@ class DeploymentWakeController
 
         $deployment->update(['last_accessed_at' => now()]);
 
-        $outcome = $this->waker->ensureReady($deployment);
+        $outcome = $this->waker->ensureReady($deployment, $resolved->app);
+
+        if ($outcome['state'] === 'unknown_app') {
+            return response()->view('deployments.errors.unknown_hostname', ['hostname' => $hostname], 404);
+        }
 
         return match ($outcome['state']) {
             'ready' => response('', 200)

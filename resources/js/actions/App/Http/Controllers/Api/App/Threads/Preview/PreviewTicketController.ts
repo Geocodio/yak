@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Api\App\Threads\Preview\PreviewTicketController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewTicketController.php:21
+* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewTicketController.php:24
 * @route '/api/app/v1/threads/{thread}/preview/ticket'
 */
 const PreviewTicketController = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ PreviewTicketController.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\Preview\PreviewTicketController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewTicketController.php:21
+* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewTicketController.php:24
 * @route '/api/app/v1/threads/{thread}/preview/ticket'
 */
 PreviewTicketController.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ PreviewTicketController.url = (args: { thread: string | { public_id: string } } 
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\Preview\PreviewTicketController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewTicketController.php:21
+* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewTicketController.php:24
 * @route '/api/app/v1/threads/{thread}/preview/ticket'
 */
 PreviewTicketController.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

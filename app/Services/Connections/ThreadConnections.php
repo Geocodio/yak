@@ -19,7 +19,7 @@ class ThreadConnections
     /**
      * The `connections` entry of the runner start line: slug, name and tools of each connection that somebody in the thread may use, never a token or an address. The call itself checks the person again.
      *
-     * @return list<array{slug: string, name: string, tools: list<array{name: string, description: string, inputSchema: array<string, mixed>}>}>
+     * @return list<array{slug: string, name: string, tools: list<array{name: string, description: string, inputSchema: array<string, mixed>|object}>}>
      */
     public function startLine(Thread $thread): array
     {
@@ -53,7 +53,7 @@ class ThreadConnections
     }
 
     /**
-     * @return list<array{name: string, description: string, inputSchema: array<string, mixed>}>
+     * @return list<array{name: string, description: string, inputSchema: array<string, mixed>|object}>
      */
     private function toolsOf(Connection $connection): array
     {
@@ -67,7 +67,7 @@ class ThreadConnections
             $tools[] = [
                 'name' => $tool['name'],
                 'description' => Str::limit($tool['description'], self::DESCRIPTION_LIMIT, ''),
-                'inputSchema' => $tool['inputSchema'] ?: ['type' => 'object'],
+                'inputSchema' => $tool['inputSchema'] ? ToolSchema::restoreEmptyObjects($tool['inputSchema']) : ['type' => 'object'],
             ];
         }
 
