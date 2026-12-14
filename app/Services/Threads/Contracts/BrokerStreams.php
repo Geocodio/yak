@@ -12,7 +12,8 @@ use App\DataTransferObjects\StreamEntry;
  */
 interface BrokerStreams
 {
-    public function register(string $channel): void;
+    /** Opens the channel and returns whether it was not open yet. */
+    public function register(string $channel): bool;
 
     public function unregister(string $channel): void;
 

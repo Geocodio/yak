@@ -24,9 +24,9 @@ use Tests\Support\FakeSandboxManager;
  */
 class OneShotPlaybackStreams extends FakeBrokerStreams
 {
-    public function register(string $channel): void
+    public function register(string $channel): bool
     {
-        parent::register($channel);
+        $isNew = parent::register($channel);
 
         if (str_starts_with($channel, 'runs:') && $this->outbound($channel) === []) {
             $sequence = 0;
@@ -39,6 +39,8 @@ class OneShotPlaybackStreams extends FakeBrokerStreams
                 }
             }
         }
+
+        return $isNew;
     }
 }
 
