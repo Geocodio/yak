@@ -8,6 +8,7 @@ use App\Enums\EffortLevel;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\ThreadKind;
 use App\Exceptions\StackRuleViolation;
+use App\Models\PublicTextCheck;
 use App\Models\Thread;
 use App\Services\Teleport\HeldEvents;
 use App\Services\Threads\ActiveRequester;
@@ -89,9 +90,9 @@ class StackToolRouter implements YakToolRouter
             return new YakToolResult(false, 'Sent.');
         }
 
-        $this->messenger->send($thread, $target, $text, $toParent ? StackThreadMessageKind::Question : StackThreadMessageKind::Message);
+        $sent = $this->messenger->send($thread, $target, $text, $toParent ? StackThreadMessageKind::Question : StackThreadMessageKind::Message);
 
-        return new YakToolResult(false, 'Sent.');
+        return new YakToolResult(false, $sent instanceof PublicTextCheck ? PublicTextChecks::waitingSentence($target->repo) : 'Sent.');
     }
 
     private function list(Thread $thread): YakToolResult

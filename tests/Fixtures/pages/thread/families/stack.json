@@ -474,13 +474,13 @@
                         "threadId": "sct00001",
                         "title": "Scout the API",
                         "kind": "implement",
-                        "url": "https://t-8gffxoppob.yak.example.com/",
+                        "url": "https://t-fgkitevose.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-8gffxoppob.yak.example.com/",
+                                "url": "https://t-fgkitevose.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true
                             }
@@ -491,12 +491,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -504,7 +498,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -918,6 +918,10 @@
                     ],
                     "question": null,
                     "takenOver": null,
+                    "repoIsPublic": false,
+                    "publicTextChecks": [],
+                    "publicTextIsSentAndWaits": false,
+                    "publicTextDecider": null,
                     "createdAt": "2026-03-02T09:30:00+00:00",
                     "startedAt": "2026-03-02T09:10:00+00:00",
                     "finishedAt": null,
@@ -965,6 +969,10 @@
                     ],
                     "question": null,
                     "takenOver": null,
+                    "repoIsPublic": false,
+                    "publicTextChecks": [],
+                    "publicTextIsSentAndWaits": false,
+                    "publicTextDecider": null,
                     "createdAt": "2026-03-02T09:30:00+00:00",
                     "startedAt": null,
                     "finishedAt": null,
@@ -1013,6 +1021,10 @@
                     "spans": [],
                     "question": null,
                     "takenOver": null,
+                    "repoIsPublic": false,
+                    "publicTextChecks": [],
+                    "publicTextIsSentAndWaits": false,
+                    "publicTextDecider": null,
                     "createdAt": "2026-03-02T09:30:00+00:00",
                     "startedAt": null,
                     "finishedAt": null,
@@ -1070,6 +1082,10 @@
                         "text": "Which table should hold it?"
                     },
                     "takenOver": null,
+                    "repoIsPublic": false,
+                    "publicTextChecks": [],
+                    "publicTextIsSentAndWaits": false,
+                    "publicTextDecider": null,
                     "createdAt": "2026-03-02T09:30:00+00:00",
                     "startedAt": null,
                     "finishedAt": null,
@@ -1111,6 +1127,10 @@
                     "spans": [],
                     "question": null,
                     "takenOver": null,
+                    "repoIsPublic": false,
+                    "publicTextChecks": [],
+                    "publicTextIsSentAndWaits": false,
+                    "publicTextDecider": null,
                     "createdAt": "2026-03-02T09:30:00+00:00",
                     "startedAt": null,
                     "finishedAt": null,
@@ -1186,6 +1206,10 @@
                     ],
                     "question": null,
                     "takenOver": null,
+                    "repoIsPublic": false,
+                    "publicTextChecks": [],
+                    "publicTextIsSentAndWaits": false,
+                    "publicTextDecider": null,
                     "createdAt": "2026-03-02T09:30:00+00:00",
                     "startedAt": null,
                     "finishedAt": null,
@@ -1216,7 +1240,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
     "sharedProps": [
         "errors",
         "auth",

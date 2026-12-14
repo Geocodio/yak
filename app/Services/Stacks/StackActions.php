@@ -26,6 +26,7 @@ use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
 use App\Support\SecretRedactor;
 use Closure;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -55,7 +56,7 @@ class StackActions
     public function addChild(Thread $parent, User $actor, string $name, string $brief, ThreadKind $kind, ?string $model, ?string $spawnKey, ?string $effort = null): Thread
     {
         try {
-            $child = $this->spawner->spawn($parent, $name, $brief, $kind, $model, actor: $actor, spawnKey: $spawnKey, effort: $effort);
+            $child = $this->spawner->spawn($parent, $name, $brief, $kind, $model, actor: $actor, spawnKey: $spawnKey, effort: $effort, isWrittenByPerson: true);
         } catch (StackRuleViolation $violation) {
             if ($violation->errorCode !== null) {
                 throw $violation->toRefusal();
@@ -85,9 +86,9 @@ class StackActions
      *
      * @return bool Whether the sub-thread works again or waits for its first start.
      */
-    public function rerun(Thread $child, ?User $actor, ?string $brief = null, ?string $errorText = null, bool $isPersonRequest = false, ?TurnSpeaker $speaker = null): bool
+    public function rerun(Thread $child, ?User $actor, ?string $brief = null, ?string $errorText = null, bool $isPersonRequest = false, ?TurnSpeaker $speaker = null, ?string $sendKey = null): bool
     {
-        $lock = Cache::lock("stack-rerun:{$child->id}", 30);
+        $lock = self::rerunLock($child);
 
         if (! $lock->get()) {
             return false;
@@ -103,7 +104,7 @@ class StackActions
 
             $child = $this->freshChild($child);
 
-            if (! $isReset || ! $this->startAgain($child, $newBrief, $errorText, $speaker)) {
+            if (! $isReset || ! $this->startAgain($child, $newBrief, $errorText, $speaker, $sendKey)) {
                 return false;
             }
 
@@ -118,10 +119,18 @@ class StackActions
     }
 
     /**
+     * The lock that a rerun of the sub-thread holds. Its request is written within the first seconds of it.
+     */
+    public static function rerunLock(Thread $child): Lock
+    {
+        return Cache::lock("stack-rerun:{$child->id}", 30);
+    }
+
+    /**
      * A sub-thread that never had a turn gets its normal first start, with its whole brief. Any other starts a turn of
      * the first kind at once, so the work ends as it would have the first time: pushed, through CI, to its pull request.
      */
-    private function startAgain(Thread $child, ?string $brief, ?string $errorText, ?TurnSpeaker $speaker): bool
+    private function startAgain(Thread $child, ?string $brief, ?string $errorText, ?TurnSpeaker $speaker, ?string $sendKey = null): bool
     {
         if (! $child->runs()->exists()) {
             $this->spawner->requestStart($child);
@@ -137,7 +146,7 @@ class StackActions
 
         // Yak writes this request for the person whose work it is, so it names them and no page shows it as their words.
         $speaker ??= TurnSpeaker::betweenThreads(ActiveRequester::ofSubThread($child));
-        $request = $this->turns->steer($child, $this->rerunPrompt($brief, $errorText), null, null, source: PendingSteeringMessage::STACK_SOURCE, isQueueOnly: true, author: $speaker);
+        $request = $this->turns->steer($child, $this->rerunPrompt($brief, $errorText), null, null, source: PendingSteeringMessage::STACK_SOURCE, sendKey: $sendKey, isQueueOnly: true, author: $speaker);
 
         try {
             $this->turns->startRequest($task, $request->id, TaskRunKind::Initial);
@@ -169,6 +178,10 @@ class StackActions
             return false;
         }
 
+        if (! $child->runs()->exists() && ! app(PublicTextChecks::class)->briefIsSent($child)) {
+            throw ThreadActionRefused::because('brief_waiting', 'Send the text to the public repo first. The sub-thread starts when you do.');
+        }
+
         $task = $child->tasks()->oldest()->firstOrFail();
         $part = ThreadPlanPart::query()->where('child_thread_id', $child->id)->with('plan')->first();
         $child->asked_by_user_ids = ThreadRequesters::withPeople($child->asked_by_user_ids, $child->brief_by_user_id, $isPersonRequest ? $actor?->id : null);
@@ -176,6 +189,11 @@ class StackActions
         if ($brief !== null) {
             $child->brief = $brief;
             $child->brief_by_user_id = $actor?->id;
+
+            if (! $child->runs()->exists()) {
+                app(PublicTextChecks::class)->recordPersonEdit($child, $brief);
+            }
+
             $task->description = $brief;
             $part?->writtenBy($actor?->id)->forceFill(['brief' => $brief])->save();
         }
