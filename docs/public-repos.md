@@ -19,7 +19,7 @@ A thread in a public repo:
 - reaches only that repo with its git and `gh` tokens
 - has no connections, no shared MCP config, no forwarded environment variables and no private registry login. A connection you add later is off too
 - cannot add a repo, start work in another repo, look up other threads or propose automations
-- is told that its branches, commits and pull requests are public, and to keep names of people, private repos, tickets and customers out of them
+- gets a pull request that Yak builds without the thread link, the channel or ticket, the dashboard links, links to private pull requests, or any person's name except a GitHub login. The branch is named from a public id, not from a ticket. The text the agent writes is only guided by instructions to keep private facts out, so a person reads it
 
 Reviews, setup and previews of a public repo get the same limited sandbox.
 
@@ -60,5 +60,5 @@ Other threads that list the repo as an extra with the role Changes keep it as Co
 - **The internet is open.** A sandbox can reach the internet, so a trick that gets through could still send data out of a private thread.
 - **Text a person sends can end up in public.** The request itself can hold private text, for example an issue tracker ticket or a Slack thread about the public repo. It goes into the limited thread as written. Teleport brings the whole local conversation too.
 - **A private thread can read public content.** A result from a public sub-thread can carry a trick written by an outsider. Check what goes to the public part, and review what comes back.
-- **The pull request is public from the first push.** Its branch, its commits and its description are visible to everyone. Read the diff before you open it.
+- **The branch is public from the first push.** The branch and its commits are visible to everyone before anybody opens the pull request. Read the diff before Yak pushes, and again before you open the pull request.
 - **The sandbox holds your Claude account credentials**, as every sandbox does.
