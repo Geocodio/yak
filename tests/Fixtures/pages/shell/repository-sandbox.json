@@ -6,7 +6,7 @@
             "user": {
                 "id": 2,
                 "name": "Priya Shah",
-                "email": "yhoppe@example.org",
+                "email": "gerlach.deanna@example.org",
                 "initials": "PS",
                 "isAdmin": true
             }
@@ -146,7 +146,9 @@
         "header": {
             "slug": "acme/api",
             "name": "api",
-            "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
+            "githubUrl": "https://github.com/acme/ipsum-est-sint",
+            "isPublic": false,
+            "isVisibilityUnknown": false,
             "isActive": true,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,
@@ -202,7 +204,7 @@
             "slug": "acme/api"
         },
         "sandbox": {
-            "snapshot": "yak-tpl-quibusdam-itaque-ut/ready",
+            "snapshot": "yak-tpl-ipsum-est-sint/ready",
             "baseVersion": 12,
             "latestBaseVersion": 12
         },
@@ -210,9 +212,9 @@
             {
                 "status": "failed",
                 "id": "setup-row-link",
-                "url": "/repos/acme/api/runs/94dbfvw7",
+                "url": "/repos/acme/api/runs/n04rp1nt",
                 "startedAgo": "0 seconds ago",
-                "duration": "1m"
+                "duration": "4m"
             }
         ],
         "stats": {
@@ -240,7 +242,7 @@
             "commitUrl": null,
             "readAt": null,
             "readError": null,
-            "directoryUrl": "https://github.com/acme/quibusdam-itaque-ut/tree/main/.yak",
+            "directoryUrl": "https://github.com/acme/ipsum-est-sint/tree/main/.yak",
             "configPullRequest": null,
             "files": [],
             "values": {
@@ -259,7 +261,7 @@
         }
     },
     "url": "/repos/acme/api/settings/sandbox",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "4f4feb9839ffd81ba90e1b8c1c8ed1de",
     "sharedProps": [
         "errors",
         "auth",

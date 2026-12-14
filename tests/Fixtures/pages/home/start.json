@@ -138,7 +138,9 @@
                 "slug": "acme/app",
                 "name": "app",
                 "setupStatus": "ready",
-                "setupStep": null
+                "setupStep": null,
+                "isPublic": false,
+                "isVisibilityUnknown": false
             }
         ],
         "picker": {
@@ -236,7 +238,7 @@
         "myPullRequests": []
     },
     "url": "/",
-    "version": "122e4444c3215c69cc8879340b63a34e",
+    "version": "4f4feb9839ffd81ba90e1b8c1c8ed1de",
     "sharedProps": [
         "errors",
         "auth",

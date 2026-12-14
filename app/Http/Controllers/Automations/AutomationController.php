@@ -41,10 +41,13 @@ class AutomationController extends Controller
         $user = $this->user($request);
         $automations = $this->access->visibleTo(Automation::query(), $user)->with('createdBy:id,name')->orderByDesc('is_draft')->orderBy('name')->get();
 
+        $repositories = Repository::query()->where('is_active', true)->selectable()->orderBy('slug')->get();
+
         return Inertia::render('Automations/Index', [
             'automations' => AutomationRowData::many($automations, $user),
             'picker' => AccountPickerData::forUser($user),
-            'repositories' => Repository::query()->where('is_active', true)->selectable()->orderBy('slug')->pluck('slug')->all(),
+            'repositories' => $repositories->pluck('slug')->all(),
+            'publicRepositories' => $repositories->filter(fn (Repository $repository): bool => $repository->isPublicOnGitHub() && ! $repository->isVisibilityUnknown())->pluck('slug')->values()->all(),
             'connections' => Connection::query()->where('is_active', true)->orderBy('name')->get()
                 ->filter(fn (Connection $connection): bool => $connectionAccess->mayUse($user, $connection))
                 ->map(fn (Connection $connection): array => [

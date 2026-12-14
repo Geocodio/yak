@@ -714,6 +714,7 @@ class ThreadList
             'pullRequests' => self::pullRequestsOf($thread),
             'isPrivate' => $isPrivate,
             'isShared' => $isShared,
+            'isPublic' => (bool) $thread->has_public_repo_limits,
             'isUnattended' => $thread->created_by_user_id === null,
             'isStarred' => $isStarred,
             'canDelete' => $canDelete,

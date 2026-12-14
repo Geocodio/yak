@@ -55,3 +55,19 @@ it('saves the new-thread page while the repository is being set up', function ()
 
     SavedPage::matches('new-thread/setting-up', $this->get(route('threads.new')));
 });
+
+it('saves the new-thread page with public repositories, and says which ones are public', function (): void {
+    Repository::factory()->create(['slug' => 'acme/app', 'is_default' => true]);
+    Repository::factory()->public()->create(['slug' => 'acme/cli']);
+    Repository::factory()->unknownVisibility()->create(['slug' => 'acme/sdk']);
+    ClaudeAccount::factory()->default()->create(['owner_user_id' => $this->jane->id, 'validated_at' => now()]);
+
+    $response = $this->get(route('threads.new'));
+
+    $response->assertInertia(fn ($page) => $page->where('repos', fn ($repos) => collect($repos)->mapWithKeys(fn (array $repo): array => [$repo['slug'] => [$repo['isPublic'], $repo['isVisibilityUnknown']]])->all() === [
+        'acme/app' => [false, false],
+        'acme/cli' => [true, false],
+        'acme/sdk' => [true, true],
+    ]));
+    SavedPage::matches('new-thread/public-repos', $response);
+});

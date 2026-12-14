@@ -381,6 +381,14 @@ class Repository extends Model
     }
 
     /**
+     * Whether Yak has not learned the visibility yet, so that the limits of a public repo apply without GitHub saying public.
+     */
+    public function isVisibilityUnknown(): bool
+    {
+        return ! $this->is_workspace && $this->github_visibility === null;
+    }
+
+    /**
      * Whether a pull request in the repository named by slug or GitHub name is public. A repository that Yak
      * does not know counts as public. A name that fits several repositories (a slug of one, the GitHub name of
      * another) counts as public when any of them is.

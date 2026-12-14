@@ -1,6 +1,7 @@
 import { Button, TextInput, toast } from '@geocodio/console-ui';
 import { Folder, Loader2, Lock, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import repos from '@/routes/repos';
 import type { GitHubSearchRepo } from '@/types/repositories';
 
@@ -211,7 +212,7 @@ export function GitHubRepoPicker({
                                 >
                                     <div className="flex min-w-0 items-center gap-2">
                                         <span className="truncate text-[13px] font-medium">{repo.name}</span>
-                                        {repo.private && <Lock size={12} className="shrink-0 text-faint" />}
+                                        {repo.private ? <Lock size={12} className="shrink-0 text-faint" /> : <PublicRepoBadge />}
                                         {repo.language && <span className="shrink-0 text-[11px] text-muted">{repo.language}</span>}
                                     </div>
                                 </button>

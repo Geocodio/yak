@@ -15,7 +15,7 @@ final class NewThreadData
 {
     /**
      * @return array{
-     *     repos: list<array{slug: string, name: string, setupStatus: 'pending'|'running'|'ready'|'failed', setupStep: ?string}>,
+     *     repos: list<array{slug: string, name: string, setupStatus: 'pending'|'running'|'ready'|'failed', setupStep: ?string, isPublic: bool, isVisibilityUnknown: bool}>,
      *     picker: array<string, mixed>,
      *     defaultRepo: ?string,
      * }
@@ -30,7 +30,7 @@ final class NewThreadData
 
         foreach ($repositories as $repository) {
             $progress = RepositorySetupProgress::for($repository);
-            $repos[] = ['slug' => $repository->slug, 'name' => $repository->name, 'setupStatus' => $progress['status'], 'setupStep' => $progress['step']];
+            $repos[] = ['slug' => $repository->slug, 'name' => $repository->name, 'setupStatus' => $progress['status'], 'setupStep' => $progress['step'], 'isPublic' => $repository->isPublicOnGitHub(), 'isVisibilityUnknown' => $repository->isVisibilityUnknown()];
         }
 
         return [

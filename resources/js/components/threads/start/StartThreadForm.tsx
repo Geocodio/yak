@@ -8,6 +8,7 @@ import { useStartField, type StartExample, type StartWork } from '@/components/s
 import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/components/attachments/Attachments';
 import { AttachmentTextarea, type AttachmentTextareaHandle } from '@/components/attachments/AttachmentTextarea';
 import { useAttachmentDraft } from '@/components/attachments/useAttachmentDraft';
+import { PublicRepoStrip } from '@/components/repositories/PublicRepoStrip';
 import { RunsOnStrip } from './RunsOnStrip';
 import { AtRepositoryMenu, filterRepositories, findAtMention, findRepositoryMentions } from './AtRepositoryMenu';
 import { StartErrorBanner } from './StartErrorBanner';
@@ -15,6 +16,7 @@ import { BrokenDefaultNote, NoOwnAccountNote, resolveAccountNote } from './accou
 import { ExistingThreadPanel } from './ExistingThreadPanel';
 import { MAX_REPOSITORIES, NO_REPOSITORY, RepositoryPicker, checkRepositoryAccess, type PickerRepository } from './RepositoryPicker';
 import { RepositoryProgress } from './RepositoryProgress';
+import { repositoryMix } from './repositoryMix';
 import { WorkPicker } from './WorkPicker';
 import { CONTOUR } from '@/lib/contour';
 import { fetchJsonWithRetry } from '@/lib/fetchJsonWithRetry';
@@ -24,6 +26,9 @@ import { addedPullRequestLink, startWorkLabel, workNote, workOfPullRequest, type
 import type { OpenWorkList, PickedWork } from '@/types/existing-work';
 import type { SharedProps } from '@/types/shared';
 import type { NewThreadPageData } from '@/types/threads';
+
+/** Mirrors `RepositoryMix::ONE_THREAD_EACH`. */
+const ONE_THREAD_EACH = 'Start one thread for each public repo.';
 
 type Mode = 'fix' | 'research';
 
@@ -114,7 +119,11 @@ export function StartThreadForm({
     // Work belongs to one repository, so another primary repository puts it aside.
     const work = pickedWork?.repo === form.data.repo ? pickedWork : null;
     const existingThread = work !== null && !isStartingAnyway ? work.thread : null;
-    const canSubmit = existingThread === null && findingNumber === null && !noAccounts && !noRepos && form.data.repo !== '' && form.data.description.trim().length >= 3 && !isBlocked && !isRepoBlocked;
+    const isPublicByRepo = new Map(repos.map((repo) => [repo.slug, repo.isPublic]));
+    const badgedSlugs = repos.filter((repo) => repo.isPublic && !repo.isVisibilityUnknown).map((repo) => repo.slug);
+    const mix = repositoryMix([form.data.repo, ...form.data.repositories.map((extra) => extra.repo)].filter((repo) => isPublicByRepo.has(repo)).map((repo) => ({ repo, isPublic: isPublicByRepo.get(repo) === true })));
+    const hasSeveralPublic = mix.kind === 'several_public';
+    const canSubmit = existingThread === null && findingNumber === null && !noAccounts && !noRepos && form.data.repo !== '' && form.data.description.trim().length >= 3 && !isBlocked && !isRepoBlocked && !hasSeveralPublic;
 
     const extras = form.data.repositories;
     const isResearch = form.data.mode === 'research';
@@ -359,7 +368,7 @@ export function StartThreadForm({
                         data-testid="start-thread-description"
                     />
                 </div>
-                {mention && !noRepos && <AtRepositoryMenu slugs={mentionSlugs} activeIndex={Math.min(activeIndex, Math.max(mentionSlugs.length - 1, 0))} onPick={pickMention} />}
+                {mention && !noRepos && <AtRepositoryMenu slugs={mentionSlugs} publicSlugs={badgedSlugs} activeIndex={Math.min(activeIndex, Math.max(mentionSlugs.length - 1, 0))} onPick={pickMention} />}
                 <DraftAttachments draft={draft} errors={errors} progress={form.processing && draft.items.length > 0 ? (form.progress?.percentage ?? 0) : null} />
                 <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-2">
                     <div className="inline-flex gap-0.5 rounded-[10px] border border-hair bg-panel-2/60 p-0.5" role="group" aria-label="Mode">
@@ -434,6 +443,8 @@ export function StartThreadForm({
                                 isResearch={isResearch}
                                 disabled={form.processing}
                                 onChange={(next) => form.setData('repositories', next)}
+                                publicSlugs={badgedSlugs}
+                                mix={mix}
                                 branchChip={form.data.repo !== '' && form.data.repo !== NO_REPOSITORY && (
                                     <WorkPicker repo={form.data.repo} work={work} findingNumber={findingNumber} disabled={form.processing} onChange={pickWork} onLink={pickLink} />
                                 )}
@@ -441,6 +452,13 @@ export function StartThreadForm({
                         </div>
                     )
                 )}
+                {startedThreadId === null && hasSeveralPublic && (
+                    <p className="border-t border-hair bg-fail-soft px-3.5 py-2.5 text-[12.5px] leading-normal text-fail" role="alert" data-testid="public-repos-refusal">
+                        {ONE_THREAD_EACH}
+                    </p>
+                )}
+                {startedThreadId === null && !noRepos && mix.kind === 'public' && <PublicRepoStrip>Yak can only use {mix.publicRepo} in this thread. Private repos and connections are off. The pull request is public.</PublicRepoStrip>}
+                {startedThreadId === null && !noRepos && mix.kind === 'mixed' && <PublicRepoStrip>The {mix.publicRepo} part runs in its own sub-thread with limited access. The rest of this thread works as usual.</PublicRepoStrip>}
                 {linkProblem !== null && work === null && <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted" role="status" data-testid="work-link-problem">{linkProblem}</p>}
                 {startedThreadId === null && work !== null && existingThread === null && <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted [overflow-wrap:anywhere]" data-testid="work-note">{workNote(work, isResearch)}</p>}
                 {startedThreadId === null && work !== null && existingThread !== null && (

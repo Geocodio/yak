@@ -146,7 +146,9 @@
         "header": {
             "slug": "acme/site",
             "name": "Site",
-            "githubUrl": "https://github.com/acme/et-adipisci-ut",
+            "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
+            "isPublic": false,
+            "isVisibilityUnknown": false,
             "isActive": true,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,
@@ -240,10 +242,10 @@
             "setupStatus": "ready",
             "setupRunUrl": null,
             "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "commitUrl": "https://github.com/acme/et-adipisci-ut/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "commitUrl": "https://github.com/acme/quibusdam-itaque-ut/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "readAt": "2026-03-02T09:30:00+00:00",
             "readError": null,
-            "directoryUrl": "https://github.com/acme/et-adipisci-ut/tree/main/.yak",
+            "directoryUrl": "https://github.com/acme/quibusdam-itaque-ut/tree/main/.yak",
             "configPullRequest": null,
             "files": [],
             "values": {
@@ -262,7 +264,7 @@
         }
     },
     "url": "/repos/acme/site/settings/review",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "4f4feb9839ffd81ba90e1b8c1c8ed1de",
     "sharedProps": [
         "errors",
         "auth",

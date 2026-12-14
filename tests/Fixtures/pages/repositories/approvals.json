@@ -147,6 +147,8 @@
             "slug": "acme/site",
             "name": "Site",
             "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
+            "isPublic": false,
+            "isVisibilityUnknown": false,
             "isActive": true,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,

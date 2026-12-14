@@ -1,6 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { Field, Textarea, TextInput } from '@geocodio/console-ui';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, Check, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ExpandableCodeField } from '@/components/editor/ExpandableCodeField';
 import { ConfigSourceBadge, LockedField, ProposeChangeLink } from '@/components/repositories/ConfigSourceBadge';
@@ -25,6 +25,8 @@ type Props = PageProps<{
     sandbox: SandboxData;
     docsLinks: RepositoryDocsLinks;
     shadowDays: number;
+    /** Set when the repo is public or its visibility is unknown. */
+    publicLimits: { repo: string; activeConnections: string[] } | null;
     concernsPullRequest?: { number: number; url: string } | null;
     yakConfig?: YakConfig;
 }>;
@@ -40,7 +42,57 @@ function DocsLink({ href, children }: { href: string; children: ReactNode }) {
     );
 }
 
-export default function General({ header, repository, options, sandbox, docsLinks, shadowDays, concernsPullRequest: loadedConcernsPullRequest, yakConfig: loadedYakConfig }: Props) {
+function LimitRow({ isAllowed, title, children }: { isAllowed: boolean; title: string; children: ReactNode }) {
+    const Icon = isAllowed ? Check : X;
+
+    return (
+        <li className="flex items-start gap-3 text-[13px]">
+            <Icon size={14} className={`mt-[3px] shrink-0 ${isAllowed ? 'text-ok' : 'text-muted'}`} aria-label={isAllowed ? 'Allowed' : 'Off'} />
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+                <span className="block font-medium">{title}</span>
+                <span className="block text-[12px] text-muted">{children}</span>
+            </span>
+        </li>
+    );
+}
+
+/** What a thread in a public repo may use. The connection names are the ones active now. */
+function PublicRepoLimits({ limits, isUnknown }: { limits: { repo: string; activeConnections: string[] }; isUnknown: boolean }) {
+    return (
+        <SettingsCard
+            title="What Yak can use in this repo"
+            description={
+                isUnknown
+                    ? 'Yak does not know yet whether this repo is public. Until it does, the limits for public repos apply.'
+                    : 'This repo is public on GitHub, so Yak works with less access here. The limits are always on. They go away only if the repo becomes private on GitHub.'
+            }
+            testId="public-repo-limits"
+        >
+            <div className="flex flex-col gap-2">
+                <h4 className="text-[12.5px] font-semibold">Yak can use</h4>
+                <ul className="flex flex-col gap-2.5">
+                    <LimitRow isAllowed title={limits.repo}>Read code, push branches, open pull requests</LimitRow>
+                    <LimitRow isAllowed title="The internet">Docs and public packages</LimitRow>
+                </ul>
+            </div>
+            <div className="mt-4 flex flex-col gap-2">
+                <h4 className="text-[12.5px] font-semibold">Off for public repos</h4>
+                <ul className="flex flex-col gap-2.5">
+                    <LimitRow isAllowed={false} title="Private repos">Yak cannot read or add them</LimitRow>
+                    <LimitRow isAllowed={false} title="All connections">
+                        <span data-testid="public-limits-connections">{limits.activeConnections.length > 0 ? `Active now: ${limits.activeConnections.join(', ')}` : 'None are active'}</span>
+                    </LimitRow>
+                    <LimitRow isAllowed={false} title="Other Yak threads">Yak cannot look them up</LimitRow>
+                </ul>
+            </div>
+            <p className="border-t border-hair pt-4 text-[12.5px] leading-relaxed text-muted">
+                <strong className="font-semibold text-body">Why?</strong> Anyone can write issues and comments on a public repo, and Yak reads them. These limits keep private information out of reach if one of them tries to trick Yak.
+            </p>
+        </SettingsCard>
+    );
+}
+
+export default function General({ header, repository, options, sandbox, docsLinks, shadowDays, publicLimits, concernsPullRequest: loadedConcernsPullRequest, yakConfig: loadedYakConfig }: Props) {
     const yakConfig = useRetained(`yak-config:${header.slug}`, loadedYakConfig);
     const concernsPullRequest = useRetained(`concerns-pull-request:${header.slug}`, loadedConcernsPullRequest);
     const fileValues = yakConfig?.values;
@@ -102,6 +154,8 @@ export default function General({ header, repository, options, sandbox, docsLink
                     </>
                 }
             />
+
+            {publicLimits !== null && <PublicRepoLimits limits={publicLimits} isUnknown={header.isVisibilityUnknown} />}
 
             {yakConfig ? <SetupChecklist header={header} yakConfig={yakConfig} hasSandbox={sandbox.snapshot !== null} shadowDays={shadowDays} concernsPullRequest={concernsPullRequest} /> : null}
 
