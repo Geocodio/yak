@@ -931,7 +931,7 @@ test('a thread system prompt tells the agent to ask people with the question too
 /**
  * @param  array<string, string>  $access  write access by GitHub repository name: 'write', 'read' or 'error'
  */
-function directPushPrompt(array $access, int $people = 1, bool $isPrivateUnpublished = false, string $gateMode = 'enforce'): string
+function directPushPrompt(array $access, int $people = 1, bool $isPrivateUnpublished = false): string
 {
     $thread = Thread::factory()->create(['repo' => 'acme/app']);
     $users = User::factory()->count($people)->create();
@@ -997,8 +997,4 @@ test('an unpublished private thread gets no push exception', function () {
     expect(directPushPrompt(['acme/app' => 'write'], isPrivateUnpublished: true))
         ->toContain('even when asked')
         ->toContain('do not push any branch or tag at all');
-});
-
-test('the exception does not depend on the gate mode being on', function () {
-    expect(directPushPrompt(['acme/app' => 'read'], gateMode: 'off'))->toContain('even when asked');
 });
