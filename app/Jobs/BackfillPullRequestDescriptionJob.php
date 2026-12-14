@@ -99,7 +99,7 @@ class BackfillPullRequestDescriptionJob implements ShouldBeUnique, ShouldQueue
         $oldDescription = filled($legacy->description) ? $legacy->description : $this->storedSummary($owned);
         $old = AgentSummaryParts::fromMarkdown($oldDescription);
         $notes = $this->notes($github, $installationId, $fullName, $oldDescription);
-        $parts = new AgentSummaryParts($old->summary, $notes->whatToCheck ?? $old->whatToCheck, $notes->verified ?? $old->verified, $old->changes);
+        $parts = new AgentSummaryParts($old->summary, $notes->whatToCheck ?? $old->whatToCheck, $notes->verified ?? $old->verified, $old->changes, $old->mergeDanger);
         $this->drawPoster($owned, $images);
         $isEditedMeanwhile = false;
 

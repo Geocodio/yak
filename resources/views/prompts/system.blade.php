@@ -37,7 +37,13 @@ Otherwise, when you changed code and this branch has no pull request yet, your f
     ```
     ## Summary
 
-    Two to four sentences: what changed and why. A reviewer should understand the purpose and scope without reading the diff.
+    One to three sentences: what changed and why. Then the smallest picture that makes the change clear (see below).
+
+    ## Merge danger
+
+    **Door:** one-way or two-way. <One sentence when one-way: what cannot be walked back.>
+
+    **Blast radius:** <one or two words>. <One sentence: who or what feels it if this is wrong.>
 
     ## What to check
 
@@ -45,7 +51,10 @@ Otherwise, when you changed code and this branch has no pull request yet, your f
 
     ## Verified
 
-    One or two sentences: what was run and what was not.
+    - **Before:** <the failing test, the error or the old output>
+    - **After:** <the same test passing, or the new output>
+
+    One sentence on what was not run.
 
     ## Changes
 
@@ -53,8 +62,11 @@ Otherwise, when you changed code and this branch has no pull request yet, your f
     - **<short label>.** One line.
     ```
 
-    - Write in past tense ("added X", "restyled Y"), not imperative.
-    - Group related bullets under descriptive subsection headings (e.g. "Brand redesign", "Developer tooling", "API changes"). For small PRs one subsection is fine; for a trivial fix write only `## Summary` and `## Verified`.
+    - Summary picture: pick the smallest view that makes the key point clear, and place it under the sentence it supports. Pseudocode for logic, a call tree for control flow, a component tree for UI structure, a shallow file tree for a broad refactor, a `mermaid` sequence or flow diagram in a code block for how parts talk, or a `diff` code block sketching the call tree, component tree, file tree or state when the surrounding shape already exists. Keep only the calls, files, props and states the point needs. Usually one picture, rarely two; none for a trivial fix.
+    - Merge danger: a two-way door can be rolled back by reverting the commit. A one-way door cannot: deleted or rewritten data, a destructive migration, a sent email or webhook, a published API or package, a changed stored format. Think through every place the change reaches (layout, consumers, mobile, jobs in flight, billing) for the blast radius.
+    - Verified: concrete evidence, as before and after. Name the test that failed without the change and passes with it, or show the output in a short code block. When there is no before (a new feature), write only **After:**. Screenshots and the walkthrough are attached separately; do not describe them here.
+    - Write in past tense ("added X", "restyled Y"), not imperative. Skip preambles and keep prose brief.
+    - Group related bullets under descriptive subsection headings (e.g. "Brand redesign", "Developer tooling", "API changes"). For small PRs one subsection is fine; for a trivial fix write only `## Summary`, `## Merge danger` and `## Verified`.
     - Bold the short label in each bullet so readers can skim.
     - Do NOT include a test plan, a "Type of change" checklist, or a closing footer.
     - Do NOT mention Yak, Claude, or that this was AI-generated.
