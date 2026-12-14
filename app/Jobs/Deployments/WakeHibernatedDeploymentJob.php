@@ -40,21 +40,15 @@ class WakeHibernatedDeploymentJob implements ShouldBeUnique, ShouldQueue
         try {
             $manager->start($deployment, $deployment->dirty ? $deployment->current_commit_sha : null);
 
-            if ($deployment->isBeingTornDown()) {
-                DeploymentLog::record($deployment, 'info', 'lifecycle', 'Destroyed while it was starting; left as it is');
-
+            if (! $deployment->moveUnlessTornDown(DeploymentStatus::Running, ['last_accessed_at' => now()])) {
                 return;
             }
 
-            $deployment->status = DeploymentStatus::Running;
-            $deployment->last_accessed_at = now();
-            $deployment->save();
-
             DeploymentLog::record($deployment, 'info', 'lifecycle', 'Awake');
         } catch (\Throwable $e) {
-            $deployment->status = DeploymentStatus::Failed;
-            $deployment->failure_reason = 'wake: ' . $e->getMessage();
-            $deployment->save();
+            if (! $deployment->moveUnlessTornDown(DeploymentStatus::Failed, ['failure_reason' => 'wake: ' . $e->getMessage()])) {
+                return;
+            }
 
             DeploymentLog::record($deployment, 'error', 'lifecycle', 'Wake failed: ' . $e->getMessage());
 

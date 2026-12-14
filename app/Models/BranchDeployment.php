@@ -108,6 +108,32 @@ class BranchDeployment extends Model
     }
 
     /**
+     * Moves the row to a status in one update that does nothing when the row is being destroyed or is destroyed,
+     * so a build, wake or failure never writes over a teardown. Returns false when it wrote nothing. It goes past the
+     * state machine with a raw update and reports the change like the observer does for a saved one.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public function moveUnlessTornDown(DeploymentStatus $status, array $attributes = []): bool
+    {
+        $from = $this->status;
+        $previousChange = $this->updated_at;
+
+        $written = self::query()->whereKey($this->id)
+            ->whereNotIn('status', [DeploymentStatus::Destroying->value, DeploymentStatus::Destroyed->value])
+            ->update(['status' => $status->value, 'updated_at' => now(), ...$attributes]);
+
+        if ($written === 0) {
+            return false;
+        }
+
+        $this->refresh();
+        app(BranchDeploymentObserver::class)->statusChanged($this, $from, $previousChange);
+
+        return true;
+    }
+
+    /**
      * @return BelongsTo<Repository, $this>
      */
     public function repository(): BelongsTo

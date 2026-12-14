@@ -13,6 +13,8 @@ use App\Events\RepositoryBecamePublic;
 use App\Exceptions\SandboxCommandFailed;
 use App\Jobs\Deployments\DeployBranchJob;
 use App\Jobs\Deployments\DestroyDeploymentJob;
+use App\Jobs\Deployments\RebuildDeploymentJob;
+use App\Jobs\Deployments\WakeHibernatedDeploymentJob;
 use App\Jobs\RunYakReviewJob;
 use App\Models\BranchDeployment;
 use App\Models\ClaudeAccount;
@@ -381,6 +383,32 @@ it('removes its own container and stops when the preview was destroyed while the
 
     expect($deployment->fresh()->status)->toBe(DeploymentStatus::Destroyed);
 })->with(['before start', 'before running']);
+
+it('ends without an error and keeps Destroyed when the preview is taken down and the start then fails', function (string $job) {
+    $status = $job === WakeHibernatedDeploymentJob::class ? DeploymentStatus::Starting : DeploymentStatus::Pending;
+    $deployment = BranchDeployment::factory()->create(['repository_id' => Repository::factory()->public()->create(['slug' => 'acme/web'])->id, 'status' => $status]);
+    $manager = Mockery::mock(DeploymentContainerManager::class)->shouldIgnoreMissing();
+    app()->instance(DeploymentContainerManager::class, $manager);
+    $manager->shouldReceive('start')->andReturnUsing(function () use ($deployment): never {
+        BranchDeployment::query()->whereKey($deployment->id)->update(['status' => DeploymentStatus::Destroyed->value]);
+
+        throw new RuntimeException('container is gone');
+    });
+
+    (new $job($deployment->id))->handle($manager);
+
+    expect($deployment->fresh()->status)->toBe(DeploymentStatus::Destroyed)
+        ->and($deployment->fresh()->failure_reason)->toBeNull();
+})->with([DeployBranchJob::class, RebuildDeploymentJob::class, WakeHibernatedDeploymentJob::class]);
+
+it('still marks a preview failed when it was not taken down', function (string $job) {
+    $deployment = BranchDeployment::factory()->create(['repository_id' => Repository::factory()->create()->id, 'status' => $job === WakeHibernatedDeploymentJob::class ? DeploymentStatus::Starting : DeploymentStatus::Pending]);
+    $manager = Mockery::mock(DeploymentContainerManager::class)->shouldIgnoreMissing();
+    $manager->shouldReceive('start')->andThrow(new RuntimeException('boot failed'));
+
+    expect(fn () => (new $job($deployment->id))->handle($manager))->toThrow(RuntimeException::class, 'boot failed');
+    expect($deployment->fresh()->status)->toBe(DeploymentStatus::Failed);
+})->with([DeployBranchJob::class, RebuildDeploymentJob::class, WakeHibernatedDeploymentJob::class]);
 
 it('counts a review without an answer as limited', function () {
     $task = YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => Repository::factory()->public()->create(['slug' => 'acme/api'])->slug]);
