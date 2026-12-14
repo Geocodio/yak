@@ -121,7 +121,8 @@ class DeploymentContainerManager
      */
     private function removePrivateAccessOfPublicRepo(BranchDeployment $deployment): void
     {
-        $deployment->loadMissing('repository');
+        // Read now: the repository a job loaded earlier may have become public since.
+        $deployment->load('repository');
 
         if ($deployment->repository->isPublicOnGitHub()) {
             $this->sandbox->removePrivateAccess($deployment->container_name);

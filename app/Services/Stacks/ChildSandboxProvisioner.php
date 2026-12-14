@@ -97,11 +97,7 @@ class ChildSandboxProvisioner
         try {
             $this->sandboxes->start($child);
         } catch (Throwable $exception) {
-            try {
-                $this->sandboxes->destroy($child);
-            } catch (Throwable $destroyFailure) {
-                report($destroyFailure);
-            }
+            $this->destroyOwnCopy($child);
 
             throw $exception;
         }
@@ -199,6 +195,26 @@ class ChildSandboxProvisioner
 
         $this->sandboxes->exec($child, ['git', 'fetch', 'origin', $defaultBranch]);
         $this->mustRun($child, ['git', 'checkout', '-B', (string) $child->branch, "origin/{$defaultBranch}"]);
+    }
+
+    /**
+     * Destroys the copy this call made, never a container that another thread uses: a name that the child shares
+     * with its parent or any other thread is left alone.
+     */
+    private function destroyOwnCopy(Thread $child): void
+    {
+        $isShared = $child->sandbox_container !== null
+            && Thread::query()->withoutGlobalScopes()->where('sandbox_container', $child->sandbox_container)->whereKeyNot($child->id)->exists();
+
+        if ($isShared) {
+            return;
+        }
+
+        try {
+            $this->sandboxes->destroy($child);
+        } catch (Throwable $destroyFailure) {
+            report($destroyFailure);
+        }
     }
 
     private function recordRunning(Thread $child): void

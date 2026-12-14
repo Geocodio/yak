@@ -97,6 +97,17 @@ class BranchDeployment extends Model
     }
 
     /**
+     * Whether the stored row is being destroyed or is destroyed. It reads the database and not the loaded
+     * model, because a destroy job may have finished since a build or wake job loaded the deployment.
+     *
+     * @phpstan-impure
+     */
+    public function isBeingTornDown(): bool
+    {
+        return in_array(self::query()->whereKey($this->id)->value('status'), [DeploymentStatus::Destroying, DeploymentStatus::Destroyed], true);
+    }
+
+    /**
      * @return BelongsTo<Repository, $this>
      */
     public function repository(): BelongsTo

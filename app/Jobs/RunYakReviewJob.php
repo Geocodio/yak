@@ -79,7 +79,13 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     public array $backoff = [1, 5, 10];
 
     /** The visibility answer of this run, asked once before the sandbox is created and used by everything that follows. */
-    private bool $isLimited = false;
+    private ?bool $sandboxIsLimited = null;
+
+    /** A run that has no answer yet asks the repository and so counts an unknown visibility as limited. */
+    private function isLimited(): bool
+    {
+        return $this->sandboxIsLimited ??= Repository::query()->where('slug', $this->task->repo)->first()?->isPublicOnGitHub() ?? true;
+    }
 
     /**
      * Size of the reviewed diff, filled when the deep review is available.
@@ -231,8 +237,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         app(ReviewCheck::class)->start($this->task, $repository, $metadata);
 
         try {
-            $this->isLimited = $repository->isPublicOnGitHub();
-            $containerName = $sandbox->create($this->task, $repository, $this->isLimited);
+            $this->sandboxIsLimited = $repository->isPublicOnGitHub();
+            $containerName = $sandbox->create($this->task, $repository, $this->sandboxIsLimited);
             $recorder->mark('sandbox_create');
             TaskLogger::info($this->task, 'Sandbox created', ['container' => $containerName]);
 
@@ -283,7 +289,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 maxTurns: (int) config('yak.max_turns'),
                 model: (string) config('yak.default_model'),
                 resumeSessionId: null,
-                mcpConfigPath: $this->isLimited ? null : config('yak.mcp_config_path'),
+                mcpConfigPath: $this->isLimited() ? null : config('yak.mcp_config_path'),
                 task: $this->task,
             );
 
@@ -403,7 +409,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             max(60, $this->timeout - (time() - $startedAt) - self::AGENT_SHUTDOWN_BUFFER_SECONDS),
             $readFileAtHead,
             $this->reReviewFooter(),
-            $this->isLimited,
+            $this->isLimited(),
         );
 
         return ', deep review ' . ($review->deep_review['status'] ?? 'failed');
@@ -568,7 +574,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             'changedFiles' => $changedFiles,
             'repoAgentInstructions' => $repository->settings()->agentInstructions(),
             'pathExcludes' => $pathExcludes,
-            'linearTicket' => $this->isLimited ? null : $this->tryFetchLinearTicket($metadata),
+            'linearTicket' => $this->isLimited() ? null : $this->tryFetchLinearTicket($metadata),
             'priorFindings' => $priorFindings,
             'deepReviewAvailable' => $isDeepReviewAvailable,
         ];

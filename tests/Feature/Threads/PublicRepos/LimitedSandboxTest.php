@@ -6,9 +6,12 @@ use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\AgentRunResult;
 use App\Enums\DeploymentStatus;
+use App\Enums\GitHubVisibility;
 use App\Enums\TaskMode;
+use App\Enums\ThreadKind;
 use App\Events\RepositoryBecamePublic;
 use App\Exceptions\SandboxCommandFailed;
+use App\Jobs\Deployments\DeployBranchJob;
 use App\Jobs\Deployments\DestroyDeploymentJob;
 use App\Jobs\RunYakReviewJob;
 use App\Models\BranchDeployment;
@@ -301,20 +304,94 @@ it('removes the previews of a repo that became public, one job each', function (
     Queue::assertPushed(DestroyDeploymentJob::class, fn (DestroyDeploymentJob $job): bool => in_array($job->deploymentId, [$running->id, $hibernated->id], true));
 });
 
-it('fails when an environment variable cannot be unset for another reason than not being set', function () {
+it('takes a missing variable or file as already removed, with the texts Incus sends', function () {
     Process::fake([
-        '*unset*' => Process::result('', 'Error: permission denied', 1),
-        '*' => Process::result(),
-    ]);
-
-    expect(fn () => app(IncusSandboxManager::class)->removePrivateAccess('box'))->toThrow(RuntimeException::class);
-
-    Process::fake([
-        '*unset*' => Process::result('', 'Error: Property not set', 1),
+        '*unset*' => Process::result('', "Error: Can't unset key 'environment.YAK_TEST_SHARED_TOKEN', it's not currently set", 1),
+        '*file*delete*' => Process::result('', 'Error: remove /home/yak/mcp-config.json: file does not exist', 1),
         '*' => Process::result(),
     ]);
 
     app(IncusSandboxManager::class)->removePrivateAccess('box');
+
+    Process::assertRan(fn ($process) => str_contains(commandText($process), 'file delete box/home/yak/.docker/config.json'));
+});
+
+it('fails when a variable or file cannot be removed for any other reason, also a missing container', function (string $pattern, string $error) {
+    Process::fake([
+        $pattern => Process::result('', $error, 1),
+        '*' => Process::result(),
+    ]);
+
+    expect(fn () => app(IncusSandboxManager::class)->removePrivateAccess('box'))->toThrow(SandboxCommandFailed::class, 'public repo');
+})->with([
+    'unset denied' => ['*unset*', 'Error: permission denied'],
+    'unset on a missing container' => ['*unset*', 'Error: Instance not found'],
+    'delete on a missing container' => ['*file*delete*', 'Error: Instance not found'],
+    'delete denied' => ['*file*delete*', 'Error: remove /home/yak/mcp-config.json: permission denied'],
+]);
+
+it('never destroys a container that another thread uses when the copy of a sub-thread cannot start', function (bool $sharesParentContainer) {
+    $repository = Repository::factory()->public()->create(['slug' => 'acme/web']);
+    $parent = Thread::factory()->create(['repo' => $repository->slug, 'sandbox_container' => 'yak-thread-parent']);
+    $child = Thread::factory()->child($parent)->create(['repo' => $repository->slug, 'sandbox_container' => $sharesParentContainer ? 'yak-thread-parent' : 'yak-thread-own-try']);
+    $sandboxes = Mockery::mock(SandboxManager::class)->shouldIgnoreMissing();
+    $sandboxes->shouldReceive('copyFrom')->once();
+    $sandboxes->shouldReceive('start')->andThrow(new SandboxCommandFailed('removing shared credentials failed'));
+    $sandboxes->shouldReceive('destroy')->times($sharesParentContainer ? 0 : 1);
+    app()->instance(SandboxManager::class, $sandboxes);
+
+    expect(fn () => app(ChildSandboxProvisioner::class)->provision($child))->toThrow(SandboxCommandFailed::class);
+})->with(['shares the parent container' => [true], 'own container from an earlier try' => [false]]);
+
+it('refuses a research sub-thread in the provisioner, so it never reaches the clean-up', function () {
+    $repository = Repository::factory()->public()->create(['slug' => 'acme/web']);
+    $parent = Thread::factory()->create(['repo' => $repository->slug, 'sandbox_container' => 'yak-thread-parent']);
+    $research = Thread::factory()->child($parent)->create(['repo' => $repository->slug, 'kind' => ThreadKind::Research, 'sandbox_container' => 'yak-thread-parent']);
+
+    expect(fn () => app(ChildSandboxProvisioner::class)->provision($research))->toThrow(LogicException::class);
+});
+
+it('judges the visibility of a preview by the repository as it is when the access is removed', function () {
+    $repository = Repository::factory()->create(['slug' => 'acme/web']);
+    $deployment = fakePreview($repository);
+    $deployment->load('repository');
+    $repository->update(['github_visibility' => GitHubVisibility::Public]);
+
+    app(DeploymentContainerManager::class)->start($deployment);
+
+    $commands = ranProcessCommands();
+
+    expect(indexOfCommand($commands, 'incus file delete deploy-9/home/yak/mcp-config.json'))->toBeLessThan(indexOfCommand($commands, 'incus start'));
+});
+
+it('removes its own container and stops when the preview was destroyed while the build ran', function (string $when) {
+    $deployment = BranchDeployment::factory()->create(['repository_id' => Repository::factory()->public()->create(['slug' => 'acme/web'])->id, 'status' => DeploymentStatus::Pending]);
+    $manager = Mockery::mock(DeploymentContainerManager::class);
+    app()->instance(DeploymentContainerManager::class, $manager);
+    $tearDown = fn () => BranchDeployment::query()->whereKey($deployment->id)->update(['status' => DeploymentStatus::Destroyed->value]);
+    $manager->shouldReceive('createFromTemplate')->once()->andReturnUsing($when === 'before start' ? $tearDown : fn () => null);
+    $manager->shouldReceive('start')->times($when === 'before start' ? 0 : 1)->andReturnUsing(function () use ($tearDown): string {
+        $tearDown();
+
+        return '10.0.0.5';
+    });
+    $manager->shouldReceive('destroy')->once();
+
+    (new DeployBranchJob($deployment->id))->handle($manager);
+
+    expect($deployment->fresh()->status)->toBe(DeploymentStatus::Destroyed);
+})->with(['before start', 'before running']);
+
+it('counts a review without an answer as limited', function () {
+    $task = YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => Repository::factory()->public()->create(['slug' => 'acme/api'])->slug]);
+    $job = new RunYakReviewJob($task);
+    $method = new ReflectionMethod($job, 'isLimited');
+
+    expect($method->invoke($job))->toBeTrue();
+
+    $unknown = new RunYakReviewJob(YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/gone']));
+
+    expect($method->invoke($unknown))->toBeTrue();
 });
 
 it('pushes no MCP config to a limited thread and starts its runner without one', function () {

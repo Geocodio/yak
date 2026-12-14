@@ -41,8 +41,22 @@ class RebuildDeploymentJob implements ShouldQueue
             DeploymentLog::record($deployment, 'info', 'lifecycle', 'Cloning template snapshot v' . $deployment->template_version);
             $manager->createFromTemplate($deployment);
 
+            if ($deployment->isBeingTornDown()) {
+                $manager->destroy($deployment);
+                DeploymentLog::record($deployment, 'info', 'lifecycle', 'Destroyed while it was starting; its container was removed');
+
+                return;
+            }
+
             DeploymentLog::record($deployment, 'info', 'lifecycle', 'Starting container');
             $manager->start($deployment, $this->resolveHeadSha($deployment));
+
+            if ($deployment->isBeingTornDown()) {
+                $manager->destroy($deployment);
+                DeploymentLog::record($deployment, 'info', 'lifecycle', 'Destroyed while it was starting; its container was removed');
+
+                return;
+            }
 
             $deployment->status = DeploymentStatus::Running;
             $deployment->last_accessed_at = now();

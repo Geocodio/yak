@@ -990,7 +990,7 @@ class IncusSandboxManager implements SandboxShell
      * Take everything out of a sandbox that the shared setup puts there: the operator's variables,
      * the MCP config and the registry login. A copy of a template or snapshot made before the repo
      * was public can carry them. Works on a stopped container, so every road runs it before the start
-     * and nothing at boot can read what it removes. A missing file is fine. Throws when a step
+     * and nothing at boot can read what it removes. Only the two answers Incus gives for a variable that is not set ("not currently set") and a file that is not there ("file does not exist") count as removed; any other failure, such as a missing container, throws. Throws when a step
      * fails, so the sandbox does not go on to run with private access.
      *
      * @throws SandboxCommandFailed
@@ -1000,16 +1000,15 @@ class IncusSandboxManager implements SandboxShell
         foreach (self::passthroughNames() as $name) {
             $result = Process::timeout(self::QUERY_TIMEOUT)->run(['incus', 'config', 'unset', $containerName, "environment.{$name}"]);
 
-            if ($result->failed() && ! str_contains(strtolower($result->errorOutput()), 'not set')) {
+            if ($result->failed() && ! str_contains($result->errorOutput(), 'not currently set')) {
                 throw SandboxCommandFailed::for('removing the shared credentials of a public repo', $result);
             }
         }
 
         foreach (['/home/yak/mcp-config.json', '/home/yak/.docker/config.json'] as $path) {
             $result = Process::timeout(self::QUERY_TIMEOUT)->run(['incus', 'file', 'delete', $containerName . $path]);
-            $error = strtolower($result->errorOutput());
 
-            if ($result->failed() && ! str_contains($error, 'not found') && ! str_contains($error, 'no such file')) {
+            if ($result->failed() && ! str_contains($result->errorOutput(), 'file does not exist')) {
                 throw SandboxCommandFailed::for('removing the shared credentials of a public repo', $result);
             }
         }

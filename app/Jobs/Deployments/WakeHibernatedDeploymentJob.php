@@ -40,6 +40,12 @@ class WakeHibernatedDeploymentJob implements ShouldBeUnique, ShouldQueue
         try {
             $manager->start($deployment, $deployment->dirty ? $deployment->current_commit_sha : null);
 
+            if ($deployment->isBeingTornDown()) {
+                DeploymentLog::record($deployment, 'info', 'lifecycle', 'Destroyed while it was starting; left as it is');
+
+                return;
+            }
+
             $deployment->status = DeploymentStatus::Running;
             $deployment->last_accessed_at = now();
             $deployment->save();
