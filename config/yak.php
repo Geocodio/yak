@@ -165,20 +165,6 @@ return [
         ],
         'fetch_timeout_minutes' => (int) env('YAK_DATASETS_FETCH_TIMEOUT_MINUTES', 720),
         'extra_versions' => (int) env('YAK_DATASETS_EXTRA_VERSIONS', 2),
-        // Login values by name, from YAK_DATASET_SECRET_<NAME>. getenv() and $_ENV
-        // are read directly, so a repository's login names need no entry in this file.
-        'secrets' => (function (): array {
-            $prefix = 'YAK_DATASET_SECRET_';
-            $secrets = [];
-
-            foreach (array_merge(getenv(), $_ENV) as $key => $value) {
-                if (is_string($key) && is_string($value) && str_starts_with($key, $prefix) && strlen($key) > strlen($prefix)) {
-                    $secrets[substr($key, strlen($prefix))] = $value;
-                }
-            }
-
-            return $secrets;
-        })(),
         'cli' => env('YAK_DATASETS_CLI', 'aws'),
     ],
 

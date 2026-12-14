@@ -13,8 +13,8 @@ final class DatasetSource
         private readonly string $endpoint,
         private readonly string $region,
         private readonly string $bucket,
-        private readonly string $accessKey,
-        private readonly string $secret,
+        #[\SensitiveParameter] private readonly string $accessKey,
+        #[\SensitiveParameter] private readonly string $secret,
         private readonly bool $usesPathStyle,
     ) {}
 
@@ -47,7 +47,7 @@ final class DatasetSource
             'YAK_DATASETS_S3_BUCKET' => $this->bucket,
             'YAK_DATASETS_S3_ACCESS_KEY' => $this->accessKey,
             'YAK_DATASETS_S3_SECRET' => $this->secret,
-        ], fn (string $value): bool => $value === ''));
+        ], fn (#[\SensitiveParameter] string $value): bool => $value === ''));
     }
 
     /**

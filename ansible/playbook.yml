@@ -74,8 +74,8 @@
           - reverb_app_id is defined and reverb_app_id | length > 0
           - reverb_app_key is defined and reverb_app_key | length > 0
           - reverb_app_secret is defined and reverb_app_secret | length > 0
-          - yak_dataset_secrets | default({}) | dict2items | map(attribute='key') | reject('match', '^[A-Z][A-Z0-9_]{0,63}$') | list | length == 0
-          - yak_dataset_secrets | default({}) | dict2items | map(attribute='value') | map('string') | select('search', '[\r\n]') | list | length == 0
+          - yak_dataset_secrets | default({}) | dict2items | map(attribute='key') | reject('match', '^[A-Z][A-Z0-9_]{0,63}\Z') | list | length == 0
+          - yak_dataset_secrets | default({}) | dict2items | map(attribute='value') | map('string') | select('search', '[\r\n]|^\s|\s\Z') | list | length == 0
         fail_msg: "Required variables are missing. Check vault/secrets.yml."
       tags: always
 

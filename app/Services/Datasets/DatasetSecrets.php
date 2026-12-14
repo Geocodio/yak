@@ -8,17 +8,21 @@ use SensitiveParameter;
 
 /**
  * The login values one dataset's config asks for, taken from this server's
- * environment (`YAK_DATASET_SECRET_<NAME>`). A name the config does not list is
- * never reachable, whatever else the server holds.
+ * environment (`YAK_DATASET_SECRET_<NAME>`, read from getenv() and $_ENV, never
+ * from config, so a cached config file cannot hold them). A name the config does
+ * not list is never reachable, whatever else the server holds.
  *
  * The values leave this object only through `environment()` and
  * `environmentFile()`; neither the debug output nor serialization shows them.
+ * Constructing it never throws, so `missing()` and `redact()` work for any value.
  */
 final class DatasetSecrets
 {
+    private const VARIABLE_PREFIX = 'YAK_DATASET_SECRET_';
+
     /**
-     * @param  array<string, string>  $values  non-empty values by login name
      * @param  list<string>  $names  the logins the config asks for
+     * @param  array<string, string>  $values  non-empty values by name
      */
     private function __construct(
         private readonly array $names,
@@ -29,14 +33,16 @@ final class DatasetSecrets
     public static function for(DatasetConfig $config): self
     {
         if (! $config->isCommand()) {
-            return new self([], [], DatasetSource::fromConfig());
+            $source = DatasetSource::fromConfig();
+
+            return new self([], $source->awsEnvironment(), $source);
         }
 
-        $configured = (array) config('yak.datasets.secrets', []);
         $values = [];
 
         foreach ($config->secrets as $name) {
-            $value = $configured[$name] ?? '';
+            $value = getenv(self::VARIABLE_PREFIX . $name);
+            $value = is_string($value) ? $value : ($_ENV[self::VARIABLE_PREFIX . $name] ?? '');
 
             if (is_string($value) && $value !== '') {
                 $values[$name] = $value;
@@ -61,11 +67,18 @@ final class DatasetSecrets
     }
 
     /**
+     * The values for the data sandbox: the named logins (command form) or the
+     * two AWS variables (S3 form). Refuses a value a file line cannot hold.
+     *
      * @return array<string, string>
      */
     public function environment(): array
     {
-        return $this->source?->awsEnvironment() ?? $this->values;
+        foreach ($this->values as $name => $value) {
+            $this->assertOneLine($name, $value, 'login');
+        }
+
+        return $this->values;
     }
 
     /**
@@ -80,11 +93,12 @@ final class DatasetSecrets
         $lines = [];
 
         foreach ($plain as $name => $value) {
-            $lines[] = $this->line($name, $value, 'variable');
+            $this->assertOneLine($name, $value, 'variable');
+            $lines[] = $this->line($name, $value);
         }
 
-        foreach ($this->values as $name => $value) {
-            $lines[] = $this->line($name, $value, 'login');
+        foreach ($this->environment() as $name => $value) {
+            $lines[] = $this->line($name, $value);
         }
 
         return $lines === [] ? '' : implode("\n", $lines) . "\n";
@@ -92,31 +106,28 @@ final class DatasetSecrets
 
     /**
      * Replaces every login value, in the forms it takes inside URLs and JSON,
-     * and the user part of any URL.
+     * and the user part of any URL. Base64 forms are not covered.
      */
     public function redact(string $text): string
     {
         $forms = [];
 
-        foreach ($this->environment() as $value) {
-            if ($value === '') {
-                continue;
-            }
-
+        foreach ($this->values as $value) {
             $forms[] = [$value, strlen($value) < 4];
 
             if (strlen($value) >= 4) {
-                foreach ([rawurlencode($value), urlencode($value), ...$this->jsonForms($value)] as $form) {
+                foreach ($this->encodedForms($value) as $form) {
                     $forms[] = [$form, false];
                 }
             }
         }
 
-        usort($forms, fn (array $left, array $right): int => strlen($right[0]) <=> strlen($left[0]));
+        usort($forms, fn (#[SensitiveParameter] array $left, #[SensitiveParameter] array $right): int => strlen($right[0]) <=> strlen($left[0]));
 
-        foreach ($forms as [$form, $isWholeWord]) {
-            $text = $isWholeWord
-                ? (string) preg_replace('/(?<![A-Za-z0-9_])' . preg_quote($form, '/') . '(?![A-Za-z0-9_])/', '[redacted]', $text)
+        foreach ($forms as [$form, $isShort]) {
+            // A short value of letters or digits is hidden as a whole word only; one of symbols anywhere.
+            $text = $isShort && preg_match('/\w/', $form) === 1
+                ? (string) preg_replace('/(?<!\w)' . preg_quote($form, '/') . '(?!\w)/', '[redacted]', $text)
                 : str_replace($form, '[redacted]', $text);
         }
 
@@ -140,35 +151,45 @@ final class DatasetSecrets
     }
 
     /**
+     * Percent-encoded (both cases of the hex digits) and JSON-escaped forms.
+     *
      * @return list<string>
      */
-    private function jsonForms(string $value): array
+    private function encodedForms(#[SensitiveParameter] string $value): array
     {
         $forms = [];
 
-        foreach ([JSON_INVALID_UTF8_SUBSTITUTE, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE] as $flags) {
-            $encoded = json_encode($value, $flags);
+        foreach ([rawurlencode($value), urlencode($value)] as $encoded) {
+            $forms[] = $encoded;
+            $forms[] = (string) preg_replace_callback('/%[0-9A-F]{2}/', fn (array $match): string => strtolower($match[0]), $encoded);
+        }
+
+        foreach ([0, JSON_UNESCAPED_SLASHES, JSON_UNESCAPED_UNICODE, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE] as $flags) {
+            $encoded = json_encode($value, $flags | JSON_INVALID_UTF8_SUBSTITUTE);
 
             if ($encoded !== false) {
                 $forms[] = substr($encoded, 1, -1);
             }
         }
 
-        return $forms;
+        return array_values(array_unique($forms));
     }
 
-    private function line(string $name, string $value, string $kind): string
+    private function assertOneLine(string $name, #[SensitiveParameter] string $value, string $kind): void
     {
-        if (preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/', $name) !== 1) {
-            throw new RuntimeException("The {$kind} name {$name} is not a valid environment variable name.");
-        }
-
         if (preg_match('/[\r\n]/', $value) === 1) {
             throw new RuntimeException("The {$kind} {$name} contains a line break.");
         }
 
         if (str_contains($value, "\0")) {
             throw new RuntimeException("The {$kind} {$name} contains a NUL byte.");
+        }
+    }
+
+    private function line(string $name, #[SensitiveParameter] string $value): string
+    {
+        if (preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/', $name) !== 1) {
+            throw new RuntimeException("The variable name {$name} is not a valid environment variable name.");
         }
 
         return $name . '="' . preg_replace('/["\\\\`$]/', '\\\\$0', $value) . '"';
