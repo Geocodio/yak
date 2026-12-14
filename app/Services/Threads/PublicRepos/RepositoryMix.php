@@ -39,7 +39,7 @@ class RepositoryMix
 
     public static function publicChanges(string $repo): string
     {
-        return "{$repo} is public on GitHub. Add it with role context to read it, and give its work to a sub-thread.";
+        return "{$repo} counts as public. Add it with role context to read it, and give its work to a sub-thread.";
     }
 
     public static function separateThread(string $repo): string
@@ -49,7 +49,7 @@ class RepositoryMix
 
     /**
      * Whether the stored visibility of the repository says public, or is unknown. A name without a repository counts as
-     * private here, as a repo that an installation reaches and nobody registered works in a thread. Names are compared
+     * public here: nobody registered it, so nothing says it is private. Names are compared
      * without regard to case. The workspace never counts.
      */
     public function isPublic(string $slug): bool

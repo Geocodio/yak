@@ -22,7 +22,7 @@ A thread in a public repo:
 - cannot push or change files in `.github/workflows`, and its token cannot change workflows; when such a change is needed, it names it in its answer. Review and preview containers of a public repo only read
 - gets a pull request that Yak builds without the thread link, the channel or ticket, the dashboard links, links to private pull requests, or any person's name except a GitHub login. The branch is named from a public id, not from a ticket. The text the agent writes is only guided by instructions to keep private facts out, so a person reads it
 
-Reviews, setup and previews of a public repo get the same limited sandbox. Setup runs `.yak/setup.sh` without build credentials, and a template that was built before the repo counted as public is destroyed and set up again before any thread or preview uses it. A preview that waits for that ends with a message; start it again when setup is done.
+Reviews, setup and previews of a public repo get the same limited sandbox. Setup runs `.yak/setup.sh` without build credentials, and a template that was built before the repo counted as public is destroyed and set up again before any thread or preview uses it. A preview that waits for that ends with a message; start it again when setup is done. A preview that was already running when a repo was public before this version is not ended; a person removes it.
 
 Yak can still read the repo, push branches, open pull requests and reach the internet for docs and public packages.
 

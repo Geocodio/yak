@@ -2,12 +2,15 @@
 
 use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunResult;
+use App\Enums\DatasetVersionStatus;
 use App\Enums\GitHubVisibility;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Events\RepositoryBecamePublic;
 use App\Jobs\SetupYakJob;
 use App\Models\BranchDeployment;
+use App\Models\Dataset;
+use App\Models\DatasetVersion;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
@@ -183,4 +186,65 @@ it('rebuilds a template built limited once the repo is known as private, and kee
     'limited and public' => [true, GitHubVisibility::Public, true],
     'full and public' => [false, GitHubVisibility::Public, false],
     'unmarked and unknown' => [null, null, false],
+]);
+
+it('only destroys the template of an inactive repo that became public and queues no setup', function (): void {
+    Queue::fake();
+    $sandbox = new FakeSandboxManager;
+    app()->instance(IncusSandboxManager::class, $sandbox);
+    $repository = Repository::factory()->public()->create(['slug' => 'acme/api', 'is_active' => false, 'sandbox_snapshot' => 'yak-tpl-acme-api/v1', 'sandbox_built_limited' => false, 'setup_status' => 'ready']);
+
+    app(InvalidateTemplateOfPublicRepo::class)->handle(new RepositoryBecamePublic($repository));
+
+    Queue::assertNotPushed(SetupYakJob::class);
+    expect($repository->fresh()->sandbox_snapshot)->toBeNull()
+        ->and(YakTask::query()->where('mode', TaskMode::Setup)->count())->toBe(0)
+        ->and(app(RepositoryTemplateDrift::class)->mustWait($repository->fresh()))->toBeFalse();
+});
+
+it('starts no setup when the sync finds an inactive repo public, and starts one for an active repo', function (bool $isActive): void {
+    Queue::fake();
+    app()->instance(IncusSandboxManager::class, new FakeSandboxManager);
+    fakeVisibilityAnswer('public');
+    Repository::factory()->unknownVisibility()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'git_url' => 'https://github.com/acme/api.git', 'is_active' => $isActive, 'sandbox_snapshot' => 'yak-tpl-acme-api/v1']);
+
+    $this->artisan('yak:sync-repository-visibility')->assertSuccessful();
+
+    $isActive ? Queue::assertPushed(SetupYakJob::class) : Queue::assertNotPushed(SetupYakJob::class);
+})->with(['inactive' => [false], 'active' => [true]]);
+
+it('queues no setup for a preview of a public repo whose last setup failed, and says so', function (): void {
+    Queue::fake();
+    Process::fake(['*' => Process::result()]);
+    app()->instance(IncusSandboxManager::class, new FakeSandboxManager);
+    $repository = Repository::factory()->public()->create(['slug' => 'acme/api', 'sandbox_snapshot' => 'yak-tpl-acme-api/v1', 'sandbox_built_limited' => false, 'current_template_version' => 1, 'setup_status' => 'failed']);
+    $deployment = BranchDeployment::factory()->for($repository)->create(['container_name' => 'deploy-1', 'template_version' => 1]);
+
+    expect(fn () => app(DeploymentContainerManager::class)->createFromTemplate($deployment))->toThrow(RuntimeException::class, 'A person must run the setup again.');
+    expect(YakTask::query()->where('mode', TaskMode::Setup)->count())->toBe(0);
+});
+
+it('gives a preview of a repo that counts as public no dataset', function (bool $isPublic): void {
+    Process::fake(['*' => Process::result()]);
+    app()->instance(IncusSandboxManager::class, new FakeSandboxManager);
+    $repository = ($isPublic ? Repository::factory()->public() : Repository::factory())->create(['slug' => 'acme/api', 'sandbox_snapshot' => 'yak-tpl-acme-api/v1', 'sandbox_built_limited' => $isPublic, 'current_template_version' => 1]);
+    $dataset = Dataset::factory()->create(['repository_id' => $repository->id, 'volume_name' => 'yak-data-acme-api', 'mount_path' => '/data']);
+    $dataset->update(['current_version_id' => DatasetVersion::factory()->create(['dataset_id' => $dataset->id, 'version' => 'v1', 'status' => DatasetVersionStatus::Ready])->id]);
+    $deployment = BranchDeployment::factory()->for($repository)->create(['container_name' => 'deploy-1', 'template_version' => 1]);
+
+    app(DeploymentContainerManager::class)->createFromTemplate($deployment);
+
+    $attached = fn ($process): bool => str_contains(implode(' ', (array) $process->command), 'path=/data');
+    $isPublic ? Process::assertNotRan($attached) : Process::assertRan($attached);
+})->with(['public' => [true], 'private' => [false]]);
+
+it('names the real cause of a template that is not current', function (bool $isPublic, int $baseVersion, string $reason): void {
+    config()->set('yak.sandbox.base_version', 2);
+    $repository = ($isPublic ? Repository::factory()->public() : Repository::factory())->create(['sandbox_base_version' => $baseVersion, 'sandbox_base_extras_hash' => '']);
+
+    expect(app(RepositoryTemplateDrift::class)->reasonFor($repository))->toBe($reason);
+})->with([
+    'base image' => [true, 1, 'yak-base updated'],
+    'public' => [true, 2, 'sandbox is rebuilt for a public repo'],
+    'build credentials' => [false, 2, 'sandbox is rebuilt with build credentials'],
 ]);

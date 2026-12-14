@@ -91,13 +91,13 @@ class EnsureRepoReady
                 ? 'legacy (unversioned)'
                 : 'v' . (int) $repository->sandbox_base_version;
 
+            $cause = app(RepositoryTemplateDrift::class)->reasonFor($repository);
             $sandbox->invalidateTemplate($repository);
-            $setupTask = app(RepositoryTemplateDrift::class)->dispatchSetupTask($repository);
+            $setupTask = app(RepositoryTemplateDrift::class)->dispatchSetupTask($repository, $cause);
 
             $reason = sprintf(
-                'Sandbox base image updated (%s → v%d). A fresh Setup task (#%d) has been dispatched — retry this task once setup completes.',
-                $storedLabel,
-                $currentVersion,
+                '%s. A fresh Setup task (#%d) has been dispatched — retry this task once setup completes.',
+                $cause === 'yak-base updated' ? sprintf('Sandbox base image updated (%s → v%d)', $storedLabel, $currentVersion) : ucfirst($cause),
                 $setupTask->id,
             );
 

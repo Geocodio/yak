@@ -69,12 +69,14 @@ class DeploymentContainerManager
             throw $exception;
         }
 
-        $this->datasetClones->attach($deployment, $deployment->repository, $deployment->container_name);
+        if (! $deployment->repository->isPublicOnGitHub()) {
+            $this->datasetClones->attach($deployment, $deployment->repository, $deployment->container_name);
+        }
     }
 
     /**
      * A preview of a repo that counts as public never starts from a template that was not built in a limited
-     * sandbox: it holds what setup left on the disk with private access. The setup is queued once and the preview
+     * sandbox: it holds what setup left on the disk with private access. The setup is queued once, unless the last one failed, and the preview
      * ends with a message; the person starts it again when setup is done.
      */
     private function refuseTemplateBuiltWithPrivateAccess(BranchDeployment $deployment): void
@@ -83,6 +85,10 @@ class DeploymentContainerManager
 
         if ($repository === null || ! $repository->isPublicOnGitHub() || $repository->sandbox_built_limited === true) {
             return;
+        }
+
+        if ($repository->setup_status === 'failed') {
+            throw new RuntimeException('The setup of this repo failed, so its sandbox cannot be used for a preview. A person must run the setup again.');
         }
 
         app(RepositoryTemplateDrift::class)->invalidateAndSetUp($repository, 'repo is public');
