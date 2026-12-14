@@ -1,11 +1,14 @@
 <?php
 
+use App\DataTransferObjects\PreviewManifest;
 use App\DataTransferObjects\PreviewWakeOutcome;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\PreviewAccess;
 use App\Services\Threads\Preview\ThreadPreviewHosts;
 use App\Services\Threads\Preview\ThreadPreviewWaker;
+use App\Support\PreviewHost;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\VisibilityWorld;
 
@@ -118,4 +121,52 @@ it('answers the policy header only when both settings are on', function () {
     wakeRequest($this, $this->host, $cookie)->assertStatus(425)->assertHeaderMissing('X-Yak-App-Notes-Policy');
 
     wakeRequest($this, $this->host, $cookie)->assertStatus(502)->assertHeaderMissing('X-Yak-App-Notes-Policy');
+});
+
+it('routes an app host to the port the waker finds for that app', function () {
+    $waker = $this->mock(ThreadPreviewWaker::class);
+    $waker->shouldReceive('wake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $waker->shouldReceive('portForApp')->with(Mockery::any(), 'api')->andReturn(5173);
+    $appHost = PreviewHost::appHostname($this->host, 'api');
+
+    wakeRequest($this, $appHost, previewCookie($appHost, $this->world->owner->id))
+        ->assertOk()
+        ->assertHeader('X-Upstream-Host', '10.0.0.7')
+        ->assertHeader('X-Upstream-Port', '5173');
+});
+
+it('answers an undeclared app like an unknown host', function () {
+    $waker = $this->mock(ThreadPreviewWaker::class);
+    $waker->shouldReceive('wake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $waker->shouldReceive('portForApp')->with(Mockery::any(), 'nope')->andReturn(null);
+    $appHost = PreviewHost::appHostname($this->host, 'nope');
+
+    wakeRequest($this, $appHost, previewCookie($appHost, $this->world->owner->id))
+        ->assertNotFound()
+        ->assertHeaderMissing('X-Upstream-Port');
+});
+
+it('keeps the manifest port for the base host without asking for an app port', function () {
+    $waker = $this->mock(ThreadPreviewWaker::class);
+    $waker->shouldReceive('wake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $waker->shouldNotReceive('portForApp');
+
+    wakeRequest($this, $this->host, previewCookie($this->host, $this->world->owner->id))
+        ->assertOk()
+        ->assertHeader('X-Upstream-Port', '3000');
+});
+
+it('finds app ports from the cached manifest', function () {
+    $manifest = PreviewManifest::fromArray(['port' => 3000, 'health_probe_path' => '/', 'apps' => [
+        ['name' => 'web', 'default' => true],
+        ['name' => 'api', 'port' => 5173],
+        ['name' => 'docs'],
+    ]]);
+    Cache::put("thread-preview:manifest:{$this->thread->id}", ['port' => 3000, 'coldStart' => '', 'manifest' => $manifest->toArray()], 600);
+    $waker = app(ThreadPreviewWaker::class);
+
+    expect($waker->portForApp($this->thread, 'api'))->toBe(5173)
+        ->and($waker->portForApp($this->thread, 'docs'))->toBe(3000)
+        ->and($waker->portForApp($this->thread, 'web'))->toBe(3000)
+        ->and($waker->portForApp($this->thread, 'nope'))->toBeNull();
 });

@@ -50,7 +50,7 @@ class ThreadPreviewDevServer
         $result = $this->reader->read($thread);
 
         if ($result->manifest !== null) {
-            Cache::put($this->key('manifest', $thread), ['port' => $result->manifest->port, 'coldStart' => $result->manifest->coldStart], self::STATE_TTL_SECONDS);
+            Cache::put($this->key('manifest', $thread), ['port' => $result->manifest->port, 'coldStart' => $result->manifest->coldStart, 'manifest' => $result->manifest->toArray()], self::STATE_TTL_SECONDS);
         }
 
         if ($result->manifest === null) {
@@ -89,6 +89,14 @@ class ThreadPreviewDevServer
         $hint = Cache::get($this->key('manifest', $thread));
 
         return ['port' => $hint['port'] ?? null, 'coldStart' => ($hint['coldStart'] ?? '') !== '' ? $hint['coldStart'] : null];
+    }
+
+    /** The manifest the last read found, or null until a read happened. */
+    public function cachedManifest(Thread $thread): ?PreviewManifest
+    {
+        $hint = Cache::get($this->key('manifest', $thread));
+
+        return is_array($hint['manifest'] ?? null) ? PreviewManifest::fromArray($hint['manifest']) : null;
     }
 
     /**

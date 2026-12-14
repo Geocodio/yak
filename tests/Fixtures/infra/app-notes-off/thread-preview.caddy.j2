@@ -3,7 +3,7 @@
     # deployment, and the waking page and status come from the thread controllers.
     # Caddy's host matcher only takes `*` as a whole label, so `t-*` never matched;
     # thread preview hosts are matched on the Host header instead.
-    @threadPreview header_regexp Host ^t-[a-z0-9]+\.{{ yak_domain | regex_escape }}(:[0-9]+)?$
+    @threadPreview header_regexp Host ^t-[a-z0-9]+(--[a-z0-9]+(-[a-z0-9]+)*)?\.{{ yak_domain | regex_escape }}(:[0-9]+)?$
     handle @threadPreview {
         handle /_yak/auth {
             rewrite * /internal/deployments/preview-auth

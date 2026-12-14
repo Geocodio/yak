@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\BranchDeployment;
+use App\Services\DeploymentContainerManager;
 use App\Services\DeploymentWaker;
 use App\Services\PreviewAccess;
 
@@ -134,4 +135,49 @@ it('renders the host chip and elapsed timer on the waking page', function () {
         ->assertSee('update-contact-page-design')
         ->assertSee('<noscript><meta http-equiv="refresh"', false)
         ->assertSee('data-testid="elapsed"', false);
+});
+
+function appManifestDeployment(?array $apps): BranchDeployment
+{
+    $manifest = ['port' => 3000, 'health_probe_path' => '/'];
+    if ($apps !== null) {
+        $manifest['apps'] = $apps;
+    }
+    $deployment = BranchDeployment::factory()->running()->create(['hostname' => 'foo.yak.example.com', 'preview_manifest' => $manifest]);
+    $manager = Mockery::mock(DeploymentContainerManager::class);
+    $manager->shouldReceive('resolveContainerIp')->andReturn('10.0.0.5');
+    app()->instance(DeploymentContainerManager::class, $manager);
+
+    return $deployment;
+}
+
+function wakeAppHost($test, string $host)
+{
+    return $test->withUnencryptedCookie(PreviewAccess::COOKIE_NAME, previewCookie($host))
+        ->get('/internal/deployments/wake', ['X-Forwarded-Host' => $host]);
+}
+
+it('routes an app host to the port of that app', function () {
+    appManifestDeployment([['name' => 'web', 'default' => true], ['name' => 'api', 'port' => 5173]]);
+
+    wakeAppHost($this, 'foo--api.yak.example.com')->assertOk()->assertHeader('X-Upstream-Port', '5173');
+});
+
+it('routes an app without a port to the manifest port', function () {
+    appManifestDeployment([['name' => 'web', 'default' => true], ['name' => 'docs']]);
+
+    wakeAppHost($this, 'foo--docs.yak.example.com')->assertOk()->assertHeader('X-Upstream-Port', '3000');
+});
+
+it('answers an undeclared app like an unknown host', function () {
+    appManifestDeployment([['name' => 'web', 'default' => true], ['name' => 'api', 'port' => 5173]]);
+
+    wakeAppHost($this, 'foo--nope.yak.example.com')->assertNotFound()->assertHeaderMissing('X-Upstream-Port');
+});
+
+it('answers the manifest port for a manifest without apps', function () {
+    appManifestDeployment(null);
+
+    wakeAppHost($this, 'foo.yak.example.com')->assertOk()->assertHeader('X-Upstream-Port', '3000');
+    wakeAppHost($this, 'foo--api.yak.example.com')->assertNotFound();
 });

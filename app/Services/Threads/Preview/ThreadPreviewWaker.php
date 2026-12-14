@@ -24,6 +24,7 @@ class ThreadPreviewWaker
         private ThreadSandbox $sandbox,
         private ThreadPreviewDevServer $devServer,
         private DeploymentContainerManager $containers,
+        private ThreadPreviewManifestReader $reader,
     ) {}
 
     /**
@@ -88,6 +89,19 @@ class ThreadPreviewWaker
             'invalid_manifest', 'failing' => PreviewWakeOutcome::failing($this->devServer->error($thread) ?? 'The dev server did not start.', $steps),
             default => PreviewWakeOutcome::waking($steps),
         };
+    }
+
+    /**
+     * The port an app's dev server listens on, or null when the manifest does
+     * not declare the app. Reads the cached manifest and falls back to the
+     * sandbox once.
+     */
+    public function portForApp(Thread $thread, ?string $app): ?int
+    {
+        $manifest = $this->devServer->cachedManifest($thread) ?? $this->reader->read($thread)->manifest;
+        $declared = $manifest?->app($app);
+
+        return $declared === null ? null : $manifest->portFor($declared);
     }
 
     /** @param list<string> $steps */

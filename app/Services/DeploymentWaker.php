@@ -26,14 +26,18 @@ class DeploymentWaker
      * cold-boot shim. The shim auto-refreshes; once the job flips status
      * to Running, the next request resolves to `ready` and Caddy proxies.
      *
-     * @return array{state: 'ready', host: string, port: int}|array{state: 'pending'}|array{state: 'failed', reason: string}
+     * @return array{state: 'ready', host: string, port: int}|array{state: 'pending'}|array{state: 'failed', reason: string}|array{state: 'unknown_app'}
      */
-    public function ensureReady(BranchDeployment $deployment): array
+    public function ensureReady(BranchDeployment $deployment, ?string $app = null): array
     {
         $deployment->loadMissing('repository');
 
+        if ($app !== null && $this->manifest($deployment)->app($app) === null) {
+            return ['state' => 'unknown_app'];
+        }
+
         return match ($deployment->status) {
-            DeploymentStatus::Running => $this->ready($deployment),
+            DeploymentStatus::Running => $this->ready($deployment, $app),
 
             // A destroyed row of an open PR rebuilds on this hit.
             DeploymentStatus::Destroyed => $deployment->isRedeployable()
@@ -124,17 +128,24 @@ class DeploymentWaker
     /**
      * @return array{state: 'ready', host: string, port: int}
      */
-    private function ready(BranchDeployment $deployment): array
+    private function ready(BranchDeployment $deployment, ?string $app): array
     {
         return [
             'state' => 'ready',
             'host' => $this->manager->resolveContainerIp($deployment->container_name),
-            'port' => $this->manifestPort($deployment),
+            'port' => $this->portFor($deployment, $app),
         ];
     }
 
-    private function manifestPort(BranchDeployment $deployment): int
+    private function manifest(BranchDeployment $deployment): PreviewManifest
     {
-        return PreviewManifest::fromArray($deployment->preview_manifest ?? $deployment->repository->settings()->previewManifest())->port;
+        return PreviewManifest::fromArray($deployment->preview_manifest ?? $deployment->repository->settings()->previewManifest());
+    }
+
+    private function portFor(BranchDeployment $deployment, ?string $app): int
+    {
+        $manifest = $this->manifest($deployment);
+
+        return $app === null ? $manifest->port : $manifest->portFor($manifest->app($app));
     }
 }

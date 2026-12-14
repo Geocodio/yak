@@ -187,7 +187,7 @@ destroy.delete = (args: { deployment: string | { public_id: string } } | [deploy
 
 /**
 * @see \App\Http\Controllers\Internal\DeploymentWakeController::__invoke
-* @see app/Http/Controllers/Internal/DeploymentWakeController.php:23
+* @see app/Http/Controllers/Internal/DeploymentWakeController.php:24
 * @route '/internal/deployments/wake'
 */
 export const wake = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -202,7 +202,7 @@ wake.definition = {
 
 /**
 * @see \App\Http\Controllers\Internal\DeploymentWakeController::__invoke
-* @see app/Http/Controllers/Internal/DeploymentWakeController.php:23
+* @see app/Http/Controllers/Internal/DeploymentWakeController.php:24
 * @route '/internal/deployments/wake'
 */
 wake.url = (options?: RouteQueryOptions) => {
@@ -211,7 +211,7 @@ wake.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Internal\DeploymentWakeController::__invoke
-* @see app/Http/Controllers/Internal/DeploymentWakeController.php:23
+* @see app/Http/Controllers/Internal/DeploymentWakeController.php:24
 * @route '/internal/deployments/wake'
 */
 wake.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -221,7 +221,7 @@ wake.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Internal\DeploymentWakeController::__invoke
-* @see app/Http/Controllers/Internal/DeploymentWakeController.php:23
+* @see app/Http/Controllers/Internal/DeploymentWakeController.php:24
 * @route '/internal/deployments/wake'
 */
 wake.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
