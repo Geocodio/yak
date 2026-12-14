@@ -6,6 +6,7 @@ use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
 use App\Enums\AutomationTrigger;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureNotDesktopSession;
 use App\Http\Requests\Automations\UpdateAutomationRequest;
 use App\Http\Resources\AccountPickerData;
 use App\Http\Resources\AutomationRowData;
@@ -119,6 +120,10 @@ class AutomationController extends Controller
             $switch->turnOff($automation);
 
             return back();
+        }
+
+        if ($automation->trigger === AutomationTrigger::Call && EnsureNotDesktopSession::isDesktopSession($request)) {
+            EnsureNotDesktopSession::refuse($request);
         }
 
         $token = $switch->turnOn($automation, $this->user($request), $validated['revision'] ?? null, $validated['allowedWrites'] ?? []);

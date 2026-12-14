@@ -1,0 +1,282 @@
+<?php
+
+use Illuminate\Routing\Route as LaravelRoute;
+use Illuminate\Support\Facades\Route;
+
+/*
+ * A web session that came from a Mac token must not hand out access that outlives the Mac's removal. `not.desktop` is a
+ * deny list, so this test asks, for every web route that changes state, which list it is in.
+ */
+
+/** @return list<string> */
+function desktopCoverageRefusedByMiddleware(): array
+{
+    return [
+        'device.approve',
+        'profile.email-addresses.resend',
+        'profile.email-addresses.store',
+        'settings.devices.pairing-codes.store',
+        'settings.github.callback',
+        'settings.github.connect',
+        'settings.notifications.devices.store',
+        'settings.ssh-keys.store',
+    ];
+}
+
+/** Refused inside the controller, only for the part that hands out access. @return list<string> */
+function desktopCoverageRefusedByController(): array
+{
+    return [
+        'profile.update',
+        'automations.toggle',
+    ];
+}
+
+/** Reviewed and allowed in a Mac session, by reason. @return array<string, list<string>> */
+function desktopCoverageAllowed(): array
+{
+    return [
+        'Starts, confirms or ends this very session; nothing outlives it' => [
+            'login.store',
+            'logout',
+            'password.confirm.store',
+            'desktop.session',
+            'app.embed.session',
+            'verification.resend',
+            'email-addresses.confirm',
+            'unnamed broadcasting/auth',
+        ],
+        'Removes or turns off access and grants none' => [
+            'device.deny',
+            'settings.devices.destroy',
+            'settings.ssh-keys.destroy',
+            'profile.email-addresses.destroy',
+            'settings.github.disconnect',
+            'settings.linear.disconnect',
+            'settings.notifications.devices.destroy',
+            'account.destroy',
+            'connections.destroy',
+            'connections.sign-out',
+            'marketplaces.destroy',
+            'mcp.destroy',
+            'skills.destroy',
+            'settings.claude-accounts.destroy',
+            'deployments.share.destroy',
+            'prompts.reset',
+        ],
+        'Machine endpoints with their own credentials, no browser session' => [
+            'internal.ssh.activity',
+            'internal.ssh.authorized-keys',
+            'internal.ssh.terminal-check',
+            'internal.ssh.terminal-redeem',
+            'internal.ssh.wake',
+            'session-store.append',
+            'session-store.checkpoint',
+            'session-store.file',
+            'telemetry-ui.api.issues.store',
+            'telemetry-ui.api.monitors.destroy',
+            'telemetry-ui.api.monitors.store',
+            'telemetry-ui.api.view-state',
+        ],
+        'Work inside a thread as the person; issues no credential' => [
+            'pr-reviews.for-pr.rerun',
+            'pr-reviews.for-pr.runs.rerun',
+            'threads.access-requests.approve',
+            'threads.access-requests.decline',
+            'threads.access-requests.store',
+            'threads.agents.messages.store',
+            'threads.agents.stop',
+            'threads.agents.stop-all',
+            'threads.cancel',
+            'threads.checklist.update',
+            'threads.ci.rerun',
+            'threads.clarification-answers.store',
+            'threads.close',
+            'threads.co-owner.approve',
+            'threads.co-owner.check-access',
+            'threads.co-owner.decline',
+            'threads.co-owner.reject',
+            'threads.co-owner.request-changes',
+            'threads.co-owner.tag',
+            'threads.co-owner.withdraw',
+            'threads.comments.store',
+            'threads.connection-requests.decide',
+            'threads.continue',
+            'threads.decisions.choose',
+            'threads.decisions.pick',
+            'threads.decisions.prefer',
+            'threads.decisions.store',
+            'threads.decisions.withdraw',
+            'threads.destroy',
+            'threads.draft.update',
+            'threads.files.update',
+            'threads.messages.store',
+            'threads.move',
+            'threads.notes.destroy',
+            'threads.notes.send',
+            'threads.notes.send-now',
+            'threads.notes.store',
+            'threads.notes.update',
+            'threads.open-questions.answer',
+            'threads.open-questions.dismiss',
+            'threads.plan.parts.destroy',
+            'threads.plan.parts.retry',
+            'threads.plan.parts.update',
+            'threads.plan.start',
+            'threads.preview.heartbeat',
+            'threads.preview.restore',
+            'threads.preview.warm',
+            'threads.public-text.leave-out',
+            'threads.public-text.send',
+            'threads.pull-request.store',
+            'threads.pull-requests.fix',
+            'threads.pull-requests.order',
+            'threads.queue.order',
+            'threads.queue.resume',
+            'threads.queued-messages.destroy',
+            'threads.queued-messages.update',
+            'threads.reopen',
+            'threads.repositories.retry',
+            'threads.repositories.update',
+            'threads.repository-answer.store',
+            'threads.request-review',
+            'threads.rerun',
+            'threads.restore.retry',
+            'threads.retry',
+            'threads.retry-render',
+            'threads.run-next',
+            'threads.seen',
+            'threads.setup-and-continue',
+            'threads.share.update',
+            'threads.shared-files.team-share',
+            'threads.stack.children.store',
+            'threads.stack.drop',
+            'threads.stack.limit',
+            'threads.stack.split',
+            'threads.stack.stop',
+            'threads.stack.take-over',
+            'threads.star',
+            'threads.step-limit.store',
+            'threads.stop',
+            'threads.store',
+            'threads.teleport-request.destroy',
+            'threads.teleport-request.store',
+            'threads.terminal-sessions.store',
+            'threads.title.update',
+            'threads.wip-rescue.dismiss',
+        ],
+        'Repository and deployment settings and actions; issues no credential' => [
+            'deployments.destroy',
+            'deployments.hibernation.update',
+            'deployments.rebuild',
+            'deployments.share.store',
+            'health.check.refresh',
+            'health.refresh',
+            'repos.approvals.check',
+            'repos.approvals.review',
+            'repos.approvals.update',
+            'repos.claude-account.update',
+            'repos.concerns.draft',
+            'repos.config.migrate',
+            'repos.config.refresh',
+            'repos.destroy',
+            'repos.manifest.update',
+            'repos.rebuild-deployments',
+            'repos.rerun-setup',
+            'repos.review-open-prs',
+            'repos.runs.retry',
+            'repos.store',
+            'repos.toggle-active',
+            'repos.unattended-claude-account.update',
+            'repos.update',
+        ],
+        'Automations of the person; a call address is refused in the controller, the rest issues no credential' => [
+            'automations.destroy',
+            'automations.run-now',
+            'automations.store',
+            'automations.update',
+        ],
+        'Credentials that Yak stores to reach other services; none lets someone in to Yak' => [
+            'connections.check',
+            'connections.store',
+            'connections.update',
+            'marketplaces.refresh',
+            'marketplaces.store',
+            'prompts.preview',
+            'prompts.update',
+            'settings.claude-accounts.rotate',
+            'settings.claude-accounts.store',
+            'settings.claude-accounts.update',
+            'settings.linear.update',
+            'skills.install',
+            'skills.update',
+            'skills.upgrade',
+        ],
+        'Settings of the person or the install; none signs anyone in' => [
+            'unnamed settings',
+            'profile.direct-messages.update',
+            'settings.limits.reset',
+            'settings.limits.update',
+            'settings.notifications.devices.test',
+            'settings.notifications.devices.update',
+            'settings.notifications.preferences',
+            'settings.people.update',
+            'settings.ssh-keys.refresh',
+            'settings.video.logo.destroy',
+            'settings.video.reset',
+            'settings.video.sample',
+            'settings.video.update',
+        ],
+    ];
+}
+
+/**
+ * The web routes that change state, and the two GitHub sign-in routes that are GET.
+ *
+ * @return array<string, LaravelRoute>
+ */
+function desktopCoverageRoutes(): array
+{
+    $routes = [];
+
+    foreach (Route::getRoutes()->getRoutes() as $route) {
+        $isGitHubLink = in_array($route->getName(), ['settings.github.connect', 'settings.github.callback'], true);
+        $changesState = array_diff($route->methods(), ['GET', 'HEAD']) !== [];
+
+        if (! in_array('web', $route->gatherMiddleware(), true) || str_starts_with($route->uri(), 'api/') || ! ($changesState || $isGitHubLink)) {
+            continue;
+        }
+
+        $routes[$route->getName() ?? 'unnamed ' . $route->uri()] = $route;
+    }
+
+    return $routes;
+}
+
+/** @return list<string> */
+function desktopCoverageClassified(): array
+{
+    return [...desktopCoverageRefusedByMiddleware(), ...desktopCoverageRefusedByController(), ...array_merge(...array_values(desktopCoverageAllowed()))];
+}
+
+test('every web route that changes state is decided for a Mac session', function () {
+    $undecided = array_values(array_diff(array_keys(desktopCoverageRoutes()), desktopCoverageClassified()));
+
+    expect($undecided)->toBe([], 'Decide, for each of these: can it let someone sign in as the person, or act as them, after the Mac is removed? If so, give the route the `not.desktop` middleware and list it in desktopCoverageRefusedByMiddleware, or refuse it in the controller with EnsureNotDesktopSession::refuse and list it in desktopCoverageRefusedByController. If not, list it in desktopCoverageAllowed with a reason: ' . implode(', ', $undecided));
+});
+
+test('the routes refused for a Mac session carry the middleware', function () {
+    $routes = desktopCoverageRoutes();
+
+    foreach (desktopCoverageRefusedByMiddleware() as $name) {
+        expect($routes)->toHaveKey($name);
+        expect(in_array('not.desktop', $routes[$name]->gatherMiddleware(), true))->toBe(true, "{$name} lost the not.desktop middleware");
+    }
+});
+
+test('no route is listed twice or listed after it is gone', function () {
+    $classified = desktopCoverageClassified();
+
+    expect(array_values(array_diff_assoc($classified, array_unique($classified))))->toBe([])
+        ->and(array_values(array_diff($classified, array_keys(desktopCoverageRoutes()))))->toBe([]);
+});

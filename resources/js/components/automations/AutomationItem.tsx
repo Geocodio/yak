@@ -1,8 +1,9 @@
 import { Button, Toggle, cn } from '@geocodio/console-ui';
 import { Check, ChevronRight, History, Lock, Pencil, Play, TriangleAlert, X } from 'lucide-react';
 import { useId, useState } from 'react';
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { AccountMark } from '@/components/accounts/AccountMark';
+import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
 import { formatAgo } from '@/lib/format';
 import { show } from '@/routes/threads';
 import type { AutomationRow, AutomationsPageProps } from '@/types/automations';
@@ -22,12 +23,15 @@ type Props = {
 
 /** One automation: the line you scan, and below it what it does, what it may do, and the buttons. */
 export function AutomationItem({ row, page, onChange, onHistory }: Props) {
+    const { isDesktopSession } = usePage<{ isDesktopSession?: boolean }>().props;
     const [isOpen, setIsOpen] = useState(false);
     // What the switch was just set to, until the server has answered.
     const [switchingTo, setSwitchingTo] = useState<boolean | null>(null);
     const isOn = switchingTo ?? row.isActive;
     const [isTrying, setIsTrying] = useState(false);
     const bodyId = useId();
+    // Turning on a call automation hands out a secret address that outlives the Mac, so a Mac session cannot do it.
+    const isRefusedHere = isDesktopSession === true && row.trigger === 'call' && !row.isActive;
     const may = mayLines(row, page.connections);
     const paused = pausedLine(row.pausedReason);
     const found = row.lastResult;
@@ -66,7 +70,7 @@ export function AutomationItem({ row, page, onChange, onHistory }: Props) {
                         {row.isActive && found !== null && <span className="block truncate text-faint">{formatAgo(found.at)}</span>}
                     </span>
                 </button>
-                <Toggle
+                {!isRefusedHere && <Toggle
                     checked={isOn}
                     label={`${row.name || 'Automation'} is ${isOn ? 'on' : 'off'}`}
                     disabled={!row.canEdit || switchingTo !== null}
@@ -76,7 +80,7 @@ export function AutomationItem({ row, page, onChange, onHistory }: Props) {
                         switchAutomation(row.id, on, { revision: row.revision, allowedWrites: row.allowedWrites }, () => setSwitchingTo(null));
                     }}
                     data-testid="automation-switch"
-                />
+                />}
                 <button
                     type="button"
                     tabIndex={-1}
@@ -87,6 +91,8 @@ export function AutomationItem({ row, page, onChange, onHistory }: Props) {
                     <ChevronRight size={14} className={cn('transition-transform duration-150 motion-reduce:transition-none', isOpen && 'rotate-90')} />
                 </button>
             </div>
+
+            {isRefusedHere && <p className="mx-3.5 mb-2.5 text-[12.5px] text-muted" data-testid="desktop-notice">{DESKTOP_SESSION_NOTICE}</p>}
 
             {paused !== null && (
                 <p className="mx-3.5 mb-2.5 flex items-start gap-2 rounded-lg bg-warn-soft px-3 py-1.5 text-[12.5px] text-body" role="status" data-testid="automation-paused">

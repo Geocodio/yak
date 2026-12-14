@@ -62,6 +62,35 @@ test.describe('the automations of a team', () => {
         await expect(page.getByTestId('automation-draft')).toBeVisible();
     });
 
+    test('shows the notice in place of the switch of a call automation that is off, in a Mac session', async ({ yak, page }) => {
+        await yak.open('settings/automations', (props) => {
+            props.isDesktopSession = true;
+            const rows = props.automations as Row[] & { trigger: string }[];
+            const digest = rows.find((row) => row.name === 'Monday digest') as Row & { trigger: string };
+            digest.trigger = 'call';
+            digest.isActive = false;
+            const draft = rows.find((row) => row.name === 'Weekly report') as Row & { trigger: string };
+            draft.trigger = 'call';
+        });
+
+        await expect(page.getByTestId('automation-row').filter({ hasText: 'Monday digest' }).getByTestId('desktop-notice')).toContainText('Use your browser for this');
+        await expect(page.getByTestId('automation-row').filter({ hasText: 'Monday digest' }).getByTestId('automation-switch')).toHaveCount(0);
+        await expect(page.getByTestId('automation-draft').getByTestId('desktop-notice')).toContainText('Use your browser for this');
+        await expect(page.getByTestId('draft-turn-on')).toHaveCount(0);
+        await expect(page.getByTestId('automation-row').filter({ hasText: 'A very long name' }).getByTestId('automation-switch')).toBeVisible();
+    });
+
+    test('keeps the switch of a call automation in a browser session', async ({ yak, page }) => {
+        await yak.open('settings/automations', (props) => {
+            const digest = (props.automations as (Row & { trigger: string })[]).find((row) => row.name === 'Monday digest') as Row & { trigger: string };
+            digest.trigger = 'call';
+            digest.isActive = false;
+        });
+
+        await expect(page.getByTestId('automation-row').filter({ hasText: 'Monday digest' }).getByTestId('automation-switch')).toBeVisible();
+        await expect(page.getByTestId('desktop-notice')).toHaveCount(0);
+    });
+
     test('shows an admin only the name of an automation on a personal account, who may turn it off and delete it', async ({ yak, page }) => {
         await yak.open('settings/automations');
         const row = rowNamed(yak, 'My review list');
