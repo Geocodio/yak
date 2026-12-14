@@ -8,6 +8,8 @@ use App\Models\Dataset;
 use App\Models\Repository;
 use App\Services\IncusSandboxManager;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 use Throwable;
@@ -17,6 +19,9 @@ use Throwable;
  * sandbox template, holds the dataset's master volume, and runs the download command as a
  * detached systemd unit so the job that started it can end and ask again later. The login
  * values reach the container through stdin only.
+ *
+ * `create()` deletes a container with the same name, so callers hold one lock per dataset
+ * around every use of one sandbox.
  */
 class DatasetSandbox
 {
@@ -31,6 +36,15 @@ class DatasetSandbox
     private const MAX_NAME_LENGTH = 63;
 
     private const QUERY_TIMEOUT = 60;
+
+    private const TIMED_OUT = 124;
+
+    /** Removes what injectGitCredentials writes for the `yak` user (the git helper and the gh token file), then proves both are gone. */
+    private const CLEAR_CREDENTIALS = <<<'SH'
+        git config --global --unset-all credential.https://github.com.helper
+        rm -f /home/yak/.config/yak/gh-token
+        [ -z "$(git config --global --get-all credential.https://github.com.helper 2>/dev/null)" ] && [ ! -e /home/yak/.config/yak/gh-token ]
+        SH;
 
     private const COPY_TIMEOUT = 600;
 
@@ -47,7 +61,7 @@ class DatasetSandbox
         set -e
         cd "$3"
         [ -d .git ] || git init -q
-        git remote get-url origin >/dev/null 2>&1 || git remote add origin "$1"
+        git remote set-url origin "$1" 2>/dev/null || git remote add origin "$1"
         git fetch -q origin "refs/heads/$2"
         git checkout -q -f --detach FETCH_HEAD
         git clean -fdq
@@ -76,7 +90,7 @@ class DatasetSandbox
      *
      * @return string the commit that is checked out
      */
-    public function create(Dataset $dataset, Repository $repository, DatasetConfig $config): string
+    public function create(Dataset $dataset, Repository $repository): string
     {
         $sandbox = $this->name($dataset);
         $isPublic = ($repository->fresh() ?? $repository)->isPublicOnGitHub();
@@ -99,9 +113,13 @@ class DatasetSandbox
 
             return $this->checkOut($sandbox, $repository, $isPublic);
         } catch (Throwable $failure) {
-            $this->remove($sandbox);
+            try {
+                $this->remove($sandbox);
+            } catch (Throwable $cleanupFailure) {
+                Log::channel('yak')->warning('Could not delete the data sandbox after a failed create', ['sandbox' => $sandbox, 'error' => $this->volumes->scrub($cleanupFailure->getMessage())]);
+            }
 
-            throw $failure;
+            throw $failure instanceof ProcessTimedOutException ? DatasetCommandFailed::for('create', self::TIMED_OUT, 'The command timed out.') : $failure;
         }
     }
 
@@ -130,20 +148,30 @@ class DatasetSandbox
             $script = (string) file_get_contents(resource_path('scripts/dataset-s3.sh'));
         }
 
+        $environment = $secrets->environmentFile($plain);
+
+        if ($this->state($sandbox) !== DatasetUnitState::Lost) {
+            return;
+        }
+
         $folder = self::FOLDER;
         $this->must('write command', $this->asRoot($sandbox, ['sh', '-c', "install -d -m 755 {$folder} && cat > {$folder}/command && chmod 644 {$folder}/command"]), (string) $script);
-        $this->must('write environment', $this->asRoot($sandbox, ['sh', '-c', "install -d -m 755 {$folder} && umask 077 && cat > {$folder}/environment && chmod 600 {$folder}/environment"]), $secrets->environmentFile($plain));
+        try {
+            $this->must('write environment', $this->asRoot($sandbox, ['sh', '-c', "install -d -m 755 {$folder} && umask 077 && cat > {$folder}/environment && chmod 600 {$folder}/environment"]), $environment);
 
-        $this->must('start download', $this->asRoot($sandbox, [
-            'systemd-run', '--unit=' . self::UNIT, '--remain-after-exit',
-            '-p', 'User=yak',
-            '-p', 'WorkingDirectory=' . IncusSandboxManager::workspacePath(),
-            '-p', "EnvironmentFile={$folder}/environment",
-            '-p', 'RuntimeMaxSec=' . (int) config('yak.datasets.fetch_timeout_minutes') * 60,
-            '-p', 'StandardOutput=append:' . self::LOG,
-            '-p', 'StandardError=append:' . self::LOG,
-            'bash', '-l', "{$folder}/command",
-        ]));
+            $this->must('start download', $this->asRoot($sandbox, [
+                'systemd-run', '--unit=' . self::UNIT, '--remain-after-exit',
+                '-p', 'User=yak',
+                '-p', 'WorkingDirectory=' . IncusSandboxManager::workspacePath(),
+                '-p', "EnvironmentFile={$folder}/environment",
+                '-p', 'RuntimeMaxSec=' . (int) config('yak.datasets.fetch_timeout_minutes') * 60,
+                '-p', 'StandardOutput=append:' . self::LOG,
+                '-p', 'StandardError=append:' . self::LOG,
+                'bash', '-l', "{$folder}/command",
+            ]));
+        } catch (DatasetCommandFailed $failure) {
+            throw new DatasetCommandFailed($secrets->redact($failure->getMessage()), $failure->getCode());
+        }
     }
 
     /**
@@ -187,7 +215,7 @@ class DatasetSandbox
         $result = $this->process($this->asRoot($sandbox, ['tail', '-c', (string) self::TAIL_BYTES, self::LOG]));
 
         if ($result->failed()) {
-            return str_contains($result->errorOutput(), 'No such file') ? '' : throw $this->failure('read download output', $result);
+            return str_contains($result->errorOutput(), 'No such file') ? '' : throw $this->failure('read download output', $result, $secrets);
         }
 
         $text = mb_scrub($result->output(), 'UTF-8');
@@ -248,7 +276,11 @@ class DatasetSandbox
     private function limit(string $sandbox): void
     {
         $this->must('set limits', ['incus', 'config', 'set', $sandbox, 'limits.cpu=' . (int) config('yak.sandbox.cpu_limit', 4), 'limits.memory=' . config('yak.sandbox.memory_limit', '8GB')]);
-        $this->process(['incus', 'config', 'device', 'set', $sandbox, 'root', 'size=' . config('yak.sandbox.disk_limit', '30GB')]);
+        $disk = $this->process(['incus', 'config', 'device', 'set', $sandbox, 'root', 'size=' . config('yak.sandbox.disk_limit', '30GB')]);
+
+        if ($disk->failed()) {
+            Log::channel('yak')->warning('The data sandbox has no root size limit', ['sandbox' => $sandbox, 'error' => $this->volumes->scrub(trim($disk->errorOutput()))]);
+        }
     }
 
     private function waitUntilReady(string $sandbox): void
@@ -285,11 +317,13 @@ class DatasetSandbox
             $result = $this->must('check out', $this->asYak($sandbox, [
                 'sh', '-c', self::CHECKOUT, 'sh', (string) $repository->git_url, (string) $repository->default_branch, $workspace,
             ]), timeout: 600);
-        } finally {
-            if (! $isPublic) {
-                $this->process($this->asYak($sandbox, ['sh', '-c', 'git config --global --unset-all credential.https://github.com.helper; rm -f /home/yak/.config/yak/gh-token']));
-            }
+        } catch (Throwable $failure) {
+            $isPublic || $this->process($this->asYak($sandbox, ['sh', '-c', self::CLEAR_CREDENTIALS]));
+
+            throw $failure;
         }
+
+        $isPublic || $this->must('clear git credentials', $this->asYak($sandbox, ['sh', '-c', self::CLEAR_CREDENTIALS]));
 
         $commit = trim($result->output());
 
@@ -323,7 +357,11 @@ class DatasetSandbox
      */
     private function process(array $command, ?string $input = null, int $timeout = self::QUERY_TIMEOUT): ProcessResult
     {
-        return Process::timeout($timeout)->input($input ?? '')->run($command);
+        try {
+            return Process::timeout($timeout)->input($input ?? '')->run($command);
+        } catch (ProcessTimedOutException) {
+            return Process::result('', 'The command timed out.', self::TIMED_OUT);
+        }
     }
 
     /**
@@ -336,9 +374,11 @@ class DatasetSandbox
         return $result->successful() ? $result : throw $this->failure($operation, $result);
     }
 
-    private function failure(string $operation, ProcessResult $result): DatasetCommandFailed
+    private function failure(string $operation, ProcessResult $result, ?DatasetSecrets $secrets = null): DatasetCommandFailed
     {
-        return DatasetCommandFailed::for($operation, (int) $result->exitCode(), $this->volumes->scrub($result->errorOutput()));
+        $stderr = $this->volumes->scrub($result->errorOutput());
+
+        return DatasetCommandFailed::for($operation, (int) $result->exitCode(), $secrets?->redact($stderr) ?? $stderr);
     }
 
     private function isGone(ProcessResult $result): bool

@@ -2,6 +2,8 @@
 
 use App\Exceptions\DatasetCommandFailed;
 use App\Services\Datasets\DatasetVolumes;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Process\ProcessResult;
 use Illuminate\Support\Facades\Process;
 
 beforeEach(function () {
@@ -109,4 +111,17 @@ it('scrubs the secret from a failed clone message', function () {
     } catch (DatasetCommandFailed $failure) {
         expect($failure->getMessage())->toContain('[redacted]')->not->toContain('sekrit-value');
     }
+});
+
+it('turns a timeout into a command failure, and into null for the used bytes', function () {
+    Process::fake(fn () => throw new ProcessTimedOutException(
+        new Symfony\Component\Process\Exception\ProcessTimedOutException(new Symfony\Component\Process\Process(['x']), 1),
+        new ProcessResult(new Symfony\Component\Process\Process(['x'])),
+    ));
+    $volumes = app(DatasetVolumes::class);
+
+    expect(fn () => $volumes->snapshot('v', 'v1'))->toThrow(DatasetCommandFailed::class, 'timed out')
+        ->and(fn () => $volumes->createVolume('v', null))->toThrow(DatasetCommandFailed::class)
+        ->and(fn () => $volumes->volumeExists('v'))->toThrow(DatasetCommandFailed::class)
+        ->and($volumes->usedBytes('v'))->toBeNull();
 });

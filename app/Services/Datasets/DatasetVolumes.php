@@ -3,6 +3,8 @@
 namespace App\Services\Datasets;
 
 use App\Exceptions\DatasetCommandFailed;
+use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Process;
 
 /**
@@ -15,6 +17,8 @@ class DatasetVolumes
 
     private const CLONE_TIMEOUT = 300;
 
+    private const TIMED_OUT = 124;
+
     /**
      * Creates the volume. A volume that exists keeps its data and only takes the new size:
      * a null size removes the limit.
@@ -26,7 +30,7 @@ class DatasetVolumes
             $command[] = "size={$sizeCapGb}GiB";
         }
 
-        $result = Process::timeout(self::TIMEOUT)->input('')->run($command);
+        $result = $this->process($command);
 
         if ($result->successful()) {
             return;
@@ -49,7 +53,7 @@ class DatasetVolumes
      */
     public function usedBytes(string $volume): ?int
     {
-        $result = Process::timeout(self::TIMEOUT)->input('')->run(['incus', 'query', "/1.0/storage-pools/{$this->pool()}/volumes/custom/{$volume}/state"]);
+        $result = $this->process(['incus', 'query', "/1.0/storage-pools/{$this->pool()}/volumes/custom/{$volume}/state"]);
         $used = $result->successful() ? (json_decode($result->output(), true)['usage']['used'] ?? null) : null;
 
         return is_int($used) ? $used : null;
@@ -102,7 +106,13 @@ class DatasetVolumes
 
     public function volumeExists(string $volume): bool
     {
-        return Process::timeout(self::TIMEOUT)->input('')->run(['incus', 'storage', 'volume', 'show', $this->pool(), $volume])->successful();
+        $result = $this->process(['incus', 'storage', 'volume', 'show', $this->pool(), $volume]);
+
+        if ($result->exitCode() === self::TIMED_OUT) {
+            throw DatasetCommandFailed::for('check volume', self::TIMED_OUT, $result->errorOutput());
+        }
+
+        return $result->successful();
     }
 
     /**
@@ -125,7 +135,7 @@ class DatasetVolumes
      */
     private function run(string $operation, array $command, ?string $tolerate = null, int $timeout = self::TIMEOUT): void
     {
-        $result = Process::timeout($timeout)->input('')->run($command);
+        $result = $this->process($command, $timeout);
 
         if ($result->successful()) {
             return;
@@ -136,5 +146,19 @@ class DatasetVolumes
         }
 
         throw DatasetCommandFailed::for($operation, (int) $result->exitCode(), $this->scrub($result->errorOutput()));
+    }
+
+    /**
+     * Runs a command with closed stdin. A timeout comes back as a failed result with exit code 124.
+     *
+     * @param  list<string>  $command
+     */
+    private function process(array $command, int $timeout = self::TIMEOUT): ProcessResult
+    {
+        try {
+            return Process::timeout($timeout)->input('')->run($command);
+        } catch (ProcessTimedOutException) {
+            return Process::result('', 'The command timed out.', self::TIMED_OUT);
+        }
     }
 }

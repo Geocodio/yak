@@ -8,7 +8,9 @@ use App\Models\Repository;
 use App\Services\Datasets\DatasetConfig;
 use App\Services\Datasets\DatasetSandbox;
 use App\Services\Datasets\DatasetSecrets;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\PendingProcess;
+use Illuminate\Process\ProcessResult;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 
@@ -52,6 +54,13 @@ function sandboxProcess(string $needle): PendingProcess
     throw new RuntimeException("No process ran with: {$needle}");
 }
 
+function fakeLostUnit(): void
+{
+    Process::fake(fn (PendingProcess $process) => str_contains(sandboxCommand($process), 'systemctl show')
+        ? Process::result("LoadState=not-found\nActiveState=inactive\nSubState=dead\nResult=success\n")
+        : Process::result());
+}
+
 /** A fake where systemd answers as ready and the checkout prints a commit. */
 function fakeReadySandbox(): void
 {
@@ -69,7 +78,7 @@ function fakeReadySandbox(): void
 it('creates the sandbox in order and returns the commit', function () {
     fakeReadySandbox();
 
-    $commit = $this->sandbox->create($this->dataset, $this->repository, $this->config);
+    $commit = $this->sandbox->create($this->dataset, $this->repository);
 
     $commands = array_map(sandboxCommand(...), sandboxProcesses());
     $at = fn (string $needle): int => (int) array_key_first(array_filter($commands, fn (string $command): bool => str_contains($command, $needle)));
@@ -93,7 +102,7 @@ it('removes private access of a public repository before the first start only', 
     fakeReadySandbox();
     $this->repository->update(['github_visibility' => $isPublic ? GitHubVisibility::Public : GitHubVisibility::Private]);
 
-    $this->sandbox->create($this->dataset, Repository::find($this->repository->id), $this->config);
+    $this->sandbox->create($this->dataset, Repository::find($this->repository->id));
 
     $commands = array_map(sandboxCommand(...), sandboxProcesses());
     $removed = array_keys(array_filter($commands, fn (string $command): bool => str_contains($command, 'file delete yak-data-acme-app/home/yak/mcp-config.json')));
@@ -108,7 +117,7 @@ it('removes private access of a public repository before the first start only', 
 it('deletes the sandbox when creating it fails', function () {
     Process::fake(fn (PendingProcess $process) => str_contains(sandboxCommand($process), 'incus start') ? Process::result('', 'boom', 1) : Process::result());
 
-    expect(fn () => $this->sandbox->create($this->dataset, $this->repository, $this->config))->toThrow(DatasetCommandFailed::class);
+    expect(fn () => $this->sandbox->create($this->dataset, $this->repository))->toThrow(DatasetCommandFailed::class);
 
     $deletes = array_filter(array_map(sandboxCommand(...), sandboxProcesses()), fn (string $command): bool => str_contains($command, 'incus delete --force yak-data-acme-app'));
     expect($deletes)->toHaveCount(2);
@@ -149,7 +158,7 @@ it('checks out the newest default branch commit in every kind of workspace', fun
 
 it('writes the command and environment through stdin and starts the unit', function () {
     putenv('YAK_DATASET_SECRET_DATA_TOKEN=pa$$"w\\ord`x');
-    Process::fake();
+    fakeLostUnit();
     $command = "echo \$HOME \$\$ \"quoted\" 'single'\nmake download \\\n  --verbose %n\n";
     $config = DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data', 'command' => $command, 'secrets' => ['DATA_TOKEN']]);
 
@@ -171,7 +180,7 @@ it('writes the command and environment through stdin and starts the unit', funct
 });
 
 it('sends the S3 script through stdin with the store settings and no secret in an argument', function () {
-    Process::fake();
+    fakeLostUnit();
     $s3 = DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data', 'prefix' => 'data/acme', 'version_key' => 'data/acme/CURRENT']);
 
     $this->sandbox->start($this->dataset, $s3, []);
@@ -361,3 +370,84 @@ it('runs the S3 script against a fake aws command', function (string $versionKey
     'bad version' => ['bad version!', true, 1, '1 to 64 letters'],
     'empty version' => ['', true, 1, '1 to 64 letters'],
 ]);
+
+it('fails create and deletes the sandbox when the credential clean-up fails', function () {
+    $this->repository->update(['github_visibility' => GitHubVisibility::Private]);
+    Process::fake(function (PendingProcess $process) {
+        $command = sandboxCommand($process);
+
+        return match (true) {
+            str_contains($command, 'is-system-running') => Process::result("running\n"),
+            str_contains($command, 'git init') => Process::result(str_repeat('a', 40) . "\n"),
+            str_contains($command, 'gh-token') => Process::result('', 'still there', 1),
+            default => Process::result(),
+        };
+    });
+
+    expect(fn () => $this->sandbox->create($this->dataset, $this->repository))->toThrow(DatasetCommandFailed::class, 'clear git credentials');
+
+    expect(array_filter(ranProcessCommands(), fn (string $command): bool => str_contains($command, 'incus delete --force yak-data-acme-app')))->toHaveCount(2);
+});
+
+it('keeps the checkout error when the clean-up fails too, and the original error when the delete fails', function () {
+    $this->repository->update(['github_visibility' => GitHubVisibility::Private]);
+    $deletes = 0;
+    Process::fake(function (PendingProcess $process) use (&$deletes) {
+        $command = sandboxCommand($process);
+        $deletes += str_contains($command, 'incus delete') ? 1 : 0;
+
+        return match (true) {
+            str_contains($command, 'is-system-running') => Process::result("running\n"),
+            str_contains($command, 'git init') => Process::result('', 'fetch failed', 1),
+            str_contains($command, 'gh-token') => Process::result('', 'cleanup failed', 1),
+            str_contains($command, 'incus delete') && $deletes > 1 => Process::result('', 'Error: busy', 1),
+            default => Process::result(),
+        };
+    });
+
+    expect(fn () => $this->sandbox->create($this->dataset, $this->repository))->toThrow(DatasetCommandFailed::class, 'fetch failed');
+});
+
+it('turns a timed out process into a command failure', function () {
+    $timeout = fn () => Process::fake(fn () => throw new ProcessTimedOutException(
+        new Symfony\Component\Process\Exception\ProcessTimedOutException(new Symfony\Component\Process\Process(['x']), 1),
+        new ProcessResult(new Symfony\Component\Process\Process(['x'])),
+    ));
+
+    $timeout();
+    expect(fn () => $this->sandbox->state('c'))->toThrow(DatasetCommandFailed::class);
+    expect(fn () => $this->sandbox->remove('c'))->toThrow(DatasetCommandFailed::class);
+    expect(fn () => $this->sandbox->fingerprint('c'))->toThrow(DatasetCommandFailed::class);
+    expect(fn () => $this->sandbox->create($this->dataset, $this->repository))->toThrow(DatasetCommandFailed::class);
+});
+
+it('goes on to the forced stop when the clean stop times out', function () {
+    Process::fake(function (PendingProcess $process) {
+        if (str_contains(sandboxCommand($process), '--timeout')) {
+            throw new ProcessTimedOutException(
+                new Symfony\Component\Process\Exception\ProcessTimedOutException(new Symfony\Component\Process\Process(['x']), 1),
+                new ProcessResult(new Symfony\Component\Process\Process(['x'])),
+            );
+        }
+
+        return Process::result();
+    });
+
+    $this->sandbox->stop('c');
+
+    Process::assertRan(fn ($process) => implode(' ', $process->command) === 'incus stop c --force');
+});
+
+it('builds the environment before touching the sandbox and leaves a running unit alone', function () {
+    putenv("YAK_DATASET_SECRET_DATA_TOKEN=two\nlines");
+    Process::fake();
+
+    expect(fn () => $this->sandbox->start($this->dataset, $this->config, []))->toThrow(RuntimeException::class);
+    Process::assertNothingRan();
+
+    putenv('YAK_DATASET_SECRET_DATA_TOKEN=fine');
+    Process::fake(['*' => Process::result("LoadState=loaded\nActiveState=active\nSubState=running\nResult=success\n")]);
+    $this->sandbox->start($this->dataset, $this->config, []);
+
+    expect(ranProcessCommands())->toHaveCount(1);
+});
