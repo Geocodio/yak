@@ -35,8 +35,8 @@ use Throwable;
  * Time budget of one run: the job may take 340 seconds (the worker allows 360). A request gets the limit of its
  * sender, 300 seconds for a person and 100 for Claude, but never more than what is left of the 340 after making the
  * test key (up to about 170 seconds when the key is made, none when it exists) and a reserve of 40 seconds for the
- * calls around curl. The code fingerprint comes after the key and may take up to 30 seconds (10 waiting for another
- * fingerprint of the thread, 20 for its own work: `CodeFingerprint::LOCK_WAIT_SECONDS` and `TIMEOUT_SECONDS`), which
+ * calls around curl. The code fingerprint comes after the key and may take up to 35 seconds (10 waiting for another
+ * fingerprint of the thread, 25 for its own work, 20 plus the host's reserve: `CodeFingerprint::LOCK_WAIT_SECONDS` and `TIMEOUT_SECONDS`), which
  * count in the 340 like the key does; a failure or a timeout of it gives no value and the request goes on. A person's
  * request therefore has its 300 seconds when no key was made and the fingerprint was quick, and the sentence for a
  * timeout names the seconds that were used. A worker that is killed leaves the row to the sweep, which ends rows
@@ -157,7 +157,13 @@ class SendApiRequestJob implements ShouldQueue
             return ['Yak could not read the stored test keys, so the request was not sent.', false];
         }
 
+        $before = $this->storedFingerprint($thread);
         $fingerprint = app(CodeFingerprint::class)->take($thread);
+
+        // A fingerprint that waited in vain for the lock takes the value another one wrote meanwhile.
+        if ($fingerprint === null && ($current = $this->storedFingerprint($thread)) !== $before) {
+            $fingerprint = $current;
+        }
 
         if ($fingerprint !== null) {
             ThreadApiResponse::query()->whereKey($response->id)->update(['code_fingerprint' => $fingerprint]);
@@ -200,6 +206,11 @@ class SendApiRequestJob implements ShouldQueue
         app(ThreadPreviewActivity::class)->record($thread);
 
         return $result;
+    }
+
+    private function storedFingerprint(Thread $thread): ?string
+    {
+        return Thread::withoutGlobalScopes()->whereKey($thread->id)->value('code_fingerprint');
     }
 
     /** The preview hostname of an app that is declared under `apps`; the implicit app has none. */

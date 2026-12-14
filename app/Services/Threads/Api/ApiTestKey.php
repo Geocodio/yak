@@ -129,6 +129,10 @@ class ApiTestKey
     {
         $result = $this->run($thread, $key->command, self::COMMAND_TIMEOUT_SECONDS, true);
 
+        if ($result->exitCode() === TimeLimit::TIMED_OUT) {
+            throw TestKeyUnavailable::because('The command took longer than ' . self::COMMAND_TIMEOUT_SECONDS . ' seconds.');
+        }
+
         if ($result->failed()) {
             // Nothing the command printed is shown or stored: a key can stand in any form on stdout, stderr or a trace.
             throw TestKeyUnavailable::because("The command exited with code {$result->exitCode()}.");
@@ -199,7 +203,12 @@ class ApiTestKey
     private function run(Thread $thread, string $script, int $timeout = self::SCRIPT_TIMEOUT_SECONDS, bool $isRepositoryCommand = false, #[\SensitiveParameter] ?string $stdin = null): ProcessResult
     {
         try {
-            return app(SandboxManager::class)->exec($thread, ['bash', $isRepositoryCommand ? '-lc' : '-c', $script], $stdin, [], $timeout);
+            $command = ['bash', $isRepositoryCommand ? '-lc' : '-c', $script];
+
+            // The repository's command ends inside the sandbox at its limit; the host waits a little longer than that.
+            return $isRepositoryCommand
+                ? app(SandboxManager::class)->exec($thread, TimeLimit::command($timeout, $command), $stdin, [], TimeLimit::hostSeconds($timeout))
+                : app(SandboxManager::class)->exec($thread, $command, $stdin, [], $timeout);
         } catch (ProcessTimedOutException) {
             throw TestKeyUnavailable::because($isRepositoryCommand ? "The command took longer than {$timeout} seconds." : 'The sandbox did not answer in time.');
         } catch (SandboxCommandFailed) {

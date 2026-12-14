@@ -26,7 +26,9 @@ use Throwable;
  * makes `git add -A` fail, so the value is null every time and no "code changed" note appears. Changes inside a
  * nested repository or a submodule are seen only through its HEAD. A huge untracked file can use up the 20 seconds.
  * Paths with a colon in the alternates of a repository give null. Filters are switched off by name, which needs git
- * 2.31 for `GIT_CONFIG_COUNT`.
+ * 2.31 for `GIT_CONFIG_COUNT`; an older git gives null. The 20 seconds are enforced inside the sandbox
+ * (`TimeLimit`) when it has `timeout`, and the host waits 5 seconds longer. After a KILL of the whole run, which
+ * nothing here sends, a directory in the temporary folder stays for an hour.
  */
 class CodeFingerprint
 {
@@ -36,13 +38,14 @@ class CodeFingerprint
     /** Seconds a second fingerprint of the same thread waits for the first. */
     public const LOCK_WAIT_SECONDS = 10;
 
-    /** The lock outlives the longest fingerprint: the wait of a queued turn-end job plus its own work. */
+    /** The lock outlives the longest fingerprint: its 20 seconds plus the host's reserve. */
     private const LOCK_SECONDS = 60;
 
     /**
      * Argument: the checkout directory. Prints the tree id of its working tree. The temporary directory is removed
-     * on every exit, also after HUP, INT and TERM, which stop the running git first. Directories of earlier runs that
-     * were killed are removed after an hour.
+     * on every exit, also after HUP, INT and TERM, which stop the running git first. After a KILL nothing runs: the
+     * directory stays until the next run removes it, once it is an hour old. The script exits 1 when git does not take
+     * settings from the environment (git before 2.31), because then filters and a split index would not be switched off.
      */
     public const SCRIPT = <<<'BASH'
 base="${TMPDIR:-/tmp}"
@@ -96,6 +99,7 @@ setting core.fsmonitor false
 setting core.hooksPath /dev/null
 setting core.splitIndex false
 export GIT_CONFIG_COUNT=$count
+[ "$(git config --get core.splitIndex)" = false ] || exit 1
 if [ -f "$index" ]; then
   cp -p "$index" "$temporary/index" || exit 125
 fi
@@ -111,12 +115,12 @@ BASH;
     /**
      * Stores the fingerprint on the thread and returns it; null when it could not be made.
      */
-    public function take(Thread $thread): ?string
+    public function take(Thread $thread, ?int $waitSeconds = null): ?string
     {
         $lock = Cache::lock("code-fingerprint:{$thread->id}", self::LOCK_SECONDS);
 
         try {
-            $lock->block($this->lockWaitSeconds);
+            $lock->block($waitSeconds ?? $this->lockWaitSeconds);
         } catch (Throwable) {
             return null;
         }
@@ -166,7 +170,8 @@ BASH;
                 return null;
             }
 
-            $result = $this->sandboxes->exec($thread, ['bash', '-c', self::SCRIPT, 'yak-fingerprint', $directory], null, [], $seconds);
+            $command = TimeLimit::command($seconds, ['bash', '-c', self::SCRIPT, 'yak-fingerprint', $directory]);
+            $result = $this->sandboxes->exec($thread, $command, null, [], TimeLimit::hostSeconds($seconds));
             $tree = trim($result->output());
 
             if ($result->failed() || preg_match('/\A[0-9a-f]{40,64}\z/D', $tree) !== 1) {

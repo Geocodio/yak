@@ -17,10 +17,12 @@ use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Api\ApiTestKey;
 use App\Services\Threads\Api\CodeFingerprint;
 use App\Services\Threads\Api\SandboxCurl;
+use App\Services\Threads\Api\TimeLimit;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadDiffCapture;
 use App\Services\Threads\ThreadEventPublisher;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
@@ -384,6 +386,107 @@ it('works in a linked worktree and in a repository with a submodule', function (
         ->and($submodule)->toBeString()
         ->and(($this->take)())->not->toBe($submodule)
         ->and(fingerprintTree("{$workspace}/.git"))->toBe($git);
+});
+
+it('runs the fingerprint under the limit inside the sandbox and gives the host a little longer', function () {
+    $fake = new FakeSandboxManager;
+    app()->instance(SandboxManager::class, $fake);
+    $fake->queueExecResult(Process::result(output: str_repeat('a', 40)));
+    ($this->take)();
+    $calls = array_values(array_filter($fake->calls, fn (array $call): bool => ($call['arguments']['command'][3] ?? null) === 'yak-time-limit'));
+
+    expect($calls)->toHaveCount(1)
+        ->and($calls[0]['arguments']['timeout'])->toBe((int) $calls[0]['arguments']['command'][4] + TimeLimit::HOST_RESERVE_SECONDS);
+});
+
+it('hands the limit and the command to timeout as arguments', function () {
+    $bin = "{$this->tempDir}/bin";
+    mkdir($bin);
+    file_put_contents("{$bin}/timeout", "#!/bin/sh\nprintf '%s\\n' \"\$@\" > {$this->tempDir}/timeout.args\nshift 2\nexec \"\$@\"\n");
+    chmod("{$bin}/timeout", 0755);
+    $command = TimeLimit::command(7, ['printf', '%s', 'a b; $(c)']);
+
+    $result = Process::env(['PATH' => "{$bin}:" . getenv('PATH')])->run($command);
+
+    expect($result->output())->toBe('a b; $(c)')
+        ->and(file_get_contents("{$this->tempDir}/timeout.args"))->toBe("--kill-after=3\n7\nprintf\n%s\na b; \$(c)\n");
+});
+
+it('ends with 198 only when timeout stopped the command at its limit', function (int $code, int $sleep, int $expected) {
+    $bin = "{$this->tempDir}/bin";
+    mkdir($bin);
+    file_put_contents("{$bin}/timeout", "#!/bin/sh\nsleep {$sleep}\nexit {$code}\n");
+    chmod("{$bin}/timeout", 0755);
+
+    $result = Process::env(['PATH' => "{$bin}:" . getenv('PATH')])->run(TimeLimit::command(1, ['true']));
+
+    expect($result->exitCode())->toBe($expected);
+})->with([[124, 0, 124], [124, 1, 198], [137, 2, 198], [3, 2, 3]]);
+
+it('ends a slow git at the limit inside the sandbox and leaves no directory and no process', function () {
+    if (trim(Process::run(['bash', '-c', 'command -v timeout'])->output()) === '') {
+        $this->markTestSkipped('GNU timeout is not installed here, so the limit inside the sandbox cannot run.');
+    }
+
+    $temporary = "{$this->tempDir}/tmp";
+    $bin = "{$this->tempDir}/bin";
+    mkdir($temporary);
+    mkdir($bin);
+    $realGit = trim(Process::run(['bash', '-c', 'command -v git'])->output());
+    file_put_contents("{$bin}/git", "#!/bin/sh\ncase \" \$* \" in *\" add \"*) echo \$\$ > {$this->tempDir}/slow.pid; exec sleep 60 ;; esac\nexec {$realGit} \"\$@\"\n");
+    chmod("{$bin}/git", 0755);
+
+    $result = Process::path($this->git->workspace)->env(['TMPDIR' => $temporary, 'PATH' => "{$bin}:" . getenv('PATH')])
+        ->run(TimeLimit::command(2, ['bash', '-c', CodeFingerprint::SCRIPT, 'yak-fingerprint', '.']));
+    usleep(300000);
+
+    expect($result->exitCode())->toBe(TimeLimit::TIMED_OUT)
+        ->and(glob("{$temporary}/yak-fingerprint.*"))->toBe([])
+        ->and(posix_kill((int) trim((string) file_get_contents("{$this->tempDir}/slow.pid")), 0))->toBeFalse();
+});
+
+it('gives null when git does not take settings from the environment', function () {
+    $bin = "{$this->tempDir}/bin";
+    mkdir($bin);
+    $realGit = trim(Process::run(['bash', '-c', 'command -v git'])->output());
+    file_put_contents("{$bin}/git", "#!/bin/sh\nunset GIT_CONFIG_COUNT\nexec {$realGit} \"\$@\"\n");
+    chmod("{$bin}/git", 0755);
+    Process::path($this->git->workspace)->run(['git', 'config', 'core.splitIndex', 'true'])->throw();
+    $result = Process::path($this->git->workspace)->env(['TMPDIR' => $this->tempDir, 'PATH' => "{$bin}:" . getenv('PATH')])->run(['bash', '-c', CodeFingerprint::SCRIPT, 'yak-fingerprint', '.']);
+
+    expect($result->exitCode())->toBe(1)->and($result->output())->toBe('');
+});
+
+it('takes the value another fingerprint wrote while the send waited for the lock, and nothing else', function () {
+    Queue::fake();
+    $thread = apiThread();
+    $this->mock(ApiTestKey::class)->shouldReceive('allStored')->andReturn([]);
+    $this->mock(SandboxCurl::class)->shouldReceive('send')->twice()->andReturn(answered());
+    $fingerprint = $this->mock(CodeFingerprint::class);
+    $fingerprint->shouldReceive('take')->once()->andReturnUsing(function (Thread $given) {
+        Thread::query()->whereKey($given->id)->update(['code_fingerprint' => str_repeat('a', 64)]);
+
+        return null;
+    });
+    $fingerprint->shouldReceive('take')->once()->andReturn(null);
+    $first = apiRow($thread, ApiResponseState::Queued, ['key_label' => null]);
+    $second = apiRow($thread, ApiResponseState::Queued, ['key_label' => null]);
+
+    (new SendApiRequestJob($first->id))->handle(app(ApiRequests::class));
+    (new SendApiRequestJob($second->id))->handle(app(ApiRequests::class));
+
+    expect($first->fresh()->code_fingerprint)->toBe(str_repeat('a', 64))
+        ->and($second->fresh()->code_fingerprint)->toBeNull();
+});
+
+it('queues a second fingerprint job while the first runs and waits longer for the lock', function () {
+    expect(new FingerprintThreadCodeJob(1))->toBeInstanceOf(ShouldBeUniqueUntilProcessing::class)
+        ->and(FingerprintThreadCodeJob::LOCK_WAIT_SECONDS)->toBeGreaterThan(CodeFingerprint::TIMEOUT_SECONDS + TimeLimit::HOST_RESERVE_SECONDS)
+        ->and((new FingerprintThreadCodeJob(1))->timeout)->toBeGreaterThan(FingerprintThreadCodeJob::LOCK_WAIT_SECONDS + CodeFingerprint::TIMEOUT_SECONDS + TimeLimit::HOST_RESERVE_SECONDS);
+
+    $fingerprint = Mockery::mock(CodeFingerprint::class);
+    $fingerprint->shouldReceive('take')->once()->with(Mockery::type(Thread::class), FingerprintThreadCodeJob::LOCK_WAIT_SECONDS);
+    (new FingerprintThreadCodeJob($this->thread->id))->handle($fingerprint);
 });
 
 it('stamps the response before a send and sends on when git fails', function () {

@@ -4,6 +4,7 @@ use App\DataTransferObjects\ApiTestKeyConfig;
 use App\Exceptions\TestKeyUnavailable;
 use App\Models\Thread;
 use App\Services\Threads\Api\ApiTestKey;
+use App\Services\Threads\Api\TimeLimit;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use Illuminate\Contracts\Cache\Lock;
@@ -36,8 +37,9 @@ it('runs the command from the workspace and stores the last line through stdin',
     expect(app(ApiTestKey::class)->value($this->thread, $this->key))->toBe('test-key-123');
 
     $calls = ($this->exec)();
-    expect($calls[2]['arguments']['command'])->toBe(['bash', '-lc', 'php artisan make:key'])
-        ->and($calls[2]['arguments']['timeout'])->toBe(60)
+    expect($calls[2]['arguments']['command'])->toBe(TimeLimit::command(60, ['bash', '-lc', 'php artisan make:key']))
+        ->and($calls[2]['arguments']['command'][2])->not->toContain('make:key')
+        ->and($calls[2]['arguments']['timeout'])->toBe(65)
         ->and($calls[3]['arguments']['stdin'])->toBe('test-key-123')
         ->and($calls[3]['arguments']['command'][2])->toContain('umask 077')->toContain('mv -f')->not->toContain('test-key-123');
 });
@@ -173,6 +175,24 @@ it('says when the command took too long', function (): void {
 
     expect(fn () => app(ApiTestKey::class)->value($this->thread, $this->key))
         ->toThrow(TestKeyUnavailable::class, 'The test key could not be made. The command took longer than 60 seconds.');
+});
+
+it('says the command took too long when the sandbox stopped it at its limit', function (): void {
+    foreach ([$this->absent, $this->absent, Process::result(exitCode: TimeLimit::TIMED_OUT)] as $result) {
+        $this->sandboxes->queueExecResult($result);
+    }
+
+    expect(fn () => app(ApiTestKey::class)->value($this->thread, $this->key))
+        ->toThrow(TestKeyUnavailable::class, 'The test key could not be made. The command took longer than 60 seconds.');
+});
+
+it('keeps the exit code of a command that itself exits with 124', function (): void {
+    foreach ([$this->absent, $this->absent, Process::result(exitCode: 124)] as $result) {
+        $this->sandboxes->queueExecResult($result);
+    }
+
+    expect(fn () => app(ApiTestKey::class)->value($this->thread, $this->key))
+        ->toThrow(TestKeyUnavailable::class, 'The test key could not be made. The command exited with code 124.');
 });
 
 it('gives up when the lock cannot be had within the command limit plus a margin', function (): void {
