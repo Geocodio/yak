@@ -5958,6 +5958,16 @@
         }
       }
     },
+    "newThread.setupFailed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setup failed"
+          }
+        }
+      }
+    },
     "newThread.setting %@" : {
       "localizations" : {
         "en" : {

@@ -332,7 +332,9 @@ private struct NewThreadContent: View {
                     } label: {
                         if repository.slug == model.form.repo { Image(systemName: "checkmark") }
                         Text(repository.name)
-                        if repository.setupStatus != "ready" {
+                        if repository.setupStatus == "failed" {
+                            Text("newThread.setupFailed")
+                        } else if repository.setupStatus != "ready" {
                             Text(Self.setupText(repository.setupStep))
                         }
                     }
@@ -538,7 +540,7 @@ private struct NewThreadContent: View {
         case .noText: String(localized: "newThread.problem.noText")
         case .noRepository: String(localized: "newThread.problem.noRepository")
         case .optionsNotLoaded: String(localized: "newThread.problem.notLoaded")
-        case .repositoryNotReady(let slug, _): String(localized: "newThread.problem.notReady \(slug)")
+        case .repositoryNotReady(let slug): String(localized: "newThread.problem.notReady \(slug)")
         case .accountUnusable(let name): String(localized: "newThread.problem.account \(name)")
         case .extraRepositoryRepeated(let slug): String(localized: "newThread.problem.repeated \(slug)")
         case .extraRepositoryRefused(let slug, let reason?):

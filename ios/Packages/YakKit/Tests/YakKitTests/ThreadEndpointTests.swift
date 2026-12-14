@@ -157,6 +157,18 @@ private func jsonBody<R>(_ endpoint: Endpoint<R>) throws -> [String: Any] {
     #expect(body["branch"] == nil)
 }
 
+@Test func theWorkTitleIsNeverSent() throws {
+    let draft = NewThreadDraft(repo: "example/api", mode: "fix", pullRequest: 412, workTitle: "New hero")
+    let body = try jsonBody(
+        Endpoint<ThreadCreated>.startThread(draft, description: "d", sendKey: sendKey, attachments: [], references: []))
+    #expect(!body.keys.contains { $0.lowercased().contains("title") })
+    let multipart = Endpoint<ThreadCreated>.startThread(
+        draft, description: "d", sendKey: sendKey,
+        attachments: [.file(name: "x", fileName: "a.png", contentType: "image/png", data: Data())], references: [])
+    let text = String(decoding: try #require(multipart.multipart).encoded(), as: UTF8.self)
+    #expect(!text.contains("New hero"))
+}
+
 @Test func startThreadSendsTheBranchWithFilesToo() throws {
     let draft = NewThreadDraft(repo: "example/api", mode: "fix", branch: "try-new-hero")
     let json = try jsonBody(

@@ -299,8 +299,8 @@ private final class KeyedServer: @unchecked Sendable {
         let rig = try await makeRig()
         await rig.transport.on(optionsRoute, try .scenario(200, "scenario-thread-new"))
         let result = try await rig.submission.repositories(instance: rig.instance.id, budget: .seconds(8))
-        #expect(result.repositories.map(\.slug) == ["example/api", "example/web"])
-        #expect(result.repositories.map(\.isReady) == [true, false])
+        #expect(result.repositories.map(\.slug) == ["example/api", "example/web", "example/cache"])
+        #expect(result.repositories.map(\.isReady) == [true, false, false])
         #expect(result.defaultSlug == "example/api")
     }
 

@@ -20,15 +20,18 @@ public struct NewThreadDraft: Codable, Equatable, Hashable, Sendable {
     public let mode: String
     public let repositories: [ExtraRepository]
     public let claudeAccountId: Int?
-    public let model: String?
-    public let effort: EffortLevel?
+    public private(set) var model: String?
+    public private(set) var effort: EffortLevel?
     /// The pull request or branch the thread continues. A pull request wins when both are set.
     public let pullRequest: Int?
     public let branch: String?
+    /// The title of the picked work, kept with the draft on disk and never sent to the server.
+    public let workTitle: String?
 
     public init(
         repo: String, mode: String, repositories: [ExtraRepository] = [], claudeAccountId: Int? = nil,
-        model: String? = nil, effort: EffortLevel? = nil, pullRequest: Int? = nil, branch: String? = nil
+        model: String? = nil, effort: EffortLevel? = nil, pullRequest: Int? = nil, branch: String? = nil,
+        workTitle: String? = nil
     ) {
         self.repo = repo
         self.mode = mode
@@ -38,13 +41,15 @@ public struct NewThreadDraft: Codable, Equatable, Hashable, Sendable {
         self.effort = effort
         self.pullRequest = pullRequest
         self.branch = branch
+        self.workTitle = workTitle
     }
 
     /// A copy with the model and effort the outbox item carries; every other field stays.
     public func replacing(model: String?, effort: EffortLevel?) -> NewThreadDraft {
-        NewThreadDraft(
-            repo: repo, mode: mode, repositories: repositories, claudeAccountId: claudeAccountId,
-            model: model ?? self.model, effort: effort ?? self.effort, pullRequest: pullRequest, branch: branch)
+        var copy = self
+        copy.model = model ?? self.model
+        copy.effort = effort ?? self.effort
+        return copy
     }
 }
 

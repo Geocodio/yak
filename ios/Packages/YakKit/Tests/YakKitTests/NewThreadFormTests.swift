@@ -47,18 +47,14 @@ struct NewThreadFormTests {
         form.selectRepository("example/web", options: options)
         #expect(
             form.problem(text: "Fix it", options: options, access: [:])
-                == nil)
+                == .repositoryNotReady(slug: "example/web"))
     }
 
-    @Test func aFailedSetupStopsTheStart() throws {
-        let failed = NewThreadOptions(
-            repos: [NewThreadRepository(slug: "example/web", name: "web", setupStatus: "failed", setupStep: "Cloning")],
-            picker: try options().picker, models: [])
+    @Test func aRepositoryInSetupCanBeStarted() throws {
+        let options = try options()
         var form = try form()
-        form.selectRepository("example/web", options: failed)
-        #expect(
-            form.problem(text: "Fix it", options: failed, access: [:])
-                == .repositoryNotReady(slug: "example/web", step: nil))
+        form.selectRepository("example/cache", options: options)
+        #expect(form.problem(text: "Fix it", options: options, access: [:]) == nil)
     }
 
     @Test func anotherRepositoryDropsTheWork() throws {
@@ -72,9 +68,20 @@ struct NewThreadFormTests {
         #expect(form.work == nil && form.draft?.pullRequest == nil && form.draft?.branch == nil)
     }
 
-    @Test func aSavedDraftKeepsTheWork() throws {
+    @Test func aSavedDraftKeepsTheWorkAndItsTitle() throws {
+        let saved = NewThreadDraft(
+            repo: "example/api", mode: "fix", pullRequest: 7, branch: "topic", workTitle: "New hero")
+        let restored = try form(saved: saved)
+        #expect(restored.work == ContinuedWork(pullRequest: 7, branch: "topic", title: "New hero"))
+        #expect(restored.draft?.workTitle == "New hero")
+    }
+
+    @Test func savedWorkIsDroppedWhenTheRepositoryIsAnotherOne() throws {
         let saved = NewThreadDraft(repo: "example/api", mode: "fix", pullRequest: 7, branch: "topic")
-        #expect(try form(saved: saved).work == ContinuedWork(pullRequest: 7, branch: "topic", title: nil))
+        let linked = try form(saved: saved, link: "example/web")
+        #expect(linked.repo == "example/web" && linked.work == nil && linked.draft?.branch == nil)
+        let gone = NewThreadDraft(repo: "example/gone", mode: "fix", pullRequest: 7, branch: "topic")
+        #expect(try form(saved: gone).work == nil)
     }
 
     @Test func aDraftFromBeforeTheseFieldsDecodes() throws {

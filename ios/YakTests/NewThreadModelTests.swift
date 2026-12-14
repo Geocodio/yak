@@ -165,7 +165,7 @@ private final class NewThreadTransport: HTTPTransport, @unchecked Sendable {
     model.selectRepository("example/web")
     model.text = "Fix the importer"
     await model.send()
-    #expect(model.problem == .repositoryNotReady(slug: "example/web", step: nil))
+    #expect(model.problem == .repositoryNotReady(slug: "example/web"))
     #expect(fixture.transport.requestCount("POST threads") == 0)
     await model.stop()
     await fixture.session.stop()

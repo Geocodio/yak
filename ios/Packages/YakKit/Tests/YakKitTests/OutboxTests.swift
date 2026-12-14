@@ -341,6 +341,16 @@ private struct Harness {
         #expect(sent["pull_request"] as? Int == 412 && sent["branch"] == nil)
     }
 
+    @Test func replacingTheModelAndEffortKeepsEveryOtherField() {
+        let draft = NewThreadDraft(
+            repo: "example/api", mode: "fix", repositories: [.init(repo: "example/web", role: "context")],
+            claudeAccountId: 3, pullRequest: 7, branch: "topic", workTitle: "New hero")
+        let copy = draft.replacing(model: "opus", effort: .high)
+        #expect(copy == NewThreadDraft(
+            repo: "example/api", mode: "fix", repositories: [.init(repo: "example/web", role: "context")],
+            claudeAccountId: 3, model: "opus", effort: .high, pullRequest: 7, branch: "topic", workTitle: "New hero"))
+    }
+
     @Test func aQueuedAnswerLeavesTheOutbox() async throws {
         let harness = Harness()
         await harness.transport.on(threadRoute, try .scenario(200, "scenario-message-queued"))
