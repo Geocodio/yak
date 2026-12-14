@@ -319,7 +319,7 @@ authBounce.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Internal\DeploymentStatusController::__invoke
-* @see app/Http/Controllers/Internal/DeploymentStatusController.php:12
+* @see app/Http/Controllers/Internal/DeploymentStatusController.php:13
 * @route '/internal/deployments/status'
 */
 export const status = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -334,7 +334,7 @@ status.definition = {
 
 /**
 * @see \App\Http\Controllers\Internal\DeploymentStatusController::__invoke
-* @see app/Http/Controllers/Internal/DeploymentStatusController.php:12
+* @see app/Http/Controllers/Internal/DeploymentStatusController.php:13
 * @route '/internal/deployments/status'
 */
 status.url = (options?: RouteQueryOptions) => {
@@ -343,7 +343,7 @@ status.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Internal\DeploymentStatusController::__invoke
-* @see app/Http/Controllers/Internal/DeploymentStatusController.php:12
+* @see app/Http/Controllers/Internal/DeploymentStatusController.php:13
 * @route '/internal/deployments/status'
 */
 status.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -353,7 +353,7 @@ status.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Internal\DeploymentStatusController::__invoke
-* @see app/Http/Controllers/Internal/DeploymentStatusController.php:12
+* @see app/Http/Controllers/Internal/DeploymentStatusController.php:13
 * @route '/internal/deployments/status'
 */
 status.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
