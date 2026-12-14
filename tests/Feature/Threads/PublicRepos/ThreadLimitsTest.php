@@ -39,7 +39,6 @@ use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Http\Client\Request;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Mockery\MockInterface;
@@ -334,8 +333,16 @@ it('takes the push right back from a stopped thread: the token file goes and the
             return Http::response('', 204);
         }
 
+        if (str_contains($request->url(), '/installation/repositories')) {
+            return Http::response(['total_count' => 1, 'repositories' => [['id' => 1, 'full_name' => 'acme/app', 'name' => 'app', 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/app.git', 'private' => true]]]);
+        }
+
         if (! str_ends_with($request->url(), '/access_tokens')) {
-            return Http::response(['permissions' => ['contents' => 'write', 'metadata' => 'read']]);
+            return Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'metadata' => 'read']]);
+        }
+
+        if (! isset($request['repositories'])) {
+            return Http::response(['token' => 'installation', 'expires_at' => now()->addHour()->toIso8601String()], 201);
         }
 
         $world->minted++;
@@ -362,9 +369,9 @@ it('takes the push right back from a stopped thread: the token file goes and the
     $repository->update(['github_visibility' => GitHubVisibility::Public]);
     RepositoryBecamePublic::dispatch($repository);
 
-    expect($world->removed)->toBe(1)
+    expect($world->removed)->toBe(2)
         ->and($world->revoked)->toContain('write-1')
-        ->and($world->file)->toStartWith('read-');
+        ->and($world->file)->toBeNull();
 });
 
 it('finishes a stop on retry and goes on with the other threads when one stop throws', function (): void {
@@ -460,12 +467,20 @@ it('takes the gh token back too and mints no new one while access is lost', func
             return Http::response('', 204);
         }
 
+        if (str_contains($request->url(), '/installation/repositories')) {
+            return Http::response(['total_count' => 1, 'repositories' => [['id' => 1, 'full_name' => 'acme/app', 'name' => 'app', 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/app.git', 'private' => true]]]);
+        }
+
         if (! str_ends_with($request->url(), '/access_tokens')) {
-            return Http::response(['permissions' => ['contents' => 'write', 'metadata' => 'read', 'issues' => 'write']]);
+            return Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'metadata' => 'read', 'issues' => 'write']]);
+        }
+
+        if (! isset($request['repositories'])) {
+            return Http::response(['token' => 'installation', 'expires_at' => now()->addHour()->toIso8601String()], 201);
         }
 
         $world->minted++;
-        isset($request['repositories']) || $world->ghMinted++;
+        isset($request['permissions']['issues']) && $world->ghMinted++;
 
         return Http::response(['token' => isset($request['repositories']) ? "{$request['permissions']['contents']}-{$world->minted}" : "gh-{$world->minted}", 'repository_selection' => 'selected', 'repositories' => [['name' => 'app']], 'permissions' => $request['permissions']], 201);
     });
@@ -485,14 +500,14 @@ it('takes the gh token back too and mints no new one while access is lost', func
     $thread = publicRepoThreadIn($repository, ['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'box']);
     publicRepoRunFor($thread);
     app(ThreadGitHubCredentials::class)->ensureFresh($thread);
-    expect($world->files['/home/yak/.config/yak/gh-token'])->toBe('gh-2');
+    expect($world->files['/home/yak/.config/yak/gh-token'])->toBe('read-2');
 
     $repository->update(['github_visibility' => GitHubVisibility::Public]);
     RepositoryBecamePublic::dispatch($repository);
     $mintedAfterStop = $world->ghMinted;
     app(ThreadGitHubCredentials::class)->install($thread->fresh());
 
-    expect($world->revoked)->toContain('write-1')->toContain('gh-2')
+    expect($world->revoked)->toContain('write-1')->toContain('read-2')
         ->and($world->files['/home/yak/.config/yak/gh-token'])->toBeNull()
         ->and($world->ghMinted)->toBe($mintedAfterStop)
         ->and(app(ThreadGitHubCredentials::class)->holdsTokensToTakeBack($thread->fresh()))->toBeFalse();
@@ -594,8 +609,16 @@ function publicRepoTokenWorld(): object
             return Http::response('', 204);
         }
 
+        if (str_contains($request->url(), '/installation/repositories')) {
+            return Http::response(['total_count' => 1, 'repositories' => [['id' => 1, 'full_name' => 'acme/app', 'name' => 'app', 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/app.git', 'private' => true]]]);
+        }
+
         if (! str_ends_with($request->url(), '/access_tokens')) {
-            return Http::response(['permissions' => ['contents' => 'write', 'metadata' => 'read', 'issues' => 'write']]);
+            return Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'metadata' => 'read', 'issues' => 'write']]);
+        }
+
+        if (! isset($request['repositories'])) {
+            return Http::response(['token' => 'installation', 'expires_at' => now()->addHour()->toIso8601String()], 201);
         }
 
         if ($world->failMint) {
@@ -637,15 +660,18 @@ function publicRepoStoppedThreadWithTokens(object $world): array
     return [$thread->fresh(), $repository];
 }
 
-it('removes both token files and sends both revokes before it tries to mint, so a failing mint loses nothing', function (): void {
+it('removes both token files, sends both revokes and mints nothing for a thread that lost access', function (): void {
     $world = publicRepoTokenWorld();
     [$thread] = publicRepoStoppedThreadWithTokens($world);
     $world->failMint = true;
+    $mintedBefore = $world->minted;
 
-    expect(fn () => app(ThreadGitHubCredentials::class)->takeTokensBack($thread))->toThrow(RequestException::class)
+    app(ThreadGitHubCredentials::class)->takeTokensBack($thread);
+
+    expect($world->minted)->toBe($mintedBefore)
         ->and($world->files['/home/yak/.config/yak/git-token'])->toBeNull()
         ->and($world->files['/home/yak/.config/yak/gh-token'])->toBeNull()
-        ->and($world->revoked)->toContain('write-1')->toContain('gh-2');
+        ->and($world->revoked)->toContain('write-1')->toContain('read-2');
 });
 
 it('revokes the gh token although the push token could not be revoked, and the listener retry finds the rest', function (): void {
@@ -654,7 +680,7 @@ it('revokes the gh token although the push token could not be revoked, and the l
     $world->failRevokeOf = 'write-1';
 
     expect(fn () => app(StopThreadsOfPublicRepo::class)->handle(new RepositoryBecamePublic($repository)))->toThrow(RuntimeException::class)
-        ->and($world->revoked)->toContain('gh-2')->not->toContain('write-1')
+        ->and($world->revoked)->toContain('read-2')->not->toContain('write-1')
         ->and($world->revokeAttempts)->toContain('write-1')
         ->and(app(ThreadGitHubCredentials::class)->holdsTokensToTakeBack($thread))->toBeTrue();
 
@@ -676,6 +702,7 @@ it('removes the gh file too when refreshing fails for a thread that lost access,
     expect($world->files['/home/yak/.config/yak/gh-token'])->toBeNull();
 
     $world->stuck = true;
+    app(ThreadGitHubCredentials::class)->expire($thread);
 
     expect(fn () => app(ThreadGitHubCredentials::class)->ensureFresh($thread))->toThrow(PushRightNotTaken::class);
 });

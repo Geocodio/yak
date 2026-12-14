@@ -15,7 +15,7 @@ trait ResumesAgentOnExistingBranch
      * A task sandbox gets its git identity and credential helper here. A
      * thread sandbox has both from its restore and the after-turn job.
      */
-    private function configureGitAccess(SandboxShell $sandbox, string $containerName, bool $withIdentity = false): void
+    private function configureGitAccess(SandboxShell $sandbox, string $containerName, Repository $repository, bool $withIdentity = false): void
     {
         if (! $sandbox instanceof IncusSandboxManager) {
             return;
@@ -25,7 +25,7 @@ trait ResumesAgentOnExistingBranch
             $sandbox->configureGitIdentity($containerName);
         }
 
-        $sandbox->injectGitCredentials($containerName);
+        $sandbox->injectGitCredentials($containerName, $repository);
     }
 
     /**
@@ -40,7 +40,7 @@ trait ResumesAgentOnExistingBranch
     ): void {
         $workspacePath = IncusSandboxManager::workspacePath();
 
-        $this->configureGitAccess($sandbox, $containerName, withIdentity: true);
+        $this->configureGitAccess($sandbox, $containerName, $repository, withIdentity: true);
 
         $sandbox->run($containerName, "cd {$workspacePath} && git fetch origin {$repository->default_branch}", timeout: 60);
         $escapedBranch = escapeshellarg($branchName);
@@ -79,7 +79,7 @@ trait ResumesAgentOnExistingBranch
             throw new \RuntimeException("Sandbox is on the default branch '{$currentBranch}'. Refusing to push.");
         }
 
-        $this->configureGitAccess($sandbox, $containerName);
+        $this->configureGitAccess($sandbox, $containerName, $repository);
 
         ThreadPublishGuard::publish($this->task->thread, function () use ($sandbox, $containerName, $workspacePath, $branchName): void {
             $pushResult = $sandbox->run($containerName, "cd {$workspacePath} && git push --force-with-lease origin {$branchName}", timeout: 60);
@@ -116,7 +116,7 @@ trait ResumesAgentOnExistingBranch
             throw new \RuntimeException("Sandbox is on the default branch '{$currentBranch}'. Refusing to push.");
         }
 
-        $this->configureGitAccess($sandbox, $containerName);
+        $this->configureGitAccess($sandbox, $containerName, $repository);
 
         $runOrFail = function (string $command, int $timeout) use ($sandbox, $containerName, $workspacePath, $branchName, $cannotUpdate): void {
             $result = $sandbox->run($containerName, "cd {$workspacePath} && {$command}", timeout: $timeout);

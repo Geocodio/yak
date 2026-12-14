@@ -9,12 +9,12 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
+use App\Services\Threads\PublicRepos\RepositoryReach;
 use App\Services\Threads\ThreadPublishGuard;
 use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
 
@@ -23,8 +23,10 @@ use Throwable;
  * a token with contents write limited to the thread's repositories (the
  * sandbox pushes work in progress), and only contents read while the work of
  * a private thread waits for its owner. The agent's `gh` wrapper holds the
- * installation-wide agent token, which writes issues and pull requests and
- * reads everything else (see AppService::getAgentInstallationToken).
+ * agent token, which writes issues and pull requests and reads everything else
+ * in the repositories it names (see AppService::getAgentInstallationToken and
+ * RepositoryReach). A thread under public repo limits gets both tokens for its own repositories only; any
+ * other thread never gets a token that names a public repository.
  * Token values travel on stdin only and never appear in a command line.
  */
 class ThreadGitHubCredentials
@@ -152,34 +154,48 @@ class ThreadGitHubCredentials
             $this->takePushTokensBack($thread);
         }
 
-        $names = $this->repositoryNames($thread);
+        $slugs = $this->repositorySlugs($thread);
 
         // A thread that works only in the workspace has no repository to give tokens for.
-        if ($names === []) {
+        if ($slugs === []) {
             return;
         }
 
-        $gitPermissions = ['contents' => $access, 'metadata' => 'read'];
+        $reach = new RepositoryReach($this->github);
+        $isLimited = $thread->hasPublicRepoLimits();
+        $gitNames = $reach->ownNames($this->fullNames($isLimited ? $slugs : $this->slugsNotPublic($slugs)));
 
-        // GitHub rejects a push that touches .github/workflows/ unless the token holds workflows write,
-        // and refuses to mint a token asking for a permission the installation has not accepted.
-        if ($access === 'write' && ($this->github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
-            $gitPermissions['workflows'] = 'write';
+        if ($gitNames === []) {
+            $this->removeGitToken($thread);
+        } else {
+            $gitPermissions = ['contents' => $access, 'metadata' => 'read'];
+
+            // GitHub rejects a push that touches .github/workflows/ unless the token holds workflows write,
+            // and refuses to mint a token asking for a permission the installation has not accepted.
+            if ($access === 'write' && ($this->github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
+                $gitPermissions['workflows'] = 'write';
+            }
+
+            $gitToken = $this->github->getScopedInstallationToken($installationId, $gitNames, $gitPermissions);
+
+            if ($access === 'write') {
+                $this->rememberPushToken($thread, $gitToken);
+            }
+
+            $this->writeTokenFile($thread, self::GIT_TOKEN_FILE, $gitToken);
         }
 
-        $gitToken = $this->github->getScopedInstallationToken($installationId, $names, $gitPermissions);
-
-        if ($access === 'write') {
-            $this->rememberPushToken($thread, $gitToken);
-        }
-
-        $this->writeTokenFile($thread, self::GIT_TOKEN_FILE, $gitToken);
-
-        // A thread that lost its private access gets no gh token: it writes issues and pull requests and reads every repo.
+        // A thread that lost its private access gets no gh token: it writes issues and pull requests and reads every repo it names.
         if (! $isAccessLost) {
-            $ghToken = $this->github->getAgentInstallationToken($installationId);
-            $this->rememberGhToken($thread, $ghToken);
-            $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $ghToken);
+            $ghNames = $isLimited ? $gitNames : $reach->nonPublicNames();
+
+            if ($ghNames === []) {
+                $this->removeGhToken($thread);
+            } else {
+                $ghToken = $this->github->getAgentInstallationToken($installationId, $ghNames);
+                $this->rememberGhToken($thread, $ghToken);
+                $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $ghToken);
+            }
         }
 
         $configured = $this->sandboxes->exec($thread, ['git', 'config', '--global', 'credential.https://github.com.helper', self::CREDENTIAL_HELPER]);
@@ -326,14 +342,36 @@ class ThreadGitHubCredentials
     /**
      * @return list<string>
      */
-    private function repositoryNames(Thread $thread): array
+    private function repositorySlugs(Thread $thread): array
     {
-        $slugs = array_values(array_filter(
+        return array_values(array_unique(array_filter(
             $thread->repositories()->pluck('repo')->all() ?: [$thread->repo],
             fn (string $slug): bool => $slug !== Repository::WORKSPACE_SLUG,
-        ));
+        )));
+    }
 
-        return array_values(array_unique(array_map(fn (string $slug): string => Str::afterLast(Repository::githubNameFor($slug), '/'), $slugs)));
+    /**
+     * The slugs of repositories that Yak does not store as public or unknown.
+     *
+     * @param  list<string>  $slugs
+     * @return list<string>
+     */
+    private function slugsNotPublic(array $slugs): array
+    {
+        $publicSlugs = Repository::query()->whereIn('slug', $slugs)->get()
+            ->filter(fn (Repository $repository): bool => $repository->isPublicOnGitHub())
+            ->pluck('slug')->all();
+
+        return array_values(array_diff($slugs, $publicSlugs));
+    }
+
+    /**
+     * @param  list<string>  $slugs
+     * @return list<string>
+     */
+    private function fullNames(array $slugs): array
+    {
+        return array_map(fn (string $slug): string => Repository::githubNameFor($slug), $slugs);
     }
 
     private function writeTokenFile(Thread $thread, string $path, string $token): void

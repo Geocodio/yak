@@ -312,7 +312,7 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
 
         // Configure git identity + credentials inside the sandbox.
         $sandbox->configureGitIdentity($containerName);
-        $sandbox->injectGitCredentials($containerName);
+        $sandbox->injectGitCredentials($containerName, $repository);
 
         $result = $sandbox->run(
             $containerName,

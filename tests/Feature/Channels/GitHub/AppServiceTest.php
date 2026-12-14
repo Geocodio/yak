@@ -157,16 +157,17 @@ it('mints an agent token that writes issues and pull requests and only reads con
     config()->set('yak.channels.github.private_key', $privateKey);
 
     Http::fake([
-        'api.github.com/app/installations/42/access_tokens' => Http::response(['token' => 'ghs_agent'], 201),
+        'api.github.com/app/installations/42/access_tokens' => Http::response(['token' => 'ghs_agent', 'repository_selection' => 'selected', 'repositories' => [['name' => 'app']], 'permissions' => $requested], 201),
         'api.github.com/app/installations/42' => Http::response(['permissions' => $granted]),
     ]);
 
-    expect(app(GitHubAppService::class)->getAgentInstallationToken(42))->toBe('ghs_agent');
+    expect(app(GitHubAppService::class)->getAgentInstallationToken(42, ['app']))->toBe('ghs_agent');
 
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/access_tokens')
-        && $request['permissions'] === $requested);
+        && $request['permissions'] === $requested
+        && $request['repositories'] === ['app']);
 
-    app(GitHubAppService::class)->getAgentInstallationToken(42);
+    app(GitHubAppService::class)->getAgentInstallationToken(42, ['app']);
 
     Http::assertSentCount(4);
 })->with([

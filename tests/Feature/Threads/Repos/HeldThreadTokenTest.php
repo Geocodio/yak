@@ -48,8 +48,16 @@ beforeEach(function () {
             return Http::response('', 204);
         }
 
+        if (str_contains($request->url(), '/installation/repositories')) {
+            return Http::response(['total_count' => 1, 'repositories' => [['id' => 1, 'full_name' => 'acme/app', 'name' => 'app', 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/app.git', 'private' => true]]]);
+        }
+
         if (! str_ends_with($request->url(), '/access_tokens')) {
-            return Http::response(['permissions' => ['contents' => 'write', 'metadata' => 'read']]);
+            return Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'metadata' => 'read']]);
+        }
+
+        if (! isset($request['repositories'])) {
+            return Http::response(['token' => 'installation', 'expires_at' => now()->addHour()->toIso8601String()], 201);
         }
 
         $world->minted++;

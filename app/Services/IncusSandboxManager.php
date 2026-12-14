@@ -11,6 +11,7 @@ use App\Jobs\Deployments\RebuildRepositoryDeploymentsJob;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Models\YakTask;
+use App\Services\Threads\PublicRepos\RepositoryReach;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
@@ -225,7 +226,11 @@ class IncusSandboxManager implements SandboxShell
 
     /**
      * Inject a fresh GitHub App installation token into the sandbox as a
-     * git credential helper for github.com.
+     * git credential helper for github.com. The token reaches the repository
+     * only, and the agent's `gh` token reaches what {@see RepositoryReach::namesFor()}
+     * allows, so a sandbox of a public repository holds no access to private ones.
+     * A repository the installation cannot reach gets no token and is cloned
+     * without credentials.
      *
      * Tokens TTL out after ~1 hour, so callers should re-invoke this
      * before each git network operation rather than relying on the
@@ -233,7 +238,7 @@ class IncusSandboxManager implements SandboxShell
      *
      * No-op when no installation_id is configured (e.g. local dev).
      */
-    public function injectGitCredentials(string $containerName): void
+    public function injectGitCredentials(string $containerName, Repository $repository): void
     {
         $installationId = (int) config('yak.channels.github.installation_id');
 
@@ -241,17 +246,31 @@ class IncusSandboxManager implements SandboxShell
             return;
         }
 
-        $token = app(GitHubAppService::class)->getInstallationToken($installationId);
+        $github = app(GitHubAppService::class);
+        $reach = new RepositoryReach($github);
+        $names = $reach->ownNames([$repository->github_full_name ?: $repository->slug]);
 
-        $this->run(
-            $containerName,
-            'git config --global credential.https://github.com.helper '
-            . escapeshellarg("!f() { echo \"protocol=https\nhost=github.com\nusername=x-access-token\npassword={$token}\"; }; f"),
-            timeout: 10,
-        );
+        if ($names === []) {
+            $this->run($containerName, 'git config --global --unset-all credential.https://github.com.helper || true', timeout: 10);
+        } else {
+            $permissions = ['contents' => 'write', 'metadata' => 'read'];
+
+            if (($github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
+                $permissions['workflows'] = 'write';
+            }
+
+            $token = $github->getScopedInstallationToken($installationId, $names, $permissions);
+
+            $this->run(
+                $containerName,
+                'git config --global credential.https://github.com.helper '
+                . escapeshellarg("!f() { echo \"protocol=https\nhost=github.com\nusername=x-access-token\npassword={$token}\"; }; f"),
+                timeout: 10,
+            );
+        }
 
         try {
-            $this->installAgentGhToken($containerName, $installationId);
+            $this->installAgentGhToken($containerName, $installationId, $reach->namesFor($repository));
         } catch (\Throwable $e) {
             Log::channel('yak')->warning('Could not give the sandbox the agent gh token', ['container' => $containerName, 'error' => $e->getMessage()]);
         }
@@ -260,11 +279,19 @@ class IncusSandboxManager implements SandboxShell
     /**
      * Give the agent's `gh` CLI the Yak app's agent token (see AppService::getAgentInstallationToken). A wrapper on
      * PATH reads the token file on every call, so a later refresh reaches an
-     * agent that is already running.
+     * agent that is already running. Without a repository to name, the token file goes.
+     *
+     * @param  list<string>  $repositoryNames
      */
-    private function installAgentGhToken(string $containerName, int $installationId): void
+    private function installAgentGhToken(string $containerName, int $installationId, array $repositoryNames): void
     {
-        $token = app(GitHubAppService::class)->getAgentInstallationToken($installationId);
+        if ($repositoryNames === []) {
+            $this->run($containerName, 'rm -f /home/yak/.config/yak/gh-token', timeout: 10);
+
+            return;
+        }
+
+        $token = app(GitHubAppService::class)->getAgentInstallationToken($installationId, $repositoryNames);
 
         $this->run($containerName, 'mkdir -p /home/yak/.config/yak && umask 077 && cat > /home/yak/.config/yak/gh-token', timeout: 10, input: $token);
         $this->installGhWrapper($containerName);

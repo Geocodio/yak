@@ -212,7 +212,7 @@ class RunYakJob implements ShouldBeUnique, ShouldQueue
         $baseBranchName = GitOperations::branchName($this->task->external_id);
         $defaultBranch = $repository->default_branch;
 
-        $this->configureGitAccess($shell, '');
+        $this->configureGitAccess($shell, '', $repository);
         $shell->run('', "cd {$workspacePath} && git fetch origin {$defaultBranch}", timeout: 60);
 
         // Avoid colliding with branches from previous attempts that may

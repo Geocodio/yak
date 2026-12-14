@@ -2169,18 +2169,14 @@ GRAPHQL;
     }
 
     /**
-     * A short-lived installation token for the agent's `gh` CLI. It acts as
-     * the Yak app: it writes issues and pull requests and reads the rest of
-     * AGENT_PERMISSIONS, each capped at what the installation grants.
-     * It covers every repository the installation sees. Each call mints a
-     * new token, so every agent run gets the full hour.
+     * A short-lived installation token for the agent's `gh` CLI, limited to the named repositories (short names, no
+     * owner). It acts as the Yak app: it writes issues and pull requests and reads the rest of AGENT_PERMISSIONS,
+     * each capped at what the installation grants. Each call mints a new token, so every agent run gets the full hour.
+     *
+     * @param  list<string>  $repositoryNames  at least one; an empty list would reach every repository of the installation
      */
-    public function getAgentInstallationToken(int $installationId): string
+    public function getAgentInstallationToken(int $installationId, array $repositoryNames): string
     {
-        $client = Http::withToken($this->generateJwt())
-            ->withHeaders(['Accept' => 'application/vnd.github+json'])
-            ->throw();
-
         $granted = $this->installationPermissions($installationId);
         $permissions = [];
 
@@ -2195,13 +2191,17 @@ GRAPHQL;
             throw new \RuntimeException("GitHub installation {$installationId} grants none of the agent permissions");
         }
 
-        $token = $client->post("https://api.github.com/app/installations/{$installationId}/access_tokens", ['permissions' => $permissions])->json('token');
+        return $this->getScopedInstallationToken($installationId, $repositoryNames, $permissions);
+    }
 
-        if (! is_string($token) || $token === '') {
-            throw new \RuntimeException("GitHub returned an empty agent installation token for installation {$installationId}");
-        }
-
-        return $token;
+    /** The login of the account the installation belongs to. */
+    public function installationAccountLogin(int $installationId): string
+    {
+        return (string) Http::withToken($this->generateJwt())
+            ->withHeaders(['Accept' => 'application/vnd.github+json'])
+            ->throw()
+            ->get("https://api.github.com/app/installations/{$installationId}")
+            ->json('account.login', '');
     }
 
     /**
