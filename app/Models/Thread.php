@@ -66,6 +66,8 @@ use Illuminate\Support\Str;
  * @property ThreadSandboxState $sandbox_state
  * @property RunnerState $runner_state
  * @property int $runner_generation
+ * @property list<string>|null $prompt_pushable_repositories repositories where the stored system prompt allows a default branch or tag push
+ * @property list<string>|null $runner_pushable_repositories the same list for the prompt the live runner started with
  * @property ThreadLockHolder $lock_holder
  * @property ThreadOwnerSide $owner_side
  * @property ThreadBlockReason|null $blocked_reason
@@ -187,6 +189,8 @@ class Thread extends Model
             'fresh_session_pending' => 'boolean',
             'needs_sandbox_restart' => 'boolean',
             'oom_restart' => 'array',
+            'prompt_pushable_repositories' => 'array',
+            'runner_pushable_repositories' => 'array',
             'slash_commands' => 'array',
             'wip_rescue' => 'array',
             'slash_commands_captured_at' => 'immutable_datetime',

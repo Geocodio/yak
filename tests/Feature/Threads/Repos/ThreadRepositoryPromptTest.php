@@ -32,7 +32,7 @@ test('extras are listed with absolute paths and roles', function () {
         ->toContain('/home/yak/extras/docs')->toContain('acme/docs')
         ->toContain('changes')->toContain('context')
         ->toContain('/home/yak/extras/lib')->toContain('npm install --no-save')
-        ->toContain('Never commit')->toContain('never push')
+        ->toContain('Never commit')->toContain('never push from a `context` repository on your own')
         ->and(ThreadRepositoryPrompt::extraDirectories($thread))->toBe(['/home/yak/extras/lib', '/home/yak/extras/docs']);
 });
 
