@@ -54,6 +54,10 @@ class DeploymentContainerManager
         Process::timeout(self::QUERY_TIMEOUT)->run("incus config device remove {$deployment->container_name} claude 2>/dev/null");
         Process::timeout(self::QUERY_TIMEOUT)->run("incus config unset {$deployment->container_name} raw.idmap 2>/dev/null");
 
+        if ($deployment->repository->isPublicOnGitHub()) {
+            $this->sandbox->unsetSharedEnvironment($deployment->container_name);
+        }
+
         $this->datasetClones->attach($deployment, $deployment->repository, $deployment->container_name);
     }
 
@@ -78,6 +82,10 @@ class DeploymentContainerManager
             && ! str_contains(strtolower($result->errorOutput()), 'already running')
         ) {
             throw new RuntimeException("Failed to start container: {$result->errorOutput()}");
+        }
+
+        if ($deployment->repository->isPublicOnGitHub()) {
+            $this->sandbox->removePrivateAccess($deployment->container_name);
         }
 
         if ($manifest->coldStart !== '') {

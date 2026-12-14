@@ -71,6 +71,12 @@ class IncusThreadSandboxManager implements SandboxManager
     public function start(Thread $thread): void
     {
         $container = $this->containerName($thread);
+        $isLimited = $thread->hasPublicRepoLimits();
+
+        if ($isLimited) {
+            $this->taskSandboxes->unsetSharedEnvironment($container);
+        }
+
         $this->mustRun('start', ['incus', 'start', $container]);
 
         $timeout = (int) config('yak.sandbox.ready_timeout_seconds', 60);
@@ -80,7 +86,11 @@ class IncusThreadSandboxManager implements SandboxManager
             if ($probe->successful()) {
                 $this->ensureOwnHostKey($container);
                 $this->recordAddress($thread);
-                $this->taskSandboxes->pushMcpConfig($container);
+                if ($isLimited) {
+                    $this->taskSandboxes->removePrivateAccess($container);
+                } else {
+                    $this->taskSandboxes->pushMcpConfig($container);
+                }
                 $this->writeThreadEnv($thread);
                 $this->prepareEmptyWorkspace($thread);
 

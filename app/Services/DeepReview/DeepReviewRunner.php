@@ -79,7 +79,7 @@ class DeepReviewRunner
                 maxTurns: (int) config('yak.max_turns'),
                 model: (string) config('yak.pr_review.deep.lead_model'),
                 resumeSessionId: null,
-                mcpConfigPath: config('yak.mcp_config_path'),
+                mcpConfigPath: $repository->isPublicOnGitHub() ? null : config('yak.mcp_config_path'),
                 task: $task,
                 agents: DeepReviewPrompts::agents($plan, $promptContext, $fastFindings),
                 onStreamLine: $progress->observe(...),

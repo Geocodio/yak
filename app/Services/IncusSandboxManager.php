@@ -7,6 +7,7 @@ use App\Contracts\SandboxShell;
 use App\DataTransferObjects\TemplateSnapshotRef;
 use App\Enums\DeploymentStatus;
 use App\Enums\TaskStatus;
+use App\Exceptions\SandboxCommandFailed;
 use App\Jobs\Deployments\RebuildRepositoryDeploymentsJob;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
@@ -87,10 +88,18 @@ class IncusSandboxManager implements SandboxShell
         // Apply resource limits
         $this->configureResources($containerName);
 
+        // A sandbox of a public repo never holds the shared variables, not even
+        // those a template or snapshot carried over from before.
+        $isLimited = $repository->isPublicOnGitHub();
+
         // Forward opted-in env vars (NODE_AUTH_TOKEN, NPM_TOKEN, etc.)
         // into the container so every `incus exec` process — ours and
         // any the agent spawns — sees them.
-        $this->configureEnvironment($containerName);
+        if ($isLimited) {
+            $this->unsetSharedEnvironment($containerName);
+        } else {
+            $this->configureEnvironment($containerName);
+        }
 
         // Start the container
         $this->exec("incus start {$containerName}");
@@ -102,12 +111,16 @@ class IncusSandboxManager implements SandboxShell
         // tasks pick up new builds without rebuilding the Incus base image.
         $this->pushYakBrowser($containerName);
 
-        // Push MCP config if configured
-        $this->pushMcpConfig($containerName);
+        if ($isLimited) {
+            $this->removePrivateAccess($containerName);
+        } else {
+            // Push MCP config if configured
+            $this->pushMcpConfig($containerName);
 
-        // Push Docker registry auth so `docker pull` inside the sandbox
-        // can fetch images from private registries without rebuilding locally.
-        $this->pushDockerConfig($containerName);
+            // Push Docker registry auth so `docker pull` inside the sandbox
+            // can fetch images from private registries without rebuilding locally.
+            $this->pushDockerConfig($containerName);
+        }
 
         // Normalize /workspace ownership so every git operation — whether
         // run by the agent or by job code — sees a consistently yak-owned
@@ -964,6 +977,42 @@ class IncusSandboxManager implements SandboxShell
             timeout: 10,
             asRoot: true,
         );
+    }
+
+    /**
+     * Unset the operator's variables on the container. Works on a stopped container, so a sandbox
+     * can be cleaned between its copy and its start, before any process inherits them.
+     *
+     * @throws SandboxCommandFailed
+     */
+    public function unsetSharedEnvironment(string $containerName): void
+    {
+        foreach (self::passthroughNames() as $name) {
+            $result = Process::timeout(self::QUERY_TIMEOUT)->run(['incus', 'config', 'unset', $containerName, "environment.{$name}"]);
+
+            if ($result->failed() && ! str_contains(strtolower($result->errorOutput()), 'not set')) {
+                throw SandboxCommandFailed::for('remove environment', $result);
+            }
+        }
+    }
+
+    /**
+     * Take everything out of a running sandbox that the shared setup puts there: the operator's
+     * variables, the MCP config and the registry login. A copy of a template or snapshot made
+     * before the repo was public can carry them. Throws when a step fails, so the sandbox does
+     * not go on to run an agent with private access.
+     *
+     * @throws SandboxCommandFailed
+     */
+    public function removePrivateAccess(string $containerName): void
+    {
+        $this->unsetSharedEnvironment($containerName);
+
+        $result = $this->run($containerName, 'rm -f /home/yak/mcp-config.json /home/yak/.docker/config.json', timeout: 10, asRoot: true);
+
+        if ($result->failed()) {
+            throw SandboxCommandFailed::for('remove credentials', $result);
+        }
     }
 
     /**

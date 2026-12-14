@@ -279,7 +279,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 maxTurns: (int) config('yak.max_turns'),
                 model: (string) config('yak.default_model'),
                 resumeSessionId: null,
-                mcpConfigPath: config('yak.mcp_config_path'),
+                mcpConfigPath: $repository->isPublicOnGitHub() ? null : config('yak.mcp_config_path'),
                 task: $this->task,
             );
 
@@ -563,7 +563,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             'changedFiles' => $changedFiles,
             'repoAgentInstructions' => $repository->settings()->agentInstructions(),
             'pathExcludes' => $pathExcludes,
-            'linearTicket' => $this->tryFetchLinearTicket($metadata),
+            'linearTicket' => $repository->isPublicOnGitHub() ? null : $this->tryFetchLinearTicket($metadata),
             'priorFindings' => $priorFindings,
             'deepReviewAvailable' => $isDeepReviewAvailable,
         ];
