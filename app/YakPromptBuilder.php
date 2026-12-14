@@ -106,10 +106,14 @@ class YakPromptBuilder
         return ClaudeCodeOutputParser::isSafeTestCommand($command) ? $command : '';
     }
 
-    /** The standing instructions of a thread's runner: the system prompt plus the thread's repository section. */
-    public static function threadSystemPrompt(YakTask $task, Thread $thread): string
+    /**
+     * The standing instructions of a thread's runner: the system prompt plus the thread's repository section.
+     *
+     * @param  list<string>|null  $pushableRepositories  the repositories open to direct pushes; null works them out
+     */
+    public static function threadSystemPrompt(YakTask $task, Thread $thread, ?array $pushableRepositories = null): string
     {
-        $pushable = self::pushableRepositories($task, $thread);
+        $pushable = $pushableRepositories ?? self::pushableRepositories($task, $thread);
         $thread->forceFill(['prompt_pushable_repositories' => $pushable]);
         $prompt = self::systemPrompt($task, thread: $thread, pushableRepositories: $pushable) . "\n\n" . ThreadRepositoryPrompt::section($thread);
 

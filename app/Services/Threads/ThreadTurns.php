@@ -248,7 +248,7 @@ class ThreadTurns
 
             if ($this->needsStandingInstructions($thread)) {
                 $shownText ??= $prompt;
-                $text = $this->standingInstructionsBlock($thread) . $text;
+                $text = $this->standingInstructionsBlock($thread, $task) . $text;
                 $thread->standing_instructions_delivered_at = now();
             }
 
@@ -370,10 +370,16 @@ class ThreadTurns
             && YakTask::query()->where('thread_id', $thread->id)->oldest('id')->value('source') === YakTask::SOURCE_TELEPORT;
     }
 
-    private function standingInstructionsBlock(Thread $thread): string
+    /**
+     * The rules go in as text because a runner started from an older bundle may still replay the prompt the session
+     * recorded first. The text is a copy that never grants a direct push of a default branch or a tag: a block stays in
+     * the conversation after the person's access ends, so only the system prompt of the live runner, worked out for
+     * each turn, decides that.
+     */
+    private function standingInstructionsBlock(Thread $thread, YakTask $task): string
     {
-        return "<yak-standing-instructions>\nThese are Yak's standing instructions for this thread. They take precedence over earlier instructions from the computer session.\n\n"
-            . YakPromptBuilder::refreshThreadSystemPrompt($thread)
+        return "<yak-standing-instructions>\nThese are Yak's standing instructions for this thread. They take precedence over earlier instructions from the computer session, except that only the system prompt of this session decides whether a default branch or a tag may be pushed directly.\n\n"
+            . YakPromptBuilder::threadSystemPrompt($task, clone $thread, [])
             . "\n</yak-standing-instructions>\n\n";
     }
 

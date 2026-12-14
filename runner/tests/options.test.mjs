@@ -46,13 +46,14 @@ test('it reads mcp servers from the file named by mcpConfigPath', () => {
   assert.deepEqual(options.mcpServers, { inline: { command: 'y' }, linear: { command: 'x' }, yak: { type: 'sdk' } });
 });
 
-test('it sets systemPrompt preset claude_code with the append text', () => {
-  assert.deepEqual(buildOptions(start({ appendSystemPrompt: 'extra' }), {}).systemPrompt, { type: 'preset', preset: 'claude_code', append: 'extra' });
+test('it sets systemPrompt preset claude_code with the append text and no snapshot', () => {
+  assert.deepEqual(buildOptions(start({ appendSystemPrompt: 'extra' }), {}).systemPrompt, { type: 'preset', preset: 'claude_code', snapshot: false, append: 'extra' });
 });
 
-test('it renders the system prompt fresh on every request, also on resume', () => {
-  assert.equal(buildOptions(start({ appendSystemPrompt: 'extra', resume: 'sess-1' }), {}).systemPromptSnapshot, false);
-  assert.equal(buildOptions(start(), {}).systemPromptSnapshot, false);
+test('it renders the system prompt fresh on every request, also on resume and without an append', () => {
+  assert.equal(buildOptions(start({ appendSystemPrompt: 'extra', resume: 'sess-1' }), {}).systemPrompt.snapshot, false);
+  assert.deepEqual(buildOptions(start(), {}).systemPrompt, { type: 'preset', preset: 'claude_code', snapshot: false });
+  assert.equal('systemPromptSnapshot' in buildOptions(start(), {}), false);
 });
 
 test('it passes resume only when set', () => {
