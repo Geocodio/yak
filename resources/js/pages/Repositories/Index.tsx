@@ -69,7 +69,7 @@ export default function Index({ repositories }: Props) {
                                     className={repo.isActive ? undefined : 'opacity-60'}
                                 >
                                     <StackedTd label="Slug">
-                                        <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                                        <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 md:flex-nowrap md:whitespace-nowrap">
                                             <span className="font-medium text-accent">{repo.slug}</span>
                                             {repo.isPublic && !repo.isVisibilityUnknown && <PublicRepoBadge />}
                                         </span>

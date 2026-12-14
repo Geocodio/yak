@@ -73,3 +73,52 @@ test('the badge in a row keeps its name for a screen reader when only the globe 
 
     await expect(page.getByRole('menuitemcheckbox', { name: /acme\/cli/ }).getByRole('img', { name: 'Public repo' })).toBeVisible();
 });
+
+test.describe('on a phone', () => {
+    test.use({ viewport: { width: 390, height: 800 } });
+
+    test('a long repo name stays on one line inside its chip', async ({ yak, page }) => {
+        const longName = 'acme/command-line-interface-with-a-very-long-name';
+        await yak.open(fixture, (props) => {
+            props.repos[1].slug = longName;
+            props.defaultRepo = longName;
+        });
+
+        const chip = page.getByTestId('repo-chip').first();
+        const name = chip.getByTestId('repo-chip-name');
+        await expect(name).toHaveAttribute('title', longName);
+        const chipBox = (await chip.boundingBox())!;
+        const nameBox = (await name.boundingBox())!;
+        expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(390);
+        expect(nameBox.height).toBeLessThan(24);
+        expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(chipBox.x + chipBox.width);
+    });
+});
+
+test('Start is enabled for a public repo with text, and says why when two public repos are picked', async ({ yak, page }) => {
+    await yak.open(fixture, (props) => {
+        props.defaultRepo = 'acme/cli';
+    });
+    yak.answer('GET', '/threads/new/repository-access', () => ({ json: { allowed: true, reason: null } }));
+
+    await page.getByTestId('start-thread-description').fill('Add a retry option to the upload command.');
+    await expect(page.getByTestId('start-thread-submit')).toBeEnabled();
+    await expect(page.getByTestId('start-thread-submit')).not.toHaveCSS('cursor', 'not-allowed');
+
+    await page.getByTestId('add-repo').click();
+    await page.getByRole('menuitem', { name: 'acme/sdk' }).click();
+
+    await expect(page.getByTestId('start-thread-submit')).toBeDisabled();
+    await expect(page.getByTestId('start-thread-submit')).toHaveAccessibleDescription('Start one thread for each public repo.');
+});
+
+test('the names in the repo picker line up with and without the globe', async ({ yak, page }) => {
+    await yak.open(fixture);
+
+    await page.getByTestId('start-thread-repo').click();
+
+    const left = async (name: RegExp) => (await page.getByRole('menuitemcheckbox', { name }).locator('span.truncate').boundingBox())!.x;
+    // The popup is still settling its open animation, which moves every row by the same fraction of a pixel.
+    expect(await left(/acme\/cli/)).toBeCloseTo(await left(/^acme\/app/), 0);
+    expect(await left(/acme\/sdk/)).toBeCloseTo(await left(/acme\/cli/), 0);
+});

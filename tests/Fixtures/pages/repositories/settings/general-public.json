@@ -263,7 +263,8 @@
             "activeConnections": [
                 "Acme Errors",
                 "Acme Tracker"
-            ]
+            ],
+            "hasHiddenConnections": false
         },
         "sandbox": {
             "snapshot": "yak-tpl-at-quia/ready",
@@ -311,7 +312,7 @@
         }
     },
     "url": "/repos/acme/cli/edit",
-    "version": "4f4feb9839ffd81ba90e1b8c1c8ed1de",
+    "version": "1b44958fda5b5101e0d20745fd224249",
     "sharedProps": [
         "errors",
         "auth",

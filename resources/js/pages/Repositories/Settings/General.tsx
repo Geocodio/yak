@@ -18,6 +18,9 @@ import type { PageProps } from '@/types/shared';
 import type { RepositoryDocsLinks, RepositoryOptions, SandboxData, YakConfig } from '@/types/repositories';
 import type { GeneralRepository, RepositorySettingsHeader } from '@/types/repositorySettings';
 
+/** Mirrors PublicRepoLimitsData. */
+type PublicLimits = { repo: string; activeConnections: string[]; hasHiddenConnections: boolean };
+
 type Props = PageProps<{
     header: RepositorySettingsHeader;
     repository: GeneralRepository;
@@ -26,7 +29,7 @@ type Props = PageProps<{
     docsLinks: RepositoryDocsLinks;
     shadowDays: number;
     /** Set when the repo is public or its visibility is unknown. */
-    publicLimits: { repo: string; activeConnections: string[] } | null;
+    publicLimits: PublicLimits | null;
     concernsPullRequest?: { number: number; url: string } | null;
     yakConfig?: YakConfig;
 }>;
@@ -57,7 +60,7 @@ function LimitRow({ isAllowed, title, children }: { isAllowed: boolean; title: s
 }
 
 /** What a thread in a public repo may use. The connection names are the ones active now. */
-function PublicRepoLimits({ limits, isUnknown }: { limits: { repo: string; activeConnections: string[] }; isUnknown: boolean }) {
+function PublicRepoLimits({ limits, isUnknown }: { limits: PublicLimits; isUnknown: boolean }) {
     return (
         <SettingsCard
             title="What Yak can use in this repo"
@@ -80,12 +83,12 @@ function PublicRepoLimits({ limits, isUnknown }: { limits: { repo: string; activ
                 <ul className="flex flex-col gap-2.5">
                     <LimitRow isAllowed={false} title="Private repos">Yak cannot read or add them</LimitRow>
                     <LimitRow isAllowed={false} title="All connections">
-                        <span data-testid="public-limits-connections">{limits.activeConnections.length > 0 ? `Active now: ${limits.activeConnections.join(', ')}` : 'None are active'}</span>
+                        <span data-testid="public-limits-connections">{limits.activeConnections.length > 0 ? `Active now: ${limits.activeConnections.join(', ')}` : limits.hasHiddenConnections ? 'All connections are off' : 'None are active'}</span>
                     </LimitRow>
                     <LimitRow isAllowed={false} title="Other Yak threads">Yak cannot look them up</LimitRow>
                 </ul>
             </div>
-            <p className="border-t border-hair pt-4 text-[12.5px] leading-relaxed text-muted">
+            <p className="mt-4 border-t border-hair pt-4 text-[12.5px] leading-relaxed text-muted">
                 <strong className="font-semibold text-body">Why?</strong> Anyone can write issues and comments on a public repo, and Yak reads them. These limits keep private information out of reach if one of them tries to trick Yak.
             </p>
         </SettingsCard>

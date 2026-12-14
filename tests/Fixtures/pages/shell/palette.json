@@ -360,7 +360,7 @@
             "accounts": [
                 {
                     "id": 1,
-                    "name": "quia at",
+                    "name": "velit fugit",
                     "kind": "setup_token",
                     "icon": "briefcase",
                     "color": "violet",
@@ -457,7 +457,7 @@
         "myPullRequests": []
     },
     "url": "/",
-    "version": "4f4feb9839ffd81ba90e1b8c1c8ed1de",
+    "version": "122e4444c3215c69cc8879340b63a34e",
     "sharedProps": [
         "errors",
         "auth",
@@ -513,7 +513,7 @@
                     "slug": "acme/site",
                     "name": "website",
                     "url": "http://localhost/repos/acme/site/edit",
-                    "githubUrl": "https://github.com/acme/adipisci-nihil",
+                    "githubUrl": "https://github.com/acme/illo-consequatur",
                     "isActive": true
                 }
             ],

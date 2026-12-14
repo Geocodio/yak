@@ -398,7 +398,7 @@ export function StartThreadForm({
                         {existingThread === null && (
                             <>
                                 <PromptKeys />
-                                <PromptButton onClick={submit} isBusy={isStarting} disabled={isStartDisabled} aria-label={isStarting ? 'Starting' : startLabel} data-testid="start-thread-submit">
+                                <PromptButton onClick={submit} isBusy={isStarting} disabled={isStartDisabled} aria-label={isStarting ? 'Starting' : startLabel} aria-describedby={hasSeveralPublic ? 'public-repos-refusal' : undefined} data-testid="start-thread-submit">
                                     <span className="max-sm:hidden">{isStarting ? 'Starting...' : startLabel}</span>
                                     <span className="sm:hidden">{isStarting ? 'Starting' : isQueueing ? 'Queue' : 'Start'}</span>
                                 </PromptButton>
@@ -453,7 +453,7 @@ export function StartThreadForm({
                     )
                 )}
                 {startedThreadId === null && hasSeveralPublic && (
-                    <p className="border-t border-hair bg-fail-soft px-3.5 py-2.5 text-[12.5px] leading-normal text-fail" role="alert" data-testid="public-repos-refusal">
+                    <p className="border-t border-hair bg-fail-soft px-3.5 py-2.5 text-[12.5px] leading-normal text-fail" id="public-repos-refusal" role="alert" data-testid="public-repos-refusal">
                         {ONE_THREAD_EACH}
                     </p>
                 )}
