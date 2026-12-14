@@ -20,7 +20,6 @@
             "id": null
         },
         "embed": null,
-        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -180,6 +179,12 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -187,13 +192,7 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ],
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null
+                ]
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -249,7 +248,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "1d8a520d-4bdd-40f2-a87b-9abc4c92738d",
+                "uuid": "fe10ad5d-2ef6-4ada-94ef-6d01e3f6a372",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -275,7 +274,7 @@
                 "state": "cancelled",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "d424590e-e4df-423e-a2fb-f9443c52071a",
+                "sendKey": "2c88a182-10d3-4033-9f1d-3847dc1b054a",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -288,7 +287,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "1602992e-e2e3-4c06-a8c1-c9966efb5f84",
+                "uuid": "44f8af3e-4538-432b-a7f9-774f02563fb0",
                 "text": "Show the full name on each card",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -309,7 +308,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "07df58b9-3b5a-4d60-a611-7d5950736e11",
+                "sendKey": "e66e45ed-03bb-408a-ab3c-87b6e78b8c08",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -322,7 +321,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "ea0affe1-a6df-4b7f-a48d-af08b816352a",
+                "uuid": "13553801-6dc5-48b6-aed9-73a73d74637f",
                 "text": "Update the readme",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -343,7 +342,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "aec8a110-a4c5-445e-ad43-37d7ddf44e7b",
+                "sendKey": "37f3a592-96be-4bb0-8fa8-c6a6b084233d",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -565,7 +564,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "bhms2xm0": "message-1d8a520d-4bdd-40f2-a87b-9abc4c92738d"
+            "js534ymt": "message-fe10ad5d-2ef6-4ada-94ef-6d01e3f6a372"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -671,13 +670,12 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
+    "version": "44cd6e66f330e592903e69754ef44b8e",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
-        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",
@@ -760,7 +758,7 @@
                     "sequence": 6,
                     "type": "message.state",
                     "data": {
-                        "uuid": "1d8a520d-4bdd-40f2-a87b-9abc4c92738d",
+                        "uuid": "fe10ad5d-2ef6-4ada-94ef-6d01e3f6a372",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T13:31:00+00:00"

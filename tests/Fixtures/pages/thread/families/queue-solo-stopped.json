@@ -17,10 +17,9 @@
             "link": null,
             "connectedAccount": null,
             "startedThreadId": null,
-            "id": "d3092e06-e9cb-4b39-945d-bf51334a175c"
+            "id": "1bc0d063-b2ba-4f2c-8f8c-d40698baec1b"
         },
         "embed": null,
-        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -229,6 +228,12 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -236,13 +241,7 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ],
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null
+                ]
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -298,7 +297,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "e7f73979-198e-48a5-8e75-a7f0d56c15b1",
+                "uuid": "118bfa5b-3c35-40a6-a4bb-89bc8e1c013e",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -337,7 +336,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "326aaa4c-1527-4437-8eac-533cf5f0b642",
+                "uuid": "796287d7-b128-42aa-8c60-3040b748350a",
                 "text": "Then the docs",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -358,7 +357,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "25ddbffd-e990-4ab6-b507-fc4264e9999b",
+                "sendKey": "db92e4ea-e852-4bb9-a18a-45c57258dfd3",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -569,7 +568,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "dmax54rr": "message-e7f73979-198e-48a5-8e75-a7f0d56c15b1"
+            "0tya961a": "message-118bfa5b-3c35-40a6-a4bb-89bc8e1c013e"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -638,13 +637,12 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
+    "version": "44cd6e66f330e592903e69754ef44b8e",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
-        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",
@@ -699,7 +697,7 @@
                     "sequence": 4,
                     "type": "message.state",
                     "data": {
-                        "uuid": "e7f73979-198e-48a5-8e75-a7f0d56c15b1",
+                        "uuid": "118bfa5b-3c35-40a6-a4bb-89bc8e1c013e",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"

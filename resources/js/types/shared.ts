@@ -21,7 +21,7 @@ export type SharedProps = {
     /** Set while the phone's web view shows the page: the shell around the content is left out. */
     embed: { bridge: number } | null;
     /** True when the page was opened from the Mac app, which cannot add devices, keys or accounts. */
-    isDesktopSession: boolean;
+    isDesktopSession?: boolean;
     nav: { activeTaskCount: number; needsYouCount: number } | null;
     threadList: ThreadListData | null;
     newThread?: Omit<NewThreadPageData, 'emailToYakAddress'>;

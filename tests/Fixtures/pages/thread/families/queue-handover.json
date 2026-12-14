@@ -6,7 +6,7 @@
             "user": {
                 "id": 3,
                 "name": "Priya Nair",
-                "email": "shaylee52@example.org",
+                "email": "mwilliamson@example.com",
                 "initials": "PN",
                 "isAdmin": false
             }
@@ -20,7 +20,6 @@
             "id": null
         },
         "embed": null,
-        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -178,7 +177,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "sint-aut-iure-voluptates",
+            "name": "accusantium-repellendus-impedit-et",
             "title": "Add the export to the reports page",
             "repo": "acme/widgets",
             "kind": "general",
@@ -229,6 +228,12 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -236,13 +241,7 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ],
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null
+                ]
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -269,7 +268,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "non quibusdam",
+            "accountName": "sit sequi",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -298,7 +297,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "1ff929dd-2768-4463-bd6d-601f633d0945",
+                "uuid": "31594bc6-e089-443f-9b09-b650dd5689b5",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -324,7 +323,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "09879ee7-d4d9-4d6a-b399-b0eb81fdf56a",
+                "sendKey": "40a09eac-6f85-4e3e-83d6-dc6629fe6b0d",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -339,7 +338,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "0fddca2e-f74c-4d63-9d45-885ead5a0541",
+                "uuid": "12d67c5b-828a-4338-9cf6-66c224833a37",
                 "text": "Show the full name on each card",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -360,7 +359,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "bbf7aefa-5043-4e19-aadc-b98f2a83e391",
+                "sendKey": "4f8cac60-11bd-46be-b6f9-7205ea796af2",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -373,7 +372,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "5e02855f-4ac1-47a3-a501-b9c82d6b916d",
+                "uuid": "37c03b0b-28e2-4a4d-a384-ed53d14b529f",
                 "text": "Update the readme",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -394,7 +393,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "00fedb7a-8e80-4c79-9709-cfe9c3a7af4b",
+                "sendKey": "973d4439-4365-4d7a-a636-48c649820473",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -478,7 +477,7 @@
                     "older": []
                 }
             ],
-            "accountName": "non quibusdam",
+            "accountName": "sit sequi",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -610,7 +609,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "vcb9kqzr": "message-1ff929dd-2768-4463-bd6d-601f633d0945"
+            "089x8e44": "message-31594bc6-e089-443f-9b09-b650dd5689b5"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -696,13 +695,12 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
+    "version": "44cd6e66f330e592903e69754ef44b8e",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
-        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",
@@ -804,7 +802,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "non quibusdam",
+                "name": "sit sequi",
                 "kind": "setup_token",
                 "isYours": true,
                 "ownerName": "Priya Nair",
@@ -899,7 +897,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "non quibusdam",
+            "parentAccountName": "sit sequi",
             "usage": {
                 "turnCount": 2,
                 "costUsd": 0,

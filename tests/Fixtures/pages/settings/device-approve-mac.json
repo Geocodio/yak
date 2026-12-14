@@ -20,7 +20,6 @@
             "id": null
         },
         "embed": null,
-        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -128,7 +127,7 @@
             "maxFileBytes": 10485760
         },
         "state": "confirm",
-        "code": "LL7X-SWV2",
+        "code": "QD2H-P22D",
         "name": "Test Mac",
         "kind": "mac",
         "model": "Mac16,1",
@@ -139,14 +138,13 @@
         "requested_at": "2026-03-02T09:30:00+00:00",
         "email": "jane@example.com"
     },
-    "url": "/device?code=LL7X-SWV2",
-    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
+    "url": "/device?code=QD2H-P22D",
+    "version": "5883afccf5f0b9087a5c75f85884027b",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
-        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",

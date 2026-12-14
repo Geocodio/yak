@@ -51,7 +51,7 @@ function LoadingRows() {
     );
 }
 
-function EmptyDevices({ isDesktopSession }: { isDesktopSession: boolean }) {
+function EmptyDevices({ isDesktopSession }: { isDesktopSession?: boolean }) {
     const guideUrl = useDocsUrl('teleport/');
 
     return (

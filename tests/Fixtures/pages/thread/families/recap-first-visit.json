@@ -6,7 +6,7 @@
             "user": {
                 "id": 5,
                 "name": "Elena Costa",
-                "email": "ewald.mertz@example.com",
+                "email": "elna.hauck@example.com",
                 "initials": "EC",
                 "isAdmin": false
             }
@@ -20,7 +20,6 @@
             "id": null
         },
         "embed": null,
-        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -129,8 +128,8 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "sint-aut-iure-voluptates",
-            "title": "Libero cupiditate laudantium itaque.",
+            "name": "ab-adipisci-veniam",
+            "title": "Totam necessitatibus soluta.",
             "repo": "acme/widgets",
             "kind": "general",
             "status": "open",
@@ -161,7 +160,7 @@
                 "targets": [
                     {
                         "threadId": "thread01",
-                        "title": "Libero cupiditate laudantium itaque.",
+                        "title": "Totam necessitatibus soluta.",
                         "kind": "general",
                         "url": null,
                         "state": "destroyed",
@@ -180,6 +179,12 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -187,13 +192,7 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ],
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null
+                ]
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -249,8 +248,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "faed33db-1e97-4767-a8de-48e4e0643829",
-                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
+                "uuid": "daa29aa2-d95c-4cee-bdbb-c746e83b1579",
+                "text": "Adipisci quos iure non qui vitae quia consequatur.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
                 "via": {
@@ -279,7 +278,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
+                "bodyHtml": "<p>Adipisci quos iure non qui vitae quia consequatur.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -466,7 +465,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:30:31+00:00",
-            "errorLog": "Repository 'enim-enim' not found or not configured in Yak.",
+            "errorLog": "Repository 'maxime-reprehenderit' not found or not configured in Yak.",
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,
@@ -475,7 +474,7 @@
         "stopped": {
             "kind": "yak_stopped",
             "summary": "Yak ran into a problem on its side and stopped before finishing.",
-            "detail": "Repository 'enim-enim' not found or not configured in Yak.",
+            "detail": "Repository 'maxime-reprehenderit' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false
@@ -493,7 +492,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "4yy10qt9": "message-faed33db-1e97-4767-a8de-48e4e0643829"
+            "97by69aa": "message-daa29aa2-d95c-4cee-bdbb-c746e83b1579"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -594,13 +593,12 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
-        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",
@@ -641,7 +639,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "faed33db-1e97-4767-a8de-48e4e0643829",
+                        "uuid": "daa29aa2-d95c-4cee-bdbb-c746e83b1579",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -702,7 +700,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "faed33db-1e97-4767-a8de-48e4e0643829",
+                        "uuid": "daa29aa2-d95c-4cee-bdbb-c746e83b1579",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"

@@ -20,7 +20,6 @@
             "id": null
         },
         "embed": null,
-        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -178,7 +177,7 @@
                 "last_teleport": null,
                 "owned_threads": [
                     {
-                        "id": "tkf2y9ec",
+                        "id": "m6cxzdgz",
                         "title": "Fix the billing export"
                     }
                 ]
@@ -186,13 +185,12 @@
         ]
     },
     "url": "/settings/devices",
-    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
-        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",

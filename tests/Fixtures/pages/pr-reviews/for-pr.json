@@ -20,7 +20,6 @@
             "id": null
         },
         "embed": null,
-        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -599,13 +598,12 @@
         }
     },
     "url": "/pr-reviews/for/acme/widgets/482",
-    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
-        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",
@@ -627,7 +625,7 @@
                     "id": 2,
                     "badge": "info",
                     "text": "Reading the middle diff",
-                    "at": "9:03:37 PM",
+                    "at": "3:58:57 PM",
                     "kind": "level",
                     "error": false,
                     "milestone": true,
@@ -642,7 +640,7 @@
                     "id": 1,
                     "badge": "info",
                     "text": "Reading the diff",
-                    "at": "9:03:37 PM",
+                    "at": "3:58:57 PM",
                     "kind": "level",
                     "error": false,
                     "milestone": true,

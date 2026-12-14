@@ -73,7 +73,7 @@ export function GitHubAccountCard({
     isDesktopSession,
 }: {
     github: ProfileData["github"];
-    isDesktopSession: boolean;
+    isDesktopSession?: boolean;
 }) {
     const action = useRouterAction();
     const errors = usePage().props.errors as Errors;

@@ -10,7 +10,7 @@ import type { EmailToYakData } from '@/types/settings';
  * Where to forward email to start a task, and which addresses Yak accepts
  * it from: the sign-in address plus any extra address once confirmed.
  */
-export function EmailToYakCard({ signInEmail, emailToYak, isDesktopSession }: { signInEmail: string; emailToYak: EmailToYakData; isDesktopSession: boolean }) {
+export function EmailToYakCard({ signInEmail, emailToYak, isDesktopSession }: { signInEmail: string; emailToYak: EmailToYakData; isDesktopSession?: boolean }) {
     const action = useRouterAction();
     const form = useForm({ email: '' });
 

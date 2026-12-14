@@ -20,7 +20,6 @@
             "id": null
         },
         "embed": null,
-        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [
@@ -59,7 +58,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "bbacpaqh",
+                            "id": "5z7h678z",
                             "title": "Replace the invite links",
                             "repo": "acme/app",
                             "step": null,
@@ -271,6 +270,12 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -278,13 +283,7 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ],
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null
+                ]
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -580,7 +579,7 @@
             "agents": [],
             "subThreads": [
                 {
-                    "id": "bbacpaqh",
+                    "id": "5z7h678z",
                     "name": "website",
                     "title": "Replace the invite links",
                     "kind": "implement",
@@ -614,7 +613,7 @@
             "rows": [
                 {
                     "key": "website",
-                    "threadId": "bbacpaqh",
+                    "threadId": "5z7h678z",
                     "position": null,
                     "name": "Replace the invite links",
                     "title": "Replace the invite links",
@@ -689,7 +688,7 @@
             {
                 "id": "01JX0000000000000000000001",
                 "kind": "sub_thread",
-                "threadId": "bbacpaqh",
+                "threadId": "5z7h678z",
                 "from": "website",
                 "forName": null,
                 "questions": [
@@ -715,13 +714,12 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
-        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",
@@ -766,7 +764,7 @@
             "parent": null,
             "children": [
                 {
-                    "id": "bbacpaqh",
+                    "id": "5z7h678z",
                     "name": "website",
                     "title": "Replace the invite links",
                     "kind": "implement",

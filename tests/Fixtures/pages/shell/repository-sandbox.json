@@ -20,7 +20,6 @@
             "id": null
         },
         "embed": null,
-        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -211,7 +210,7 @@
             {
                 "status": "failed",
                 "id": "setup-row-link",
-                "url": "/repos/acme/api/runs/h0w72k40",
+                "url": "/repos/acme/api/runs/94dbfvw7",
                 "startedAgo": "0 seconds ago",
                 "duration": "1m"
             }
@@ -260,13 +259,12 @@
         }
     },
     "url": "/repos/acme/api/settings/sandbox",
-    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
-        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",

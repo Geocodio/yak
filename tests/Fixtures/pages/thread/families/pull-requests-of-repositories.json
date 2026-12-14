@@ -20,7 +20,6 @@
             "id": null
         },
         "embed": null,
-        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -196,6 +195,12 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -203,13 +208,7 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ],
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null
+                ]
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -469,13 +468,12 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
-        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",
@@ -710,7 +708,7 @@
                     },
                     "hasUnansweredChecks": false,
                     "mergeAfter": null,
-                    "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. acme/api#412 (this pull request)\n2. acme/web#188\n   Merge after acme/api#412\n\nMerge order is a suggestion. Yak does not merge pull requests.",
+                    "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. acme/api#412 Paginate invoices with a cursor (this pull request)\n2. acme/web#188 Load invoices with a cursor\n   Merge after acme/api#412\n\nAlso used as context, with no pull request: acme/docs.\n\nMerge order is a suggestion. Yak does not merge pull requests.",
                     "canAskToFix": false
                 },
                 {
@@ -748,7 +746,7 @@
                         "number": 412,
                         "reason": "This web app calls the new API."
                     },
-                    "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. acme/api#412\n2. acme/web#188 (this pull request)\n   Merge after acme/api#412\n\nMerge order is a suggestion. Yak does not merge pull requests.",
+                    "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. acme/api#412 Paginate invoices with a cursor\n2. acme/web#188 Load invoices with a cursor (this pull request)\n   Merge after acme/api#412\n\nAlso used as context, with no pull request: acme/docs.\n\nMerge order is a suggestion. Yak does not merge pull requests.",
                     "canAskToFix": true
                 }
             ],

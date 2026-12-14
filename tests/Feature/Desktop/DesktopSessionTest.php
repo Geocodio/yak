@@ -6,6 +6,7 @@ use App\Models\UserEmailAddress;
 use App\Services\Devices\DeviceRevoker;
 use App\Services\Devices\SessionCodes;
 use Illuminate\Testing\TestResponse;
+use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia;
 
 const DESKTOP_USER_AGENT = 'Mozilla/5.0 YakDesktop/1.0 (Electron)';
@@ -375,7 +376,10 @@ it('tells the pages that this is a Mac session', function (string $uri, string $
     $this->flushSession();
     app('auth')->forgetGuards();
     $this->flushHeaders();
-    $this->actingAs($device->user)->get($uri)->assertInertia(fn (AssertableInertia $page) => $page->component($component)->where('isDesktopSession', false));
+    // The shared props of the first request would carry over inside one test process.
+    Inertia::flushShared();
+    $r = $this->actingAs($device->user)->get($uri);
+    $r->assertInertia(fn (AssertableInertia $page) => $page->component($component)->missing('isDesktopSession'));
 })->with([
     ['/device', 'Device/Approve'],
     ['/settings/devices', 'Settings/Devices'],

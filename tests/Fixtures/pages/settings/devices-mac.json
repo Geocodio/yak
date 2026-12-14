@@ -20,7 +20,6 @@
             "id": null
         },
         "embed": null,
-        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -149,13 +148,12 @@
         ]
     },
     "url": "/settings/devices",
-    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
+    "version": "5883afccf5f0b9087a5c75f85884027b",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
-        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",

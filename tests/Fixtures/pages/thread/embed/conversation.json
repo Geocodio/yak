@@ -22,7 +22,6 @@
         "embed": {
             "bridge": 1
         },
-        "isDesktopSession": false,
         "threadList": null,
         "nav": null,
         "operationsPanel": null,
@@ -89,6 +88,12 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -96,13 +101,7 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ],
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null
+                ]
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -120,7 +119,7 @@
             "viewerIsOwner": false,
             "command": "yak teleport thread01",
             "link": "yak://teleport/thread01",
-            "hasDevices": false,
+            "hasDevices": true,
             "runningTurn": false,
             "requestedRunningTurn": null,
             "openTeleportState": null,
@@ -232,7 +231,7 @@
             "isRecording": false,
             "isRendering": false,
             "video": {
-                "url": "/artifacts/ec48q33a/walkthrough.mp4?expires=1773050400&signature=f790021db475e1804d91ca3393da0e0b4cf1e8f401049a5a3a89c8068f9e68b6",
+                "url": "/artifacts/mk1y5jxe/walkthrough.mp4?expires=1773050400&signature=7d42e53b351eb5a4f026fdbb4d424654f45ff48d3b5d5c28f89eef666312049c",
                 "thumbnailUrl": null,
                 "durationSeconds": 0,
                 "width": null,
@@ -249,11 +248,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9V5W9PZQF5KNAVNM8T66PWA",
+                "id": "01M9T3MPZKHAWCGND2CTS2X2DE",
                 "name": "research-report.html",
                 "kind": "report",
                 "sizeBytes": 212000,
-                "url": "/files/01M9V5W9PZQF5KNAVNM8T66PWA",
+                "url": "/files/01M9T3MPZKHAWCGND2CTS2X2DE",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -364,7 +363,7 @@
         },
         "stackParent": null,
         "question": {
-            "taskId": "zr91e6ar",
+            "taskId": "s5q23fqs",
             "expiresAt": "2026-03-09T09:30:00+00:00",
             "questions": [
                 {
@@ -504,7 +503,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "ec48q33a": "message-89079764-f041-395d-9c37-d1d2bed08f98"
+            "mk1y5jxe": "message-89079764-f041-395d-9c37-d1d2bed08f98"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -618,13 +617,12 @@
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
+    "version": "44cd6e66f330e592903e69754ef44b8e",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
-        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",

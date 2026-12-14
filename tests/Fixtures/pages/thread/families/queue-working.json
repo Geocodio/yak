@@ -20,7 +20,6 @@
             "id": null
         },
         "embed": null,
-        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -180,6 +179,12 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -187,13 +192,7 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ],
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null
+                ]
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -249,7 +248,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "204350dc-4bd2-4d3d-9b4a-8ec40e981c5f",
+                "uuid": "7511fff6-c6c5-44b4-a59c-4df7d56ac12e",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -275,7 +274,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "a48d3f82-f52a-4587-b855-2bab1db337bb",
+                "sendKey": "51a01ae5-87a3-4927-8d77-101175a481df",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -288,7 +287,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "07e28cc3-9b27-498b-949e-844eb85498bc",
+                "uuid": "e95703b5-afa8-4656-96ea-276fa781f8cb",
                 "text": "Show the full name on each card",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -309,7 +308,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "05417a8e-02ea-49d4-a356-3d0ff34fe074",
+                "sendKey": "340b1a79-a190-4ed2-927e-17f674f358f2",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -322,7 +321,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "bed389e9-fb3f-4e0a-9468-691d50b34b8a",
+                "uuid": "1561fa3e-1693-45bd-baa1-19236fe811ec",
                 "text": "Update the readme",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -343,7 +342,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "cb8a7e3a-c313-44c7-a2e2-b22a525c6b5e",
+                "sendKey": "29921737-8997-4d12-8892-8f415fc932cf",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -559,7 +558,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "qb1nsd54": "message-204350dc-4bd2-4d3d-9b4a-8ec40e981c5f"
+            "e0qjv2z3": "message-7511fff6-c6c5-44b4-a59c-4df7d56ac12e"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -669,13 +668,12 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
+    "version": "44cd6e66f330e592903e69754ef44b8e",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
-        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",

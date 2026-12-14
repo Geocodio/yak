@@ -20,7 +20,6 @@
             "id": null
         },
         "embed": null,
-        "isDesktopSession": false,
         "threadList": {
             "starred": [],
             "needsYou": [],
@@ -146,7 +145,7 @@
         },
         "automations": [
             {
-                "id": "1erqc2mt",
+                "id": "w80gcjjk",
                 "revision": "4ee73f27586e4f8940c3ce02c94a550e059c05c2",
                 "name": "Weekly report",
                 "prompt": "Read the numbers and tell me what changed.",
@@ -188,7 +187,7 @@
                 "canEdit": true
             },
             {
-                "id": "ej2ryxqt",
+                "id": "bcmk992d",
                 "revision": "06e5aeaa7d376e5e1aee93d499aa30bb981210cf",
                 "name": "A very long name for an automation that watches a number and tells the whole team",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -234,7 +233,7 @@
                 "canEdit": true
             },
             {
-                "id": "twp3ay69",
+                "id": "d15xd478",
                 "revision": "9effc11d2afb30b2c8a842b6f1249f3060fe2a8b",
                 "name": "Monday digest",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -271,7 +270,7 @@
                 "canEdit": true
             },
             {
-                "id": "9bb9pk9r",
+                "id": "7sz5g945",
                 "name": "My review list",
                 "isActive": true,
                 "createdBy": "Priya Shah",
@@ -386,13 +385,12 @@
         "callUrl": null
     },
     "url": "/automations",
-    "version": "ddf9deee6b7ff46a1e871602d3b85fb9",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
         "flash",
         "embed",
-        "isDesktopSession",
         "threadList",
         "newThread",
         "nav",
