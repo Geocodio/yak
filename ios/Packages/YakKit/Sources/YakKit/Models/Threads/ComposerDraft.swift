@@ -18,6 +18,9 @@ public struct ComposerDraft: Codable, Equatable, Sendable {
     /// The text the server held for this thread's reply when this draft was written; nil in a file from before the
     /// reply was synced and for a new-thread draft. A text equal to it has nothing unsynced.
     public var syncedText: String?
+    /// True once the draft was handed to the outbox under `sendKey`: a draft that comes back after a crash may be known
+    /// to the outbox and the server already. Nil in files from before, and for every draft that was never started.
+    public var wasSubmitted: Bool?
 
     public init(
         text: String = "", model: String? = nil, effort: EffortLevel? = nil, sendKey: UUID? = nil,
@@ -31,6 +34,16 @@ public struct ComposerDraft: Codable, Equatable, Sendable {
         self.attachments = attachments
         self.newThread = newThread
         self.syncedText = syncedText
+    }
+
+    /// A draft that records whether it was handed to the outbox.
+    public init(
+        text: String, model: String?, effort: EffortLevel?, sendKey: UUID?, attachments: [OutboxAttachment],
+        newThread: NewThreadDraft?, wasSubmitted: Bool?
+    ) {
+        self.init(
+            text: text, model: model, effort: effort, sendKey: sendKey, attachments: attachments, newThread: newThread)
+        self.wasSubmitted = wasSubmitted
     }
 
     /// True when nothing is worth keeping: blank text, no attachments, no model and no new-thread choices.

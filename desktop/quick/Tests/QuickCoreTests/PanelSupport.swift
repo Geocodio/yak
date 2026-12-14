@@ -18,7 +18,7 @@ func panelOptions(
         picker: AccountPicker(accounts: accounts ?? [work], defaultsByRepo: [:]), defaultRepo: repos.first, models: [])
 }
 
-private func meBody(_ host: String) -> String {
+func panelMeBody(_ host: String) -> String {
     """
     {"user":{"id":1,"name":"Sam Lee","email":"person@example.test","initials":"SL","isAdmin":false},
      "device":{"id":"d1","name":"Mac","kind":"mac"},
@@ -59,6 +59,8 @@ final class PanelTransport: HTTPTransport, @unchecked Sendable {
         let key =
             if path.hasSuffix("/me") {
                 "me"
+            } else if path.hasSuffix("/repository-access") {
+                "access"
             } else if path.hasSuffix("/threads/new/existing-work") {
                 "work"
             } else if path.hasSuffix("/threads/new") {
@@ -76,7 +78,7 @@ final class PanelTransport: HTTPTransport, @unchecked Sendable {
                 queued[key] = list
                 return first
             }
-            return answers[key] ?? (key == "me" ? .json(200, meBody(host)) : .json(204, ""))
+            return answers[key] ?? (key == "me" ? .json(200, panelMeBody(host)) : .json(204, ""))
         }
         switch answer {
         case .json(let status, let body): return try reply(url, status, body)
@@ -110,10 +112,15 @@ struct ScaledClock: YakClock {
     let folder: URL
     let files: DiskFileStore
     let modelClock = TickClock()
+    let settingsDefaults: UserDefaults
+    var settings: QuickSettings { QuickSettings(defaults: settingsDefaults) }
     let network = AsyncStream<Bool>.makeStream()
     let sessions: QuickSessions
 
     init() {
+        let suite = "panel-model-\(UUID().uuidString)"
+        settingsDefaults = UserDefaults(suiteName: suite)!
+        settingsDefaults.removePersistentDomain(forName: suite)
         instances = InstanceStore(defaults: defaults, tokens: tokens, now: { Date() })
         folder = FileManager.default.temporaryDirectory.appending(path: "panel-model-\(UUID().uuidString)")
         files = DiskFileStore(root: folder)
@@ -138,7 +145,8 @@ struct ScaledClock: YakClock {
     func model(_ instance: Instance, settleTimeout: Duration = .seconds(5)) async -> TaskPanelModel {
         await sessions.loadInstallations()
         return TaskPanelModel(
-            sessions: sessions, files: files, clock: modelClock, installation: instance, settleTimeout: settleTimeout)
+            sessions: sessions, files: files, clock: modelClock, settings: settings, installation: instance,
+            settleTimeout: settleTimeout)
     }
 
     /// The lists that an earlier run left on disk.

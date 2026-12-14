@@ -4,6 +4,7 @@ import Foundation
 public struct QuickSettings {
     public static let hotkeyKey = "hotkey"
     public static let opensAtLoginKey = "opensAtLogin"
+    public static let lastShownInstallationKey = "lastShownInstallation"
 
     private let defaults: UserDefaults
 
@@ -24,6 +25,12 @@ public struct QuickSettings {
             guard newValue.isValid, let data = try? JSONEncoder().encode(newValue) else { return }
             defaults.set(data, forKey: Self.hotkeyKey)
         }
+    }
+
+    /// The installation the hotkey window showed last. It opens there again only while a text or file waits there.
+    public var lastShownInstallation: UUID? {
+        get { defaults.string(forKey: Self.lastShownInstallationKey).flatMap(UUID.init(uuidString:)) }
+        nonmutating set { defaults.set(newValue?.uuidString, forKey: Self.lastShownInstallationKey) }
     }
 
     public var opensAtLogin: Bool {

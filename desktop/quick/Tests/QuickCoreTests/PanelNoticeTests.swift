@@ -30,6 +30,11 @@ private let noticeTable: [NoticeRow] = [
     NoticeRow(
         notice: .noLists, text: "You are offline, and your repositories have not loaded yet. Your text is kept.",
         action: .tryAgain, isProblem: true),
+    NoticeRow(
+        notice: .noListsNotAnswering("Example"),
+        text: "Example does not answer, and your repositories have not loaded yet. Your text is kept.",
+        action: .tryAgain, isProblem: true),
+    NoticeRow(notice: .refusedByYak("The branch is gone."), text: "The branch is gone.", action: nil, isProblem: true),
     // C7
     NoticeRow(
         notice: .repositoryGone("example/old"), text: "example/old is no longer in Yak. Pick another repository.",
@@ -111,7 +116,7 @@ struct PanelNoticeTests {
 
     @Test func withoutListsTheOfflineNoticeBecomesNoLists() {
         #expect(resolve(health: .offline, options: nil) == .noLists)
-        #expect(resolve(health: .notAnswering, options: nil) == .noLists)
+        #expect(resolve(health: .notAnswering, options: nil) == .noListsNotAnswering("Example"))
     }
 
     @Test func stillLoadingShowsOnlyAfterAWhileAndOnlyWithoutLists() {

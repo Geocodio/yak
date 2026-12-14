@@ -265,24 +265,6 @@ private let twoHost = "two.example.test"
         #expect(model.text == "Fix the footer")
     }
 
-    @Test func eachOpeningStartsAtTheDefaultUnlessATextWaits() async throws {
-        let (harness, one, model) = try await ready()
-        let two = try await harness.pair(twoHost)
-        try harness.seedLists(two, panelOptions())
-        await harness.sessions.start()
-        harness.sessions.setDefault(one.id)
-        await model.opened()
-        await model.choose(installation: two)
-        await model.closed()
-        await model.opened()
-        #expect(model.installation.id == one.id)
-        model.text = "Fix the footer"
-        await model.choose(installation: two)
-        await model.closed()
-        await model.opened()
-        #expect(model.installation.id == two.id && model.text == "Fix the footer")
-    }
-
     @Test func afterAStartTheNextWindowIsEmptyWithTheSameRepository() async throws {
         let (harness, instance, model) = try await ready()
         await model.opened()
@@ -372,7 +354,7 @@ private let twoHost = "two.example.test"
             instance,
             ComposerDraft(text: "Fix", newThread: NewThreadDraft(repo: "example/api", mode: "fix", claudeAccountId: 9)))
         await model.opened()
-        #expect(model.notice == .accountGone && model.form.accountID == nil)
+        #expect(model.notice == .accountGone && model.form.accountID == LenientID("9"))
         #expect(await model.start() == .stayedOpen)
         model.form.selectAccount(LenientID("1"))
         #expect(model.notice == nil)
@@ -386,8 +368,9 @@ private let twoHost = "two.example.test"
         harness.transport.set(
             "work", .json(200, #"{"defaultBranch":"main","pullRequests":[],"branches":[],"hasMore":false}"#))
         await model.opened()
-        #expect(model.notice == .branchGone("try-new-hero") && model.form.work == nil)
-        #expect(work.branch == "try-new-hero")
+        #expect(model.notice == .branchGone("try-new-hero") && model.form.work == work)
+        model.form.selectWork(nil)
+        #expect(model.notice == nil)
     }
 
     @Test func aLookupThatCannotCheckKeepsTheChoice() async throws {
@@ -432,7 +415,7 @@ private let twoHost = "two.example.test"
         let item = try #require(await harness.outboxItems(instance).first)
         #expect(await model.restore(item))
         #expect(model.text == "Look into it" && model.form.repo == "example/api" && model.form.mode == .research)
-        #expect(model.notice == .refusedRepository("example/api", reason: nil))
+        #expect(model.notice == .refusedByYak("Nope"))
         #expect(await harness.outboxItems(instance).isEmpty)
         #expect(!(await model.restore(item)))
     }

@@ -51,6 +51,9 @@ public final class QuickSessions {
         installations.first { $0.id == defaultID } ?? installations.first
     }
 
+    /// True once the stored installations are read, so an empty `installations` means there are none.
+    public var isLoaded: Bool { hasLoadedInstallations }
+
     public func session(_ id: UUID) -> InstanceSession? { sessions[id] }
 
     public func health(_ id: UUID) -> InstallationHealth {

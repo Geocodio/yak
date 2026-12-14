@@ -12,6 +12,7 @@ public enum PanelNotice: Equatable, Sendable {
     case stillLoading, offline
     case notAnswering(String)
     case noLists
+    case noListsNotAnswering(String)
     case repositoryGone(String)
     case branchGone(String)
     case accountUnusable(String)
@@ -22,6 +23,7 @@ public enum PanelNotice: Equatable, Sendable {
     case missingText, missingRepository
     case setupFailed(String)
     case refusedRepository(String, reason: String?)
+    case refusedByYak(String)
     case notSaved
 
     public var text: String {
@@ -32,6 +34,8 @@ public enum PanelNotice: Equatable, Sendable {
             String(localized: "\(name) does not answer. Yak keeps trying and starts this when it is back.")
         case .noLists:
             String(localized: "You are offline, and your repositories have not loaded yet. Your text is kept.")
+        case .noListsNotAnswering(let name):
+            String(localized: "\(name) does not answer, and your repositories have not loaded yet. Your text is kept.")
         case .repositoryGone(let slug): String(localized: "\(slug) is no longer in Yak. Pick another repository.")
         case .branchGone(let name):
             String(localized: "\(name) is no longer open in Yak. Pick another or start a new branch.")
@@ -47,6 +51,7 @@ public enum PanelNotice: Equatable, Sendable {
         case .setupFailed: String(localized: "Setup failed. Open Yak to try again.")
         case .refusedRepository(let slug, let reason):
             reason ?? String(localized: "Yak did not accept \(slug) for this task. Pick another repository.")
+        case .refusedByYak(let reason): reason
         case .notSaved: String(localized: "There is no space left on this Mac, so the task could not be saved.")
         }
     }
@@ -62,13 +67,13 @@ public enum PanelNotice: Equatable, Sendable {
 
     public var action: PanelAction? {
         switch self {
-        case .noLists: .tryAgain
+        case .noLists, .noListsNotAnswering: .tryAgain
         case .repositoryGone, .branchGone, .accountUnusable, .accountGone, .missingRepository, .refusedRepository: .pick
         case .signedOut: .signIn
         case .appTooOld: .updateApp
         case .serverTooOld: .checkAgain
         case .notSaved: .copyText
-        case .stillLoading, .offline, .notAnswering, .missingText, .setupFailed: nil
+        case .stillLoading, .offline, .notAnswering, .missingText, .setupFailed, .refusedByYak: nil
         }
     }
 
@@ -77,11 +82,13 @@ public enum PanelNotice: Equatable, Sendable {
     var blocksStart: Bool { isProblem }
 
     /// The notice for what the window shows now, or nil. The first match wins, in this order: not saved, signed out,
-    /// too old, a choice that is gone or refused, something missing after Start was pressed, no lists, offline, not
-    /// answering, still loading.
+    /// too old, a choice that is pinned (refused, or gone), a choice the lists no longer hold, something missing after
+    /// Start was pressed, no lists, offline, not answering, still loading. Only lists that Yak answered in this run
+    /// (`listsAreFresh`) may say that a choice is gone: the lists on disk are cut and may be old.
     public static func resolve(
         health: InstallationHealth, installationName: String, options: NewThreadOptions?, hasWaitedLong: Bool,
-        form: NewThreadForm, hasText: Bool = true, startWasPressed: Bool, saveFailed: Bool, pinned: PanelNotice? = nil
+        form: NewThreadForm, hasText: Bool = true, startWasPressed: Bool, saveFailed: Bool, pinned: PanelNotice? = nil,
+        listsAreFresh: Bool = true, goneWork: PanelNotice? = nil
     ) -> PanelNotice? {
         if saveFailed { return .notSaved }
         switch health {
@@ -92,29 +99,47 @@ public enum PanelNotice: Equatable, Sendable {
         }
         if let pinned { return pinned }
         if let options {
-            if let repo = form.repo, !options.repos.contains(where: { $0.slug == repo }) {
-                return .repositoryGone(repo)
-            }
-            if let id = form.accountID, let account = options.picker.accounts.first(where: { $0.id == id }),
-                !account.usable
-            {
-                return .accountUnusable(account.name)
-            }
-            if let repo = form.repo, options.repos.first(where: { $0.slug == repo })?.setupStatus == "failed" {
-                return .setupFailed(repo)
-            }
+            if let notice = choiceNotice(options: options, form: form, listsAreFresh: listsAreFresh) { return notice }
+            if let goneWork { return goneWork }
             if startWasPressed {
                 if !hasText { return .missingText }
                 if form.repo == nil { return .missingRepository }
             }
         }
-        switch health {
-        case .offline where options == nil, .notAnswering where options == nil: return .noLists
-        case .offline: return .offline
-        case .notAnswering: return .notAnswering(installationName)
+        switch (health, options == nil) {
+        case (.offline, true): return .noLists
+        case (.notAnswering, true): return .noListsNotAnswering(installationName)
+        case (.offline, false): return .offline
+        case (.notAnswering, false): return .notAnswering(installationName)
         default: break
         }
         if hasWaitedLong, options == nil || health == .starting { return .stillLoading }
+        return nil
+    }
+
+    private static func choiceNotice(options: NewThreadOptions, form: NewThreadForm, listsAreFresh: Bool)
+        -> PanelNotice?
+    {
+        func isListed(_ slug: String) -> Bool { options.repos.contains { $0.slug == slug } }
+        if listsAreFresh, let repo = form.repo, !isListed(repo) { return .repositoryGone(repo) }
+        if let id = form.accountID {
+            if let account = options.picker.accounts.first(where: { $0.id == id }) {
+                if !account.usable { return .accountUnusable(account.name) }
+            } else if listsAreFresh {
+                return .accountGone
+            }
+        }
+        if let repo = form.repo, options.repos.first(where: { $0.slug == repo })?.setupStatus == "failed" {
+            return .setupFailed(repo)
+        }
+        var seen: Set<String> = form.repo.map { [$0] } ?? []
+        for extra in form.extraRepositories {
+            if !seen.insert(extra.repo).inserted {
+                return .refusedRepository(
+                    extra.repo, reason: String(localized: "\(extra.repo) is listed twice. Remove one of them."))
+            }
+            if listsAreFresh, !isListed(extra.repo) { return .repositoryGone(extra.repo) }
+        }
         return nil
     }
 }

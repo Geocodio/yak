@@ -376,4 +376,17 @@ private struct Harness {
         #expect(decide(.encodingFailed) == .refuse(OutboxRefusal(code: "encoding_failed", message: "")))
         #expect(decide(.serverTooOld(current: 1)) == .pause(.serverTooOld))
     }
+
+    @Test func aRefusalKeepsTheReasonOfTheFieldAndOldFilesStillDecode() throws {
+        let errors: JSONValue = .object(["repo": .array([.string("No access to this repository.")])])
+        let refused = APIError(status: 422, code: "validation_failed", message: "Not valid", details: ["errors": errors])
+        #expect(
+            OutboxRetryPolicy.decision(for: .server(refused), attempt: 1)
+                == .refuse(
+                    OutboxRefusal(
+                        code: "validation_failed", message: "Not valid", reason: "No access to this repository.",
+                        field: "repo")))
+        let old = try JSONDecoder().decode(OutboxRefusal.self, from: Data(#"{"code":"c","message":"m"}"#.utf8))
+        #expect(old == OutboxRefusal(code: "c", message: "m") && old.reason == nil)
+    }
 }

@@ -11,12 +11,32 @@
         }
       }
     },
+    "%@ does not answer, and your repositories have not loaded yet. Your text is kept." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ does not answer, and your repositories have not loaded yet. Your text is kept."
+          }
+        }
+      }
+    },
     "%@ does not answer. Yak keeps trying and starts this when it is back." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ does not answer. Yak keeps trying and starts this when it is back."
+          }
+        }
+      }
+    },
+    "%@ is listed twice. Remove one of them." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is listed twice. Remove one of them."
           }
         }
       }
