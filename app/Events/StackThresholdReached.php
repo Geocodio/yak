@@ -6,7 +6,7 @@ use App\Models\Thread;
 use Illuminate\Foundation\Events\Dispatchable;
 
 /**
- * A stack crossed a usage mark: `turns`, `hours` or `children`. Nothing is
+ * A stack crossed a usage mark: `turns` or `children`. Nothing is
  * paused; this only lets notification channels react.
  */
 class StackThresholdReached

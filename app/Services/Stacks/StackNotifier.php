@@ -3,7 +3,7 @@
 namespace App\Services\Stacks;
 
 use App\Channels\Slack\UserLookup;
-use App\Mail\HeldEventMail;
+use App\Mail\ThreadNoticeMail;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadNotificationGuard;
@@ -20,12 +20,12 @@ class StackNotifier
 {
     public function __construct(private readonly ThreadNotificationGuard $guard, private readonly UserLookup $slack) {}
 
-    public function notifyOwner(Thread $root, string $subject): void
+    public function notifyOwner(Thread $root, string $subject, ThreadNoticeMail $mail): void
     {
         $owner = User::query()->find($root->effectiveOwnerUserId());
 
         if ($owner !== null) {
-            $this->notifyPerson($owner, $root, $subject);
+            $this->notifyPerson($owner, $root, $subject, $mail);
         }
     }
 
@@ -34,14 +34,14 @@ class StackNotifier
      *
      * @param  iterable<User>  $people
      */
-    public function notifyReady(Thread $root, iterable $people, string $subject): void
+    public function notifyReady(Thread $root, iterable $people, string $subject, ThreadNoticeMail $mail): void
     {
         foreach ($people as $person) {
-            $this->notifyPerson($person, $root, $subject);
+            $this->notifyPerson($person, $root, $subject, $mail);
         }
     }
 
-    private function notifyPerson(User $owner, Thread $root, string $subject): void
+    private function notifyPerson(User $owner, Thread $root, string $subject, ThreadNoticeMail $mail): void
     {
         if (! $this->guard->mayNotify($owner, $root)) {
             return;
@@ -54,7 +54,7 @@ class StackNotifier
         $this->sendSlack($owner, $notice);
 
         try {
-            Mail::to($owner->email)->send(new HeldEventMail($notice));
+            Mail::to($owner->email)->send(clone $mail);
         } catch (Throwable $exception) {
             Log::channel('yak')->warning('Stack notice email failed', ['thread_id' => $root->id, 'error' => $exception->getMessage()]);
         }

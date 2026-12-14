@@ -1,7 +1,7 @@
 <?php
 
 use App\Events\StackThresholdReached;
-use App\Mail\HeldEventMail;
+use App\Mail\ThreadNoticeMail;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
@@ -27,15 +27,15 @@ it('alerts at 50 turns once', function () {
     stackRuns($this->root, 50);
 
     expect(app(StackUsageAlerts::class)->check($this->root))->toHaveCount(1);
-    Mail::assertSent(HeldEventMail::class, 1);
+    Mail::assertSent(ThreadNoticeMail::class, 1);
     Event::assertDispatched(StackThresholdReached::class, fn ($event) => $event->threshold === 'turns' && $event->mark === 1);
 });
 
-it('alerts after 3 hours of activity', function () {
-    stackRuns($this->root, 1, ['started_at' => now()->subHours(4), 'finished_at' => null]);
+it('stays silent however long a stack is open', function () {
+    stackRuns($this->root, 1, ['started_at' => now()->subHours(66), 'finished_at' => null]);
 
-    expect(app(StackUsageAlerts::class)->check($this->root))->toHaveCount(1);
-    Event::assertDispatched(StackThresholdReached::class, fn ($event) => $event->threshold === 'hours');
+    expect(app(StackUsageAlerts::class)->check($this->root))->toBe([]);
+    Mail::assertNothingOutgoing();
 });
 
 it('alerts at 12 children', function () {
@@ -53,7 +53,7 @@ it('does not alert twice for the same mark', function () {
     $alerts->check($this->root->fresh());
 
     expect($alerts->check($this->root->fresh()))->toBe([]);
-    Mail::assertSent(HeldEventMail::class, 1);
+    Mail::assertSent(ThreadNoticeMail::class, 1);
 
     stackRuns($this->root, 50);
     expect($alerts->check($this->root->fresh()))->toHaveCount(1);
@@ -64,7 +64,8 @@ it('uses a generic title for a private stack', function () {
 
     app(StackUsageAlerts::class)->check($this->root);
 
-    Mail::assertSent(HeldEventMail::class, fn (HeldEventMail $mail) => ! str_contains($mail->notice, 'Secret migration') && ! str_contains($mail->notice, 'turns'));
+    Mail::assertSent(ThreadNoticeMail::class, fn (ThreadNoticeMail $mail) => $mail->envelope()->subject === 'A private thread needs you'
+        && ! str_contains($mail->render(), 'Secret migration') && ! str_contains($mail->render(), '50 turns'));
 });
 
 it('does not stop any run', function () {
@@ -105,6 +106,19 @@ it('still notifies and dispatches when the push throws', function () {
     $this->mock(StackUsagePush::class)->shouldReceive('send')->once()->andThrow(new RuntimeException('push down'));
 
     expect(app(StackUsageAlerts::class)->check($this->root))->toHaveCount(1);
-    Mail::assertSent(HeldEventMail::class, 1);
+    Mail::assertSent(ThreadNoticeMail::class, 1);
     Event::assertDispatched(StackThresholdReached::class);
+});
+
+it('names the mark and links the thread in the email', function () {
+    $root = Thread::factory()->create(['title' => 'Tidy the exports', 'owner_user_id' => $this->owner->id]);
+    Thread::factory()->child($root)->count(12)->create();
+    stackRuns($root, 50);
+
+    app(StackUsageAlerts::class)->check($root);
+
+    $mails = Mail::sent(ThreadNoticeMail::class);
+    expect($mails->map(fn (ThreadNoticeMail $mail): string => $mail->envelope()->subject)->all())
+        ->toBe(['50 turns so far: Tidy the exports', '12 sub-threads so far: Tidy the exports']);
+    $mails->each(fn (ThreadNoticeMail $mail) => $mail->assertSeeInHtml(route('threads.show', $root)));
 });

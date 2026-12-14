@@ -11,16 +11,20 @@ export const SCROLL_EVERY_MS = 250;
 export const DRAFT_TEXT_MAX = 1000;
 
 const MAX_PATH = 1024;
+const APP = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const TARGET = /^(app|(file|thread):[A-Za-z0-9_-]{1,64}|code:[^\n]{1,1024})$/;
 
-/** An output a person has open: a target id and, where one target has several views, which view. */
-export type Spot = { target: string; path: string | null };
+/**
+ * An output a person has open: a target id and, where one target has several views, which view. `app` names the app of a
+ * preview with several; absent or null is the default app, which is also what a client that sends none means.
+ */
+export type Spot = { target: string; path: string | null; app?: string | null };
 
 export type DraftAnchor = { kind: 'element'; element: FrameAnchor } | { kind: 'lines'; repo: string; path: string; side: 'old' | 'new' | 'file'; startLine: number; endLine: number };
 
-export type WherePayload = { target: string | null; path: string | null; scrollY: number | null };
-export type CursorPayload = { target: string; path: string | null; anchor: FrameAnchor | null; x: number; y: number; mode: 'point' | 'note' };
-export type NoteDraftPayload = { target: string; path: string | null; anchor: DraftAnchor; text: string | null };
+export type WherePayload = { target: string | null; path: string | null; app?: string; scrollY: number | null };
+export type CursorPayload = { target: string; path: string | null; app?: string; anchor: FrameAnchor | null; x: number; y: number; mode: 'point' | 'note' };
+export type NoteDraftPayload = { target: string; path: string | null; app?: string; anchor: DraftAnchor; text: string | null };
 
 export type LiveState = {
     where: Record<number, { spot: Spot | null; scrollY: number | null; at: number }>;
@@ -31,7 +35,7 @@ export type LiveState = {
 export const EMPTY_LIVE_STATE: LiveState = { where: {}, cursors: {}, drafts: {} };
 
 export function isSameSpot(a: Spot | null, b: Spot | null): boolean {
-    return a !== null && b !== null && a.target === b.target && a.path === b.path;
+    return a !== null && b !== null && a.target === b.target && a.path === b.path && (a.app ?? null) === (b.app ?? null);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -54,6 +58,20 @@ function readPath(value: unknown): string | null | undefined {
 
     // eslint-disable-next-line no-control-regex
     return typeof value === 'string' && value.length <= MAX_PATH && !/[\u0000-\u001F\u007F]/.test(value) ? value : undefined;
+}
+
+/** Absent is the default app; `undefined` when the value is not a valid app name. */
+function readApp(value: unknown): string | null | undefined {
+    if (value === undefined || value === null) {
+        return null;
+    }
+
+    return typeof value === 'string' && value.length <= 20 && APP.test(value) ? value : undefined;
+}
+
+/** The wire and state shape of an app: the key is left out for the default app, so a spot of one app looks the same as before apps existed. */
+export function appKey(app: string | null | undefined): { app?: string } {
+    return app ? { app } : {};
 }
 
 function isLine(value: unknown): value is number {
@@ -96,12 +114,13 @@ export function readWherePayload(payload: unknown): WherePayload | null {
 
     const { target, scrollY } = payload;
     const path = readPath(payload.path);
+    const app = readApp(payload.app);
 
-    if (path === undefined || (target !== null && !isTarget(target)) || (scrollY !== null && !isFraction(scrollY))) {
+    if (path === undefined || app === undefined || (target !== null && !isTarget(target)) || (scrollY !== null && !isFraction(scrollY))) {
         return null;
     }
 
-    return { target, path, scrollY };
+    return { target, path, ...appKey(app), scrollY };
 }
 
 export function readCursorPayload(payload: unknown): CursorPayload | null {
@@ -111,18 +130,19 @@ export function readCursorPayload(payload: unknown): CursorPayload | null {
 
     const { target, x, y, mode } = payload;
     const path = readPath(payload.path);
+    const app = readApp(payload.app);
 
-    if (!isTarget(target) || path === undefined || (mode !== 'point' && mode !== 'note')) {
+    if (!isTarget(target) || path === undefined || app === undefined || (mode !== 'point' && mode !== 'note')) {
         return null;
     }
 
     if (payload.anchor === null) {
-        return { target, path, anchor: null, x: 0, y: 0, mode };
+        return { target, path, ...appKey(app), anchor: null, x: 0, y: 0, mode };
     }
 
     const anchor = readAnchor(payload.anchor);
 
-    return anchor === null || !isFraction(x) || !isFraction(y) ? null : { target, path, anchor, x, y, mode };
+    return anchor === null || !isFraction(x) || !isFraction(y) ? null : { target, path, ...appKey(app), anchor, x, y, mode };
 }
 
 export function readNoteDraftPayload(payload: unknown): NoteDraftPayload | null {
@@ -132,9 +152,10 @@ export function readNoteDraftPayload(payload: unknown): NoteDraftPayload | null 
 
     const { target, text } = payload;
     const path = readPath(payload.path);
+    const app = readApp(payload.app);
     const anchor = readDraftAnchor(payload.anchor);
 
-    if (!isTarget(target) || path === undefined || anchor === null) {
+    if (!isTarget(target) || path === undefined || app === undefined || anchor === null) {
         return null;
     }
 
@@ -142,11 +163,11 @@ export function readNoteDraftPayload(payload: unknown): NoteDraftPayload | null 
         return null;
     }
 
-    return { target, path, anchor, text };
+    return { target, path, ...appKey(app), anchor, text };
 }
 
 export function applyWhere(state: LiveState, senderId: number, payload: WherePayload, now: number): LiveState {
-    const spot = payload.target === null ? null : { target: payload.target, path: payload.path };
+    const spot = payload.target === null ? null : { target: payload.target, path: payload.path, ...appKey(payload.app) };
     const earlier = state.where[senderId];
     // Moving within the same spot (a scroll) keeps the time the person arrived, which orders the join chip.
     const isStaying = earlier !== undefined && isSameSpot(earlier.spot, spot);
@@ -171,7 +192,7 @@ export function applyCursor(state: LiveState, senderId: number, payload: CursorP
         return { ...state, cursors: rest };
     }
 
-    const entry = { spot: { target: payload.target, path: payload.path }, anchor: payload.anchor, x: payload.x, y: payload.y, mode: payload.mode, at: now };
+    const entry = { spot: { target: payload.target, path: payload.path, ...appKey(payload.app) }, anchor: payload.anchor, x: payload.x, y: payload.y, mode: payload.mode, at: now };
 
     return { ...state, cursors: { ...state.cursors, [senderId]: entry } };
 }
@@ -183,7 +204,7 @@ export function applyNoteDraft(state: LiveState, senderId: number, payload: Note
         return { ...state, drafts: rest };
     }
 
-    const entry = { spot: { target: payload.target, path: payload.path }, anchor: payload.anchor, text: payload.text, at: now };
+    const entry = { spot: { target: payload.target, path: payload.path, ...appKey(payload.app) }, anchor: payload.anchor, text: payload.text, at: now };
 
     return { ...state, drafts: { ...state.drafts, [senderId]: entry } };
 }

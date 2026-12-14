@@ -56,6 +56,8 @@ it('answers a second forward by the same person with a link and starts nothing',
         ->and(EmailMessage::seen(['two@sender.test']))->toBeTrue();
     Mail::assertQueued(EmailNotHandledMail::class, fn (EmailNotHandledMail $mail) => $mail->reason === EmailNotHandledMail::REASON_DUPLICATE_FORWARD
         && $mail->threadUrl === TaskPageUrl::for(YakTask::query()->sole())
+        && str_contains($mail->render(), (string) $mail->threadUrl)
+        && ! str_contains($mail->render(), EmailNotHandledMail::REASON_DUPLICATE_FORWARD)
         && $mail->hasTo('jane@sender.test'));
 });
 

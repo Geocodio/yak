@@ -50,6 +50,41 @@
       "type": "integer",
       "description": "Seconds to wait for the health probe to answer.",
       "minimum": 1
+    },
+    "apps": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The apps the preview serves. Each gets its own hostname; the default app keeps the preview's plain hostname. Without apps there is one implicit app.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 20,
+            "description": "Lowercase letters, digits and single dashes. Unique."
+          },
+          "default": {
+            "type": "boolean",
+            "description": "Marks the default app. At most one app sets it; without one, the first app is the default."
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535,
+            "description": "The port this app listens on. Falls back to the top-level port."
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^/",
+            "description": "The path the panel opens first for this app. Defaults to /."
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
     }
   },
   "required": [

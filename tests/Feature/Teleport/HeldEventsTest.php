@@ -9,7 +9,7 @@ use App\Enums\ThreadSandboxState;
 use App\Jobs\HandlePullRequestSummonJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\TriageReviewJob;
-use App\Mail\HeldEventMail;
+use App\Mail\ThreadNoticeMail;
 use App\Models\ClaudeAccount;
 use App\Models\GitHubInstallationToken;
 use App\Models\HeldThreadEvent;
@@ -117,8 +117,8 @@ it('keeps event content out of the notice for a private thread', function () {
         && ! str_contains($request['text'], 'Sensitive')
         && ! str_contains($request['text'], 'secret cache')
         && ! str_contains($request['text'], HELD_PR));
-    Mail::assertSent(HeldEventMail::class, fn (HeldEventMail $mail) => str_contains($mail->notice, 'Private thread')
-        && ! str_contains($mail->notice, 'Sensitive') && ! str_contains($mail->notice, HELD_PR));
+    Mail::assertSent(ThreadNoticeMail::class, fn (ThreadNoticeMail $mail) => $mail->envelope()->subject === 'A private thread needs you'
+        && ! str_contains($mail->render(), 'Sensitive') && ! str_contains($mail->render(), 'secret cache') && ! str_contains($mail->render(), HELD_PR));
 });
 
 it('names the thread and pull request for a team thread', function () {
@@ -127,7 +127,7 @@ it('names the thread and pull request for a team thread', function () {
 
     app(HeldEvents::class)->holdIfDeviceOwned($task, HeldEventKind::CiFailed, 't', 's');
 
-    Mail::assertSent(HeldEventMail::class, fn (HeldEventMail $mail) => str_contains($mail->notice, 'Fix the secret cache') && str_contains($mail->notice, HELD_PR));
+    Mail::assertSent(ThreadNoticeMail::class, fn (ThreadNoticeMail $mail) => $mail->envelope()->subject === 'Waiting on your computer: Fix the secret cache' && str_contains($mail->render(), HELD_PR));
 });
 
 it('tints a held event after 24 hours', function () {

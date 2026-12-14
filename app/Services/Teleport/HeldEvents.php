@@ -5,7 +5,7 @@ namespace App\Services\Teleport;
 use App\Channels\Slack\UserLookup;
 use App\Enums\HeldEventKind;
 use App\Enums\ThreadOwnerSide;
-use App\Mail\HeldEventMail;
+use App\Mail\ThreadNoticeMail;
 use App\Models\HeldThreadEvent;
 use App\Models\Thread;
 use App\Models\User;
@@ -107,7 +107,7 @@ class HeldEvents
         $this->sendSlack($owner, $notice);
 
         try {
-            Mail::to($owner->email)->send(new HeldEventMail($notice));
+            Mail::to($owner->email)->send(ThreadNoticeMail::heldEvent($thread, $event));
         } catch (Throwable $exception) {
             Log::channel('yak')->warning('Held event email failed', ['thread_id' => $thread->id, 'error' => $exception->getMessage()]);
         }

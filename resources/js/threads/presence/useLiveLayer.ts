@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { ThreadData } from '@/types/threads';
-import { cursorsAt, draftsAt, peopleAt, type Spot } from './liveLayer';
+import { appKey, cursorsAt, draftsAt, peopleAt, type Spot } from './liveLayer';
 import { createLiveLayer } from './liveStore';
 import { threadPresence, useMultiplayer } from './threadPresence';
 
@@ -26,10 +26,11 @@ export function useLiveSnapshot() {
 export function useReportSpot(spot: Spot | null): void {
     const target = spot?.target ?? null;
     const path = spot?.path ?? null;
+    const app = spot?.app ?? null;
 
     useEffect(() => {
-        liveLayer.report(target === null ? null : { target, path });
-    }, [target, path]);
+        liveLayer.report(target === null ? null : { target, path, ...appKey(app) });
+    }, [target, path, app]);
 
     useEffect(() => () => liveLayer.report(null), []);
 }
@@ -40,9 +41,10 @@ export function useLiveSpot(thread: Pick<ThreadData, 'id' | 'sharedWorkStartedAt
     const snapshot = useLiveSnapshot();
     const target = spot?.target ?? null;
     const path = spot?.path ?? null;
+    const app = spot?.app ?? null;
 
     return useMemo(() => {
-        const at = target === null ? null : { target, path };
+        const at = target === null ? null : { target, path, ...appKey(app) };
 
         if (at === null || others.length === 0 || snapshot.threadId !== thread.id) {
             return { others: [], cursors: [], drafts: [], isPointerVisible: snapshot.isPointerVisible };
@@ -54,5 +56,5 @@ export function useLiveSpot(thread: Pick<ThreadData, 'id' | 'sharedWorkStartedAt
             drafts: draftsAt(snapshot.state, members, myId, at),
             isPointerVisible: snapshot.isPointerVisible,
         };
-    }, [snapshot, members, others.length, myId, target, path, thread.id]);
+    }, [snapshot, members, others.length, myId, target, path, app, thread.id]);
 }

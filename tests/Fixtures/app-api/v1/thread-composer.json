@@ -292,6 +292,14 @@
         "ownerSide": "yak",
         "parentThreadId": null,
         "preview": {
+            "apps": [
+                {
+                    "isDefault": true,
+                    "name": "default",
+                    "path": "/",
+                    "url": null
+                }
+            ],
             "awakeCap": 8,
             "canRestore": true,
             "coldStartCommand": null,
@@ -308,6 +316,14 @@
             "state": "destroyed",
             "targets": [
                 {
+                    "apps": [
+                        {
+                            "isDefault": true,
+                            "name": "default",
+                            "path": "/",
+                            "url": null
+                        }
+                    ],
                     "canRestore": true,
                     "kind": "general",
                     "state": "destroyed",

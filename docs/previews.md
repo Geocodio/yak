@@ -10,7 +10,7 @@ Yak has two kinds of preview.
 | Shows | The work as it happens, before any pull request exists | The branch of an open pull request |
 | Where you open it | The Preview panel on the thread page | The "View deployment" button on the pull request, or the Deployments page |
 | Enabled by | `.yak/preview.yml` in the primary repository | The "Branch deployments" setting on the repository |
-| Address | `t-<random>.<host>` | `<repo>-<branch>.<host>` |
+| Address | `t-<random>.<host>`, and `t-<random>--<app>.<host>` for each extra app | `<repo>-<branch>.<host>`, and `<repo>-<branch>--<app>.<host>` for each extra app |
 | Wakes on | Opening the panel or the address | The first request |
 
 ## Thread previews
@@ -115,6 +115,37 @@ Each deployment's page has a timestamped activity log. Every command Yak runs in
 **"Preview unavailable" appears.** The deployment failed to boot. Open its page in Deployments to see the failure reason and the phase that stalled (`cold_start`, `checkout_refresh` or `health_probe`). Common causes: a broken `cold_start` command, migrations that fail on the branch, or a health probe path that returns 404 on the new code.
 
 **The template is stale after a dependency update.** Use "Rebuild from latest template" on the deployment page, or "Rebuild all previews" in the repository's **Previews** section. A rebuild resets the container's database and files.
+
+## Several apps
+
+A repository that runs more than one app, such as a `web` front end and an `api`, lists them under `apps` in `.yak/preview.yml`. See [Repository config](repo-config.md#previewyml) for the keys. Without `apps`, nothing changes: the preview serves one app on its base address.
+
+Each app gets its own hostname. The default app keeps the base address. Every other app adds `--<app>` after it:
+
+| | Thread preview | Branch deployment |
+|---|---|---|
+| Default app | `t-<random>.<host>` | `<repo>-<branch>.<host>` |
+| Another app | `t-<random>--<app>.<host>` | `<repo>-<branch>--<app>.<host>` |
+
+The default app is the one marked `default: true`. When no app is marked, it is the first one in the list. The default app answers only on the base address: a `--<name>` address for it, or for a repository without `apps`, is an unknown address.
+
+An app receives its own hostname in the `Host` header, so it can route on it. Or give each app its own `port` and let the dev servers listen on different ports.
+
+### Waking and health
+
+Opening any app wakes the whole preview. `cold_start` runs once, not once per app. The health probe checks the default app, on its own `port` when it sets one.
+
+### The Preview panel
+
+When a thread preview has two or more apps, an app switcher appears next to the target picker. Each app remembers the path you opened in it while the panel is open. A new app opens at its `path`, or `/`. An app without an address is a greyed-out entry with a tooltip. On a narrow panel the width switch is hidden.
+
+Notes you leave on the running app belong to the app you made them on.
+
+### Sign-in and sharing
+
+Sign-in is per address. It happens on its own the first time you open an app, so the first visit to each app takes one extra redirect. Share links on the deployment page are per app.
+
+If you add an app after a deployment was created, and the deployment's address has no room for it, the app shows "Rebuild this preview to reach this app". Rebuilding the deployment gives it a fresh address that fits every app, so the old address stops working. Yak sizes that address from the branch's own `.yak/preview.yml` when the pull request changes it, and from the default branch's otherwise.
 
 ## Preview repair
 

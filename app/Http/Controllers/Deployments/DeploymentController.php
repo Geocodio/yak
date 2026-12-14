@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers\Deployments;
 
+use App\DataTransferObjects\PreviewApp;
+use App\DataTransferObjects\PreviewManifest;
 use App\Enums\DeploymentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\BranchDeployment;
 use App\Models\DeploymentLog;
 use App\Support\DeploymentPresentation;
 use App\Support\HibernationDuration;
+use App\Support\PreviewHost;
 use App\Support\ReleaseBranch;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -44,6 +47,7 @@ class DeploymentController extends Controller
 
         return Inertia::render('Deployments/Show', [
             'deployment' => fn () => $this->deploymentData($deployment),
+            'apps' => fn () => $this->appsData($deployment, $controls === [] ? null : $request->session()->get('mintedToken')),
             ...$controls,
             'logs' => fn () => $this->recentLogs($deployment),
             'pollInterval' => fn () => $this->pollInterval($deployment),
@@ -113,6 +117,33 @@ class DeploymentController extends Controller
     }
 
     /**
+     * One entry per app: its URL, and its share URL while a freshly minted token is flashed. An app whose
+     * hostname would not fit a DNS label needs a rebuild and has neither.
+     *
+     * @return list<array{name: string, url: ?string, shareUrl: ?string, isDefault: bool, needsRebuild: bool}>
+     */
+    private function appsData(BranchDeployment $deployment, mixed $mintedToken): array
+    {
+        $manifest = PreviewManifest::fromArray($deployment->preview_manifest ?? $deployment->repository->settings()->previewManifest());
+        $apps = $manifest->apps;
+        usort($apps, fn (PreviewApp $left, PreviewApp $right): int => $right->isDefault <=> $left->isDefault);
+
+        return array_map(function (PreviewApp $app) use ($deployment, $mintedToken): array {
+            $appName = $app->isDefault ? null : $app->name;
+            $fits = PreviewHost::appHostnameFits($deployment->hostname, $appName);
+            $host = PreviewHost::appHostname($deployment->hostname, $appName);
+
+            return [
+                'name' => $app->name,
+                'url' => $fits ? "https://{$host}" : null,
+                'shareUrl' => $fits && is_string($mintedToken) ? "https://{$host}/_share/{$mintedToken}/" : null,
+                'isDefault' => $app->isDefault,
+                'needsRebuild' => ! $fits,
+            ];
+        }, $apps);
+    }
+
+    /**
      * Sub-minute access times read as "less than a minute ago" so polling does not tick through seconds.
      */
     private function lastAccessedAgo(BranchDeployment $deployment): ?string
@@ -149,7 +180,7 @@ class DeploymentController extends Controller
         $manifest = $deployment->preview_manifest ?? $deployment->repository->settings()->previewManifest() ?? [];
 
         return [
-            'port' => (int) ($manifest['port'] ?? config('yak.deployments.default_port')),
+            'port' => PreviewManifest::fromArray($manifest)->defaultPort(),
             'healthProbePath' => (string) ($manifest['health_probe_path'] ?? '/'),
             'coldStart' => (string) ($manifest['cold_start'] ?? ''),
             'checkoutRefresh' => (string) ($manifest['checkout_refresh'] ?? ''),

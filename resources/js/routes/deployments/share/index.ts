@@ -59,7 +59,7 @@ store.post = (args: { deployment: string | { public_id: string } } | [deployment
 
 /**
 * @see \App\Http\Controllers\Deployments\ShareLinkController::destroy
-* @see app/Http/Controllers/Deployments/ShareLinkController.php:29
+* @see app/Http/Controllers/Deployments/ShareLinkController.php:30
 * @route '/deployments/{deployment}/share'
 */
 export const destroy = (args: { deployment: string | { public_id: string } } | [deployment: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -74,7 +74,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Deployments\ShareLinkController::destroy
-* @see app/Http/Controllers/Deployments/ShareLinkController.php:29
+* @see app/Http/Controllers/Deployments/ShareLinkController.php:30
 * @route '/deployments/{deployment}/share'
 */
 destroy.url = (args: { deployment: string | { public_id: string } } | [deployment: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -107,7 +107,7 @@ destroy.url = (args: { deployment: string | { public_id: string } } | [deploymen
 
 /**
 * @see \App\Http\Controllers\Deployments\ShareLinkController::destroy
-* @see app/Http/Controllers/Deployments/ShareLinkController.php:29
+* @see app/Http/Controllers/Deployments/ShareLinkController.php:30
 * @route '/deployments/{deployment}/share'
 */
 destroy.delete = (args: { deployment: string | { public_id: string } } | [deployment: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({

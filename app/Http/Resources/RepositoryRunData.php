@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\DataTransferObjects\PreviewManifest;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
@@ -307,7 +308,7 @@ final class RepositoryRunData
         $manifest = $repository->preview_manifest ?? [];
         $remembered = [
             'testCommand' => filled($repository->test_command) ? (string) $repository->test_command : null,
-            'previewPort' => isset($manifest['port']) ? (int) $manifest['port'] : null,
+            'previewPort' => isset($manifest['port']) || isset($manifest['apps']) ? PreviewManifest::fromArray($manifest)->defaultPort() : null,
             'startCommand' => filled($manifest['cold_start'] ?? null) ? (string) $manifest['cold_start'] : null,
             'snapshot' => filled($repository->sandbox_snapshot)
                 ? 'Saved' . ($repository->sandbox_base_version === null ? '' : ", sandbox base version {$repository->sandbox_base_version}")

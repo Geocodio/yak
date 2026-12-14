@@ -6,6 +6,7 @@ use App\Jobs\Deployments\RebuildDeploymentJob;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Services\DeploymentContainerManager;
+use App\Support\PreviewHost;
 use Illuminate\Http\Client\ConnectionException;
 use Mockery\MockInterface;
 
@@ -143,3 +144,22 @@ function mockRebuildManager(string $expectedCommitSha): MockInterface
 
     return $manager;
 }
+
+it('gives a rebuilt deployment a fresh hostname when an app of its recipe does not fit', function () {
+    $repo = Repository::factory()->create([
+        'slug' => 'example-repo',
+        'preview_manifest' => ['port' => 3000, 'apps' => [['name' => 'web', 'default' => true], ['name' => 'dashboard']]],
+    ]);
+    $deployment = BranchDeployment::factory()->for($repo)->running()->create([
+        'hostname' => 'example-repo-' . str_repeat('x', 40) . '.yak.example.com',
+        'current_commit_sha' => 'sha',
+    ]);
+    $old = $deployment->hostname;
+    mockRebuildManager('sha');
+
+    (new RebuildDeploymentJob($deployment->id))->handle(app(DeploymentContainerManager::class));
+
+    $fresh = $deployment->fresh();
+    expect($fresh->hostname)->not->toBe($old)
+        ->and(PreviewHost::appHostnameFits($fresh->hostname, 'dashboard'))->toBeTrue();
+});

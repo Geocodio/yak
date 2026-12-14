@@ -174,7 +174,16 @@
         "shareLink": null,
         "mintedUrl": null,
         "logs": [],
-        "pollInterval": 15000
+        "pollInterval": 15000,
+        "apps": [
+            {
+                "name": "default",
+                "url": "https://commodi-fugiat-at-quia.yak.example.com",
+                "shareUrl": null,
+                "isDefault": true,
+                "needsRebuild": false
+            }
+        ]
     },
     "url": "/deployments/n1t44bnm",
     "version": "59d57d92dbfc5dd06c6a0e685625ce4c",

@@ -76,6 +76,8 @@ export type ThreadPreviewTarget = {
     url: string | null;
     state: string;
     canRestore: boolean;
+    /** The apps of this target's own sandbox, default first. */
+    apps: ThreadPreviewApp[];
 };
 
 export type ThreadPreviewData = {
@@ -91,7 +93,16 @@ export type ThreadPreviewData = {
     teleportCommand: string | null;
     port: number | null;
     coldStartCommand: string | null;
+    apps: ThreadPreviewApp[];
     setup: ThreadPreviewSetup;
+};
+
+/** One app of the preview, default first; `url` is null when its hostname would not fit a DNS label. */
+export type ThreadPreviewApp = {
+    name: string;
+    url: string | null;
+    path: string;
+    isDefault: boolean;
 };
 
 /** The latest request the Preview card made of Claude. */
@@ -283,8 +294,8 @@ export type ThreadActions = { canStop: boolean; canRetry: boolean; canCancel: bo
 /** `otherOptions` are the active repositories Yak did not offer; the "Another repository" picker lists them. */
 export type RepositoryQuestion = { prompt: string; options: string[]; otherOptions: string[]; selected: string | null; canAnswer: boolean };
 
-/** The newest research report of a thread; mirrors `App\Http\Resources\ThreadResearchReportData`. */
-export type ThreadResearchReport = {
+/** One research report of a thread. */
+export type ResearchReport = {
     title: string;
     summary: string | null;
     readingTime: string | null;
@@ -297,6 +308,9 @@ export type ThreadResearchReport = {
     /** The last thread event of that run. */
     afterSequence: number;
 };
+
+/** The newest research report of a thread and the ones before it, oldest first; mirrors `App\Http\Resources\ThreadResearchReportData`. */
+export type ThreadResearchReport = ResearchReport & { earlier: ResearchReport[] };
 
 /** Props of the `Threads/Show` page; mirrors `App\Http\Resources\ThreadPageData`. */
 export type ThreadPageData = {

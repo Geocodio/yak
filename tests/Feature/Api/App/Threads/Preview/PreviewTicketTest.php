@@ -1,10 +1,12 @@
 <?php
 
+use App\DataTransferObjects\PreviewManifest;
 use App\Enums\ThreadShareMode;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\PreviewAccess;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\ThreadSharing;
 use Carbon\CarbonImmutable;
 use Tests\Support\ContractFixture;
@@ -157,4 +159,58 @@ it('refuses without a token, with a revoked phone and with a computer token', fu
 
     [, $computerHeaders] = phoneWithHeaders(['user_id' => $this->owner->id], isPhone: false);
     $this->postJson($path, [], $computerHeaders)->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
+});
+
+function cacheAppManifest(Thread $thread): void
+{
+    app(ThreadPreviewDevServer::class)->cacheManifest($thread, PreviewManifest::fromArray([
+        'port' => 3000,
+        'apps' => [['name' => 'web', 'default' => true], ['name' => 'api', 'port' => 4000]],
+    ]));
+}
+
+it('mints on the app hostname, valid for that host and not the base host', function () {
+    cacheAppManifest($this->thread);
+    $response = $this->postJson(previewTicketPath($this->thread), ['app' => 'api', 'path' => '/health'], phoneHeadersFor($this->owner))->assertOk();
+    $parts = previewTicketParts($response->json('url'));
+
+    expect($parts['host'])->toBe('t-k3m9p2qa7x--api.yak.example.com')
+        ->and(app(PreviewAccess::class)->redeemTicket($this->host, $parts['ticket']))->toBeNull()
+        ->and(app(PreviewAccess::class)->redeemTicket($parts['host'], $parts['ticket']))->toBe($this->owner->id);
+});
+
+it('mints on the base host for the default app', function () {
+    cacheAppManifest($this->thread);
+    $response = $this->postJson(previewTicketPath($this->thread), ['app' => 'web'], phoneHeadersFor($this->owner))->assertOk();
+
+    expect(previewTicketParts($response->json('url'))['host'])->toBe($this->host);
+});
+
+it('refuses an app the manifest does not declare', function () {
+    cacheAppManifest($this->thread);
+
+    $this->postJson(previewTicketPath($this->thread), ['app' => 'nope'], phoneHeadersFor($this->owner))
+        ->assertUnprocessable()->assertJsonStructure(['details' => ['errors' => ['app']]]);
+});
+
+it('refuses the default app name when the manifest declares no apps', function () {
+    app(ThreadPreviewDevServer::class)->cacheManifest($this->thread, PreviewManifest::fromArray(['port' => 3000]));
+
+    $this->postJson(previewTicketPath($this->thread), ['app' => 'default'], phoneHeadersFor($this->owner))
+        ->assertUnprocessable()->assertJsonStructure(['details' => ['errors' => ['app']]]);
+});
+
+it('refuses a too long app name', function () {
+    cacheAppManifest($this->thread);
+
+    $this->postJson(previewTicketPath($this->thread), ['app' => str_repeat('a', 64)], phoneHeadersFor($this->owner))->assertUnprocessable();
+});
+
+it('answers a hidden thread with an app exactly like a missing one', function () {
+    $hidden = privateThreadOf($this->owner);
+    cacheAppManifest($hidden);
+    $headers = phoneHeadersFor(User::factory()->create());
+
+    $missing = $this->postJson('/api/app/v1/threads/zzzzzzzz/preview/ticket', ['app' => 'api'], $headers)->assertNotFound();
+    $this->postJson(previewTicketPath($hidden), ['app' => 'api'], $headers)->assertNotFound()->assertExactJson($missing->json());
 });

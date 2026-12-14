@@ -52,6 +52,16 @@ it('creates one Artifact row per file and moves files out of the .yak-artifacts 
     expect(is_dir($artifactsDir))->toBeFalse();
 });
 
+it('does not keep the copy of the earlier report that a research follow-up read', function () {
+    $task = YakTask::factory()->create();
+    $artifactsDir = Storage::disk('artifacts')->path("{$task->id}/.yak-artifacts");
+    mkdir($artifactsDir, 0755, true);
+    file_put_contents($artifactsDir . '/' . Artifact::PREVIOUS_REPORT_FILENAME, '<html>report</html>');
+
+    expect(ArtifactPersister::persist($task))->toBe([])
+        ->and(Artifact::where('yak_task_id', $task->id)->count())->toBe(0);
+});
+
 it('dispatches RenderVideoJob for webm artifacts so the Remotion pipeline picks them up', function () {
     $task = YakTask::factory()->create();
 

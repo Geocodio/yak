@@ -34,7 +34,7 @@ These switches apply to every device you turned push on for. All start on.
 |---|---|---|
 | Needs you | Yak asks you a question; a thread is blocked by a usage limit, an exposed credential or a failed sandbox rebuild; a turn fails; a turn is stopped by the runaway guard; an event waits for you on a thread that is on a paired computer; a sub-thread escalates to its parent | The person who last drove the thread. Blocks also go to the thread's owner. Waiting events go to the owner. |
 | Turn finished | Yak finishes a turn | The person who started that turn |
-| High usage | A main thread and its sub-threads cross a usage mark: every 50 turns, every 3 hours of activity or every 12 sub-threads (defaults) | The owner of the main thread |
+| High usage | A main thread and its sub-threads cross a usage mark: every 50 turns or every 12 sub-threads (defaults) | The owner of the main thread |
 | Your request started | Yak begins a request you had waiting in a thread with other people | The person who sent the request |
 | Mentions | Somebody mentions you in a comment | The person mentioned |
 | Decisions | Your work waits for a decision, or the team made one about it | The people whose requests it is about |
@@ -55,7 +55,7 @@ If a device's last push failed, the row says so.
 ## Slack and email
 
 - **Slack direct messages**: a switch on your Profile page. When on, Yak messages you in Slack when a task you started needs an answer, has a PR ready or failed. It applies to tasks that start from Linear, the dashboard, email and automation. Slack tasks reach you through the Slack thread, and GitHub tasks through the pull request. Mentions in Slack threads are not affected. Account problems (usage limit, invalid or expiring token) also use this switch for the Slack message.
-- **Email**: account problems and events waiting on a paired computer also arrive by email at your sign-in address.
+- **Email**: account problems, events waiting on a paired computer, high usage, a sub-thread that hit its usage limit, and "ready for review" for a thread with sub-threads also arrive by email at your sign-in address. Each email links to the thread or the settings page. An email about a private thread never shows its title or content.
 - **Extra email addresses**: the "Email to Yak" card on your Profile page lists the addresses Yak accepts forwarded email from. Add an address and confirm it from the email Yak sends there. These addresses start tasks. They do not receive notifications. See [Channels](channels.md).
 
 ## Who is told
