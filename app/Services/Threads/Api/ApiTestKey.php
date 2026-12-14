@@ -175,6 +175,7 @@ class ApiTestKey
             ! mb_check_encoding($value, 'UTF-8') => 'The command printed text that is not valid UTF-8.',
             preg_match('/[\p{Cc}]/u', $value) === 1 => 'The command printed control characters.',
             preg_match('/[\s\p{Z}]/u', $value) === 1 => 'The last line of output has spaces in it.',
+            preg_match('/[^\x21-\x7E]/', $value) === 1 => 'The key has characters outside plain ASCII.',
             default => null,
         };
     }

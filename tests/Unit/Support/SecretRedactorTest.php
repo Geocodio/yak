@@ -64,3 +64,11 @@ it('redactSecret leaves a secret of fewer than 4 characters alone', function () 
     expect(SecretRedactor::redactSecret('abc a/b', 'a/b'))->toBe('abc a/b')
         ->and(SecretRedactor::forms('a/b'))->toBe([]);
 });
+
+it('forms cover the HTML escaped form and JSON hex escapes in either case', function () {
+    $forms = SecretRedactor::forms("a<b>&'\"c");
+
+    expect($forms)->toContain('a&lt;b&gt;&amp;&#039;&quot;c')
+        ->toContain('a\\u003cb\\u003e\\u0026\\u0027\\u0022c')
+        ->toContain('a\\u003Cb\\u003E\\u0026\\u0027\\u0022c');
+});

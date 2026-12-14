@@ -243,7 +243,7 @@ it('places the key in the query, a header or a bearer token without it being an 
 
 it('removes the key in every form the app repeats it in', function (): void {
     $port = ($this->server)();
-    $key = 'ab/cd+é"\\' . bin2hex(random_bytes(10));
+    $key = 'ab/cd+<&\'"\\' . bin2hex(random_bytes(10));
 
     $result = ($this->send)($port, '/leak', keyConfig: $this->keyHeader, key: $key);
     $everything = $result->body . json_encode($result->headers);
@@ -259,7 +259,7 @@ it('removes the key in every form the app repeats it in', function (): void {
 
 it('removes a key that straddles the cut and a key that straddles the end of what was read', function (int $offsetFromEnd): void {
     $port = ($this->server)();
-    $key = 'Kq' . bin2hex(random_bytes(20)) . '/é';
+    $key = 'Kq' . bin2hex(random_bytes(20)) . '/+%';
     $margin = max(array_map('strlen', SecretRedactor::forms($key)));
     $edge = SandboxCurl::BODY_BYTES + $margin;
 
@@ -312,10 +312,10 @@ it('refuses a URL over 64 KB with the key in it without sending', function (): v
     $input = ApiRequestInput::fromArray([
         'method' => 'GET',
         'path' => '/echo',
-        'parameters' => array_map(fn (int $index): array => ['name' => "p{$index}", 'value' => str_repeat('a', 7500), 'isOn' => true], range(1, 8)),
+        'parameters' => array_map(fn (int $index): array => ['name' => "p{$index}", 'value' => str_repeat('a', 8000), 'isOn' => true], range(1, 8)),
     ]);
 
-    $result = $this->curl->send($this->thread, 'long-url', $port, $input, new ApiTestKeyConfig('K', 'c', 'query', 'k'), str_repeat('é', 2000), [], 10);
+    $result = $this->curl->send($this->thread, 'long-url', $port, $input, new ApiTestKeyConfig('K', 'c', 'query', 'k'), str_repeat('~', 4000), [], 10);
 
     expect($result->error)->toBe('too_large')->and($this->sandbox->commands)->toBeEmpty();
 });
@@ -388,6 +388,8 @@ it('hides what it cannot read and refuses what cannot be hidden', function (): v
     $port = ($this->server)();
 
     expect(fn () => ($this->send)($port, keyConfig: $this->keyHeader, key: 'abc'))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => ($this->send)($port, keyConfig: $this->keyHeader, key: 'abcdé'))->toThrow(InvalidArgumentException::class, 'A test key can only hold printable ASCII without spaces.')
+        ->and(fn () => ($this->send)($port, keyConfig: $this->keyHeader, key: 'abc def'))->toThrow(InvalidArgumentException::class)
         ->and(fn () => ($this->send)($port, secrets: ['xy']))->toThrow(InvalidArgumentException::class)
         ->and(($this->send)($port, secrets: [''])->status)->toBe(200)
         ->and($this->sandbox->commands)->toHaveCount(3);

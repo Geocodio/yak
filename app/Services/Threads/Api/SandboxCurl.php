@@ -90,6 +90,8 @@ BASH;
     ) {}
 
     /**
+     * `$seconds` must stay under 60 minutes: a call directory older than that is removed by the next send.
+     *
      * @param  list<string>  $secrets  every value to remove from the answer; the key sent is added
      *
      * @throws SandboxCommandFailed when the sandbox cannot run the scripts
@@ -116,6 +118,10 @@ BASH;
 
         $config = $this->config($url, $input, $keyConfig, $key, $seconds, $host, "{$this->directory}/{$callId}");
         $secrets = array_values(array_filter([...$secrets, $key], fn (?string $secret): bool => $secret !== null));
+
+        if ($key !== null && preg_match('/\A[\x21-\x7E]+\z/D', $key) !== 1) {
+            throw new InvalidArgumentException('A test key can only hold printable ASCII without spaces.');
+        }
 
         foreach ($secrets as $secret) {
             if ($secret !== '' && strlen($secret) < 4) {

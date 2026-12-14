@@ -69,6 +69,7 @@ it('refuses output a URL or header cannot hold', function (string $output, strin
     'inner space' => ['abc def', 'has spaces in it'],
     'control' => ["abc\x01def", 'control characters'],
     'bad utf-8' => ["abc\xff", 'not valid UTF-8'],
+    'outside ascii' => ['abcdé', 'The key has characters outside plain ASCII.'],
     'too short' => ['abc', 'The command printed a key shorter than 4 characters.'],
     'too long' => [str_repeat('a', 4097), 'more than 4 KB'],
 ]);

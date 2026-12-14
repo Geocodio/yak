@@ -62,7 +62,7 @@ switch ($path) {
     case '/leak':
         header('X-Leaked: ' . $key);
         header('Content-Type: text/plain; charset=utf-8');
-        echo implode("\n", [$key, rawurlencode($key), urlencode($key), strtolower(rawurlencode($key)), json_encode($key), json_encode($key, JSON_UNESCAPED_SLASHES), json_encode(['k' => $key])]);
+        echo implode("\n", [$key, rawurlencode($key), urlencode($key), strtolower(rawurlencode($key)), json_encode($key), json_encode($key, JSON_UNESCAPED_SLASHES), json_encode(['k' => $key]), json_encode($key, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT), strtolower(json_encode($key, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)), htmlspecialchars($key, ENT_QUOTES)]);
         break;
     case '/straddle':
         header('Content-Type: text/plain');
