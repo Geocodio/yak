@@ -151,7 +151,6 @@ When a thread needs a sandbox and a cap is reached, Yak stops the oldest paused,
 | Sub-threads awake at once under one parent (0 means as many as fit) | 0 | `YAK_THREADS_CHILD_AWAKE_LIMIT` | `threads.child_awake_limit` |
 | Times a failed sub-thread starts again by itself before its requester is asked | 2 | `YAK_THREADS_FAILURE_RETRIES` | `threads.failure_retries` |
 | Stack alert: turns | 50 | `YAK_THREADS_STACK_ALERT_TURNS` | `threads.stack_alert_turns` |
-| Stack alert: hours | 3 | `YAK_THREADS_STACK_ALERT_HOURS` | `threads.stack_alert_hours` |
 | Stack alert: sub-threads | 12 | `YAK_THREADS_STACK_ALERT_CHILDREN` | `threads.stack_alert_children` |
 | Minutes a parent waits for its children's results | 10 | `YAK_THREADS_CHILD_RESULT_WAIT_MINUTES` | `threads.child_result_wait_minutes` |
 

@@ -6,7 +6,7 @@ use App\Enums\TaskStatus;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Listeners\PushTurnFinished;
-use App\Mail\HeldEventMail;
+use App\Mail\ThreadNoticeMail;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadPlan;
@@ -61,7 +61,7 @@ it('one all-ready message when the last pull request is open and green', functio
     app(StackReadyNotifier::class)->check($root);
 
     expect($root->fresh()->all_ready_notified_at)->not->toBeNull();
-    Mail::assertSent(HeldEventMail::class, 2);
+    Mail::assertSent(ThreadNoticeMail::class, 2);
 });
 
 it('not before the joint test passed', function () {
@@ -87,7 +87,13 @@ it('names a sub-thread without a change like every other place does', function (
 
     app(StackReadyNotifier::class)->check($root);
 
-    Mail::assertSent(HeldEventMail::class, fn (HeldEventMail $mail): bool => str_ends_with($mail->notice, 'Read the manual needed no change.'));
+    Mail::assertSent(ThreadNoticeMail::class, function (ThreadNoticeMail $mail) use ($root, $children): bool {
+        $mail->assertHasSubject("Ready for review: {$root->title}");
+        $mail->assertSeeInOrderInHtml(['1 pull request is open and CI is green.', route('threads.show', $root), 'https://github.com/acme/website/pull/11', 'acme/website #11 · CI passed', route('threads.show', $children[1]), 'Read the manual', 'Needed no change']);
+        $mail->assertSeeInText('Open thread in Yak: ' . route('threads.show', $root));
+
+        return true;
+    });
 });
 
 it('new work can trigger it again', function () {

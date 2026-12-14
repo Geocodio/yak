@@ -2,7 +2,7 @@
 
 use App\Enums\JointTestState;
 use App\Enums\TaskStatus;
-use App\Mail\HeldEventMail;
+use App\Mail\ThreadNoticeMail;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Push\PushEvent;
@@ -239,7 +239,7 @@ it('moves the plan on when one part needed no change', function (): void {
     expect(mainThread()->plan->joint_test_state)->toBe(JointTestState::Passed)
         ->and(textsSentTo($this->world, 'main')->last())->toContain('Not part of this test: docs needed no change.')
         ->and(mainThread()->all_ready_notified_at)->not->toBeNull();
-    Mail::assertSent(HeldEventMail::class, fn (HeldEventMail $mail): bool => str_ends_with($mail->notice, ': all of it is ready. docs needed no change.'));
+    Mail::assertSent(ThreadNoticeMail::class, fn (ThreadNoticeMail $mail): bool => str_starts_with($mail->envelope()->subject, 'Ready for review: ') && str_contains($mail->render(), 'Needed no change'));
 });
 
 it('is ready when a person closed the pull request of one part', function (): void {

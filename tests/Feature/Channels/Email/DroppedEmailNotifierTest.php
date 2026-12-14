@@ -46,7 +46,7 @@ it('emails a known sender back, in the same thread, naming the address to use', 
             && $mail->envelope()->subject === 'Re: Fwd: Budget alert'
             && $mail->headers()->text['In-Reply-To'] === '<forward-1@example.com>'
             && $mail->headers()->text['Auto-Submitted'] === 'auto-replied'
-            && str_contains($mail->render(), 'it went to team@yak.example.test. Yak only reads email sent to yak@yak.example.test');
+            && str_contains($mail->render(), 'It went to team@yak.example.test. Yak only reads email sent to yak@yak.example.test');
     });
     Http::assertNothingSent();
 });

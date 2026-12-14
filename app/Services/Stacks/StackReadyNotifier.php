@@ -4,6 +4,7 @@ namespace App\Services\Stacks;
 
 use App\Enums\JointTestState;
 use App\Enums\ThreadStatus;
+use App\Mail\ThreadNoticeMail;
 use App\Models\Thread;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadRepository;
@@ -13,7 +14,9 @@ use App\Services\Push\ThreadPush;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * One "All of it is ready" message for the people who asked, when the last pull request of a stack is open and its CI
@@ -84,13 +87,8 @@ class StackReadyNotifier
      */
     private function isDone(Thread $root): bool
     {
-        $family = Thread::query()->withoutGlobalScopes()
-            ->where(fn ($query) => $query->where('id', $root->id)->orWhere('root_thread_id', $root->id))
-            ->where('status', ThreadStatus::Open->value)
-            ->get();
-
-        $rows = ThreadRepository::query()->whereIn('thread_id', $family->pluck('id'))->whereNotNull('pull_request_number')->get()
-            ->filter(fn (ThreadRepository $row): bool => $row->pull_request_state !== 'closed');
+        $family = $this->family($root);
+        $rows = $this->pullRequests($family);
 
         if ($rows->where('pull_request_state', 'open')->isEmpty()) {
             return false;
@@ -118,14 +116,72 @@ class StackReadyNotifier
                 && (! $plan->needs_joint_test || $plan->joint_test_state === JointTestState::Passed));
     }
 
+    /**
+     * The main thread and its sub-threads that are open.
+     *
+     * @return Collection<int, Thread>
+     */
+    private function family(Thread $root): Collection
+    {
+        return Thread::query()->withoutGlobalScopes()
+            ->where(fn ($query) => $query->where('id', $root->id)->orWhere('root_thread_id', $root->id))
+            ->where('status', ThreadStatus::Open->value)
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * Their pull requests that are open or merged.
+     *
+     * @param  Collection<int, Thread>  $family
+     * @return Collection<int, ThreadRepository>
+     */
+    private function pullRequests(Collection $family): Collection
+    {
+        return ThreadRepository::query()->whereIn('thread_id', $family->pluck('id'))->whereNotNull('pull_request_number')->orderBy('id')->get()
+            ->filter(fn (ThreadRepository $row): bool => $row->pull_request_state !== 'closed');
+    }
+
     private function send(Thread $root): void
     {
         $people = $this->people($root);
-        $left = FinishedWithoutPullRequest::sentences(Thread::query()->withoutGlobalScopes()->where('root_thread_id', $root->id)->where('status', ThreadStatus::Open->value)->orderBy('id')->get());
+        $family = $this->family($root);
+        $subThreads = $family->filter(fn (Thread $member): bool => $member->isChild());
+        $left = FinishedWithoutPullRequest::sentences($subThreads);
         $body = trim('All of it is ready: the pull requests are open and CI is green. ' . $left);
 
         $this->push->send(PushEvent::PullRequest, $root, $people, $body, "all-ready-{$root->id}-{$root->fresh()?->all_ready_notified_at?->getTimestamp()}");
-        $this->notifier->notifyReady($root, $people, $left === '' ? 'all of it is ready' : "all of it is ready. {$left}");
+        $this->notifier->notifyReady($root, $people, $left === '' ? 'all of it is ready' : "all of it is ready. {$left}", $this->mail($root, $this->pullRequests($family), $subThreads));
+    }
+
+    /**
+     * @param  Collection<int, ThreadRepository>  $pullRequests
+     * @param  Collection<int, Thread>  $subThreads
+     */
+    private function mail(Thread $root, Collection $pullRequests, Collection $subThreads): ThreadNoticeMail
+    {
+        return ThreadNoticeMail::ready(
+            $root,
+            $pullRequests->where('pull_request_state', 'open')->count(),
+            array_values($pullRequests->map(fn (ThreadRepository $row): array => [
+                'text' => $row->pull_request_title ?? "{$row->repo} #{$row->pull_request_number}",
+                'url' => $row->pull_request_url,
+                'detail' => collect([
+                    "{$row->repo} #{$row->pull_request_number}",
+                    $row->additions === null ? null : "+{$row->additions} \u{2212}" . (int) $row->deletions,
+                    match (true) {
+                        $row->pull_request_state === 'merged' => 'Merged',
+                        $row->ci_status === 'passing' => 'CI passed',
+                        default => 'No CI',
+                    },
+                ])->filter()->implode(' · '),
+            ])->all()),
+            array_values($subThreads->filter(fn (Thread $subThread): bool => FinishedWithoutPullRequest::reason($subThread) !== null)->map(fn (Thread $subThread): array => [
+                'text' => $subThread->shortName(),
+                'url' => route('threads.show', $subThread),
+                'detail' => Str::ucfirst((string) FinishedWithoutPullRequest::reason($subThread)),
+            ])->all()),
+        );
     }
 
     /**
