@@ -5,15 +5,13 @@ import AppKit
 /// shows on every space.
 public final class QuickPanel: NSPanel {
     public var onEscape: (() -> Void)?
-    /// Command-Q and Command-W close the panel. Quitting is in the menu bar. It is called on the first press only; the
-    /// panel keeps the keyboard, and holds back the repeats, until the key is released and `onCloseShortcutReleased`
-    /// is called, so a held key never reaches the app that comes to the front.
+    /// Command-W closes the panel on the first press, like Escape; a repeat that still arrives is swallowed.
+    /// Command-Q does nothing here (quitting is in the menu bar): it is swallowed with its repeats, so it never
+    /// reaches the app behind.
     public var onCloseShortcut: (() -> Void)?
-    public var onCloseShortcutReleased: (() -> Void)?
     /// The card in window coordinates. A click in the window outside it (shadow or margin) is a click outside.
     public var cardFrame: (() -> NSRect)?
     public var onClickOutside: (() -> Void)?
-    private var heldShortcutKeyCode: UInt16?
 
     public init(size: CGSize) {
         super.init(
@@ -35,15 +33,8 @@ public final class QuickPanel: NSPanel {
     override public var canBecomeMain: Bool { false }
 
     override public func sendEvent(_ event: NSEvent) {
-        if let held = heldShortcutKeyCode {
-            if event.type == .keyUp, event.keyCode == held {
-                heldShortcutKeyCode = nil
-                onCloseShortcutReleased?()
-            }
-            if event.type == .keyDown || event.type == .keyUp { return }
-        }
         if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type), let cardFrame,
-            !cardFrame().contains(event.locationInWindow)
+            !NSMouseInRect(event.locationInWindow, cardFrame(), false)
         {
             onClickOutside?()
             return
@@ -54,25 +45,32 @@ public final class QuickPanel: NSPanel {
     }
 
     override public func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard let onCloseShortcut, event.type == .keyDown,
-            event.modifierFlags.intersection([.shift, .control, .option, .command]) == .command,
-            Self.isCloseKey(event)
+        guard event.type == .keyDown,
+            event.modifierFlags.intersection([.shift, .control, .option, .command]) == .command
         else { return super.performKeyEquivalent(with: event) }
-        if !event.isARepeat, heldShortcutKeyCode == nil {
-            heldShortcutKeyCode = event.keyCode
-            onCloseShortcut()
+        switch Self.commandLetter(event) {
+        case "q": return true
+        case "w":
+            guard let onCloseShortcut else { return super.performKeyEquivalent(with: event) }
+            if !event.isARepeat { onCloseShortcut() }
+            return true
+        default: return super.performKeyEquivalent(with: event)
         }
-        return true
     }
 
-    /// Q or W by the letter the layout types, and by the key's position on a layout that types no Latin letter.
-    private static func isCloseKey(_ event: NSEvent) -> Bool {
-        if let letter = event.charactersIgnoringModifiers?.lowercased(), letter.count == 1,
-            let scalar = letter.unicodeScalars.first, scalar.isASCII
+    /// The letter the key types with Command down, which is Latin on Greek, Hebrew, Bulgarian and "Dvorak - QWERTY
+    /// Command" too. On a layout that types no Latin letter (Russian) the key's position decides: Q is key code 12, W 13.
+    private static func commandLetter(_ event: NSEvent) -> Character? {
+        if let typed = event.characters?.lowercased(), typed.count == 1, let letter = typed.first,
+            letter.isASCII, letter.isLetter
         {
-            return letter == "q" || letter == "w"
+            return letter
         }
-        return event.keyCode == 12 || event.keyCode == 13
+        switch event.keyCode {
+        case 12: return "q"
+        case 13: return "w"
+        default: return nil
+        }
     }
 
     override public func cancelOperation(_ sender: Any?) {

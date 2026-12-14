@@ -20,7 +20,6 @@ final class TaskPanel: NSObject, NSWindowDelegate {
     private let textView: QuickTextView
     private var lifecycle = PanelLifecycle()
     private var ghost: NSPanel?
-    private var isHoldingKey = false
     private var visibleFrame: CGRect?
     private let signposter = OSSignposter(subsystem: Bundle.main.bundleIdentifier ?? "quick", category: "panel")
     private var openingInterval: OSSignpostIntervalState?
@@ -33,8 +32,7 @@ final class TaskPanel: NSObject, NSWindowDelegate {
         panel.contentView = content
         panel.delegate = self
         panel.onEscape = { [weak self] in self?.close() }
-        panel.onCloseShortcut = { [weak self] in self?.close(keepingKeyUntilReleased: true) }
-        panel.onCloseShortcutReleased = { [weak self] in self?.finishHeldClose() }
+        panel.onCloseShortcut = { [weak self] in self?.close() }
         panel.cardFrame = { [weak content] in content?.cardFrame ?? .zero }
         panel.onClickOutside = { [weak self] in self?.close() }
         textView.onFirstKey = { [weak self] in self?.endOpeningInterval() }
@@ -56,7 +54,6 @@ final class TaskPanel: NSObject, NSWindowDelegate {
     /// once with full opacity.
     func show() {
         beginOpeningInterval()
-        finishHeldClose()
         if lifecycle.open() { removeGhost() }
         let displays = NSScreen.screens.map { PanelPlacement.Display(frame: $0.frame, visibleFrame: $0.visibleFrame) }
         if let visible = PanelPlacement.visibleFrame(containing: NSEvent.mouseLocation, in: displays) {
@@ -71,21 +68,13 @@ final class TaskPanel: NSObject, NSWindowDelegate {
         panel.makeFirstResponder(textView)
     }
 
-    /// Closes the panel. With `keepingKeyUntilReleased` (a held Command-W or Command-Q) the panel stays invisible and
-    /// keeps the keyboard until the key is released, so key repeats do not reach the app that comes to the front.
-    func close(keepingKeyUntilReleased: Bool = false) {
+    func close() {
         let frame = panel.frame
         let outcome = lifecycle.close(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         guard outcome != .none else { return }
         abandonOpeningInterval()
         let picture = snapshot()
-        if keepingKeyUntilReleased {
-            panel.alphaValue = 0
-            panel.ignoresMouseEvents = true
-            isHoldingKey = true
-        } else {
-            panel.orderOut(nil)
-        }
+        panel.orderOut(nil)
         guard case .fade(let generation) = outcome, let picture else { return }
         showGhost(picture, frame: frame)
         NSAnimationContext.runAnimationGroup { context in
@@ -105,17 +94,7 @@ final class TaskPanel: NSObject, NSWindowDelegate {
         panel.setFrame(PanelPlacement.resized(panel.frame, toHeight: height, in: visible), display: true)
     }
 
-    /// The held key was released, or the panel lost the keyboard: the invisible panel leaves the screen.
-    private func finishHeldClose() {
-        guard isHoldingKey else { return }
-        isHoldingKey = false
-        panel.orderOut(nil)
-        panel.alphaValue = 1
-        panel.ignoresMouseEvents = false
-    }
-
     func windowDidResignKey(_ notification: Notification) {
-        finishHeldClose()
         if isOpen, !keepsOpenWhenResigned() { close() }
     }
 

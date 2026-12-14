@@ -10,10 +10,13 @@ struct PanelCardViewTests {
         let size = PanelCardView.windowSize(cardHeight: 142)
         let view = PanelCardView(cardHeight: 142, fill: .white, ring: .gray, shadow: .black)
         view.frame = NSRect(origin: .zero, size: size)
-        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = view
         window.layoutIfNeeded()
         view.layoutSubtreeIfNeeded()
+        // Core Animation only animates a layer that has been drawn once.
+        window.display()
+        CATransaction.flush()
         return (window, view)
     }
 
