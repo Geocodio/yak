@@ -1,0 +1,161 @@
+<?php
+
+use App\DataTransferObjects\ApiTestKeyConfig;
+use App\Exceptions\TestKeyUnavailable;
+use App\Models\Thread;
+use App\Services\Threads\Api\ApiTestKey;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\FakeSandboxManager;
+use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Process;
+
+beforeEach(function (): void {
+    $this->sandboxes = new FakeSandboxManager;
+    app()->instance(SandboxManager::class, $this->sandboxes);
+    $this->thread = Thread::factory()->create(['sandbox_state' => 'running', 'sandbox_container' => 'yak-thread-1']);
+    $this->key = new ApiTestKeyConfig('Admin key', 'php artisan make:key', 'bearer', null);
+    $this->absent = Process::result(exitCode: 1);
+    $this->exec = fn (): array => array_values(array_filter($this->sandboxes->calls, fn (array $call): bool => $call['operation'] === 'exec'));
+});
+
+it('reads a stored key without running the command', function (): void {
+    $this->sandboxes->queueExecResult(Process::result('stored-value'));
+
+    expect(app(ApiTestKey::class)->value($this->thread, $this->key))->toBe('stored-value')
+        ->and(($this->exec)())->toHaveCount(1);
+});
+
+it('runs the command from the workspace and stores the last line through stdin', function (): void {
+    foreach ([$this->absent, $this->absent, Process::result("warming up\n\e[32mtest-key-123\e[0m\n"), Process::result()] as $result) {
+        $this->sandboxes->queueExecResult($result);
+    }
+
+    expect(app(ApiTestKey::class)->value($this->thread, $this->key))->toBe('test-key-123');
+
+    $calls = ($this->exec)();
+    expect($calls[2]['arguments']['command'])->toBe(['bash', '-lc', 'php artisan make:key'])
+        ->and($calls[2]['arguments']['timeout'])->toBe(60)
+        ->and($calls[3]['arguments']['stdin'])->toBe('test-key-123')
+        ->and($calls[3]['arguments']['command'][2])->toContain('umask 077')->toContain('mv -f')->not->toContain('test-key-123');
+});
+
+it('keeps two keys apart', function (): void {
+    $other = new ApiTestKeyConfig('Read key', 'php artisan make:key --read', 'bearer', null);
+    foreach ([$this->absent, $this->absent, Process::result('one'), Process::result(), $this->absent, $this->absent, Process::result('two'), Process::result()] as $result) {
+        $this->sandboxes->queueExecResult($result);
+    }
+    $keys = app(ApiTestKey::class);
+
+    expect($keys->value($this->thread, $this->key))->toBe('one')
+        ->and($keys->value($this->thread, $other))->toBe('two');
+
+    $calls = ($this->exec)();
+    expect($calls[0]['arguments']['command'][2])->not->toBe($calls[4]['arguments']['command'][2]);
+});
+
+it('refuses output a URL or header cannot hold', function (string $output, string $sentence): void {
+    foreach ([$this->absent, $this->absent, Process::result($output)] as $result) {
+        $this->sandboxes->queueExecResult($result);
+    }
+
+    expect(fn () => app(ApiTestKey::class)->value($this->thread, $this->key))
+        ->toThrow(TestKeyUnavailable::class, $sentence);
+    expect(($this->exec)())->toHaveCount(3);
+})->with([
+    'nothing' => ["\n \n", 'The test key could not be made. The command printed nothing.'],
+    'inner space' => ['abc def', 'has spaces in it'],
+    'control' => ["abc\x01def", 'control characters'],
+    'bad utf-8' => ["abc\xff", 'not valid UTF-8'],
+    'too long' => [str_repeat('a', 4097), 'more than 4 KB'],
+]);
+
+it('never shows the value in a refusal', function (): void {
+    foreach ([$this->absent, $this->absent, Process::result('secret value')] as $result) {
+        $this->sandboxes->queueExecResult($result);
+    }
+
+    try {
+        app(ApiTestKey::class)->value($this->thread, $this->key);
+    } catch (TestKeyUnavailable $exception) {
+        expect($exception->getMessage())->not->toContain('secret');
+    }
+});
+
+it('tells why a failed command failed, redacted and cut, and tries again next time', function (): void {
+    $stderr = "noise\nboom ghp_" . str_repeat('a', 30) . ' ' . str_repeat('x', 400);
+    foreach ([$this->absent, $this->absent, Process::result('not-a-key', $stderr, 1)] as $result) {
+        $this->sandboxes->queueExecResult($result);
+    }
+
+    try {
+        app(ApiTestKey::class)->value($this->thread, $this->key);
+        $this->fail('expected a refusal');
+    } catch (TestKeyUnavailable $exception) {
+        expect($exception->getMessage())->toStartWith('The test key could not be made. boom [redacted]')
+            ->and(mb_strlen($exception->getMessage()))->toBeLessThanOrEqual(300)
+            ->and($exception->getMessage())->not->toContain('not-a-key');
+    }
+
+    foreach ([$this->absent, $this->absent, Process::result('fresh'), Process::result()] as $result) {
+        $this->sandboxes->queueExecResult($result);
+    }
+    expect(app(ApiTestKey::class)->value($this->thread, $this->key))->toBe('fresh');
+});
+
+it('uses stdout for the sentence only when stderr is empty and the command failed', function (): void {
+    foreach ([$this->absent, $this->absent, Process::result("first\nlast words\n", '', 2)] as $result) {
+        $this->sandboxes->queueExecResult($result);
+    }
+
+    expect(fn () => app(ApiTestKey::class)->value($this->thread, $this->key))
+        ->toThrow(TestKeyUnavailable::class, 'The test key could not be made. last words');
+});
+
+it('says when the command took too long', function (): void {
+    foreach ([$this->absent, $this->absent] as $result) {
+        $this->sandboxes->queueExecResult($result);
+    }
+    $this->sandboxes->queueExecResult(new ProcessTimedOutException(
+        Mockery::mock(Symfony\Component\Process\Exception\ProcessTimedOutException::class),
+        Process::result(),
+    ));
+
+    expect(fn () => app(ApiTestKey::class)->value($this->thread, $this->key))
+        ->toThrow(TestKeyUnavailable::class, 'The test key could not be made. The command took longer than 60 seconds.');
+});
+
+it('gives up when the lock cannot be had within the command limit plus a margin', function (): void {
+    $this->sandboxes->queueExecResult($this->absent);
+    $lock = Mockery::mock(Lock::class);
+    $lock->shouldReceive('block')->with(90, Mockery::type('Closure'))->andThrow(new LockTimeoutException);
+    Cache::shouldReceive('lock')->with("api-test-key:{$this->thread->id}", 90)->andReturn($lock);
+
+    expect(fn () => app(ApiTestKey::class)->value($this->thread, $this->key))
+        ->toThrow(TestKeyUnavailable::class, 'Another request is still making it.');
+});
+
+it('reads every stored key in one exec and tolerates an absent folder', function (): void {
+    $this->sandboxes->queueExecResult(Process::result(base64_encode("one\ntwo") . "\n" . base64_encode('three') . "\n\n"));
+    $this->sandboxes->queueExecResult(Process::result());
+
+    $keys = app(ApiTestKey::class);
+
+    expect($keys->allStored($this->thread))->toBe(["one\ntwo", 'three'])
+        ->and($keys->allStored($this->thread))->toBe([])
+        ->and(($this->exec)())->toHaveCount(2);
+});
+
+it('throws when the stored keys cannot be read', function (): void {
+    $this->sandboxes->queueExecResult(Process::result('', 'denied', 1));
+
+    expect(fn () => app(ApiTestKey::class)->allStored($this->thread))->toThrow(RuntimeException::class);
+});
+
+it('forgets every file', function (): void {
+    app(ApiTestKey::class)->forgetAll($this->thread);
+
+    expect(($this->exec)()[0]['arguments']['command'][2])->toContain('rm -rf')->toContain('.yak-api-test-keys');
+});
