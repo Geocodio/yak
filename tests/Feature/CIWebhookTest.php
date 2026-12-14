@@ -33,14 +33,6 @@ function signGitHubPayload(array $payload, string $secret): string
     return 'sha256=' . hash_hmac('sha256', json_encode($payload), $secret);
 }
 
-/** Makes GitHub report `$sha` as the head of the branch, so a check result for that commit counts. */
-function confirmBranchHead(string $repository, string $branch, string $sha): void
-{
-    config()->set('yak.channels.github.installation_id', 12345);
-    GitHubInstallationToken::query()->firstOrCreate(['installation_id' => 12345], ['token' => 'ghs_fake', 'expires_at' => now()->addHour()]);
-    Http::fake(["https://api.github.com/repos/{$repository}/branches/*" => Http::response(['commit' => ['sha' => $sha]])]);
-}
-
 function bootGitHubRoutes(): void
 {
     (new ChannelServiceProvider(app()))->boot();
