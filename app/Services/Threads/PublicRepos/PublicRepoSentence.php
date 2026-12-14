@@ -16,7 +16,7 @@ class PublicRepoSentence
     /**
      * Matches the last paragraph of a reply when it is this sentence, one line for each public repo of a request.
      */
-    private const TRAILING_PATTERN = '/\n\n((?:[^\n]* (?:is a public repo|are public repos), so Yak works [^\n]*(?:\n|$))+)$/';
+    private const TRAILING_PATTERN = '/\n\n((?:[^\n]* is a public repo, so Yak works [^\n]*(?:\n|$))+)$/';
 
     /**
      * The sentence for a task, or null when no repo of the request is known to be public. Once the task has a thread,

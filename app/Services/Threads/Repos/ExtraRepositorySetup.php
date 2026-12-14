@@ -181,6 +181,7 @@ class ExtraRepositorySetup
         }
 
         $output = $this->sandboxes->exec($thread, ['bash', '-s'], stdin: $script)->output();
+        $publicSlugs = app(RepositoryMix::class)->publicOf(array_map(fn (ThreadRepository $repository): string => $repository->repo, $repositories));
         $plans = [];
 
         foreach ($indexes as $index) {
@@ -200,9 +201,12 @@ class ExtraRepositorySetup
             $files = array_values(array_filter(array_map('trim', explode("\n", $section('FILES', 'END')))));
             $map = $this->refresh->parseRefreshMap($section('CONFIG', 'FILES'), $thread->id);
 
+            // The code of a public repo never runs beside the tokens of a private thread.
+            $runsNothing = in_array($repositories[$index]->repo, $publicSlugs, true);
+
             $plans[$index] = [
-                'hasSetup' => preg_match('/^@@YAK_SETUP$/m', $body) === 1,
-                'commands' => $this->refresh->matching($map, $files),
+                'hasSetup' => ! $runsNothing && preg_match('/^@@YAK_SETUP$/m', $body) === 1,
+                'commands' => $runsNothing ? [] : $this->refresh->matching($map, $files),
                 'head' => trim($section('HEAD', 'CONFIG')),
             ];
         }

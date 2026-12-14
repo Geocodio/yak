@@ -373,6 +373,8 @@ class ThreadList
         ThreadRepository::loadChecksSettings($all->flatMap(fn (Thread $thread) => $thread->repositories));
         $accessRequests = self::accessRequestLabels($roots, $user);
         $subThreads = SubThreadState::for($all->filter(fn (Thread $thread): bool => $thread->isChild())->values(), $user, $waits);
+        $researchParentIds = $roots->filter(fn (Thread $root): bool => $root->isResearchChild())->pluck('parent_thread_id')->all();
+        $researchParentFlags = $researchParentIds === [] ? collect() : Thread::query()->withoutGlobalScopes()->whereIn('id', $researchParentIds)->pluck('has_public_repo_limits', 'id');
         $rows = [];
 
         foreach ($roots as $root) {
@@ -388,7 +390,7 @@ class ThreadList
             $row = self::row($root, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, $children, in_array($root->id, $starredIds, true), true, $waits[$root->id]);
 
             if ($root->isChild()) {
-                $row = [...$row, ...self::subThreadKeys($root, $subThreads[$root->id]), 'isPublic' => $root->hasPublicRepoLimits()];
+                $row = [...$row, ...self::subThreadKeys($root, $subThreads[$root->id]), 'isPublic' => $root->isResearchChild() ? (bool) $researchParentFlags->get($root->parent_thread_id) : (bool) $root->has_public_repo_limits];
             }
 
             if ($row['needsYouReason'] === null && $root->isOpen() && isset($accessRequests[$root->id])) {
