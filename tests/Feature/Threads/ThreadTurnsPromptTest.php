@@ -200,6 +200,16 @@ it('tells Claude to keep element ids in shared HTML files', function () {
     expect($prompt)->toContain('Whenever you create, edit or rewrite a shared HTML file, even for a small change, give every meaningful element a data-yak-id attribute, and keep the existing data-yak-id on every element that still exists, so pinned notes keep finding their element.');
 });
 
+it('names the Slack thread a request came from, and no Slack thread for other requests', function () {
+    [$thread, $task] = threadWithTask();
+
+    expect(YakPromptBuilder::threadSystemPrompt($task, $thread))->not->toContain('SLACK THREAD:');
+
+    $task->forceFill(['slack_channel' => 'C123', 'slack_thread_ts' => '111.222'])->save();
+
+    expect(YakPromptBuilder::threadSystemPrompt($task, $thread))->toContain('in channel C123, thread_ts 111.222');
+});
+
 it('gives the default system prompt the several-people section exactly once', function () {
     [$thread, $task] = threadWithTask();
 

@@ -17,6 +17,8 @@ Admins add connections with **Add a connection**.
 
 Yak checks the server, lists its tools and turns on the tools that say they only read. A tool that changes something in the other system stays off until an admin turns it on by name.
 
+A change to a connection or its tools reaches an open thread with its next message. While background agents of the thread still work, it waits for the first message after they are done.
+
 Only admins see the address of a connection. A new address signs everybody out of that connection, so no token goes to a host the person did not sign in to.
 
 Servers on a private, loopback, link-local or metadata address are refused, also when the address is written inside an IPv6 address. To allow a host on your own network, list it in `YAK_CONNECTIONS_PRIVATE_HOSTS`. Yak does not follow redirects, and it refuses a name whose address changes between the check and the call.
