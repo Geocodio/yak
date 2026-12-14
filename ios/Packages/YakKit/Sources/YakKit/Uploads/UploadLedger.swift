@@ -133,9 +133,7 @@ public actor UploadLedger {
             path = endpoint.path
             multipart = endpoint.multipart
         case .newThread(let draft):
-            let withModel = NewThreadDraft(
-                repo: draft.repo, mode: draft.mode, repositories: draft.repositories,
-                claudeAccountId: draft.claudeAccountId, model: item.model ?? draft.model)
+            let withModel = draft.replacing(model: item.model, effort: item.effort)
             let endpoint = Endpoint.startThread(
                 withModel, description: item.text, sendKey: item.id, attachments: placeholders,
                 references: references)

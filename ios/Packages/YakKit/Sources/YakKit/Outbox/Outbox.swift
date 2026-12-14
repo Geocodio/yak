@@ -578,9 +578,7 @@ public actor Outbox {
                 threadID: result.threadId ?? threadID, text: item.text, sentAt: clock.now(),
                 notice: result.notice)
         case .newThread(let draft):
-            let withModel = NewThreadDraft(
-                repo: draft.repo, mode: draft.mode, repositories: draft.repositories,
-                claudeAccountId: draft.claudeAccountId, model: item.model ?? draft.model)
+            let withModel = draft.replacing(model: item.model, effort: item.effort)
             let created = try await client.send(
                 .startThread(
                     withModel, description: item.text, sendKey: item.id, attachments: attachments,
