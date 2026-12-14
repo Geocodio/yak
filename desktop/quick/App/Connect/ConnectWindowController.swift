@@ -14,6 +14,8 @@ final class ConnectWindowController: NSObject, NSWindowDelegate {
         self.makeModel = makeModel
     }
 
+    var isOpen: Bool { window != nil }
+
     func show() {
         if let window {
             bringToFront(window)

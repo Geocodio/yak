@@ -19,7 +19,7 @@
             UserDefaults.standard.string(forKey: "renderStates").map { URL(fileURLWithPath: $0, isDirectory: true) }
         }
 
-        static var all: [DebugScene] { ConnectScenes.all }
+        static var all: [DebugScene] { ConnectScenes.all + [PanelScene.empty] }
 
         static func render(into folder: URL) {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -45,6 +45,22 @@
             host.cacheDisplay(in: host.bounds, to: bitmap)
             try? bitmap.representation(using: .png, properties: [:])?.write(to: file)
         }
+    }
+
+    /// The hotkey window as drawn by AppKit, with the size and frame of board W1.
+    @MainActor private enum PanelScene {
+        static var empty: DebugScene {
+            DebugScene(
+                name: "quick-window-empty", size: TaskPanel.size,
+                view: AnyView(
+                    PanelContentView(content: QuickPanelContent(frame: NSRect(origin: .zero, size: TaskPanel.size)))))
+        }
+    }
+
+    private struct PanelContentView: NSViewRepresentable {
+        let content: NSView
+        func makeNSView(context: Context) -> NSView { content }
+        func updateNSView(_ view: NSView, context: Context) {}
     }
 
     @MainActor private enum ConnectScenes {

@@ -19,12 +19,28 @@ enum Theme {
     static let disabledText = color(light: 0x5D6168, dark: 0x9499A1)
     static let secondaryButtonBorder = color(light: 0xD9DCE1, dark: 0x303137)
 
+    /// The hotkey window: its card, the hairline around it and the shadow under it (boards W1 and W2).
+    static let quickCard = nsColor(light: 0xFAFAFB, dark: 0x1C1D20)
+    static let quickRing = NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(white: 1, alpha: 0.10) : NSColor(srgbRed: 20 / 255, green: 24 / 255, blue: 30 / 255, alpha: 0.12)
+    }
+    static let quickShadow = NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(white: 0, alpha: 0.5) : NSColor(srgbRed: 15 / 255, green: 20 / 255, blue: 28 / 255, alpha: 0.24)
+    }
+    static let quickText = nsColor(light: 0x282A30, dark: 0xE6E7EA)
+    static let quickCaret = nsColor(light: 0xB45C35, dark: 0xD58F71)
+
     private static func color(light: UInt32, dark: UInt32) -> Color {
-        Color(
-            nsColor: NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                return NSColor(hex: isDark ? dark : light)
-            })
+        Color(nsColor: nsColor(light: light, dark: dark))
+    }
+
+    private static func nsColor(light: UInt32, dark: UInt32) -> NSColor {
+        NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            return NSColor(hex: isDark ? dark : light)
+        }
     }
 }
 

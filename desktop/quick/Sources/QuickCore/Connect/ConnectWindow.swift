@@ -8,12 +8,7 @@ public final class ConnectWindow: NSWindow {
     override public var canBecomeKey: Bool { true }
 
     override public func sendEvent(_ event: NSEvent) {
-        switch EscapeKey.action(for: event, firstResponder: firstResponder) {
-        case .handle where onEscape != nil:
-            onEscape?()
-        case .swallow:
-            break
-        default:
+        if !EscapeKey.consume(event, firstResponder: firstResponder, handler: onEscape) {
             super.sendEvent(event)
         }
     }
