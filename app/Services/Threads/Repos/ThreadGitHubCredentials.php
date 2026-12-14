@@ -92,11 +92,11 @@ class ThreadGitHubCredentials
     }
 
     /**
-     * Takes the push right from a thread that lost its private access: the token file leaves a running sandbox, which
-     * gets a token that only reads, and every push token ends at GitHub. A sandbox that is not running changes its token
+     * Takes the GitHub tokens from a thread that lost its private access: both token files leave a running sandbox,
+     * which gets a git token that only reads and no gh token, and every push and gh token ends at GitHub. A sandbox that is not running changes its token
      * when it wakes. Throws when a token could not be taken back, so the caller tries again.
      */
-    public function takePushRightBack(Thread $thread): void
+    public function takeTokensBack(Thread $thread): void
     {
         $this->exclusively($thread, function (Thread $holder): void {
             if ($holder->sandbox_state === ThreadSandboxState::Running) {
@@ -107,13 +107,16 @@ class ThreadGitHubCredentials
 
             Cache::forget($this->freshKey($holder));
             $this->revokeLivePushTokens($holder);
+            $this->revokeLiveGhTokens($holder);
         });
     }
 
-    /** Whether a token that pushes was minted for the sandbox of this thread and has not ended. */
-    public function holdsPushRight(Thread $thread): bool
+    /** Whether a push token or a gh token was minted for the sandbox of this thread and has not ended. */
+    public function holdsTokensToTakeBack(Thread $thread): bool
     {
-        return $this->livePushTokens($this->holder($thread)) !== [];
+        $holder = $this->holder($thread);
+
+        return $this->livePushTokens($holder) !== [] || $this->liveGhTokens($holder) !== [];
     }
 
     /** Makes the next ensureFresh mint new tokens, so a permission granted since the last mint takes effect. */
@@ -163,10 +166,17 @@ class ThreadGitHubCredentials
             $this->rememberPushToken($thread, $gitToken);
         }
 
-        $ghToken = $this->github->getAgentInstallationToken($installationId);
-
         $this->writeTokenFile($thread, self::GIT_TOKEN_FILE, $gitToken);
-        $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $ghToken);
+
+        // A thread that lost its private access gets no gh token: it writes issues and pull requests and reads every repo.
+        if ($thread->lostPrivateAccess()) {
+            $this->removeGhToken($thread);
+            $this->revokeLiveGhTokens($thread);
+        } else {
+            $ghToken = $this->github->getAgentInstallationToken($installationId);
+            $this->rememberGhToken($thread, $ghToken);
+            $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $ghToken);
+        }
 
         $configured = $this->sandboxes->exec($thread, ['git', 'config', '--global', 'credential.https://github.com.helper', self::CREDENTIAL_HELPER]);
 
@@ -202,6 +212,40 @@ class ThreadGitHubCredentials
         if ($this->sandboxes->exec($thread, ['rm', '-f', self::GIT_TOKEN_FILE])->failed()) {
             throw new PushRightNotTaken;
         }
+    }
+
+    private function removeGhToken(Thread $thread): void
+    {
+        if ($this->sandboxes->exec($thread, ['rm', '-f', self::GH_TOKEN_FILE])->failed()) {
+            throw new PushRightNotTaken;
+        }
+    }
+
+    private function revokeLiveGhTokens(Thread $thread): void
+    {
+        foreach (array_keys($this->liveGhTokens($thread)) as $encrypted) {
+            $this->github->revokeInstallationToken(Crypt::decryptString($encrypted));
+        }
+
+        Cache::forget($this->ghTokensKey($thread));
+    }
+
+    private function rememberGhToken(Thread $thread, string $token): void
+    {
+        Cache::put($this->ghTokensKey($thread), [...$this->liveGhTokens($thread), Crypt::encryptString($token) => now()->addSeconds(self::LIFETIME_SECONDS)->timestamp], self::LIFETIME_SECONDS);
+    }
+
+    /**
+     * @return array<string, int> when each gh token ends, by its encrypted value
+     */
+    private function liveGhTokens(Thread $thread): array
+    {
+        return array_filter(Cache::get($this->ghTokensKey($thread), []), fn (int $endsAt): bool => $endsAt > now()->timestamp);
+    }
+
+    private function ghTokensKey(Thread $thread): string
+    {
+        return "thread-gh-tokens:{$thread->id}";
     }
 
     private function rememberPushToken(Thread $thread, string $token): void

@@ -5,9 +5,11 @@ namespace App\Services\Stacks;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSource;
 use App\Exceptions\StackRuleViolation;
+use App\Exceptions\ThreadActionRefused;
 use App\Jobs\StartChildThreadJob;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -219,6 +221,10 @@ class ChildSpawner
             return;
         }
 
+        if ($this->isStartRefusedForGood($child)) {
+            return;
+        }
+
         $wasQueued = $child->queued_for_slot_at !== null;
 
         if (! $this->giveSandbox($child)) {
@@ -237,6 +243,26 @@ class ChildSpawner
         $this->turns->start($task, $this->wrapBrief($child), ActiveRequester::ofSubThread($child), null, TaskRunKind::Initial);
         $this->cards->publish($child);
         $this->events->recordBetween($this->parentOf($child), $child, 'brief', (string) $child->brief);
+    }
+
+    /**
+     * A sub-thread that lost its private access, or whose parent did in the same repo, never gets a sandbox: the start
+     * is recorded as failed once, and the block keeps every later try from recording it again.
+     */
+    private function isStartRefusedForGood(Thread $child): bool
+    {
+        $parent = $this->parentOf($child);
+
+        if (! $child->lostPrivateAccess() && ! ($child->repo === $parent->repo && $parent->lostPrivateAccess())) {
+            return false;
+        }
+
+        if ($child->blocked_reason !== ThreadBlockReason::RepositoryBecamePublic) {
+            $child->forceFill(['blocked_reason' => ThreadBlockReason::RepositoryBecamePublic, 'blocked_at' => now(), 'queued_for_slot_at' => null])->save();
+            app(ChildOutcomeRecorder::class)->recordStartFailed($child, str_replace(':repo', $child->repo, ThreadActionRefused::REPOSITORY_BECAME_PUBLIC_SENTENCE));
+        }
+
+        return true;
     }
 
     /**

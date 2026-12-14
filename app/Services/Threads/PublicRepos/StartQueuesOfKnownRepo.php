@@ -8,6 +8,8 @@ use App\Events\RepositoryKnownNotPublic;
 use App\Models\Thread;
 use App\Services\Threads\QueuedMessageRunner;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use RuntimeException;
+use Throwable;
 
 /**
  * Messages that waited while a repo's visibility was unknown start once it is known to be private or internal: the
@@ -15,6 +17,8 @@ use Illuminate\Contracts\Queue\ShouldQueue;
  */
 class StartQueuesOfKnownRepo implements ShouldQueue
 {
+    public int $tries = 3;
+
     public function __construct(private readonly QueuedMessageRunner $runner) {}
 
     public function handle(RepositoryKnownNotPublic $event): void
@@ -26,6 +30,19 @@ class StartQueuesOfKnownRepo implements ShouldQueue
             ->where('status', ThreadStatus::Open)
             ->get();
 
-        $threads->concat($children)->each(fn (Thread $thread) => $this->runner->startNext($thread));
+        $failed = [];
+
+        $threads->concat($children)->each(function (Thread $thread) use (&$failed): void {
+            try {
+                $this->runner->startNext($thread);
+            } catch (Throwable $exception) {
+                report($exception);
+                $failed[] = $thread->id;
+            }
+        });
+
+        if ($failed !== []) {
+            throw new RuntimeException('Could not start the queues of threads ' . implode(', ', $failed) . '.');
+        }
     }
 }

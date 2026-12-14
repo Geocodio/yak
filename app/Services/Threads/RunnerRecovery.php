@@ -60,7 +60,7 @@ class RunnerRecovery
             return;
         }
 
-        if ($this->endIfPrivateAccessLost($thread, $run, $events)) {
+        if ($this->endIfRepositoryBecamePublic($thread, $run, $events)) {
             return;
         }
 
@@ -208,7 +208,7 @@ class RunnerRecovery
                 $run = ThreadTurns::runningTurn($thread);
                 $account = $run === null ? null : ($run->claudeAccount ?? $thread->claudeAccount);
 
-                if ($run !== null && $this->endIfPrivateAccessLost($thread, $run, $events)) {
+                if ($run !== null && $this->endIfRepositoryBecamePublic($thread, $run, $events)) {
                     // Nothing restarts for a thread that lost its private access.
                 } elseif ($run !== null && ($restarted && $account !== null)) {
                     $this->restartRunner($thread, $run, $account, $pending['note'], countsTowardCap: false);
@@ -259,18 +259,18 @@ class RunnerRecovery
     }
 
     /**
-     * Ends the turn the way a stop ends it when the thread lost its private access, so no runner starts for it.
+     * Ends the turn the way a stop ends it when the stored visibility of the thread's repo is public and the thread had private access, so no runner starts for it.
      *
      * @param  list<object>  $events
      */
-    public function endIfPrivateAccessLost(Thread $thread, TaskRun $run, array &$events): bool
+    public function endIfRepositoryBecamePublic(Thread $thread, TaskRun $run, array &$events): bool
     {
-        if (! $thread->lostPrivateAccess()) {
+        if (! $thread->repositoryBecamePublic()) {
             return false;
         }
 
         $this->commands->kill($thread);
-        $this->finisher->finish($thread, $run, TurnState::Interrupted, $events);
+        $this->finisher->finish($thread, $run, TurnState::Interrupted, $events, [TurnState::Running, ...ThreadTurns::WAITING_STATES]);
         $thread->forceFill(['runner_state' => RunnerState::None]);
 
         return true;
@@ -320,7 +320,7 @@ class RunnerRecovery
      */
     public function sendContinuation(Thread $thread, TaskRun $run, string $text = self::CONTINUATION_TEXT): string
     {
-        if ($thread->lostPrivateAccess()) {
+        if ($thread->repositoryBecamePublic()) {
             throw ThreadActionRefused::repositoryBecamePublic($thread->repo);
         }
 

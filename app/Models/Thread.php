@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\GitHubVisibility;
 use App\Enums\QueuePauseReason;
 use App\Enums\RunnerState;
 use App\Enums\TeleportState;
@@ -232,25 +233,40 @@ class Thread extends Model
     }
 
     /**
-     * Whether the thread works under the limits of a public repo. A thread that has no run and no sandbox follows its primary repo, as a
-     * thread from a channel can get its repo later. Once a run or a sandbox exists the value never changes. A research sub-thread
-     * works in its parent's sandbox and takes the parent's value. The stored visibility decides; GitHub is never asked here.
+     * Whether the thread works under the limits of a public repo. The value is set when the thread is created and when
+     * its repo changes before it did any work, as a thread from a channel can get its repo later. No other save
+     * touches it. The stored visibility decides; GitHub is never asked here.
      */
     private function settlePublicRepoLimits(): void
     {
-        if ($this->exists && ! $this->isDirty(['repo', 'parent_thread_id', 'kind', 'has_public_repo_limits'])) {
-            return;
-        }
-
-        if ($this->exists && $this->hasStartedWork()) {
-            $this->has_public_repo_limits = (bool) $this->getOriginal('has_public_repo_limits');
+        if (! $this->exists) {
+            $this->has_public_repo_limits = $this->limitsFromParentOrRepo();
 
             return;
         }
 
-        $this->has_public_repo_limits = $this->isResearchChild()
-            ? (bool) self::query()->withoutGlobalScopes()->whereKey($this->parent_thread_id)->value('has_public_repo_limits')
-            : $this->primaryRepositoryRow()?->isPublicOnGitHub() === true;
+        if ($this->isDirty('repo') && ! $this->hasStartedWork()) {
+            $this->has_public_repo_limits = $this->limitsFromParentOrRepo();
+
+            return;
+        }
+
+        $this->has_public_repo_limits = (bool) $this->getOriginal('has_public_repo_limits');
+    }
+
+    /**
+     * A sub-thread in its parent's repo, and a Research sub-thread whatever repo it reads, takes the parent's value:
+     * it gets a copy of the parent's sandbox or works in it. Any other thread asks the stored visibility of its repo.
+     */
+    private function limitsFromParentOrRepo(): bool
+    {
+        $parent = $this->parent_thread_id === null ? null : self::query()->withoutGlobalScopes()->find($this->parent_thread_id);
+
+        if ($parent !== null && ($this->isResearchChild() || $parent->repo === $this->repo)) {
+            return (bool) $parent->has_public_repo_limits;
+        }
+
+        return $this->primaryRepositoryRow()?->isPublicOnGitHub() === true;
     }
 
     /**
@@ -286,6 +302,24 @@ class Thread extends Model
      * True when the primary repo is public on GitHub (an unknown value counts as public) and the thread started
      * without the limits, so it may hold private access. It must not take a turn or push. A research sub-thread answers as its parent.
      */
+    /**
+     * True when the stored visibility of the primary repo says public and the thread started without the limits. An
+     * unknown value is not enough: work that began while the repo was known private goes on. A research sub-thread
+     * answers as its parent.
+     */
+    public function repositoryBecamePublic(): bool
+    {
+        $parent = $this->sandboxParent();
+
+        if ($parent !== null) {
+            return $parent->repositoryBecamePublic();
+        }
+
+        $repository = $this->primaryRepositoryRow();
+
+        return ! $this->has_public_repo_limits && $repository !== null && ! $repository->is_workspace && $repository->github_visibility === GitHubVisibility::Public;
+    }
+
     public function lostPrivateAccess(): bool
     {
         $parent = $this->sandboxParent();

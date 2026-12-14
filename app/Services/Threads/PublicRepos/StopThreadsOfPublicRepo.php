@@ -17,9 +17,8 @@ use Throwable;
 
 /**
  * A repo that became public stops every open thread that works in it with private access: the thread is blocked for
- * good, its running turn and the running turns of its Research sub-threads are interrupted, its push tokens are taken
- * back and its sandbox stays. A thread that has no run and no sandbox has nothing private yet and takes the limits
- * instead. Threads that are limited, closed or Research are left alone. A repeated event finishes what an earlier one
+ * good, its running turn and the running turns of its Research sub-threads are interrupted, its GitHub tokens are taken
+ * back and its sandbox stays. The listener never turns limits on. A thread that did no work yet is stopped as well, so no sandbox is built for it later with private access. Threads that are limited, closed or Research are left alone. A repeated event finishes what an earlier one
  * left undone and changes nothing else. One thread that fails does not hold up the others; the job fails after them
  * and the queue runs it again. The work runs on the queue, so the webhook that reports the change answers at once.
  */
@@ -68,17 +67,11 @@ class StopThreadsOfPublicRepo implements ShouldQueue
         return $thread->blocked_reason !== ThreadBlockReason::RepositoryBecamePublic
             || ThreadTurns::activeTurn($thread) !== null
             || $this->researchChildren($thread)->contains(fn (Thread $child): bool => ThreadTurns::activeTurn($child) !== null)
-            || $this->credentials->holdsPushRight($thread);
+            || $this->credentials->holdsTokensToTakeBack($thread);
     }
 
     private function stop(Thread $thread): void
     {
-        if (! $thread->hasStartedWork()) {
-            $thread->forceFill(['has_public_repo_limits' => true])->save();
-
-            return;
-        }
-
         if ($thread->blocked_reason !== ThreadBlockReason::RepositoryBecamePublic) {
             $thread->forceFill(['blocked_reason' => ThreadBlockReason::RepositoryBecamePublic, 'blocked_at' => now()])->save();
         }
@@ -89,7 +82,7 @@ class StopThreadsOfPublicRepo implements ShouldQueue
             $this->turns->stop($child, null, pausesQueue: false);
         }
 
-        $this->credentials->takePushRightBack($thread);
+        $this->credentials->takeTokensBack($thread);
         ThreadShowChanged::publish($thread->id);
     }
 

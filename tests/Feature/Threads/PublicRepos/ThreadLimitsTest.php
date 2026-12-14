@@ -1,12 +1,15 @@
 <?php
 
+use App\DataTransferObjects\TurnTrackerChange;
 use App\Enums\GitHubVisibility;
 use App\Enums\RunnerState;
+use App\Enums\StackThreadMessageKind;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
+use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Events\RepositoryBecamePublic;
 use App\Events\RepositoryKnownNotPublic;
@@ -15,16 +18,23 @@ use App\Http\Resources\ThreadNoticeData;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ClaudeAccounts\AccountFailure;
+use App\Services\ClaudeAccounts\AccountFailureKind;
+use App\Services\Stacks\ChildSandboxProvisioner;
+use App\Services\Stacks\ChildSpawner;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
+use App\Services\Threads\PublicRepos\StartQueuesOfKnownRepo;
 use App\Services\Threads\PublicRepos\StopThreadsOfPublicRepo;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\RunnerRecovery;
+use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Http\Client\Request;
@@ -62,6 +72,17 @@ it('does not limit a thread on a private repo, in the workspace or without a rep
         ->and(publicRepoThreadIn($workspace)->hasPublicRepoLimits())->toBeFalse()
         ->and(Thread::factory()->create(['repo' => 'acme/missing'])->hasPublicRepoLimits())->toBeFalse()
         ->and(Thread::factory()->create(['repo' => Thread::UNKNOWN_REPOSITORY])->lostPrivateAccess())->toBeFalse();
+});
+
+it('never changes the flag of a thread on a later save, only at creation and when its repo changes before any work', function (): void {
+    $private = Repository::factory()->create(['slug' => 'acme/closed']);
+    $thread = publicRepoThreadIn($private);
+
+    $private->update(['github_visibility' => GitHubVisibility::Public]);
+    $thread->update(['title' => 'Renamed', 'kind' => ThreadKind::Implement]);
+    $thread->forceFill(['has_public_repo_limits' => true])->save();
+
+    expect($thread->fresh()->hasPublicRepoLimits())->toBeFalse();
 });
 
 it('limits a thread that gets its public repo before its first run', function (): void {
@@ -140,7 +161,7 @@ it('interrupts the running turn of such a thread and keeps its sandbox', functio
         ->and($thread->fresh()->sandbox_container)->toBe('yak-thread');
 });
 
-it('limits instead of stopping a thread that never ran, and leaves limited, closed, research and stopped threads alone', function (): void {
+it('stops a thread that did no work yet, and leaves limited, closed, research and stopped threads alone', function (): void {
     fakeTurnCollaborators();
     $repository = Repository::factory()->create(['slug' => 'acme/closed']);
     $fresh = publicRepoThreadIn($repository);
@@ -155,8 +176,11 @@ it('limits instead of stopping a thread that never ran, and leaves limited, clos
     RepositoryBecamePublic::dispatch($repository);
     RepositoryBecamePublic::dispatch($repository);
 
-    expect($fresh->fresh()->hasPublicRepoLimits())->toBeTrue()
-        ->and($fresh->fresh()->blocked_reason)->toBeNull()
+    $limited = publicRepoThreadIn(Repository::factory()->public()->create(['slug' => 'acme/open']));
+
+    expect($fresh->fresh()->hasPublicRepoLimits())->toBeFalse()
+        ->and($fresh->fresh()->blocked_reason)->toBe(ThreadBlockReason::RepositoryBecamePublic)
+        ->and($limited->fresh()->blocked_reason)->toBeNull()
         ->and($closed->fresh()->blocked_reason)->toBeNull()
         ->and($research->fresh()->blocked_reason)->toBeNull()
         ->and($stopped->fresh()->blocked_at->isToday())->toBeFalse();
@@ -337,7 +361,7 @@ it('takes the push right back from a stopped thread: the token file goes and the
     RepositoryBecamePublic::dispatch($repository);
 
     expect($world->removed)->toBe(1)
-        ->and($world->revoked)->toBe(['write-1'])
+        ->and($world->revoked)->toContain('write-1')
         ->and($world->file)->toStartWith('read-');
 });
 
@@ -373,8 +397,8 @@ it('takes the push right back again on retry from a thread that is blocked but s
     publicRepoRunFor($thread);
     $repository->update(['github_visibility' => GitHubVisibility::Public]);
     $credentials = $this->mock(ThreadGitHubCredentials::class);
-    $credentials->shouldReceive('holdsPushRight')->andReturn(true);
-    $credentials->shouldReceive('takePushRightBack')->once();
+    $credentials->shouldReceive('holdsTokensToTakeBack')->andReturn(true);
+    $credentials->shouldReceive('takeTokensBack')->once();
 
     app(StopThreadsOfPublicRepo::class)->handle(new RepositoryBecamePublic($repository));
 });
@@ -392,4 +416,146 @@ it('stops the running turn of a research sub-thread that works in the sandbox of
     RepositoryBecamePublic::dispatch($private);
 
     expect($childRun->fresh()->turn_state)->toBe(TurnState::Interrupted);
+});
+
+it('gives a sub-thread in the parent repo the flag of its parent, whatever the stored visibility is now', function (): void {
+    $repository = Repository::factory()->create(['slug' => 'acme/closed']);
+    $privateParent = publicRepoThreadIn($repository);
+    $limitedParent = publicRepoThreadIn(Repository::factory()->public()->create(['slug' => 'acme/open']));
+    $repository->update(['github_visibility' => null]);
+    $limitedParent->repo === 'acme/open' && Repository::query()->where('slug', 'acme/open')->update(['github_visibility' => GitHubVisibility::Private]);
+
+    $fromPrivate = Thread::factory()->child($privateParent)->create();
+    $fromLimited = Thread::factory()->child($limitedParent)->create();
+    $elsewhere = Thread::factory()->child($privateParent)->create(['repo' => 'acme/open']);
+
+    expect($fromPrivate->hasPublicRepoLimits())->toBeFalse()
+        ->and($fromPrivate->lostPrivateAccess())->toBeTrue()
+        ->and($fromLimited->hasPublicRepoLimits())->toBeTrue()
+        ->and($elsewhere->hasPublicRepoLimits())->toBeFalse();
+});
+
+it('copies no sandbox from a parent that lost its private access', function (): void {
+    $repository = Repository::factory()->create(['slug' => 'acme/closed']);
+    $parent = publicRepoThreadIn($repository, ['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-parent']);
+    $child = Thread::factory()->child($parent)->create();
+    $sandboxes = Mockery::mock(IncusThreadSandboxManager::class);
+    $sandboxes->shouldNotReceive('copyFrom');
+    app()->instance(SandboxManager::class, $sandboxes);
+    $repository->update(['github_visibility' => GitHubVisibility::Public]);
+
+    expect(fn () => app(ChildSandboxProvisioner::class)->provision($child->fresh()))->toThrow(ThreadActionRefused::class);
+});
+
+it('takes the gh token back too and mints no new one while access is lost', function (): void {
+    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);
+    config()->set('yak.channels.github', ['app_id' => '999', 'private_key' => $privateKey, 'installation_id' => 42] + (array) config('yak.channels.github'));
+    $world = (object) ['files' => [], 'revoked' => [], 'minted' => 0, 'ghMinted' => 0];
+    Http::fake(function (Request $request) use ($world) {
+        if ($request->method() === 'DELETE') {
+            $world->revoked[] = str_replace('Bearer ', '', $request->header('Authorization')[0]);
+
+            return Http::response('', 204);
+        }
+
+        if (! str_ends_with($request->url(), '/access_tokens')) {
+            return Http::response(['permissions' => ['contents' => 'write', 'metadata' => 'read', 'issues' => 'write']]);
+        }
+
+        $world->minted++;
+        isset($request['repositories']) || $world->ghMinted++;
+
+        return Http::response(['token' => isset($request['repositories']) ? "{$request['permissions']['contents']}-{$world->minted}" : "gh-{$world->minted}", 'repository_selection' => 'selected', 'repositories' => [['name' => 'app']], 'permissions' => $request['permissions']], 201);
+    });
+    $sandboxes = Mockery::mock(IncusThreadSandboxManager::class)->shouldIgnoreMissing();
+    $sandboxes->shouldReceive('exec')->andReturnUsing(function (Thread $thread, array $command, ?string $stdin = null) use ($world) {
+        $path = end($command);
+
+        if (str_starts_with((string) $path, '/home/yak/.config/yak/')) {
+            $command[0] === 'rm' ? $world->files[$path] = null : $world->files[$path] = $stdin;
+        }
+
+        return Process::result();
+    });
+    app()->instance(SandboxManager::class, $sandboxes);
+    fakeTurnCollaborators();
+    $repository = Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
+    $thread = publicRepoThreadIn($repository, ['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'box']);
+    publicRepoRunFor($thread);
+    app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+    expect($world->files['/home/yak/.config/yak/gh-token'])->toBe('gh-2');
+
+    $repository->update(['github_visibility' => GitHubVisibility::Public]);
+    RepositoryBecamePublic::dispatch($repository);
+    $mintedAfterStop = $world->ghMinted;
+    app(ThreadGitHubCredentials::class)->install($thread->fresh());
+
+    expect($world->revoked)->toContain('write-1')->toContain('gh-2')
+        ->and($world->files['/home/yak/.config/yak/gh-token'])->toBeNull()
+        ->and($world->ghMinted)->toBe($mintedAfterStop)
+        ->and(app(ThreadGitHubCredentials::class)->holdsTokensToTakeBack($thread->fresh()))->toBeFalse();
+});
+
+it('keeps a run that waits or recovers while the visibility is only unknown', function (string $road): void {
+    [$thread, $run, $commands] = publicRepoLostAccessWorld($road === 'dispatch' ? TurnState::Pending : TurnState::Running);
+    Repository::query()->where('slug', $thread->repo)->update(['github_visibility' => null]);
+    $events = [];
+
+    if ($road === 'dispatch') {
+        $commands->shouldReceive('turn')->once();
+        app(ThreadTurns::class)->dispatchTurn($thread->fresh(), $run);
+    } else {
+        $commands->shouldReceive('startRunner')->once();
+        $commands->shouldReceive('turn');
+        app(RunnerRecovery::class)->recover($thread->fresh(), $events);
+    }
+
+    expect($run->fresh()->turn_state)->toBe($road === 'dispatch' ? TurnState::Running : TurnState::Running);
+})->with(['dispatch', 'recovery']);
+
+it('records an account failure that comes in the same change as a stop for a public repo', function (): void {
+    [$thread, $run] = publicRepoLostAccessWorld();
+    $run->forceFill(['prompt_uuid' => 'prompt-1', 'restart_count' => 1])->save();
+    $change = new TurnTrackerChange(uuidStates: ['prompt-1' => TurnMessageState::Completed], failure: new AccountFailure(AccountFailureKind::UsageLimit));
+    $events = [];
+
+    $apply = new ReflectionMethod(ThreadDriver::class, 'applyChange');
+    $thread = $thread->fresh();
+    $apply->invokeArgs(app(ThreadDriver::class), [$thread, $run->fresh(), ThreadTurns::trackerFor($run), $change, &$events]);
+    $thread->save();
+
+    expect($run->fresh()->turn_state)->toBeIn([TurnState::Interrupted, TurnState::Failed])
+        ->and($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::UsageLimit);
+});
+
+it('gives a sub-thread of a stopped thread no sandbox and records its start failure once', function (): void {
+    $fakes = fakeTurnCollaborators();
+    $repository = Repository::factory()->create(['slug' => 'acme/closed']);
+    $parent = publicRepoThreadIn($repository);
+    $child = Thread::factory()->child($parent)->create(['name' => 'docs']);
+    YakTask::factory()->create(['thread_id' => $child->id, 'repo' => $repository->slug]);
+    $repository->update(['github_visibility' => GitHubVisibility::Public]);
+    $provisioner = $this->mock(ChildSandboxProvisioner::class);
+    $provisioner->shouldNotReceive('canCopyParent', 'provision');
+
+    app(ChildSpawner::class)->start($child->fresh());
+    app(ChildSpawner::class)->start($child->fresh());
+
+    expect(StackThreadMessage::query()->where('from_thread_id', $child->id)->where('kind', StackThreadMessageKind::Failure)->count())->toBe(1)
+        ->and($child->fresh()->blocked_reason)->toBe(ThreadBlockReason::RepositoryBecamePublic);
+});
+
+it('starts the other queues when one thread fails to start its queue', function (): void {
+    $repository = Repository::factory()->create(['slug' => 'acme/closed']);
+    $first = publicRepoThreadIn($repository);
+    $second = publicRepoThreadIn($repository);
+    $started = [];
+    $runner = $this->mock(QueuedMessageRunner::class);
+    $runner->shouldReceive('startNext')->andReturnUsing(function (Thread $thread) use (&$started, $first): void {
+        $started[] = $thread->id;
+        $thread->id === $first->id && throw new RuntimeException('Locked');
+    });
+
+    expect(fn () => app(StartQueuesOfKnownRepo::class)->handle(new RepositoryKnownNotPublic($repository)))->toThrow(RuntimeException::class)
+        ->and($started)->toBe([$first->id, $second->id]);
 });

@@ -390,7 +390,7 @@ class ThreadTurns
     {
         $thread->refresh();
 
-        if ($thread->lostPrivateAccess()) {
+        if ($thread->repositoryBecamePublic()) {
             $this->stop($thread, null, pausesQueue: false);
 
             return;

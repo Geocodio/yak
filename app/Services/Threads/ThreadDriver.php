@@ -720,8 +720,8 @@ class ThreadDriver
             // runner had read it. Claude skips it and gives no reply, so it is told to carry on.
             $isAlreadyRead = $state === TurnMessageState::Completed && (int) $run->getAttribute('restart_count') > 0;
 
-            if ($isAlreadyRead && $this->recovery->endIfPrivateAccessLost($thread, $run, $events)) {
-                return;
+            if ($isAlreadyRead && $this->recovery->endIfRepositoryBecamePublic($thread, $run, $events)) {
+                continue;
             }
 
             if ($isAlreadyRead) {

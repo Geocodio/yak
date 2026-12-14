@@ -5,6 +5,7 @@ namespace App\Services\Stacks;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\ThreadActionRefused;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -58,6 +59,11 @@ class ChildSandboxProvisioner
             $this->provisionFromOwnTemplate($child);
 
             return;
+        }
+
+        // The copy holds what the parent had while its repo was private.
+        if ($parent->lostPrivateAccess()) {
+            throw ThreadActionRefused::repositoryBecamePublic($parent->repo);
         }
 
         try {
