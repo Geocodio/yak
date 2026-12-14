@@ -8,6 +8,7 @@ use App\Enums\TeleportStep;
 use App\Enums\TurnState;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\TeleportError;
+use App\Models\Repository;
 use App\Models\SessionFile;
 use App\Models\Teleport;
 use App\Models\Thread;
@@ -15,6 +16,7 @@ use App\Models\ThreadAgent;
 use App\Services\SessionStore\SessionSync;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
+use App\Services\Threads\Repos\ThreadRepositoryBranches;
 use App\Services\Threads\ThreadAgents;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
@@ -215,8 +217,9 @@ class TeleportDownPreparer
         }
 
         $path = $thread->repositories()->where('role', RepositoryRole::Primary)->value('sandbox_path') ?? '/workspace';
-        $slug = $this->namer->slug((string) $thread->title);
-        $branch = $this->namer->branchFor($slug);
+        $branch = Repository::isPublicByName((string) $thread->repo)
+            ? ThreadRepositoryBranches::nameFor($thread)
+            : $this->namer->branchFor($this->namer->slug((string) $thread->title));
 
         if ($this->pushedBranches->existsOnRemote($thread, $path, $branch)) {
             $branch .= '-' . Str::lower(Str::random(4));

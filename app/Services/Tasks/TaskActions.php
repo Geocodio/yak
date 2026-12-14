@@ -227,7 +227,7 @@ class TaskActions
         SendNotificationJob::dispatch(
             $task,
             NotificationType::Cancelled,
-            'Task cancelled from the dashboard by ' . ($canceller->name ?? 'someone') . '.',
+            $task->source === 'github' && Repository::isPublicByName((string) $task->repo) ? 'Task cancelled from the dashboard.' : 'Task cancelled from the dashboard by ' . ($canceller->name ?? 'someone') . '.',
             actingUser: $canceller,
         );
 

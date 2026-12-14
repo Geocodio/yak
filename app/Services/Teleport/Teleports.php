@@ -16,6 +16,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadSession;
 use App\Services\Threads\PublicRepos\RepositoryMix;
+use App\Services\Threads\Repos\ThreadRepositoryBranches;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadSharing;
 use Illuminate\Support\Facades\Cache;
@@ -373,7 +374,7 @@ class Teleports
             $createBranch = ! $isContext && $this->isOnDefaultBranch($entry, $repository);
             $branch = match (true) {
                 $isContext => null,
-                $createBranch => $thread->branch ?? $this->namer->branchFor((string) $slug),
+                $createBranch => $thread->branch ?? (Repository::isPublicByName($repository->slug) ? ThreadRepositoryBranches::nameFor($thread) : $this->namer->branchFor((string) $slug)),
                 default => $entry['branch'] ?? null,
             };
 

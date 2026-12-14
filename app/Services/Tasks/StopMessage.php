@@ -22,7 +22,7 @@ class StopMessage
 
     public static function forSourceChannel(YakTask $task, TaskStop $stop): string
     {
-        $url = TaskPageUrl::for($task);
+        $url = TaskPageUrl::forRoad($task);
         $place = TaskPageUrl::label($task);
 
         $nextStep = match (true) {

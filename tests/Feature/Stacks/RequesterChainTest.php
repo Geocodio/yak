@@ -5,6 +5,7 @@ use App\Enums\RepositoryRole;
 use App\Enums\ThreadKind;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -56,7 +57,8 @@ it('the pull request of a sub-thread says who asked', function () {
     $asker = User::factory()->create(['name' => 'Priya Shah', 'github_login' => null]);
     $parent = Thread::factory()->create();
     $child = Thread::factory()->child($parent)->create(['kind' => ThreadKind::Implement]);
-    $task = YakTask::factory()->create(['thread_id' => $child->id, 'started_by_user_id' => $asker->id]);
+    Repository::factory()->create(['slug' => 'acme/private-repo']);
+    $task = YakTask::factory()->create(['thread_id' => $child->id, 'repo' => 'acme/private-repo', 'started_by_user_id' => $asker->id]);
     $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $child->id, 'started_at' => now()]);
     ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'author_user_id' => $asker->id, 'author_name' => 'Priya Shah', 'source' => 'thread']);
 

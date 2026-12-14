@@ -30,7 +30,7 @@ dataset('next steps', function () {
 });
 
 test('each destination gets the next step that fits it', function (string $source, StopKind $kind, string $sourceStep, string $directStep) {
-    $task = YakTask::factory()->create(['source' => $source, 'external_url' => 'https://linear.app/acme/issue/ENG-1']);
+    $task = YakTask::factory()->create(['source' => $source, 'repo' => Repository::factory()->create()->slug, 'external_url' => 'https://linear.app/acme/issue/ENG-1']);
     $url = route('threads.show', Thread::query()->find($task->thread_id));
     $stop = stopFor($kind);
 

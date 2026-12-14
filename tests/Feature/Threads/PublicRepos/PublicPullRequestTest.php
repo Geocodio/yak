@@ -138,7 +138,7 @@ it('keeps the same body on a later sync', function () {
     $sections = (fn () => $this->sections($owned, $found, $context, $liveBody))->call($job);
 
     expect($found['header'])->toBeNull()
-        ->and($sections)->not->toHaveKey(PullRequestBodySections::HEADER)
+        ->and($sections[PullRequestBodySections::HEADER])->toContain('Opened by Yak for @jcooper.')
         ->and($liveBody)->toContain('Opened by Yak for @jcooper.')
         ->and(implode($sections))->not->toContain('](');
 });

@@ -11,6 +11,7 @@ use App\Enums\ThreadSource;
 use App\Exceptions\StackRuleViolation;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\StartChildThreadJob;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
@@ -19,6 +20,7 @@ use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\PublicRepos\RepositoryMix;
+use App\Services\Threads\Repos\ThreadRepositoryBranches;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
@@ -118,6 +120,12 @@ class ChildSpawner
                 'opens_pull_request' => $opensPullRequest,
                 'child_awake_limit' => (int) config('yak.threads.child_awake_limit'),
             ]);
+
+            // A public repository sees no parent branch, sub-thread name or title in a branch name.
+            if ($branch !== null && Repository::isPublicByName($repo ?? (string) $locked->repo)) {
+                $branch = ThreadRepositoryBranches::nameFor($child);
+                $child->forceFill(['branch' => $branch])->save();
+            }
 
             $primary = $locked->primaryRepository;
             $child->repositories()->create([

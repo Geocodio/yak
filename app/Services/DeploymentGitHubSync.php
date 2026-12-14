@@ -6,6 +6,7 @@ use App\Channels\GitHub\AppService;
 use App\Enums\DeploymentStatus;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class DeploymentGitHubSync
@@ -22,9 +23,7 @@ class DeploymentGitHubSync
         // A public repository gets no deployment text or address; only the removal of an older deployment goes on.
         if (Repository::isPublicByName($repoSlug)) {
             if ($newStatus === DeploymentStatus::Destroyed && $deployment->github_deployment_id !== null) {
-                $this->github->deleteDeployment($installationId, $repoSlug, $deployment->github_deployment_id);
-                $deployment->github_deployment_id = null;
-                $deployment->save();
+                $this->removeDeployment($installationId, $repoSlug, $deployment, withStatus: true);
             }
 
             return;
@@ -92,9 +91,37 @@ class DeploymentGitHubSync
         );
 
         if ($newStatus === DeploymentStatus::Destroyed) {
-            $this->github->deleteDeployment($installationId, $repoSlug, $deployment->github_deployment_id);
-            $deployment->github_deployment_id = null;
-            $deployment->save();
+            $this->removeDeployment($installationId, $repoSlug, $deployment, withStatus: false);
         }
+    }
+
+    /**
+     * Deletes the GitHub deployment and forgets its id. A deletion that GitHub refuses leaves the id, so a later
+     * try can remove it, and the log names what is left. With `$withStatus` the deployment is first marked inactive
+     * with no address, log link or text, because GitHub refuses to delete an active deployment.
+     */
+    private function removeDeployment(int $installationId, string $repoSlug, BranchDeployment $deployment, bool $withStatus): void
+    {
+        $githubDeploymentId = (int) $deployment->github_deployment_id;
+
+        try {
+            if ($withStatus) {
+                $this->github->createDeploymentStatus($installationId, $repoSlug, $githubDeploymentId, 'inactive', null, null, '');
+            }
+
+            $this->github->deleteDeployment($installationId, $repoSlug, $githubDeploymentId);
+        } catch (\Throwable $exception) {
+            Log::channel('yak')->warning('A GitHub deployment is left behind', [
+                'deployment_id' => $deployment->id,
+                'github_deployment_id' => $githubDeploymentId,
+                'repo' => $repoSlug,
+                'error' => $exception->getMessage(),
+            ]);
+
+            throw $exception;
+        }
+
+        $deployment->github_deployment_id = null;
+        $deployment->save();
     }
 }

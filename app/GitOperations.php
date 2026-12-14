@@ -3,6 +3,7 @@
 namespace App;
 
 use App\Contracts\SandboxShell;
+use App\Models\YakTask;
 use RuntimeException;
 
 /**
@@ -15,6 +16,15 @@ use RuntimeException;
  */
 class GitOperations
 {
+    /**
+     * The branch of a task's first run: from its external id, or from its public id in a public repository, whose
+     * branch names hold no ticket or channel id.
+     */
+    public static function taskBranchName(YakTask $task, bool $isPublic): string
+    {
+        return self::branchName($isPublic ? (string) $task->public_id : (string) $task->external_id);
+    }
+
     /**
      * Generate a safe git branch name from an external ID.
      *

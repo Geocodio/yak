@@ -105,7 +105,7 @@ class PostScopeWideningCommentJob implements ShouldQueue
                         (int) config('yak.channels.github.installation_id'),
                         $repository->github_full_name,
                         $this->prNumber,
-                        $this->body($locked, $concern),
+                        $this->body($locked, $concern, $repository->isPublicOnGitHub()),
                     );
 
                     $locked->update(['notified_areas' => [...$locked->notified_areas, $concern]]);
@@ -122,13 +122,18 @@ class PostScopeWideningCommentJob implements ShouldQueue
         }
     }
 
-    private function body(CoOwnerRequest $request, string $concern): string
+    private function body(CoOwnerRequest $request, string $concern, bool $isPublic): string
     {
         $login = (string) ($request->decided_by_login ?? $request->decidedBy?->github_login);
         $hasValidLogin = preg_match('/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\z/', $login) === 1;
-        $name = PersonName::first((string) $request->decidedBy?->name) ?: ($hasValidLogin ? $login : '');
+        // A public repository sees the GitHub login only, never a name from Yak's user table.
+        $name = $isPublic ? '' : (PersonName::first((string) $request->decidedBy?->name) ?: ($hasValidLogin ? $login : ''));
         $mention = $hasValidLogin ? " @{$login}" : '';
         $concernName = MarkdownText::inline($concern);
+
+        if ($isPublic && $hasValidLogin) {
+            return "The latest push touches **{$concernName}**, which was not part of what @{$login} approved. @{$login}, can you take a look before this merges?";
+        }
 
         if ($name === '') {
             return "The latest push touches **{$concernName}**, which was not part of what the co-owner approved. Can the co-owner take a look before this merges?";

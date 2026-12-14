@@ -430,7 +430,9 @@ class RenderWalkthroughJob implements ShouldQueue
             SendNotificationJob::dispatch(
                 $task,
                 NotificationType::Error,
-                "The walkthrough video for this task could not be rendered ({$reason}). The PR is unaffected; once the cause is fixed, re-run it with `php artisan yak:video:rerender --task={$task->id}`.",
+                $task->source === 'github' && Repository::isPublicByName((string) $task->repo)
+                    ? 'The walkthrough video for this task could not be rendered. The PR is unaffected.'
+                    : "The walkthrough video for this task could not be rendered ({$reason}). The PR is unaffected; once the cause is fixed, re-run it with `php artisan yak:video:rerender --task={$task->id}`.",
             );
         } catch (Throwable $notifyError) {
             Log::channel('yak')->warning('RenderWalkthroughJob: failed to queue failure notification', [

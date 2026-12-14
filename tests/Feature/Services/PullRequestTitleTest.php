@@ -1,6 +1,7 @@
 <?php
 
 use App\Ai\Agents\PullRequestTitleWriter;
+use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\PullRequestTitle;
 use Illuminate\Support\Facades\Log;
@@ -12,7 +13,7 @@ beforeEach(function () {
 it('returns the generated title stripped of quotes and whitespace', function () {
     PullRequestTitleWriter::fake(['  "Reject duplicate spam blocklist entries in Nova"  ']);
 
-    $task = YakTask::factory()->create(['description' => 'Looks like this is the error: <https://sentry.io/...>']);
+    $task = YakTask::factory()->create(['repo' => Repository::factory()->create()->slug, 'description' => 'Looks like this is the error: <https://sentry.io/...>']);
 
     $title = app(PullRequestTitle::class)->generate($task);
 
@@ -22,7 +23,7 @@ it('returns the generated title stripped of quotes and whitespace', function () 
 it('truncates titles longer than the maximum length', function () {
     PullRequestTitleWriter::fake([str_repeat('a', 120)]);
 
-    $task = YakTask::factory()->create();
+    $task = YakTask::factory()->create(['repo' => Repository::factory()->create()->slug]);
 
     $title = app(PullRequestTitle::class)->generate($task);
 
@@ -33,7 +34,7 @@ it('truncates titles longer than the maximum length', function () {
 it('returns null when the model responds with an empty string', function () {
     PullRequestTitleWriter::fake(['   ']);
 
-    $task = YakTask::factory()->create();
+    $task = YakTask::factory()->create(['repo' => Repository::factory()->create()->slug]);
 
     expect(app(PullRequestTitle::class)->generate($task))->toBeNull();
 });
@@ -41,7 +42,7 @@ it('returns null when the model responds with an empty string', function () {
 it('returns null when the model responds with multiple lines', function () {
     PullRequestTitleWriter::fake(["Here is your title:\nFix the bug"]);
 
-    $task = YakTask::factory()->create();
+    $task = YakTask::factory()->create(['repo' => Repository::factory()->create()->slug]);
 
     expect(app(PullRequestTitle::class)->generate($task))->toBeNull();
 });
@@ -59,7 +60,7 @@ it('returns null and logs a warning when the agent throws', function () {
         throw new RuntimeException('provider down');
     });
 
-    $task = YakTask::factory()->create();
+    $task = YakTask::factory()->create(['repo' => Repository::factory()->create()->slug]);
 
     expect(app(PullRequestTitle::class)->generate($task))->toBeNull();
 });
@@ -68,7 +69,7 @@ it('returns null without calling the agent when disabled', function () {
     config(['yak.pr_title_writer.enabled' => false]);
     PullRequestTitleWriter::fake()->preventStrayPrompts();
 
-    $task = YakTask::factory()->create();
+    $task = YakTask::factory()->create(['repo' => Repository::factory()->create()->slug]);
 
     expect(app(PullRequestTitle::class)->generate($task))->toBeNull();
 });

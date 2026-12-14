@@ -53,6 +53,6 @@ class NotificationDriver implements NotificationDriverContract
 
     private function taskDashboardLink(YakTask $task): ?string
     {
-        return TaskPageUrl::for($task);
+        return TaskPageUrl::forGitHub($task);
     }
 }

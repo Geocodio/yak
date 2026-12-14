@@ -386,9 +386,27 @@ class Repository extends Model
      */
     public static function isPublicByName(string $slugOrFullName): bool
     {
-        $repository = self::query()->where('slug', $slugOrFullName)->orWhere('github_full_name', $slugOrFullName)->first();
+        $repository = self::query()->where('slug', $slugOrFullName)->first()
+            ?? self::query()->where('github_full_name', $slugOrFullName)->first();
 
         return $repository === null || $repository->isPublicOnGitHub();
+    }
+
+    /**
+     * The slugs among `$slugs` of public repositories, found with one query. A slug without a repository counts as public.
+     *
+     * @param  array<int, string>  $slugs
+     * @return list<string>
+     */
+    public static function publicAmongSlugs(array $slugs): array
+    {
+        $slugs = array_values(array_unique($slugs));
+        $private = self::query()->whereIn('slug', $slugs)->get()
+            ->reject(fn (self $repository): bool => $repository->isPublicOnGitHub())
+            ->pluck('slug')
+            ->all();
+
+        return array_values(array_diff($slugs, $private));
     }
 
     public function githubUrl(): ?string

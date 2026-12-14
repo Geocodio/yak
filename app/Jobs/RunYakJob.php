@@ -209,8 +209,7 @@ class RunYakJob implements ShouldBeUnique, ShouldQueue
     private function prepareBranch(SandboxShell $shell, Thread $thread, Repository $repository): void
     {
         $workspacePath = IncusSandboxManager::workspacePath();
-        // A public repository sees no ticket or channel id in a branch name.
-        $baseBranchName = GitOperations::branchName($repository->isPublicOnGitHub() ? (string) $this->task->public_id : $this->task->external_id);
+        $baseBranchName = GitOperations::taskBranchName($this->task, $repository->isPublicOnGitHub());
         $defaultBranch = $repository->default_branch;
 
         $this->configureGitAccess($shell, '', $repository);

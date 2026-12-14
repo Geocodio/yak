@@ -1,0 +1,189 @@
+<?php
+
+use App\Ai\Agents\PullRequestTitleWriter;
+use App\Channels\GitHub\AppService;
+use App\Channels\GitHub\NotificationDriver as PublicTextsGitHubDriver;
+use App\DataTransferObjects\PullRequestChangeReport;
+use App\DataTransferObjects\PullRequestRiskReport;
+use App\DataTransferObjects\TaskStop;
+use App\Enums\DeploymentStatus;
+use App\Enums\NotificationType;
+use App\Enums\StopKind;
+use App\Enums\ThreadKind;
+use App\Jobs\PostScopeWideningCommentJob;
+use App\Jobs\SyncPullRequestDescriptionJob;
+use App\Models\BranchDeployment;
+use App\Models\CoOwnerRequest;
+use App\Models\GitHubInstallationToken;
+use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\ClarificationMessage;
+use App\Services\DeploymentGitHubSync;
+use App\Services\PullRequestDescription\OwnedPullRequest;
+use App\Services\PullRequestTitle;
+use App\Services\Stacks\ChildSpawner;
+use App\Services\Tasks\StopMessage;
+use App\Services\Threads\PullRequests\SiblingBlockPublisher;
+use App\Support\TaskPageUrl;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+
+function publicTextsRepository(string $visibility, array $attributes = []): Repository
+{
+    $factory = Repository::factory();
+
+    return ($visibility === 'private' ? $factory : $factory->{$visibility}())->create($attributes);
+}
+
+function publicTextsTask(string $visibility, array $attributes = []): YakTask
+{
+    $repository = publicTextsRepository($visibility);
+
+    return YakTask::factory()->create(['source' => 'github', 'repo' => $repository->slug, 'description' => 'Fix ENG-4711 for Jane Cooper', 'result_summary' => 'Renamed the widget.', ...$attributes]);
+}
+
+it('keeps the private request out of the title prompt of a public repo, and sends it from a private one', function (string $visibility, bool $holdsRequest) {
+    config()->set('yak.pr_title_writer.enabled', true);
+    PullRequestTitleWriter::fake(['Rename the widget']);
+
+    (new PullRequestTitle)->generate(publicTextsTask($visibility));
+
+    PullRequestTitleWriter::assertPrompted(fn ($prompt): bool => str_contains((string) $prompt->prompt, 'Fix ENG-4711') === $holdsRequest && str_contains((string) $prompt->prompt, 'Renamed the widget.'));
+})->with([['public', false], ['unknownVisibility', false], ['private', true]]);
+
+it('writes no title for a public repo without a result summary', function () {
+    config()->set('yak.pr_title_writer.enabled', true);
+
+    expect((new PullRequestTitle)->generate(publicTextsTask('public', ['result_summary' => null])))->toBeNull();
+});
+
+it('marks a public deployment inactive with no address or text before it deletes it', function () {
+    config()->set('yak.channels.github.installation_id', 42);
+    $repository = Repository::factory()->public()->create();
+    $deployment = BranchDeployment::factory()->destroyed()->create(['repository_id' => $repository->id, 'github_deployment_id' => 987, 'failure_reason' => 'Secret failure text']);
+    $github = Mockery::mock(AppService::class);
+    $this->app->instance(AppService::class, $github);
+    $github->shouldReceive('createDeploymentStatus')->once()->ordered()->with(42, $repository->github_full_name, 987, 'inactive', null, null, '');
+    $github->shouldReceive('deleteDeployment')->once()->ordered()->with(42, $repository->github_full_name, 987);
+
+    app(DeploymentGitHubSync::class)->sync($deployment, DeploymentStatus::Destroyed);
+
+    expect($deployment->fresh()->github_deployment_id)->toBeNull();
+});
+
+it('keeps the id of a public deployment that GitHub refuses to delete, and logs what is left', function () {
+    config()->set('yak.channels.github.installation_id', 42);
+    Log::spy();
+    $repository = Repository::factory()->public()->create();
+    $deployment = BranchDeployment::factory()->destroyed()->create(['repository_id' => $repository->id, 'github_deployment_id' => 987]);
+    $github = Mockery::mock(AppService::class);
+    $this->app->instance(AppService::class, $github);
+    $github->shouldReceive('createDeploymentStatus')->once();
+    $github->shouldReceive('deleteDeployment')->once()->andThrow(new RuntimeException('refused'));
+    Log::shouldReceive('channel')->with('yak')->andReturnSelf();
+
+    expect(fn () => app(DeploymentGitHubSync::class)->sync($deployment, DeploymentStatus::Destroyed))->toThrow(RuntimeException::class);
+    expect($deployment->fresh()->github_deployment_id)->toBe(987);
+});
+
+it('writes the dashboard link to GitHub only for a private repo', function (string $visibility, bool $hasLink) {
+    config()->set('yak.channels.github.installation_id', 12345);
+    Http::fake(['*' => Http::response(['id' => 1])]);
+    GitHubInstallationToken::factory()->create(['installation_id' => 12345, 'token' => 'ghs_test', 'expires_at' => now()->addHour()]);
+    $task = publicTextsTask($visibility, ['pr_url' => 'https://github.com/acme/x/pull/42']);
+
+    app(PublicTextsGitHubDriver::class)->send($task, NotificationType::Result, 'Done.');
+
+    Http::assertSent(fn ($request): bool => ! str_contains($request->url(), 'comments') || str_contains((string) $request['body'], 'View on Dashboard') === $hasLink);
+})->with([['public', false], ['unknownVisibility', false], ['private', true]]);
+
+it('words a stop and a question for GitHub without a link in a public repo, and keeps the other channels linked', function () {
+    $stop = new TaskStop(StopKind::YakStopped, 'Summary.', 'raw exception text /var/www host.internal');
+    $public = publicTextsTask('public');
+    $private = publicTextsTask('private');
+    $slack = publicTextsTask('public', ['source' => 'slack']);
+
+    expect(StopMessage::forSourceChannel($public, $stop))->toBe("Summary.\n\nPress Retry on the thread, or write a note there, and Yak will try again.")
+        ->and(StopMessage::forSourceChannel($private, $stop))->toContain(TaskPageUrl::for($private))
+        ->and(StopMessage::forSourceChannel($slack, $stop))->toContain(TaskPageUrl::for($slack))
+        ->and(StopMessage::forSourceChannel($public, $stop))->not->toContain('raw exception');
+
+    expect(ClarificationMessage::pointToForm($public))->toBe('Please answer in Yak.')
+        ->and(ClarificationMessage::pointToForm($private))->toContain('Please answer on the thread: ')
+        ->and(ClarificationMessage::pointToForm($slack))->toContain('Please answer on the thread: ')
+        ->and(ClarificationMessage::pointToForm($slack, onGitHub: true))->toBe('Please answer in Yak.');
+});
+
+function publicTextsWideningBody(string $visibility, ?string $login, string $name): string
+{
+    $repository = publicTextsRepository($visibility);
+    $task = YakTask::factory()->create(['repo' => $repository->slug]);
+    $decider = User::factory()->create(['name' => $name, 'github_login' => $login]);
+    $request = new CoOwnerRequest(['decided_by_login' => $login]);
+    $request->setRelation('decidedBy', $decider);
+
+    return (fn () => $this->body($request, 'Authentication', $repository->isPublicOnGitHub()))->call(new PostScopeWideningCommentJob($task, 1));
+}
+
+it('names the co-owner by GitHub login only in a public repo', function () {
+    expect(publicTextsWideningBody('public', 'sam', 'Sam Jones'))->toBe('The latest push touches **Authentication**, which was not part of what @sam approved. @sam, can you take a look before this merges?')
+        ->and(publicTextsWideningBody('public', null, 'Sam Jones'))->toBe('The latest push touches **Authentication**, which was not part of what the co-owner approved. Can the co-owner take a look before this merges?')
+        ->and(publicTextsWideningBody('private', 'sam', 'Sam Jones'))->toBe('The latest push touches **Authentication**, which was not part of what **Sam** @sam approved. Sam, can you take a look before this merges?');
+});
+
+it('names a sub-thread branch without the parent branch or name in a public repo', function (string $visibility, bool $isNeutral) {
+    $repository = publicTextsRepository($visibility, ['slug' => 'acme/branches']);
+    $parent = Thread::factory()->create(['repo' => $repository->slug, 'branch' => 'secret-parent', 'sandbox_container' => 'c', 'sandbox_state' => 'running']);
+    ThreadRepository::factory()->create(['thread_id' => $parent->id, 'repo' => $repository->slug]);
+
+    $child = app(ChildSpawner::class)->spawn($parent, 'secret-helper', 'Do it.', ThreadKind::Implement, null);
+
+    expect($child->branch)->toBe($isNeutral ? 'yak/thread-' . $child->id : 'yak/secret-parent/secret-helper')
+        ->and($child->repositories()->value('branch'))->toBe($child->branch);
+})->with([['public', true], ['unknownVisibility', true], ['private', false]]);
+
+it('writes the plain header into a public pull request that still has a private one', function () {
+    $task = publicTextsTask('public', ['author_user_id' => User::factory()->withGitHub(88, 'jcooper')->create()->id]);
+    $job = new SyncPullRequestDescriptionJob($task->repo, 1);
+    $owned = new OwnedPullRequest($task, $task);
+    $context = ['changeReport' => PullRequestChangeReport::fromFiles([]), 'riskReport' => PullRequestRiskReport::withoutReport('no-concerns', 0), 'coOwnerName' => null, 'concernsUrl' => null];
+    $old = "Intro by a person\n\n<!-- yak:header -->\n**[Yak thread](https://yak.example/threads/x)** started by **Jane Cooper**.\n<!-- /yak:header -->";
+
+    $sections = (fn () => $this->sections($owned, ['header' => null, 'changes' => null, 'poster' => null], $context, $old))->call($job);
+
+    expect($sections['header'])->toBe("<!-- yak:header -->\nOpened by Yak for @jcooper.\n<!-- /yak:header -->");
+});
+
+it('removes the old sibling block from a public pull request that has nothing to list', function () {
+    config()->set('yak.channels.github.installation_id', 1);
+    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    openssl_pkey_export($keyPair, $privateKey);
+    config()->set('yak.channels.github.app_id', '12345');
+    config()->set('yak.channels.github.private_key', $privateKey);
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'github_full_name' => 'acme/open']);
+    Repository::factory()->create(['slug' => 'acme/secret', 'github_full_name' => 'acme/secret']);
+    $thread = Thread::factory()->create(['repo' => 'acme/open']);
+    ThreadRepository::factory()->for($thread)->withPullRequest(5)->create(['repo' => 'acme/open', 'merge_position' => 1]);
+    ThreadRepository::factory()->for($thread)->changes()->withPullRequest(6)->create(['repo' => 'acme/secret', 'merge_position' => 2]);
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 't', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/repos/acme/open/pulls/5' => Http::response(['body' => "Intro\n\n<!-- yak:siblings -->\nacme/secret#6 Secret title\n<!-- /yak:siblings -->"]),
+        'api.github.com/repos/acme/secret/pulls/6' => Http::response(['body' => '']),
+    ]);
+
+    app(SiblingBlockPublisher::class)->publish($thread);
+
+    $patch = Http::recorded(fn ($request): bool => $request->method() === 'PATCH' && str_contains($request->url(), 'acme/open'))->first()[0]->data()['body'];
+    expect($patch)->not->toContain('Secret title')->toContain('<!-- yak:siblings -->')->toContain('Intro');
+});
+
+it('looks up an exact slug before a GitHub name', function () {
+    Repository::factory()->create(['slug' => 'acme/same', 'github_full_name' => 'acme/other']);
+    Repository::factory()->public()->create(['slug' => 'acme/other', 'github_full_name' => 'acme/same']);
+
+    expect(Repository::isPublicByName('acme/same'))->toBeFalse()
+        ->and(Repository::publicAmongSlugs(['acme/same', 'acme/other', 'acme/gone']))->toBe(['acme/other', 'acme/gone']);
+});

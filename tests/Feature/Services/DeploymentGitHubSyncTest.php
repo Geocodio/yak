@@ -117,7 +117,7 @@ it('still removes the GitHub deployment of a repository that became public, with
     $deployment = BranchDeployment::factory()->destroyed()->create(['repository_id' => $repository->id, 'github_deployment_id' => 987]);
     $github = Mockery::mock(AppService::class);
     $this->app->instance(AppService::class, $github);
-    $github->shouldNotReceive('createDeploymentStatus');
+    $github->shouldReceive('createDeploymentStatus')->once()->with(42, $repository->github_full_name, 987, 'inactive', null, null, '');
     $github->shouldReceive('deleteDeployment')->once()->with(42, $repository->github_full_name, 987);
 
     app(DeploymentGitHubSync::class)->sync($deployment, DeploymentStatus::Destroyed);

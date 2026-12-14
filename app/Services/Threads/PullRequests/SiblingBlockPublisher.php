@@ -32,6 +32,13 @@ class SiblingBlockPublisher
             $text = $this->block->render($thread, $row);
 
             if ($text === null) {
+                // A public pull request keeps no block that lists pull requests it may no longer show.
+                if (Repository::isPublicByName($row->repo)) {
+                    $this->updater->setSections(Repository::githubNameFor($row->repo), (int) $row->pull_request_number, [
+                        PullRequestBodySections::SIBLINGS => PullRequestBodySections::wrap(PullRequestBodySections::SIBLINGS, ''),
+                    ]);
+                }
+
                 continue;
             }
 

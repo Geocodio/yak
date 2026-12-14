@@ -2,6 +2,7 @@
 
 use App\DataTransferObjects\ClarificationQuestion;
 use App\Enums\TaskStatus;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\ClarificationMessage;
@@ -28,7 +29,7 @@ it('links to the form for several questions', function () {
 });
 
 it('always links to the form from GitHub and the dashboard', function (string $source) {
-    $task = YakTask::factory()->create(['source' => $source]);
+    $task = YakTask::factory()->create(['source' => $source, 'repo' => Repository::factory()->create()->slug]);
     $task->recordClarificationRound([sampleQuestion('scope')], 'Summary');
 
     expect(ClarificationMessage::asked($task->fresh()))
@@ -38,7 +39,7 @@ it('always links to the form from GitHub and the dashboard', function (string $s
 it('links follow-ups to the thread they share with the root task', function () {
     $thread = Thread::factory()->create();
     $root = YakTask::factory()->create(['source' => 'slack', 'thread_id' => $thread->id]);
-    $child = YakTask::factory()->create(['source' => 'github', 'parent_task_id' => $root->id, 'thread_id' => $thread->id]);
+    $child = YakTask::factory()->create(['source' => 'github', 'repo' => Repository::factory()->create()->slug, 'parent_task_id' => $root->id, 'thread_id' => $thread->id]);
 
     expect(ClarificationMessage::formLink($child))->toBe(route('threads.show', $thread) . '#card-question');
 });

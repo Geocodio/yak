@@ -8,6 +8,7 @@ use App\Enums\NotificationType;
 use App\Jobs\SendNotificationJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\LinearOauthConnection;
+use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Cache;
@@ -503,7 +504,7 @@ it('GitHub: comment includes dashboard link', function () {
 
     $task = YakTask::factory()->create([
         'source' => 'sentry',
-        'repo' => 'org/my-repo',
+        'repo' => Repository::factory()->create(['slug' => 'org/my-repo'])->slug,
         'pr_url' => 'https://github.com/org/my-repo/pull/10',
     ]);
 

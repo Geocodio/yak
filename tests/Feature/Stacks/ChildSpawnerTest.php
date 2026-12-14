@@ -5,6 +5,7 @@ use App\Enums\ThreadKind;
 use App\Enums\ThreadVisibility;
 use App\Exceptions\StackRuleViolation;
 use App\Models\ClaudeAccount;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -14,6 +15,7 @@ use App\Services\Stacks\ChildSpawner;
 
 function stackParent(array $attributes = []): Thread
 {
+    Repository::query()->firstOrCreate(['slug' => 'acme/widgets'], Repository::factory()->make(['slug' => 'acme/widgets'])->getAttributes());
     $parent = Thread::factory()->create([
         'repo' => 'acme/widgets',
         'branch' => 'yak/parent-work',

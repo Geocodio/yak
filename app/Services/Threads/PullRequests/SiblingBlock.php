@@ -15,10 +15,11 @@ class SiblingBlock
     public function render(Thread $thread, ThreadRepository $forRow): ?string
     {
         $rows = app(MergeOrder::class)->forStack($thread);
-        $isPublic = Repository::isPublicByName($forRow->repo);
+        $publicSlugs = Repository::publicAmongSlugs([$forRow->repo, ...$rows->pluck('repo')->all()]);
+        $isPublic = in_array($forRow->repo, $publicSlugs, true);
 
         if ($isPublic) {
-            $rows = $rows->filter(fn (ThreadRepository $row): bool => Repository::isPublicByName($row->repo));
+            $rows = $rows->filter(fn (ThreadRepository $row): bool => in_array($row->repo, $publicSlugs, true));
         }
 
         $isPart = $thread->isChild();

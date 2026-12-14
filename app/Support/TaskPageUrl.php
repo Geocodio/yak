@@ -24,9 +24,18 @@ final class TaskPageUrl
      * The page of the task for a text that Yak writes to GitHub: null in a public repository, where the reader
      * needs no Yak account and the page needs one.
      */
-    public static function forGitHub(YakTask $task): ?string
+    public static function forGitHub(YakTask $task, ?string $anchor = null): ?string
     {
-        return Repository::isPublicByName((string) $task->repo) ? null : self::for($task);
+        return Repository::isPublicByName((string) $task->repo) ? null : self::for($task, $anchor);
+    }
+
+    /**
+     * The page of the task for the road a text takes: the GitHub road, for a task that came from GitHub or when
+     * `$onGitHub` says so, never links a public repository; every other channel links as before.
+     */
+    public static function forRoad(YakTask $task, ?string $anchor = null, ?bool $onGitHub = null): ?string
+    {
+        return ($onGitHub ?? $task->source === 'github') ? self::forGitHub($task, $anchor) : self::for($task, $anchor);
     }
 
     /**
