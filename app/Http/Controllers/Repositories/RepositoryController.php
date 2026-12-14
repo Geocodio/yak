@@ -96,11 +96,9 @@ class RepositoryController extends Controller
             ];
         }
 
-        $previousVisibility = $repository->github_visibility;
-
         $repository->update($data);
 
-        $visibility->ensureKnown($repository, $previousVisibility);
+        $visibility->ensureKnown($repository);
 
         if (($validated['pr_review_enabled'] ?? false) && ! $wasEnabled && ($validated['apply_to_open_prs'] ?? false)) {
             $applyPrReview($repository);

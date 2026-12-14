@@ -20,9 +20,8 @@ class RepositoryVisibility
 
     /**
      * Ask GitHub and store the answer. Returns the stored value, or null when it could not be learned.
-     * `$previous` is the value the repository had before it was reset, for the event.
      */
-    public function refresh(Repository $repository, ?GitHubVisibility $previous = null): ?GitHubVisibility
+    public function refresh(Repository $repository): ?GitHubVisibility
     {
         $installationId = (int) config('yak.channels.github.installation_id');
         $fullName = (string) $repository->github_full_name;
@@ -30,6 +29,8 @@ class RepositoryVisibility
         if ($installationId === 0 || ! str_contains($fullName, '/') || ! $this->cloneUrlMatches($repository, $fullName)) {
             return null;
         }
+
+        $stored = $this->storedValue($repository);
 
         try {
             $answer = $this->github->getRepositoryVisibility($installationId, $fullName);
@@ -43,51 +44,60 @@ class RepositoryVisibility
             return null;
         }
 
-        $this->store($repository, $visibility, $previous);
-
-        return $visibility;
+        return $this->store($repository, $visibility, $stored);
     }
 
     /**
-     * Store public, for a signed event that says so while GitHub does not answer.
+     * Store public, for a signed event that says so.
      */
-    public function markPublic(Repository $repository, ?GitHubVisibility $previous = null): void
+    public function markPublic(Repository $repository): void
     {
-        $this->store($repository, GitHubVisibility::Public, $previous);
+        $this->store($repository, GitHubVisibility::Public, $this->storedValue($repository));
     }
 
-    public function ensureKnown(Repository $repository, ?GitHubVisibility $previous = null): void
+    public function ensureKnown(Repository $repository): void
     {
         if ($repository->github_visibility === null) {
-            $this->refresh($repository, $previous);
+            $this->refresh($repository);
         }
     }
 
-    /**
-     * Writes only when the row still holds the value read a moment ago, so of two refreshes that run
-     * together one changes the row and sends the event.
-     */
-    private function store(Repository $repository, GitHubVisibility $visibility, ?GitHubVisibility $previous): void
+    private function storedValue(Repository $repository): ?GitHubVisibility
     {
-        $old = Repository::query()->whereKey($repository->getKey())->value('github_visibility');
+        return Repository::query()->whereKey($repository->getKey())->value('github_visibility');
+    }
 
-        if ($old === $visibility) {
+    /**
+     * Writes only while the row still holds `$expected`, so a late answer never overwrites a newer value
+     * and of two refreshes that run together one changes the row and sends the event. Returns the value
+     * the row holds afterwards.
+     */
+    private function store(Repository $repository, GitHubVisibility $visibility, ?GitHubVisibility $expected): GitHubVisibility
+    {
+        if ($expected === $visibility) {
             $repository->setAttribute('github_visibility', $visibility)->syncOriginal();
 
-            return;
+            return $visibility;
         }
 
         $changed = Repository::query()->whereKey($repository->getKey())
-            ->when($old === null, fn ($query) => $query->whereNull('github_visibility'), fn ($query) => $query->where('github_visibility', $old->value))
+            ->when($expected === null, fn ($query) => $query->whereNull('github_visibility'), fn ($query) => $query->where('github_visibility', $expected?->value))
             ->update(['github_visibility' => $visibility->value]);
+
+        if ($changed === 0) {
+            $stored = $this->storedValue($repository);
+            $repository->setAttribute('github_visibility', $stored)->syncOriginal();
+
+            return $stored ?? $visibility;
+        }
 
         $repository->setAttribute('github_visibility', $visibility)->syncOriginal();
 
-        $wasClosed = in_array($previous ?? $old, [GitHubVisibility::Private, GitHubVisibility::Internal], true);
-
-        if ($changed === 1 && $visibility === GitHubVisibility::Public && $wasClosed) {
+        if ($visibility === GitHubVisibility::Public) {
             RepositoryBecamePublic::dispatch($repository);
         }
+
+        return $visibility;
     }
 
     /**

@@ -60,13 +60,15 @@ it('returns null without a call for a repo without a GitHub name', function (): 
     Http::assertNotSent(fn ($request) => str_contains($request->url(), '/repos/'));
 });
 
-it('does not announce a repo that was unknown and is public now', function (): void {
+it('sends the event once when an unknown repo becomes public, and none when public stays public', function (): void {
     fakeGitHubVisibility(['visibility' => 'public']);
     Event::fake([RepositoryBecamePublic::class]);
     $repository = Repository::factory()->unknownVisibility()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'git_url' => 'https://github.com/acme/api.git']);
 
     expect(app(RepositoryVisibility::class)->refresh($repository))->toBe(GitHubVisibility::Public);
-    Event::assertNotDispatched(RepositoryBecamePublic::class);
+    app(RepositoryVisibility::class)->refresh($repository);
+
+    Event::assertDispatchedTimes(RepositoryBecamePublic::class, 1);
 });
 
 it('follows the publicized and privatized events of GitHub', function (): void {
@@ -246,19 +248,50 @@ it('asks nothing when the clone URL names another repo than the checked name', f
     'not GitHub' => ['https://example.com/acme/api.git', false],
 ]);
 
-it('sends the event for a repo that became public in the same moment as a rename', function (): void {
-    fakeGitHubVisibility(['visibility' => 'public']);
+it('sends the event when a later run learns public after a rename whose refresh failed', function (): void {
+    fakeGitHubVisibility(500);
     Event::fake([RepositoryBecamePublic::class]);
     $repository = acmeRepository(GitHubVisibility::Private);
-    $previous = $repository->github_visibility;
-    $repository->update(['github_full_name' => 'acme/api', 'git_url' => 'https://github.com/acme/api2.git']);
-    $repository->update(['github_full_name' => 'acme/api2']);
-    Http::fake(['api.github.com/repos/*' => Http::response(['visibility' => 'public'])]);
+    $repository->update(['github_full_name' => 'acme/api2', 'git_url' => 'https://github.com/acme/api2.git']);
+    app(RepositoryVisibility::class)->ensureKnown($repository);
+    expect($repository->fresh()->github_visibility)->toBeNull();
+    Event::assertNotDispatched(RepositoryBecamePublic::class);
 
-    app(RepositoryVisibility::class)->ensureKnown($repository, $previous);
+    fakeGitHubVisibility(['visibility' => 'public']);
+    $this->artisan('yak:sync-repository-visibility --unknown')->assertSuccessful();
 
     expect($repository->fresh()->github_visibility)->toBe(GitHubVisibility::Public);
     Event::assertDispatchedTimes(RepositoryBecamePublic::class, 1);
+});
+
+it('stores public on a publicized event even when GitHub still answers private', function (): void {
+    Event::fake([RepositoryBecamePublic::class]);
+    $repository = acmeRepository();
+
+    sendRepositoryEvent('publicized', 'private');
+
+    expect($repository->fresh()->github_visibility)->toBe(GitHubVisibility::Public);
+    Event::assertDispatchedTimes(RepositoryBecamePublic::class, 1);
+});
+
+it('does not let a late answer overwrite a value stored while the request ran', function (): void {
+    fakeGitHubVisibility(['visibility' => 'private']);
+    $repository = acmeRepository(GitHubVisibility::Internal);
+    Http::swap(new HttpFactory);
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 't', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/repos/*' => function () use ($repository) {
+            Repository::whereKey($repository->id)->update(['github_visibility' => 'public']);
+
+            return Http::response(['visibility' => 'private']);
+        },
+    ]);
+
+    $result = app(RepositoryVisibility::class)->refresh($repository);
+
+    expect($result)->toBe(GitHubVisibility::Public)
+        ->and($repository->github_visibility)->toBe(GitHubVisibility::Public)
+        ->and($repository->fresh()->github_visibility)->toBe(GitHubVisibility::Public);
 });
 
 it('refreshes after a rename through the webhook', function (): void {

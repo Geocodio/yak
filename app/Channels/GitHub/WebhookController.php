@@ -1246,11 +1246,9 @@ class WebhookController extends Controller
         }
 
         if (in_array($action, ['publicized', 'privatized'], true)) {
-            $visibility = app(RepositoryVisibility::class);
-
-            if ($visibility->refresh($repository) === null && $action === 'publicized') {
-                $visibility->markPublic($repository);
-            }
+            $action === 'publicized'
+                ? app(RepositoryVisibility::class)->markPublic($repository)
+                : app(RepositoryVisibility::class)->refresh($repository);
 
             return response()->json(['ok' => true, 'updated' => true]);
         }
@@ -1262,7 +1260,6 @@ class WebhookController extends Controller
         }
 
         $previousFullName = $repository->github_full_name;
-        $previousVisibility = $repository->github_visibility;
         $updates = ['github_full_name' => $newFullName];
 
         $cloneUrl = (string) $request->input('repository.clone_url');
@@ -1285,7 +1282,7 @@ class WebhookController extends Controller
             app(RenameRepositorySlug::class)->handle($repository, $newFullName);
         }
 
-        app(RepositoryVisibility::class)->ensureKnown($repository->refresh(), $previousVisibility);
+        app(RepositoryVisibility::class)->ensureKnown($repository->refresh());
 
         Log::info('GitHub repository ' . $action, [
             'repository_id' => $repository->id,
