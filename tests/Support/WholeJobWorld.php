@@ -274,7 +274,7 @@ class WholeJobGitHub
         }
 
         if ($path === '/app/installations/11') {
-            return Http::response(['permissions' => ['contents' => 'write', 'pull_requests' => 'write', 'metadata' => 'read']]);
+            return Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'pull_requests' => 'write', 'metadata' => 'read']]);
         }
 
         if ($path === '/app') {

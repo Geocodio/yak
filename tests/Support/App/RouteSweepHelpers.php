@@ -2,6 +2,7 @@
 
 use App\Enums\RepositorySetupStatus;
 use App\Models\ClaudeAccount;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
@@ -54,6 +55,10 @@ function appRouteSweepRequest(TestCase $test, array $probe, string $threadKey, a
 function sweepThread(): array
 {
     $owner = User::factory()->create(['name' => 'Test person']);
+    foreach (['example/api', 'example/web'] as $slug) {
+        Repository::factory()->create(['slug' => $slug, 'github_full_name' => $slug]);
+    }
+
     $account = ClaudeAccount::factory()->create(['owner_user_id' => $owner->id, 'is_default' => true]);
     $thread = privateThreadOf($owner, ['title' => 'Retry failed uploads', 'repo' => 'example/api', 'claude_account_id' => $account->id]);
     YakTask::factory()->create(['thread_id' => $thread->id, 'started_by_user_id' => $owner->id]);

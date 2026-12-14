@@ -4,6 +4,7 @@ use App\Channels\GitHub\AppService;
 use App\Jobs\FlushFollowUpBatchJob;
 use App\Jobs\RunFollowUpJob;
 use App\Models\FollowUpPendingComment;
+use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClarificationMessage;
@@ -119,6 +120,7 @@ test('follow-up task takes its author from the buffered comments', function () {
 
 test('a buffered comment while the head task waits on questions posts the form link and creates nothing', function () {
     Queue::fake();
+    Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web']);
 
     $root = YakTask::factory()->success()->create([
         'repo' => 'acme/web',
