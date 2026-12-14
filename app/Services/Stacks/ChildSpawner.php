@@ -97,6 +97,10 @@ class ChildSpawner
                 ? 'yak/' . ($locked->branch ?? $locked->name) . '/' . $slug
                 : null;
 
+            // A public repository sees no parent branch, sub-thread name or title in a branch name, so the child
+            // is created without one and takes its neutral name at once.
+            $isNeutralBranch = $branch !== null && Repository::isPublicByName($repo ?? (string) $locked->repo);
+
             $opensPullRequest = $opensPullRequest || ($kind === ThreadKind::Implement && $repo !== null);
 
             $child = Thread::query()->create([
@@ -116,13 +120,12 @@ class ChildSpawner
                 'claude_account_id' => $locked->claude_account_id,
                 'model' => $model ?? (string) config('yak.sandbox.default_child_model'),
                 'effort' => $effort,
-                'branch' => $branch,
+                'branch' => $isNeutralBranch ? null : $branch,
                 'opens_pull_request' => $opensPullRequest,
                 'child_awake_limit' => (int) config('yak.threads.child_awake_limit'),
             ]);
 
-            // A public repository sees no parent branch, sub-thread name or title in a branch name.
-            if ($branch !== null && Repository::isPublicByName($repo ?? (string) $locked->repo)) {
+            if ($isNeutralBranch) {
                 $branch = ThreadRepositoryBranches::nameFor($child);
                 $child->forceFill(['branch' => $branch])->save();
             }

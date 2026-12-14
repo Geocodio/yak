@@ -11,11 +11,13 @@ use App\Enums\NotificationType;
 use App\Enums\StopKind;
 use App\Enums\ThreadKind;
 use App\Jobs\PostScopeWideningCommentJob;
+use App\Jobs\SendNotificationJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Models\BranchDeployment;
 use App\Models\CoOwnerRequest;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -26,6 +28,9 @@ use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\PullRequestTitle;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Tasks\StopMessage;
+use App\Services\Tasks\TaskActions;
+use App\Services\Teleport\Teleports;
+use App\Services\Threads\GuardStopNotifier;
 use App\Services\Threads\PullRequests\SiblingBlockPublisher;
 use App\Support\TaskPageUrl;
 use Illuminate\Support\Facades\Http;
@@ -180,10 +185,94 @@ it('removes the old sibling block from a public pull request that has nothing to
     expect($patch)->not->toContain('Secret title')->toContain('<!-- yak:siblings -->')->toContain('Intro');
 });
 
-it('looks up an exact slug before a GitHub name', function () {
+it('counts a name as public when any repository with that slug or GitHub name is', function () {
     Repository::factory()->create(['slug' => 'acme/same', 'github_full_name' => 'acme/other']);
     Repository::factory()->public()->create(['slug' => 'acme/other', 'github_full_name' => 'acme/same']);
+    Repository::factory()->create(['slug' => 'acme/closed', 'github_full_name' => 'acme/closed']);
 
-    expect(Repository::isPublicByName('acme/same'))->toBeFalse()
+    expect(Repository::isPublicByName('acme/same'))->toBeTrue()
+        ->and(Repository::isPublicByName('acme/closed'))->toBeFalse()
+        ->and(Repository::isPublicByName('acme/gone'))->toBeTrue()
         ->and(Repository::publicAmongSlugs(['acme/same', 'acme/other', 'acme/gone']))->toBe(['acme/other', 'acme/gone']);
+});
+
+it('takes links to pages of this Yak out of a text for a public repo and keeps token links', function () {
+    config()->set('yak.channels.github.installation_id', 12345);
+    Http::fake(['*' => Http::response(['id' => 1])]);
+    GitHubInstallationToken::factory()->create(['installation_id' => 12345, 'token' => 'ghs_test', 'expires_at' => now()->addHour()]);
+    $page = url('/threads/abc123');
+    $token = url('/artifacts/public/01ABC');
+    $text = "A turn stopped. See [the thread]({$page}) or {$page} now.\n\n![shot]({$token})\n\nMore at [other]({$page}).";
+    $public = publicTextsTask('public', ['pr_url' => 'https://github.com/acme/x/pull/1']);
+    $private = publicTextsTask('private', ['pr_url' => 'https://github.com/acme/x/pull/2']);
+
+    app(PublicTextsGitHubDriver::class)->send($public, NotificationType::Error, $text);
+    app(PublicTextsGitHubDriver::class)->send($private, NotificationType::Error, $text);
+
+    $bodies = Http::recorded(fn ($request): bool => str_contains($request->url(), 'comments'))->map(fn ($pair): string => $pair[0]['body'])->values();
+    expect($bodies[0])->toBe("A turn stopped. See the thread or now.\n\n![shot]({$token})\n\nMore at other.")
+        ->and($bodies[1])->toContain("[the thread]({$page})");
+});
+
+it('sends the runaway stop notice to a public pull request without the thread link', function () {
+    Queue::fake();
+    $task = publicTextsTask('public');
+    $thread = Thread::factory()->create(['repo' => $task->repo]);
+    $task->forceFill(['thread_id' => $thread->id])->save();
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
+
+    app(GuardStopNotifier::class)->ask($run, 'turns', 90);
+
+    Queue::assertPushed(SendNotificationJob::class, fn ($job): bool => ! str_contains($job->message, '/threads/'));
+});
+
+it('names no private repository in the reroute notice on GitHub', function () {
+    $task = publicTextsTask('public');
+    $actions = app(TaskActions::class);
+    $named = fn (string $repository): string => (fn () => $this->namedForNotice($task, $repository))->call($actions);
+    Repository::factory()->create(['slug' => 'acme/secret', 'github_full_name' => 'acme/secret']);
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'github_full_name' => 'acme/open']);
+
+    expect($named('acme/secret'))->toBe('another repository')->and($named('acme/open'))->toBe('acme/open');
+
+    $task->forceFill(['source' => 'slack'])->save();
+
+    expect($named('acme/secret'))->toBe('acme/secret');
+});
+
+it('writes Opened by Yak for a public pull request without a header task', function () {
+    $task = publicTextsTask('public');
+    $job = new SyncPullRequestDescriptionJob($task->repo, 1);
+    $owned = new OwnedPullRequest(null, null);
+    $context = ['changeReport' => PullRequestChangeReport::fromFiles([]), 'riskReport' => PullRequestRiskReport::withoutReport('no-concerns', 0), 'coOwnerName' => null, 'concernsUrl' => null];
+
+    $sections = (fn () => $this->sections($owned, ['header' => null, 'changes' => null, 'poster' => null], $context, ''))->call($job);
+
+    expect($sections['header'])->toBe("<!-- yak:header -->\nOpened by Yak.\n<!-- /yak:header -->");
+});
+
+it('creates a sub-thread of a public repo without the old branch name ever stored', function () {
+    $repository = publicTextsRepository('public', ['slug' => 'acme/branches2']);
+    $parent = Thread::factory()->create(['repo' => $repository->slug, 'branch' => 'secret-parent', 'sandbox_container' => 'c', 'sandbox_state' => 'running']);
+    ThreadRepository::factory()->create(['thread_id' => $parent->id, 'repo' => $repository->slug]);
+    $seen = [];
+    Thread::created(function (Thread $created) use (&$seen): void {
+        $seen[] = $created->branch;
+    });
+
+    $child = app(ChildSpawner::class)->spawn($parent, 'secret-helper', 'Do it.', ThreadKind::Implement, null);
+
+    expect($seen)->each->toBeNull()->and($child->fresh()->branch)->toBe('yak/thread-' . $child->id);
+});
+
+it('picks a neutral branch for a new teleported thread in a public repo and the title branch in a private one', function () {
+    $public = publicTextsRepository('public', ['slug' => 'acme/tp-open', 'default_branch' => 'main']);
+    $private = publicTextsRepository('private', ['slug' => 'acme/tp-closed', 'default_branch' => 'main']);
+    $thread = Thread::factory()->create(['repo' => $public->slug, 'branch' => null, 'name' => 'Secret Plan']);
+    $plan = (fn () => $this->repoPlan($thread, [
+        ['repo' => $public->slug, 'role' => 'primary', 'branch' => 'main'],
+        ['repo' => $private->slug, 'role' => 'changes', 'branch' => 'main'],
+    ], [$public, $private], true))->call(app(Teleports::class));
+
+    expect($plan[0]['branch'])->toBe('yak/thread-' . $thread->id)->and($plan[1]['branch'])->toBe('yak/secret-plan');
 });

@@ -382,14 +382,14 @@ class Repository extends Model
 
     /**
      * Whether a pull request in the repository named by slug or GitHub name is public. A repository that Yak
-     * does not know counts as public.
+     * does not know counts as public. A name that fits several repositories (a slug of one, the GitHub name of
+     * another) counts as public when any of them is.
      */
     public static function isPublicByName(string $slugOrFullName): bool
     {
-        $repository = self::query()->where('slug', $slugOrFullName)->first()
-            ?? self::query()->where('github_full_name', $slugOrFullName)->first();
+        $repositories = self::query()->where('slug', $slugOrFullName)->orWhere('github_full_name', $slugOrFullName)->get();
 
-        return $repository === null || $repository->isPublicOnGitHub();
+        return $repositories->isEmpty() || $repositories->contains(fn (self $repository): bool => $repository->isPublicOnGitHub());
     }
 
     /**

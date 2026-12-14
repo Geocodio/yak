@@ -207,8 +207,10 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
         $sections = [];
 
         // A public repository always gets the plain header in Yak's own header block, so an older private one goes.
-        if (($images['header'] !== null || Repository::isPublicByName($this->repoSlug)) && $headerTask !== null) {
+        if ($headerTask !== null && ($images['header'] !== null || Repository::isPublicByName($this->repoSlug))) {
             $sections[PullRequestBodySections::HEADER] = DescriptionSections::header($headerTask, $images['header'], $owned->threadRepository);
+        } elseif ($headerTask === null && Repository::isPublicByName($this->repoSlug)) {
+            $sections[PullRequestBodySections::HEADER] = PullRequestBodySections::wrap(PullRequestBodySections::HEADER, 'Opened by Yak.');
         }
 
         if ($owned->task !== null && PullRequestBodySections::hasMediaLayout($liveBody)) {

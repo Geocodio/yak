@@ -434,7 +434,7 @@ class TaskActions
         SendNotificationJob::dispatch(
             $task,
             NotificationType::Retry,
-            "Moved from {$moved['from']} to {$moved['to']} — restarting there.",
+            'Moved from ' . $this->namedForNotice($task, $moved['from']) . ' to ' . $this->namedForNotice($task, $moved['to']) . ' — restarting there.',
         );
 
         return new TaskActionOutcome('moved', "Task moved to {$moved['to']}.");
@@ -1007,5 +1007,13 @@ class TaskActions
             'outcome' => $hasRerunThisHead ? self::RECOVERY_OUTCOME_RETRYING_ON_BRANCH : self::RECOVERY_OUTCOME_RERUNNING_CI,
             'ciResume' => $ciResume,
         ];
+    }
+
+    /**
+     * A repository named in a notice on GitHub: a private one is not named there.
+     */
+    private function namedForNotice(YakTask $task, string $repository): string
+    {
+        return $task->source === 'github' && ! Repository::isPublicByName($repository) ? 'another repository' : $repository;
     }
 }

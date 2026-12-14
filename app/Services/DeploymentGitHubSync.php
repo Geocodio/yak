@@ -21,7 +21,7 @@ class DeploymentGitHubSync
         $repoSlug = $deployment->repository->github_full_name;
 
         // A public repository gets no deployment text or address; only the removal of an older deployment goes on.
-        if (Repository::isPublicByName($repoSlug)) {
+        if ($deployment->repository->isPublicOnGitHub()) {
             if ($newStatus === DeploymentStatus::Destroyed && $deployment->github_deployment_id !== null) {
                 $this->removeDeployment($installationId, $repoSlug, $deployment, withStatus: true);
             }
