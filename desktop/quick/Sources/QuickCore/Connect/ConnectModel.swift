@@ -43,7 +43,10 @@ public final class ConnectModel {
     public private(set) var state = ConnectState.empty
     /// A sign-in is under way: the field is locked and the code is waited for.
     public var isSigningIn: Bool { signInTask != nil }
-    public var isFieldLocked: Bool { isSigningIn }
+    public var isFieldLocked: Bool {
+        if case .connected = state { return true }
+        return isSigningIn
+    }
 
     private var text = ""
 
@@ -113,6 +116,14 @@ public final class ConnectModel {
         signInTask = nil
         currentAttempt = nil
         state = foundURL == nil ? .empty : .found(name: foundName)
+    }
+
+    /// What Escape does: ends an attempt that has not got its token yet, and in every other state closes the window.
+    public func escape(closeWindow: () -> Void) {
+        switch state {
+        case .opening, .waiting: cancel()
+        default: closeWindow()
+        }
     }
 
     /// The button after a state that asks again: the address is checked now, or the sign-in starts over.

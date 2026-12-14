@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 
@@ -109,12 +110,15 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
     let tokens = RefusableTokens()
     let defaults = Memory()
     let sessions: QuickSessions
-    let model: ConnectModel
+    private(set) var model: ConnectModel
     let outcomes = Outcomes()
+    private let allowsLocalHTTP: Bool
+    private let makeModel: @MainActor (Bool) -> ConnectModel
     private let folder = FileManager.default.temporaryDirectory.appending(path: "connect-\(UUID().uuidString)")
 
     /// `pollsInstantly` false makes Pairing wait for an approval that only a cancel ends.
     init(allowsLocalHTTP: Bool = false, pollsInstantly: Bool = true) {
+        self.allowsLocalHTTP = allowsLocalHTTP
         let transport = transport
         let instances = InstanceStore(defaults: defaults, tokens: tokens, now: { Date() })
         self.instances = instances
@@ -126,6 +130,8 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
             instances: instances, tokens: tokens, defaults: defaults, makeEnvironment: { environment },
             networkUpdates: { AsyncStream { _ in } }, clock: clock.inner)
         self.sessions = sessions
+        let clock = clock
+        let outcomes = outcomes
         let pairing = Pairing(
             makeClient: {
                 APIClient(
@@ -139,22 +145,27 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
                     try await Task.sleep(for: .seconds(3600))
                 }
             }, platform: .mac)
-        let outcomes = outcomes
-        model = ConnectModel(
-            pairing: pairing,
-            device: { DeviceDescription.thisMac(name: "Sam's Mac", model: "Mac16,1", appVersion: "1.0") },
-            clock: clock, allowsLocalHTTP: allowsLocalHTTP,
-            openURL: { outcomes.opened.append($0) },
-            connected: { instance in
-                outcomes.connected.append(instance)
-                await outcomes.holdsAdding?.wait()
-                await sessions.add(instance)
-                outcomes.added += 1
-            })
+        makeModel = { allowsLocalHTTP in
+            ConnectModel(
+                pairing: pairing,
+                device: { DeviceDescription.thisMac(name: "Sam's Mac", model: "Mac16,1", appVersion: "1.0") },
+                clock: clock, allowsLocalHTTP: allowsLocalHTTP,
+                openURL: { outcomes.opened.append($0) },
+                connected: { instance in
+                    outcomes.connected.append(instance)
+                    await outcomes.holdsAdding?.wait()
+                    await sessions.add(instance)
+                    outcomes.added += 1
+                })
+        }
+        model = makeModel(allowsLocalHTTP)
         transport.route("me", .body(200, meBody))
     }
 
     deinit { try? FileManager.default.removeItem(at: folder) }
+
+    /// The person opens the window again: a fresh model over the same stores.
+    func reopen() { model = makeModel(allowsLocalHTTP) }
 
     /// Types an address and lets the quiet time pass, then waits for the check to settle.
     func type(_ address: String) async {
@@ -166,7 +177,7 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
 
     /// The model has finished the sign-in `times` times: the installation is added and the field is free again.
     func isConnected(times: Int) -> Bool {
-        outcomes.added == times && !model.isFieldLocked
+        outcomes.added == times
     }
 
     func foundYak(_ name: String = "Acme") async {
@@ -328,7 +339,7 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
         harness.model.signIn()
         await waitUntil("first connected") { harness.isConnected(times: 1) }
         let first = harness.sessions.installations
-        harness.model.address = ""
+        harness.reopen()
         await harness.foundYak()
         harness.model.signIn()
         await waitUntil("second connected") { harness.isConnected(times: 2) }
@@ -343,7 +354,7 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
         await harness.foundYak()
         harness.model.signIn()
         await waitUntil("first connected") { harness.isConnected(times: 1) }
-        harness.model.address = ""
+        harness.reopen()
         await harness.foundYak()
         harness.model.signIn()
         await waitUntil("second connected") { harness.isConnected(times: 2) }
@@ -594,5 +605,92 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
         #expect(harness.model.state == .found(name: "Acme"))
         #expect(harness.outcomes.opened.isEmpty)
         #expect(harness.transport.urls("device/token").isEmpty)
+    }
+
+    @Test func theFieldStaysLockedOnceConnected() async {
+        let harness = Harness()
+        await harness.foundYak()
+        harness.transport.route("device/code", .body(200, codeBody()))
+        harness.transport.route("device/token", .body(200, pairBody(userID: "1")))
+        harness.model.signIn()
+        await waitUntil("connected") {
+            if case .connected = harness.model.state { return true }
+            return false
+        }
+        #expect(harness.model.isFieldLocked)
+        harness.model.address = "other.example.com"
+        #expect(harness.model.address == "yak.example.com")
+    }
+
+    /// Sends a real Escape key to a real window, as the keyboard does, and says whether the window was asked to close.
+    private func pressEscape(_ harness: Harness) -> Bool {
+        _ = NSApplication.shared
+        let window = ConnectWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        var closed = false
+        window.onEscape = { harness.model.escape(closeWindow: { closed = true }) }
+        let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false,
+            keyCode: 53)
+        window.sendEvent(try! #require(event))
+        return closed
+    }
+
+    @Test func escapeInAFoundStateClosesTheWindow() async {
+        let harness = Harness()
+        await harness.foundYak()
+        #expect(pressEscape(harness))
+        #expect(harness.model.state == .found(name: "Acme"))
+    }
+
+    @Test func escapeWhileTheCodeIsRequestedCancelsTheAttempt() async {
+        let harness = Harness()
+        let gate = Gate()
+        await harness.foundYak()
+        harness.transport.route("device/code", .gated(gate, codeBody()))
+        harness.model.signIn()
+        await waitUntil("the code is requested") { gate.waitingCount == 1 }
+        #expect(!pressEscape(harness))
+        #expect(harness.model.state == .found(name: "Acme"))
+        gate.open()
+    }
+
+    @Test func escapeWhileWaitingCancelsTheAttemptAndASecondOneClosesTheWindow() async {
+        let harness = Harness()
+        await harness.foundYak()
+        harness.transport.route("device/code", .body(200, codeBody()))
+        harness.transport.route("device/token", refusal("authorization_pending"))
+        harness.model.signIn()
+        await waitUntil("waiting") { harness.model.state == .waiting(code: "KTRM-4821") }
+        #expect(!pressEscape(harness))
+        #expect(harness.model.state == .found(name: "Acme"))
+        #expect(pressEscape(harness))
+    }
+
+    @Test func escapeWhileFinishingClosesTheWindowAndKeepsTheSignIn() async {
+        let harness = Harness()
+        let gate = Gate()
+        harness.transport.route("me", .gated(gate, meBody))
+        await harness.foundYak()
+        harness.transport.route("device/code", .body(200, codeBody()))
+        harness.transport.route("device/token", .body(200, pairBody(userID: "1")))
+        harness.model.signIn()
+        await waitUntil("finishing") { harness.model.state == .finishing }
+        #expect(pressEscape(harness))
+        #expect(harness.model.state == .finishing)
+        gate.open()
+        await waitUntil("added") { harness.sessions.installations.count == 1 }
+    }
+
+    @Test func escapeWhenEndedClosesTheWindow() async {
+        let harness = Harness()
+        await harness.foundYak()
+        harness.transport.route("device/code", .body(200, codeBody()))
+        harness.transport.route("device/token", .body(400, #"{"error":"access_denied","message":"","details":{}}"#))
+        harness.model.signIn()
+        await waitUntil("ended") { harness.model.state == .ended }
+        #expect(pressEscape(harness))
     }
 }

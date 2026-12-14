@@ -171,8 +171,13 @@ struct ConnectView: View {
 
     @ViewBuilder private var buttons: some View {
         switch state {
-        case .empty, .checking, .notYak, .insecureAddress, .opening:
+        case .empty, .checking, .notYak, .insecureAddress:
             primaryButton("Sign in with your browser", isEnabled: false)
+        case .opening:
+            HStack(spacing: 8) {
+                primaryButton("Sign in with your browser", isEnabled: false)
+                cancelButton
+            }
         case .found:
             primaryButton("Sign in with your browser", showsLink: true)
         case .noAnswer:
@@ -182,9 +187,7 @@ struct ConnectView: View {
         case .waiting:
             HStack(spacing: 8) {
                 primaryButton("Open the browser again")
-                Button(action: actions.cancel) { Text("Cancel") }
-                    .buttonStyle(ConnectSecondaryButtonStyle())
-                    .keyboardShortcut(.cancelAction)
+                cancelButton
             }
         case .finishing:
             primaryButton("Open the browser again", isEnabled: false)
@@ -193,6 +196,11 @@ struct ConnectView: View {
         case .connected:
             EmptyView()
         }
+    }
+
+    private var cancelButton: some View {
+        Button(action: actions.cancel) { Text("Cancel") }
+            .buttonStyle(ConnectSecondaryButtonStyle())
     }
 
     private func primaryButton(_ title: LocalizedStringKey, isEnabled: Bool = true, showsLink: Bool = false)

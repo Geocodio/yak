@@ -99,6 +99,8 @@ public final class QuickSessions {
     /// person keeps the id, so drafts and waiting tasks stay where they are. Another person arrives with a new id: the
     /// old session ends and the old id's folder is erased, and the default moves to the new id.
     public func add(_ instance: Instance) async {
+        // A late answer of an older sign-in at the same address: the store already holds another id for it.
+        guard await instances.all().contains(where: { $0.id == instance.id }) else { return }
         let existing = installations.first { $0.url == instance.url }
         if let existing {
             await endSession(existing.id)

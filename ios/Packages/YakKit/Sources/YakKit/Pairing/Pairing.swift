@@ -122,11 +122,16 @@ public actor Pairing {
         } catch { throw PairingProblem(error) }
     }
 
+    /// Polls until the person approves on the dashboard, with nothing to tell when the token arrives.
+    public func waitForApproval(_ flow: PendingDeviceFlow) async throws(PairingProblem) -> Instance {
+        try await waitForApproval(flow, onTokenReceived: nil)
+    }
+
     /// Polls until the person approves on the dashboard. Cancelling the calling task throws
     /// `.cancelled`. Waiting stops with `.codeExpired` once the code's lifetime has passed. `onTokenReceived` fires
     /// once, when the token answer has arrived and before it is stored, which can take a while on a slow instance.
     public func waitForApproval(
-        _ flow: PendingDeviceFlow, onTokenReceived: (@Sendable () -> Void)? = nil
+        _ flow: PendingDeviceFlow, onTokenReceived: (@Sendable () -> Void)?
     ) async throws(PairingProblem) -> Instance {
         let client = makeClient(flow.url)
         // The server's numbers are untrusted: keep the interval in a sane range so arithmetic cannot overflow.

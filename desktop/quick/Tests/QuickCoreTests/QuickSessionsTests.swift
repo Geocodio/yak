@@ -246,6 +246,18 @@ private let twoHost = "two.example.test"
         await waitUntil("outbox loaded") { await renewed.outbox()?.items().map(\.text) == ["waiting task"] }
     }
 
+    @Test func aLateAnswerOfAnOlderSignInIsIgnored() async throws {
+        let harness = Harness([oneHost: ok])
+        let older = try await harness.signIn(oneHost, as: "u1", token: "one")
+        let newer = try await harness.signIn(oneHost, as: "u2", token: "two")
+        #expect(older.id != newer.id)
+        await harness.sessions.add(newer)
+        await harness.sessions.add(older)
+        #expect(harness.sessions.installations.map(\.id) == [newer.id])
+        #expect(harness.sessions.session(older.id) == nil)
+        #expect(harness.sessions.session(newer.id) != nil)
+    }
+
     @Test func anotherPersonGetsNeitherAndNothingIsSentWithTheNewToken() async throws {
         let harness = Harness([oneHost: ok])
         let first = try await harness.signIn(oneHost, as: "u1", token: "one")

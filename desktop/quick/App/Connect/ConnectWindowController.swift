@@ -19,7 +19,8 @@ final class ConnectWindowController: NSObject, NSWindowDelegate {
             bringToFront(window)
             return
         }
-        let model = makeModel()
+        // An attempt that is storing its sign-in keeps its model, so the window shows it again.
+        let model = self.model?.isSigningIn == true ? self.model! : makeModel()
         self.model = model
         let window = ConnectWindow(
             contentRect: NSRect(x: 0, y: 0, width: ConnectView.size.width, height: ConnectView.size.height),
@@ -33,7 +34,7 @@ final class ConnectWindowController: NSObject, NSWindowDelegate {
         window.delegate = self
         window.onEscape = { [weak self] in
             guard let self, let model = self.model else { return }
-            if model.isSigningIn { model.cancel() } else { self.window?.close() }
+            model.escape(closeWindow: { self.window?.close() })
         }
         window.contentView = NSHostingView(
             rootView: ConnectScreen(
@@ -55,15 +56,7 @@ final class ConnectWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         model?.cancel()
-        model = nil
+        if model?.isSigningIn != true { model = nil }
         window = nil
     }
-}
-
-private final class ConnectWindow: NSWindow {
-    var onEscape: (() -> Void)?
-
-    override var canBecomeKey: Bool { true }
-
-    override func cancelOperation(_ sender: Any?) { onEscape?() }
 }
