@@ -15,7 +15,7 @@ final class DeviceData
      * @return array{
      *     id: int,
      *     name: string,
-     *     kind: string,
+     *     kind: 'computer'|'phone'|'mac',
      *     model: ?string,
      *     app_version: ?string,
      *     os: ?string,

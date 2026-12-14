@@ -1,6 +1,6 @@
 import { Deferred, Head, Link, router } from '@inertiajs/react';
 import { Badge, Button, ConfirmDialog, EmptyState, Skeleton, StatusPill } from '@geocodio/console-ui';
-import { AlertTriangle, Check, Monitor, Plus, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, Laptop, Monitor, Plus, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Card } from '@/components/accounts/AccountsSection';
 import { AddPhoneDialog } from '@/components/settings/AddPhoneDialog';
@@ -10,7 +10,7 @@ import { useDocsUrl } from '@/lib/docsUrl';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { destroy } from '@/routes/settings/devices';
 import { show as showThread } from '@/routes/threads';
-import type { Device } from '@/types/devices';
+import type { Device, DeviceKind } from '@/types/devices';
 import type { PageProps } from '@/types/shared';
 
 type Props = PageProps<{
@@ -68,17 +68,23 @@ function EmptyDevices() {
     );
 }
 
+const ICONS: Record<DeviceKind, ReactNode> = {
+    computer: <Monitor size={15} aria-hidden="true" />,
+    phone: <Smartphone size={15} aria-hidden="true" />,
+    mac: <Laptop size={15} aria-hidden="true" />,
+};
+
 function DeviceRow({ device, onRevoke }: { device: Device; onRevoke: (device: Device) => void }) {
     const owned = device.owned_threads[0];
-    const isPhone = device.kind === 'phone';
-    const detail = isPhone
-        ? [device.model, device.os || null, device.app_version ? `Yak app ${device.app_version}` : 'Yak app'].filter(Boolean).join(' \u00b7 ')
+    const isComputer = device.kind === 'computer';
+    const detail = !isComputer
+        ? [device.model, device.os ? (device.kind === 'mac' ? `macOS ${device.os}` : device.os) : null, device.app_version ? `Yak app ${device.app_version}` : 'Yak app'].filter(Boolean).join(' \u00b7 ')
         : `${systemLabel(device.os ?? '', device.arch ?? '')} \u00b7 ${device.cli_version ? `yak ${device.cli_version}` : 'yak'}`;
     const showLastSeen = device.last_seen_at !== null && device.last_seen_at !== device.last_teleport?.at;
 
     return (
         <li className="flex flex-wrap items-start gap-3 px-4 py-3.5" data-testid="device-row">
-            <span className="grid size-8 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">{isPhone ? <Smartphone size={15} aria-hidden="true" /> : <Monitor size={15} aria-hidden="true" />}</span>
+            <span className="grid size-8 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">{ICONS[device.kind]}</span>
             <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[13.5px] font-medium">{device.name}</span>
@@ -86,7 +92,7 @@ function DeviceRow({ device, onRevoke }: { device: Device; onRevoke: (device: De
                     {device.is_stale && <StatusPill tone="warn" label={`Not used in ${device.stale_days} days`} />}
                 </div>
                 <p className="text-[12px] text-muted">{detail} &middot; paired {shortDate(device.paired_at)}</p>
-                {isPhone
+                {!isComputer
                     ? device.last_seen_at && <p className="text-[12px] text-muted">Last seen {relative(device.last_seen_at)}</p>
                     : (
                         <p className="text-[12px] text-muted">
@@ -96,7 +102,7 @@ function DeviceRow({ device, onRevoke }: { device: Device; onRevoke: (device: De
                             {showLastSeen && device.last_seen_at && <> &middot; last seen {relative(device.last_seen_at)}</>}
                         </p>
                     )}
-                {device.is_stale && !isPhone && <p className="text-[12px] text-warn" data-testid="device-stale-hint">Not used in {device.stale_days} days. Revoke it if this {device.kind} is gone.</p>}
+                {device.is_stale && isComputer && <p className="text-[12px] text-warn" data-testid="device-stale-hint">Not used in {device.stale_days} days. Revoke it if this {device.kind} is gone.</p>}
             </div>
             <Button variant="secondary" icon={<Trash2 size={13} />} onClick={() => onRevoke(device)} data-testid="device-revoke">Revoke</Button>
         </li>
@@ -110,6 +116,10 @@ function revokeBody(device: Device | null): ReactNode {
 
     if (device.kind === 'phone') {
         return <>This phone can no longer use Yak. Its token stops working at once. You can pair it again from the Yak app.</>;
+    }
+
+    if (device.kind === 'mac') {
+        return <>This Mac can no longer use Yak. Its token stops working at once. You can sign in again from the Yak app.</>;
     }
 
     const [owned, ...others] = device.owned_threads;
@@ -184,7 +194,7 @@ export default function Devices({ devices }: Props) {
                 {revoked !== null && (
                     <div role="status" className="flex items-start gap-2 rounded-card border border-hair bg-ok-soft px-4 py-3 text-[13px]" data-testid="device-revoked-banner">
                         <Check size={15} className="mt-0.5 shrink-0 text-ok" aria-hidden="true" />
-                        <p>Revoked {revoked.name}. Its token stopped working right away. {revoked.kind === 'phone' ? 'To use that phone again, pair it again from the Yak app.' : <>To use that computer again, run <code className="font-mono">yak login</code> on it.</>}</p>
+                        <p>Revoked {revoked.name}. Its token stopped working right away. {revoked.kind === 'phone' ? 'To use that phone again, pair it again from the Yak app.' : revoked.kind === 'mac' ? 'To use that Mac again, sign in from the Yak app.' : <>To use that computer again, run <code className="font-mono">yak login</code> on it.</>}</p>
                     </div>
                 )}
 
@@ -215,7 +225,7 @@ export default function Devices({ devices }: Props) {
                 onOpenChange={(open) => !open && setRevoking(null)}
                 title={`Revoke ${revoking?.name ?? ''}?`}
                 body={revokeBody(revoking)}
-                confirmLabel={`Revoke ${revoking?.kind ?? 'device'}`}
+                confirmLabel={revoking?.kind === 'mac' ? 'Revoke Mac' : `Revoke ${revoking?.kind ?? 'device'}`}
                 confirmTestId="device-revoke-confirm"
                 busy={isBusy}
                 onConfirm={confirmRevoke}

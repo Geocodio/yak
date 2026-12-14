@@ -11,7 +11,7 @@ use App\Models\DeviceAuthorization;
 final class DeviceApprovalData
 {
     /**
-     * @return array{state: string, code: ?string, name: ?string, kind: string, model: ?string, app_version: ?string, os: ?string, arch: ?string, cli_version: ?string, requested_at: ?string, email: string}
+     * @return array{state: string, code: ?string, name: ?string, kind: 'computer'|'phone'|'mac', model: ?string, app_version: ?string, os: ?string, arch: ?string, cli_version: ?string, requested_at: ?string, email: string}
      */
     public static function make(string $state, ?DeviceAuthorization $authorization, ?string $typedCode, string $email, ?string $name = null): array
     {

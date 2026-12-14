@@ -1,3 +1,5 @@
+export type DeviceKind = 'computer' | 'phone' | 'mac';
+
 export type DeviceApprovalState = 'enter' | 'enter-error' | 'confirm' | 'approved' | 'denied' | 'expired';
 
 /** Mirrors the array shape documented on App\Http\Resources\DeviceApprovalData. */
@@ -5,7 +7,7 @@ export type DeviceApproval = {
     state: DeviceApprovalState;
     code: string | null;
     name: string | null;
-    kind: 'computer' | 'phone';
+    kind: DeviceKind;
     model: string | null;
     app_version: string | null;
     os: string | null;
@@ -19,7 +21,7 @@ export type DeviceApproval = {
 export type Device = {
     id: number;
     name: string;
-    kind: 'computer' | 'phone';
+    kind: DeviceKind;
     model: string | null;
     app_version: string | null;
     os: string | null;
