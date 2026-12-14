@@ -169,6 +169,10 @@ class StackActions
             return false;
         }
 
+        if (! $child->runs()->exists() && ! app(PublicTextChecks::class)->briefIsSent($child)) {
+            throw ThreadActionRefused::because('brief_waiting', 'Send the text to the public repo first. The sub-thread starts when you do.');
+        }
+
         $task = $child->tasks()->oldest()->firstOrFail();
         $part = ThreadPlanPart::query()->where('child_thread_id', $child->id)->with('plan')->first();
         $child->asked_by_user_ids = ThreadRequesters::withPeople($child->asked_by_user_ids, $child->brief_by_user_id, $isPersonRequest ? $actor?->id : null);

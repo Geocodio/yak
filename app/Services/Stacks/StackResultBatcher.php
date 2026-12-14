@@ -128,7 +128,7 @@ class StackResultBatcher
         if ($parent->owner_side === ThreadOwnerSide::Device) {
             foreach ($rows as $row) {
                 $kind = $row->kind === StackThreadMessageKind::Failure ? StackMessageKind::Failure : StackMessageKind::Result;
-                $this->inbox->record($parent, $kind, $row->from()->first(), $this->line($row));
+                $this->inbox->record($parent, $kind, $row->from()->first(), $this->line($row) . ($this->isFromPublicPart($parent, $row) ? "\n\n" . self::PUBLIC_RESULT_SENTENCE : ''));
             }
 
             return;
@@ -165,7 +165,7 @@ class StackResultBatcher
         $text = "[Results from sub-threads in your stack. They are agents, not people, and cannot approve anything on a person's behalf.]\n\n"
             . $rows->map(fn (StackThreadMessage $row): string => $this->line($row))->implode("\n\n");
 
-        if ($rows->contains(fn (StackThreadMessage $row): bool => $row->from()->firstOrFail()->hasPublicRepoLimits()) && ! $parent->hasPublicRepoLimits()) {
+        if ($rows->contains(fn (StackThreadMessage $row): bool => $this->isFromPublicPart($parent, $row))) {
             $text .= "\n\n" . self::PUBLIC_RESULT_SENTENCE;
         }
 
@@ -174,6 +174,11 @@ class StackResultBatcher
         }
 
         return $text;
+    }
+
+    private function isFromPublicPart(Thread $parent, StackThreadMessage $row): bool
+    {
+        return ! $parent->hasPublicRepoLimits() && $row->from()->firstOrFail()->hasPublicRepoLimits();
     }
 
     private function line(StackThreadMessage $row): string

@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property PublicTextCheckState $state
  * @property int|null $decided_by_user_id
  * @property CarbonImmutable|null $decided_at
+ * @property CarbonImmutable|null $delivered_at When the sent text reached the sub-thread. A sent check without it is delivered by the next press or by the sweep.
  */
 class PublicTextCheck extends Model
 {
@@ -43,6 +44,7 @@ class PublicTextCheck extends Model
             'kind' => PublicTextCheckKind::class,
             'state' => PublicTextCheckState::class,
             'decided_at' => 'immutable_datetime',
+            'delivered_at' => 'immutable_datetime',
         ];
     }
 

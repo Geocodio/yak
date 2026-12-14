@@ -24,10 +24,12 @@ return new class extends Migration
             $table->string('state', 16)->default('waiting');
             $table->foreignId('decided_by_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamp('decided_at')->nullable();
+            $table->timestamp('delivered_at')->nullable();
             $table->timestamps();
 
             $table->index(['to_thread_id', 'kind', 'state']);
             $table->index(['root_thread_id', 'state']);
+            $table->index(['state', 'delivered_at']);
         });
     }
 

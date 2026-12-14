@@ -7,6 +7,7 @@ use App\Enums\PublicTextCheckKind;
 use App\Enums\PublicTextCheckState;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\ThreadTitleSource;
+use App\Exceptions\StackRuleViolation;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\PublicTextCheck;
 use App\Models\StackThreadMessage;
@@ -19,6 +20,7 @@ use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadRequesters;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Text that an agent with private access wrote for a limited sub-thread waits here for a person. Only the text that
@@ -44,10 +46,27 @@ class PublicTextChecks
     }
 
     /**
-     * Stores text for a person to read. A new brief replaces the brief that still waits for the same sub-thread.
+     * The text of a brief: its title on one line, an empty line and the brief.
+     */
+    public static function briefText(string $title, string $brief): string
+    {
+        return trim((string) preg_replace('/\s+/u', ' ', $title)) . "\n\n" . $brief;
+    }
+
+    /**
+     * Stores text for a person to read. A new brief replaces the brief that still waits for the same sub-thread. The
+     * person must be able to send the text as it is, so a text above the limit is refused here.
+     *
+     * @throws StackRuleViolation
      */
     public function ask(Thread $from, Thread $to, PublicTextCheckKind $kind, string $text): PublicTextCheck
     {
+        if (mb_strlen($text) > self::MAX_LENGTH) {
+            $limit = self::MAX_LENGTH;
+
+            throw new StackRuleViolation("This text is too long for a public repo ({$limit} characters at most). Write it shorter.", personMessage: "This text is too long for a public repo ({$limit} characters at most).");
+        }
+
         $rootId = $to->rootThread()->id;
 
         $check = DB::transaction(function () use ($from, $to, $kind, $text, $rootId): PublicTextCheck {
@@ -83,20 +102,55 @@ class PublicTextChecks
     }
 
     /**
+     * Locks the sub-thread, then its waiting brief, and says whether the brief still waits. Call it inside the
+     * transaction that writes to the sub-thread: while the lock is held nobody can send the brief. The lock order of
+     * every writer is the thread row first and the check row second.
+     */
+    public function lockWaitingBrief(?int $childId): bool
+    {
+        if ($childId === null) {
+            return false;
+        }
+
+        Thread::query()->withoutGlobalScopes()->whereKey($childId)->lockForUpdate()->first();
+
+        return PublicTextCheck::query()->where('to_thread_id', $childId)->where('kind', PublicTextCheckKind::Brief)->where('state', PublicTextCheckState::Waiting)->lockForUpdate()->first() !== null;
+    }
+
+    /**
+     * Closes the brief that waits for a sub-thread that will not start, and says whether there was one. The caller
+     * closes the sub-thread after its own transaction.
+     */
+    public function abandonWaitingBrief(int $childId): bool
+    {
+        return DB::transaction(function () use ($childId): bool {
+            if (! $this->lockWaitingBrief($childId)) {
+                return false;
+            }
+
+            PublicTextCheck::query()->where('to_thread_id', $childId)->where('state', PublicTextCheckState::Waiting)->update(['state' => PublicTextCheckState::LeftOut, 'decided_at' => now()]);
+
+            return true;
+        });
+    }
+
+    /**
      * Puts the new text of a part in the place of the brief that still waits. A brief that was sent stays as it is.
      */
     public function refreshBrief(Thread $from, Thread $child, string $title, string $brief): void
     {
         if ($this->briefIsWaiting($child->id)) {
-            $this->ask($from, $child, PublicTextCheckKind::Brief, "{$title}\n\n{$brief}");
+            $this->ask($from, $child, PublicTextCheckKind::Brief, self::briefText($title, $brief));
         }
     }
 
     /**
      * Records a brief that a person wrote with their own hands, so the sub-thread may start at once.
      */
-    public function recordPersonBrief(Thread $from, Thread $to, string $text, User $person): void
+    public function recordPersonBrief(Thread $from, Thread $to, string $title, string $brief, User $person): void
     {
+        $text = self::briefText($title, $brief);
+
         PublicTextCheck::query()->create([
             'root_thread_id' => $to->rootThread()->id,
             'from_thread_id' => $from->id,
@@ -107,26 +161,30 @@ class PublicTextChecks
             'state' => PublicTextCheckState::Sent,
             'decided_by_user_id' => $person->id,
             'decided_at' => now(),
+            'delivered_at' => now(),
         ]);
     }
 
     /**
-     * Whether the sub-thread may start. Only a sub-thread whose brief a person sent, or that needs no check, may.
+     * Whether the sub-thread may start. Only a sub-thread whose brief a person sent, or that needs no check, may. The
+     * brief that it holds must be the text that was sent.
      */
     public function briefIsSent(Thread $child): bool
     {
         $parent = $child->isChild() ? Thread::query()->withoutGlobalScopes()->find($child->parent_thread_id) : null;
 
-        if ($parent !== null && ! $this->isNeeded($parent, $child)) {
+        if ($parent === null || ! $this->isNeeded($parent, $child)) {
             return true;
         }
 
-        return $parent === null || PublicTextCheck::query()->where('to_thread_id', $child->id)->where('kind', PublicTextCheckKind::Brief)->where('state', PublicTextCheckState::Sent)->exists();
+        $sent = PublicTextCheck::query()->where('to_thread_id', $child->id)->where('kind', PublicTextCheckKind::Brief)->where('state', PublicTextCheckState::Sent)->latest('id')->first();
+
+        return $sent !== null && trim((string) $child->brief) === self::splitBrief((string) $sent->sent_text)[1];
     }
 
     /**
-     * Sends the text that the person read, once. A second press with the same text answers as done; any other second
-     * press, or one after the text was left out, is refused.
+     * Sends the text that the person read, once. A second press with the same text delivers what has not arrived yet
+     * and otherwise answers as done; any other second press, or one after the text was left out, is refused.
      *
      * @throws ThreadActionRefused
      */
@@ -140,18 +198,18 @@ class PublicTextChecks
 
         $this->assertMayDecide($check, $person);
 
-        $isNew = DB::transaction(function () use ($check, $text, $person): bool {
+        DB::transaction(function () use ($check, $text, $person): void {
+            // One lock order for every writer: the thread row first, the check row second.
+            $child = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($check->to_thread_id);
             $locked = PublicTextCheck::query()->whereKey($check->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->state === PublicTextCheckState::Sent && $locked->decided_by_user_id === $person->id && $locked->sent_text === $text) {
-                return false;
+            if ($locked->state === PublicTextCheckState::Sent && $locked->sent_text === $text && ($locked->delivered_at === null || $locked->decided_by_user_id === $person->id)) {
+                return;
             }
 
             if (! $locked->isWaiting()) {
                 throw ThreadActionRefused::because('check_decided', 'This text was decided already.');
             }
-
-            $child = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($locked->to_thread_id);
 
             if (! $child->isOpen()) {
                 throw ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, 'This sub-thread is closed.');
@@ -162,17 +220,9 @@ class PublicTextChecks
             if ($locked->kind === PublicTextCheckKind::Brief) {
                 $this->storeBrief($child, $text, $person);
             }
-
-            $check->setRawAttributes($locked->getAttributes(), true);
-
-            return true;
         });
 
-        if (! $isNew) {
-            return;
-        }
-
-        $this->deliver($check->refresh(), $text, $person);
+        $this->deliverOnce($check->refresh(), User::query()->find($check->decided_by_user_id) ?? $person);
         ThreadPageRevision::bump($check->root_thread_id);
     }
 
@@ -186,6 +236,7 @@ class PublicTextChecks
         $this->assertMayDecide($check, $person);
 
         $isNew = DB::transaction(function () use ($check, $person): bool {
+            Thread::query()->withoutGlobalScopes()->whereKey($check->to_thread_id)->lockForUpdate()->first();
             $locked = PublicTextCheck::query()->whereKey($check->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->state === PublicTextCheckState::LeftOut) {
@@ -211,15 +262,41 @@ class PublicTextChecks
     }
 
     /**
+     * Delivers each text that a person sent and that did not arrive, for the sweep that runs every minute. A text sent
+     * a moment ago is left to the request that sent it.
+     */
+    public function deliverPending(): int
+    {
+        $delivered = 0;
+
+        foreach (PublicTextCheck::query()->where('state', PublicTextCheckState::Sent)->whereNull('delivered_at')->where('decided_at', '<=', now()->subMinute())->orderBy('id')->get() as $check) {
+            try {
+                $this->deliverOnce($check, User::query()->find($check->decided_by_user_id));
+                $delivered++;
+            } catch (ThreadActionRefused) {
+                // The sub-thread closed or cannot take the text now; the check says so.
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $delivered;
+    }
+
+    /**
      * Closes the checks that wait for a thread that closes: the ones sent to it, and every one of a stack whose main
-     * thread closes. Nobody has decided them.
+     * thread closes. Nobody has decided them. The thread row is locked first, as in every other writer.
      */
     public function closeWaitingFor(Thread $thread): void
     {
-        PublicTextCheck::query()
-            ->where('state', PublicTextCheckState::Waiting)
-            ->where(fn ($query) => $query->where('to_thread_id', $thread->id)->orWhere('from_thread_id', $thread->id)->orWhere('root_thread_id', $thread->id))
-            ->update(['state' => PublicTextCheckState::LeftOut, 'decided_at' => now()]);
+        DB::transaction(function () use ($thread): void {
+            Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->lockForUpdate()->first();
+
+            PublicTextCheck::query()
+                ->where('state', PublicTextCheckState::Waiting)
+                ->where(fn ($query) => $query->where('to_thread_id', $thread->id)->orWhere('from_thread_id', $thread->id)->orWhere('root_thread_id', $thread->id))
+                ->update(['state' => PublicTextCheckState::LeftOut, 'decided_at' => now()]);
+        });
     }
 
     /**
@@ -271,9 +348,36 @@ class PublicTextChecks
             ->forceFill(['name' => $name, 'title' => $title, 'brief' => $brief])->save();
     }
 
-    private function deliver(PublicTextCheck $check, string $text, User $person): void
+    /**
+     * Delivers a sent text that has not arrived, once. The claim is the delivery stamp; a delivery that fails gives it
+     * back, so the next press or the sweep delivers.
+     */
+    private function deliverOnce(PublicTextCheck $check, ?User $person): void
+    {
+        $claimed = PublicTextCheck::query()->whereKey($check->id)->where('state', PublicTextCheckState::Sent)->whereNull('delivered_at')->update(['delivered_at' => now()]);
+
+        if ($claimed === 0) {
+            return;
+        }
+
+        try {
+            $this->deliver($check->refresh(), (string) $check->sent_text, $person);
+        } catch (Throwable $exception) {
+            PublicTextCheck::query()->whereKey($check->id)->where('state', PublicTextCheckState::Sent)->update(['delivered_at' => null]);
+
+            throw $exception;
+        }
+    }
+
+    private function deliver(PublicTextCheck $check, string $text, ?User $person): void
     {
         $child = Thread::query()->withoutGlobalScopes()->findOrFail($check->to_thread_id);
+
+        if (! $child->isOpen()) {
+            PublicTextCheck::query()->whereKey($check->id)->update(['state' => PublicTextCheckState::LeftOut, 'delivered_at' => null]);
+
+            throw ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, 'This sub-thread is closed.');
+        }
 
         match ($check->kind) {
             PublicTextCheckKind::Brief => app(ChildSpawner::class)->requestStart($child),
@@ -282,7 +386,7 @@ class PublicTextChecks
         };
     }
 
-    private function deliverMessage(PublicTextCheck $check, Thread $child, string $text, User $person): void
+    private function deliverMessage(PublicTextCheck $check, Thread $child, string $text, ?User $person): void
     {
         $from = Thread::query()->withoutGlobalScopes()->findOrFail($check->from_thread_id);
 
@@ -293,21 +397,29 @@ class PublicTextChecks
             'kind' => StackThreadMessageKind::Message,
             'text' => $text,
         ]);
-        app(StackEvents::class)->recordBetween($from, $child, 'message', $text);
-        app(StackMessenger::class)->deliver($child, self::MESSAGE_FRAME . "\n\n" . $text, $from, $person);
+
+        try {
+            app(StackEvents::class)->recordBetween($from, $child, 'message', $text);
+            app(StackMessenger::class)->deliver($child, self::MESSAGE_FRAME . "\n\n" . $text, $from, $person);
+        } catch (Throwable $exception) {
+            $message->delete();
+
+            throw $exception;
+        }
+
         $message->forceFill(['delivered_at' => now()])->save();
     }
 
     /**
      * A sub-thread that works again by now cannot take the text: it goes back to waiting, so nothing is lost.
      */
-    private function deliverRerun(PublicTextCheck $check, Thread $child, string $text, User $person): void
+    private function deliverRerun(PublicTextCheck $check, Thread $child, string $text, ?User $person): void
     {
         if (app(StackActions::class)->rerun($child, null, errorText: $text, speaker: TurnSpeaker::betweenThreads($person))) {
             return;
         }
 
-        PublicTextCheck::query()->whereKey($check->id)->update(['state' => PublicTextCheckState::Waiting, 'sent_text' => null, 'decided_by_user_id' => null, 'decided_at' => null]);
+        PublicTextCheck::query()->whereKey($check->id)->update(['state' => PublicTextCheckState::Waiting, 'sent_text' => null, 'decided_by_user_id' => null, 'decided_at' => null, 'delivered_at' => null]);
 
         throw ThreadActionRefused::because('child_busy', 'The sub-thread cannot take new work now. Send the text again when it has stopped.');
     }

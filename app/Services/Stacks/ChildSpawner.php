@@ -179,8 +179,8 @@ class ChildSpawner
         }
 
         $person === null
-            ? $checks->ask($parent, $child, PublicTextCheckKind::Brief, "{$title}\n\n{$brief}")
-            : $checks->recordPersonBrief($parent, $child, $brief, $person);
+            ? $checks->ask($parent, $child, PublicTextCheckKind::Brief, PublicTextChecks::briefText($title, $brief))
+            : $checks->recordPersonBrief($parent, $child, $title, $brief, $person);
     }
 
     /**
