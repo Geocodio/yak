@@ -77,11 +77,69 @@ it('never shows the value in a refusal', function (): void {
         $this->sandboxes->queueExecResult($result);
     }
 
-    try {
-        app(ApiTestKey::class)->value($this->thread, $this->key);
-    } catch (TestKeyUnavailable $exception) {
-        expect($exception->getMessage())->not->toContain('secret');
+    expect(fn () => app(ApiTestKey::class)->value($this->thread, $this->key))
+        ->toThrow(fn (TestKeyUnavailable $exception) => expect($exception->getMessage())->not->toContain('secret'));
+});
+
+it('does not leak a key a failing command printed to stdout and stderr', function (): void {
+    foreach ([$this->absent, $this->absent, Process::result("key-abcdef123\n", "oops key-abcdef123\n", 1)] as $result) {
+        $this->sandboxes->queueExecResult($result);
     }
+
+    expect(fn () => app(ApiTestKey::class)->value($this->thread, $this->key))
+        ->toThrow(fn (TestKeyUnavailable $exception) => expect($exception->getMessage())->not->toContain('key-abcdef123')->toContain('oops'));
+});
+
+it('says only the exit code when a failed command printed nothing on stderr', function (): void {
+    foreach ([$this->absent, $this->absent, Process::result("last words\n", '', 2)] as $result) {
+        $this->sandboxes->queueExecResult($result);
+    }
+
+    expect(fn () => app(ApiTestKey::class)->value($this->thread, $this->key))
+        ->toThrow(TestKeyUnavailable::class, 'The test key could not be made. The command exited with code 2.');
+});
+
+it('reads the file inside the lock and does not run the command for the second sender', function (): void {
+    $this->sandboxes->queueExecResult($this->absent);
+    $this->sandboxes->queueExecResult(Process::result('made-by-the-other'));
+
+    expect(app(ApiTestKey::class)->value($this->thread, $this->key))->toBe('made-by-the-other')
+        ->and(($this->exec)())->toHaveCount(2);
+});
+
+it('treats an empty, invalid or oversized stored file as absent', function (string $stored): void {
+    foreach ([Process::result($stored), Process::result($stored), Process::result('fresh'), Process::result()] as $result) {
+        $this->sandboxes->queueExecResult($result);
+    }
+
+    expect(app(ApiTestKey::class)->value($this->thread, $this->key))->toBe('fresh');
+})->with(['empty' => [''], 'spaces' => ['two words'], 'control' => ["a\x01b"], 'oversized' => [str_repeat('a', 4097)]]);
+
+it('says so when the sandbox could not keep the key', function (): void {
+    foreach ([$this->absent, $this->absent, Process::result('made'), Process::result('', 'disk full', 1)] as $result) {
+        $this->sandboxes->queueExecResult($result);
+    }
+
+    expect(fn () => app(ApiTestKey::class)->value($this->thread, $this->key))
+        ->toThrow(TestKeyUnavailable::class, 'The test key could not be made. The sandbox could not keep it.');
+});
+
+it('does not blame the command when one of its own scripts times out', function (): void {
+    $this->sandboxes->queueExecResult(new ProcessTimedOutException(
+        Mockery::mock(Symfony\Component\Process\Exception\ProcessTimedOutException::class),
+        Process::result(),
+    ));
+
+    expect(fn () => app(ApiTestKey::class)->value($this->thread, $this->key))
+        ->toThrow(TestKeyUnavailable::class, 'The sandbox did not answer in time.');
+});
+
+it('runs its own scripts without a login shell', function (): void {
+    $this->sandboxes->queueExecResult(Process::result('stored'));
+
+    app(ApiTestKey::class)->value($this->thread, $this->key);
+
+    expect(($this->exec)()[0]['arguments']['command'][1])->toBe('-c');
 });
 
 it('tells why a failed command failed, redacted and cut, and tries again next time', function (): void {
@@ -105,15 +163,6 @@ it('tells why a failed command failed, redacted and cut, and tries again next ti
     expect(app(ApiTestKey::class)->value($this->thread, $this->key))->toBe('fresh');
 });
 
-it('uses stdout for the sentence only when stderr is empty and the command failed', function (): void {
-    foreach ([$this->absent, $this->absent, Process::result("first\nlast words\n", '', 2)] as $result) {
-        $this->sandboxes->queueExecResult($result);
-    }
-
-    expect(fn () => app(ApiTestKey::class)->value($this->thread, $this->key))
-        ->toThrow(TestKeyUnavailable::class, 'The test key could not be made. last words');
-});
-
 it('says when the command took too long', function (): void {
     foreach ([$this->absent, $this->absent] as $result) {
         $this->sandboxes->queueExecResult($result);
@@ -131,7 +180,7 @@ it('gives up when the lock cannot be had within the command limit plus a margin'
     $this->sandboxes->queueExecResult($this->absent);
     $lock = Mockery::mock(Lock::class);
     $lock->shouldReceive('block')->with(90, Mockery::type('Closure'))->andThrow(new LockTimeoutException);
-    Cache::shouldReceive('lock')->with("api-test-key:{$this->thread->id}", 90)->andReturn($lock);
+    Cache::shouldReceive('lock')->with("api-test-key:{$this->thread->id}", 130)->andReturn($lock);
 
     expect(fn () => app(ApiTestKey::class)->value($this->thread, $this->key))
         ->toThrow(TestKeyUnavailable::class, 'Another request is still making it.');
@@ -158,4 +207,10 @@ it('forgets every file', function (): void {
     app(ApiTestKey::class)->forgetAll($this->thread);
 
     expect(($this->exec)()[0]['arguments']['command'][2])->toContain('rm -rf')->toContain('.yak-api-test-keys');
+});
+
+it('throws when the files cannot be removed', function (): void {
+    $this->sandboxes->queueExecResult(Process::result('', 'busy', 1));
+
+    expect(fn () => app(ApiTestKey::class)->forgetAll($this->thread))->toThrow(RuntimeException::class);
 });

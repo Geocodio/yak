@@ -24,6 +24,11 @@ class ApiTestKey
 
     public const LOCK_MARGIN_SECONDS = 30;
 
+    public const SCRIPT_TIMEOUT_SECONDS = 20;
+
+    /** The holder may spend a read, the command and a store, plus a margin. */
+    public const LOCK_SECONDS = self::SCRIPT_TIMEOUT_SECONDS * 2 + self::COMMAND_TIMEOUT_SECONDS + self::LOCK_MARGIN_SECONDS;
+
     public const MAXIMUM_BYTES = 4096;
 
     public const DIRECTORY = '/home/yak/.yak-api-test-keys';
@@ -41,10 +46,8 @@ class ApiTestKey
             return $stored;
         }
 
-        $seconds = self::COMMAND_TIMEOUT_SECONDS + self::LOCK_MARGIN_SECONDS;
-
         try {
-            return Cache::lock("api-test-key:{$thread->id}", $seconds)->block($seconds, function () use ($thread, $key, $path): string {
+            return Cache::lock("api-test-key:{$thread->id}", self::LOCK_SECONDS)->block(self::COMMAND_TIMEOUT_SECONDS + self::LOCK_MARGIN_SECONDS, function () use ($thread, $key, $path): string {
                 return $this->read($thread, $path) ?? $this->make($thread, $key, $path);
             });
         } catch (LockTimeoutException) {
@@ -68,14 +71,15 @@ class ApiTestKey
      *
      * @return list<string>
      *
-     * @throws TestKeyUnavailable when the sandbox cannot run the read
+     * @throws TestKeyUnavailable when the sandbox cannot run or answer the read
      * @throws SandboxCommandFailed when the read exits with an error
      */
     public function allStored(Thread $thread): array
     {
         $script = sprintf(
-            'd=%s; [ -d "$d" ] || exit 0; for f in "$d"/*; do case "${f##*/}" in *.*) continue;; esac; [ -f "$f" ] || continue; base64 -w0 < "$f" || exit 1; echo; done',
+            'd=%s; [ -d "$d" ] || exit 0; for f in "$d"/*; do case "${f##*/}" in *.*) continue;; esac; [ -f "$f" ] || continue; head -c %2$d -- "$f" | base64 -w0 || exit 1; echo; done',
             escapeshellarg(self::DIRECTORY),
+            self::MAXIMUM_BYTES + 1,
         );
         $result = $this->run($thread, $script);
 
@@ -100,22 +104,25 @@ class ApiTestKey
         return self::DIRECTORY . '/' . hash('sha256', $key->label . "\0" . $key->command);
     }
 
-    /** A missing, empty or unreadable file is absent. A half written file cannot exist: files are renamed into place. */
+    /**
+     * A missing, empty, oversized or invalid file is absent, so the key is made again. A half written
+     * file cannot exist: files are renamed into place.
+     */
     private function read(Thread $thread, string $path): ?string
     {
-        $result = $this->run($thread, 'cat -- ' . escapeshellarg($path));
+        $result = $this->run($thread, 'head -c ' . (self::MAXIMUM_BYTES + 1) . ' -- ' . escapeshellarg($path));
 
         $value = trim($result->output());
 
-        return $result->successful() && $value !== '' ? $value : null;
+        return $result->successful() && $value !== '' && $this->problemWith($value) === null ? $value : null;
     }
 
     private function make(Thread $thread, ApiTestKeyConfig $key, string $path): string
     {
-        $result = $this->run($thread, $key->command, self::COMMAND_TIMEOUT_SECONDS);
+        $result = $this->run($thread, $key->command, self::COMMAND_TIMEOUT_SECONDS, true);
 
         if ($result->failed()) {
-            throw TestKeyUnavailable::because($this->describeFailure($result->errorOutput(), $result->output(), $result->exitCode()));
+            throw TestKeyUnavailable::because($this->describeFailure($result->errorOutput(), $this->lastLine($result->output()), $result->exitCode()));
         }
 
         $value = $this->clean($result->output());
@@ -127,33 +134,55 @@ class ApiTestKey
     /** Colour codes are stripped, the last non-empty line is the key, and it must fit a URL or a header. */
     private function clean(#[\SensitiveParameter] string $output): string
     {
+        $value = $this->lastLine($output);
+
+        if (($problem = $this->problemWith($value)) !== null) {
+            throw TestKeyUnavailable::because($problem);
+        }
+
+        return $value;
+    }
+
+    private function lastLine(#[\SensitiveParameter] string $output): string
+    {
         $lines = preg_split('/\R/', preg_replace('/\e\[[0-9;?]*[A-Za-z]/', '', $output) ?? '') ?: [];
-        $value = '';
+
         foreach (array_reverse($lines) as $line) {
             if (trim($line) !== '') {
-                $value = trim($line);
-                break;
+                return trim($line);
             }
         }
 
+        return '';
+    }
+
+    /** The sentence that says why a value cannot be a key, or null when it can. It never holds the value. */
+    private function problemWith(#[\SensitiveParameter] string $value): ?string
+    {
         return match (true) {
-            $value === '' => throw TestKeyUnavailable::because('The command printed nothing.'),
-            strlen($value) > self::MAXIMUM_BYTES => throw TestKeyUnavailable::because('The command printed more than 4 KB.'),
-            ! mb_check_encoding($value, 'UTF-8') => throw TestKeyUnavailable::because('The command printed text that is not valid UTF-8.'),
-            preg_match('/[\p{Cc}]/u', $value) === 1 => throw TestKeyUnavailable::because('The command printed control characters.'),
-            preg_match('/[\s\p{Z}]/u', $value) === 1 => throw TestKeyUnavailable::because('The last line of output has spaces in it.'),
-            default => $value,
+            $value === '' => 'The command printed nothing.',
+            strlen($value) > self::MAXIMUM_BYTES => 'The command printed more than 4 KB.',
+            ! mb_check_encoding($value, 'UTF-8') => 'The command printed text that is not valid UTF-8.',
+            preg_match('/[\p{Cc}]/u', $value) === 1 => 'The command printed control characters.',
+            preg_match('/[\s\p{Z}]/u', $value) === 1 => 'The last line of output has spaces in it.',
+            default => null,
         };
     }
 
-    /** The last non-empty stderr line, or stdout's when stderr is empty. The sentence is redacted and cut. */
-    private function describeFailure(string $errorOutput, string $output, ?int $exitCode): string
+    /**
+     * The last non-empty stderr line, redacted and cut. Stdout is never the source of the sentence: a
+     * command can print the key and then fail, so its last stdout line is also removed from stderr's.
+     */
+    private function describeFailure(#[\SensitiveParameter] string $errorOutput, #[\SensitiveParameter] string $lastOutputLine, ?int $exitCode): string
     {
-        $text = preg_replace('/\e\[[0-9;?]*[A-Za-z]/', '', trim($errorOutput) !== '' ? $errorOutput : $output) ?? '';
-        $lines = array_values(array_filter(array_map('trim', preg_split('/\R/', mb_scrub($text)) ?: []), fn (string $line): bool => $line !== ''));
+        $lines = array_values(array_filter(array_map('trim', preg_split('/\R/', mb_scrub((string) preg_replace('/\e\[[0-9;?]*[A-Za-z]/', '', $errorOutput))) ?: []), fn (string $line): bool => $line !== ''));
         $line = (string) preg_replace('/[\p{Cc}]/u', ' ', end($lines) ?: '');
 
-        return $line === '' ? "The command exited with code {$exitCode}." : SecretRedactor::redact($line);
+        if ($line === '') {
+            return "The command exited with code {$exitCode}.";
+        }
+
+        return SecretRedactor::redact(SecretRedactor::redactExact($line, [$lastOutputLine]));
     }
 
     /** Writes through stdin to a temporary name and renames it, so a reader never sees half a key. */
@@ -171,12 +200,13 @@ class ApiTestKey
         }
     }
 
-    private function run(Thread $thread, string $script, int $timeout = 20, #[\SensitiveParameter] ?string $stdin = null): ProcessResult
+    /** Yak's own scripts run with `bash -c`; only the repository's command runs in a login shell, which reads the profile. */
+    private function run(Thread $thread, string $script, int $timeout = self::SCRIPT_TIMEOUT_SECONDS, bool $isRepositoryCommand = false, #[\SensitiveParameter] ?string $stdin = null): ProcessResult
     {
         try {
-            return app(SandboxManager::class)->exec($thread, ['bash', '-lc', $script], $stdin, [], $timeout);
+            return app(SandboxManager::class)->exec($thread, ['bash', $isRepositoryCommand ? '-lc' : '-c', $script], $stdin, [], $timeout);
         } catch (ProcessTimedOutException) {
-            throw TestKeyUnavailable::because('The command took longer than ' . $timeout . ' seconds.');
+            throw TestKeyUnavailable::because($isRepositoryCommand ? "The command took longer than {$timeout} seconds." : 'The sandbox did not answer in time.');
         } catch (SandboxCommandFailed) {
             throw TestKeyUnavailable::because('The sandbox could not run the command.');
         }
