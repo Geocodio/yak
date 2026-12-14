@@ -125,6 +125,17 @@ it('leaves the pull request of another thread, of a fork and of other commits al
         ->and($this->git->git(['rev-parse', 'refs/heads/yak/thread-branch']))->toBe(headOf($this->git));
 })->with(['another thread', 'fork', 'other commits']);
 
+it('does not link a pull request whose branch name is not safe for a sandbox command', function (string $branch) {
+    $url = fakeOpenPullRequest($this, ['ref' => $branch]);
+    $this->git->git(['checkout', '-B', 'yak/thread-branch'], $this->git->workspace);
+    commitFile($this->git, 'mine.txt');
+
+    app(UnpushedCommits::class)->push($this->thread);
+
+    expect($this->row->fresh())->pull_request_url->toBeNull()->branch->toBe('yak/thread-branch')
+        ->and($this->thread->fresh()->branch)->toBe('yak/thread-branch');
+})->with(['semicolon' => 'fix;id', 'variable' => 'fix$HOME', 'backtick' => 'fix`id`']);
+
 it('says so when new commits are on a branch that the thread does not push', function () {
     Http::fake(gitHubTokenFake() + ['api.github.com/*' => Http::response([])]);
     commitFile($this->git, 'mine.txt');

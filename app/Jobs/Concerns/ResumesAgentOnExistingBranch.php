@@ -68,7 +68,7 @@ trait ResumesAgentOnExistingBranch
         $workspacePath = IncusSandboxManager::workspacePath();
         $escapedBranch = escapeshellarg($branchName);
 
-        $this->configureGitAccess($sandbox, '', withIdentity: true);
+        $this->configureGitAccess($sandbox, '', $repository, withIdentity: true);
 
         $sandbox->run('', "cd {$workspacePath} && git fetch origin {$repository->default_branch}", timeout: 60);
 

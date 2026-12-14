@@ -172,6 +172,7 @@ it('takes the git login back after `gh auth setup-git` replaced it with two entr
         ? Process::env(['GIT_CONFIG_GLOBAL' => $config])->run($command)
         : Process::result());
     $github = Mockery::mock(AppService::class);
+    $github->shouldReceive('installationAccountLogin')->andReturn('acme');
     $github->shouldReceive('installationPermissions')->andReturn([]);
     $github->shouldReceive('getScopedInstallationToken')->andReturn('ghs_write');
     $github->shouldReceive('getAgentInstallationToken')->andReturn('ghs_agent');

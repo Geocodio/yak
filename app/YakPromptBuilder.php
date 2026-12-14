@@ -15,6 +15,7 @@ use App\Models\YakTask;
 use App\Prompts\PlanningRules;
 use App\Services\CoOwner\CoOwnerGate;
 use App\Services\ThreadBuilder;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadPublishGuard;
@@ -58,13 +59,13 @@ class YakPromptBuilder
     /**
      * The repositories of a thread where a direct push of the default branch or a tag may be requested: every person
      * who shaped the thread family has GitHub write access, whatever the repository's gate mode. Any failure leaves
-     * the repository out, and a thread whose work waits for its owner has none.
+     * the repository out, and a thread whose work waits for its owner, or that lost its private access, has none.
      *
      * @return list<string>
      */
     public static function pushableRepositories(YakTask $task, Thread $thread): array
     {
-        if (ThreadPublishGuard::waitsForOwner($thread)) {
+        if (ThreadPublishGuard::waitsForOwner($thread) || $thread->lostPrivateAccess()) {
             return [];
         }
 
@@ -72,6 +73,12 @@ class YakPromptBuilder
             $thread->repositories()->pluck('repo')->all() ?: [$thread->repo],
             fn (?string $slug): bool => $slug !== null && $slug !== Repository::WORKSPACE_SLUG,
         )));
+
+        // The tokens decide what can be pushed: a limited thread reaches its own repository, and any other thread
+        // never reaches a repository that is public or whose visibility is unknown.
+        $slugs = $thread->hasPublicRepoLimits()
+            ? array_values(array_intersect($slugs, [$thread->repo]))
+            : array_values(array_diff($slugs, app(RepositoryMix::class)->publicOf($slugs)));
         $gate = app(CoOwnerGate::class);
         $open = [];
 

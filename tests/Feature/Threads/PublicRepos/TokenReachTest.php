@@ -424,3 +424,20 @@ it('gives a limited sub-thread in another repo than its parent no token at all',
 
     expect(reachedRepositories())->toBe([]);
 });
+
+it('gives a repaired login the reach of its thread and never every repo', function (bool $isLimited, array $expected) {
+    reachGitHub(['acme/widgets' => false, 'acme/secret' => true, 'acme/other' => true]);
+    reachRepository('widgets', $isLimited ? 'public' : 'private');
+    reachRepository('secret');
+    $thread = reachThread($isLimited ? ['repo' => 'acme/widgets', 'has_public_repo_limits' => true] : ['repo' => 'acme/secret']);
+    $credentials = app(ThreadGitHubCredentials::class);
+
+    $credentials->install($thread);
+    $credentials->expire($thread);
+    $credentials->refresh($thread);
+
+    expect(reachedRepositories())->toBe([...$expected, ...$expected]);
+})->with([
+    'limited thread' => [true, [['widgets'], ['widgets']]],
+    'private thread' => [false, [['secret'], ['secret', 'other']]],
+]);

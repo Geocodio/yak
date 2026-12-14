@@ -77,6 +77,12 @@ class ThreadStarter
     ): Thread {
         $requestedPrimary = $repo;
         ['primary' => $repo, 'extras' => $extraRepositories] = app(RepositoryMix::class)->arrange($repo, $extraRepositories);
+
+        // The branch or pull request belongs to the repository it was picked for. Another repository does not have it.
+        if ($existingWork !== null && $repo !== $requestedPrimary) {
+            throw ValidationException::withMessages([$existingWork->pullRequest !== null ? 'pull_request' : 'branch' => RepositoryMix::separateThread($requestedPrimary)]);
+        }
+
         $this->assertExtrasAllowed($repo, $extraRepositories, $repo === $requestedPrimary ? null : $repo);
 
         $resolved = $this->resolver->forNewThread($starter, $repo, $accountId, $model, $effort);

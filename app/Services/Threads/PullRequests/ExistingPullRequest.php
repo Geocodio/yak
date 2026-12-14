@@ -9,6 +9,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\ExistingWork\ExistingWorkResolver;
 use App\Services\Threads\ThreadPublishGuard;
 use Throwable;
 
@@ -29,7 +30,7 @@ class ExistingPullRequest
      */
     public function linkIfBuiltOn(Thread $thread, ThreadRepository $primary): void
     {
-        if ($primary->pull_request_url !== null || $primary->isWorkspace() || blank($primary->sandbox_path)) {
+        if ($primary->pull_request_url !== null || $primary->isWorkspace() || blank($primary->sandbox_path) || $thread->lostPrivateAccess()) {
             return;
         }
 
@@ -96,7 +97,7 @@ class ExistingPullRequest
                 $isBaseOnly = ThreadRepository::query()->where('pull_request_url', $pullRequest['html_url'])->exists()
                     || (! $isChosen && $this->github->isBranchProtected($installationId, $repository->github_full_name, (string) data_get($pullRequest, 'head.ref')));
 
-                return $isBaseOnly ? null : $pullRequest;
+                return $isBaseOnly || ! ExistingWorkResolver::isSafeBranch((string) data_get($pullRequest, 'head.ref')) ? null : $pullRequest;
             }
         }
 
