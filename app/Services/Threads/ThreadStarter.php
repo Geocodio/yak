@@ -19,6 +19,7 @@ use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Support\AttachmentReferences;
 use Illuminate\Support\Collection;
@@ -51,7 +52,7 @@ class ThreadStarter
      * @param  list<array{repo: string, role: string}>  $extraRepositories  research mode treats every extra as context
      * @param  string|null  $sendKey  stored with the thread; the database allows one thread per starter and key
      *
-     * @throws ValidationException when an extra is the primary, repeated, or not reachable by the GitHub App
+     * @throws ValidationException when an extra is the primary, repeated, not reachable by the GitHub App, or a second public repository
      * @throws ThreadAccountUnavailable when no usable account exists, or the chosen one is not the starter's to use
      */
     public function start(
@@ -70,6 +71,7 @@ class ThreadStarter
         ?int $automationRunId = null,
         ?Thread $follows = null,
     ): Thread {
+        ['primary' => $repo, 'extras' => $extraRepositories] = app(RepositoryMix::class)->arrange($repo, $extraRepositories);
         $this->assertExtrasAllowed($repo, $extraRepositories);
 
         $resolved = $this->resolver->forNewThread($starter, $repo, $accountId, $model, $effort);

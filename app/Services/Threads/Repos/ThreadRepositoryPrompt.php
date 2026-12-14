@@ -6,6 +6,7 @@ use App\Enums\RepositorySetupStatus;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use Illuminate\Support\Collection;
 
 /**
@@ -27,7 +28,7 @@ class ThreadRepositoryPrompt
         $listed = $repositories->reject(fn (ThreadRepository $repository): bool => $repository->repo === Repository::WORKSPACE_SLUG);
 
         if ($repositories->count() >= 2) {
-            $sections[] = trim(view('prompts.partials.repositories', ['repositories' => $listed])->render());
+            $sections[] = trim(view('prompts.partials.repositories', ['repositories' => $listed, 'publicRepositories' => $thread->hasPublicRepoLimits() ? [] : $listed->filter(fn (ThreadRepository $repository): bool => app(RepositoryMix::class)->isPublic($repository->repo))->pluck('repo')->all()])->render());
         }
 
         return implode("\n\n", $sections);

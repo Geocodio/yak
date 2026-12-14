@@ -9,6 +9,7 @@ use App\Events\ThreadRepositoryChanged;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use Throwable;
 
 /**
@@ -23,6 +24,7 @@ class AddRepository
         private readonly ThreadGitHubCredentials $credentials,
         private readonly ExtraRepositorySetup $setup,
         private readonly RepositoryCardPublisher $cards,
+        private readonly RepositoryMix $mix,
     ) {}
 
     public function add(Thread $thread, string $slug, RepositoryRole $role, string $reason): AddRepositoryOutcome
@@ -33,10 +35,18 @@ class AddRepository
             return new AddRepositoryOutcome('invalid', message: 'Give a repository as owner/name, with role changes or context.');
         }
 
+        if ($thread->hasPublicRepoLimits()) {
+            return new AddRepositoryOutcome('invalid', message: RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS);
+        }
+
         $existing = $thread->repositories()->where('repo', $slug)->first();
 
         if ($existing !== null) {
             return new AddRepositoryOutcome('duplicate', $existing->sandbox_path);
+        }
+
+        if ($role === RepositoryRole::Changes && $this->mix->isPublic($slug)) {
+            return new AddRepositoryOutcome('invalid', message: RepositoryMix::publicChanges($slug));
         }
 
         $path = ThreadRepository::sandboxPathFor($slug, $role, array_values($thread->repositories()->get()->map(fn (ThreadRepository $repository): string => $repository->sandbox_path)->all()));

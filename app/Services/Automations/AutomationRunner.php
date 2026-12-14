@@ -20,6 +20,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadAccountUnavailable;
@@ -106,6 +107,12 @@ class AutomationRunner
             'checkText' => $checkText,
             'allowedWrites' => $automation->allowed_writes,
         ])->render();
+
+        $refusal = app(RepositoryMix::class)->automationCheckRefusal($automation->repository, $automation->check !== null);
+
+        if ($refusal !== null) {
+            return $this->outcomes->failed($run, $refusal);
+        }
 
         $sensitive = $this->sensitiveConnectionOfCheck($automation);
         $turnsBefore = $continued === null ? 0 : (int) TaskRun::query()->where('thread_id', $continued->id)->max('id');

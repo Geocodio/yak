@@ -10,6 +10,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\RefreshTriggers;
 use Illuminate\Support\Collection;
 
@@ -43,6 +44,14 @@ class ExtraRepositorySetup
 
         if ($repositories === []) {
             return [];
+        }
+
+        if ($thread->hasPublicRepoLimits()) {
+            return array_map(function (ThreadRepository $repository) use ($thread): RepositorySetupResult {
+                $this->transition($thread, $repository, RepositorySetupStatus::Failed, ['setup_error' => RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS, 'setup_output' => '']);
+
+                return new RepositorySetupResult($repository->repo, RepositorySetupStatus::Failed, RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS, '', 0.0);
+            }, $repositories);
         }
 
         $errors = [];

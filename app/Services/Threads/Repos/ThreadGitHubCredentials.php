@@ -185,7 +185,7 @@ class ThreadGitHubCredentials
 
         $reach = new RepositoryReach($this->github);
         $isLimited = $thread->hasPublicRepoLimits();
-        $gitNames = $reach->ownNames($this->fullNames($isLimited ? [$thread->repo] : $this->slugsNotPublic($slugs)));
+        $gitNames = $reach->ownNames($this->fullNames($isLimited ? $this->limitedSlugs($thread) : $this->slugsNotPublic($slugs)));
 
         if ($gitNames === []) {
             $this->removeGitToken($thread);
@@ -370,6 +370,19 @@ class ThreadGitHubCredentials
             $thread->repositories()->pluck('repo')->all() ?: [$thread->repo],
             fn (string $slug): bool => $slug !== Repository::WORKSPACE_SLUG,
         )));
+    }
+
+    /**
+     * The one repository a limited thread names in a token: its own, and none for a sub-thread that works in another
+     * repo than its parent.
+     *
+     * @return list<string>
+     */
+    private function limitedSlugs(Thread $thread): array
+    {
+        $parentRepo = $thread->isChild() ? Thread::query()->withoutGlobalScopes()->whereKey($thread->parent_thread_id)->value('repo') : null;
+
+        return $parentRepo !== null && $parentRepo !== $thread->repo ? [] : [$thread->repo];
     }
 
     /**

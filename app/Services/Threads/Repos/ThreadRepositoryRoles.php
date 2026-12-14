@@ -7,6 +7,7 @@ use App\Events\ThreadRepositoryChanged;
 use App\Exceptions\RepositoryRoleBlocked;
 use App\Models\ThreadDiffRepository;
 use App\Models\ThreadRepository;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 
 /**
  * Switches an extra repository between "changes" (gets a pull request) and
@@ -18,6 +19,10 @@ class ThreadRepositoryRoles
     {
         if ($repository->role !== RepositoryRole::Context) {
             throw new RepositoryRoleBlocked($repository->isPrimary() ? 'The primary repository always gets changes.' : 'This repo already gets changes.');
+        }
+
+        if (app(RepositoryMix::class)->isPublic($repository->repo)) {
+            throw new RepositoryRoleBlocked(RepositoryMix::publicChanges($repository->repo));
         }
 
         $thread = $repository->thread()->firstOrFail();

@@ -13,7 +13,9 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\ThreadFactory;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Resolves a repo-clarification reply into a concrete repository and
@@ -36,15 +38,16 @@ class RepoClarificationResolver
     }
 
     /**
-     * @param  list<string>  $slugs
+     * @param  list<array{repo: string, role: string}>  $extras
      */
-    private static function attachExtras(Thread $thread, array $slugs): void
+    private static function attachExtras(Thread $thread, array $extras): void
     {
         $taken = [];
 
-        foreach ($slugs as $slug) {
-            $taken[] = $path = ThreadRepository::sandboxPathFor($slug, RepositoryRole::Changes, $taken);
-            ThreadRepository::query()->create(['thread_id' => $thread->id, 'repo' => $slug, 'role' => RepositoryRole::Changes, 'sandbox_path' => $path, 'added_by' => 'start']);
+        foreach ($extras as $extra) {
+            $role = RepositoryRole::from($extra['role']);
+            $taken[] = $path = ThreadRepository::sandboxPathFor($extra['repo'], $role, $taken);
+            ThreadRepository::query()->create(['thread_id' => $thread->id, 'repo' => $extra['repo'], 'role' => $role, 'sandbox_path' => $path, 'added_by' => 'start']);
         }
     }
 
@@ -103,13 +106,19 @@ class RepoClarificationResolver
      * changing nothing, when the repository or any extra is not active.
      *
      * @param  list<string>  $extraSlugs
+     *
+     * @throws ValidationException when the repositories may not share a thread
      */
     public static function start(YakTask $task, string $slug, array $extraSlugs = []): bool
     {
-        $repository = Repository::selectable()->where('slug', $slug)->where('is_active', true)->first();
-        $extras = array_values(array_unique(array_diff($extraSlugs, [$slug])));
+        $arranged = app(RepositoryMix::class)->arrange($slug, array_map(
+            fn (string $extra): array => ['repo' => $extra, 'role' => RepositoryRole::Changes->value],
+            array_values(array_unique(array_diff($extraSlugs, [$slug]))),
+        ));
+        $repository = Repository::selectable()->where('slug', $arranged['primary'])->where('is_active', true)->first();
+        $extras = $arranged['extras'];
 
-        if ($repository === null || Repository::selectable()->where('is_active', true)->whereIn('slug', $extras)->count() !== count($extras)) {
+        if ($repository === null || Repository::selectable()->where('is_active', true)->whereIn('slug', array_column($extras, 'repo'))->count() !== count($extras)) {
             return false;
         }
 

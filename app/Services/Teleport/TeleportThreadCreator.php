@@ -9,6 +9,7 @@ use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSessionKind;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
+use App\Exceptions\TeleportError;
 use App\Models\Device;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -16,8 +17,10 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadSession;
 use App\Models\YakTask;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\YakPromptBuilder;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Creates the private, device-owned thread a first teleport up lands on.
@@ -82,6 +85,48 @@ class TeleportThreadCreator
         $thread->forceFill(['append_system_prompt' => YakPromptBuilder::threadSystemPrompt($task, $thread)])->save();
 
         return $thread;
+    }
+
+    /**
+     * Puts the requested directories in the order a thread can hold them: the first private repository is the primary
+     * and a public one joins as context. The entries keep what the computer reported for them.
+     *
+     * @param  list<array<string, mixed>>  $requested
+     * @param  array<int, Repository>  $repositories  keyed like $requested
+     * @return array{requested: list<array<string, mixed>>, repositories: array<int, Repository>}
+     *
+     * @throws TeleportError when two public repositories are requested
+     */
+    public function arrange(array $requested, array $repositories): array
+    {
+        $indexBySlug = [];
+        $extras = [];
+
+        foreach ($requested as $index => $entry) {
+            $indexBySlug[$repositories[$index]->slug] = $index;
+
+            if ($index > 0) {
+                $extras[] = ['repo' => $repositories[$index]->slug, 'role' => $entry['role']];
+            }
+        }
+
+        try {
+            $arranged = app(RepositoryMix::class)->arrange($repositories[0]->slug, $extras);
+        } catch (ValidationException $refusal) {
+            throw new TeleportError('validation_failed', (string) collect($refusal->errors())->flatten()->first(), 422);
+        }
+
+        $order = [['repo' => $arranged['primary'], 'role' => RepositoryRole::Primary->value], ...$arranged['extras']];
+        $orderedEntries = [];
+        $orderedRepositories = [];
+
+        foreach ($order as $slot) {
+            $index = $indexBySlug[$slot['repo']];
+            $orderedEntries[] = [...$requested[$index], 'role' => $slot['role']];
+            $orderedRepositories[] = $repositories[$index];
+        }
+
+        return ['requested' => $orderedEntries, 'repositories' => $orderedRepositories];
     }
 
     /**

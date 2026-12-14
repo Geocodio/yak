@@ -408,3 +408,19 @@ it('leaves a limited thread and the threads of the repo itself alone', function 
     expect(reachRevokedTokens())->not->toContain('ghs_5', 'ghs_6')
         ->and(app(ThreadGitHubCredentials::class)->holdsTokensToTakeBack($own))->toBeFalse();
 });
+
+it('gives a limited sub-thread in another repo than its parent no token at all', function () {
+    reachGitHub(['acme/widgets' => false, 'acme/secret' => true]);
+    reachRepository('widgets', 'public');
+    reachRepository('secret');
+    $parent = reachThread(['repo' => 'acme/widgets']);
+    $child = Thread::factory()->child($parent)->create(['repo' => 'acme/secret']);
+    ThreadRepository::factory()->create(['thread_id' => $child->id, 'repo' => 'acme/secret']);
+    app(SandboxManager::class)->create($child);
+    app(SandboxManager::class)->start($child);
+    expect($child->hasPublicRepoLimits())->toBeTrue();
+
+    app(ThreadGitHubCredentials::class)->install($child);
+
+    expect(reachedRepositories())->toBe([]);
+});

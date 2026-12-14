@@ -15,6 +15,7 @@ use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadSession;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadSharing;
 use Illuminate\Support\Facades\Cache;
@@ -59,6 +60,9 @@ class Teleports
     private function beginUpLocked(Device $device, array $validated): array
     {
         $repositories = $this->resolveRepositories($validated['repos']);
+        $arranged = $this->creator->arrange($validated['repos'], $repositories);
+        $validated['repos'] = $arranged['requested'];
+        $repositories = $arranged['repositories'];
 
         $existing = $this->threadForSession($validated['session_id']);
 
@@ -79,6 +83,7 @@ class Teleports
                 throw $this->inProgress($open);
             }
 
+            $this->assertRepositoriesFit($thread, $validated['repos'], $repositories);
             $this->assertDeviceMayUp($thread, $device, $validated, $repositories[0]);
         } else {
             $this->assertNoOpenTeleportForSession($device, $validated['session_id']);
@@ -242,6 +247,23 @@ class Teleports
         }
 
         return $repositories;
+    }
+
+    /**
+     * A thread keeps the repository it started in. A limited thread has no other repository.
+     *
+     * @param  list<array<string, mixed>>  $requested
+     * @param  array<int, Repository>  $repositories
+     */
+    private function assertRepositoriesFit(Thread $thread, array $requested, array $repositories): void
+    {
+        if ($thread->hasPublicRepoLimits() && count($requested) > 1) {
+            throw new TeleportError('validation_failed', RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS, 422);
+        }
+
+        if ($repositories[0]->slug !== $thread->repo) {
+            throw new TeleportError('validation_failed', "This thread works in {$thread->repo}. " . RepositoryMix::separateThread($repositories[0]->slug), 422);
+        }
     }
 
     private function threadForSession(string $sessionId): ?Thread

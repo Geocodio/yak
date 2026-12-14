@@ -18,6 +18,7 @@ use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Threads\ActiveRequester;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
@@ -246,6 +247,7 @@ class ChildSpawner
     }
 
     /**
+     * A sub-thread of a limited parent in another repo gets no sandbox, the sentence of the rule is its start failure.
      * A sub-thread of a repo that is stored as public gets no sandbox for good: it is blocked and its start failure is
      * recorded once, the block being the marker. While the visibility is only unknown it waits like a sub-thread that
      * waits for a place, and the sweep of queued sub-threads asks again.
@@ -254,6 +256,15 @@ class ChildSpawner
     {
         $parent = $this->parentOf($child);
         $isSameRepo = $child->repo === $parent->repo;
+
+        if ($parent->hasPublicRepoLimits() && ! $isSameRepo) {
+            if ($child->blocked_reason === null) {
+                $child->forceFill(['blocked_reason' => ThreadBlockReason::RepositoryBecamePublic, 'blocked_at' => now(), 'queued_for_slot_at' => null])->save();
+                app(ChildOutcomeRecorder::class)->recordStartFailed($child, RepositoryMix::SUB_THREADS_STAY);
+            }
+
+            return true;
+        }
 
         if ($child->repositoryBecamePublic() || ($isSameRepo && $parent->repositoryBecamePublic())) {
             if ($child->blocked_reason !== ThreadBlockReason::RepositoryBecamePublic) {
