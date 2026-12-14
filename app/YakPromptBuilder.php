@@ -13,6 +13,7 @@ use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
 use App\Models\YakTask;
 use App\Prompts\PlanningRules;
+use App\Services\CoOwner\CoOwnerGate;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use App\Services\Threads\ThreadLiveQuestions;
@@ -39,6 +40,7 @@ class YakPromptBuilder
             'isSubThread' => $thread?->isChild() === true,
             'opensPullRequest' => $thread?->opens_pull_request === true,
             'isHeldPrivate' => $thread !== null && ThreadPublishGuard::waitsForOwner($thread),
+            'pushableRepositories' => $thread === null ? [] : self::repositoriesOpenToDirectPushes($task, $thread),
         ]);
 
         // Appended in code so a customised system prompt carries the sections too.
@@ -47,6 +49,39 @@ class YakPromptBuilder
         }
 
         return $prompt . self::installationTools();
+    }
+
+    /**
+     * The repositories of a thread where a direct push of the default branch or a tag may be requested: every person
+     * who shaped the thread family has GitHub write access, whatever the repository's gate mode. Any failure leaves
+     * the repository out, and a thread whose work waits for its owner has none.
+     *
+     * @return list<string>
+     */
+    private static function repositoriesOpenToDirectPushes(YakTask $task, Thread $thread): array
+    {
+        if (ThreadPublishGuard::waitsForOwner($thread)) {
+            return [];
+        }
+
+        $slugs = array_values(array_unique(array_filter(
+            $thread->repositories()->pluck('repo')->all() ?: [$thread->repo],
+            fn (?string $slug): bool => $slug !== null && $slug !== Repository::WORKSPACE_SLUG,
+        )));
+        $gate = app(CoOwnerGate::class);
+        $open = [];
+
+        foreach (Repository::query()->whereIn('slug', $slugs)->get() as $repository) {
+            try {
+                if ($gate->requestersHaveWriteAccess($task, $repository)) {
+                    $open[] = (string) $repository->github_full_name;
+                }
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $open;
     }
 
     /** The tools this installation adds to every sandbox, or an empty string when it adds none. */
