@@ -143,6 +143,34 @@ struct QuickPanelTests {
         #expect(closed == 2)
     }
 
+    @Test func optionCommandQIsSwallowedLikeCommandQ() {
+        let panel = makePanel()
+        var closed = 0
+        panel.onCloseShortcut = { closed += 1 }
+        let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0,
+            windowNumber: panel.windowNumber, context: nil, characters: "q", charactersIgnoringModifiers: "q",
+            isARepeat: false, keyCode: 12)!
+        #expect(panel.performKeyEquivalent(with: event))
+        #expect(closed == 0)
+    }
+
+    @Test func cancelOperationWhileComposingDoesNotAsk() {
+        let panel = makePanel()
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        panel.contentView = textView
+        #expect(panel.makeFirstResponder(textView))
+        var count = 0
+        panel.onEscape = { count += 1 }
+        textView.setMarkedText(
+            "k", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: 0, length: 0))
+        panel.cancelOperation(nil)
+        #expect(count == 0)
+        textView.unmarkText()
+        panel.cancelOperation(nil)
+        #expect(count == 1)
+    }
+
     private func click(at point: CGPoint, in panel: NSWindow) -> NSEvent {
         NSEvent.mouseEvent(
             with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,

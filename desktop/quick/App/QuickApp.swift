@@ -13,6 +13,10 @@ struct QuickApp: App {
             Button("Quit Yak") { NSApplication.shared.terminate(nil) }
                 .keyboardShortcut("q")
         }
+        .commands {
+            // Command-? would show a system alert and close the hotkey window.
+            CommandGroup(replacing: .help) {}
+        }
     }
 }
 

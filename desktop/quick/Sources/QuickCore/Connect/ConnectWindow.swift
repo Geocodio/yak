@@ -13,6 +13,12 @@ public final class ConnectWindow: NSWindow {
         }
     }
 
+    override public func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard CommandKey.shortcut(for: event) == .closeWindow else { return super.performKeyEquivalent(with: event) }
+        close()
+        return true
+    }
+
     override public func cancelOperation(_ sender: Any?) {
         if !EscapeKey.isComposing(firstResponder) { onEscape?() }
     }

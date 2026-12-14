@@ -67,4 +67,23 @@ struct EscapeKeyTests {
         textView.unmarkText()
         #expect(presses(in: window, escape(in: window)) == 1)
     }
+
+    @Test(arguments: [("w", "w", UInt16(13)), ("w", ";", 13), ("ц", "ц", 13)])
+    func commandWClosesTheConnectWindowByTheSameLetterRuleAsThePanel(
+        typed: String, ignoringModifiers: String, keyCode: UInt16
+    ) {
+        let window = makeWindow()
+        window.isReleasedWhenClosed = false
+        var closed = 0
+        let observer = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: window, queue: nil
+        ) { _ in closed += 1 }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, characters: typed,
+            charactersIgnoringModifiers: ignoringModifiers, isARepeat: false, keyCode: keyCode)!
+        #expect(window.performKeyEquivalent(with: event))
+        #expect(closed == 1)
+    }
 }

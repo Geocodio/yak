@@ -6,7 +6,7 @@ import AppKit
 public final class QuickPanel: NSPanel {
     public var onEscape: (() -> Void)?
     /// Command-W closes the panel on the first press, like Escape; a repeat that still arrives is swallowed.
-    /// Command-Q does nothing here (quitting is in the menu bar): it is swallowed with its repeats, so it never
+    /// Command-Q, also with Option or Shift, does nothing here (quitting is in the menu bar): it is swallowed with its repeats, so it never
     /// reaches the app behind.
     public var onCloseShortcut: (() -> Void)?
     /// The card in window coordinates. A click in the window outside it (shadow or margin) is a click outside.
@@ -45,31 +45,12 @@ public final class QuickPanel: NSPanel {
     }
 
     override public func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard event.type == .keyDown,
-            event.modifierFlags.intersection([.shift, .control, .option, .command]) == .command
-        else { return super.performKeyEquivalent(with: event) }
-        switch Self.commandLetter(event) {
-        case "q": return true
-        case "w":
-            guard let onCloseShortcut else { return super.performKeyEquivalent(with: event) }
-            if !event.isARepeat { onCloseShortcut() }
+        switch CommandKey.shortcut(for: event) {
+        case .quit?: return true
+        case .closeWindow? where onCloseShortcut != nil:
+            if !event.isARepeat { onCloseShortcut?() }
             return true
         default: return super.performKeyEquivalent(with: event)
-        }
-    }
-
-    /// The letter the key types with Command down, which is Latin on Greek, Hebrew, Bulgarian and "Dvorak - QWERTY
-    /// Command" too. On a layout that types no Latin letter (Russian) the key's position decides: Q is key code 12, W 13.
-    private static func commandLetter(_ event: NSEvent) -> Character? {
-        if let typed = event.characters?.lowercased(), typed.count == 1, let letter = typed.first,
-            letter.isASCII, letter.isLetter
-        {
-            return letter
-        }
-        switch event.keyCode {
-        case 12: return "q"
-        case 13: return "w"
-        default: return nil
         }
     }
 

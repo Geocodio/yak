@@ -69,6 +69,7 @@ These need a person at the Mac; the automated checks cannot show them.
 - Real keys: press the hotkey and type at once, ten times, then read the `open` interval in Instruments (os_signpost): each should be under 100 ms, also the first one after the app has been idle for an hour.
 - Keys typed while the panel fades (right after Escape) arrive in the former app, not in the panel.
 - Command-W closes the panel and Command-Q does nothing in it; the app keeps running. Hold Command-Q over another app: it never quits. Hold Command-W over a window of another app with several tabs: a long hold may repeat into the former app once the panel is gone (accepted); check that a normal press closes only the panel. Also on a Russian, Greek and Hebrew layout.
+- Command-H with the panel open: the app has no windows to hide in the sense of the former app; check that it does not hide the former app or leave the panel stuck. Command-? does nothing (the Help menu is removed). Command-W closes the Connect window too.
 - A click on the shadow or margin around the card (up to 84 points below it) closes the panel and does not reach the app behind.
 - Dark and light appearance against boards W1 and W2 (the debug renderer draws `quick-window-empty-*.png` on the backdrop of the boards, with the shadow).
 
