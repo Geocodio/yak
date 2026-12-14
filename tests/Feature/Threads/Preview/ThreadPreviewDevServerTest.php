@@ -268,3 +268,18 @@ it('reads no test keys for a log of a manifest without them', function () {
     expect(app(ThreadPreviewDevServer::class)->logTail($thread))->toBe(['log line'])
         ->and(app(SandboxManager::class)->calls)->toHaveCount(4);
 });
+
+it('removes a stored key before the general patterns can take a piece of it', function () {
+    Sleep::fake();
+    $thread = previewSandboxThread();
+    $key = 'my-sk-ant-abcdefgh12345678.rest-of-key';
+    queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\napi:\n  test_keys:\n    - {label: Key, command: make, in: query, name: k}\n");
+    queueSandboxOutput('');
+    queueSandboxOutput('');
+    queueSandboxOutput("GET /x?k={$key} 200");
+    queueSandboxOutput(base64_encode($key) . "\n");
+
+    app(ThreadPreviewDevServer::class)->runColdStart($thread);
+
+    expect(app(ThreadPreviewDevServer::class)->logTail($thread))->toBe(['GET /x?k=[redacted] 200']);
+});

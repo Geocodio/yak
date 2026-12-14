@@ -293,7 +293,7 @@ it('counts the last header block and handles answers that end early or are not H
     expect($interim->status)->toBe(200)->and($interim->body)->toBe('ok')
         ->and(array_column($interim->headers, 'value', 'name'))->toHaveKey('X-A')
         ->and(array_column($interim->headers, 'name'))->toBe(['X-A', 'X-A', 'Content-Length', 'Connection'])
-        ->and($early->status)->toBe(200)->and($early->body)->toBe('abc')
+        ->and($early->status)->toBe(200)->and($early->body)->toBe('abc')->and($early->error)->toBe('incomplete')
         ->and($garbage->status)->toBeNull()->and($garbage->error)->toBe('unreachable')
         ->and($nothing->error)->toBe('unreachable');
 });
@@ -383,3 +383,68 @@ it('refuses a call id that is not letters, digits and hyphens', function (string
     expect(fn () => ($this->send)($port, callId: $callId))->toThrow(InvalidArgumentException::class)
         ->and(fn () => $this->curl->cancel($this->thread, $callId))->toThrow(InvalidArgumentException::class);
 })->with(['../x', 'a/b', '', str_repeat('a', 65), "a\n"]);
+
+it('hides what it cannot read and refuses what cannot be hidden', function (): void {
+    $port = ($this->server)();
+
+    expect(fn () => ($this->send)($port, keyConfig: $this->keyHeader, key: 'abc'))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => ($this->send)($port, secrets: ['xy']))->toThrow(InvalidArgumentException::class)
+        ->and(($this->send)($port, secrets: [''])->status)->toBe(200)
+        ->and($this->sandbox->commands)->toHaveCount(3);
+});
+
+it('fails the call when the body cannot be put in place or the answer cannot be read', function (string $operation): void {
+    $port = ($this->server)();
+    $this->sandbox->failOperation = $operation;
+
+    expect(fn () => ($this->send)($port, '/echo', 'POST', 'body'))->toThrow(SandboxCommandFailed::class)
+        ->and(glob("{$this->callRoot}/*"))->toBe([]);
+})->with(['prepare', 'read']);
+
+it('fails the call when the read answer has no sections', function (): void {
+    $port = ($this->server)();
+    $sandbox = new class extends LocalCurlSandbox
+    {
+        public function exec(Thread $thread, array $command, #[SensitiveParameter] ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResultContract
+        {
+            return ($command[3] ?? '') === 'yak-api-read' ? ProcessFacade::result('nonsense') : parent::exec($thread, $command, $stdin, $env, $timeout);
+        }
+    };
+
+    expect(fn () => ($this->send)($port, curl: new SandboxCurl($sandbox, $this->callRoot)))->toThrow(SandboxCommandFailed::class);
+});
+
+it('drops a folded Set-Cookie line and trims a header name', function (): void {
+    $result = ($this->send)(($this->start)(['php', 'raw.php', '{port}', 'folded']));
+
+    expect(array_column($result->headers, 'name'))->toBe(['Set-Cookie', 'X-B', 'Content-Length'])
+        ->and(json_encode($result->headers))->not->toContain('hidden');
+});
+
+it('removes call directories older than an hour when it starts', function (): void {
+    $port = ($this->server)();
+    mkdir("{$this->callRoot}/stale", 0700, true);
+    mkdir("{$this->callRoot}/fresh", 0700, true);
+    touch("{$this->callRoot}/stale", time() - 7200);
+
+    ($this->send)($port);
+
+    expect(file_exists("{$this->callRoot}/stale"))->toBeFalse()->and(file_exists("{$this->callRoot}/fresh"))->toBeTrue();
+});
+
+it('marks every parameter that can hold the key or an unredacted answer as sensitive', function (): void {
+    $names = ['url', 'key', 'secrets', 'forms', 'output', 'raw', 'bytes', 'text', 'result', 'stdin', 'value', 'keyParameter'];
+    $classes = [SandboxCurl::class];
+
+    foreach ($classes as $class) {
+        foreach ((new ReflectionClass($class))->getMethods() as $method) {
+            foreach ($method->getParameters() as $parameter) {
+                if (in_array($parameter->getName(), $names, true)) {
+                    expect($parameter->getAttributes(SensitiveParameter::class))->not->toBeEmpty("{$class}::{$method->getName()}({$parameter->getName()})");
+                }
+            }
+        }
+    }
+
+    expect((new ReflectionMethod(ApiRequestInput::class, 'url'))->getParameters()[1]->getAttributes(SensitiveParameter::class))->not->toBeEmpty();
+});

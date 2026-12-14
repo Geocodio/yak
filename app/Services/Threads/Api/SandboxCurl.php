@@ -41,6 +41,7 @@ class SandboxCurl
 umask 077
 d="$1/$2"
 mkdir -p "$1" "$d" || exit 125
+find "$1" -mindepth 1 -maxdepth 1 -type d -mmin +60 -exec rm -rf {} + 2>/dev/null
 echo $$ > "$d/pid" || exit 125
 [ -e "$d/canceled" ] && exit 143
 ulimit -f "$3" || exit 125
@@ -116,9 +117,19 @@ BASH;
         $config = $this->config($url, $input, $keyConfig, $key, $seconds, $host, "{$this->directory}/{$callId}");
         $secrets = array_values(array_filter([...$secrets, $key], fn (?string $secret): bool => $secret !== null));
 
+        foreach ($secrets as $secret) {
+            if ($secret !== '' && strlen($secret) < 4) {
+                throw new InvalidArgumentException('A test key or secret shorter than 4 characters cannot be hidden.');
+            }
+        }
+
         try {
             if ($input->body !== '') {
-                $this->run($thread, 'prepare', 'umask 077; mkdir -p "$1" "$1/$2" && cat > "$1/$2/request-body"', [$this->directory, $callId], $input->body);
+                $prepared = $this->run($thread, 'prepare', 'umask 077; mkdir -p "$1" "$1/$2" && cat > "$1/$2/request-body"', [$this->directory, $callId], $input->body);
+
+                if ($prepared->failed()) {
+                    throw SandboxCommandFailed::for('prepare request', $prepared);
+                }
             }
 
             $result = $this->run($thread, 'send', self::CURL_SCRIPT, [$this->directory, $callId, (string) intdiv($this->downloadLimitBytes, 1024)], $config, $seconds + self::GRACE_SECONDS);
@@ -165,7 +176,7 @@ BASH;
     }
 
     /** The curl config for one call. It holds the key, so it never leaves this method except as stdin. */
-    private function config(string $url, ApiRequestInput $input, ?ApiTestKeyConfig $keyConfig, #[\SensitiveParameter] ?string $key, int $seconds, ?string $host, string $callDirectory): string
+    private function config(#[\SensitiveParameter] string $url, ApiRequestInput $input, ?ApiTestKeyConfig $keyConfig, #[\SensitiveParameter] ?string $key, int $seconds, ?string $host, string $callDirectory): string
     {
         $headers = [];
 
@@ -239,13 +250,18 @@ BASH;
     }
 
     /** @param  list<string>  $secrets */
-    private function answer(Thread $thread, string $callId, ProcessResult $result, #[\SensitiveParameter] array $secrets): ApiCallResult
+    private function answer(Thread $thread, string $callId, #[\SensitiveParameter] ProcessResult $result, #[\SensitiveParameter] array $secrets): ApiCallResult
     {
         $forms = array_merge([], ...array_map(SecretRedactor::forms(...), $secrets));
         $margin = $forms === [] ? 0 : max(array_map('strlen', $forms));
         $bodyLimit = self::BODY_BYTES + $margin;
 
         $read = $this->run($thread, 'read', self::READ_SCRIPT, [$this->directory, $callId, (string) self::HEADER_BYTES, (string) $bodyLimit]);
+
+        if ($read->failed()) {
+            throw SandboxCommandFailed::for('read answer', $read);
+        }
+
         $isCanceled = str_starts_with($read->output(), "C\n");
         [$headerBytes, $headerRead] = $this->section($read->output(), 'response-headers');
         [$bodyBytes, $bodyRead] = $this->section($read->output(), 'response-body');
@@ -260,7 +276,7 @@ BASH;
             $result->exitCode() === 28 => 'timeout',
             in_array($result->exitCode(), [23, 63, 153], true) => 'too_large',
             $status === null => 'unreachable',
-            default => null,
+            default => 'incomplete',
         };
 
         $contentType = null;
@@ -283,17 +299,23 @@ BASH;
      *
      * @return array{0: int, 1: string}
      */
-    private function section(string $output, string $name): array
+    private function section(#[\SensitiveParameter] string $output, string $name): array
     {
         if (preg_match('/^' . preg_quote($name, '/') . ' (\d*) ([A-Za-z0-9+\/=]*)$/m', $output, $match) !== 1) {
-            return [0, ''];
+            throw new SandboxCommandFailed("Sandbox read answer failed: the {$name} section is missing.");
         }
 
-        return [(int) $match[1], (string) base64_decode($match[2], true)];
+        $decoded = base64_decode($match[2], true);
+
+        if ($decoded === false) {
+            throw new SandboxCommandFailed("Sandbox read answer failed: the {$name} section cannot be decoded.");
+        }
+
+        return [(int) $match[1], $decoded];
     }
 
     /** @return array{0: ?int, 1: ?int} */
-    private function writeOut(string $output): array
+    private function writeOut(#[\SensitiveParameter] string $output): array
     {
         if (preg_match('/^(\d{3}) (\d+(?:\.\d+)?)\s*$/m', $output, $match) !== 1) {
             return [null, null];
@@ -309,7 +331,7 @@ BASH;
      * @param  list<string>  $forms
      * @return array{0: ?int, 1: list<array{name: string, value: string}>}
      */
-    private function parseHeaders(string $raw, bool $isPartial, #[\SensitiveParameter] array $forms): array
+    private function parseHeaders(#[\SensitiveParameter] string $raw, bool $isPartial, #[\SensitiveParameter] array $forms): array
     {
         $raw = SecretRedactor::redactExact($raw, $forms);
         $lines = preg_split('/\r?\n/', $raw) ?: [];
@@ -320,6 +342,7 @@ BASH;
 
         $status = null;
         $headers = [];
+        $isCookie = false;
 
         foreach ($lines as $line) {
             if ($line === '') {
@@ -327,12 +350,16 @@ BASH;
             }
 
             if (preg_match('#^HTTP/\S+\s+(\d{3})#', $line, $match) === 1) {
-                [$status, $headers] = [(int) $match[1], []];
+                [$status, $headers, $isCookie] = [(int) $match[1], [], false];
 
                 continue;
             }
 
             if (($line[0] === ' ' || $line[0] === "\t") && $headers !== []) {
+                if ($isCookie) {
+                    continue;
+                }
+
                 $last = array_key_last($headers);
                 $headers[$last] = ['name' => $headers[$last]['name'], 'value' => $headers[$last]['value'] . ' ' . trim($line)];
 
@@ -341,7 +368,9 @@ BASH;
 
             if (str_contains($line, ':')) {
                 [$name, $value] = explode(':', $line, 2);
-                $headers[] = ['name' => $name, 'value' => strcasecmp($name, 'Set-Cookie') === 0 ? SecretRedactor::REPLACEMENT : trim($value)];
+                $name = trim($name);
+                $isCookie = strcasecmp($name, 'Set-Cookie') === 0;
+                $headers[] = ['name' => $name, 'value' => $isCookie ? SecretRedactor::REPLACEMENT : trim($value)];
             }
         }
 
@@ -357,7 +386,7 @@ BASH;
      * @param  list<string>  $forms
      * @return array{0: ?string, 1: bool}
      */
-    private function text(string $bytes, bool $isPartial, #[\SensitiveParameter] array $forms): array
+    private function text(#[\SensitiveParameter] string $bytes, bool $isPartial, #[\SensitiveParameter] array $forms): array
     {
         if ($isPartial) {
             $bytes = $this->withoutIncompleteCharacter($bytes);
@@ -379,7 +408,7 @@ BASH;
     }
 
     /** Removes a last character that the read cut in two. */
-    private function withoutIncompleteCharacter(string $bytes): string
+    private function withoutIncompleteCharacter(#[\SensitiveParameter] string $bytes): string
     {
         $length = strlen($bytes);
 
@@ -406,7 +435,7 @@ BASH;
      *
      * @param  list<string>  $forms
      */
-    private function withoutSecretStart(string $text, #[\SensitiveParameter] array $forms): string
+    private function withoutSecretStart(#[\SensitiveParameter] string $text, #[\SensitiveParameter] array $forms): string
     {
         $longest = 0;
 

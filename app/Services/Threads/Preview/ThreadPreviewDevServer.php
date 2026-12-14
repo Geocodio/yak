@@ -253,14 +253,17 @@ class ThreadPreviewDevServer
      */
     private function captureLog(Thread $thread, PreviewManifest $manifest, ?string $statusLine = null): void
     {
-        $output = rtrim(SecretRedactor::redact($this->sandboxes->exec($thread, ['tail', '-n', (string) self::LOG_LINES, self::LOG_PATH])->output()));
+        $output = rtrim($this->sandboxes->exec($thread, ['tail', '-n', (string) self::LOG_LINES, self::LOG_PATH])->output());
 
         if ($manifest->hasTestKeys()) {
             try {
+                // The stored keys go first: the general patterns could otherwise replace a part of a key and leave the rest readable.
                 $output = SecretRedactor::redactExact($output, array_merge([], ...array_map(SecretRedactor::forms(...), app(ApiTestKey::class)->allStored($thread))));
             } catch (TestKeyUnavailable|SandboxCommandFailed) {
                 $output = 'The log is not shown: the test keys could not be read to hide them.';
             }
+        } else {
+            $output = SecretRedactor::redact($output);
         }
 
         $lines = $output === '' ? [] : array_slice(explode("\n", $output), -self::LOG_LINES);

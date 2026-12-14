@@ -170,6 +170,7 @@ class ApiTestKey
     {
         return match (true) {
             $value === '' => 'The command printed nothing.',
+            strlen($value) < 4 => 'The command printed a key shorter than 4 characters.',
             strlen($value) > self::MAXIMUM_BYTES => 'The command printed more than 4 KB.',
             ! mb_check_encoding($value, 'UTF-8') => 'The command printed text that is not valid UTF-8.',
             preg_match('/[\p{Cc}]/u', $value) === 1 => 'The command printed control characters.',

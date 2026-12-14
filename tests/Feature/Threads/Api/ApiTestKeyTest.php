@@ -44,13 +44,13 @@ it('runs the command from the workspace and stores the last line through stdin',
 
 it('keeps two keys apart', function (): void {
     $other = new ApiTestKeyConfig('Read key', 'php artisan make:key --read', 'bearer', null);
-    foreach ([$this->absent, $this->absent, Process::result('one'), Process::result(), $this->absent, $this->absent, Process::result('two'), Process::result()] as $result) {
+    foreach ([$this->absent, $this->absent, Process::result('key-one'), Process::result(), $this->absent, $this->absent, Process::result('key-two'), Process::result()] as $result) {
         $this->sandboxes->queueExecResult($result);
     }
     $keys = app(ApiTestKey::class);
 
-    expect($keys->value($this->thread, $this->key))->toBe('one')
-        ->and($keys->value($this->thread, $other))->toBe('two');
+    expect($keys->value($this->thread, $this->key))->toBe('key-one')
+        ->and($keys->value($this->thread, $other))->toBe('key-two');
 
     $calls = ($this->exec)();
     expect($calls[0]['arguments']['command'][2])->not->toBe($calls[4]['arguments']['command'][2]);
@@ -69,6 +69,7 @@ it('refuses output a URL or header cannot hold', function (string $output, strin
     'inner space' => ['abc def', 'has spaces in it'],
     'control' => ["abc\x01def", 'control characters'],
     'bad utf-8' => ["abc\xff", 'not valid UTF-8'],
+    'too short' => ['abc', 'The command printed a key shorter than 4 characters.'],
     'too long' => [str_repeat('a', 4097), 'more than 4 KB'],
 ]);
 

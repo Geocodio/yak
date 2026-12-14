@@ -118,7 +118,7 @@ final readonly class ApiRequestInput
      *
      * @param  array{name: string, value: string}|null  $keyParameter
      */
-    public function url(int $port, ?array $keyParameter = null): string
+    public function url(int $port, #[\SensitiveParameter] ?array $keyParameter = null): string
     {
         $values = $this->placeholderValues();
 
