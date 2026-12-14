@@ -85,6 +85,17 @@ export function ThreadBoardCard({ board, threadId, canDrive, models, liveChildre
 
     useEffect(() => rememberView(threadId, view), [threadId, view]);
 
+    // A text that waits for a person opens its row, once: a row that the person closed stays closed for the same text.
+    const knownChecks = useRef(new Set<string>());
+    useEffect(() => {
+        const fresh = rows.filter((row) => row.publicTextChecks.some((check) => !knownChecks.current.has(check.id))).map((row) => row.key);
+        rows.forEach((row) => row.publicTextChecks.forEach((check) => knownChecks.current.add(check.id)));
+
+        if (fresh.length > 0) {
+            setView((current) => ({ ...current, open: [...current.open, ...fresh.filter((key) => !current.open.includes(key))] }));
+        }
+    }, [rows]);
+
     const toggle = (key: string) => setView((current) => ({ ...current, open: current.open.includes(key) ? current.open.filter((open) => open !== key) : [...current.open, key] }));
     const startPlan = () => action.run('start', 'post', start.url(threadId));
     const rowButtons = useCallback(() => Array.from(card.current?.querySelectorAll<HTMLButtonElement>('[data-board-row-button]') ?? []), []);

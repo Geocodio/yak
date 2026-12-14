@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PUBLIC_TEXT_LIMIT, boardTitle, checkWords, publicTextProblem, inMergeOrder, isLive, lastMessage, mergeFirstKey, messageTitle, openPullRequestsOf, orderSentence, rowLine, stateWord, stepsWords, toneOf, visibleSteps } from './boardWords.ts';
+import { PUBLIC_TEXT_LIMIT, boardTitle, checkLabel, checkWords, publicTextProblem, inMergeOrder, isLive, lastMessage, mergeFirstKey, messageTitle, openPullRequestsOf, orderSentence, rowLine, stateWord, stepsWords, toneOf, visibleSteps } from './boardWords.ts';
 
 const pullRequest = (extra = {}) => ({ number: 12, url: 'https://github.com/acme/app/pull/12', state: 'open', ciStatus: 'passing', repo: 'acme/app', additions: 30, deletions: 4, changedFiles: 3, ...extra });
 const row = (key, extra = {}) => ({ key, threadId: key, position: null, name: key, title: `Build ${key}`, repo: 'acme/app', why: null, state: 'working', stateText: 'Working', steps: [], pullRequest: null, resultSummary: null, messages: [], question: null, takenOver: null, repoIsPublic: false, publicTextChecks: [], publicTextIsSentAndWaits: false, publicTextDecider: null, ...extra });
@@ -111,6 +111,19 @@ test('each kind of check says what the buttons do and what leaving it out costs'
     assert.equal(checkWords({ kind: 'message', repo: 'acme/cli' }).title, 'Check the message for acme/cli');
     assert.match(checkWords({ kind: 'message', repo: 'acme/cli' }).consequence, /only drops this message/);
     assert.equal(checkWords({ kind: 'rerun', repo: 'acme/cli' }).send, 'Send and run again');
+});
+
+test('a brief names the repo, and two checks on one row get two labels', () => {
+    assert.equal(checkWords({ kind: 'brief', repo: 'acme/cli' }).title, 'Check what goes to acme/cli');
+    assert.equal(checkLabel({ kind: 'message', repo: 'acme/cli' }, 0, 1), 'Message for acme/cli');
+    assert.equal(checkLabel({ kind: 'brief', repo: 'acme/cli' }, 0, 2), 'Brief 1 of 2 for acme/cli');
+    assert.equal(checkLabel({ kind: 'message', repo: 'acme/cli' }, 1, 2), 'Message 2 of 2 for acme/cli');
+});
+
+test('the length is counted like the server counts it', () => {
+    assert.equal(publicTextProblem('😀'.repeat(PUBLIC_TEXT_LIMIT)), null);
+    assert.equal(publicTextProblem(`  ${'x'.repeat(PUBLIC_TEXT_LIMIT)}  `), null);
+    assert.match(publicTextProblem(`${'😀'.repeat(PUBLIC_TEXT_LIMIT)}!`), /^1 character over the limit/);
 });
 
 test('the text can be sent unless it is empty or over the limit', () => {

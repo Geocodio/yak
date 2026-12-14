@@ -22,6 +22,7 @@ return new class extends Migration
             $table->longText('text');
             $table->longText('sent_text')->nullable();
             $table->string('reason', 200)->nullable();
+            $table->unsignedInteger('revision')->default(1);
             $table->string('state', 16)->default('waiting');
             $table->foreignId('decided_by_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamp('decided_at')->nullable();

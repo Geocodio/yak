@@ -23,8 +23,9 @@ class PublicTextCheckController extends Controller
     public function send(SendPublicTextRequest $request, Thread $thread, PublicTextCheck $check, PublicTextChecks $checks): RedirectResponse
     {
         $text = (string) $request->validated('text');
+        $revision = (int) $request->validated('revision');
 
-        return $this->run($request, $thread, $check, fn (User $person) => $checks->send($check, $text, $person));
+        return $this->run($request, $thread, $check, fn (User $person) => $checks->send($check, $text, $person, $revision));
     }
 
     public function leaveOut(Request $request, Thread $thread, PublicTextCheck $check, PublicTextChecks $checks): RedirectResponse

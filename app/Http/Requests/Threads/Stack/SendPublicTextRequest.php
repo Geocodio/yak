@@ -15,6 +15,6 @@ class SendPublicTextRequest extends FormRequest
      */
     public function rules(): array
     {
-        return ['text' => ['required', 'string', 'max:' . PublicTextChecks::MAX_LENGTH]];
+        return ['text' => ['required', 'string', 'max:' . PublicTextChecks::MAX_LENGTH], 'revision' => ['required', 'integer']];
     }
 }

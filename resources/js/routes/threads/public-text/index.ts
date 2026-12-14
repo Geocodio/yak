@@ -56,7 +56,7 @@ send.post = (args: { thread: string | { public_id: string }, check: string | { p
 
 /**
 * @see \App\Http\Controllers\Threads\Stack\PublicTextCheckController::leaveOut
-* @see app/Http/Controllers/Threads/Stack/PublicTextCheckController.php:30
+* @see app/Http/Controllers/Threads/Stack/PublicTextCheckController.php:31
 * @route '/threads/{thread}/public-text/{check}/leave-out'
 */
 export const leaveOut = (args: { thread: string | { public_id: string }, check: string | { public_id: string } } | [thread: string | { public_id: string }, check: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -71,7 +71,7 @@ leaveOut.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\Stack\PublicTextCheckController::leaveOut
-* @see app/Http/Controllers/Threads/Stack/PublicTextCheckController.php:30
+* @see app/Http/Controllers/Threads/Stack/PublicTextCheckController.php:31
 * @route '/threads/{thread}/public-text/{check}/leave-out'
 */
 leaveOut.url = (args: { thread: string | { public_id: string }, check: string | { public_id: string } } | [thread: string | { public_id: string }, check: string | { public_id: string } ], options?: RouteQueryOptions) => {
@@ -101,7 +101,7 @@ leaveOut.url = (args: { thread: string | { public_id: string }, check: string | 
 
 /**
 * @see \App\Http\Controllers\Threads\Stack\PublicTextCheckController::leaveOut
-* @see app/Http/Controllers/Threads/Stack/PublicTextCheckController.php:30
+* @see app/Http/Controllers/Threads/Stack/PublicTextCheckController.php:31
 * @route '/threads/{thread}/public-text/{check}/leave-out'
 */
 leaveOut.post = (args: { thread: string | { public_id: string }, check: string | { public_id: string } } | [thread: string | { public_id: string }, check: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

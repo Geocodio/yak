@@ -209,7 +209,7 @@ export function checkWords(check: Pick<PublicTextCheck, 'kind' | 'repo'>): { tit
     const intro = 'This sub-thread sees only the text below. Remove anything private, because it can end up in the pull request.';
 
     if (check.kind === 'brief') {
-        return { title: 'Check what goes to the public repo', intro, send: 'Send and start', consequence: 'Leaving it out stops this part of the plan.' };
+        return { title: `Check what goes to ${check.repo}`, intro, send: 'Send and start', consequence: 'Leaving it out stops this part of the plan.' };
     }
     if (check.kind === 'rerun') {
         return { title: `Check the new try for ${check.repo}`, intro, send: 'Send and run again', consequence: 'Leaving it out drops this text. The sub-thread stays as it is.' };
@@ -218,13 +218,27 @@ export function checkWords(check: Pick<PublicTextCheck, 'kind' | 'repo'>): { tit
     return { title: `Check the message for ${check.repo}`, intro, send: 'Send', consequence: 'Leaving it out only drops this message.' };
 }
 
+/** The name of one check among those of its row, so that two checks never share a label. */
+export function checkLabel(check: Pick<PublicTextCheck, 'kind' | 'repo'>, index: number, count: number): string {
+    const noun = { brief: 'Brief', message: 'Message', rerun: 'New try' }[check.kind];
+
+    return count > 1 ? `${noun} ${index + 1} of ${count} for ${check.repo}` : `${noun} for ${check.repo}`;
+}
+
+/** The characters the server counts: the trimmed text, one for each character and not for each UTF-16 unit. */
+export const publicTextLength = (text: string): number => [...text.trim()].length;
+
 /** Why the text cannot be sent yet, in words; null when it can. */
 export function publicTextProblem(text: string): string | null {
-    if (text.trim() === '') {
+    const length = publicTextLength(text);
+
+    if (length === 0) {
         return 'Write the text to send, or leave it out.';
     }
-    if (text.length > PUBLIC_TEXT_LIMIT) {
-        return `${(text.length - PUBLIC_TEXT_LIMIT).toLocaleString('en-US')} characters over the limit of ${PUBLIC_TEXT_LIMIT.toLocaleString('en-US')}. Shorten it.`;
+    if (length > PUBLIC_TEXT_LIMIT) {
+        const over = length - PUBLIC_TEXT_LIMIT;
+
+        return `${over.toLocaleString('en-US')} ${over === 1 ? 'character' : 'characters'} over the limit of ${PUBLIC_TEXT_LIMIT.toLocaleString('en-US')}. Shorten it.`;
     }
 
     return null;

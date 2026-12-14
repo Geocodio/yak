@@ -123,6 +123,7 @@ it('saves a main thread with a plan whose public part waits for a person to chec
     Storage::fake('artifacts');
     Repository::factory()->public()->create(['slug' => 'acme/cli', 'is_active' => true]);
     $parent = named(planParent(['title' => 'Retry failed list uploads', 'owner_user_id' => test()->jane->id, 'created_by_user_id' => test()->jane->id]), 'thread01');
+    $parent->tasks()->update(['description' => 'Retry failed list uploads in the API and the CLI.']);
     proposePlan($parent, [planPart('api'), planPart('cli', ['repo' => 'acme/cli', 'title' => 'Retry list uploads'])]);
     named(Thread::query()->where('name', 'api')->sole(), 'api00001');
     $cli = named(Thread::query()->where('name', 'cli')->sole(), 'cli00001');

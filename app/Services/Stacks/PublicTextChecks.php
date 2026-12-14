@@ -87,7 +87,7 @@ class PublicTextChecks
                 : null;
 
             if ($waitingBrief !== null) {
-                $waitingBrief->forceFill(['from_thread_id' => $from->id, 'text' => $text])->save();
+                $waitingBrief->forceFill(['from_thread_id' => $from->id, 'text' => $text, 'revision' => $waitingBrief->revision + 1])->save();
 
                 return $waitingBrief;
             }
@@ -206,12 +206,12 @@ class PublicTextChecks
     }
 
     /**
-     * Sends the text that the person read, once. A second press with the same text delivers what has not arrived yet
+     * Sends the text that the person read, once. A press that names a revision other than the waiting one is refused. A second press with the same text delivers what has not arrived yet
      * and otherwise answers as done; any other second press, or one after the text was left out, is refused.
      *
      * @throws ThreadActionRefused
      */
-    public function send(PublicTextCheck $check, string $text, User $person): void
+    public function send(PublicTextCheck $check, string $text, User $person, ?int $revision = null): void
     {
         $text = trim($text);
 
@@ -221,7 +221,7 @@ class PublicTextChecks
 
         $this->assertMayDecide($check, $person);
 
-        DB::transaction(function () use ($check, $text, $person): void {
+        DB::transaction(function () use ($check, $text, $person, $revision): void {
             $child = $this->lockStack($check->to_thread_id);
             $locked = PublicTextCheck::query()->whereKey($check->id)->lockForUpdate()->firstOrFail();
 
@@ -231,6 +231,10 @@ class PublicTextChecks
 
             if (! $locked->isWaiting()) {
                 throw ThreadActionRefused::because('check_decided', 'This text was decided already.');
+            }
+
+            if ($revision !== null && $locked->revision !== $revision) {
+                throw ThreadActionRefused::because('text_changed', 'Yak changed this text. Read it again.');
             }
 
             if (! $child->isOpen()) {
@@ -543,7 +547,7 @@ class PublicTextChecks
         }
 
         try {
-            if ($this->requestStored($check) || $this->undelivered($check)->update(['state' => PublicTextCheckState::Waiting, 'text' => (string) $check->sent_text, 'reason' => $reason, 'sent_text' => null, 'decided_by_user_id' => null, 'decided_at' => null]) === 0) {
+            if ($this->requestStored($check) || $this->undelivered($check)->update(['state' => PublicTextCheckState::Waiting, 'text' => (string) $check->sent_text, 'revision' => DB::raw('revision + 1'), 'reason' => $reason, 'sent_text' => null, 'decided_by_user_id' => null, 'decided_at' => null]) === 0) {
                 return;
             }
         } finally {

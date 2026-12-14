@@ -385,7 +385,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Quae ut sit illo facilis accusamus.",
+                "text": "Retry failed list uploads in the API and the CLI.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
@@ -414,7 +414,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Quae ut sit illo facilis accusamus.</p>\n",
+                "bodyHtml": "<p>Retry failed list uploads in the API and the CLI.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -774,14 +774,16 @@
                             "kind": "brief",
                             "text": "Retry a list upload up to three times when the API answers with status 503. Wait one second longer before each try.",
                             "repo": "acme/cli",
-                            "reason": null
+                            "reason": null,
+                            "revision": 2
                         },
                         {
                             "id": "chk00002",
                             "kind": "message",
                             "text": "Also keep the retry count in the settings file.",
                             "repo": "acme/cli",
-                            "reason": null
+                            "reason": null,
+                            "revision": 1
                         }
                     ],
                     "publicTextIsSentAndWaits": false,
@@ -816,7 +818,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "eeea716c5a717379c7e54f0506cb2a9e",
     "sharedProps": [
         "errors",
         "auth",
@@ -853,7 +855,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "x6j41k2s",
+                        "childThreadId": "0fcy1n3s",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -890,7 +892,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "dam47zqm",
+                        "childThreadId": "khm7mm84",
                         "name": "cli",
                         "kind": "implement",
                         "model": "sonnet",

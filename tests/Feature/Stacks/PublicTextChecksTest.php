@@ -354,7 +354,7 @@ it('refuses an empty text and a person who cannot drive the thread', function ()
         ->and(fn () => app(PublicTextChecks::class)->send($check, 'Rename the flag', $stranger))->toThrow(ThreadActionRefused::class)
         ->and($check->fresh()->state)->toBe(PublicTextCheckState::Waiting);
 
-    $this->actingAs($this->owner)->post(route('threads.public-text.send', [$this->parent, $check]), ['text' => 'Rename the flag'])->assertRedirect();
+    $this->actingAs($this->owner)->post(route('threads.public-text.send', [$this->parent, $check]), ['text' => 'Rename the flag', 'revision' => $check->revision])->assertRedirect();
 
     expect($check->fresh()->state)->toBe(PublicTextCheckState::Sent);
 });
@@ -545,8 +545,8 @@ it('answers a person who lost access, a viewer and a check of another root like 
     $otherRoot = publicTextParent($this->owner);
     $share->delete();
 
-    $this->actingAs($guest)->post(route('threads.public-text.send', [$this->parent, $check]), ['text' => 'Rename the flag'])->assertNotFound();
-    $this->actingAs($this->owner)->post(route('threads.public-text.send', [$otherRoot, $check]), ['text' => 'Rename the flag'])->assertNotFound();
+    $this->actingAs($guest)->post(route('threads.public-text.send', [$this->parent, $check]), ['text' => 'Rename the flag', 'revision' => 1])->assertNotFound();
+    $this->actingAs($this->owner)->post(route('threads.public-text.send', [$otherRoot, $check]), ['text' => 'Rename the flag', 'revision' => 1])->assertNotFound();
     $this->actingAs($this->owner)->post(route('threads.public-text.leave-out', [$otherRoot, $check]))->assertNotFound();
 
     expect($check->fresh()->state)->toBe(PublicTextCheckState::Waiting);
@@ -985,20 +985,71 @@ it('starts the request of a rerun whose process stopped before the turn, once', 
     expect($watch->turns)->toBe(1)->and($check->fresh()->delivered_at)->not->toBeNull();
 });
 
-it('tells every open page when a check is asked, sent or left out', function () {
+it('raises the revision of a waiting brief that the agent writes again, and of a text that goes back to waiting', function () {
     $child = publicTextChild($this->parent);
-    $revision = fn (): int => (int) Thread::query()->whereKey($this->parent->id)->value('page_revision');
+    $check = publicTextBrief($child);
+    $first = $check->revision;
+
+    app(PublicTextChecks::class)->ask($this->parent, $child, PublicTextCheckKind::Brief, "A new title\n\nA new brief.");
+
+    expect($check->fresh()->revision)->toBe($first + 1)
+        ->and($check->fresh()->text)->toBe("A new title\n\nA new brief.");
+
+    $rerun = app(PublicTextChecks::class)->ask($this->parent, $child, PublicTextCheckKind::Rerun, 'It failed.');
+    $busy = Mockery::mock(StackActions::class);
+    $busy->shouldReceive('rerun')->andReturnFalse();
+    app()->instance(StackActions::class, $busy);
+    $before = $rerun->fresh()->revision;
+
+    expect(fn () => app(PublicTextChecks::class)->send($rerun, 'It failed.', $this->owner))->toThrow(ThreadActionRefused::class)
+        ->and($rerun->fresh()->revision)->toBe($before + 1);
+});
+
+it('refuses a send that carries a revision other than the one the person read', function () {
+    $child = publicTextChild($this->parent);
+    $check = publicTextBrief($child);
+    $read = $check->revision;
+    app(PublicTextChecks::class)->ask($this->parent, $child, PublicTextCheckKind::Brief, "A new title\n\nA new brief.");
+
+    expect(fn () => app(PublicTextChecks::class)->send($check, 'What the person read.', $this->owner, $read))->toThrow(fn (ThreadActionRefused $refusal) => expect($refusal->errorCode)->toBe('text_changed'))
+        ->and($check->fresh()->state)->toBe(PublicTextCheckState::Waiting);
+
+    $this->actingAs($this->owner)->post(route('threads.public-text.send', [$this->parent, $check]), ['text' => 'What the person read.'])->assertSessionHasErrors('revision');
+    $this->actingAs($this->owner)->post(route('threads.public-text.send', [$this->parent, $check]), ['text' => 'What the person read.', 'revision' => $read])->assertSessionHasErrors('stack');
+    expect($check->fresh()->state)->toBe(PublicTextCheckState::Waiting);
+
+    $this->actingAs($this->owner)->post(route('threads.public-text.send', [$this->parent, $check]), ['text' => 'Kept text.', 'revision' => $read + 1])->assertSessionHasNoErrors();
+    expect($check->fresh()->state)->toBe(PublicTextCheckState::Sent);
+});
+
+it('bumps the page revision of the main thread on each change of a check', function (string $step) {
+    $child = publicTextChild($this->parent);
     $checks = app(PublicTextChecks::class);
+    $revision = fn (): int => (int) Thread::query()->whereKey($this->parent->id)->value('page_revision');
 
     $before = $revision();
-    $message = $checks->ask($this->parent, $child, PublicTextCheckKind::Message, 'First note.');
-    $asked = $revision();
-    $checks->leaveOut($message, $this->owner);
-    $left = $revision();
-    $other = $checks->ask($this->parent, $child, PublicTextCheckKind::Message, 'Second note.');
-    $checks->send($other, 'Second note.', $this->owner);
 
-    expect($asked)->toBeGreaterThan($before)
-        ->and($left)->toBeGreaterThan($asked)
-        ->and($revision())->toBeGreaterThan($left);
-});
+    match ($step) {
+        'ask' => $checks->ask($this->parent, $child, PublicTextCheckKind::Message, 'A note.'),
+        'send' => (function () use ($checks, $child, &$before, $revision): void {
+            $note = $checks->ask($this->parent, $child, PublicTextCheckKind::Message, 'A note.');
+            $before = $revision();
+            $checks->send($note, 'A note.', $this->owner);
+        })(),
+        'leave out' => (function () use ($checks, $child, &$before, $revision): void {
+            $note = $checks->ask($this->parent, $child, PublicTextCheckKind::Message, 'A note.');
+            $before = $revision();
+            $checks->leaveOut($note, $this->owner);
+        })(),
+        'put back' => (function () use ($checks, $child, &$before, $revision): void {
+            $rerun = $checks->ask($this->parent, $child, PublicTextCheckKind::Rerun, 'It failed.');
+            $busy = Mockery::mock(StackActions::class);
+            $busy->shouldReceive('rerun')->andReturnFalse();
+            app()->instance(StackActions::class, $busy);
+            $before = $revision();
+            expect(fn () => $checks->send($rerun, 'It failed.', $this->owner))->toThrow(ThreadActionRefused::class);
+        })(),
+    };
+
+    expect($revision())->toBeGreaterThan($before);
+})->with(['ask', 'send', 'leave out', 'put back']);

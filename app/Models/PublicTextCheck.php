@@ -21,8 +21,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $from_thread_id
  * @property int $to_thread_id
  * @property PublicTextCheckKind $kind
- * @property string $text What the agent wrote.
+ * @property string $text The text that waits: what the agent wrote, or the text that a person sent and that waits again.
  * @property string|null $sent_text What the person sent.
+ * @property int $revision Rises each time the waiting text is replaced, so a press can say which text the person read.
  * @property string|null $reason Why a text that a person sent waits again; the card shows it.
  * @property PublicTextCheckState $state
  * @property int|null $decided_by_user_id

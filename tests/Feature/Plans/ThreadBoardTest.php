@@ -397,8 +397,8 @@ it('the row of a public part shows the text that waits for a person, oldest firs
         ->and($rows['cli']['stateText'])->toBe('Waits for you')
         ->and($rows['cli']['actions']['canStop'])->toBeFalse()
         ->and($rows['cli']['publicTextChecks'])->toBe([
-            ['id' => $brief->public_id, 'kind' => 'brief', 'text' => $brief->text, 'repo' => 'acme/open', 'reason' => null],
-            ['id' => $message->public_id, 'kind' => 'message', 'text' => 'Please also retry on 503.', 'repo' => 'acme/open', 'reason' => 'The sub-thread was busy. Send it again.'],
+            ['id' => $brief->public_id, 'kind' => 'brief', 'text' => $brief->text, 'repo' => 'acme/open', 'reason' => null, 'revision' => $brief->revision],
+            ['id' => $message->public_id, 'kind' => 'message', 'text' => 'Please also retry on 503.', 'repo' => 'acme/open', 'reason' => 'The sub-thread was busy. Send it again.', 'revision' => 1],
         ])
         ->and($rows['cli']['publicTextDecider'])->toBeNull();
 
@@ -421,4 +421,26 @@ it('marks a row whose sent text has not arrived yet', function () {
 
     expect(array_column($row['publicTextChecks'], 'kind'))->toBe(['brief'])
         ->and($row['publicTextIsSentAndWaits'])->toBeTrue();
+});
+
+it('gives a working row the same state words for a waiting message as for a waiting brief, and names the person to everybody else', function () {
+    $owner = User::factory()->create(['name' => 'Jane Cooper']);
+    $parent = planParent(['owner_user_id' => $owner->id]);
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'is_active' => true]);
+    proposePlan($parent, [planPart('cli', ['repo' => 'acme/open'])]);
+    $cli = Thread::query()->where('name', 'cli')->sole();
+    PublicTextCheck::query()->where('to_thread_id', $cli->id)->update(['state' => PublicTextCheckState::Sent, 'sent_text' => 'x', 'delivered_at' => now()]);
+    TaskRun::factory()->create(['thread_id' => $cli->id, 'turn_state' => TurnState::Running, 'started_at' => now()->subMinute()]);
+    app(PublicTextChecks::class)->ask($parent, $cli, PublicTextCheckKind::Message, 'A note.');
+
+    $row = ThreadBoardData::for($parent->refresh(), $owner)['rows'][0];
+
+    expect($row['state'])->toBe('needs_you')
+        ->and($row['stateText'])->toBe('Waits for you')
+        ->and(array_column($row['publicTextChecks'], 'kind'))->toBe(['message']);
+
+    Gate::before(fn (User $user, string $ability) => $ability === 'drive' ? false : null);
+    $other = ThreadBoardData::for($parent->refresh(), User::factory()->create())['rows'][0] ?? null;
+
+    expect($other === null || $other['state'] !== 'needs_you')->toBeTrue();
 });
