@@ -152,7 +152,7 @@ function EnterCode({ device }: { device: DeviceApproval }) {
 function Confirm({ device }: { device: DeviceApproval }) {
     const code = device.code ?? '';
     const texts = TEXTS[device.kind];
-    const { isDesktopSession } = usePage<{ isDesktopSession: boolean }>().props;
+    const { isDesktopSession } = usePage<{ isDesktopSession?: boolean }>().props;
 
     return (
         <>

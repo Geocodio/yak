@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\SessionCodePurpose;
+use App\Http\Middleware\EnsureNotDesktopSession;
 use App\Models\User;
 use App\Models\UserEmailAddress;
 use App\Services\Devices\DeviceRevoker;
@@ -92,7 +93,8 @@ it('refuses', function (string $case, string $reason) {
         case 'code in the query string':
             app('auth')->forgetGuards();
             $this->flushHeaders()->withHeader('User-Agent', DESKTOP_USER_AGENT)->post("http://localhost/desktop/session?code={$code}")->assertForbidden();
-            expect((string) file_get_contents($file))->toContain("\"reason\":\"{$reason}\"")->not->toContain($code);
+            expect((string) file_get_contents($file))->toContain("\"reason\":\"{$reason}\"")->not->toContain($code)
+                ->and(auth('web')->check())->toBeFalse();
 
             return;
         case 'Mac that changed owner':
@@ -378,8 +380,8 @@ it('tells the pages that this is a Mac session', function (string $uri, string $
     $this->flushHeaders();
     // The shared props of the first request would carry over inside one test process.
     Inertia::flushShared();
-    $r = $this->actingAs($device->user)->get($uri);
-    $r->assertInertia(fn (AssertableInertia $page) => $page->component($component)->missing('isDesktopSession'));
+    $response = $this->actingAs($device->user)->get($uri);
+    $response->assertInertia(fn (AssertableInertia $page) => $page->component($component)->missing('isDesktopSession'));
 })->with([
     ['/device', 'Device/Approve'],
     ['/settings/devices', 'Settings/Devices'],
@@ -395,10 +397,40 @@ it('refuses a changed sign-in email in a Mac session and keeps the database as i
     redeemDesktopCode(mintDesktopCode($headers))->assertStatus(303);
 
     asDesktopWebView();
-    $this->patch('/settings/profile', ['name' => $user->name, 'email' => 'someone-else@example.test'])->assertForbidden();
+    $this->patch('/settings/profile', ['name' => $user->name, 'email' => 'someone-else@example.test'])->assertForbidden()->assertSee(EnsureNotDesktopSession::MESSAGE);
 
     expect($user->fresh()->email)->toBe($user->email)
         ->and((string) file_get_contents($file))->toContain('desktop_session.refused')->toContain('profile.update');
+});
+
+it('refuses the same sign-in email in another letter case in a Mac session', function () {
+    [$device, $headers] = macWithHeaders();
+    $user = $device->user;
+    redeemDesktopCode(mintDesktopCode($headers))->assertStatus(303);
+
+    asDesktopWebView();
+    $this->patch('/settings/profile', ['name' => $user->name, 'email' => strtoupper($user->email)])->assertForbidden();
+
+    expect($user->fresh()->email)->toBe($user->email);
+});
+
+it('treats the same sign-in email with surrounding whitespace as unchanged in a Mac session', function () {
+    [$device, $headers] = macWithHeaders();
+    $user = $device->user;
+    redeemDesktopCode(mintDesktopCode($headers))->assertStatus(303);
+
+    asDesktopWebView();
+    $this->patch('/settings/profile', ['name' => 'Spaced Name', 'email' => "  {$user->email}  "])->assertRedirect('/settings/profile');
+
+    expect($user->fresh()->name)->toBe('Spaced Name')->and($user->fresh()->email)->toBe($user->email);
+});
+
+it('answers a validation error for a missing email in a Mac session', function () {
+    [$device, $headers] = macWithHeaders();
+    redeemDesktopCode(mintDesktopCode($headers))->assertStatus(303);
+
+    asDesktopWebView();
+    $this->patch('/settings/profile', ['name' => 'Name'])->assertSessionHasErrors('email');
 });
 
 it('saves a new name in a Mac session when the email stays', function () {

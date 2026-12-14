@@ -498,7 +498,7 @@ function LinkFailure({ error }: { error: CoOwnerLinkError }) {
 
 function AccessPrompt({ coOwner, busy, onCheckAgain, checking }: { coOwner: CoOwnerData; busy: boolean; onCheckAgain: () => void; checking: boolean }) {
     const { viewer, repoName } = coOwner;
-    const { isDesktopSession } = usePage<{ isDesktopSession: boolean }>().props;
+    const { isDesktopSession } = usePage<{ isDesktopSession?: boolean }>().props;
 
     if (viewer.access === 'unlinked') {
         return (
