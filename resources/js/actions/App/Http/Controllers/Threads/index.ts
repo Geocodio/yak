@@ -9,6 +9,7 @@ import ThreadDecisionController from './ThreadDecisionController'
 import ThreadStepLimitController from './ThreadStepLimitController'
 import ThreadConnectionRequestController from './ThreadConnectionRequestController'
 import ThreadPlanController from './ThreadPlanController'
+import Stack from './Stack'
 import ThreadChecklistController from './ThreadChecklistController'
 import ThreadRepositoryAnswerController from './ThreadRepositoryAnswerController'
 import ThreadTaskActionController from './ThreadTaskActionController'
@@ -41,7 +42,6 @@ import ThreadEventController from './ThreadEventController'
 import ThreadShareController from './ThreadShareController'
 import ThreadAccessRequestController from './ThreadAccessRequestController'
 import ThreadTeleportRequestController from './ThreadTeleportRequestController'
-import Stack from './Stack'
 import Preview from './Preview'
 import ThreadFileController from './ThreadFileController'
 import TerminalSessionController from './TerminalSessionController'
@@ -64,6 +64,7 @@ const Threads = {
     ThreadStepLimitController: Object.assign(ThreadStepLimitController, ThreadStepLimitController),
     ThreadConnectionRequestController: Object.assign(ThreadConnectionRequestController, ThreadConnectionRequestController),
     ThreadPlanController: Object.assign(ThreadPlanController, ThreadPlanController),
+    Stack: Object.assign(Stack, Stack),
     ThreadChecklistController: Object.assign(ThreadChecklistController, ThreadChecklistController),
     ThreadRepositoryAnswerController: Object.assign(ThreadRepositoryAnswerController, ThreadRepositoryAnswerController),
     ThreadTaskActionController: Object.assign(ThreadTaskActionController, ThreadTaskActionController),
@@ -96,7 +97,6 @@ const Threads = {
     ThreadShareController: Object.assign(ThreadShareController, ThreadShareController),
     ThreadAccessRequestController: Object.assign(ThreadAccessRequestController, ThreadAccessRequestController),
     ThreadTeleportRequestController: Object.assign(ThreadTeleportRequestController, ThreadTeleportRequestController),
-    Stack: Object.assign(Stack, Stack),
     Preview: Object.assign(Preview, Preview),
     ThreadFileController: Object.assign(ThreadFileController, ThreadFileController),
     TerminalSessionController: Object.assign(TerminalSessionController, TerminalSessionController),

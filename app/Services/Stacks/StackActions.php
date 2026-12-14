@@ -55,7 +55,7 @@ class StackActions
     public function addChild(Thread $parent, User $actor, string $name, string $brief, ThreadKind $kind, ?string $model, ?string $spawnKey, ?string $effort = null): Thread
     {
         try {
-            $child = $this->spawner->spawn($parent, $name, $brief, $kind, $model, actor: $actor, spawnKey: $spawnKey, effort: $effort);
+            $child = $this->spawner->spawn($parent, $name, $brief, $kind, $model, actor: $actor, spawnKey: $spawnKey, effort: $effort, isWrittenByPerson: true);
         } catch (StackRuleViolation $violation) {
             if ($violation->errorCode !== null) {
                 throw $violation->toRefusal();

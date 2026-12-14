@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Stacks\ChildSpawner;
+use App\Services\Stacks\PublicTextChecks;
 use App\Services\Stacks\StackProgress;
 use App\Services\Stacks\StackRules;
 use App\Services\Threads\ThreadActions;
@@ -40,6 +41,7 @@ class ThreadPlans
         private readonly StackRules $rules,
         private readonly ChildSpawner $spawner,
         private readonly ThreadActions $actions,
+        private readonly PublicTextChecks $checks,
     ) {}
 
     /**
@@ -53,7 +55,7 @@ class ThreadPlans
     public function propose(Thread $thread, ?TaskRun $run, array $input, ?User $requester = null): ThreadPlan
     {
         $this->rules->assertMaySpawn($thread);
-        $started = ThreadPlan::query()->where('thread_id', $thread->id)->first()?->parts()->whereNotNull('child_thread_id')->get() ?? collect();
+        $started = $this->startedParts(ThreadPlan::query()->where('thread_id', $thread->id)->first());
         $parts = $this->validatedParts($input['parts'] ?? null, $started);
         $limit = min(self::MAX_PARTS, (int) config('yak.threads.max_children'));
 
@@ -79,7 +81,7 @@ class ThreadPlans
             foreach ($parts as $part) {
                 $row = $stored->get($part['key']);
 
-                if ($row?->child_thread_id !== null) {
+                if ($row?->child_thread_id !== null && ! $this->checks->briefIsWaiting($row->child_thread_id)) {
                     continue;
                 }
 
@@ -144,8 +146,10 @@ class ThreadPlans
      */
     public function startParts(ThreadPlan $plan, ?TaskRun $run = null): void
     {
-        foreach ($plan->parts()->whereNull('child_thread_id')->whereNull('left_out_at')->get() as $part) {
-            $this->startPart($plan, $part, $run);
+        foreach ($plan->parts()->whereNull('left_out_at')->get() as $part) {
+            if ($part->child_thread_id === null || $this->checks->briefIsWaiting($part->child_thread_id)) {
+                $this->startPart($plan, $part, $run);
+            }
         }
 
         ThreadPageRevision::bump($plan->thread_id);
@@ -217,6 +221,18 @@ class ThreadPlans
         ThreadPageRevision::bump($plan->thread_id);
     }
 
+    /**
+     * The parts that have a sub-thread whose text is final. A part whose brief waits for a person can still change.
+     *
+     * @return Collection<int, ThreadPlanPart>
+     */
+    private function startedParts(?ThreadPlan $plan): Collection
+    {
+        return ($plan?->parts()->whereNotNull('child_thread_id')->get() ?? collect())
+            ->reject(fn (ThreadPlanPart $part): bool => $this->checks->briefIsWaiting($part->child_thread_id))
+            ->values();
+    }
+
     private function startPart(ThreadPlan $plan, ThreadPlanPart $part, ?TaskRun $run = null): void
     {
         $root = $plan->thread;
@@ -232,6 +248,7 @@ class ThreadPlans
             $child->forceFill(['brief' => $part->brief, 'asked_by_user_ids' => $part->asked_by_user_ids, 'title' => $part->title, 'title_source' => ThreadTitleSource::Typed, 'opens_pull_request' => true])->save();
             $child->primaryRepository()->update(['merge_position' => $part->position, 'merge_reason' => $part->why]);
             $part->forceFill(['child_thread_id' => $child->id, 'start_error' => null])->save();
+            $this->checks->refreshBrief($root, $child, $part->title, $part->brief);
             $this->spawner->requestStart($child);
         } catch (StackRuleViolation $violation) {
             $part->forceFill(['start_error' => Str::limit($violation->personMessage ?? $violation->getMessage(), 250, '')])->save();
