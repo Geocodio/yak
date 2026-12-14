@@ -15,6 +15,10 @@ class DatasetVolumes
 
     private const CLONE_TIMEOUT = 300;
 
+    /**
+     * Creates the volume. A volume that exists keeps its data and only takes the new size:
+     * a null size removes the limit.
+     */
     public function createVolume(string $volume, ?int $sizeCapGb): void
     {
         $command = ['incus', 'storage', 'volume', 'create', $this->pool(), $volume];
@@ -22,7 +26,41 @@ class DatasetVolumes
             $command[] = "size={$sizeCapGb}GiB";
         }
 
-        $this->run('create volume', $command, tolerate: 'already exists');
+        $result = Process::timeout(self::TIMEOUT)->input('')->run($command);
+
+        if ($result->successful()) {
+            return;
+        }
+
+        if (! str_contains($result->errorOutput(), 'already exists')) {
+            throw DatasetCommandFailed::for('create volume', (int) $result->exitCode(), $this->scrub($result->errorOutput()));
+        }
+
+        $sizeCapGb === null ? $this->run('remove volume size', ['incus', 'storage', 'volume', 'unset', $this->pool(), $volume, 'size']) : $this->resizeVolume($volume, $sizeCapGb);
+    }
+
+    public function resizeVolume(string $volume, int $gigabytes): void
+    {
+        $this->run('resize volume', ['incus', 'storage', 'volume', 'set', $this->pool(), $volume, "size={$gigabytes}GiB"]);
+    }
+
+    /**
+     * Bytes the volume holds, or null when Incus gives no answer.
+     */
+    public function usedBytes(string $volume): ?int
+    {
+        $result = Process::timeout(self::TIMEOUT)->input('')->run(['incus', 'query', "/1.0/storage-pools/{$this->pool()}/volumes/custom/{$volume}/state"]);
+        $used = $result->successful() ? (json_decode($result->output(), true)['usage']['used'] ?? null) : null;
+
+        return is_int($used) ? $used : null;
+    }
+
+    /**
+     * Makes the sandbox's `yak` user the owner of a path inside the container.
+     */
+    public function giveToSandboxUser(string $container, string $path): void
+    {
+        $this->run('give volume to sandbox user', ['incus', 'exec', $container, '--', 'chown', 'yak:yak', $path]);
     }
 
     public function snapshot(string $volume, string $version): void
@@ -59,12 +97,12 @@ class DatasetVolumes
 
     public function detach(string $container): void
     {
-        $this->run('detach', ['incus', 'config', 'device', 'remove', $container, 'data'], tolerate: 'not found');
+        $this->run('detach', ['incus', 'config', 'device', 'remove', $container, 'data'], tolerate: "doesn't exist");
     }
 
     public function volumeExists(string $volume): bool
     {
-        return Process::timeout(self::TIMEOUT)->run(['incus', 'storage', 'volume', 'show', $this->pool(), $volume])->successful();
+        return Process::timeout(self::TIMEOUT)->input('')->run(['incus', 'storage', 'volume', 'show', $this->pool(), $volume])->successful();
     }
 
     /**
@@ -87,7 +125,7 @@ class DatasetVolumes
      */
     private function run(string $operation, array $command, ?string $tolerate = null, int $timeout = self::TIMEOUT): void
     {
-        $result = Process::timeout($timeout)->run($command);
+        $result = Process::timeout($timeout)->input('')->run($command);
 
         if ($result->successful()) {
             return;

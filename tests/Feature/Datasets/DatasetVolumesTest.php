@@ -33,11 +33,56 @@ it('tolerates already exists and not found', function (string $method, array $ar
 
     expect(true)->toBeTrue();
 })->with([
-    ['createVolume', ['v', null], 'Error: Volume already exists'],
     ['deleteSnapshot', ['v', 'v1'], 'Error: Storage volume snapshot not found'],
     ['deleteVolume', ['v'], 'Error: Storage volume not found'],
-    ['detach', ['c1'], 'Error: Device not found'],
+    ['detach', ['c1'], 'Error: Device “data” doesn\'t exist'],
 ]);
+
+it('gives an existing volume the new size, or no limit', function (?int $size, string $expected) {
+    Process::fake([
+        "*'create'*" => Process::result('', 'Error: Volume by that name already exists', 1),
+        '*' => Process::result(),
+    ]);
+
+    app(DatasetVolumes::class)->createVolume('v', $size);
+
+    Process::assertRan(fn ($process) => implode(' ', $process->command) === $expected);
+})->with([
+    'resize' => [80, 'incus storage volume set tank v size=80GiB'],
+    'unlimited' => [null, 'incus storage volume unset tank v size'],
+]);
+
+it('closes stdin for every command', function () {
+    Process::fake();
+
+    app(DatasetVolumes::class)->snapshot('v', 'v1');
+    app(DatasetVolumes::class)->volumeExists('v');
+
+    foreach (ranProcesses() as $process) {
+        expect($process->input)->toBe('');
+    }
+});
+
+it('resizes a volume and hands a path to the sandbox user', function () {
+    Process::fake();
+
+    app(DatasetVolumes::class)->resizeVolume('v', 700);
+    app(DatasetVolumes::class)->giveToSandboxUser('c1', '/data/volume');
+
+    expect(ranProcessCommands())->toBe(['incus storage volume set tank v size=700GiB', 'incus exec c1 -- chown yak:yak /data/volume']);
+});
+
+it('reads the used bytes of a volume, or null without an answer', function () {
+    Process::fake(["*'incus' 'query' '/1.0/storage-pools/tank/volumes/custom/v/state'" => Process::sequence()
+        ->push('{"usage":{"total":0,"used":24576}}')
+        ->push('', 1)
+        ->push('not json'),
+    ]);
+
+    $volumes = app(DatasetVolumes::class);
+
+    expect($volumes->usedBytes('v'))->toBe(24576)->and($volumes->usedBytes('v'))->toBeNull()->and($volumes->usedBytes('v'))->toBeNull();
+});
 
 it('throws on other failures', function () {
     Process::fake(['*' => Process::result('', 'Error: pool full', 1)]);
