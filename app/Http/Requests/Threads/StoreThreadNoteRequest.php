@@ -93,7 +93,7 @@ class StoreThreadNoteRequest extends FormRequest
 
         return [
             'anchor.path' => ['required', 'string', 'regex:' . self::SAFE_PATH],
-            'anchor.app' => ['nullable', 'string', 'max:64'],
+            'anchor.app' => ['nullable', 'string', 'max:20', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/'],
             'anchor.selector' => ['required', 'string', 'max:1024'],
             'anchor.tag' => ['required', 'string', 'regex:/^[a-z][a-z0-9-]{0,31}$/'],
             'anchor.text' => ['present', 'string', 'max:200'],

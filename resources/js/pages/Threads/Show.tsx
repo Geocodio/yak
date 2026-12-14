@@ -374,7 +374,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
             openFile(spot.target.slice('code:'.length));
         } else {
             previewRequestCounter.current += 1;
-            setPreviewRequest({ target: spot.target, noteNumber: null, id: previewRequestCounter.current, path: spot.path });
+            setPreviewRequest({ target: spot.target, noteNumber: null, id: previewRequestCounter.current, path: spot.path, app: spot.app ?? null });
             selectDock('preview');
             setPhoneTab('preview');
         }
@@ -478,7 +478,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
     const joinChip = isEmbed || following !== null || live.threadId !== thread.id ? null : joinChipOf(live.state, members, myId, live.mine);
     // Following opens what the teammate has open whenever it changes, and ends when they leave the thread or every output.
     const followed = following === null || live.threadId !== thread.id ? null : followedSpot(live.state, members, following);
-    const followedKey = followed === null || followed === 'gone' ? null : `${followed.spot.target}|${followed.spot.path ?? ''}`;
+    const followedKey = followed === null || followed === 'gone' ? null : `${followed.spot.target}|${followed.spot.path ?? ''}|${followed.spot.app ?? ''}`;
     const isFollowedGone = followed === 'gone';
     const openedByFollow = useRef<string | null>(null);
     const followedPerson = following === null ? null : (members.find((member) => member.id === following) ?? null);

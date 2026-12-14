@@ -192,3 +192,25 @@ it('refuses an app the manifest does not declare', function () {
     $this->postJson(previewTicketPath($this->thread), ['app' => 'nope'], phoneHeadersFor($this->owner))
         ->assertUnprocessable()->assertJsonStructure(['details' => ['errors' => ['app']]]);
 });
+
+it('refuses the default app name when the manifest declares no apps', function () {
+    app(ThreadPreviewDevServer::class)->cacheManifest($this->thread, PreviewManifest::fromArray(['port' => 3000]));
+
+    $this->postJson(previewTicketPath($this->thread), ['app' => 'default'], phoneHeadersFor($this->owner))
+        ->assertUnprocessable()->assertJsonStructure(['details' => ['errors' => ['app']]]);
+});
+
+it('refuses a too long app name', function () {
+    cacheAppManifest($this->thread);
+
+    $this->postJson(previewTicketPath($this->thread), ['app' => str_repeat('a', 64)], phoneHeadersFor($this->owner))->assertUnprocessable();
+});
+
+it('answers a hidden thread with an app exactly like a missing one', function () {
+    $hidden = privateThreadOf($this->owner);
+    cacheAppManifest($hidden);
+    $headers = phoneHeadersFor(User::factory()->create());
+
+    $missing = $this->postJson('/api/app/v1/threads/zzzzzzzz/preview/ticket', ['app' => 'api'], $headers)->assertNotFound();
+    $this->postJson(previewTicketPath($hidden), ['app' => 'api'], $headers)->assertNotFound()->assertExactJson($missing->json());
+});

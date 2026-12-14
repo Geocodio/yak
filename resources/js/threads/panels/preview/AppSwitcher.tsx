@@ -35,7 +35,7 @@ export function AppSwitcher({ apps, selectedName, onSelect }: Props) {
                 );
 
                 return isUnavailable ? (
-                    <Tooltip key={app.name} label="Rebuild this preview to reach this app">
+                    <Tooltip key={app.name} label="This app has no address yet">
                         {button}
                     </Tooltip>
                 ) : (

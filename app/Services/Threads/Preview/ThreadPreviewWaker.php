@@ -98,7 +98,7 @@ class ThreadPreviewWaker
     {
         $manifest = $this->devServer->cachedManifest($thread);
 
-        return $manifest === null ? null : $manifest->app($app) !== null;
+        return $manifest === null ? null : ($app === null || $manifest->appForHostSuffix($app) !== null);
     }
 
     /**
@@ -109,7 +109,7 @@ class ThreadPreviewWaker
     public function portForApp(Thread $thread, ?string $app): ?int
     {
         $manifest = $this->manifestFor($thread);
-        $declared = $manifest?->app($app);
+        $declared = $app === null ? $manifest?->app(null) : $manifest?->appForHostSuffix($app);
 
         return $declared === null ? null : $manifest->portFor($declared);
     }
@@ -117,7 +117,9 @@ class ThreadPreviewWaker
     /** The declared app for a name (null is the default app), or null when the manifest does not declare it. */
     public function appFor(Thread $thread, ?string $app): ?PreviewApp
     {
-        return $this->manifestFor($thread)?->app($app);
+        $manifest = $this->manifestFor($thread);
+
+        return $app !== null && $manifest?->hasDeclaredApps() !== true ? null : $manifest?->app($app);
     }
 
     private function manifestFor(Thread $thread): ?PreviewManifest

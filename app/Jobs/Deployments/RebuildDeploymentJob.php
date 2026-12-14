@@ -7,7 +7,9 @@ use App\Enums\DeploymentStatus;
 use App\Models\BranchDeployment;
 use App\Models\DeploymentLog;
 use App\Observers\BranchDeploymentObserver;
+use App\Services\BranchDeploymentProvisioner;
 use App\Services\DeploymentContainerManager;
+use App\Services\PreviewManifestResolver;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -38,11 +40,14 @@ class RebuildDeploymentJob implements ShouldQueue
                 'template_version' => (int) $deployment->repository->current_template_version,
             ]);
 
+            $headSha = $this->resolveHeadSha($deployment);
+            app(BranchDeploymentProvisioner::class)->refitHostname($deployment, app(PreviewManifestResolver::class)->for($deployment, $headSha));
+
             DeploymentLog::record($deployment, 'info', 'lifecycle', 'Cloning template snapshot v' . $deployment->template_version);
             $manager->createFromTemplate($deployment);
 
             DeploymentLog::record($deployment, 'info', 'lifecycle', 'Starting container');
-            $manager->start($deployment, $this->resolveHeadSha($deployment));
+            $manager->start($deployment, $headSha);
 
             $deployment->status = DeploymentStatus::Running;
             $deployment->last_accessed_at = now();

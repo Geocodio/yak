@@ -170,7 +170,7 @@ it('finds app ports from the cached manifest', function () {
 
     expect($waker->portForApp($this->thread, 'api'))->toBe(5173)
         ->and($waker->portForApp($this->thread, 'docs'))->toBe(3000)
-        ->and($waker->portForApp($this->thread, 'web'))->toBe(3000)
+        ->and($waker->portForApp($this->thread, 'web'))->toBeNull()
         ->and($waker->portForApp($this->thread, 'nope'))->toBeNull();
 });
 
@@ -190,4 +190,19 @@ it('sends the base host to the port of an app that is the default', function () 
 
     expect($manifest->defaultPort())->toBe(3000)
         ->and(PreviewManifest::fromArray(['port' => 80, 'health_probe_path' => '/'])->defaultPort())->toBe(80);
+});
+
+it('answers a --default host like an unknown host when the manifest declares no apps', function () {
+    Cache::put("thread-preview:manifest:{$this->thread->id}", ['port' => 3000, 'coldStart' => '', 'manifest' => PreviewManifest::fromArray(['port' => 3000, 'health_probe_path' => '/'])->toArray()], 600);
+    $appHost = PreviewHost::appHostname($this->host, 'default');
+
+    wakeRequest($this, $appHost, previewCookie($appHost, $this->world->owner->id))->assertNotFound()->assertHeaderMissing('X-Upstream-Port');
+});
+
+it('answers a host named after the default app like an unknown host', function () {
+    $manifest = PreviewManifest::fromArray(['port' => 3000, 'health_probe_path' => '/', 'apps' => [['name' => 'web', 'default' => true], ['name' => 'api']]]);
+    Cache::put("thread-preview:manifest:{$this->thread->id}", ['port' => 3000, 'coldStart' => '', 'manifest' => $manifest->toArray()], 600);
+    $appHost = PreviewHost::appHostname($this->host, 'web');
+
+    wakeRequest($this, $appHost, previewCookie($appHost, $this->world->owner->id))->assertNotFound()->assertHeaderMissing('X-Upstream-Port');
 });

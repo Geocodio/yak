@@ -73,6 +73,17 @@ final readonly class PreviewManifest
         return null;
     }
 
+    /**
+     * The app a `--<name>` host suffix addresses: only a declared, non-default app.
+     * The default app lives on the base host alone.
+     */
+    public function appForHostSuffix(string $name): ?PreviewApp
+    {
+        $app = $this->declaresApps ? $this->app($name) : null;
+
+        return $app === null || $app->isDefault ? null : $app;
+    }
+
     public function portFor(PreviewApp $app): int
     {
         return $app->port ?? $this->port;

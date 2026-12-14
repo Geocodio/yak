@@ -203,7 +203,7 @@ class RepositoryConfigParser
                 'checkout_refresh_timeout_seconds' => ['sometimes', 'integer', 'min:1'],
                 'health_probe_timeout_seconds' => ['sometimes', 'integer', 'min:1'],
                 'apps' => ['sometimes', 'array', 'min:1', function (string $attribute, mixed $value, \Closure $fail): void {
-                    if (is_array($value) && count(array_filter($value, fn (mixed $app): bool => is_array($app) && ($app['default'] ?? false) === true)) > 1) {
+                    if (is_array($value) && count(array_filter($value, fn (mixed $app): bool => is_array($app) && (bool) ($app['default'] ?? false))) > 1) {
                         $fail('at most one app can be the default');
                     }
                 }],

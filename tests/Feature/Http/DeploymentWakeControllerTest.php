@@ -187,3 +187,15 @@ it('routes the base host to the port of the default app', function () {
 
     wakeAppHost($this, 'foo.yak.example.com')->assertOk()->assertHeader('X-Upstream-Port', '4000');
 });
+
+it('answers a --default host like an unknown host when the manifest declares no apps', function () {
+    appManifestDeployment(null);
+
+    wakeAppHost($this, 'foo--default.yak.example.com')->assertNotFound()->assertHeaderMissing('X-Upstream-Port');
+});
+
+it('answers a host named after the default app like an unknown host', function () {
+    appManifestDeployment([['name' => 'web', 'default' => true], ['name' => 'api']]);
+
+    wakeAppHost($this, 'foo--web.yak.example.com')->assertNotFound()->assertHeaderMissing('X-Upstream-Port');
+});

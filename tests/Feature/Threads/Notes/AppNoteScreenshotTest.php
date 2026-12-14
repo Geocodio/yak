@@ -1,6 +1,7 @@
 <?php
 
 use App\Contracts\SandboxShell;
+use App\DataTransferObjects\PreviewManifest;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadVisibility;
 use App\Events\ThreadEventBroadcast;
@@ -16,10 +17,13 @@ use App\Models\ThreadNote;
 use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
+use App\Services\Threads\Preview\ThreadPreviewDevServer;
+use App\Services\Threads\Preview\ThreadPreviewHosts;
 use App\Services\Threads\ThreadDeleter;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadShell;
 use App\Support\AttachmentNumbering;
+use App\Support\PreviewHost;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
@@ -76,9 +80,11 @@ it('stores a marked picture of the page and links it to the note', function () {
     $x = (int) round(40.5);
     $y = 320;
 
+    $host = app(ThreadPreviewHosts::class)->hostnameFor($thread);
+
     expect(sandboxCommandsOf($sandboxes))->toBe([
         'yak-browser --session {session} set viewport 1280 900',
-        'yak-browser --session {session} open http://localhost:5173/contacts/northwind',
+        'yak-browser --session {session} open http://localhost:5173/contacts/northwind --headers {"Host":"' . $host . '"}',
         'yak-browser --session {session} wait 1500',
         'yak-browser --session {session} eval window.scrollTo({top: 0, left: 0, behavior: "instant"}); (() => { try { return location.pathname + location.search === "/contacts/northwind" && document.querySelector("body > main:nth-of-type(1) > ul:nth-of-type(1) > li:nth-of-type(2)") ? Math.round(window.scrollY) : -1; } catch (error) { return -1; } })()',
         'yak-browser --session {session} screenshot /tmp/{session}.png',
@@ -154,7 +160,35 @@ it('builds the address from localhost and the stored path', function () {
 
     $open = collect(sandboxCommandsOf($sandboxes))->first(fn (string $command): bool => str_contains($command, ' open '));
 
-    expect($open)->toBe('yak-browser --session {session} open http://localhost:5173/a/b?x=1&y=2');
+    expect($open)->toStartWith('yak-browser --session {session} open http://localhost:5173/a/b?x=1&y=2 --headers');
+});
+
+it('asks for a non-default app on its own port with the hostname of that app', function () {
+    [$thread, , $note, $sandboxes] = noteCaptureWorld(notePayload: ['anchor' => ['app' => 'api']]);
+    app(ThreadPreviewDevServer::class)->cacheManifest($thread, PreviewManifest::fromArray([
+        'port' => 5173,
+        'apps' => [['name' => 'web', 'default' => true], ['name' => 'api', 'port' => 4000]],
+    ]));
+
+    runNoteCapture($note);
+
+    $open = collect(sandboxCommandsOf($sandboxes))->first(fn (string $command): bool => str_contains($command, ' open '));
+
+    expect($open)->toBe('yak-browser --session {session} open http://localhost:4000/contacts/northwind --headers {"Host":"' . PreviewHost::appHostname(app(ThreadPreviewHosts::class)->hostnameFor($thread), 'api') . '"}');
+});
+
+it('asks for the default app with the base hostname', function () {
+    [$thread, , $note, $sandboxes] = noteCaptureWorld(notePayload: ['anchor' => ['app' => 'web']]);
+    app(ThreadPreviewDevServer::class)->cacheManifest($thread, PreviewManifest::fromArray([
+        'port' => 5173,
+        'apps' => [['name' => 'web', 'default' => true], ['name' => 'api', 'port' => 4000]],
+    ]));
+
+    runNoteCapture($note);
+
+    $open = collect(sandboxCommandsOf($sandboxes))->first(fn (string $command): bool => str_contains($command, ' open '));
+
+    expect($open)->toBe('yak-browser --session {session} open http://localhost:5173/contacts/northwind --headers {"Host":"' . app(ThreadPreviewHosts::class)->hostnameFor($thread) . '"}');
 });
 
 it('takes no picture of a sleeping sandbox or a dev server that is not ready', function (string $reason) {

@@ -3,6 +3,7 @@ import {
     applyCursor,
     applyNoteDraft,
     applyWhere,
+    appKey,
     CURSOR_EVERY_MS,
     CURSOR_GONE_MS,
     DRAFT_EVERY_MS,
@@ -133,7 +134,7 @@ export function createLiveLayer(presence: Presence, clock: LiveClock) {
     };
 
     const sendWhere = (): void => {
-        presence.send('where', { target: mine?.target ?? null, path: mine?.path ?? null, scrollY: myScroll }, myId);
+        presence.send('where', { target: mine?.target ?? null, path: mine?.path ?? null, ...appKey(mine?.app), scrollY: myScroll }, myId);
     };
 
     const stopSending = (): void => {
@@ -255,7 +256,7 @@ export function createLiveLayer(presence: Presence, clock: LiveClock) {
             }
 
             cursorThrottle.schedule(() => {
-                if (mine !== null && isPointerVisible && hasCompany() && presence.send('cursor', { target: mine.target, path: mine.path, anchor, x, y, mode }, myId)) {
+                if (mine !== null && isPointerVisible && hasCompany() && presence.send('cursor', { target: mine.target, path: mine.path, ...appKey(mine.app), anchor, x, y, mode }, myId)) {
                     isCursorOut = true;
                 }
             });
@@ -265,7 +266,7 @@ export function createLiveLayer(presence: Presence, clock: LiveClock) {
             cursorThrottle.cancel();
 
             if (isCursorOut && mine !== null) {
-                presence.send('cursor', { target: mine.target, path: mine.path, anchor: null, x: 0, y: 0, mode: 'point' }, myId);
+                presence.send('cursor', { target: mine.target, path: mine.path, ...appKey(mine.app), anchor: null, x: 0, y: 0, mode: 'point' }, myId);
             }
             isCursorOut = false;
         },
@@ -293,7 +294,7 @@ export function createLiveLayer(presence: Presence, clock: LiveClock) {
             const cut = Array.from(text).slice(0, DRAFT_TEXT_MAX).join('');
 
             draftThrottle.schedule(() => {
-                if (mine !== null && hasCompany() && presence.send('note-draft', { target: mine.target, path: mine.path, anchor, text: cut }, myId)) {
+                if (mine !== null && hasCompany() && presence.send('note-draft', { target: mine.target, path: mine.path, ...appKey(mine.app), anchor, text: cut }, myId)) {
                     lastDraft = { anchor };
                 }
             });
@@ -303,7 +304,7 @@ export function createLiveLayer(presence: Presence, clock: LiveClock) {
             draftThrottle.cancel();
 
             if (lastDraft !== null && mine !== null) {
-                presence.send('note-draft', { target: mine.target, path: mine.path, anchor: lastDraft.anchor, text: null }, myId);
+                presence.send('note-draft', { target: mine.target, path: mine.path, ...appKey(mine.app), anchor: lastDraft.anchor, text: null }, myId);
             }
             lastDraft = null;
         },

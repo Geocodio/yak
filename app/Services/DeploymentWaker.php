@@ -32,7 +32,7 @@ class DeploymentWaker
     {
         $deployment->loadMissing('repository');
 
-        if ($app !== null && $this->manifest($deployment)->app($app) === null) {
+        if ($app !== null && $this->manifest($deployment)->appForHostSuffix($app) === null) {
             return ['state' => 'unknown_app'];
         }
 
@@ -146,6 +146,6 @@ class DeploymentWaker
     {
         $manifest = $this->manifest($deployment);
 
-        return $app === null ? $manifest->defaultPort() : $manifest->portFor($manifest->app($app));
+        return $app === null ? $manifest->defaultPort() : $manifest->portFor($manifest->appForHostSuffix($app));
     }
 }

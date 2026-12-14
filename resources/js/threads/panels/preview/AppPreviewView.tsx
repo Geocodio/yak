@@ -45,7 +45,7 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
     const [hasTimedOut, setHasTimedOut] = useState(false);
     const [location, setLocation] = useState<string | null>(null);
     const origin = useMemo(() => new URL(address).origin, [address]);
-    const spot = useMemo(() => ({ target: 'app', path }), [path]);
+    const spot = useMemo(() => ({ target: 'app', path, app }), [path, app]);
     const live = useLiveSpot(thread, spot);
 
     // A new address or a reload starts the wait for the script again.

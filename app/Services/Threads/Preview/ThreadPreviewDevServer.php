@@ -105,14 +105,13 @@ class ThreadPreviewDevServer
     }
 
     /**
-     * Drops the remembered state and error so the next read is `starting` and the
-     * panel re-reads the manifest, for example after a turn that may have added it.
+     * Drops the remembered state and error so the next read is `starting`. The cached
+     * manifest stays until the next read of the sandbox replaces it.
      */
     public function forgetState(Thread $thread): void
     {
         Cache::forget($this->key('state', $thread));
         Cache::forget($this->key('error', $thread));
-        Cache::forget($this->key('manifest', $thread));
     }
 
     public function state(Thread $thread): string

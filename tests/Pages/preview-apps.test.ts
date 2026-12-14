@@ -86,7 +86,7 @@ test('keeps an app that needs a rebuild focusable but not choosable, and says wh
     await expect(button).toHaveAttribute('aria-disabled', 'true');
     await expect(button).not.toHaveAttribute('disabled');
     await button.focus();
-    await expect(page.getByRole('tooltip')).toHaveText('Rebuild this preview to reach this app');
+    await expect(page.getByRole('tooltip')).toHaveText('This app has no address yet');
 
     await button.click({ force: true });
     await expect(page.getByTestId('preview-app-web')).toHaveAttribute('aria-checked', 'true');

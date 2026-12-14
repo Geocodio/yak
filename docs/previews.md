@@ -127,7 +127,7 @@ Each app gets its own hostname. The default app keeps the base address. Every ot
 | Default app | `t-<random>.<host>` | `<repo>-<branch>.<host>` |
 | Another app | `t-<random>--<app>.<host>` | `<repo>-<branch>--<app>.<host>` |
 
-The default app is the one marked `default: true`. When no app is marked, it is the first one in the list.
+The default app is the one marked `default: true`. When no app is marked, it is the first one in the list. The default app answers only on the base address: a `--<name>` address for it, or for a repository without `apps`, is an unknown address.
 
 An app receives its own hostname in the `Host` header, so it can route on it. Or give each app its own `port` and let the dev servers listen on different ports.
 
@@ -137,7 +137,7 @@ Opening any app wakes the whole preview. `cold_start` runs once, not once per ap
 
 ### The Preview panel
 
-When a thread preview has two or more apps, an app switcher appears next to the target picker. Each app remembers the path you opened in it for the rest of the session. A new app opens at its `path`, or `/`. On a narrow panel the width switch is hidden.
+When a thread preview has two or more apps, an app switcher appears next to the target picker. Each app remembers the path you opened in it while the panel is open. A new app opens at its `path`, or `/`. An app without an address is a greyed-out entry with a tooltip. On a narrow panel the width switch is hidden.
 
 Notes you leave on the running app belong to the app you made them on.
 
@@ -145,7 +145,7 @@ Notes you leave on the running app belong to the app you made them on.
 
 Sign-in is per address. It happens on its own the first time you open an app, so the first visit to each app takes one extra redirect. Share links on the deployment page are per app.
 
-If you add an app after a deployment was created, and the deployment's address has no room for it, the app shows "Rebuild this preview to reach this app". Rebuild the deployment to get its address.
+If you add an app after a deployment was created, and the deployment's address has no room for it, the app shows "Rebuild this preview to reach this app". Rebuilding the deployment gives it a fresh address that fits every app, so the old address stops working. Yak sizes that address from the branch's own `.yak/preview.yml` when the pull request changes it, and from the default branch's otherwise.
 
 ## Preview repair
 

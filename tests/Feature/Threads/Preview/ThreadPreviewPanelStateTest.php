@@ -201,3 +201,19 @@ it('gives every target the apps of its own sandbox on its own hostname', functio
             ['name' => 'api', 'url' => 'https://t-def--api.yak.example.com/', 'path' => '/', 'isDefault' => false],
         ]);
 });
+
+it('keeps the apps and the waking hint after a turn forgets the dev server state', function () {
+    $thread = previewRunningThread();
+    app(ThreadPreviewDevServer::class)->cacheManifest($thread, PreviewManifest::fromArray([
+        'port' => 3000,
+        'cold_start' => 'bin/serve',
+        'apps' => [['name' => 'web', 'default' => true], ['name' => 'api', 'port' => 4000]],
+    ]));
+
+    app(ThreadPreviewDevServer::class)->forgetState($thread);
+    $state = panelState($thread);
+
+    expect(array_column($state['apps'], 'name'))->toBe(['web', 'api'])
+        ->and($state['port'])->toBe(3000)
+        ->and($state['coldStartCommand'])->toBe('bin/serve');
+});
