@@ -2,6 +2,7 @@
 
 use App\Enums\SessionCodePurpose;
 use App\Models\User;
+use App\Models\UserEmailAddress;
 use App\Services\Devices\DeviceRevoker;
 use App\Services\Devices\SessionCodes;
 use Illuminate\Testing\TestResponse;
@@ -343,6 +344,8 @@ it('refuses what hands out access that outlives the Mac, only in a Mac session',
     $file = captureYakLog();
     [$device, $headers] = macWithHeaders();
     redeemDesktopCode(mintDesktopCode($headers))->assertStatus(303);
+    $address = UserEmailAddress::factory()->create(['user_id' => $device->user_id]);
+    $uri = str_replace('/1/resend', "/{$address->id}/resend", $uri);
 
     asDesktopWebView();
     $this->{$method}($uri, [])->assertForbidden();
@@ -358,6 +361,10 @@ it('refuses what hands out access that outlives the Mac, only in a Mac session',
     'pairing code' => ['post', '/settings/devices/pairing-codes'],
     'SSH key' => ['post', '/settings/ssh-keys'],
     'push device' => ['post', '/settings/notifications/devices'],
+    'sender address' => ['post', '/settings/profile/email-addresses'],
+    'resend a sender address' => ['post', '/settings/profile/email-addresses/1/resend'],
+    'connect GitHub' => ['get', '/settings/github/connect'],
+    'GitHub callback' => ['get', '/settings/github/callback'],
 ]);
 
 it('tells the pages that this is a Mac session', function (string $uri, string $component) {
@@ -376,3 +383,16 @@ it('tells the pages that this is a Mac session', function (string $uri, string $
     ['/settings/devices', 'Settings/Devices'],
     ['/settings/ssh-keys', 'Settings/SshKeys'],
 ]);
+
+it('tells the profile page that this is a Mac session', function () {
+    [$device, $headers] = macWithHeaders();
+    redeemDesktopCode(mintDesktopCode($headers))->assertStatus(303);
+
+    asDesktopWebView();
+    $this->get('/settings/profile')->assertInertia(fn (AssertableInertia $page) => $page->component('Settings/Profile')->where('profile.isDesktopSession', true));
+
+    $this->flushSession();
+    app('auth')->forgetGuards();
+    $this->flushHeaders();
+    $this->actingAs($device->user)->get('/settings/profile')->assertInertia(fn (AssertableInertia $page) => $page->where('profile.isDesktopSession', false));
+});

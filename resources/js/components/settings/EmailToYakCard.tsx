@@ -1,5 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { Badge, Button, TextInput } from '@geocodio/console-ui';
+import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
 import { CopyableAddress } from '@/components/CopyableAddress';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { destroy, resend, store } from '@/routes/profile/email-addresses';
@@ -9,7 +10,7 @@ import type { EmailToYakData } from '@/types/settings';
  * Where to forward email to start a task, and which addresses Yak accepts
  * it from: the sign-in address plus any extra address once confirmed.
  */
-export function EmailToYakCard({ signInEmail, emailToYak }: { signInEmail: string; emailToYak: EmailToYakData }) {
+export function EmailToYakCard({ signInEmail, emailToYak, isDesktopSession }: { signInEmail: string; emailToYak: EmailToYakData; isDesktopSession: boolean }) {
     const action = useRouterAction();
     const form = useForm({ email: '' });
 
@@ -39,14 +40,14 @@ export function EmailToYakCard({ signInEmail, emailToYak }: { signInEmail: strin
                             ) : (
                                 <>
                                     <Badge tone="warn">Waiting for confirmation</Badge>
-                                    <button
+                                    {!isDesktopSession && <button
                                         type="button"
                                         className="cursor-pointer text-[12px] text-muted underline disabled:cursor-default disabled:opacity-60"
                                         disabled={action.isPending(`resend-${address.id}`)}
                                         onClick={() => action.run(`resend-${address.id}`, 'post', resend.url(address.id), {}, { preserveScroll: true })}
                                     >
                                         {action.isPending(`resend-${address.id}`) ? 'Sending…' : 'Resend'}
-                                    </button>
+                                    </button>}
                                 </>
                             )}
                             <Button
@@ -60,6 +61,9 @@ export function EmailToYakCard({ signInEmail, emailToYak }: { signInEmail: strin
                 ))}
             </ul>
 
+            {isDesktopSession
+                ? <p className="mt-1 border-t border-hair pt-3 text-[12.5px] text-muted" data-testid="desktop-notice">{DESKTOP_SESSION_NOTICE}</p>
+                : (
             <form
                 className="mt-1 flex flex-wrap items-start gap-2 border-t border-hair pt-3"
                 onSubmit={(event) => {
@@ -83,6 +87,7 @@ export function EmailToYakCard({ signInEmail, emailToYak }: { signInEmail: strin
                     Add address
                 </Button>
             </form>
+                )}
         </div>
     );
 }

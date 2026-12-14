@@ -209,7 +209,7 @@ test.describe('the page that approves a device', () => {
 });
 
 test.describe('a session that came from the Mac app', () => {
-    const notice = 'Use your browser for this. The Yak app cannot add devices or keys.';
+    const notice = 'Use your browser for this. The Yak app cannot add devices, keys or accounts.';
 
     test('shows the notice in place of the Approve button and keeps the deny button', async ({ yak, page }) => {
         await yak.open('settings/device-approve-mac', (props) => {

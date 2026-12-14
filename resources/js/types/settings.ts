@@ -5,6 +5,8 @@ export type ProfileData = {
     directMessagesEnabled: boolean;
     github: { login: string; linkedAt: string } | null;
     emailToYak: EmailToYakData | null;
+    /** True when the page was opened from the Mac app, which cannot add addresses or accounts. */
+    isDesktopSession: boolean;
 };
 
 export type EmailToYakData = {

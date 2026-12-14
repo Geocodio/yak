@@ -1,6 +1,7 @@
 import { usePage } from "@inertiajs/react";
 import { Badge, Button } from "@geocodio/console-ui";
 import { Unlink } from "lucide-react";
+import { DESKTOP_SESSION_NOTICE } from "@/lib/desktopSession";
 import { useRouterAction } from "@/lib/useRouterAction";
 import { connect, disconnect } from "@/routes/settings/github";
 import type { ProfileData } from "@/types/settings";
@@ -69,8 +70,10 @@ function LinkFailure({
 
 export function GitHubAccountCard({
     github,
+    isDesktopSession,
 }: {
     github: ProfileData["github"];
+    isDesktopSession: boolean;
 }) {
     const action = useRouterAction();
     const errors = usePage().props.errors as Errors;
@@ -107,6 +110,10 @@ export function GitHubAccountCard({
                         <Unlink size={14} />
                         Disconnect
                     </Button>
+                ) : isDesktopSession ? (
+                    <p className="max-w-[260px] text-[12.5px] text-muted" data-testid="desktop-notice">
+                        {DESKTOP_SESSION_NOTICE}
+                    </p>
                 ) : (
                     <Button variant="primary" icon={<GitHubMark />} onClick={startLinking}>
                         Connect GitHub

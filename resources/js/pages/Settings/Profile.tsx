@@ -108,8 +108,8 @@ export default function Profile({ profile }: Props) {
                         data-testid="direct-messages-toggle"
                     />
                 </Card>
-                {profile.emailToYak && <EmailToYakCard signInEmail={profile.email} emailToYak={profile.emailToYak} />}
-                <GitHubAccountCard github={profile.github} />
+                {profile.emailToYak && <EmailToYakCard signInEmail={profile.email} emailToYak={profile.emailToYak} isDesktopSession={profile.isDesktopSession} />}
+                <GitHubAccountCard github={profile.github} isDesktopSession={profile.isDesktopSession} />
                 <Card className="flex flex-wrap items-center justify-between gap-y-2 border-fail/30">
                     <div>
                         <div className="text-[13px] font-medium">Delete account</div>

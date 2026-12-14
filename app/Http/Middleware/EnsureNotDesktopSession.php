@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EnsureNotDesktopSession
 {
-    public const MESSAGE = 'Use your browser for this. The Yak app cannot add devices or keys.';
+    public const MESSAGE = 'Use your browser for this. The Yak app cannot add devices, keys or accounts.';
 
     public static function isDesktopSession(Request $request): bool
     {

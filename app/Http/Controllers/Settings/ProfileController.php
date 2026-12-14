@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Settings;
 
 use App\Channels\ChannelRegistry;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureNotDesktopSession;
 use App\Http\Requests\Settings\UpdateDirectMessagesRequest;
 use App\Http\Requests\Settings\UpdateProfileRequest;
 use App\Models\User;
@@ -18,7 +19,7 @@ use Inertia\Response;
 
 class ProfileController extends Controller
 {
-    public function edit(): Response
+    public function edit(Request $request): Response
     {
         $user = $this->authenticatedUser();
 
@@ -33,6 +34,7 @@ class ProfileController extends Controller
                     'linkedAt' => Carbon::parse($user->github_linked_at)->toIso8601String(),
                 ] : null,
                 'emailToYak' => $this->emailToYak($user),
+                'isDesktopSession' => EnsureNotDesktopSession::isDesktopSession($request),
             ],
         ]);
     }
