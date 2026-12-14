@@ -192,7 +192,12 @@ test('shows the details of a private preview only to a person who can open its t
     $this->getJson('/api/app/v1/observations', phoneHeadersFor(User::factory()->create()))->assertOk()
         ->assertJsonPath('observations.0.summary', 'The preview failed.')
         ->assertJsonPath('observations.0.referenceUrl', null);
+    $this->getJson('/api/app/v1/observations?search=hidden-work', phoneHeadersFor(User::factory()->create()))->assertOk()->assertJsonCount(0, 'observations');
+    $this->actingAs(User::factory()->create())->get(route('observations', ['search' => 'hidden-work']))
+        ->assertInertia(fn (Assert $page) => $page->has('observations.data', 0));
 
+    $this->actingAs($thread->owner)->get(route('observations', ['search' => 'hidden-work']))
+        ->assertInertia(fn (Assert $page) => $page->has('observations.data', 1));
     $this->actingAs($thread->owner)->get(route('observations'))->assertInertia(fn (Assert $page) => $page
         ->where('observations.data.0.title', 'The preview of feature/hidden-work failed')
         ->where('observations.data.0.error', 'hidden error'));

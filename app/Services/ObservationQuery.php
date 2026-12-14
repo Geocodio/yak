@@ -37,7 +37,11 @@ class ObservationQuery
                 fn (Builder $query) => $query->where('outcome', $outcome),
             )
             ->when($pattern !== null, fn (Builder $query) => $query->where(fn (Builder $query) => $query
-                ->whereRaw("lower(summary) like ? escape '!'", [$pattern])
+                ->where(fn (Builder $query) => $query
+                    ->whereRaw("lower(summary) like ? escape '!'", [$pattern])
+                    ->where(fn (Builder $query) => $query
+                        ->where('source', '!=', PreviewFailureReporter::SOURCE)
+                        ->orWhereIn('subject', self::visiblePreviews(Observation::query()->where('source', PreviewFailureReporter::SOURCE)->distinct()->pluck('subject')))))
                 ->orWhereRaw("lower(subject) like ? escape '!'", [$pattern])))
             ->when($reason !== '', fn (Builder $query) => $query->whereIn('kind', ObservationKind::withReason($reason, self::kinds())))
             ->when($narrowing['until'] ?? null, fn (Builder $query, CarbonInterface $until) => $query->where('created_at', '<', $until))
@@ -65,16 +69,26 @@ class ObservationQuery
             return;
         }
 
-        $visible = BranchDeployment::query()
-            ->whereIn('id', $previews->map(fn (Observation $observation): int => (int) Str::after((string) $observation->subject, 'deployment:')))
-            ->pluck('id')
-            ->map(fn (int $id): string => "deployment:{$id}");
-
-        $previews->whereNotIn('subject', $visible)->each(fn (Observation $observation) => $observation->forceFill([
+        $previews->whereNotIn('subject', self::visiblePreviews($previews->pluck('subject')))->each(fn (Observation $observation) => $observation->forceFill([
             'summary' => 'The preview failed.',
             'metadata' => null,
             'reference_url' => null,
         ]));
+    }
+
+    /**
+     * The subjects, such as `deployment:12`, whose preview the viewer may see.
+     *
+     * @param  Collection<int, ?string>  $subjects
+     * @return list<string>
+     */
+    private static function visiblePreviews(Collection $subjects): array
+    {
+        return array_values(BranchDeployment::query()
+            ->whereIn('id', $subjects->map(fn (?string $subject): int => (int) Str::after((string) $subject, 'deployment:'))->unique())
+            ->pluck('id')
+            ->map(fn (int $id): string => "deployment:{$id}")
+            ->all());
     }
 
     /**
