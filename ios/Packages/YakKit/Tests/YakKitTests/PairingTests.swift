@@ -37,6 +37,13 @@ private actor RoutedTransport: HTTPTransport {
     }
 }
 
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func increment() { lock.withLock { count += 1 } }
+    var value: Int { lock.withLock { count } }
+}
+
 private actor Gate {
     private(set) var isOpen = false
     func open() { isOpen = true }
@@ -202,6 +209,42 @@ private final class MemoryDefaults: KeyValueStore, @unchecked Sendable {
         ])
         _ = try await harness.pairing.waitForApproval(flow())
         #expect(await harness.sleeps.delays == [.seconds(5), .seconds(5), .seconds(5), .seconds(5)])
+    }
+
+    @Test(arguments: [502, 503, 504])
+    func pollingSurvivesAGatewayError(status: Int) async throws {
+        let harness = Harness([
+            "device/token": [
+                .json(status, "<html>Bad Gateway</html>"), .json(status, #"{"error":"busy","message":"","details":{}}"#),
+                refusal("authorization_pending"), .json(200, pairOK),
+            ],
+            "me": [.json(200, meOK)],
+        ])
+        _ = try await harness.pairing.waitForApproval(flow())
+        #expect(await harness.store.all().count == 1)
+    }
+
+    @Test func aServerErrorOtherThanAGatewayErrorEndsTheWait() async {
+        let harness = Harness(["device/token": [.json(500, "{}")]])
+        await #expect(throws: PairingProblem.self) { try await harness.pairing.waitForApproval(flow()) }
+    }
+
+    @Test func theTokenCallbackFiresOnceWhenTheTokenAnswerArrives() async throws {
+        let harness = Harness([
+            "device/token": [refusal("authorization_pending"), .json(200, pairOK)], "me": [.json(200, meOK)],
+        ])
+        let count = Counter()
+        _ = try await harness.pairing.waitForApproval(flow(), onTokenReceived: { count.increment() })
+        #expect(count.value == 1)
+    }
+
+    @Test func theTokenCallbackDoesNotFireWithoutAToken() async {
+        let harness = Harness(["device/token": [refusal("access_denied")]])
+        let count = Counter()
+        await #expect(throws: PairingProblem.denied) {
+            try await harness.pairing.waitForApproval(flow(), onTokenReceived: { count.increment() })
+        }
+        #expect(count.value == 0)
     }
 
     @Test func aLostRedeemingPollIsRepeatedWithTheSameRequestID() async throws {

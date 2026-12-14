@@ -16,7 +16,11 @@ public enum ConnectState: Equatable, Sendable {
     case tooOld
     /// This app is too old for the Yak.
     case appTooOld
+    /// The code is requested and the browser is about to open.
+    case opening
     case waiting(code: String)
+    /// The token is here and is being stored.
+    case finishing
     /// The sign-in was turned down, or its code ran out.
     case ended
     /// The sign-in stopped for another reason.
@@ -37,9 +41,6 @@ public final class ConnectModel {
         set { typed(newValue) }
     }
     public private(set) var state = ConnectState.empty
-    /// True from the press of the button until the browser has the code.
-    public private(set) var isStarting = false
-
     /// A sign-in is under way: the field is locked and the code is waited for.
     public var isSigningIn: Bool { signInTask != nil }
     public var isFieldLocked: Bool { isSigningIn }
@@ -54,6 +55,8 @@ public final class ConnectModel {
     @ObservationIgnored private let connected: @MainActor (Instance) async -> Void
     @ObservationIgnored private var checkTask: Task<Void, Never>?
     @ObservationIgnored private var signInTask: Task<Void, Never>?
+    /// The sign-in whose result may still change the window. A cancelled or replaced one has another id.
+    @ObservationIgnored private var currentAttempt: UUID?
     @ObservationIgnored private var foundURL: URL?
     @ObservationIgnored private var foundName = ""
     @ObservationIgnored private var browserURL: URL?
@@ -81,7 +84,7 @@ public final class ConnectModel {
         case .found: signIn()
         case .noAnswer, .tooOld, .appTooOld, .ended, .failed: retry()
         case .waiting: openBrowserAgain()
-        case .empty, .checking, .notYak, .insecureAddress, .connected: break
+        case .empty, .checking, .notYak, .insecureAddress, .opening, .finishing, .connected: break
         }
     }
 
@@ -89,9 +92,10 @@ public final class ConnectModel {
     /// approval.
     public func signIn() {
         guard signInTask == nil, let url = foundURL else { return }
-        isStarting = true
-        state = .found(name: foundName)
-        signInTask = Task { await runSignIn(url) }
+        let attempt = UUID()
+        currentAttempt = attempt
+        state = .opening
+        signInTask = Task { await runSignIn(url, attempt: attempt) }
     }
 
     /// Opens the address of the same sign-in again, with the same code.
@@ -101,12 +105,13 @@ public final class ConnectModel {
     }
 
     /// Ends a sign-in that is starting or waiting, and goes back to the address that was found. An approval that
-    /// arrives before the polling stops still adds the installation.
+    /// arrives before the polling stops still adds the installation, without touching the window. Once the token is
+    /// here there is nothing to cancel: the sign-in finishes on its own.
     public func cancel() {
-        guard let task = signInTask else { return }
+        guard let task = signInTask, state != .finishing else { return }
         task.cancel()
         signInTask = nil
-        isStarting = false
+        currentAttempt = nil
         state = foundURL == nil ? .empty : .found(name: foundName)
     }
 
@@ -131,24 +136,31 @@ public final class ConnectModel {
     private func startCheck(waiting: Bool) {
         checkTask?.cancel()
         checkTask = nil
-        let url: URL
+        let parsed: URL?
+        let verdict: ConnectState
         switch parse(address) {
         case .empty:
             state = .empty
             return
         case .insecure:
-            state = .insecureAddress
-            return
+            parsed = nil
+            verdict = .insecureAddress
         case .invalid:
-            state = .notYak
-            return
-        case .address(let parsed): url = parsed
+            parsed = nil
+            verdict = .notYak
+        case .address(let value):
+            parsed = value
+            verdict = .checking
         }
         state = .checking
         checkTask = Task { [clock] in
             guard !Task.isCancelled else { return }
             if waiting {
                 do { try await clock.sleep(for: Self.quietTime) } catch { return }
+            }
+            guard let url = parsed else {
+                state = verdict
+                return
             }
             await check(url)
         }
@@ -201,34 +213,45 @@ public final class ConnectModel {
 
     // MARK: Signing in
 
-    private func runSignIn(_ url: URL) async {
+    private func runSignIn(_ url: URL, attempt: UUID) async {
         do {
             let flow = try await pairing.startDeviceFlow(address: url, device: device())
-            guard !Task.isCancelled else { return }
+            guard currentAttempt == attempt else { return }
             let browser = Self.browserURL(for: url, code: flow.code.userCode)
             browserURL = browser
-            isStarting = false
             state = .waiting(code: flow.code.userCode)
             if let browser { openURL(browser) }
-            let instance = try await pairing.waitForApproval(flow)
-            await finish(instance)
+            let instance = try await pairing.waitForApproval(
+                flow,
+                onTokenReceived: { [weak self] in
+                    Task { @MainActor in self?.tokenArrived(attempt) }
+                })
+            finish(instance, attempt: attempt)
         } catch {
-            guard !Task.isCancelled else { return }
+            guard currentAttempt == attempt else { return }
             end(with: error)
         }
     }
 
-    /// An approval that won against a cancel still counts: the sign-in is stored, so the installation is added.
-    private func finish(_ instance: Instance) async {
-        await connected(instance)
-        if !Task.isCancelled { signInTask = nil }
-        isStarting = false
+    private func tokenArrived(_ attempt: UUID) {
+        if currentAttempt == attempt { state = .finishing }
+    }
+
+    /// The sign-in is stored. The installation is added whatever the window did meanwhile, on its own task so that
+    /// neither a slow start of the session nor a closed window holds it back. The window changes only when this is
+    /// still the current attempt.
+    private func finish(_ instance: Instance, attempt: UUID) {
+        let connected = connected
+        Task { await connected(instance) }
+        guard currentAttempt == attempt else { return }
+        signInTask = nil
+        currentAttempt = nil
         state = .connected(instance)
     }
 
     private func end(with problem: PairingProblem) {
         signInTask = nil
-        isStarting = false
+        currentAttempt = nil
         if case .other = problem { state = .failed } else { state = Self.state(for: problem) }
     }
 

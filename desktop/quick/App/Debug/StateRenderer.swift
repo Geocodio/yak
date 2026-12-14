@@ -49,34 +49,36 @@
 
     @MainActor private enum ConnectScenes {
         static var all: [DebugScene] {
-            let states: [(String, ConnectState, String, Bool, Bool)] = [
-                ("connect-empty", .empty, "", false, false),
-                ("connect-checking", .checking, "yak.example.com", false, false),
-                ("connect-found", .found(name: "Example"), "yak.example.com", false, false),
-                ("connect-no-answer", .noAnswer, "yak.example.com", false, false),
-                ("connect-not-yak", .notYak, "example.com", false, false),
-                ("connect-insecure", .insecureAddress, "http\u{3A}//yak.example.com", false, false),
-                ("connect-yak-too-old", .tooOld, "yak.example.com", false, false),
-                ("connect-app-too-old", .appTooOld, "yak.example.com", false, false),
-                ("connect-waiting", .waiting(code: "KTRM-4821"), "yak.example.com", false, true),
-                ("connect-ended", .ended, "yak.example.com", false, false),
-                ("connect-failed", .failed, "yak.example.com", false, false),
-                (
-                    "connect-connected",
-                    .connected(
-                        Instance(
-                            url: URL(string: "https://yak.example.com")!, name: "Example", userName: "Sam",
-                            lastUsedAt: Date())),
-                    "yak.example.com", false, true
-                ),
+            let address = "yak.example.com"
+            func connected(_ name: String) -> ConnectState {
+                .connected(
+                    Instance(url: URL(string: "https://\(address)")!, name: name, userName: "Sam", lastUsedAt: Date()))
+            }
+            let longName = "The engineering team's shared Yak for every repository of the platform group"
+            let states: [(name: String, state: ConnectState, address: String, isLocked: Bool)] = [
+                ("connect-empty", .empty, "", false),
+                ("connect-checking", .checking, address, false),
+                ("connect-found", .found(name: "Example"), address, false),
+                ("connect-no-answer", .noAnswer, address, false),
+                ("connect-not-yak", .notYak, "example.com", false),
+                ("connect-insecure", .insecureAddress, "http://yak.example.com", false),
+                ("connect-yak-too-old", .tooOld, address, false),
+                ("connect-app-too-old", .appTooOld, address, false),
+                ("connect-opening", .opening, address, true),
+                ("connect-waiting", .waiting(code: "KTRM-4821"), address, true),
+                ("connect-finishing", .finishing, address, true),
+                ("connect-ended", .ended, address, false),
+                ("connect-failed", .failed, address, false),
+                ("connect-connected", connected("Example"), address, true),
+                ("connect-longest", connected(longName), address, true),
             ]
-            return states.map { name, state, address, isStarting, isLocked in
+            return states.map { entry in
                 DebugScene(
-                    name: name, size: CGSize(width: 520, height: 480),
+                    name: entry.name, size: ConnectView.size,
                     view: AnyView(
                         ConnectView(
-                            address: .constant(address), state: state, isStarting: isStarting,
-                            isFieldLocked: isLocked, actions: ConnectActions())))
+                            address: .constant(entry.address), state: entry.state, isFieldLocked: entry.isLocked,
+                            actions: ConnectActions())))
             }
         }
     }

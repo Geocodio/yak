@@ -22,7 +22,7 @@ final class ConnectWindowController: NSObject, NSWindowDelegate {
         let model = makeModel()
         self.model = model
         let window = ConnectWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 480),
+            contentRect: NSRect(x: 0, y: 0, width: ConnectView.size.width, height: ConnectView.size.height),
             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -36,7 +36,11 @@ final class ConnectWindowController: NSObject, NSWindowDelegate {
             if model.isSigningIn { model.cancel() } else { self.window?.close() }
         }
         window.contentView = NSHostingView(
-            rootView: ConnectScreen(model: model, close: { [weak window] in window?.close() }))
+            rootView: ConnectScreen(
+                model: model, close: { [weak window] in window?.close() },
+                bringToFront: { [weak self] in
+                    if let window = self?.window { self?.bringToFront(window) }
+                }))
         window.center()
         self.window = window
         bringToFront(window)
@@ -45,6 +49,8 @@ final class ConnectWindowController: NSObject, NSWindowDelegate {
     private func bringToFront(_ window: NSWindow) {
         NSApplication.shared.activate()
         window.makeKeyAndOrderFront(nil)
+        // The browser is the active app when a sign-in ends, so the window is ordered forward regardless.
+        window.orderFrontRegardless()
     }
 
     func windowWillClose(_ notification: Notification) {

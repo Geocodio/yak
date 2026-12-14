@@ -96,6 +96,10 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
 @MainActor private final class Outcomes {
     var opened: [URL] = []
     var connected: [Instance] = []
+    /// How many times the installation was added, which ends after the session has started.
+    var added = 0
+    /// When set, adding the installation waits until the gate opens.
+    var holdsAdding: Gate?
 }
 
 @MainActor private final class Harness {
@@ -143,7 +147,9 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
             openURL: { outcomes.opened.append($0) },
             connected: { instance in
                 outcomes.connected.append(instance)
+                await outcomes.holdsAdding?.wait()
                 await sessions.add(instance)
+                outcomes.added += 1
             })
         transport.route("me", .body(200, meBody))
     }
@@ -160,7 +166,7 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
 
     /// The model has finished the sign-in `times` times: the installation is added and the field is free again.
     func isConnected(times: Int) -> Bool {
-        outcomes.connected.count == times && !model.isFieldLocked
+        outcomes.added == times && !model.isFieldLocked
     }
 
     func foundYak(_ name: String = "Acme") async {
@@ -233,9 +239,9 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
     @Test func plainHTTPIsRefusedAndNeverSent() async {
         let harness = Harness()
         harness.transport.route("instance", .body(200, instanceBody("Acme")))
-        harness.model.address = "http://yak.example.com"
+        await harness.type("http://yak.example.com")
         #expect(harness.model.state == .insecureAddress)
-        harness.model.address = "http://localhost:8000"
+        await harness.type("http://localhost:8000")
         #expect(harness.model.state == .insecureAddress)
         #expect(harness.transport.requests.isEmpty)
     }
@@ -246,13 +252,13 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
         await harness.type("http://localhost:8000")
         #expect(harness.model.state == .found(name: "Local"))
         #expect(harness.transport.urls("instance") == ["http://localhost:8000/api/app/v1/instance"])
-        harness.model.address = "http://yak.example.com"
+        await harness.type("http://yak.example.com")
         #expect(harness.model.state == .insecureAddress)
     }
 
     @Test func anAddressThatIsNoHostIsNotAYak() async {
         let harness = Harness()
-        harness.model.address = "not a host"
+        await harness.type("not a host")
         #expect(harness.model.state == .notYak)
         #expect(harness.transport.requests.isEmpty)
     }
@@ -309,6 +315,7 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
             if case .connected = harness.model.state { return true }
             return false
         }
+        await waitUntil("added") { harness.outcomes.added == 1 }
         #expect(harness.outcomes.connected.count == 1)
         #expect(harness.sessions.installations.map(\.url) == [URL(string: "https://yak.example.com")!])
     }
@@ -427,5 +434,165 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
         harness.model.primaryAction()
         #expect(harness.outcomes.opened.count == 2)
         harness.model.cancel()
+    }
+
+    @Test func anUnfinishedAddressShowsNoErrorBeforeTheQuietTime() async {
+        let harness = Harness()
+        harness.transport.route("instance", .body(200, instanceBody("Acme")))
+        harness.model.address = "yak."
+        #expect(harness.model.state == .checking)
+        harness.model.address = "http://yak"
+        #expect(harness.model.state == .checking)
+        harness.model.address = "yak.example.com"
+        await waitUntil("quiet time") { harness.clock.inner.sleeperCount == 1 }
+        harness.clock.inner.tick()
+        await waitUntil("found") { harness.model.state == .found(name: "Acme") }
+    }
+
+    /// The sign-in is approved while the person cancels; the installation is still added.
+    private func approveDuringCancel(_ harness: Harness, gate: Gate) async {
+        await harness.foundYak()
+        harness.transport.route("device/code", .body(200, codeBody()))
+        harness.transport.route("device/token", .gated(gate, pairBody(userID: "1")), refusal("authorization_pending"))
+        harness.model.signIn()
+        await waitUntil("a poll is out") { gate.waitingCount == 1 }
+        harness.model.cancel()
+    }
+
+    @Test func anApprovalThatWinsAgainstACancelAddsTheInstallationAndKeepsTheState() async {
+        let harness = Harness()
+        let gate = Gate()
+        await approveDuringCancel(harness, gate: gate)
+        gate.open()
+        await waitUntil("added") { harness.sessions.installations.count == 1 }
+        for _ in 0..<20 { await Task.yield() }
+        #expect(harness.model.state == .found(name: "Acme"))
+        #expect(!harness.model.isSigningIn)
+    }
+
+    @Test func anApprovalThatWinsAgainstACancelDoesNotTouchAnotherAddress() async {
+        let harness = Harness()
+        let gate = Gate()
+        await approveDuringCancel(harness, gate: gate)
+        await harness.type("other.example.com")
+        gate.open()
+        await waitUntil("added") { harness.sessions.installations.count == 1 }
+        for _ in 0..<20 { await Task.yield() }
+        #expect(harness.model.state == .found(name: "Acme"))
+        #expect(harness.model.address == "other.example.com")
+    }
+
+    @Test func anApprovalThatWinsAgainstACancelDoesNotTouchASecondSignIn() async {
+        let harness = Harness()
+        let gate = Gate()
+        await approveDuringCancel(harness, gate: gate)
+        harness.model.signIn()
+        await waitUntil("second wait") { harness.model.state == .waiting(code: "KTRM-4821") }
+        gate.open()
+        await waitUntil("added") { harness.sessions.installations.count == 1 }
+        for _ in 0..<20 { await Task.yield() }
+        #expect(harness.model.state == .waiting(code: "KTRM-4821"))
+        #expect(harness.model.isSigningIn)
+        harness.model.cancel()
+    }
+
+    @Test func theWindowSaysFinishingFromTheTokenOnAndConnectedWhenTheSignInIsStored() async {
+        let harness = Harness()
+        let gate = Gate()
+        harness.transport.route("me", .gated(gate, meBody))
+        await harness.foundYak()
+        harness.transport.route("device/code", .body(200, codeBody()))
+        harness.transport.route("device/token", refusal("authorization_pending"), .body(200, pairBody(userID: "1")))
+        harness.model.signIn()
+        await waitUntil("finishing") { harness.model.state == .finishing }
+        #expect(harness.model.isFieldLocked)
+        gate.open()
+        await waitUntil("connected") {
+            if case .connected = harness.model.state { return true }
+            return false
+        }
+    }
+
+    @Test func closingTheWindowWhileFinishingDoesNotLoseTheSignIn() async {
+        let harness = Harness()
+        let gate = Gate()
+        harness.transport.route("me", .gated(gate, meBody))
+        await harness.foundYak()
+        harness.transport.route("device/code", .body(200, codeBody()))
+        harness.transport.route("device/token", .body(200, pairBody(userID: "1")))
+        harness.model.signIn()
+        await waitUntil("finishing") { harness.model.state == .finishing }
+        harness.model.cancel()
+        #expect(harness.model.state == .finishing)
+        gate.open()
+        await waitUntil("added") { harness.sessions.installations.count == 1 }
+    }
+
+    @Test func connectedDoesNotWaitForTheSessionToStart() async {
+        let harness = Harness()
+        let hold = Gate()
+        harness.outcomes.holdsAdding = hold
+        await harness.foundYak()
+        harness.transport.route("device/code", .body(200, codeBody()))
+        harness.transport.route("device/token", .body(200, pairBody(userID: "1")))
+        harness.model.signIn()
+        await waitUntil("connected") {
+            if case .connected = harness.model.state { return true }
+            return false
+        }
+        #expect(harness.sessions.installations.isEmpty)
+        hold.open()
+        await waitUntil("added") { harness.sessions.installations.count == 1 }
+    }
+
+    @Test func troubleWithTheNetworkWhileWaitingDoesNotEndTheWait() async {
+        let harness = Harness()
+        await harness.foundYak()
+        harness.transport.route("device/code", .body(200, codeBody()))
+        harness.transport.route(
+            "device/token", .fail(.notConnectedToInternet), .body(502, "<html></html>"), .fail(.timedOut),
+            refusal("authorization_pending"), .body(200, pairBody(userID: "1")))
+        harness.model.signIn()
+        await waitUntil("connected") {
+            if case .connected = harness.model.state { return true }
+            return false
+        }
+    }
+
+    @Test func twoPressesStartOneSignIn() async {
+        let harness = Harness()
+        let gate = Gate()
+        await harness.foundYak()
+        harness.transport.route("device/code", .gated(gate, codeBody()))
+        harness.transport.route("device/token", refusal("authorization_pending"))
+        harness.model.signIn()
+        harness.model.signIn()
+        harness.model.primaryAction()
+        await waitUntil("the code is requested") { gate.waitingCount == 1 }
+        gate.open()
+        await waitUntil("waiting") { harness.model.state == .waiting(code: "KTRM-4821") }
+        #expect(harness.transport.urls("device/code").count == 1)
+        #expect(harness.outcomes.opened.count == 1)
+        harness.model.cancel()
+    }
+
+    @Test func cancelWorksWhileTheCodeIsRequested() async {
+        let harness = Harness()
+        let gate = Gate()
+        await harness.foundYak()
+        harness.transport.route("device/code", .gated(gate, codeBody()))
+        harness.transport.route("device/token", refusal("authorization_pending"))
+        harness.model.signIn()
+        await waitUntil("the code is requested") { gate.waitingCount == 1 }
+        #expect(harness.model.state == .opening)
+        harness.model.cancel()
+        #expect(harness.model.state == .found(name: "Acme"))
+        #expect(!harness.model.isFieldLocked)
+        gate.open()
+        for _ in 0..<20 { await Task.yield() }
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(harness.model.state == .found(name: "Acme"))
+        #expect(harness.outcomes.opened.isEmpty)
+        #expect(harness.transport.urls("device/token").isEmpty)
     }
 }

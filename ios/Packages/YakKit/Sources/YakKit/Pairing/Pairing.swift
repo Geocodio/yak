@@ -123,8 +123,11 @@ public actor Pairing {
     }
 
     /// Polls until the person approves on the dashboard. Cancelling the calling task throws
-    /// `.cancelled`. Waiting stops with `.codeExpired` once the code's lifetime has passed.
-    public func waitForApproval(_ flow: PendingDeviceFlow) async throws(PairingProblem) -> Instance {
+    /// `.cancelled`. Waiting stops with `.codeExpired` once the code's lifetime has passed. `onTokenReceived` fires
+    /// once, when the token answer has arrived and before it is stored, which can take a while on a slow instance.
+    public func waitForApproval(
+        _ flow: PendingDeviceFlow, onTokenReceived: (@Sendable () -> Void)? = nil
+    ) async throws(PairingProblem) -> Instance {
         let client = makeClient(flow.url)
         // The server's numbers are untrusted: keep the interval in a sane range so arithmetic cannot overflow.
         var interval = min(max(flow.code.interval, 1), Self.maximumInterval)
@@ -137,11 +140,14 @@ public actor Pairing {
             do {
                 let response = try await client.send(
                     .pollDeviceToken(deviceCode: flow.code.deviceCode, requestID: flow.requestID))
+                onTokenReceived?()
                 return try await store(response, url: flow.url, client: client)
             } catch let failure as APIFailure {
                 // A dropped request is no answer from the instance: keep polling until the code expires.
                 if case .network(let code) = failure, code != .cancelled { continue }
                 if case .server(let error) = failure, error.code == "authorization_pending" { continue }
+                // A gateway that cannot reach the instance for a moment is no answer from the instance.
+                if case .server(let error) = failure, [502, 503, 504].contains(error.status) { continue }
                 if case .server(let error) = failure, error.code == "slow_down" {
                     interval = min(interval + Self.slowDownStep, Self.maximumInterval)
                     continue

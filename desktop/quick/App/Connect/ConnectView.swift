@@ -9,9 +9,11 @@ struct ConnectActions {
 
 /// The Connect window drawn from plain values, so the debug renderer can show every state without a model.
 struct ConnectView: View {
+    /// Tall enough for the longest message (three lines) with the footer under it and the usual margin.
+    static let size = CGSize(width: 520, height: 520)
+
     @Binding var address: String
     let state: ConnectState
-    let isStarting: Bool
     let isFieldLocked: Bool
     let actions: ConnectActions
 
@@ -19,7 +21,7 @@ struct ConnectView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Image("walker")
+            Image(state == .noAnswer ? "sleeping" : "walker")
                 .resizable()
                 .frame(width: 120, height: 120)
                 .padding(.top, 44 + 20 - 22)
@@ -50,9 +52,14 @@ struct ConnectView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 60)
-        .frame(width: 520, height: 480)
+        .frame(width: ConnectView.size.width, height: ConnectView.size.height)
         .background(Theme.background)
-        .onChange(of: state) { _, new in announce(new) }
+        .onChange(of: state) { _, new in
+            if let text = ConnectCopy.announcement(for: new) { AccessibilityNotification.Announcement(text).post() }
+        }
+        .onChange(of: isFieldLocked) { _, locked in
+            if !locked { isFieldFocused = true }
+        }
     }
 
     // MARK: Field
@@ -62,21 +69,36 @@ struct ConnectView: View {
             Text("Yak address")
                 .font(.system(size: 13.5, weight: .semibold))
                 .foregroundStyle(Theme.text)
-            TextField(text: $address) { Text("Yak address") }
+            fieldBox
+        }
+    }
+
+    /// The field, or its text when a sign-in holds the address: a field that is open for edit cannot be locked.
+    @ViewBuilder private var fieldBox: some View {
+        Group {
+            if isFieldLocked {
+                Text(address)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel("Yak address")
+                    .accessibilityValue(address)
+            } else {
+                TextField(
+                    text: $address,
+                    prompt: Text("yak.example.com").foregroundStyle(Theme.textMuted)
+                ) { Text("Yak address") }
                 .labelsHidden()
                 .textFieldStyle(.plain)
-                .font(.system(size: 15))
-                .foregroundStyle(Theme.text)
-                .padding(.horizontal, 13)
-                .frame(height: 42)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(fieldBorder, lineWidth: 1))
                 .focused($isFieldFocused)
-                .allowsHitTesting(!isFieldLocked)
-                .focusable(!isFieldLocked)
                 .accessibilityLabel("Yak address")
                 .onAppear { isFieldFocused = true }
+            }
         }
+        .font(.system(size: 15))
+        .foregroundStyle(Theme.text)
+        .padding(.horizontal, 13)
+        .frame(height: 42)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(fieldBorder, lineWidth: 1))
     }
 
     private var fieldBorder: Color {
@@ -89,17 +111,16 @@ struct ConnectView: View {
     // MARK: Message
 
     @ViewBuilder private var message: some View {
-        let row = messageRow
-        if let row {
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                row.icon
-                row.text
+        if let text = ConnectCopy.message(for: state) {
+            HStack(alignment: .top, spacing: 7) {
+                icon.frame(height: Self.messageLineHeight)
+                Text(text)
                     .font(.system(size: 13.5))
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(row.color)
+            .foregroundStyle(messageColor)
             .padding(.top, 9)
             .padding(.bottom, 20)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -109,53 +130,27 @@ struct ConnectView: View {
         }
     }
 
-    private struct MessageRow {
-        var icon: AnyView
-        var text: Text
-        var color: Color
-    }
+    /// The height of the first line of the message, so an icon sits in the middle of it.
+    private static let messageLineHeight: CGFloat = 18
 
-    private var messageRow: MessageRow? {
+    @ViewBuilder private var icon: some View {
         switch state {
-        case .empty: nil
-        case .checking: row(spinner, Text("Looking for Yak"), Theme.textMuted)
-        case .found: row(symbol("checkmark"), Text("Found Yak. This app works with it."), Theme.ok)
-        case .noAnswer:
-            row(
-                symbol("wifi.slash"), Text("No answer from this address. Check your connection or VPN."),
-                Theme.warning)
-        case .notYak:
-            row(
-                symbol("exclamationmark.triangle"),
-                Text("There is no Yak at this address. Use the address you open in the browser."), Theme.failure)
-        case .insecureAddress:
-            row(symbol("exclamationmark.triangle"), Text("Use an address that starts with https."), Theme.failure)
-        case .tooOld:
-            row(
-                symbol("exclamationmark.triangle"),
-                Text("This Yak needs an update before the Mac app works with it. Ask the person who runs it."),
-                Theme.warning)
-        case .appTooOld:
-            row(
-                symbol("exclamationmark.triangle"),
-                Text("This app is too old for this Yak. Update the app, then try again."), Theme.warning)
-        case .waiting(let code):
-            row(
-                spinner, Text("Approve this Mac in your browser. The code there must be **\(code)**."),
-                Theme.textMuted)
-        case .ended:
-            row(
-                symbol("clock"), Text("The sign-in was not approved in time. Start again when you are ready."),
-                Theme.warning)
-        case .failed:
-            row(symbol("exclamationmark.triangle"), Text("The sign-in did not finish. Try again."), Theme.warning)
-        case .connected(let instance):
-            row(symbol("checkmark"), Text("Connected to \(instance.name)."), Theme.ok)
+        case .checking, .opening, .waiting, .finishing: ConnectSpinner()
+        case .found, .connected: symbol("checkmark")
+        case .noAnswer: symbol("wifi.slash")
+        case .ended: symbol("clock")
+        case .notYak, .insecureAddress, .tooOld, .appTooOld, .failed: symbol("exclamationmark.triangle")
+        case .empty: EmptyView()
         }
     }
 
-    private func row(_ icon: some View, _ text: Text, _ color: Color) -> MessageRow {
-        MessageRow(icon: AnyView(icon), text: text, color: color)
+    private var messageColor: Color {
+        switch state {
+        case .checking, .opening, .waiting, .finishing, .empty: Theme.textMuted
+        case .found, .connected: Theme.ok
+        case .notYak, .insecureAddress: Theme.failure
+        case .noAnswer, .tooOld, .appTooOld, .ended, .failed: Theme.warning
+        }
     }
 
     private func symbol(_ name: String) -> some View {
@@ -164,8 +159,6 @@ struct ConnectView: View {
             .frame(width: 15, height: 15)
             .accessibilityHidden(true)
     }
-
-    private var spinner: some View { ConnectSpinner() }
 
     private var showsFooter: Bool {
         switch state {
@@ -178,10 +171,10 @@ struct ConnectView: View {
 
     @ViewBuilder private var buttons: some View {
         switch state {
-        case .empty, .checking, .notYak, .insecureAddress:
+        case .empty, .checking, .notYak, .insecureAddress, .opening:
             primaryButton("Sign in with your browser", isEnabled: false)
         case .found:
-            primaryButton("Sign in with your browser", isEnabled: !isStarting, showsLink: true)
+            primaryButton("Sign in with your browser", showsLink: true)
         case .noAnswer:
             primaryButton("Try again")
         case .tooOld, .appTooOld:
@@ -193,6 +186,8 @@ struct ConnectView: View {
                     .buttonStyle(ConnectSecondaryButtonStyle())
                     .keyboardShortcut(.cancelAction)
             }
+        case .finishing:
+            primaryButton("Open the browser again", isEnabled: false)
         case .ended, .failed:
             primaryButton("Start again")
         case .connected:
@@ -215,30 +210,6 @@ struct ConnectView: View {
         .buttonStyle(ConnectPrimaryButtonStyle())
         .disabled(!isEnabled)
         .keyboardShortcut(.defaultAction)
-    }
-
-    // MARK: Announcements
-
-    private func announce(_ new: ConnectState) {
-        let text: String? =
-            switch new {
-            case .empty, .connected: nil
-            case .checking: String(localized: "Looking for Yak")
-            case .found: String(localized: "Found Yak. This app works with it.")
-            case .noAnswer: String(localized: "No answer from this address. Check your connection or VPN.")
-            case .notYak:
-                String(localized: "There is no Yak at this address. Use the address you open in the browser.")
-            case .insecureAddress: String(localized: "Use an address that starts with https.")
-            case .tooOld:
-                String(
-                    localized: "This Yak needs an update before the Mac app works with it. Ask the person who runs it.")
-            case .appTooOld: String(localized: "This app is too old for this Yak. Update the app, then try again.")
-            case .waiting(let code):
-                String(localized: "Approve this Mac in your browser. The code there must be \(code).")
-            case .ended: String(localized: "The sign-in was not approved in time. Start again when you are ready.")
-            case .failed: String(localized: "The sign-in did not finish. Try again.")
-            }
-        if let text { AccessibilityNotification.Announcement(text).post() }
     }
 }
 
@@ -295,17 +266,17 @@ private struct ConnectSecondaryButtonStyle: ButtonStyle {
 struct ConnectScreen: View {
     @Bindable var model: ConnectModel
     let close: () -> Void
+    let bringToFront: () -> Void
     @State private var closeTask: Task<Void, Never>?
 
     var body: some View {
         ConnectView(
-            address: $model.address, state: model.state, isStarting: model.isStarting,
-            isFieldLocked: model.isFieldLocked,
+            address: $model.address, state: model.state, isFieldLocked: model.isFieldLocked,
             actions: ConnectActions(primary: model.primaryAction, cancel: model.cancel)
         )
         .onChange(of: model.state) { _, new in
             guard case .connected = new else { return }
-            NSApplication.shared.activate()
+            bringToFront()
             closeTask = Task {
                 try? await Task.sleep(for: .seconds(1.6))
                 if !Task.isCancelled { close() }

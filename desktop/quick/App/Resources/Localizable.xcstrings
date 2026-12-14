@@ -1,16 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Approve this Mac in your browser. The code there must be %@." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Approve this Mac in your browser. The code there must be %@."
-          }
-        }
-      }
-    },
     "Approve this Mac in your browser. The code there must be **%@**." : {
       "localizations" : {
         "en" : {
@@ -111,6 +101,16 @@
         }
       }
     },
+    "Opening your browser" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening your browser"
+          }
+        }
+      }
+    },
     "Quit Yak" : {
       "localizations" : {
         "en" : {
@@ -127,6 +127,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sign in with your browser"
+          }
+        }
+      }
+    },
+    "Signing you in" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signing you in"
           }
         }
       }
@@ -237,6 +247,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your browser opens, you approve this Mac, and you come back here signed in."
+          }
+        }
+      }
+    },
+    "yak.example.com" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yak.example.com"
           }
         }
       }
