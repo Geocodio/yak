@@ -91,6 +91,12 @@ it('rejects invalid api blocks at the top level and under an app', function (str
     'parent path' => ['  openapi: ../x.yml', 'openapi: must be a path inside the repository'],
     'absolute path' => ['  openapi: /etc/x', 'openapi: must be a path inside the repository'],
     'trailing line break' => ['  openapi: "x.yml\\n"', 'openapi: must be a path inside the repository'],
+    'empty openapi' => ["  openapi: ''", 'openapi'],
+    'empty base path' => ["  base_path: ''", 'base_path'],
+    'empty label' => ["  test_keys:\n    - {label: '', command: c, in: bearer}", 'test_keys.0.label'],
+    'blank label' => ["  test_keys:\n    - {label: '  ', command: c, in: bearer}", 'test_keys.0.label'],
+    'empty command' => ["  test_keys:\n    - {label: A, command: '', in: bearer}", 'test_keys.0.command'],
+    'blank command' => ["  test_keys:\n    - {label: A, command: '  ', in: bearer}", 'test_keys.0.command'],
     'base path without slash' => ['  base_path: v2', 'base_path: must start with /'],
     'cookie placement' => ["  test_keys:\n    - {label: A, command: c, in: cookie, name: n}", 'test_keys.0.in'],
     'query without name' => ["  test_keys:\n    - {label: A, command: c, in: query}", 'test_keys.0.name: is required when in is query or header'],
@@ -108,3 +114,25 @@ it('rejects invalid api blocks at the top level and under an app', function (str
     'unknown key' => ['  foo: 1', 'foo: unknown key'],
     'unknown key in a test key' => ["  test_keys:\n    - {label: A, command: c, in: bearer, extra: 1}", 'test_keys.0.extra: unknown key'],
 ]);
+
+it('rejects an api block that is not a mapping, null like the other blocks', function (string $yaml, string $expected) {
+    expect(implode(';', parsePreviewApi($yaml)))->toContain($expected);
+})->with([
+    'scalar under an app' => ["apps:\n  - name: web\n    api: 5\n", 'apps.0.api'],
+    'null under an app' => ["apps:\n  - name: web\n    api:\n", 'apps.0.api'],
+    'null at the top level' => ["api:\n", 'api: '],
+]);
+
+it('keeps the schema as strict as the parser about empty strings', function () {
+    $schema = json_decode(file_get_contents(dirname(__DIR__, 3) . '/schemas/preview.schema.json'), true);
+    $api = $schema['$defs']['api']['properties'];
+    $key = $api['test_keys']['items']['properties'];
+    $matches = fn (string $pattern, string $value): bool => preg_match('#' . str_replace('#', '\\#', $pattern) . '#D', $value) === 1;
+
+    expect($matches($api['openapi']['pattern'], ''))->toBeFalse()
+        ->and($matches($api['base_path']['pattern'], ''))->toBeFalse()
+        ->and($matches($key['label']['pattern'], '  '))->toBeFalse()
+        ->and($matches($key['command']['pattern'], ''))->toBeFalse()
+        ->and($matches($key['command']['pattern'], 'echo k'))->toBeTrue()
+        ->and($schema['$defs']['api']['type'])->toBe('object');
+});

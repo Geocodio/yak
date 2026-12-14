@@ -130,12 +130,14 @@
                 "not": {
                   "pattern": "^\\s*[Nn][Oo][Nn][Ee]\\s*$"
                 },
-                "description": "What a person sees. Unique, and not none."
+                "description": "What a person sees. Unique, and not none.",
+                "pattern": "\\S"
               },
               "command": {
                 "type": "string",
                 "maxLength": 2000,
-                "description": "Runs in the sandbox and prints the key, nothing else."
+                "description": "Runs in the sandbox and prints the key, nothing else.",
+                "pattern": "\\S"
               },
               "in": {
                 "enum": [

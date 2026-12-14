@@ -181,8 +181,8 @@ class RepositoryConfigParser
     private function apiRules(string $prefix): array
     {
         return [
-            "{$prefix}.openapi" => ['sometimes', 'string', 'max:500', 'regex:' . self::OBJECT_KEY . 'D'],
-            "{$prefix}.base_path" => ['sometimes', 'string', 'max:200', 'starts_with:/'],
+            "{$prefix}.openapi" => ['sometimes', 'filled', 'string', 'max:500', 'regex:' . self::OBJECT_KEY . 'D'],
+            "{$prefix}.base_path" => ['sometimes', 'filled', 'string', 'max:200', 'starts_with:/'],
             "{$prefix}.test_keys" => ['sometimes', 'array', 'max:5'],
             "{$prefix}.test_keys.*" => ['array'],
             "{$prefix}.test_keys.*.label" => ['required', 'string', 'max:40', 'distinct', function (string $attribute, mixed $value, \Closure $fail): void {
@@ -258,6 +258,7 @@ class RepositoryConfigParser
                 'apps.*.path' => ['sometimes', 'string', 'starts_with:/'],
                 'api' => ['sometimes', 'array', 'missing_with:apps'],
                 ...$this->apiRules('api'),
+                'apps.*.api' => ['sometimes', 'array'],
                 ...$this->apiRules('apps.*.api'),
             ],
             'risk-profile.yml' => [
