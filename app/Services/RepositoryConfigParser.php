@@ -25,6 +25,12 @@ class RepositoryConfigParser
 
     private const OBJECT_KEY = '#^(?!/)(?!.*\.\.)[A-Za-z0-9_./-]+$#';
 
+    /** A path inside the checkout: relative, no `..` segment, no control characters. */
+    private const RELATIVE_PATH = '#^(?!/)(?!(?:.*/)?\.\.(?:/|$))[^\x00-\x1f\x7f]+$#';
+
+    /** Upper-case names, without the ones that change how the command runs. */
+    private const SECRET_NAME = '/^(?!YAK_)(?!(?:PATH|HOME|USER|SHELL|PWD|LD_PRELOAD|LD_LIBRARY_PATH)$)[A-Z][A-Z0-9_]{0,63}$/';
+
     private const PATH_GLOB = '#^[A-Za-z0-9_./*?\-]+$#';
 
     /**
@@ -39,7 +45,10 @@ class RepositoryConfigParser
             'walkthrough' => ['public_site_url' => []],
             'pull_requests' => ['large_change_lines' => []],
             'co_owner_gate' => ['mode' => []],
-            'data' => ['name' => [], 'prefix' => [], 'version_key' => [], 'mount_path' => [], 'size_gb' => []],
+            'data' => [
+                'name' => [], 'mount_path' => [], 'command' => [], 'prefix' => [], 'version_key' => [],
+                'version_file' => [], 'secrets' => [], 'check_every_hours' => [], 'size_gb' => [],
+            ],
             'review' => [
                 'enabled' => [], 'exclude_paths' => [], 'comment_style' => [], 'deep' => ['enabled' => []],
                 'approval' => [
@@ -168,10 +177,15 @@ class RepositoryConfigParser
                 'co_owner_gate' => ['sometimes', 'array'],
                 'co_owner_gate.mode' => ['sometimes', Rule::in(['off', 'enforce'])],
                 'data' => ['sometimes', 'array'],
-                'data.name' => ['required_with:data', 'string', 'max:40', 'regex:/^[a-z0-9-]+$/'],
-                'data.prefix' => ['required_with:data', 'string', 'max:500', 'regex:' . self::OBJECT_KEY],
-                'data.version_key' => ['required_with:data', 'string', 'max:500', 'regex:' . self::OBJECT_KEY],
+                'data.name' => ['required_with:data', 'string', 'max:40', 'regex:/^[A-Za-z0-9][A-Za-z0-9 _-]*$/'],
                 'data.mount_path' => ['required_with:data', 'string', 'max:200', 'regex:#^/(?!.*\.\.)[A-Za-z0-9_./-]+$#', 'not_in:/,/workspace,/results'],
+                'data.command' => ['exclude_without:data', 'required_without:data.prefix', 'prohibits:data.prefix,data.version_key', 'string', 'max:500'],
+                'data.prefix' => ['exclude_without:data', 'required_without:data.command', 'prohibits:data.version_file,data.secrets', 'string', 'max:500', 'regex:' . self::OBJECT_KEY],
+                'data.version_key' => ['required_with:data.prefix', 'string', 'max:500', 'regex:' . self::OBJECT_KEY],
+                'data.version_file' => ['string', 'max:200', 'regex:' . self::RELATIVE_PATH],
+                'data.secrets' => ['array', 'max:10'],
+                'data.secrets.*' => ['required', 'string', 'distinct', 'regex:' . self::SECRET_NAME],
+                'data.check_every_hours' => ['sometimes', 'integer', 'between:1,168'],
                 'data.size_gb' => ['sometimes', 'integer', 'min:1'],
                 'review' => ['sometimes', 'array'],
                 'review.enabled' => ['sometimes', 'boolean'],

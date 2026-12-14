@@ -116,6 +116,14 @@ it('refuses a repository with no data section', function () {
     Process::assertNothingRan();
 });
 
+it('refuses a repository that names its own data command', function () {
+    Process::fake();
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme\n  mount_path: /data\n  command: .yak/data.sh\n"]);
+
+    expect(fn () => app(DatasetFetcher::class)->fetch($this->repository, 'v1'))->toThrow(DatasetFetchRefused::class, 'own data command');
+    Process::assertNothingRan();
+});
+
 it('records a scrubbed failure, keeps the current version and deletes the sandbox', function () {
     $dataset = Dataset::factory()->create(['repository_id' => $this->repository->id, 'volume_name' => 'yak-data-demo']);
     $current = DatasetVersion::factory()->create(['dataset_id' => $dataset->id, 'version' => 'v1', 'status' => DatasetVersionStatus::Ready]);

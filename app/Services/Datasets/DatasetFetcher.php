@@ -91,6 +91,10 @@ class DatasetFetcher
             throw new DatasetFetchRefused("Repository {$repository->slug} declares no data section.");
         }
 
+        if ($config->isCommand()) {
+            throw new DatasetFetchRefused("Repository {$repository->slug} names its own data command, which this fetcher does not run.");
+        }
+
         $existing = Dataset::where('repository_id', $repository->id)->first();
         if ($existing?->size_cap_gb !== null && $config->sizeGb !== null && $config->sizeGb > $existing->size_cap_gb) {
             throw new DatasetFetchRefused("Declared size {$config->sizeGb} GB is above the {$existing->size_cap_gb} GB cap.");

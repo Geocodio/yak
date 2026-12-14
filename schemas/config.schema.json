@@ -81,32 +81,18 @@
     },
     "data": {
       "type": "object",
-      "description": "A dataset Yak fetches once from the S3-compatible store and clones into every sandbox and preview of this repository.",
+      "description": "A large shared dataset that Yak keeps current and clones into every sandbox and preview of this repository. Either the repository names its own download command, or Yak fetches a prefix from the S3-compatible store.",
       "additionalProperties": false,
       "required": [
         "name",
-        "prefix",
-        "version_key",
         "mount_path"
       ],
       "properties": {
         "name": {
           "type": "string",
           "maxLength": 40,
-          "pattern": "^[a-z0-9-]+$",
-          "description": "The dataset name: lowercase letters, digits and dashes."
-        },
-        "prefix": {
-          "type": "string",
-          "maxLength": 500,
-          "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9_./-]+$",
-          "description": "The object key prefix in the bucket. No leading slash and no '..'. The dataset for version V is under <prefix>/<V>/."
-        },
-        "version_key": {
-          "type": "string",
-          "maxLength": 500,
-          "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9_./-]+$",
-          "description": "The object whose first line is the current version string."
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9 _-]*$",
+          "description": "The dataset name: letters, digits, spaces, underscores and dashes. Starts with a letter or digit."
         },
         "mount_path": {
           "type": "string",
@@ -121,12 +107,98 @@
           },
           "description": "Where the dataset is mounted in the sandbox: absolute, no '..', not / or /workspace or /results."
         },
+        "command": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "The command Yak runs from a checkout of the default branch to fill $YAK_DATA_DIR. Exclusive with prefix."
+        },
+        "prefix": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9_./-]+$",
+          "description": "The object key prefix in the bucket. No leading slash and no '..'. The dataset for version V is under <prefix>/<V>/."
+        },
+        "version_key": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9_./-]+$",
+          "description": "The object whose first line is the current version string."
+        },
+        "version_file": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^(?!/)(?!(?:.*/)?\\.\\.(?:/|$))[^\\u0000-\\u001f\\u007f]+$",
+          "description": "A file in the checkout whose first line is the data version of that branch. Relative, no '..'. Only with command."
+        },
+        "secrets": {
+          "type": "array",
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(?!YAK_)(?!(?:PATH|HOME|USER|SHELL|PWD|LD_PRELOAD|LD_LIBRARY_PATH)$)[A-Z][A-Z0-9_]{0,63}$"
+          },
+          "description": "Names of Yak secrets passed to the command as environment variables. Only with command."
+        },
+        "check_every_hours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 168,
+          "default": 24,
+          "description": "How often Yak checks for new data, in hours."
+        },
         "size_gb": {
           "type": "integer",
           "minimum": 1,
           "description": "An optional size hint in GB shown to admins. The enforced cap is set by an admin."
         }
-      }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "command"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "prefix"
+                ]
+              },
+              {
+                "required": [
+                  "version_key"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "prefix",
+            "version_key"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "command"
+                ]
+              },
+              {
+                "required": [
+                  "version_file"
+                ]
+              },
+              {
+                "required": [
+                  "secrets"
+                ]
+              }
+            ]
+          }
+        }
+      ]
     },
     "review": {
       "type": "object",
@@ -150,7 +222,10 @@
         },
         "comment_style": {
           "type": "string",
-          "enum": ["labels", "plain"],
+          "enum": [
+            "labels",
+            "plain"
+          ],
           "description": "How Yak words its pull request comments: labels (a bracketed label first) or plain (the severity in words, then the sentence)."
         },
         "exclude_paths": {

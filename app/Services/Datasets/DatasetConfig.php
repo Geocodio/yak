@@ -13,13 +13,35 @@ use App\Services\RepositoryConfig;
  */
 final readonly class DatasetConfig
 {
+    /**
+     * @param  list<string>  $secrets
+     */
     public function __construct(
         public string $name,
-        public string $prefix,
-        public string $versionKey,
         public string $mountPath,
+        public ?string $command,
+        public ?string $prefix,
+        public ?string $versionKey,
+        public ?string $versionFile,
+        public array $secrets,
+        public int $checkEveryHours,
         public ?int $sizeGb,
     ) {}
+
+    public function isCommand(): bool
+    {
+        return $this->command !== null;
+    }
+
+    /**
+     * The names the dataset logs in with: the command's secrets, or the S3 store.
+     *
+     * @return list<string>
+     */
+    public function loginNames(): array
+    {
+        return $this->isCommand() ? $this->secrets : ["S3 store ({$this->prefix})"];
+    }
 
     public static function fromRepository(Repository $repository): ?self
     {
@@ -39,9 +61,13 @@ final readonly class DatasetConfig
     {
         return new self(
             name: (string) $data['name'],
-            prefix: (string) $data['prefix'],
-            versionKey: (string) $data['version_key'],
             mountPath: (string) $data['mount_path'],
+            command: isset($data['command']) ? (string) $data['command'] : null,
+            prefix: isset($data['prefix']) ? (string) $data['prefix'] : null,
+            versionKey: isset($data['version_key']) ? (string) $data['version_key'] : null,
+            versionFile: isset($data['version_file']) ? (string) $data['version_file'] : null,
+            secrets: array_values(array_map('strval', $data['secrets'] ?? [])),
+            checkEveryHours: (int) ($data['check_every_hours'] ?? 24),
             sizeGb: isset($data['size_gb']) ? (int) $data['size_gb'] : null,
         );
     }

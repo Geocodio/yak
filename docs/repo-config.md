@@ -57,11 +57,13 @@ co_owner_gate:
   mode: enforce                                             # off | enforce
 
 data:
-  # A dataset Yak fetches once and clones into every sandbox and preview of this repository.
-  name: addresses                                           # lowercase letters, digits and dashes, max 40
-  prefix: datasets/addresses                                # object key prefix in the bucket
-  version_key: datasets/addresses/CURRENT                   # object whose first line is the current version
+  # Large shared data that Yak keeps current and clones into every sandbox and preview.
+  name: addresses                                           # letters, digits, spaces, _ and -, max 40
   mount_path: /data/addresses                               # absolute path inside the sandbox
+  command: .yak/data.sh                                     # downloads the data; instead of prefix and version_key
+  check_every_hours: 6                                      # 1 to 168, default 24
+  version_file: DATA_VERSION                                # optional, a file in the checkout
+  secrets: [DATA_USERNAME, DATA_PASSWORD]                   # optional, passed to the command
   size_gb: 40                                               # optional hint for admins
 
 review:
@@ -96,10 +98,14 @@ co_owner_gate:
 | `walkthrough.public_site_url` | The public origin shown in the mock URL bar of walkthrough videos. Up to 255 characters. |
 | `pull_requests.large_change_lines` | The number of changed lines above which a PR counts as large. At least 1. Without it, the host default applies (`YAK_LARGE_CHANGE_THRESHOLD`, 200). |
 | `co_owner_gate.mode` | `off` (default) or `enforce`. See [The co-owner gate](#the-co-owner-gate). |
-| `data.name` | The dataset name: lowercase letters, digits and dashes, up to 40 characters. Required when `data` is set. |
-| `data.prefix` | The object key prefix in the dataset bucket. No leading slash and no `..`, up to 500 characters. The data for version `V` is under `<prefix>/V/`. Required when `data` is set. |
-| `data.version_key` | The object whose first line is the current version string. Same character rules as `prefix`. Required when `data` is set. |
+| `data.name` | The dataset name: letters, digits, spaces, `_` and `-`, starting with a letter or digit, up to 40 characters. Required when `data` is set. |
 | `data.mount_path` | Where the dataset is mounted in the sandbox. Absolute, no `..`, up to 200 characters, and not `/`, `/workspace` or `/results`. Required when `data` is set. |
+| `data.command` | The command Yak runs from a checkout of the default branch to fill the data folder, up to 500 characters. Use it or `prefix`, not both. See [Datasets](#datasets). |
+| `data.version_file` | A file in the checkout whose first line is the data version of that branch. A path relative to the checkout: no leading `/`, no `..`, no control characters, up to 200 characters. Only with `command`. Without it there is one version. |
+| `data.secrets` | Up to 10 names of Yak secrets that Yak passes to the command as environment variables. Upper case, up to 64 characters, no duplicates, and not `PATH`, `HOME`, `USER`, `SHELL`, `PWD`, `LD_PRELOAD`, `LD_LIBRARY_PATH` or a name starting with `YAK_`. Only with `command`. |
+| `data.check_every_hours` | How often Yak checks for new data, from 1 to 168. Default 24. |
+| `data.prefix` | The S3 form: the object key prefix in the dataset bucket. No leading slash and no `..`, up to 500 characters. The data for version `V` is under `<prefix>/V/`. Use it with `version_key` instead of `command`. |
+| `data.version_key` | The S3 form: the object whose first line is the current version string. Same character rules as `prefix`. Required with `prefix`. |
 | `data.size_gb` | An optional size hint in GB, at least 1, shown to admins. An admin sets the enforced cap. |
 | `review.enabled` | Whether Yak reviews pull requests in this repository. |
 | `review.deep.enabled` | Whether Yak runs a second, deep review pass on pull requests that warrant one. Off unless set here or on the repository in Yak. |
@@ -115,7 +121,40 @@ With `review.comment_style: plain`, Yak posts each review as text first, so a re
 
 ### Datasets
 
-The `data` block gives a repository a large read-only dataset, such as a database fixture. An admin configures the S3-compatible store on the host (see [Operations](operations.md)). Yak fetches the dataset once, when the version named in `version_key` changes, and clones it into every sandbox and preview of the repository at `mount_path`. A missing or failed dataset never blocks a sandbox from starting.
+The `data` block gives a repository large read-only data, such as a database fixture. Yak keeps it current and clones it into every sandbox and preview of the repository at `mount_path`. A missing or failed dataset never blocks a sandbox from starting. One block describes one folder; a command can fill several subfolders.
+
+There are two forms, and a block uses exactly one of them.
+
+The command form names a script of the repository:
+
+```yaml
+data:
+  name: addresses
+  mount_path: /data/addresses
+  command: .yak/data.sh
+  check_every_hours: 6
+  version_file: DATA_VERSION
+  secrets: [DATA_USERNAME, DATA_PASSWORD]
+```
+
+Only `name`, `mount_path` and `command` are required. Without `version_file` there is one version.
+
+The S3 form (`prefix` and `version_key`) fetches from the S3-compatible store that an admin configures on the host (see [Operations](operations.md)). Yak fetches the version named in `version_key` when it changes. It takes `check_every_hours` and `size_gb` too.
+
+#### The contract of the command
+
+Yak runs the command from a checkout of the default branch, with these environment variables:
+
+- `YAK_DATA_DIR`: the folder to fill. It still holds the last content.
+- `YAK_DATA_VERSIONS`: the wanted values of `version_file`, separated by spaces, the default branch's first.
+- The secrets named in `secrets`.
+
+When the command exits with 0, the folder holds everything for those versions and nothing for others. The rules for the command:
+
+- It must be safe to run again after it was cut off.
+- It must stop every process it started before it exits.
+- It must not judge a file by its size alone. A cut-off file can have its full size and wrong content, so compare the modification time or a checksum too, or download to a temporary name first and rename it when it is complete.
+- It must finish fast when nothing changed.
 
 ### The co-owner gate
 
