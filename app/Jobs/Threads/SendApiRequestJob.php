@@ -14,6 +14,7 @@ use App\Models\Thread;
 use App\Models\ThreadApiResponse;
 use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Api\ApiTestKey;
+use App\Services\Threads\Api\CodeFingerprint;
 use App\Services\Threads\Api\SandboxCurl;
 use App\Services\Threads\Preview\ThreadPreviewActivity;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
@@ -33,7 +34,9 @@ use Throwable;
  * Time budget of one run: the job may take 340 seconds (the worker allows 360). A request gets the limit of its
  * sender, 300 seconds for a person and 100 for Claude, but never more than what is left of the 340 after making the
  * test key (up to about 170 seconds when the key is made, none when it exists) and a reserve of 40 seconds for the
- * calls around curl. A person's request therefore has its 300 seconds when no key was made, and the sentence for a
+ * calls around curl. The code fingerprint comes after the key and has its own limit of 20 seconds
+ * (`CodeFingerprint::TIMEOUT_SECONDS`), which counts in the 340 like the key does; a failure or a timeout of it gives
+ * no value and the request goes on. A person's request therefore has its 300 seconds when no key was made, and the sentence for a
  * timeout names the seconds that were used. A worker that is killed leaves the row to the sweep, which ends rows
  * that are still sending after 400 seconds.
  */
@@ -148,6 +151,12 @@ class SendApiRequestJob implements ShouldQueue
             $secrets = app(ApiTestKey::class)->allStored($thread);
         } catch (TestKeyUnavailable|SandboxCommandFailed) {
             return ['Yak could not read the stored test keys, so the request was not sent.', false];
+        }
+
+        $fingerprint = app(CodeFingerprint::class)->take($thread);
+
+        if ($fingerprint !== null) {
+            ThreadApiResponse::query()->whereKey($response->id)->update(['code_fingerprint' => $fingerprint]);
         }
 
         $seconds = $this->seconds = $this->secondsFor($response, $startedAt);
