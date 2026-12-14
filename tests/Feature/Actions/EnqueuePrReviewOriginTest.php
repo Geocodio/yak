@@ -81,6 +81,17 @@ it('reviews a bot pull request on a branch of the repository', function () {
     expect(app(EnqueuePrReview::class)->dispatch($this->repository, $pullRequest, 'full'))->not->toBeNull();
 });
 
+it('does not review a bot pull request of a repository that counts as public', function (string $visibility) {
+    Http::fake();
+    $this->repository->update(['github_visibility' => $visibility === 'unknown' ? null : $visibility]);
+    $pullRequest = originPullRequest(['user' => ['login' => 'dependency-bot[bot]', 'id' => 1, 'type' => 'Bot']]);
+
+    $task = app(EnqueuePrReview::class)->dispatch($this->repository, $pullRequest, 'full');
+
+    expect($task === null)->toBe($visibility !== 'private')
+        ->and(app(EnqueuePrReview::class)->originSkipReason($this->repository, $pullRequest))->toBe($visibility === 'private' ? null : 'a bot pull request in a public repo is not reviewed');
+})->with(['public', 'unknown', 'private']);
+
 it('does not review a bot pull request from a fork', function () {
     $pullRequest = originPullRequest(['user' => ['login' => 'yak-bot[bot]', 'type' => 'Bot'], 'head' => ['repo' => ['full_name' => 'someone/web']]]);
 
