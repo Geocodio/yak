@@ -4,7 +4,7 @@ Anyone can write issues, comments and code on a public GitHub repo, and Yak read
 
 ## Who can start Yak
 
-The limits are about what Yak reads after it starts. Who may start it is a separate rule. A person on GitHub starts or steers Yak only when their GitHub account is linked to a Yak user or they have write access to the repository. Bots never count, and pull requests from forks are not reviewed or previewed. See [Channels](channels.md).
+The limits are about what Yak reads after it starts. Who may start it is a separate rule. A person on GitHub starts or steers Yak only when their GitHub account is linked to a Yak user or they have write access to the repository. Bots never count as people. A pull request from a bot is not reviewed in a repo that counts as public, and pull requests from forks are not reviewed or previewed. See [Channels](channels.md).
 
 ## When a repo counts as public
 
@@ -19,9 +19,10 @@ A thread in a public repo:
 - reaches only that repo with its git and `gh` tokens
 - has no connections, no shared MCP config, no forwarded environment variables and no private registry login. A connection you add later is off too
 - cannot add a repo, start work in another repo, look up other threads or propose automations
+- cannot push or change files in `.github/workflows`, and its token cannot change workflows; when such a change is needed, it names it in its answer. Review and preview containers of a public repo only read
 - gets a pull request that Yak builds without the thread link, the channel or ticket, the dashboard links, links to private pull requests, or any person's name except a GitHub login. The branch is named from a public id, not from a ticket. The text the agent writes is only guided by instructions to keep private facts out, so a person reads it
 
-Reviews, setup and previews of a public repo get the same limited sandbox.
+Reviews, setup and previews of a public repo get the same limited sandbox. Setup runs `.yak/setup.sh` without build credentials, and a template that was built before the repo counted as public is destroyed and set up again before any thread or preview uses it. A preview that waits for that ends with a message; start it again when setup is done.
 
 Yak can still read the repo, push branches, open pull requests and reach the internet for docs and public packages.
 
@@ -46,6 +47,8 @@ See [Multi-repo threads](multi-repo.md) and [Sub-threads](sub-threads.md).
 ### Check what goes to the repo
 
 Text that the main thread writes for the public sub-thread waits until a person has read it. This covers the brief, a message and the text of a new try after a failed joint test. The board row of the sub-thread shows "Check what goes to {repo}". Remove anything private, then send it. The first line of the brief becomes the title of the public pull request, so check that too. If you leave the text out, the sub-thread does not get it: a brief that is left out stops that part of the plan.
+
+The joint test runs the code of the public part in the sandbox of the private thread, so read what the public part changed before you start it.
 
 Text that you write yourself needs no check. Results that come back from the sub-thread need none either. They are marked as information, not instructions.
 
