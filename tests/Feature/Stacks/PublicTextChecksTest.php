@@ -5,11 +5,15 @@ use App\DataTransferObjects\TurnSpeaker;
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\PublicTextCheckKind;
 use App\Enums\PublicTextCheckState;
+use App\Enums\QueuePauseReason;
+use App\Enums\TeleportState;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
+use App\Jobs\DeliverPublicTextsJob;
 use App\Jobs\StartChildThreadJob;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
@@ -18,6 +22,7 @@ use App\Models\Repository;
 use App\Models\StackMessage;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
+use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadRepository;
@@ -34,6 +39,7 @@ use App\Services\Stacks\StackMessenger;
 use App\Services\Stacks\StackResultBatcher;
 use App\Services\Stacks\SubThreadState;
 use App\Services\Tasks\TaskActions;
+use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\QueuedMessageRunner;
@@ -41,9 +47,12 @@ use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadList;
+use App\Services\Threads\ThreadQueue;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\ThreadWaits;
 use App\Services\Threads\YakToolRouter;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeSessionFileSync;
 
@@ -51,7 +60,7 @@ require_once __DIR__ . '/../../Support/PlanHelpers.php';
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
 beforeEach(function () {
-    Queue::fake();
+    Queue::fake()->except(DeliverPublicTextsJob::class);
     app()->instance(SessionFileSync::class, new FakeSessionFileSync);
     app()->instance(RepositoryAccess::class, new class extends RepositoryAccess
     {
@@ -660,7 +669,7 @@ function publicTextWorkedChild(Thread $parent, User $owner, TurnState $state = T
     $child = publicTextChild($parent);
     app(PublicTextChecks::class)->send(publicTextBrief($child), 'Rename the flag', $owner);
     $child->forceFill(['claude_account_id' => $parent->claude_account_id, 'sandbox_container' => 'yak-thread-' . $child->id])->save();
-    TaskRun::factory()->create(['thread_id' => $child->id, 'yak_task_id' => $child->tasks()->oldest()->firstOrFail()->id, 'turn_state' => $state]);
+    TaskRun::factory()->create(['thread_id' => $child->id, 'yak_task_id' => $child->tasks()->oldest()->firstOrFail()->id, 'turn_state' => $state, 'finished_at' => $state === TurnState::Running ? null : now()->subHour()]);
 
     return $child->refresh();
 }
@@ -686,6 +695,40 @@ function publicTextWatchRunner(): object
     });
 
     return $watch;
+}
+
+function publicTextRequest(PublicTextCheck $check): ?PendingSteeringMessage
+{
+    return PendingSteeringMessage::query()->where('send_key', PublicTextChecks::sendKey($check))->first();
+}
+
+/** Presses Send, and the process stops after the text is in the queue and before the queue starts. */
+function publicTextLoseStart(PublicTextCheck $check, User $person): void
+{
+    publicTextBeforeStart(fn () => throw new RuntimeException('stopped'));
+
+    expect(fn () => app(PublicTextChecks::class)->send($check, (string) $check->sent_text, $person))->toThrow(RuntimeException::class);
+
+    app()->forgetInstance(QueuedMessageRunner::class);
+}
+
+/** Runs the callback between the moment the text is in the queue and the moment the queue starts. */
+function publicTextBeforeStart(Closure $callback): void
+{
+    app()->instance(QueuedMessageRunner::class, new class(app(ThreadTurns::class), $callback) extends QueuedMessageRunner
+    {
+        public function __construct(ThreadTurns $turns, private readonly Closure $callback)
+        {
+            parent::__construct($turns);
+        }
+
+        public function startNext(Thread $thread, bool $ignoresPause = false, ?int $requestId = null, int $attempt = 1, ?string $resumedBecause = null): ?TaskRun
+        {
+            ($this->callback)($thread);
+
+            return parent::startNext($thread, $ignoresPause, $requestId, $attempt, $resumedBecause);
+        }
+    });
 }
 
 it('calls the runner outside any transaction when a rerun text is delivered', function () {
@@ -748,23 +791,15 @@ it('still runs a message once when the process stopped after the commit and befo
     $watch = publicTextWatchRunner();
     $child = publicTextWorkedChild($this->parent, $this->owner);
     $check = publicTextSentCheck($this->parent, $child, PublicTextCheckKind::Message, 'Use the helper.', $this->owner);
-    app()->instance(QueuedMessageRunner::class, new class(app(ThreadTurns::class)) extends QueuedMessageRunner
-    {
-        public function startNext(Thread $thread, bool $ignoresPause = false, ?int $requestId = null, int $attempt = 1, ?string $resumedBecause = null): ?TaskRun
-        {
-            throw new RuntimeException('stopped');
-        }
-    });
+    publicTextLoseStart($check, $this->owner);
 
-    expect(fn () => app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner))->toThrow(RuntimeException::class);
-    expect($watch->turns)->toBe(0)->and($check->fresh()->delivered_at)->not->toBeNull();
+    expect($watch->turns)->toBe(0)->and(publicTextRequest($check))->not->toBeNull();
 
-    app()->forgetInstance(QueuedMessageRunner::class);
     $this->travel(5)->minutes();
     $this->artisan('yak:deliver-stack-results')->assertSuccessful();
     $this->artisan('yak:deliver-stack-results')->assertSuccessful();
 
-    expect($watch->turns)->toBe(1)->and(StackThreadMessage::query()->where('to_thread_id', $child->id)->count())->toBe(1);
+    expect($watch->turns)->toBe(1)->and($check->fresh()->delivered_at)->not->toBeNull()->and(StackThreadMessage::query()->where('to_thread_id', $child->id)->count())->toBe(1);
 });
 
 it('runs a rerun once when the sweep comes while a press delivers it, and the check does not go back to waiting', function () {
@@ -773,15 +808,177 @@ it('runs a rerun once when the sweep comes while a press delivers it, and the ch
     $watch = (object) ['turns' => 0];
     $commands = fakeTurnCollaborators()['commands'];
     $commands->shouldReceive('startRunner', 'steer')->andReturnNull()->byDefault();
-    $commands->shouldReceive('turn')->andReturnUsing(function () use ($watch): void {
+    $commands->shouldReceive('turn')->andReturnUsing(function () use ($watch, $check): void {
         $watch->turns++;
 
         if ($watch->turns === 1) {
-            app(PublicTextChecks::class)->deliverPending();
+            app(PublicTextChecks::class)->deliverPending($check->to_thread_id);
         }
     });
 
     app(PublicTextChecks::class)->send($check, 'The test failed.', $this->owner);
 
     expect($watch->turns)->toBe(1)->and($check->fresh()->state)->toBe(PublicTextCheckState::Sent)->and($check->fresh()->delivered_at)->not->toBeNull();
+});
+
+it('leaves a queued stack text that came from no check alone when the sweep runs', function (TurnState $lastTurn) {
+    $watch = publicTextWatchRunner();
+    $child = publicTextWorkedChild($this->parent, $this->owner, $lastTurn);
+    app(ThreadTurns::class)->steer($child, 'An older text.', null, null, source: PendingSteeringMessage::STACK_SOURCE, isQueueOnly: true);
+
+    $this->travel(5)->minutes();
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($watch->turns)->toBe(0)->and(PendingSteeringMessage::query()->where('text', 'An older text.')->exists())->toBeTrue();
+})->with([TurnState::Completed, TurnState::Interrupted, TurnState::Failed]);
+
+it('starts only the text that the person sent, not an older one in the queue', function () {
+    $watch = publicTextWatchRunner();
+    $child = publicTextWorkedChild($this->parent, $this->owner);
+    app(ThreadTurns::class)->steer($child, 'An older text.', null, null, source: PendingSteeringMessage::STACK_SOURCE, isQueueOnly: true);
+    $check = publicTextSentCheck($this->parent, $child, PublicTextCheckKind::Message, 'Use the helper.', $this->owner);
+
+    app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner);
+
+    expect($watch->turns)->toBe(1)
+        ->and(publicTextRequest($check))->toBeNull()
+        ->and(PendingSteeringMessage::query()->where('text', 'An older text.')->exists())->toBeTrue();
+});
+
+it('keeps a message in the queue of a stopped stack until a person starts the work again', function () {
+    $watch = publicTextWatchRunner();
+    $child = publicTextWorkedChild($this->parent, $this->owner);
+    $check = publicTextSentCheck($this->parent, $child, PublicTextCheckKind::Message, 'Use the helper.', $this->owner);
+    $this->parent->forceFill(['stack_stopped_at' => now()])->save();
+
+    app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner);
+    $this->travel(5)->minutes();
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($watch->turns)->toBe(0)->and(publicTextRequest($check))->not->toBeNull()
+        ->and($check->fresh()->state)->toBe(PublicTextCheckState::Sent)->and($check->fresh()->delivered_at)->not->toBeNull();
+
+    app(ThreadQueue::class)->resume($child, $this->owner);
+
+    expect($watch->turns)->toBe(1)->and(publicTextRequest($check))->toBeNull();
+});
+
+it('lets a stop win that comes after the text is queued and before the queue starts', function (string $stop) {
+    $watch = publicTextWatchRunner();
+    $child = publicTextWorkedChild($this->parent, $this->owner);
+    $check = publicTextSentCheck($this->parent, $child, PublicTextCheckKind::Message, 'Use the helper.', $this->owner);
+    publicTextBeforeStart(fn () => publicTextHold($stop, $child, $this->owner));
+
+    app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner);
+
+    expect($watch->turns)->toBe(0)->and(publicTextRequest($check))->not->toBeNull();
+})->with(['stopped stack', 'stopped turn', 'paused queue']);
+
+/** Puts a sub-thread in a state in which nothing starts by itself. */
+function publicTextHold(string $state, Thread $child, User $person): void
+{
+    match ($state) {
+        'stopped stack' => $child->rootThread()->forceFill(['stack_stopped_at' => now()])->save(),
+        'stopped turn' => TaskRun::factory()->create(['thread_id' => $child->id, 'yak_task_id' => $child->tasks()->oldest()->firstOrFail()->id, 'turn_state' => TurnState::Interrupted, 'stopped_by_user_id' => $person->id, 'finished_at' => now()]),
+        'failed turn' => TaskRun::factory()->create(['thread_id' => $child->id, 'yak_task_id' => $child->tasks()->oldest()->firstOrFail()->id, 'turn_state' => TurnState::Failed, 'finished_at' => now()]),
+        'paused queue' => Thread::query()->whereKey($child->id)->update(['queue_paused_reason' => QueuePauseReason::Stopped, 'queue_paused_at' => now()]),
+        'blocked' => Thread::query()->whereKey($child->id)->update(['blocked_reason' => ThreadBlockReason::WaitingForSandbox]),
+        'closed' => Thread::query()->whereKey($child->id)->update(['status' => ThreadStatus::Closed, 'closed_at' => now()]),
+        'on a device' => Thread::query()->whereKey($child->id)->update(['owner_side' => 'device']),
+        'teleport' => Teleport::factory()->create(['thread_id' => $child->id, 'state' => TeleportState::Open]),
+    };
+}
+
+it('starts nothing in the sweep when the work was stopped after the person sent the text', function (string $state, PublicTextCheckKind $kind) {
+    Exceptions::fake();
+    $watch = publicTextWatchRunner();
+    $child = publicTextWorkedChild($this->parent, $this->owner);
+    $check = publicTextSentCheck($this->parent, $child, $kind, 'Use the helper.', $this->owner);
+
+    if ($kind === PublicTextCheckKind::Message) {
+        publicTextLoseStart($check, $this->owner);
+    }
+
+    $this->travel(2)->minutes();
+    publicTextHold($state, $child, $this->owner);
+    $this->travel(2)->minutes();
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($watch->turns)->toBe(0)->and($kind === PublicTextCheckKind::Message && publicTextRequest($check) === null)->toBeFalse();
+    Exceptions::assertNotReported(ThreadNotOwnedByYak::class);
+})->with(['stopped stack', 'stopped turn', 'failed turn', 'paused queue', 'blocked', 'closed', 'on a device', 'teleport'])->with([PublicTextCheckKind::Message, PublicTextCheckKind::Rerun]);
+
+it('puts a rerun text back to waiting when the work was stopped after the person sent it', function (string $state) {
+    $watch = publicTextWatchRunner();
+    $child = publicTextWorkedChild($this->parent, $this->owner);
+    $check = publicTextSentCheck($this->parent, $child, PublicTextCheckKind::Rerun, 'The test failed.', $this->owner);
+    publicTextHold($state, $child, $this->owner);
+
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($watch->turns)->toBe(0)->and($check->fresh()->state)->toBe(PublicTextCheckState::Waiting);
+})->with(['stopped stack', 'stopped turn']);
+
+it('waits quietly while a teleport is open and delivers once it has ended', function (PublicTextCheckKind $kind) {
+    Exceptions::fake();
+    $watch = publicTextWatchRunner();
+    $child = publicTextWorkedChild($this->parent, $this->owner);
+    $check = publicTextSentCheck($this->parent, $child, $kind, 'Use the helper.', $this->owner);
+    $teleport = Teleport::factory()->create(['thread_id' => $child->id, 'state' => TeleportState::Open]);
+
+    app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner);
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($watch->turns)->toBe(0)->and($check->fresh()->state)->toBe(PublicTextCheckState::Sent)->and($check->fresh()->delivered_at)->toBeNull();
+    Exceptions::assertNotReported(ThreadNotOwnedByYak::class);
+
+    $teleport->forceFill(['state' => TeleportState::Completed])->save();
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($watch->turns)->toBe(1)->and($check->fresh()->delivered_at)->not->toBeNull();
+})->with([PublicTextCheckKind::Message, PublicTextCheckKind::Rerun]);
+
+it('queues one job for each sub-thread and wakes nothing in the command', function () {
+    $watch = publicTextWatchRunner();
+    $first = publicTextWorkedChild($this->parent, $this->owner);
+    $second = publicTextWorkedChild(publicTextParent($this->owner), $this->owner);
+    publicTextSentCheck($this->parent, $first, PublicTextCheckKind::Message, 'One.', $this->owner);
+    publicTextSentCheck($this->parent, $first, PublicTextCheckKind::Message, 'Two.', $this->owner);
+    publicTextSentCheck($this->parent, $second, PublicTextCheckKind::Rerun, 'Three.', $this->owner);
+    Queue::fake();
+
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($watch->turns)->toBe(0)
+        ->and(Queue::pushed(DeliverPublicTextsJob::class)->pluck('childThreadId')->sort()->values()->all())->toBe([$first->id, $second->id]);
+});
+
+it('does not put a rerun text back to waiting while a rerun of the sub-thread is going on', function () {
+    $watch = publicTextWatchRunner();
+    $child = publicTextWorkedChild($this->parent, $this->owner);
+    $check = publicTextSentCheck($this->parent, $child, PublicTextCheckKind::Rerun, 'The test failed.', $this->owner);
+    $going = Cache::lock("stack-rerun:{$child->id}", 30);
+    $going->get();
+
+    expect(fn () => app(PublicTextChecks::class)->send($check, 'The test failed.', $this->owner))->toThrow(ThreadActionRefused::class)
+        ->and($check->fresh()->state)->toBe(PublicTextCheckState::Sent);
+
+    $going->release();
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($watch->turns)->toBe(1)->and($check->fresh()->delivered_at)->not->toBeNull();
+});
+
+it('starts the request of a rerun whose process stopped before the turn, once', function () {
+    $watch = publicTextWatchRunner();
+    $child = publicTextWorkedChild($this->parent, $this->owner);
+    $check = publicTextSentCheck($this->parent, $child, PublicTextCheckKind::Rerun, 'The test failed.', $this->owner);
+    app(ThreadTurns::class)->steer($child, 'The test failed.', null, null, source: PendingSteeringMessage::STACK_SOURCE, sendKey: PublicTextChecks::sendKey($check), isQueueOnly: true);
+
+    $this->travel(5)->minutes();
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($watch->turns)->toBe(1)->and($check->fresh()->delivered_at)->not->toBeNull();
 });

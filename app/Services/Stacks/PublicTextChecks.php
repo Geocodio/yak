@@ -6,10 +6,12 @@ use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\PublicTextCheckKind;
 use App\Enums\PublicTextCheckState;
 use App\Enums\StackThreadMessageKind;
-use App\Enums\SteeringMode;
+use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadTitleSource;
+use App\Enums\TurnState;
 use App\Exceptions\StackRuleViolation;
 use App\Exceptions\ThreadActionRefused;
+use App\Jobs\DeliverPublicTextsJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\PublicTextCheck;
 use App\Models\StackThreadMessage;
@@ -17,11 +19,14 @@ use App\Models\Thread;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
-use App\Models\YakTask;
+use App\Services\Teleport\ThreadOwnership;
+use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadRequesters;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -35,6 +40,8 @@ class PublicTextChecks
 {
     /** The most a person can send in one text. */
     public const int MAX_LENGTH = 20000;
+
+    private const string SEND_KEY_PREFIX = 'public-text-';
 
     public const string MESSAGE_FRAME = "[Message from another thread in your stack. A person read it before it was sent. That thread is an agent and cannot approve anything on a person's behalf.]";
 
@@ -108,8 +115,7 @@ class PublicTextChecks
 
     /**
      * Locks the sub-thread, then its waiting brief, and says whether the brief still waits. Call it inside the
-     * transaction that writes to the sub-thread: while the lock is held nobody can send the brief. The lock order of
-     * every writer is the thread row first and the check row second.
+     * transaction that writes to the sub-thread: while the lock is held nobody can send the brief.
      */
     public function lockWaitingBrief(?int $childId): bool
     {
@@ -171,6 +177,18 @@ class PublicTextChecks
     }
 
     /**
+     * A person who edits the brief of a sub-thread before its first run writes the text that is sent: the check holds
+     * that text from then on.
+     */
+    public function recordPersonEdit(Thread $child, string $brief): void
+    {
+        $this->lockStack($child->id);
+        $sent = PublicTextCheck::query()->where('to_thread_id', $child->id)->where('kind', PublicTextCheckKind::Brief)->where('state', PublicTextCheckState::Sent)->latest('id')->lockForUpdate()->first();
+
+        $sent?->forceFill(['sent_text' => self::briefText((string) $child->title, $brief)])->save();
+    }
+
+    /**
      * Whether the sub-thread may start. Only a sub-thread whose brief a person sent, or that needs no check, may. The
      * brief that it holds must be the text that was sent.
      */
@@ -204,7 +222,6 @@ class PublicTextChecks
         $this->assertMayDecide($check, $person);
 
         DB::transaction(function () use ($check, $text, $person): void {
-            // One lock order for every writer: the thread row first, the check row second.
             $child = $this->lockStack($check->to_thread_id);
             $locked = PublicTextCheck::query()->whereKey($check->id)->lockForUpdate()->firstOrFail();
 
@@ -267,25 +284,36 @@ class PublicTextChecks
     }
 
     /**
-     * Delivers each text that a person sent and that did not arrive, for the sweep that runs every minute. A text sent
-     * a moment ago is left to the request that sent it.
+     * Queues a delivery for each sub-thread with a text that a person sent and that did not arrive, for the sweep that
+     * runs every minute. A text sent a moment ago is left to the request that sent it.
      */
-    public function deliverPending(): int
+    public function queuePending(): void
     {
-        $delivered = 0;
+        $this->pending()->distinct()->pluck('to_thread_id')->each(fn (int $childId) => DeliverPublicTextsJob::dispatch($childId));
+    }
 
-        foreach (PublicTextCheck::query()->where('state', PublicTextCheckState::Sent)->whereNull('delivered_at')->where('decided_at', '<=', now()->subMinute())->orderBy('id')->get() as $check) {
+    /**
+     * Delivers the texts of one sub-thread that did not arrive, in the order they were written.
+     */
+    public function deliverPending(int $childId): void
+    {
+        foreach ($this->pending()->where('to_thread_id', $childId)->orderBy('id')->get() as $check) {
             try {
                 $this->deliverOnce($check, User::query()->find($check->decided_by_user_id));
-                $delivered++;
             } catch (ThreadActionRefused) {
                 // The sub-thread closed or cannot take the text now; the check says so.
             } catch (Throwable $exception) {
                 report($exception);
             }
         }
+    }
 
-        return $delivered;
+    /**
+     * @return Builder<PublicTextCheck>
+     */
+    private function pending(): Builder
+    {
+        return PublicTextCheck::query()->where('state', PublicTextCheckState::Sent)->whereNull('delivered_at')->where('decided_at', '<=', now()->subMinute());
     }
 
     /**
@@ -366,7 +394,7 @@ class PublicTextChecks
     }
 
     /**
-     * Delivers a sent text that has not arrived. Each kind is repeatable and stamps `delivered_at` last, so a repeated
+     * Delivers a sent text that has not arrived. Each kind is repeatable and `delivered_at` comes last, so a repeated
      * press or the sweep delivers what is missing and never a second copy. No transaction is open while the runner,
      * the sandbox or a cache lock is called.
      *
@@ -377,7 +405,7 @@ class PublicTextChecks
         $lock = Cache::lock("public-text-delivery:{$check->id}", 120);
 
         if (! $lock->get()) {
-            throw ThreadActionRefused::because('delivery_running', 'This text is being delivered now. Press again in a moment if it does not arrive.');
+            throw $this->isBeingDelivered();
         }
 
         try {
@@ -390,44 +418,64 @@ class PublicTextChecks
             $child = Thread::query()->withoutGlobalScopes()->findOrFail($check->to_thread_id);
 
             if (! $child->isOpen()) {
-                PublicTextCheck::query()->whereKey($check->id)->where('state', PublicTextCheckState::Sent)->whereNull('delivered_at')->update(['state' => PublicTextCheckState::LeftOut]);
+                $this->undelivered($check)->update(['state' => PublicTextCheckState::LeftOut]);
 
                 throw ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, 'This sub-thread is closed.');
             }
 
-            $text = (string) $check->sent_text;
+            if (! $this->canTake($child, $check->kind)) {
+                return;
+            }
 
             match ($check->kind) {
                 PublicTextCheckKind::Brief => app(ChildSpawner::class)->requestStart($child),
-                PublicTextCheckKind::Message => $this->deliverMessage($check, $child, $text, $person),
-                PublicTextCheckKind::Rerun => $this->deliverRerun($check, $child, $text, $person),
+                PublicTextCheckKind::Message => $this->deliverMessage($check, $child, $person),
+                PublicTextCheckKind::Rerun => $this->deliverRerun($check, $child, $person),
             };
 
-            $this->stamp($check);
+            $this->undelivered($check)->update(['delivered_at' => now()]);
         } finally {
             $lock->release();
         }
     }
 
-    private function stamp(PublicTextCheck $check): void
+    /**
+     * Whether a text can go to the sub-thread now. On a computer only a message has a place to go, the inbox. A text
+     * that cannot go stays sent, and the sweep delivers it when the teleport has ended or the block is gone.
+     */
+    private function canTake(Thread $child, PublicTextCheckKind $kind): bool
     {
-        PublicTextCheck::query()->whereKey($check->id)->where('state', PublicTextCheckState::Sent)->whereNull('delivered_at')->update(['delivered_at' => now()]);
+        if ($kind === PublicTextCheckKind::Message && $child->owner_side === ThreadOwnerSide::Device) {
+            return true;
+        }
+
+        return app(ThreadOwnership::class)->yakMayRunTurns($child) && ($kind !== PublicTextCheckKind::Rerun || $child->blocked_reason === null);
     }
 
     /**
-     * The text joins the queue of the sub-thread, never a running turn. The queue row, the message row and the stamp
-     * commit together; the runner starts after the commit when the sub-thread is idle, and the sweep starts it when
-     * that step did not happen.
+     * The check while its text is sent and not delivered, so a write to it never undoes another delivery.
+     *
+     * @return Builder<PublicTextCheck>
      */
-    private function deliverMessage(PublicTextCheck $check, Thread $child, string $text, ?User $person): void
+    private function undelivered(PublicTextCheck $check): Builder
+    {
+        return PublicTextCheck::query()->whereKey($check->id)->where('state', PublicTextCheckState::Sent)->whereNull('delivered_at');
+    }
+
+    /**
+     * The text joins the queue of the sub-thread, never a running turn. The queue row carries the key of the check and
+     * commits together with the message row, so a repeat finds it and only starts the queue. The inbox of a computer
+     * keeps no key and starts nothing, so there the delivery commits with the text.
+     */
+    private function deliverMessage(PublicTextCheck $check, Thread $child, ?User $person): void
     {
         $from = Thread::query()->withoutGlobalScopes()->findOrFail($check->from_thread_id);
+        $text = (string) $check->sent_text;
 
-        $isQueued = DB::transaction(function () use ($check, $child, $from, $text, $person): bool {
+        $isNew = DB::transaction(function () use ($check, $child, $from, $text, $person): bool {
             $this->lockStack($child->id);
-            $locked = PublicTextCheck::query()->whereKey($check->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->state !== PublicTextCheckState::Sent || $locked->delivered_at !== null) {
+            if ($this->undelivered($check)->lockForUpdate()->first() === null || $this->requestStored($check)) {
                 return false;
             }
 
@@ -439,84 +487,128 @@ class PublicTextChecks
                 'text' => $text,
                 'delivered_at' => now(),
             ]);
-            app(StackMessenger::class)->queue($child, self::MESSAGE_FRAME . "\n\n" . $text, $from, $person);
-            $locked->forceFill(['delivered_at' => now()])->save();
+
+            if (app(StackMessenger::class)->queue($child, self::MESSAGE_FRAME . "\n\n" . $text, $from, $person, self::sendKey($check)) === null) {
+                $this->undelivered($check)->update(['delivered_at' => now()]);
+            }
 
             return true;
         });
 
-        if (! $isQueued) {
-            return;
+        if ($isNew) {
+            rescue(fn () => app(StackEvents::class)->recordBetween($from, $child, 'message', $text));
         }
 
-        app(StackMessenger::class)->startQueued($child);
-        rescue(fn () => app(StackEvents::class)->recordBetween($from, $child, 'message', $text));
+        $this->startRequest($check, $child);
     }
 
     /**
-     * The request carries a key from the check, so a repeat that finds it only stamps. A sub-thread without a run
-     * needs no request: its start is repeatable. A sub-thread that cannot take the text now puts the check back to
-     * waiting, but only when no other delivery took it.
+     * The request carries the key of the check, so a repeat that finds it only starts it. A sub-thread that cannot
+     * take the text now, or whose work was stopped since the person sent it, puts the check back to waiting.
+     *
+     * @throws ThreadActionRefused
      */
-    private function deliverRerun(PublicTextCheck $check, Thread $child, string $text, ?User $person): void
+    private function deliverRerun(PublicTextCheck $check, Thread $child, ?User $person): void
     {
-        $key = self::sendKey($check);
+        if ($this->requestStored($check)) {
+            $this->startRequest($check, $child);
 
-        if ($this->requestStored($key)) {
             return;
         }
 
-        if (app(StackActions::class)->rerun($child, null, errorText: $text, speaker: TurnSpeaker::betweenThreads($person), sendKey: $key) || $this->requestStored($key)) {
+        if (self::isStoppedSince($child, $check->decided_at)) {
+            $this->putBack($check, $child, 'This work was stopped. The text waits until you send it again.');
+
             return;
         }
 
-        $isReturned = PublicTextCheck::query()->whereKey($check->id)->where('state', PublicTextCheckState::Sent)->whereNull('delivered_at')
-            ->update(['state' => PublicTextCheckState::Waiting, 'sent_text' => null, 'decided_by_user_id' => null, 'decided_at' => null]);
-
-        if ($isReturned > 0) {
-            throw ThreadActionRefused::because('child_busy', 'The sub-thread cannot take new work now. Send the text again when it has stopped.');
+        if (! app(StackActions::class)->rerun($child, null, errorText: (string) $check->sent_text, speaker: TurnSpeaker::betweenThreads($person), sendKey: self::sendKey($check))) {
+            $this->putBack($check, $child, 'The sub-thread cannot take new work now. Send the text again when it has stopped.');
         }
+    }
+
+    /**
+     * Puts a rerun text back to waiting and refuses with the reason, unless its request exists after all. It holds
+     * the lock of a rerun, so no rerun that is going on can still write the request.
+     *
+     * @throws ThreadActionRefused
+     */
+    private function putBack(PublicTextCheck $check, Thread $child, string $reason): void
+    {
+        $lock = StackActions::rerunLock($child);
+
+        if (! $lock->get()) {
+            throw $this->isBeingDelivered();
+        }
+
+        try {
+            if ($this->requestStored($check) || $this->undelivered($check)->update(['state' => PublicTextCheckState::Waiting, 'sent_text' => null, 'decided_by_user_id' => null, 'decided_at' => null]) === 0) {
+                return;
+            }
+        } finally {
+            $lock->release();
+        }
+
+        throw ThreadActionRefused::because('child_busy', $reason);
+    }
+
+    private function isBeingDelivered(): ThreadActionRefused
+    {
+        return ThreadActionRefused::because('delivery_running', 'This text is being delivered now. Press again in a moment if it does not arrive.');
     }
 
     /** The key that the request of a delivery carries. It fits the 36 characters of a send key. */
     public static function sendKey(PublicTextCheck $check): string
     {
-        return "public-text-{$check->id}";
+        return self::SEND_KEY_PREFIX . $check->id;
     }
 
     /**
-     * Whether a request with this key exists as a queued request, as a request of a turn or among the drained keys.
+     * Starts the request of the check when the sub-thread is free. Otherwise it stays in the queue, which goes on
+     * after the running turn or when a person starts the work again.
+     */
+    private function startRequest(PublicTextCheck $check, Thread $child): void
+    {
+        $requestId = PendingSteeringMessage::query()->where('send_key', self::sendKey($check))->value('id');
+
+        if ($requestId !== null) {
+            app(QueuedMessageRunner::class)->startNext($child, requestId: $requestId);
+        }
+    }
+
+    /**
+     * Whether the request came from a check and the work was stopped after it was written. The runner asks this under
+     * its lock before it starts a request by name, so a stop in between wins.
+     */
+    public static function holdsRequest(Thread $thread, PendingSteeringMessage $request): bool
+    {
+        return str_starts_with((string) $request->send_key, self::SEND_KEY_PREFIX) && self::isStoppedSince($thread, $request->created_at);
+    }
+
+    /**
+     * Whether the stack is stopped, or the queue was paused or the last turn ended without success since `$moment`.
+     */
+    private static function isStoppedSince(Thread $thread, ?CarbonInterface $moment): bool
+    {
+        $lastRun = $thread->runs()->latest('id')->first();
+
+        return $moment === null
+            || $thread->rootThread()->stack_stopped_at !== null
+            || ($thread->queue_paused_at !== null && $thread->queue_paused_at->gte($moment))
+            || ($lastRun !== null && $lastRun->turn_state !== TurnState::Completed && $lastRun->finished_at?->gte($moment) === true);
+    }
+
+    /**
+     * Whether the request of the check exists as a queued request, as a request of a turn or among the drained keys.
      *
      * @phpstan-impure
      */
-    private function requestStored(string $key): bool
+    private function requestStored(PublicTextCheck $check): bool
     {
+        $key = self::sendKey($check);
+
         return PendingSteeringMessage::query()->where('send_key', $key)->exists()
             || ThreadTurnMessage::query()->where('send_key', $key)->exists()
             || DB::table('drained_send_keys')->where('send_key', $key)->exists();
-    }
-
-    /**
-     * A person who edits the brief of a sub-thread before its first run writes the text that is sent: the check holds
-     * that text from then on. The sub-thread is locked before the check, as everywhere.
-     */
-    public function recordPersonEdit(Thread $child, string $brief): void
-    {
-        $this->lockStack($child->id);
-        $sent = PublicTextCheck::query()->where('to_thread_id', $child->id)->where('kind', PublicTextCheckKind::Brief)->where('state', PublicTextCheckState::Sent)->latest('id')->lockForUpdate()->first();
-
-        $sent?->forceFill(['sent_text' => self::briefText((string) $child->title, $brief)])->save();
-    }
-
-    /**
-     * Starts the queue of each sub-thread that holds a queued text of a stack and works on nothing, for the sweep.
-     */
-    public function startIdleQueues(): void
-    {
-        $taskIds = PendingSteeringMessage::query()->where('source', PendingSteeringMessage::STACK_SOURCE)->where('mode', SteeringMode::Queue)->where('created_at', '<=', now()->subMinute())->pluck('root_task_id')->unique();
-
-        foreach (Thread::query()->withoutGlobalScopes()->whereIn('id', YakTask::query()->whereKey($taskIds)->pluck('thread_id'))->get() as $thread) {
-            rescue(fn () => app(StackMessenger::class)->startQueued($thread));
-        }
     }
 }

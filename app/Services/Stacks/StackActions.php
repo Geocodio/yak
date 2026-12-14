@@ -26,6 +26,7 @@ use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
 use App\Support\SecretRedactor;
 use Closure;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -87,7 +88,7 @@ class StackActions
      */
     public function rerun(Thread $child, ?User $actor, ?string $brief = null, ?string $errorText = null, bool $isPersonRequest = false, ?TurnSpeaker $speaker = null, ?string $sendKey = null): bool
     {
-        $lock = Cache::lock("stack-rerun:{$child->id}", 30);
+        $lock = self::rerunLock($child);
 
         if (! $lock->get()) {
             return false;
@@ -115,6 +116,14 @@ class StackActions
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * The lock that a rerun of the sub-thread holds. Its request is written within the first seconds of it.
+     */
+    public static function rerunLock(Thread $child): Lock
+    {
+        return Cache::lock("stack-rerun:{$child->id}", 30);
     }
 
     /**

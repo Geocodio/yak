@@ -130,36 +130,26 @@ class StackMessenger
     }
 
     /**
-     * Hands a framed text to a thread as the request of the person whose turn wrote it, or of nobody. It joins a
-     * running turn only when that works in the same name, so it never runs with the accounts of somebody else, and
-     * waits in the queue otherwise. The page shows `stack.message` lines, never the framed text.
-     */
-    /**
      * Writes a framed text into the queue of a thread and nothing else: no runner, no sandbox, no lock outside the
-     * database. It is safe inside a transaction. `startQueued` runs the queue afterwards.
+     * database, so it is safe inside a transaction. Returns the request, or null when the text went to the inbox of
+     * a computer.
      */
-    public function queue(Thread $to, string $framed, Thread $from, ?User $asker = null): void
+    public function queue(Thread $to, string $framed, Thread $from, ?User $asker, string $sendKey): ?PendingSteeringMessage
     {
         if ($to->owner_side === ThreadOwnerSide::Device) {
             $this->inbox->record($to, StackMessageKind::Note, $from, $framed);
 
-            return;
+            return null;
         }
 
-        $this->turns->steer($to, $framed, null, null, source: PendingSteeringMessage::STACK_SOURCE, isQueueOnly: true, author: TurnSpeaker::betweenThreads($asker));
+        return $this->turns->steer($to, $framed, null, null, source: PendingSteeringMessage::STACK_SOURCE, sendKey: $sendKey, isQueueOnly: true, author: TurnSpeaker::betweenThreads($asker));
     }
 
     /**
-     * Starts the queue of a thread that works on nothing. A thread that has not run yet starts with its brief, and
-     * a thread with a turn takes the queue when the turn ends.
+     * Hands a framed text to a thread as the request of the person whose turn wrote it, or of nobody. It joins a
+     * running turn only when that works in the same name, so it never runs with the accounts of somebody else, and
+     * waits in the queue otherwise. The page shows `stack.message` lines, never the framed text.
      */
-    public function startQueued(Thread $to): void
-    {
-        if ($to->owner_side !== ThreadOwnerSide::Device && ThreadTurns::activeTurn($to) === null && $to->runs()->exists()) {
-            $this->queue->startNext($to);
-        }
-    }
-
     public function deliver(Thread $to, string $framed, Thread $from, ?User $asker = null): void
     {
         if ($to->owner_side === ThreadOwnerSide::Device) {
