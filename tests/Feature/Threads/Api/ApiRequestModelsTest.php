@@ -5,6 +5,7 @@ use App\Models\Thread;
 use App\Models\ThreadApiRequest;
 use App\Models\ThreadApiResponse;
 use App\Models\ThreadNote;
+use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Schema;
 
@@ -108,6 +109,9 @@ it('runs the migrations twice and finishes a half-made table', function () {
     $paths = glob(database_path('migrations/2026_12_31_0000{28,29,30}_*.php'), GLOB_BRACE);
 
     Schema::table('thread_api_responses', fn ($table) => $table->dropUnique(['thread_id', 'client_key']));
+    Schema::table('thread_api_responses', function ($table) {
+        $table->dropForeign(['sent_by_user_id']);
+    });
     Schema::table('threads', fn ($table) => $table->dropColumn('code_fingerprint'));
 
     foreach ([...$paths, ...$paths] as $path) {
@@ -115,5 +119,31 @@ it('runs the migrations twice and finishes a half-made table', function () {
     }
 
     expect(Schema::hasColumn('threads', 'code_fingerprint'))->toBeTrue()
+        ->and(collect(Schema::getForeignKeys('thread_api_responses'))->contains(fn (array $key): bool => $key['columns'] === ['sent_by_user_id']))->toBeTrue()
         ->and(collect(Schema::getIndexes('thread_api_responses'))->contains(fn (array $index): bool => $index['unique'] && $index['columns'] === ['thread_id', 'client_key']))->toBeTrue();
+});
+
+it('keeps the request and response rows when their user is deleted', function () {
+    $user = User::factory()->create();
+    $request = ThreadApiRequest::factory()->create(['created_by_user_id' => $user->id]);
+    $response = ThreadApiResponse::factory()->create(['thread_api_request_id' => $request->id, 'sent_by_user_id' => $user->id]);
+
+    $user->delete();
+
+    expect($request->fresh()->created_by_user_id)->toBeNull()->and($response->fresh()->sent_by_user_id)->toBeNull();
+});
+
+it('copies the thread of a response from its request', function () {
+    $request = ThreadApiRequest::factory()->create();
+    $response = ThreadApiResponse::factory()->create(['thread_api_request_id' => $request->id, 'thread_id' => Thread::factory()->create()->id]);
+
+    expect($response->fresh()->thread_id)->toBe($request->thread_id);
+});
+
+it('trims a request made by Yak that has no response', function () {
+    $request = ThreadApiRequest::factory()->byYak()->create();
+
+    $request->trimResponses();
+
+    expect($request->responses()->count())->toBe(0);
 });

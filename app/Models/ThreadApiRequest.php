@@ -95,7 +95,11 @@ class ThreadApiRequest extends Model
         $keptIds = $this->responses()->limit(self::KEPT_RESPONSES)->pluck('id');
 
         if ($this->created_by === ApiRequestSender::Yak) {
-            $keptIds->push($this->firstResponse()->value('id'));
+            $firstId = $this->firstResponse()->value('id');
+
+            if ($firstId !== null) {
+                $keptIds->push($firstId);
+            }
         }
 
         $responses = $this->responses()->get(['id', 'public_id', 'state']);

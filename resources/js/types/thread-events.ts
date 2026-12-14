@@ -144,6 +144,7 @@ export type ThreadEventDataMap = {
     'diff.updated': Record<string, never>;
     /** A note was added, changed, sent, answered or moved; live only, with no data. */
     'notes.changed': Record<string, never>;
+    'api_requests.changed': Record<string, never>;
     child: ChildCardData;
     'child.result': Omit<ChildResultData, 'at'>;
     /** A brief, message, question, answer, result or failure between the main thread and a sub-thread; stored on the main thread. */
@@ -202,6 +203,8 @@ export type ThreadEventState = {
     agents: Record<string, ThreadAgent>;
     /** How many `notes.changed` events arrived; the notes store reads again when it changes. */
     notesVersion: number;
+    /** How many `api_requests.changed` events arrived; the API requests list reads again when it changes. */
+    apiRequestsVersion: number;
     connection: 'connecting' | 'live' | 'catching-up' | 'offline';
     lastSequence: number;
 };

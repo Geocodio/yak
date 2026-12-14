@@ -32,7 +32,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $expected_status Set for Yak only.
  * @property ApiResponseState $state
  * @property int|null $status
- * @property string|null $response_headers
+ * @property string|null $response_headers JSON list of `{name, value}` pairs in the order they arrived.
  * @property string|null $response_body
  * @property int $body_bytes The full size of the response body, also when it was cut.
  * @property int $cut_bytes How many bytes were left out.
@@ -44,6 +44,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property list<string>|null $shown_paths
  * @property CarbonImmutable|null $sent_at
  * @property CarbonImmutable|null $finished_at
+ * @property CarbonImmutable $created_at
+ * @property CarbonImmutable $updated_at
  */
 class ThreadApiResponse extends Model
 {
@@ -51,6 +53,14 @@ class ThreadApiResponse extends Model
     use HasFactory, HasPublicId;
 
     protected $guarded = [];
+
+    /** The thread is always the request's: it is copied here and never passed separately. */
+    protected static function booted(): void
+    {
+        static::creating(function (self $response): void {
+            $response->thread_id = ThreadApiRequest::query()->whereKey($response->thread_api_request_id)->value('thread_id');
+        });
+    }
 
     /**
      * @return array<string, string>

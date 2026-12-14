@@ -7,6 +7,7 @@ use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\TestKeyUnavailable;
 use App\Jobs\Threads\StartThreadPreviewJob;
 use App\Models\Thread;
+use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Api\ApiTestKey;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Support\SecretRedactor;
@@ -300,6 +301,8 @@ class ThreadPreviewDevServer
         }
 
         $error === null ? Cache::forget($this->key('error', $thread)) : Cache::put($this->key('error', $thread), SecretRedactor::redact($error), self::STATE_TTL_SECONDS);
+
+        ApiRequests::previewStateChanged($thread, $state);
 
         return $state;
     }

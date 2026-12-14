@@ -9,6 +9,7 @@ use App\Services\Stacks\PublicTextChecks;
 use App\Services\Stacks\StackBranchCleanup;
 use App\Services\Stacks\StackProgress;
 use App\Services\Stacks\StackThreadCloser;
+use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Contracts\BrokerStreams;
 
 /**
@@ -47,6 +48,7 @@ class ThreadCloser
             'close_reason' => $thread->close_reason === 'moved' ? 'moved' : $reason,
         ])->save();
         app(PublicTextChecks::class)->closeWaitingFor($thread);
+        app(ApiRequests::class)->failForClosedThread($thread);
 
         try {
             app(LiveActivities::class)->threadClosed($thread);

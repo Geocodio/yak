@@ -1,0 +1,224 @@
+<?php
+
+use App\DataTransferObjects\ApiCallResult;
+use App\Enums\ApiResponseState;
+use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\TestKeyUnavailable;
+use App\Jobs\Threads\SendApiRequestJob;
+use App\Models\ThreadApiResponse;
+use App\Services\Threads\Api\ApiRequests;
+use App\Services\Threads\Api\ApiTestKey;
+use App\Services\Threads\Api\SandboxCurl;
+use App\Services\Threads\Preview\ThreadPreviewHosts;
+use App\Support\PreviewHost;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
+
+require_once __DIR__ . '/../../../Support/ThreadPreviewHelpers.php';
+require_once __DIR__ . '/../../../Support/ApiRequestHelpers.php';
+
+const TEST_KEY = 'sk-test-key-123456';
+
+beforeEach(function (): void {
+    Queue::fake();
+    $this->thread = apiThread();
+    $this->keys = $this->mock(ApiTestKey::class);
+    $this->keys->shouldReceive('value')->andReturn(TEST_KEY)->byDefault();
+    $this->keys->shouldReceive('allStored')->andReturn([TEST_KEY])->byDefault();
+    $this->curl = $this->mock(SandboxCurl::class);
+    $this->run = fn (ThreadApiResponse $response) => (new SendApiRequestJob($response->id))->handle(app(ApiRequests::class));
+});
+
+it('sends once, stores the answer and records preview activity', function () {
+    $response = apiRow($this->thread, ApiResponseState::Queued, ['path' => '/v2/widgets', 'key_label' => 'Main']);
+    $captured = null;
+    $this->curl->shouldReceive('send')->once()->andReturnUsing(function (...$arguments) use (&$captured) {
+        $captured = $arguments;
+
+        return answered();
+    });
+
+    ($this->run)($response);
+    ($this->run)($response);
+
+    $fresh = $response->fresh();
+    [, $callId, $port, $input, $keyConfig, $key, $secrets, $seconds, $host] = $captured;
+
+    expect($fresh->state)->toBe(ApiResponseState::Answered)
+        ->and($fresh->status)->toBe(200)
+        ->and($fresh->response_body)->toBe('{"ok":true}')
+        ->and(json_decode($fresh->response_headers, true))->toBe([['name' => 'Content-Type', 'value' => 'application/json']])
+        ->and($fresh->duration_ms)->toBe(12)
+        ->and($fresh->sent_at)->not->toBeNull()
+        ->and($fresh->finished_at)->not->toBeNull()
+        ->and($callId)->toBe($response->public_id)
+        ->and($port)->toBe(3000)
+        ->and($keyConfig->label)->toBe('Main')
+        ->and($key)->toBe(TEST_KEY)
+        ->and($secrets)->toBe([TEST_KEY])
+        ->and($seconds)->toBe(300)
+        ->and($host)->toBeNull()
+        ->and($this->thread->fresh()->preview_last_request_at)->not->toBeNull();
+});
+
+it('gives Claude 100 seconds and sends no key without a label', function () {
+    $response = apiRow($this->thread, ApiResponseState::Queued, ['sent_by' => 'yak']);
+    $this->curl->shouldReceive('send')->once()->withArgs(fn ($thread, $id, $port, $input, $config, $key, $secrets, $seconds) => $seconds === 100 && $key === null && $config === null)->andReturn(answered());
+    $this->keys->shouldNotReceive('value');
+
+    ($this->run)($response);
+
+    expect($response->fresh()->state)->toBe(ApiResponseState::Answered);
+});
+
+it('gives the host of an app that is declared under apps and the port of its own', function () {
+    $thread = apiThread(['apps' => [['name' => 'web', 'default' => true, 'port' => 3000], ['name' => 'api', 'port' => 4000]], 'api' => null]);
+    $request = ['app' => 'api'];
+    $response = apiRow($thread, ApiResponseState::Queued, [], $request);
+    $expected = PreviewHost::appHostname(app(ThreadPreviewHosts::class)->hostnameFor($thread), 'api');
+    $this->curl->shouldReceive('send')->once()->withArgs(fn ($thread, $id, $port, $input, $config, $key, $secrets, $seconds, $host) => $port === 4000 && $host === $expected)->andReturn(answered());
+
+    ($this->run)($response);
+
+    expect($response->fresh()->state)->toBe(ApiResponseState::Answered);
+});
+
+it('drops the answer of a send that was canceled while it ran', function () {
+    $response = apiRow($this->thread, ApiResponseState::Queued, ['method' => 'POST']);
+    $this->curl->shouldReceive('send')->once()->andReturnUsing(function () use ($response) {
+        $this->curl->shouldReceive('cancel')->once()->with(Mockery::any(), $response->public_id);
+        app(ApiRequests::class)->cancel($response);
+
+        return answered();
+    });
+
+    ($this->run)($response);
+
+    expect($response->fresh()->state)->toBe(ApiResponseState::Canceled)->and($response->fresh()->status)->toBeNull()->and($response->fresh()->response_body)->toBeNull();
+});
+
+it('does not call the sandbox when the row was canceled before the send began', function () {
+    $response = apiRow($this->thread, ApiResponseState::Queued, ['key_label' => 'Main']);
+    $this->keys->shouldReceive('value')->andReturnUsing(function () use ($response) {
+        $this->curl->shouldReceive('cancel')->once();
+        app(ApiRequests::class)->cancel($response);
+
+        return TEST_KEY;
+    });
+    $this->curl->shouldNotReceive('send');
+
+    ($this->run)($response);
+
+    expect($response->fresh()->state)->toBe(ApiResponseState::Canceled);
+});
+
+it('says in plain words how a send went wrong', function (string $error, string $method, string $sentence, ApiResponseState $state) {
+    $response = apiRow($this->thread, ApiResponseState::Queued, ['method' => $method]);
+    $this->curl->shouldReceive('send')->once()->andReturn($error === 'incomplete' ? answered(['error' => $error, 'body' => 'par', 'bodyBytes' => 100, 'isBodyCut' => false]) : ApiCallResult::failed($error));
+
+    ($this->run)($response);
+
+    expect($response->fresh()->state)->toBe($state)->and($response->fresh()->error)->toBe($sentence);
+})->with([
+    'timeout of a GET' => ['timeout', 'GET', 'No answer after 5 minutes.', ApiResponseState::Failed],
+    'timeout of a POST' => ['timeout', 'POST', 'No answer after 5 minutes. The app may still have done the work.', ApiResponseState::Failed],
+    'unreachable' => ['unreachable', 'POST', 'Yak could not reach the app.', ApiResponseState::Failed],
+    'canceled' => ['canceled', 'GET', 'Canceled.', ApiResponseState::Canceled],
+    'too large' => ['too_large', 'GET', 'The request or the answer was too large to handle.', ApiResponseState::Failed],
+    'incomplete' => ['incomplete', 'PUT', 'The answer is not complete: the connection broke before it ended. The app may still have done the work.', ApiResponseState::Failed],
+]);
+
+it('keeps the partial answer of an incomplete one', function () {
+    $response = apiRow($this->thread, ApiResponseState::Queued);
+    $this->curl->shouldReceive('send')->once()->andReturn(answered(['error' => 'incomplete', 'body' => 'par', 'bodyBytes' => 100]));
+
+    ($this->run)($response);
+
+    expect($response->fresh()->status)->toBe(200)->and($response->fresh()->response_body)->toBe('par')->and($response->fresh()->body_bytes)->toBe(100);
+});
+
+it('ends a failure of the sandbox or the key as a sentence without a key, a command or an answer', function (Closure $fail, string $sentence) {
+    $response = apiRow($this->thread, ApiResponseState::Queued, ['method' => 'POST', 'key_label' => 'Main']);
+    $fail($this);
+
+    ($this->run)($response);
+
+    expect($response->fresh()->state)->toBe(ApiResponseState::Failed)
+        ->and($response->fresh()->error)->toBe($sentence)
+        ->and(json_encode(ThreadApiResponse::all()))->not->toContain(TEST_KEY)->not->toContain('make-key');
+})->with([
+    'sandbox gone' => [fn ($test) => $test->curl->shouldReceive('send')->andThrow(SandboxCommandFailed::for('send request', Process::result(errorOutput: TEST_KEY . ' make-key', exitCode: 1))), 'The sandbox went away while the request was sent. The app may still have done the work.'],
+    'key unavailable' => [fn ($test) => $test->keys->shouldReceive('value')->andThrow(TestKeyUnavailable::because('make-key printed ' . TEST_KEY)), 'The test key could not be made.'],
+    'bad argument' => [fn ($test) => $test->curl->shouldReceive('send')->andThrow(new InvalidArgumentException('key ' . TEST_KEY)), 'Yak could not send this request as written.'],
+]);
+
+it('fails a request whose key label is not in the manifest of this branch', function () {
+    $response = apiRow($this->thread, ApiResponseState::Queued, ['key_label' => 'Lists key']);
+    $this->curl->shouldNotReceive('send');
+
+    ($this->run)($response);
+
+    expect($response->fresh()->state)->toBe(ApiResponseState::Failed)->and($response->fresh()->error)->toBe('This branch has no key named Lists key.');
+});
+
+it('keeps the key out of the payload and every stored column', function () {
+    $response = apiRow($this->thread, ApiResponseState::Queued, ['key_label' => 'Main']);
+    $this->curl->shouldReceive('send')->once()->andReturn(answered(['body' => '{"ok":true}']));
+
+    ($this->run)($response);
+
+    expect(serialize(new SendApiRequestJob($response->id)))->not->toContain(TEST_KEY)->and(json_encode((new SendApiRequestJob($response->id))))->toContain('"responseId":' . $response->id)
+        ->and((new SendApiRequestJob($response->id))->queue)->toBe('yak-api-requests')
+        ->and((new SendApiRequestJob(1))->tries)->toBe(1)
+        ->and((new SendApiRequestJob(1))->timeout)->toBe(340)
+        ->and(json_encode(ThreadApiResponse::all()))->not->toContain(TEST_KEY);
+});
+
+it('keeps only the newest responses of a request after a send', function () {
+    $response = apiRow($this->thread, ApiResponseState::Queued);
+    ThreadApiResponse::factory()->count(11)->create(['thread_api_request_id' => $response->thread_api_request_id]);
+    $this->curl->shouldReceive('send')->once()->andReturn(answered());
+
+    ($this->run)($response);
+
+    expect($response->request->responses()->count())->toBe(10);
+});
+
+it('starts the next queued row when a send ends', function () {
+    $first = apiRow($this->thread, ApiResponseState::Queued);
+    $next = apiRow($this->thread, ApiResponseState::Queued);
+    $this->curl->shouldReceive('send')->once()->andReturn(answered());
+
+    ($this->run)($first);
+
+    Queue::assertPushed(SendApiRequestJob::class, fn (SendApiRequestJob $job): bool => $job->responseId === $next->id);
+});
+
+it('does nothing for a row that is gone or ended', function () {
+    $this->curl->shouldNotReceive('send');
+    $final = apiRow($this->thread, ApiResponseState::Answered);
+
+    ($this->run)($final);
+    (new SendApiRequestJob(999999))->handle(app(ApiRequests::class));
+
+    expect($final->fresh()->state)->toBe(ApiResponseState::Answered);
+});
+
+it('leaves the request only what is left of the job time after making a key', function (int $keySeconds, ?int $expected) {
+    $response = apiRow($this->thread, ApiResponseState::Queued, ['key_label' => 'Main']);
+    $this->keys->shouldReceive('value')->andReturnUsing(function () use ($keySeconds) {
+        $this->travel($keySeconds)->seconds();
+
+        return TEST_KEY;
+    });
+
+    if ($expected === null) {
+        $this->curl->shouldNotReceive('send');
+    } else {
+        $this->curl->shouldReceive('send')->once()->withArgs(fn ($thread, $id, $port, $input, $config, $key, $secrets, $seconds) => $seconds === $expected)->andReturn(answered());
+    }
+
+    ($this->run)($response);
+
+    expect($response->fresh()->state)->toBe($expected === null ? ApiResponseState::Failed : ApiResponseState::Answered);
+})->with([[0, 300], [170, 130], [295, null]]);

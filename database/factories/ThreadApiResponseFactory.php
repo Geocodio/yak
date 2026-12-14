@@ -22,7 +22,6 @@ class ThreadApiResponseFactory extends Factory
     {
         return [
             'thread_api_request_id' => ThreadApiRequest::factory(),
-            'thread_id' => fn (array $attributes): int => (int) ThreadApiRequest::query()->whereKey($attributes['thread_api_request_id'])->value('thread_id'),
             'client_key' => fake()->uuid(),
             'sent_by' => ApiRequestSender::Person,
             'method' => 'GET',
@@ -31,7 +30,7 @@ class ThreadApiResponseFactory extends Factory
             'headers' => [],
             'state' => ApiResponseState::Answered,
             'status' => 200,
-            'response_headers' => '{"content-type":["application\/json"]}',
+            'response_headers' => '[{"name":"Content-Type","value":"application\/json"}]',
             'response_body' => '{"data":[]}',
             'body_bytes' => 11,
             'content_type' => 'application/json',

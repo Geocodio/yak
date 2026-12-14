@@ -262,6 +262,16 @@ test('counts notes.changed without storing an item', () => {
     assert.equal(initialEventState().notesVersion, 0);
 });
 
+test('counts api_requests.changed without storing an item', () => {
+    const state = apply(initialEventState(), { sequence: 1, type: 'api_requests.changed', createdAt: at, data: {} }, { sequence: 2, type: 'api_requests.changed', createdAt: at, data: {} });
+
+    assert.equal(state.apiRequestsVersion, 2);
+    assert.equal(state.notesVersion, 0);
+    assert.equal(state.lastSequence, 2);
+    assert.deepEqual(state.entries, []);
+    assert.equal(initialEventState().apiRequestsVersion, 0);
+});
+
 test('a turn that ended also counts as a notes change, since the live event is not stored', () => {
     const turn = (sequence, state) => ({ sequence, type: 'turn', createdAt: at, data: { turnId: 1, state } });
     const state = apply(initialEventState(), turn(1, 'running'), turn(2, 'completed'), turn(3, 'failed'));

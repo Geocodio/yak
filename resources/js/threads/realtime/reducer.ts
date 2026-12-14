@@ -28,6 +28,7 @@ export function initialEventState(): ThreadEventState {
         repositories: {},
         agents: {},
         notesVersion: 0,
+        apiRequestsVersion: 0,
         connection: 'connecting',
         lastSequence: 0,
     };
@@ -149,6 +150,8 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
         }
         case 'notes.changed':
             return { ...next, notesVersion: state.notesVersion + 1 };
+        case 'api_requests.changed':
+            return { ...next, apiRequestsVersion: state.apiRequestsVersion + 1 };
         case 'action':
             return { ...next, actions: [...state.actions, { sequence: event.sequence, at: event.createdAt, data: event.data as ThreadEventEnvelope<'action'>['data'] }] };
         case 'comment': {
