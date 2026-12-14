@@ -31,7 +31,7 @@ export function AutomationItem({ row, page, onChange, onHistory }: Props) {
     const [isTrying, setIsTrying] = useState(false);
     const bodyId = useId();
     // Turning on a call automation hands out a secret address that outlives the Mac, so a Mac session cannot do it.
-    const isRefusedHere = isDesktopSession === true && row.trigger === 'call' && !row.isActive;
+    const isRefusedHere = isDesktopSession === true && row.canEdit && row.trigger === 'call' && !row.isActive;
     const may = mayLines(row, page.connections);
     const paused = pausedLine(row.pausedReason);
     const found = row.lastResult;

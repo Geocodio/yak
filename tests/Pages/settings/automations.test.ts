@@ -80,6 +80,20 @@ test.describe('the automations of a team', () => {
         await expect(page.getByTestId('automation-row').filter({ hasText: 'A very long name' }).getByTestId('automation-switch')).toBeVisible();
     });
 
+    test('keeps the disabled switch, without the notice, of a call automation that the person may not change', async ({ yak, page }) => {
+        await yak.open('settings/automations', (props) => {
+            props.isDesktopSession = true;
+            const digest = (props.automations as (Row & { trigger: string; canEdit: boolean })[]).find((row) => row.name === 'Monday digest') as Row & { trigger: string; canEdit: boolean };
+            digest.trigger = 'call';
+            digest.isActive = false;
+            digest.canEdit = false;
+        });
+
+        const row = page.getByTestId('automation-row').filter({ hasText: 'Monday digest' });
+        await expect(row.getByTestId('automation-switch')).toBeDisabled();
+        await expect(row.getByTestId('desktop-notice')).toHaveCount(0);
+    });
+
     test('keeps the switch of a call automation in a browser session', async ({ yak, page }) => {
         await yak.open('settings/automations', (props) => {
             const digest = (props.automations as (Row & { trigger: string })[]).find((row) => row.name === 'Monday digest') as Row & { trigger: string };

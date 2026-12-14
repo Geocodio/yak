@@ -36,15 +36,29 @@ function desktopCoverageRefusedByController(): array
 function desktopCoverageAllowed(): array
 {
     return [
-        'Starts, confirms or ends this very session; nothing outlives it' => [
+        'Starts or ends this very session; nothing outlives it' => [
             'login.store',
             'logout',
             'password.confirm.store',
             'desktop.session',
             'app.embed.session',
             'verification.resend',
-            'email-addresses.confirm',
             'unnamed broadcasting/auth',
+        ],
+        'Needs the signed link from the mailbox; adding and resending an address are refused' => [
+            'email-addresses.confirm',
+        ],
+        'Uses the browser session and a gate; grants no access to Yak' => [
+            'telemetry-ui.api.issues.store',
+            'telemetry-ui.api.monitors.destroy',
+            'telemetry-ui.api.monitors.store',
+            'telemetry-ui.api.view-state',
+        ],
+        'A single-use terminal token, valid for a minute' => [
+            'threads.terminal-sessions.store',
+        ],
+        'Allowed by decision: a public link to one preview, with an end date, visible and revocable; it signs nobody in' => [
+            'deployments.share.store',
         ],
         'Removes or turns off access and grants none' => [
             'device.deny',
@@ -73,12 +87,8 @@ function desktopCoverageAllowed(): array
             'session-store.append',
             'session-store.checkpoint',
             'session-store.file',
-            'telemetry-ui.api.issues.store',
-            'telemetry-ui.api.monitors.destroy',
-            'telemetry-ui.api.monitors.store',
-            'telemetry-ui.api.view-state',
         ],
-        'Work inside a thread as the person; issues no credential' => [
+        'Work inside a thread as the person; issues no credential that outlives the Mac' => [
             'pr-reviews.for-pr.rerun',
             'pr-reviews.for-pr.runs.rerun',
             'threads.access-requests.approve',
@@ -161,7 +171,6 @@ function desktopCoverageAllowed(): array
             'threads.store',
             'threads.teleport-request.destroy',
             'threads.teleport-request.store',
-            'threads.terminal-sessions.store',
             'threads.title.update',
             'threads.wip-rescue.dismiss',
         ],
@@ -169,7 +178,6 @@ function desktopCoverageAllowed(): array
             'deployments.destroy',
             'deployments.hibernation.update',
             'deployments.rebuild',
-            'deployments.share.store',
             'health.check.refresh',
             'health.refresh',
             'repos.approvals.check',

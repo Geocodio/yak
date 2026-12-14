@@ -83,6 +83,11 @@ class AutomationController extends Controller
             abort_unless($this->access->canChange($automation, $this->user($request)), 403);
             $automation->fill($request->columns());
 
+            // An address that was made for the Call trigger stops working when the trigger goes, and does not come back with it.
+            if ($automation->trigger !== AutomationTrigger::Call) {
+                $automation->call_token_hash = null;
+            }
+
             // Somebody else changing what it does withdraws the consent of the person it acts for: it stays off until a person turns it on again.
             if ($automation->is_active && $automation->created_by_user_id !== $this->user($request)->id && $automation->isDirty(Automation::CONSENT_COLUMNS)) {
                 $automation->forceFill(['is_active' => false, 'next_run_at' => null]);
@@ -122,11 +127,7 @@ class AutomationController extends Controller
             return back();
         }
 
-        if ($automation->trigger === AutomationTrigger::Call && EnsureNotDesktopSession::isDesktopSession($request)) {
-            EnsureNotDesktopSession::refuse($request);
-        }
-
-        $token = $switch->turnOn($automation, $this->user($request), $validated['revision'] ?? null, $validated['allowedWrites'] ?? []);
+        $token = $switch->turnOn($automation, $this->user($request), $validated['revision'] ?? null, $validated['allowedWrites'] ?? [], ! EnsureNotDesktopSession::isDesktopSession($request));
 
         return back()->with('callUrl', $token === null ? null : route('webhooks.automations', $token));
     }
