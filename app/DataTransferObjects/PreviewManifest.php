@@ -99,6 +99,18 @@ final readonly class PreviewManifest
         return $default === null ? $this->port : $this->portFor($default);
     }
 
+    /** Whether any app of the manifest names a test key, so text from the sandbox may hold one. */
+    public function hasTestKeys(): bool
+    {
+        foreach ($this->apps as $app) {
+            if ($app->api !== null && $app->api->testKeys !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function hasDeclaredApps(): bool
     {
         return $this->declaresApps;

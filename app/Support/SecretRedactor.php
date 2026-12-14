@@ -32,6 +32,40 @@ final class SecretRedactor
     }
 
     /**
+     * Replaces a secret in the forms a server repeats it in, then runs the general patterns. A
+     * secret of fewer than 4 characters is left alone, like every value of redactExact.
+     */
+    public static function redactSecret(string $text, #[\SensitiveParameter] string $secret): string
+    {
+        return self::redactExact($text, self::forms($secret));
+    }
+
+    /**
+     * The secret as typed, rawurlencoded, urlencoded, with lowercase percent hex, and JSON escaped
+     * with and without escaped slashes and unicode. Empty for a secret of fewer than 4 characters.
+     *
+     * @return list<string>
+     */
+    public static function forms(#[\SensitiveParameter] string $secret): array
+    {
+        if (strlen($secret) < 4) {
+            return [];
+        }
+
+        $forms = [$secret, rawurlencode($secret), urlencode($secret)];
+
+        foreach ([0, JSON_UNESCAPED_SLASHES, JSON_UNESCAPED_UNICODE, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE] as $flags) {
+            $forms[] = substr((string) json_encode($secret, $flags | JSON_INVALID_UTF8_SUBSTITUTE), 1, -1);
+        }
+
+        foreach ([$forms[1], $forms[2]] as $encoded) {
+            $forms[] = (string) preg_replace_callback('/%[0-9A-F]{2}/', fn (array $match): string => strtolower($match[0]), $encoded);
+        }
+
+        return array_values(array_unique($forms));
+    }
+
+    /**
      * @param  array<array-key, mixed>  $data
      * @return array<array-key, mixed>
      */

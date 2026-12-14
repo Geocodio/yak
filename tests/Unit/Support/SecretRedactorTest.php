@@ -44,3 +44,23 @@ it('redactExact ignores empty and short values and casts non-strings', function 
 it('redactExact replaces longer values before shorter ones they contain', function () {
     expect(SecretRedactor::redactExact('value abcd1234', ['abcd', 'abcd1234']))->toBe('value [redacted]');
 });
+
+it('redactSecret removes a secret in every form a server repeats it in', function () {
+    $secret = 'ab/cd+é"\\9z';
+    $text = implode(' | ', [
+        $secret, rawurlencode($secret), urlencode($secret), strtolower(rawurlencode($secret)),
+        json_encode($secret), json_encode($secret, JSON_UNESCAPED_SLASHES), json_encode($secret, JSON_UNESCAPED_UNICODE),
+    ]);
+
+    $redacted = SecretRedactor::redactSecret("start {$text} end", $secret);
+
+    foreach (SecretRedactor::forms($secret) as $form) {
+        expect($redacted)->not->toContain($form);
+    }
+    expect($redacted)->toStartWith('start [redacted]')->toEndWith('"[redacted]" end');
+});
+
+it('redactSecret leaves a secret of fewer than 4 characters alone', function () {
+    expect(SecretRedactor::redactSecret('abc a/b', 'a/b'))->toBe('abc a/b')
+        ->and(SecretRedactor::forms('a/b'))->toBe([]);
+});

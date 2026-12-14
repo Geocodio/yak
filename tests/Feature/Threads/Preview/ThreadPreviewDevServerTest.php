@@ -226,3 +226,45 @@ it('replaces the cached manifest when the checkout changes preview.yml', functio
 
     expect($devServer->cachedManifest($thread))->toBeNull();
 });
+
+it('removes the stored test keys from the log tail when the manifest names a test key', function () {
+    Sleep::fake();
+    $thread = previewSandboxThread();
+    queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\napi:\n  test_keys:\n    - {label: Key, command: make, in: query, name: k}\n");
+    queueSandboxOutput('');
+    queueSandboxOutput('');
+    queueSandboxOutput("GET /orders?k=secret%2Fvalue-123 200\nGET /x?k=secret/value-123");
+    queueSandboxOutput(base64_encode('secret/value-123') . "\n");
+
+    app(ThreadPreviewDevServer::class)->runColdStart($thread);
+
+    expect(app(ThreadPreviewDevServer::class)->logTail($thread))->toBe(['GET /orders?k=[redacted] 200', 'GET /x?k=[redacted]']);
+});
+
+it('replaces the log tail with one line when the stored test keys cannot be read', function () {
+    Sleep::fake();
+    $thread = previewSandboxThread();
+    queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\napi:\n  test_keys:\n    - {label: Key, command: make, in: query, name: k}\n");
+    queueSandboxOutput('');
+    queueSandboxOutput('');
+    queueSandboxOutput('GET /x?k=secret-value-123');
+    queueSandboxOutput('', 1);
+
+    app(ThreadPreviewDevServer::class)->runColdStart($thread);
+
+    expect(app(ThreadPreviewDevServer::class)->logTail($thread))->toBe(['The log is not shown: the test keys could not be read to hide them.']);
+});
+
+it('reads no test keys for a log of a manifest without them', function () {
+    Sleep::fake();
+    $thread = previewSandboxThread();
+    queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\n");
+    queueSandboxOutput('');
+    queueSandboxOutput('');
+    queueSandboxOutput('log line');
+
+    app(ThreadPreviewDevServer::class)->runColdStart($thread);
+
+    expect(app(ThreadPreviewDevServer::class)->logTail($thread))->toBe(['log line'])
+        ->and(app(SandboxManager::class)->calls)->toHaveCount(4);
+});
