@@ -18,14 +18,14 @@ function dataYaml(array $overrides = []): string
     return Yaml::dump(['version' => 1, 'data' => $data], 3);
 }
 
-/** @param array<string, mixed> $overrides */
+/** @param array<string, mixed> $overrides A null value omits the key. */
 function commandYaml(array $overrides = []): string
 {
-    return Yaml::dump(['version' => 1, 'data' => array_merge([
+    return Yaml::dump(['version' => 1, 'data' => array_filter(array_merge([
         'name' => 'acme data',
         'mount_path' => '/workspace/data/acme',
         'command' => '.yak/data.sh',
-    ], $overrides)], 3);
+    ], $overrides), fn ($value) => $value !== null)], 3);
 }
 
 it('parses a valid data section', function () {
@@ -95,6 +95,7 @@ it('rejects a malformed command form', function (array $override) {
     'version file parent' => [['version_file' => '../x']],
     'version file embedded parent' => [['version_file' => 'a/../x']],
     'version file absolute' => [['version_file' => '/etc/x']],
+    'version file trailing newline' => [['version_file' => "a\n"]],
     'version file control character' => [['version_file' => "a\nb"]],
     'check every zero' => [['check_every_hours' => 0]],
     'check every too high' => [['check_every_hours' => 169]],
@@ -105,14 +106,19 @@ it('rejects a malformed command form', function (array $override) {
     'secret HOME' => [['secrets' => ['HOME']]],
     'secret LD_PRELOAD' => [['secrets' => ['LD_PRELOAD']]],
     'secret YAK prefix' => [['secrets' => ['YAK_ANYTHING']]],
+    'secret trailing newline' => [['secrets' => ["ABC\n"]]],
+    'name trailing newline' => [['name' => "acme\n"]],
+    'mount path trailing newline' => [['mount_path' => "/data\n"]],
 ]);
 
-it('rejects command-only keys on the S3 form', function (array $override) {
+it('rejects an invalid S3 form', function (array $override) {
     $errors = (new RepositoryConfigParser)->parse('config.yml', dataYaml($override))['errors'];
 
     expect($errors)->not->toBe([])
         ->and($errors[0])->toStartWith('data.');
 })->with([
+    'prefix trailing newline' => [['prefix' => "p\n"]],
+    'version key trailing newline' => [['version_key' => "p/CURRENT\n"]],
     'version file' => [['version_file' => 'V']],
     'secrets' => [['secrets' => ['A_B']]],
 ]);

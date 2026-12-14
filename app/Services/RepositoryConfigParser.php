@@ -23,13 +23,13 @@ class RepositoryConfigParser
     /** Most errors parse() returns; the rest collapse into one summary line. */
     public const MAX_ERRORS = 100;
 
-    private const OBJECT_KEY = '#^(?!/)(?!.*\.\.)[A-Za-z0-9_./-]+$#';
+    private const OBJECT_KEY = '#^(?!/)(?!.*\.\.)[A-Za-z0-9_./-]+$#D';
 
     /** A path inside the checkout: relative, no `..` segment, no control characters. */
-    private const RELATIVE_PATH = '#^(?!/)(?!(?:.*/)?\.\.(?:/|$))[^\x00-\x1f\x7f]+$#';
+    private const RELATIVE_PATH = '#^(?!/)(?!(?:.*/)?\.\.(?:/|$))[^\x00-\x1f\x7f]+$#D';
 
     /** Upper-case names, without the ones that change how the command runs. */
-    private const SECRET_NAME = '/^(?!YAK_)(?!(?:PATH|HOME|USER|SHELL|PWD|LD_PRELOAD|LD_LIBRARY_PATH)$)[A-Z][A-Z0-9_]{0,63}$/';
+    private const SECRET_NAME = '/^(?!YAK_)(?!(?:PATH|HOME|USER|SHELL|PWD|LD_PRELOAD|LD_LIBRARY_PATH)$)[A-Z][A-Z0-9_]{0,63}$/D';
 
     private const PATH_GLOB = '#^[A-Za-z0-9_./*?\-]+$#';
 
@@ -177,8 +177,8 @@ class RepositoryConfigParser
                 'co_owner_gate' => ['sometimes', 'array'],
                 'co_owner_gate.mode' => ['sometimes', Rule::in(['off', 'enforce'])],
                 'data' => ['sometimes', 'array'],
-                'data.name' => ['required_with:data', 'string', 'max:40', 'regex:/^[A-Za-z0-9][A-Za-z0-9 _-]*$/'],
-                'data.mount_path' => ['required_with:data', 'string', 'max:200', 'regex:#^/(?!.*\.\.)[A-Za-z0-9_./-]+$#', 'not_in:/,/workspace,/results'],
+                'data.name' => ['required_with:data', 'string', 'max:40', 'regex:/^[A-Za-z0-9][A-Za-z0-9 _-]*$/D'],
+                'data.mount_path' => ['required_with:data', 'string', 'max:200', 'regex:#^/(?!.*\.\.)[A-Za-z0-9_./-]+$#D', 'not_in:/,/workspace,/results'],
                 'data.command' => ['exclude_without:data', 'required_without:data.prefix', 'prohibits:data.prefix,data.version_key', 'string', 'max:500'],
                 'data.prefix' => ['exclude_without:data', 'required_without:data.command', 'prohibits:data.version_file,data.secrets', 'string', 'max:500', 'regex:' . self::OBJECT_KEY],
                 'data.version_key' => ['required_with:data.prefix', 'string', 'max:500', 'regex:' . self::OBJECT_KEY],
