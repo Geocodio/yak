@@ -8,6 +8,7 @@ use App\Enums\PublicTextCheckState;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadStatus;
+use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\StartChildThreadJob;
 use App\Models\ClaudeAccount;
@@ -21,6 +22,7 @@ use App\Models\Thread;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Plans\ThreadPlans;
@@ -34,10 +36,12 @@ use App\Services\Stacks\SubThreadState;
 use App\Services\Tasks\TaskActions;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SessionFileSync;
+use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadList;
+use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\ThreadWaits;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Queue;
@@ -448,10 +452,11 @@ it('delivers a sent message that failed to arrive when the person presses Send a
         }
     });
 
-    expect(fn () => app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner))->toThrow(RuntimeException::class)
-        ->and($check->fresh()->state)->toBe(PublicTextCheckState::Sent)
-        ->and($check->fresh()->delivered_at)->toBeNull()
-        ->and(StackThreadMessage::query()->where('to_thread_id', $child->id)->count())->toBe(0);
+    app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner);
+
+    expect($check->fresh()->state)->toBe(PublicTextCheckState::Sent)
+        ->and($check->fresh()->delivered_at)->not->toBeNull()
+        ->and(StackThreadMessage::query()->where('to_thread_id', $child->id)->count())->toBe(1);
 
     app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner);
     app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner);
@@ -612,8 +617,7 @@ it('delivers one message when the delivery fails after the text was queued, a se
     $check = app(PublicTextChecks::class)->ask($this->parent, $child, PublicTextCheckKind::Message, 'Use the helper.');
     publicTextFlakyEvents(1);
 
-    expect(fn () => app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner))->toThrow(RuntimeException::class);
-
+    app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner);
     app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner);
     $this->travel(5)->minutes();
     $this->artisan('yak:deliver-stack-results')->assertSuccessful();
@@ -648,4 +652,136 @@ it('answers a failed joint test with a very long summary without counting a send
 
     expect($answer->isError)->toBeFalse()
         ->and(mb_strlen(PublicTextCheck::query()->where('kind', PublicTextCheckKind::Rerun)->sole()->text))->toBeLessThanOrEqual(PublicTextChecks::MAX_LENGTH);
+});
+
+/** A sent public sub-thread that already ran once, so a text for it reaches the runner. */
+function publicTextWorkedChild(Thread $parent, User $owner, TurnState $state = TurnState::Failed): Thread
+{
+    $child = publicTextChild($parent);
+    app(PublicTextChecks::class)->send(publicTextBrief($child), 'Rename the flag', $owner);
+    $child->forceFill(['claude_account_id' => $parent->claude_account_id, 'sandbox_container' => 'yak-thread-' . $child->id])->save();
+    TaskRun::factory()->create(['thread_id' => $child->id, 'yak_task_id' => $child->tasks()->oldest()->firstOrFail()->id, 'turn_state' => $state]);
+
+    return $child->refresh();
+}
+
+function publicTextSentCheck(Thread $parent, Thread $child, PublicTextCheckKind $kind, string $text, User $owner): PublicTextCheck
+{
+    $check = app(PublicTextChecks::class)->ask($parent, $child, $kind, $text);
+    $check->forceFill(['state' => PublicTextCheckState::Sent, 'sent_text' => $text, 'decided_by_user_id' => $owner->id, 'decided_at' => now()->subMinutes(5)])->save();
+
+    return $check;
+}
+
+/** Records the transaction level at each call of the runner command, and counts the calls. */
+function publicTextWatchRunner(): object
+{
+    $watch = (object) ['levels' => [], 'turns' => 0, 'base' => DB::transactionLevel()];
+    $commands = fakeTurnCollaborators()['commands'];
+    $commands->shouldReceive('startRunner')->andReturnNull()->byDefault();
+    $commands->shouldReceive('steer')->andReturnNull()->byDefault();
+    $commands->shouldReceive('turn')->andReturnUsing(function () use ($watch): void {
+        $watch->levels[] = DB::transactionLevel();
+        $watch->turns++;
+    });
+
+    return $watch;
+}
+
+it('calls the runner outside any transaction when a rerun text is delivered', function () {
+    $watch = publicTextWatchRunner();
+    $child = publicTextWorkedChild($this->parent, $this->owner);
+    $check = publicTextSentCheck($this->parent, $child, PublicTextCheckKind::Rerun, 'The test failed.', $this->owner);
+
+    app(PublicTextChecks::class)->send($check, 'The test failed.', $this->owner);
+
+    expect($watch->turns)->toBe(1)->and($watch->levels)->toBe([$watch->base])->and($check->fresh()->delivered_at)->not->toBeNull();
+});
+
+it('calls the runner outside any transaction when a message text is delivered to an idle sub-thread', function () {
+    $watch = publicTextWatchRunner();
+    $child = publicTextWorkedChild($this->parent, $this->owner);
+    $check = publicTextSentCheck($this->parent, $child, PublicTextCheckKind::Message, 'Use the helper.', $this->owner);
+
+    app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner);
+
+    expect($watch->turns)->toBe(1)->and($watch->levels)->toBe([$watch->base]);
+});
+
+it('gives no second request on the next press or the sweep when a rerun failed after the runner got it', function () {
+    $watch = publicTextWatchRunner();
+    $child = publicTextWorkedChild($this->parent, $this->owner);
+    $check = publicTextSentCheck($this->parent, $child, PublicTextCheckKind::Rerun, 'The test failed.', $this->owner);
+    publicTextFlakyEvents(1);
+
+    expect(fn () => app(PublicTextChecks::class)->send($check, 'The test failed.', $this->owner))->toThrow(RuntimeException::class);
+
+    app(PublicTextChecks::class)->send($check, 'The test failed.', $this->owner);
+    $this->travel(5)->minutes();
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    $key = ThreadTurnMessage::query()->where('text', 'like', '%The test failed.%')->value('send_key');
+
+    expect($watch->turns)->toBe(1)->and($check->fresh()->delivered_at)->not->toBeNull()->and($check->fresh()->state)->toBe(PublicTextCheckState::Sent)
+        ->and($key)->not->toBeNull()->and(strlen((string) $key))->toBeLessThanOrEqual(36)
+        ->and(ThreadTurnMessage::query()->where('send_key', $key)->count())->toBe(1);
+});
+
+it('keeps a message for a working sub-thread in its queue and runs it once after the turn', function () {
+    $watch = publicTextWatchRunner();
+    $child = publicTextWorkedChild($this->parent, $this->owner, TurnState::Running);
+    $check = publicTextSentCheck($this->parent, $child, PublicTextCheckKind::Message, 'Use the helper.', $this->owner);
+
+    app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner);
+
+    expect($watch->turns)->toBe(0)->and(PendingSteeringMessage::query()->where('text', 'like', '%Use the helper.%')->count())->toBe(1)
+        ->and($check->fresh()->delivered_at)->not->toBeNull();
+
+    $run = TaskRun::query()->where('thread_id', $child->id)->latest('id')->firstOrFail();
+    $run->forceFill(['turn_state' => TurnState::Completed])->save();
+    app(QueuedMessageRunner::class)->afterTurn($run);
+
+    expect($watch->turns)->toBe(1)->and(PendingSteeringMessage::query()->where('text', 'like', '%Use the helper.%')->count())->toBe(0);
+});
+
+it('still runs a message once when the process stopped after the commit and before the queue started', function () {
+    $watch = publicTextWatchRunner();
+    $child = publicTextWorkedChild($this->parent, $this->owner);
+    $check = publicTextSentCheck($this->parent, $child, PublicTextCheckKind::Message, 'Use the helper.', $this->owner);
+    app()->instance(QueuedMessageRunner::class, new class(app(ThreadTurns::class)) extends QueuedMessageRunner
+    {
+        public function startNext(Thread $thread, bool $ignoresPause = false, ?int $requestId = null, int $attempt = 1, ?string $resumedBecause = null): ?TaskRun
+        {
+            throw new RuntimeException('stopped');
+        }
+    });
+
+    expect(fn () => app(PublicTextChecks::class)->send($check, 'Use the helper.', $this->owner))->toThrow(RuntimeException::class);
+    expect($watch->turns)->toBe(0)->and($check->fresh()->delivered_at)->not->toBeNull();
+
+    app()->forgetInstance(QueuedMessageRunner::class);
+    $this->travel(5)->minutes();
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($watch->turns)->toBe(1)->and(StackThreadMessage::query()->where('to_thread_id', $child->id)->count())->toBe(1);
+});
+
+it('runs a rerun once when the sweep comes while a press delivers it, and the check does not go back to waiting', function () {
+    $child = publicTextWorkedChild($this->parent, $this->owner);
+    $check = publicTextSentCheck($this->parent, $child, PublicTextCheckKind::Rerun, 'The test failed.', $this->owner);
+    $watch = (object) ['turns' => 0];
+    $commands = fakeTurnCollaborators()['commands'];
+    $commands->shouldReceive('startRunner', 'steer')->andReturnNull()->byDefault();
+    $commands->shouldReceive('turn')->andReturnUsing(function () use ($watch): void {
+        $watch->turns++;
+
+        if ($watch->turns === 1) {
+            app(PublicTextChecks::class)->deliverPending();
+        }
+    });
+
+    app(PublicTextChecks::class)->send($check, 'The test failed.', $this->owner);
+
+    expect($watch->turns)->toBe(1)->and($check->fresh()->state)->toBe(PublicTextCheckState::Sent)->and($check->fresh()->delivered_at)->not->toBeNull();
 });

@@ -26,6 +26,7 @@ class DeliverStackResultsCommand extends Command
 
         // A text that a person sent and that did not arrive is delivered here.
         app(PublicTextChecks::class)->deliverPending();
+        app(PublicTextChecks::class)->startIdleQueues();
 
         // A cleared block, a withdrawn message or a lost worker sends no event, so a test that is not done is asked again here.
         ThreadPlan::query()->where('needs_joint_test', true)->whereNotNull('started_at')
