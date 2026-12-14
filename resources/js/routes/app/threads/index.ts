@@ -65,7 +65,7 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\NewThreadController::newMethod
-* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:24
+* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:27
 * @route '/api/app/v1/threads/new'
 */
 export const newMethod = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -80,7 +80,7 @@ newMethod.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\NewThreadController::newMethod
-* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:24
+* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:27
 * @route '/api/app/v1/threads/new'
 */
 newMethod.url = (options?: RouteQueryOptions) => {
@@ -89,7 +89,7 @@ newMethod.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\NewThreadController::newMethod
-* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:24
+* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:27
 * @route '/api/app/v1/threads/new'
 */
 newMethod.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -99,7 +99,7 @@ newMethod.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\NewThreadController::newMethod
-* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:24
+* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:27
 * @route '/api/app/v1/threads/new'
 */
 newMethod.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -152,8 +152,52 @@ repositoryAccess.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =
 })
 
 /**
+* @see \App\Http\Controllers\Threads\ExistingWorkController::existingWork
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @route '/api/app/v1/threads/new/existing-work'
+*/
+export const existingWork = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: existingWork.url(options),
+    method: 'get',
+})
+
+existingWork.definition = {
+    methods: ["get","head"],
+    url: '/api/app/v1/threads/new/existing-work',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ExistingWorkController::existingWork
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @route '/api/app/v1/threads/new/existing-work'
+*/
+existingWork.url = (options?: RouteQueryOptions) => {
+    return existingWork.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ExistingWorkController::existingWork
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @route '/api/app/v1/threads/new/existing-work'
+*/
+existingWork.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: existingWork.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\ExistingWorkController::existingWork
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @route '/api/app/v1/threads/new/existing-work'
+*/
+existingWork.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: existingWork.url(options),
+    method: 'head',
+})
+
+/**
 * @see \App\Http\Controllers\Api\App\Threads\NewThreadController::store
-* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:32
+* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:35
 * @route '/api/app/v1/threads'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -168,7 +212,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\NewThreadController::store
-* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:32
+* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:35
 * @route '/api/app/v1/threads'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -177,7 +221,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\NewThreadController::store
-* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:32
+* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:35
 * @route '/api/app/v1/threads'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -1069,6 +1113,7 @@ const threads = {
     index: Object.assign(index, index),
     new: Object.assign(newMethod, newMethod),
     repositoryAccess: Object.assign(repositoryAccess, repositoryAccess),
+    existingWork: Object.assign(existingWork, existingWork),
     store: Object.assign(store, store),
     show: Object.assign(show, show),
     messages: Object.assign(messages, messages),

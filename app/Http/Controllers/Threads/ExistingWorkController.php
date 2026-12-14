@@ -52,7 +52,7 @@ class ExistingWorkController extends Controller
         } catch (Throwable $exception) {
             report($exception);
 
-            return response()->json(['message' => 'GitHub did not answer. Try again in a moment.'], 503);
+            return response()->json(['message' => 'GitHub did not answer. Try again in a moment.', 'error' => 'github_unavailable'], 503);
         }
     }
 }

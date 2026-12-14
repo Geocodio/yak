@@ -4,12 +4,12 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../
 * @see app/Http/Controllers/Threads/ExistingWorkController.php:22
 * @route '/threads/new/existing-work'
 */
-export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
-    url: index.url(options),
+const indexbdb6c06fe0da1d8753a2bb2eeabe707b = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: indexbdb6c06fe0da1d8753a2bb2eeabe707b.url(options),
     method: 'get',
 })
 
-index.definition = {
+indexbdb6c06fe0da1d8753a2bb2eeabe707b.definition = {
     methods: ["get","head"],
     url: '/threads/new/existing-work',
 } satisfies RouteDefinition<["get","head"]>
@@ -19,8 +19,8 @@ index.definition = {
 * @see app/Http/Controllers/Threads/ExistingWorkController.php:22
 * @route '/threads/new/existing-work'
 */
-index.url = (options?: RouteQueryOptions) => {
-    return index.definition.url + queryParams(options)
+indexbdb6c06fe0da1d8753a2bb2eeabe707b.url = (options?: RouteQueryOptions) => {
+    return indexbdb6c06fe0da1d8753a2bb2eeabe707b.definition.url + queryParams(options)
 }
 
 /**
@@ -28,8 +28,8 @@ index.url = (options?: RouteQueryOptions) => {
 * @see app/Http/Controllers/Threads/ExistingWorkController.php:22
 * @route '/threads/new/existing-work'
 */
-index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
-    url: index.url(options),
+indexbdb6c06fe0da1d8753a2bb2eeabe707b.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: indexbdb6c06fe0da1d8753a2bb2eeabe707b.url(options),
     method: 'get',
 })
 
@@ -38,10 +38,64 @@ index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 * @see app/Http/Controllers/Threads/ExistingWorkController.php:22
 * @route '/threads/new/existing-work'
 */
-index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
-    url: index.url(options),
+indexbdb6c06fe0da1d8753a2bb2eeabe707b.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: indexbdb6c06fe0da1d8753a2bb2eeabe707b.url(options),
     method: 'head',
 })
+
+/**
+* @see \App\Http\Controllers\Threads\ExistingWorkController::index
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @route '/api/app/v1/threads/new/existing-work'
+*/
+const indexf550dde130fd5d58caaab3273ec30b0b = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: indexf550dde130fd5d58caaab3273ec30b0b.url(options),
+    method: 'get',
+})
+
+indexf550dde130fd5d58caaab3273ec30b0b.definition = {
+    methods: ["get","head"],
+    url: '/api/app/v1/threads/new/existing-work',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ExistingWorkController::index
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @route '/api/app/v1/threads/new/existing-work'
+*/
+indexf550dde130fd5d58caaab3273ec30b0b.url = (options?: RouteQueryOptions) => {
+    return indexf550dde130fd5d58caaab3273ec30b0b.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ExistingWorkController::index
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @route '/api/app/v1/threads/new/existing-work'
+*/
+indexf550dde130fd5d58caaab3273ec30b0b.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: indexf550dde130fd5d58caaab3273ec30b0b.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\ExistingWorkController::index
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @route '/api/app/v1/threads/new/existing-work'
+*/
+indexf550dde130fd5d58caaab3273ec30b0b.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: indexf550dde130fd5d58caaab3273ec30b0b.url(options),
+    method: 'head',
+})
+
+/**
+* Multiple routes resolve to \App\Http\Controllers\Threads\ExistingWorkController::index, so this export is a
+* dictionary keyed by URI rather than a callable. Call a specific route with `index['<uri>'](...)`,
+* or import the route by name from your generated `routes/` directory.
+*/
+export const index = {
+    '/threads/new/existing-work': indexbdb6c06fe0da1d8753a2bb2eeabe707b,
+    '/api/app/v1/threads/new/existing-work': indexf550dde130fd5d58caaab3273ec30b0b,
+}
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::mine

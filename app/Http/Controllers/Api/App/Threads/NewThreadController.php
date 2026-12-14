@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\App\Threads;
 
 use App\Enums\TaskMode;
+use App\Exceptions\ExistingWorkUnavailable;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\App\StoreAppThreadRequest;
 use App\Http\Resources\NewThreadData;
@@ -10,10 +11,12 @@ use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\Threads\ExistingWork\ExistingWorkResolver;
 use App\Services\Threads\SendKeys;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -29,7 +32,7 @@ class NewThreadController extends Controller
         ]);
     }
 
-    public function store(StoreAppThreadRequest $request, ThreadStarter $starter, SendKeys $sendKeys): JsonResponse
+    public function store(StoreAppThreadRequest $request, ThreadStarter $starter, SendKeys $sendKeys, ExistingWorkResolver $existingWork): JsonResponse
     {
         $user = $request->user() ?? abort(401);
         $validated = $request->validated();
@@ -41,9 +44,16 @@ class NewThreadController extends Controller
             return response()->json($existing, 201);
         }
 
-        $result = $sendKeys->once("thread-create:{$user->id}:{$sendKey}", function () use ($request, $starter, $user, $validated, $sendKey): array {
+        $result = $sendKeys->once("thread-create:{$user->id}:{$sendKey}", function () use ($request, $starter, $existingWork, $user, $validated, $sendKey): array {
             if ($existing = $this->threadFor($user, $sendKey)) {
                 return $existing;
+            }
+
+            // An exception leaves no stored answer under the send key, so the same key can succeed once GitHub is back.
+            try {
+                $continues = $existingWork->resolve($validated['repo'], isset($validated['pull_request']) ? (int) $validated['pull_request'] : null, $validated['branch'] ?? null);
+            } catch (ExistingWorkUnavailable) {
+                throw new HttpResponseException(response()->json(['message' => 'GitHub did not answer. Try again in a moment.', 'error' => 'github_unavailable'], 503));
             }
 
             $attachments = TaskAttachment::storeFromRequest($request);
@@ -60,6 +70,7 @@ class NewThreadController extends Controller
                     $validated['repositories'] ?? [],
                     $sendKey,
                     $validated['effort'] ?? null,
+                    existingWork: $continues,
                 );
             } catch (Throwable $exception) {
                 TaskAttachment::discard($attachments);
