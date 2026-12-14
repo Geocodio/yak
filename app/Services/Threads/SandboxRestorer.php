@@ -113,8 +113,21 @@ class SandboxRestorer
     private function createSandbox(Thread $thread): bool
     {
         $this->sandboxes->create($thread);
-        $this->attachDataset($thread);
-        $this->sandboxes->start($thread);
+
+        // The sandbox is new: when it cannot start (for example its shared credentials could not be removed),
+        // it is destroyed and the step fails with that reason.
+        try {
+            $this->attachDataset($thread);
+            $this->sandboxes->start($thread);
+        } catch (Throwable $exception) {
+            try {
+                $this->sandboxes->destroy($thread);
+            } catch (Throwable $destroyFailure) {
+                report($destroyFailure);
+            }
+
+            throw $exception;
+        }
 
         $values = ['sandbox_state' => ThreadSandboxState::Running->value, 'sandbox_state_changed_at' => now()];
 

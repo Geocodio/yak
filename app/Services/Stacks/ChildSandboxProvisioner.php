@@ -93,7 +93,19 @@ class ChildSandboxProvisioner
             return;
         }
 
-        $this->sandboxes->start($child);
+        // The copy is new: when it cannot start, it is destroyed so no copy holding private access stays behind.
+        try {
+            $this->sandboxes->start($child);
+        } catch (Throwable $exception) {
+            try {
+                $this->sandboxes->destroy($child);
+            } catch (Throwable $destroyFailure) {
+                report($destroyFailure);
+            }
+
+            throw $exception;
+        }
+
         $this->recordRunning($child);
         // The copied disk holds the token of the parent, which may push where the child may not.
         app(ThreadGitHubCredentials::class)->ensureFresh($child);

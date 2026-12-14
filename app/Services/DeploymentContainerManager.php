@@ -54,8 +54,17 @@ class DeploymentContainerManager
         Process::timeout(self::QUERY_TIMEOUT)->run("incus config device remove {$deployment->container_name} claude 2>/dev/null");
         Process::timeout(self::QUERY_TIMEOUT)->run("incus config unset {$deployment->container_name} raw.idmap 2>/dev/null");
 
-        if ($deployment->repository->isPublicOnGitHub()) {
-            $this->sandbox->unsetSharedEnvironment($deployment->container_name);
+        // The copy is new, so a failed removal destroys it; nothing that ran before is touched.
+        try {
+            $this->removePrivateAccessOfPublicRepo($deployment);
+        } catch (\Throwable $exception) {
+            try {
+                $this->destroy($deployment);
+            } catch (\Throwable $destroyFailure) {
+                report($destroyFailure);
+            }
+
+            throw $exception;
         }
 
         $this->datasetClones->attach($deployment, $deployment->repository, $deployment->container_name);
@@ -73,6 +82,8 @@ class DeploymentContainerManager
         $deployment->loadMissing('repository');
         $manifest = $this->resolveManifest($deployment, $commitSha);
 
+        $this->removePrivateAccessOfPublicRepo($deployment);
+
         $result = Process::timeout(self::LIFECYCLE_TIMEOUT)->run("incus start {$deployment->container_name}");
 
         // Idempotent: DeployBranchJob and WakeHibernatedDeploymentJob can
@@ -82,10 +93,6 @@ class DeploymentContainerManager
             && ! str_contains(strtolower($result->errorOutput()), 'already running')
         ) {
             throw new RuntimeException("Failed to start container: {$result->errorOutput()}");
-        }
-
-        if ($deployment->repository->isPublicOnGitHub()) {
-            $this->sandbox->removePrivateAccess($deployment->container_name);
         }
 
         if ($manifest->coldStart !== '') {
@@ -106,6 +113,19 @@ class DeploymentContainerManager
         );
 
         return $ip;
+    }
+
+    /**
+     * A preview of a public repo never holds the shared variables and files, whether it is new, woken or refreshed.
+     * Each road runs this before it starts the container or runs a command in it.
+     */
+    private function removePrivateAccessOfPublicRepo(BranchDeployment $deployment): void
+    {
+        $deployment->loadMissing('repository');
+
+        if ($deployment->repository->isPublicOnGitHub()) {
+            $this->sandbox->removePrivateAccess($deployment->container_name);
+        }
     }
 
     /**
@@ -147,6 +167,7 @@ class DeploymentContainerManager
     public function applyCheckoutRefresh(BranchDeployment $deployment, string $commitSha): void
     {
         $deployment->loadMissing('repository');
+        $this->removePrivateAccessOfPublicRepo($deployment);
         $manifest = $this->resolveManifest($deployment, $commitSha);
         $workspace = IncusSandboxManager::workspacePath();
 

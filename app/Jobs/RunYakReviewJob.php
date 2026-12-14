@@ -78,6 +78,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     /** @var array<int, int> */
     public array $backoff = [1, 5, 10];
 
+    /** The visibility answer of this run, asked once before the sandbox is created and used by everything that follows. */
+    private bool $isLimited = false;
+
     /**
      * Size of the reviewed diff, filled when the deep review is available.
      *
@@ -228,7 +231,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         app(ReviewCheck::class)->start($this->task, $repository, $metadata);
 
         try {
-            $containerName = $sandbox->create($this->task, $repository);
+            $this->isLimited = $repository->isPublicOnGitHub();
+            $containerName = $sandbox->create($this->task, $repository, $this->isLimited);
             $recorder->mark('sandbox_create');
             TaskLogger::info($this->task, 'Sandbox created', ['container' => $containerName]);
 
@@ -279,7 +283,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 maxTurns: (int) config('yak.max_turns'),
                 model: (string) config('yak.default_model'),
                 resumeSessionId: null,
-                mcpConfigPath: $repository->isPublicOnGitHub() ? null : config('yak.mcp_config_path'),
+                mcpConfigPath: $this->isLimited ? null : config('yak.mcp_config_path'),
                 task: $this->task,
             );
 
@@ -399,6 +403,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             max(60, $this->timeout - (time() - $startedAt) - self::AGENT_SHUTDOWN_BUFFER_SECONDS),
             $readFileAtHead,
             $this->reReviewFooter(),
+            $this->isLimited,
         );
 
         return ', deep review ' . ($review->deep_review['status'] ?? 'failed');
@@ -563,7 +568,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             'changedFiles' => $changedFiles,
             'repoAgentInstructions' => $repository->settings()->agentInstructions(),
             'pathExcludes' => $pathExcludes,
-            'linearTicket' => $repository->isPublicOnGitHub() ? null : $this->tryFetchLinearTicket($metadata),
+            'linearTicket' => $this->isLimited ? null : $this->tryFetchLinearTicket($metadata),
             'priorFindings' => $priorFindings,
             'deepReviewAvailable' => $isDeepReviewAvailable,
         ];

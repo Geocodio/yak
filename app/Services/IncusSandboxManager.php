@@ -57,10 +57,12 @@ class IncusSandboxManager implements SandboxShell
      * Create a sandbox container for a task, cloned from the repo's snapshot.
      *
      * If the repo has a sandbox snapshot, clones from it (instant CoW).
-     * Otherwise, clones from the base template.
+     * Otherwise, clones from the base template. `$isLimited` carries the answer the caller
+     * already acted on; it defaults to the visibility of the repository.
      */
-    public function create(YakTask $task, Repository $repository): string
+    public function create(YakTask $task, Repository $repository, ?bool $isLimited = null): string
     {
+        $isLimited ??= $repository->isPublicOnGitHub();
         $containerName = $this->containerName($task);
 
         // Self-heal: reclaim any stale container left behind by a prior
@@ -85,55 +87,60 @@ class IncusSandboxManager implements SandboxShell
         // Clone from snapshot (instant with ZFS CoW)
         $this->exec("incus copy {$source} {$containerName}");
 
-        // Apply resource limits
-        $this->configureResources($containerName);
+        // A container this call just copied is destroyed when anything after the copy fails, so a failed
+        // removal never leaves a copy that holds private access.
+        try {
+            // Apply resource limits
+            $this->configureResources($containerName);
 
-        // A sandbox of a public repo never holds the shared variables, not even
-        // those a template or snapshot carried over from before.
-        $isLimited = $repository->isPublicOnGitHub();
+            // A sandbox of a public repo never holds the shared variables and files, not even
+            // those a template or snapshot carried over from before. Removed while stopped,
+            // so nothing at boot can read them.
+            if ($isLimited) {
+                $this->removePrivateAccess($containerName);
+            } else {
+                // Forward opted-in env vars (NODE_AUTH_TOKEN, NPM_TOKEN, etc.)
+                // into the container so every `incus exec` process — ours and
+                // any the agent spawns — sees them.
+                $this->configureEnvironment($containerName);
+            }
 
-        // Forward opted-in env vars (NODE_AUTH_TOKEN, NPM_TOKEN, etc.)
-        // into the container so every `incus exec` process — ours and
-        // any the agent spawns — sees them.
-        if ($isLimited) {
-            $this->unsetSharedEnvironment($containerName);
-        } else {
-            $this->configureEnvironment($containerName);
+            // Start the container
+            $this->exec("incus start {$containerName}");
+
+            // Wait for the container to be ready (systemd + Docker daemon)
+            $this->waitForReady($containerName);
+
+            // Hot-push the host's current yak-browser bundle so walkthrough
+            // tasks pick up new builds without rebuilding the Incus base image.
+            $this->pushYakBrowser($containerName);
+
+            if (! $isLimited) {
+                // Push MCP config if configured
+                $this->pushMcpConfig($containerName);
+
+                // Push Docker registry auth so `docker pull` inside the sandbox
+                // can fetch images from private registries without rebuilding locally.
+                $this->pushDockerConfig($containerName);
+            }
+
+            // Normalize /workspace ownership so every git operation — whether
+            // run by the agent or by job code — sees a consistently yak-owned
+            // tree. Legacy templates were built with `git clone` as root, which
+            // left `.git` root-owned and tripped git's dubious-ownership check.
+            $this->run(
+                $containerName,
+                'chown -R yak:yak ' . escapeshellarg(self::workspacePath()),
+                timeout: 30,
+                asRoot: true,
+            );
+
+            $this->installGlobalGitIgnore($containerName);
+        } catch (\Throwable $exception) {
+            $this->destroy($containerName);
+
+            throw $exception;
         }
-
-        // Start the container
-        $this->exec("incus start {$containerName}");
-
-        // Wait for the container to be ready (systemd + Docker daemon)
-        $this->waitForReady($containerName);
-
-        // Hot-push the host's current yak-browser bundle so walkthrough
-        // tasks pick up new builds without rebuilding the Incus base image.
-        $this->pushYakBrowser($containerName);
-
-        if ($isLimited) {
-            $this->removePrivateAccess($containerName);
-        } else {
-            // Push MCP config if configured
-            $this->pushMcpConfig($containerName);
-
-            // Push Docker registry auth so `docker pull` inside the sandbox
-            // can fetch images from private registries without rebuilding locally.
-            $this->pushDockerConfig($containerName);
-        }
-
-        // Normalize /workspace ownership so every git operation — whether
-        // run by the agent or by job code — sees a consistently yak-owned
-        // tree. Legacy templates were built with `git clone` as root, which
-        // left `.git` root-owned and tripped git's dubious-ownership check.
-        $this->run(
-            $containerName,
-            'chown -R yak:yak ' . escapeshellarg(self::workspacePath()),
-            timeout: 30,
-            asRoot: true,
-        );
-
-        $this->installGlobalGitIgnore($containerName);
 
         Log::channel('yak')->info('Sandbox container ready', [
             'container' => $containerName,
@@ -980,38 +987,31 @@ class IncusSandboxManager implements SandboxShell
     }
 
     /**
-     * Unset the operator's variables on the container. Works on a stopped container, so a sandbox
-     * can be cleaned between its copy and its start, before any process inherits them.
-     *
-     * @throws SandboxCommandFailed
-     */
-    public function unsetSharedEnvironment(string $containerName): void
-    {
-        foreach (self::passthroughNames() as $name) {
-            $result = Process::timeout(self::QUERY_TIMEOUT)->run(['incus', 'config', 'unset', $containerName, "environment.{$name}"]);
-
-            if ($result->failed() && ! str_contains(strtolower($result->errorOutput()), 'not set')) {
-                throw SandboxCommandFailed::for('remove environment', $result);
-            }
-        }
-    }
-
-    /**
-     * Take everything out of a running sandbox that the shared setup puts there: the operator's
-     * variables, the MCP config and the registry login. A copy of a template or snapshot made
-     * before the repo was public can carry them. Throws when a step fails, so the sandbox does
-     * not go on to run an agent with private access.
+     * Take everything out of a sandbox that the shared setup puts there: the operator's variables,
+     * the MCP config and the registry login. A copy of a template or snapshot made before the repo
+     * was public can carry them. Works on a stopped container, so every road runs it before the start
+     * and nothing at boot can read what it removes. A missing file is fine. Throws when a step
+     * fails, so the sandbox does not go on to run with private access.
      *
      * @throws SandboxCommandFailed
      */
     public function removePrivateAccess(string $containerName): void
     {
-        $this->unsetSharedEnvironment($containerName);
+        foreach (self::passthroughNames() as $name) {
+            $result = Process::timeout(self::QUERY_TIMEOUT)->run(['incus', 'config', 'unset', $containerName, "environment.{$name}"]);
 
-        $result = $this->run($containerName, 'rm -f /home/yak/mcp-config.json /home/yak/.docker/config.json', timeout: 10, asRoot: true);
+            if ($result->failed() && ! str_contains(strtolower($result->errorOutput()), 'not set')) {
+                throw SandboxCommandFailed::for('removing the shared credentials of a public repo', $result);
+            }
+        }
 
-        if ($result->failed()) {
-            throw SandboxCommandFailed::for('remove credentials', $result);
+        foreach (['/home/yak/mcp-config.json', '/home/yak/.docker/config.json'] as $path) {
+            $result = Process::timeout(self::QUERY_TIMEOUT)->run(['incus', 'file', 'delete', $containerName . $path]);
+            $error = strtolower($result->errorOutput());
+
+            if ($result->failed() && ! str_contains($error, 'not found') && ! str_contains($error, 'no such file')) {
+                throw SandboxCommandFailed::for('removing the shared credentials of a public repo', $result);
+            }
         }
     }
 

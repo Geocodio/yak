@@ -5,7 +5,11 @@ use App\Channels\Linear\IssueFetcher as LinearIssueFetcher;
 use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\AgentRunResult;
+use App\Enums\DeploymentStatus;
 use App\Enums\TaskMode;
+use App\Events\RepositoryBecamePublic;
+use App\Exceptions\SandboxCommandFailed;
+use App\Jobs\Deployments\DestroyDeploymentJob;
 use App\Jobs\RunYakReviewJob;
 use App\Models\BranchDeployment;
 use App\Models\ClaudeAccount;
@@ -18,14 +22,18 @@ use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\DeploymentContainerManager;
 use App\Services\IncusSandboxManager;
 use App\Services\PreviewManifestResolver;
+use App\Services\Stacks\ChildSandboxProvisioner;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
+use App\Services\Threads\PublicRepos\DestroyPreviewsOfPublicRepo;
 use App\Services\Threads\RunnerDelivery;
+use App\Services\Threads\SandboxRestorer;
 use App\Services\Threads\ThreadCommands;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 
 beforeEach(function () {
@@ -107,54 +115,191 @@ it('takes the variables, MCP config and registry login out of a limited sandbox'
     $commands = ranProcessCommands();
     $copy = indexOfCommand($commands, 'incus copy');
     $unset = indexOfCommand($commands, "incus config unset {$container} environment.YAK_TEST_SHARED_TOKEN");
-    $remove = indexOfCommand($commands, 'rm -f /home/yak/mcp-config.json /home/yak/.docker/config.json');
+    $remove = indexOfCommand($commands, "incus file delete {$container}/home/yak/mcp-config.json");
+    $removeDocker = indexOfCommand($commands, "incus file delete {$container}/home/yak/.docker/config.json");
 
     expect($unset)->toBeGreaterThan($copy)
         ->and($remove)->not->toBeFalse()
+        ->and($removeDocker)->not->toBeFalse()
+        ->and(indexOfCommand($commands, 'rm -f /home/yak'))->toBeFalse()
         ->and(indexOfCommand($commands, 'secret-value'))->toBeFalse()
         ->and(indexOfCommand($commands, 'mcp-config.json ' . $container))->toBeFalse();
     Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'incus file push') && (str_contains(commandText($process), 'mcp-config.json') || str_contains(commandText($process), '.docker/config.json')));
 })->with(['task', 'thread', 'preview']);
 
-it('removes the access before the agent can run in a task sandbox', function () {
-    $repository = Repository::factory()->public()->create(['slug' => 'acme/web', 'sandbox_snapshot' => 'yak-tpl-acme-web/ready']);
-    $task = YakTask::factory()->create(['repo' => $repository->slug]);
-    fakeTaskSandbox("task-{$task->id}");
-
-    app(IncusSandboxManager::class)->create($task, $repository);
-
-    $commands = ranProcessCommands();
-
-    expect(indexOfCommand($commands, 'incus config unset'))->toBeLessThan(indexOfCommand($commands, 'incus start'))
-        ->and(indexOfCommand($commands, 'rm -f /home/yak/mcp-config.json'))->toBeGreaterThan(indexOfCommand($commands, 'incus start'));
-});
-
-it('does not start a limited sandbox when the removal fails', function (string $kind) {
+it('removes the variables and files before the container starts', function (string $kind) {
     $repository = Repository::factory()->public()->create(['slug' => 'acme/web', 'sandbox_snapshot' => 'yak-tpl-acme-web/ready']);
 
     if ($kind === 'task') {
         $task = YakTask::factory()->create(['repo' => $repository->slug]);
-        fakeTaskSandbox("task-{$task->id}", ['*rm -f /home/yak/mcp-config.json*' => Process::result('', 'denied', 1)]);
+        fakeTaskSandbox("task-{$task->id}");
+        app(IncusSandboxManager::class)->create($task, $repository);
+        $container = "task-{$task->id}";
+    } elseif ($kind === 'thread') {
+        $thread = Thread::factory()->create(['repo' => $repository->slug, 'sandbox_container' => 'thread-7']);
+        Process::fake(['*' => Process::result()]);
+        (new IncusThreadSandboxManager(app(IncusSandboxManager::class)))->start($thread);
+        $container = 'thread-7';
+    } else {
+        $deployment = fakePreview($repository);
+        $container = $deployment->container_name;
+        $kind === 'preview-wake' ? app(DeploymentContainerManager::class)->start($deployment) : (function () use ($deployment): void {
+            app(DeploymentContainerManager::class)->createFromTemplate($deployment);
+            app(DeploymentContainerManager::class)->start($deployment);
+        })();
+    }
 
-        expect(fn () => app(IncusSandboxManager::class)->create($task, $repository))->toThrow(RuntimeException::class);
+    $commands = ranProcessCommands();
+    $start = indexOfCommand($commands, 'incus start');
+
+    expect($start)->not->toBeFalse()
+        ->and(indexOfCommand($commands, "incus config unset {$container} environment.YAK_TEST_SHARED_TOKEN"))->toBeLessThan($start)
+        ->and(indexOfCommand($commands, "incus file delete {$container}/home/yak/mcp-config.json"))->toBeLessThan($start)
+        ->and(indexOfCommand($commands, "incus file delete {$container}/home/yak/.docker/config.json"))->toBeLessThan($start);
+})->with(['task', 'thread', 'preview-deploy', 'preview-wake']);
+
+it('does not run a command in a running preview of a public repo before its access is removed', function () {
+    $deployment = fakePreview(Repository::factory()->public()->create(['slug' => 'acme/web']));
+
+    app(DeploymentContainerManager::class)->applyCheckoutRefresh($deployment, str_repeat('a', 40));
+
+    $commands = ranProcessCommands();
+
+    expect(indexOfCommand($commands, 'incus file delete deploy-9/home/yak/mcp-config.json'))->not->toBeFalse()
+        ->and(indexOfCommand($commands, 'environment.YAK_TEST_SHARED_TOKEN'))->toBeLessThan(indexOfCommand($commands, 'git fetch'))
+        ->and(indexOfCommand($commands, 'incus file delete deploy-9/home/yak/.docker/config.json'))->toBeLessThan(indexOfCommand($commands, 'git fetch'));
+});
+
+function fakePreview(Repository $repository, array $faked = []): BranchDeployment
+{
+    $deployment = BranchDeployment::factory()->create(['repository_id' => $repository->id, 'container_name' => 'deploy-9']);
+    Process::fake([...$faked, 'incus list*' => Process::result('deploy-9,10.0.0.5 (eth0)'), '*' => Process::result(exitCode: 0)]);
+    Http::fake(['*' => Http::response('ok')]);
+    $resolver = Mockery::mock(PreviewManifestResolver::class);
+    $resolver->shouldReceive('manifestFor')->andReturn([]);
+    app()->instance(PreviewManifestResolver::class, $resolver);
+
+    return $deployment;
+}
+
+it('does not start a limited sandbox when the removal fails', function (string $kind) {
+    $repository = Repository::factory()->public()->create(['slug' => 'acme/web', 'sandbox_snapshot' => 'yak-tpl-acme-web/ready']);
+    $denied = ['*file*delete*' => Process::result('', 'denied', 1)];
+
+    if ($kind === 'task') {
+        $task = YakTask::factory()->create(['repo' => $repository->slug]);
+        fakeTaskSandbox("task-{$task->id}", $denied);
+
+        expect(fn () => app(IncusSandboxManager::class)->create($task, $repository))->toThrow(SandboxCommandFailed::class, 'public repo');
     } elseif ($kind === 'thread') {
         $thread = Thread::factory()->create(['repo' => $repository->slug]);
-        Process::fake(['*rm -f /home/yak/mcp-config.json*' => Process::result('', 'denied', 1), '*' => Process::result()]);
+        Process::fake([...$denied, '*' => Process::result()]);
 
-        expect(fn () => (new IncusThreadSandboxManager(app(IncusSandboxManager::class)))->start($thread))->toThrow(RuntimeException::class);
+        expect(fn () => (new IncusThreadSandboxManager(app(IncusSandboxManager::class)))->start($thread))->toThrow(SandboxCommandFailed::class, 'public repo');
         Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'yak-thread.env'));
     } else {
-        $deployment = BranchDeployment::factory()->create(['repository_id' => $repository->id, 'container_name' => 'deploy-9']);
-        Process::fake(['*rm -f /home/yak/mcp-config.json*' => Process::result('', 'denied', 1), '*' => Process::result()]);
-        $resolver = Mockery::mock(PreviewManifestResolver::class);
-        $resolver->shouldReceive('manifestFor')->andReturn([]);
-        app()->instance(PreviewManifestResolver::class, $resolver);
-        Http::fake();
+        $deployment = fakePreview($repository, $denied);
 
-        expect(fn () => app(DeploymentContainerManager::class)->start($deployment))->toThrow(RuntimeException::class);
+        expect(fn () => app(DeploymentContainerManager::class)->start($deployment))->toThrow(SandboxCommandFailed::class, 'public repo');
         Http::assertNothingSent();
     }
+
+    Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'incus start'));
 })->with(['task', 'thread', 'preview']);
+
+it('destroys the container it just created when the removal fails', function () {
+    $repository = Repository::factory()->public()->create(['slug' => 'acme/web', 'sandbox_snapshot' => 'yak-tpl-acme-web/ready']);
+    $task = YakTask::factory()->create(['repo' => $repository->slug]);
+    fakeTaskSandbox("task-{$task->id}", ['*file*delete*' => Process::result('', 'denied', 1)]);
+
+    expect(fn () => app(IncusSandboxManager::class)->create($task, $repository))->toThrow(SandboxCommandFailed::class);
+
+    Process::assertRan(fn ($process) => commandText($process) === "incus delete task-{$task->id} --force 2>/dev/null");
+});
+
+it('destroys the new preview copy when the removal fails', function () {
+    $deployment = fakePreview(Repository::factory()->public()->create(['slug' => 'acme/web']), ['*file*delete*' => Process::result('', 'denied', 1)]);
+
+    expect(fn () => app(DeploymentContainerManager::class)->createFromTemplate($deployment))->toThrow(SandboxCommandFailed::class);
+
+    Process::assertRan(fn ($process) => commandText($process) === 'incus delete --force deploy-9');
+});
+
+it('does not destroy an existing preview whose start fails', function () {
+    $deployment = fakePreview(Repository::factory()->public()->create(['slug' => 'acme/web']), ['*file*delete*' => Process::result('', 'denied', 1)]);
+
+    expect(fn () => app(DeploymentContainerManager::class)->start($deployment))->toThrow(SandboxCommandFailed::class);
+
+    Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'incus delete'));
+});
+
+it('does not destroy an existing thread sandbox whose start fails', function () {
+    $repository = Repository::factory()->public()->create(['slug' => 'acme/web']);
+    $thread = Thread::factory()->create(['repo' => $repository->slug, 'sandbox_container' => 'thread-7']);
+    Process::fake(['*file*delete*' => Process::result('', 'denied', 1), '*' => Process::result()]);
+
+    expect(fn () => (new IncusThreadSandboxManager(app(IncusSandboxManager::class)))->start($thread))->toThrow(SandboxCommandFailed::class);
+
+    Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'incus delete'));
+});
+
+it('destroys the sandbox of a restore that failed to start and shows the reason', function () {
+    $thread = Thread::factory()->create(['repo' => Repository::factory()->public()->create(['slug' => 'acme/web'])->slug]);
+    $sandboxes = Mockery::mock(SandboxManager::class)->shouldIgnoreMissing();
+    $sandboxes->shouldReceive('create')->once();
+    $sandboxes->shouldReceive('start')->andThrow(new SandboxCommandFailed('Sandbox removing shared credentials for a public repo failed (exit 1): denied'));
+    $sandboxes->shouldReceive('destroy')->once();
+    app()->instance(SandboxManager::class, $sandboxes);
+
+    $restored = app(SandboxRestorer::class)->restore($thread);
+
+    expect($restored)->toBeFalse()
+        ->and($thread->restoreSteps()->where('status', 'failed')->first()->error)->toContain('public repo');
+});
+
+it('destroys the copied sandbox of a sub-thread whose start fails', function () {
+    $repository = Repository::factory()->public()->create(['slug' => 'acme/web']);
+    $parent = Thread::factory()->create(['repo' => $repository->slug]);
+    $child = Thread::factory()->child($parent)->create(['repo' => $repository->slug]);
+    $sandboxes = Mockery::mock(SandboxManager::class)->shouldIgnoreMissing();
+    $sandboxes->shouldReceive('copyFrom')->once();
+    $sandboxes->shouldReceive('start')->andThrow(new SandboxCommandFailed('removing shared credentials failed'));
+    $sandboxes->shouldReceive('destroy')->once();
+    app()->instance(SandboxManager::class, $sandboxes);
+
+    expect(fn () => app(ChildSandboxProvisioner::class)->provision($child))->toThrow(SandboxCommandFailed::class);
+});
+
+it('fails a review of a public repo with the reason when the removal fails', function () {
+    $repository = Repository::factory()->public()->create(['slug' => 'acme/api', 'pr_review_enabled' => true, 'default_branch' => 'main', 'is_active' => true, 'sandbox_snapshot' => 'yak-tpl-acme-api/ready']);
+    $task = YakTask::factory()->create([
+        'mode' => TaskMode::Review, 'repo' => $repository->slug,
+        'pr_url' => 'https://github.com/acme/api/pull/61', 'external_id' => 'https://github.com/acme/api/pull/61', 'branch_name' => 'feat/x',
+        'context' => json_encode(['pr_number' => 61, 'head_sha' => 'h', 'base_sha' => 'b', 'author' => 'm', 'title' => 't', 'body' => '', 'review_scope' => 'full', 'incremental_base_sha' => null]),
+    ]);
+    fakeTaskSandbox("task-{$task->id}", ['*file*delete*' => Process::result('', 'denied', 1)]);
+    $github = mock(GitHubAppService::class)->shouldIgnoreMissing();
+    $github->shouldReceive('getInstallationToken')->andReturn('t');
+    app()->instance(GitHubAppService::class, $github);
+
+    (new RunYakReviewJob($task))->handle(app(AgentRunner::class));
+
+    expect($task->fresh()->error_log)->toContain('public repo');
+});
+
+it('removes the previews of a repo that became public, one job each', function () {
+    Queue::fake();
+    $repository = Repository::factory()->public()->create(['slug' => 'acme/web']);
+    $running = BranchDeployment::factory()->create(['repository_id' => $repository->id]);
+    $hibernated = BranchDeployment::factory()->create(['repository_id' => $repository->id, 'status' => DeploymentStatus::Hibernated]);
+    BranchDeployment::factory()->create(['repository_id' => $repository->id, 'status' => DeploymentStatus::Destroyed]);
+    BranchDeployment::factory()->create(['repository_id' => Repository::factory()->create()->id]);
+
+    app(DestroyPreviewsOfPublicRepo::class)->handle(new RepositoryBecamePublic($repository));
+
+    Queue::assertPushed(DestroyDeploymentJob::class, 2);
+    Queue::assertPushed(DestroyDeploymentJob::class, fn (DestroyDeploymentJob $job): bool => in_array($job->deploymentId, [$running->id, $hibernated->id], true));
+});
 
 it('fails when an environment variable cannot be unset for another reason than not being set', function () {
     Process::fake([

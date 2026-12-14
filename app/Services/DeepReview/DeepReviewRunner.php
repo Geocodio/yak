@@ -38,6 +38,7 @@ class DeepReviewRunner
      * @param  array<string, mixed>  $metadata
      * @param  array<string, mixed>  $promptContext
      * @param  \Closure(string): ?string  $readFileAtHead
+     * @param  bool  $isLimited  the visibility answer the sandbox was created with
      *
      * @throws AccountSlotUnavailable when no turn slot of the Claude account is free; the plan goes back to pending
      */
@@ -53,6 +54,7 @@ class DeepReviewRunner
         int $timeoutSeconds,
         \Closure $readFileAtHead,
         string $footer,
+        bool $isLimited,
     ): void {
         $recorder = RunRecorder::start($task, TaskRunKind::ReviewDeep, RunYakReviewJob::class, null);
         $progress = null;
@@ -79,7 +81,7 @@ class DeepReviewRunner
                 maxTurns: (int) config('yak.max_turns'),
                 model: (string) config('yak.pr_review.deep.lead_model'),
                 resumeSessionId: null,
-                mcpConfigPath: $repository->isPublicOnGitHub() ? null : config('yak.mcp_config_path'),
+                mcpConfigPath: $isLimited ? null : config('yak.mcp_config_path'),
                 task: $task,
                 agents: DeepReviewPrompts::agents($plan, $promptContext, $fastFindings),
                 onStreamLine: $progress->observe(...),

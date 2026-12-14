@@ -74,7 +74,7 @@ class IncusThreadSandboxManager implements SandboxManager
         $isLimited = $thread->hasPublicRepoLimits();
 
         if ($isLimited) {
-            $this->taskSandboxes->unsetSharedEnvironment($container);
+            $this->taskSandboxes->removePrivateAccess($container);
         }
 
         $this->mustRun('start', ['incus', 'start', $container]);
@@ -86,9 +86,7 @@ class IncusThreadSandboxManager implements SandboxManager
             if ($probe->successful()) {
                 $this->ensureOwnHostKey($container);
                 $this->recordAddress($thread);
-                if ($isLimited) {
-                    $this->taskSandboxes->removePrivateAccess($container);
-                } else {
+                if (! $isLimited) {
                     $this->taskSandboxes->pushMcpConfig($container);
                 }
                 $this->writeThreadEnv($thread);
