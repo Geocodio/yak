@@ -173,7 +173,7 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
         case 'public_limit': {
             const data = event.data as ThreadEventEnvelope<'public_limit'>['data'];
 
-            return state.limitCards.some((card) => card.data.source === data.source && card.data.needed === data.needed) ? next : { ...next, limitCards: [...state.limitCards, { sequence: event.sequence, at: event.createdAt, data }] };
+            return { ...next, limitCards: [...state.limitCards, { sequence: event.sequence, at: event.createdAt, data }] };
         }
         default:
             return next;

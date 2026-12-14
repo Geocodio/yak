@@ -446,3 +446,18 @@ test('a public_limit card is an item that waits until a person writes after it',
 
     assert.equal(answered.isAnswered, true);
 });
+
+test('a queued or a withdrawn message is not an answer to a public_limit card', () => {
+    const card = { sequence: 2, type: 'public_limit', createdAt: at, data: { source: 'Tracker', needed: 'ENG-1' } };
+    const states = ['queued', 'cancelled'].map((state, index) => ({ sequence: 3 + index, type: 'message.state', createdAt: at, data: { uuid: 'u1', state } }));
+    const item = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'hi' }]), card, ...states)).items.find((candidate) => candidate.kind === 'publicLimit');
+
+    assert.equal(item.isAnswered, false);
+});
+
+test('a repeated public_limit card after an answer waits again', () => {
+    const data = { source: 'Tracker', needed: 'ENG-1' };
+    const items = project(feedOf({ sequence: 1, type: 'public_limit', createdAt: at, data }, entry(2, { role: 'user', text: 'ENG-1 asks for a flag', kind: 'steer' }), { sequence: 3, type: 'public_limit', createdAt: at, data })).items.filter((item) => item.kind === 'publicLimit');
+
+    assert.deepEqual(items.map((item) => item.isAnswered), [true, false]);
+});

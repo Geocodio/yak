@@ -2,7 +2,7 @@ import { router } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
 import { readableName } from '@/components/threads/conversation/stackLine';
 import { updateThreadShare } from '@/components/threads/share/updateThreadShare';
-import { PRIVATE_PUBLISH_MESSAGE, PRIVATE_PUBLISH_TITLE } from '@/components/threads/share/PrivatePublishGate';
+import { privatePublishCopy } from '@/components/threads/share/privatePublishCopy';
 import { DELETE_THREAD_CONFIRM, closeThread, closeThreadConfirm, deleteThread } from '@/lib/threadLifecycle';
 import { toggleStar } from '@/lib/threadStar';
 import { requestPullRequest } from '@/threads/panels/changes/OpenPullRequestButton';
@@ -112,7 +112,7 @@ export function headerActions({ threadId, isOwner, visibility, canOpenPullReques
                       label: isPublicRepo ? PUBLIC_PULL_REQUEST_LABEL : 'Open a pull request',
                       keywords: ['pr', 'create', 'publish', 'github', 'review'],
                       unavailable: pullRequestUnavailableReason(pullRequestOpeningState),
-                      confirm: publishWarning ? { title: PRIVATE_PUBLISH_TITLE, body: PRIVATE_PUBLISH_MESSAGE, confirmLabel: 'Open PR anyway' } : undefined,
+                      confirm: publishWarning ? (({ title, message, confirmLabel }) => ({ title, body: message, confirmLabel }))(privatePublishCopy(isPublicRepo)) : undefined,
                       run: () => requestPullRequest(threadId, publishWarning),
                   },
               ]

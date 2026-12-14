@@ -84,7 +84,7 @@ export function OpenPullRequestButton({ thread, publishWarning, variant = 'prima
                     {(recordAndOpen) => (
                         <span className="inline-flex" data-testid="open-pull-request-split">
                             <Button variant={variant} icon={<OpenIcon size={13} />} pending={isOpening} disabled={isOpening} onClick={openPullRequest} className={`${className ?? ''} rounded-r-none`} data-testid="open-pull-request">
-                                {isOpening ? 'Opening PR…' : openLabel}
+                                {isOpening ? (isPublicRepo ? 'Opening public pull request…' : 'Opening PR…') : openLabel}
                             </Button>
                             <Menu
                                 trigger={<ChevronDown size={14} aria-hidden />}

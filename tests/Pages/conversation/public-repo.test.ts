@@ -52,11 +52,10 @@ test.describe('a thread in a public repo', () => {
         await expect(page.getByTestId('public-limit-add-details')).toHaveCount(0);
     });
 
-    test('a card that arrives while the page is open shows, and a repeated one shows once', async ({ yak, page }) => {
+    test('a card that arrives while the page is open shows', async ({ yak, page }) => {
         await yak.open('thread/public/limited');
         await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
 
-        yak.append('public_limit', { source: 'Error tracker', needed: 'issue 42' });
         yak.append('public_limit', { source: 'Error tracker', needed: 'issue 42' });
 
         await expect(page.getByTestId('public-limit-title').filter({ hasText: 'Error tracker is off in public repo threads' })).toHaveCount(1);
@@ -110,6 +109,75 @@ test.describe('a thread in a public repo', () => {
         await openPalette(page);
         await page.getByTestId('app-palette').fill('public pull');
         await expect(page.getByTestId('palette-action-thread-create-pull-request')).toContainText('Open public pull request');
+    });
+
+    test('the confirmation of a private thread says that the pull request is public', async ({ yak, page }) => {
+        await yak.open('thread/cards/private-owner', (props) => {
+            props.publicRepoLimits = { repo: 'acme/cli', activeConnections: [], hasHiddenConnections: false };
+        });
+
+        await page.getByTestId('thread-header-open-pr').getByTestId('open-pull-request').click();
+
+        await expect(page.getByTestId('private-publish-dialog')).toContainText('the pull request is public');
+        await expect(page.getByTestId('private-publish-confirm')).toHaveText('Open public pull request anyway');
+        await page.getByTestId('private-publish-confirm').click();
+        expect((await yak.waitForSent('POST', '/threads/thread01/pull-request')).body).toMatchObject({ acknowledged_private_publish: true });
+    });
+
+    test('says Opening public pull request while it opens', async ({ yak, page }) => {
+        await yak.open('thread/public/limited');
+        yak.answer('POST', '/threads/thread01/pull-request', () => {
+            yak.props.thread.pullRequestOpening = { state: 'opening', error: null, at: '2026-03-02T09:30:01+00:00' };
+        });
+
+        await page.getByTestId('open-pull-request').click();
+
+        await expect(page.getByTestId('open-pull-request')).toHaveText('Opening public pull request…');
+    });
+
+    test('the hint of the changes view says public pull request', async ({ yak, page }) => {
+        await yak.open('thread/public/limited');
+        await page.getByTestId('thread-header-diff').click();
+
+        await expect(page.getByTestId('changes-review-bar')).toContainText('Open a public pull request');
+        await expect(page.getByTestId('changes-review-bar').getByTestId('open-pull-request')).toHaveText('Open public pull request');
+    });
+
+    test('offers no Add details where the message box cannot take text', async ({ yak, page }) => {
+        for (const state of ['disabled_closed', 'disabled_blocked', 'disabled_computer', 'legacy'] as const) {
+            await yak.open('thread/public/limited', (props) => {
+                props.composer.state = state;
+            });
+
+            await expect(page.getByTestId('public-limit-card')).toBeVisible();
+            await expect(page.getByTestId('public-limit-add-details')).toHaveCount(0);
+        }
+    });
+
+    test('announces a card that arrives live, and not one of the history', async ({ yak, page }) => {
+        await yak.open('thread/public/limited');
+        await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+        await expect(page.getByTestId('public-limit-card')).toHaveCount(1);
+        await expect(page.getByTestId('public-limit-card').first()).not.toHaveAttribute('role', 'status');
+
+        yak.append('public_limit', { source: 'Error tracker', needed: 'issue 42' });
+
+        await expect(page.getByTestId('public-limit-card')).toHaveCount(2);
+        await expect(page.getByTestId('public-limit-card').nth(1)).toHaveAttribute('role', 'status');
+        await expect(page.getByTestId('public-limit-card').first()).not.toHaveAttribute('role', 'status');
+    });
+
+    test('a request that comes again after the person answered waits again, with its own button', async ({ yak, page }) => {
+        await yak.open('thread/public/limited');
+        await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+
+        yak.append('entry', { role: 'user', text: 'ENG-123 asks for a flag', kind: 'steer' });
+        await expect(page.getByTestId('public-limit-card')).toHaveAttribute('data-answered', 'true');
+        yak.append('public_limit', { source: 'Tracker', needed: 'ENG-123' });
+
+        await expect(page.getByTestId('public-limit-card')).toHaveCount(2);
+        await expect(page.getByTestId('public-limit-card').nth(1)).toHaveAttribute('data-answered', 'false');
+        await expect(page.getByTestId('public-limit-add-details')).toHaveCount(1);
     });
 
     test('keeps a long repo name inside the header', async ({ yak, page }) => {
