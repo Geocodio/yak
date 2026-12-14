@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -e
 
+# The time of the deploy, for the version in the sidebar. The file lives in the container's own layer:
+# a restart keeps it, and a new container writes a new one.
+[ -s /etc/yak-deployed-at ] || date -u +%Y-%m-%dT%H:%M:%SZ > /etc/yak-deployed-at
+
 # /data is owned by www-data — that's where artifacts get written by the queue worker.
 chown -R www-data:www-data /data
 chmod -R 750 /data

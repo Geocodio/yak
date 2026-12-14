@@ -51,7 +51,7 @@ it('lists every setting with its default and current value', function (): void {
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Settings/Limits')
-            ->has('groups', 6)
+            ->has('groups', 7)
             ->where('groups.0.id', 'sandboxes')
             ->where('groups.0.settings.0.id', 'awake_cap')
             ->where('groups.0.settings.0.default', 8)

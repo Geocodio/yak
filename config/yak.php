@@ -28,6 +28,14 @@ return [
     // Shown to the app when it discovers this instance; falls back to the application name.
     'instance_name' => env('YAK_INSTANCE_NAME'),
 
+    // The running image, shown at the bottom of the sidebar. Both are null outside a built image: the image names its
+    // commit, and the entrypoint writes the time when a new container starts for the first time.
+    'version' => [
+        'is_visible' => true,
+        'commit' => env('SENTRY_RELEASE') ?: null,
+        'deployed_at' => is_readable('/etc/yak-deployed-at') ? (trim((string) file_get_contents('/etc/yak-deployed-at')) ?: null) : null,
+    ],
+
     // Read by the app API to tell the phone whether push works; the sender reads the same values.
     // The .p8 key is multi-line, so it lives in a file and only its path is configuration.
     'apns' => [

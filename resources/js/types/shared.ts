@@ -25,6 +25,8 @@ export type SharedProps = {
     newThread?: Omit<NewThreadPageData, 'emailToYakAddress'>;
     operationsPanel: OperationsPanelData | null;
     setup: SetupProps | null;
+    /** Null when an admin hides it and on an install without a built image. */
+    version: { commit: string; url: string; deployedAt: string | null } | null;
     docs: { baseUrl: string };
     emailToYakAddress: string | null;
     attachmentLimits: { maxFiles: number; maxFileBytes: number };

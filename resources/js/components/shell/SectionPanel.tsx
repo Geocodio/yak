@@ -39,7 +39,7 @@ export function SectionPanel({ section, touch = false, onNavigate, onCollapse }:
     }));
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col" data-testid={`section-panel-${section}`}>
+        <div className={cn('flex min-h-0 flex-1 flex-col', !touch && 'overflow-y-auto')} data-testid={`section-panel-${section}`}>
             {/* The phone's drawer names the section in its own tabs. */}
             {touch ? null : (
                 <div className="flex h-12 items-center justify-between px-3">

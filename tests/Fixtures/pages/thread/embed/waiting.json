@@ -26,6 +26,7 @@
         "nav": null,
         "operationsPanel": null,
         "setup": null,
+        "version": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -390,6 +391,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "version",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
