@@ -7,6 +7,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Http\Middleware\AppEmbedSession;
 use App\Http\Middleware\AuthenticateDevice;
 use App\Http\Middleware\ClientProtocol;
+use App\Http\Middleware\DesktopSession;
 use App\Http\Middleware\EnsureDeviceKind;
 use App\Http\Middleware\EnsureTaskDriveRights;
 use App\Http\Middleware\EnsureThreadDriveRights;
@@ -71,13 +72,16 @@ return Application::configure(basePath: dirname(__DIR__))
         // The preview cookie is minted as a raw Set-Cookie header on the preview host, so it is never Laravel-encrypted.
         $middleware->encryptCookies(except: [PreviewAccess::COOKIE_NAME]);
         // The embed hand-off has no session yet; the single-use code in its body, the user agent and Sec-Fetch-Site guard it.
-        $middleware->validateCsrfTokens(except: ['api/cli/*', 'api/app/*', 'internal/*', 'app/embed/session']);
+        $middleware->validateCsrfTokens(except: ['api/cli/*', 'api/app/*', 'internal/*', 'app/embed/session', 'desktop/session']);
         $middleware->web(append: [
             AppEmbedSession::class,
+            DesktopSession::class,
             HandleInertiaRequests::class,
         ]);
         // The embed guard must be the default before any route middleware (auth, bindings, policies) reads the user.
         $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: AppEmbedSession::class);
+        // The Mac's session is checked before anything reads the user, so the first request after its Mac is removed is already a guest.
+        $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: DesktopSession::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontFlash(['secret', 'code']);

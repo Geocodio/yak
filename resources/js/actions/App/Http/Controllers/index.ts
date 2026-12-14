@@ -2,6 +2,7 @@ import Automations from './Automations'
 import Home from './Home'
 import InstallScriptController from './InstallScriptController'
 import AppEmbed from './AppEmbed'
+import Desktop from './Desktop'
 import Threads from './Threads'
 import Deployments from './Deployments'
 import PrReviews from './PrReviews'
@@ -37,6 +38,7 @@ const Controllers = {
     Home: Object.assign(Home, Home),
     InstallScriptController: Object.assign(InstallScriptController, InstallScriptController),
     AppEmbed: Object.assign(AppEmbed, AppEmbed),
+    Desktop: Object.assign(Desktop, Desktop),
     Threads: Object.assign(Threads, Threads),
     Deployments: Object.assign(Deployments, Deployments),
     PrReviews: Object.assign(PrReviews, PrReviews),

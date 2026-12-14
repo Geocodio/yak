@@ -9,3 +9,6 @@
 - A Mac signs in only through `device/code` and `device/token`: `device/pair` always makes a phone and ignores `kind`.
 - The `invalid_token` message on app routes names "a phone or Mac" when the token belongs to a computer.
 - `teleport.hasDevices` on a thread answer counts only the person's computers (CLI devices). A phone or a Mac no longer makes it true.
+- `POST /api/app/v1/desktop-session` (Mac only) takes `{path}` and answers 201 `{redeemUrl, code, expiresAt}`. A phone gets `403` `wrong_device_kind`. The path must be a page of this Yak: one `/`, no `//` or `\` after it, no control character, at most 2,048 characters, and not `/login`, `/logout` or under `/desktop`; otherwise 422. It is throttled per device like `web-session`.
+- The main window of the Mac app posts the `code` as a form field to `redeemUrl` (`POST /desktop/session`, from a web view whose user agent carries `YakDesktop/`). Yak answers 303 to the path with a normal web session. The code is valid for 60 seconds and works once. Every refusal is the same plain 403, and 10 failed tries a minute from one address answer 429.
+- The web session belongs to the Mac: it ends at the next request when the Mac is removed. The main window then sees the redirect to `/login` and asks for a new code.
