@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Home;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\NewThreadData;
 use App\Http\Resources\WelcomeData;
+use App\Services\Threads\ExistingWork\OpenWorkList;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,7 +19,7 @@ use Inertia\Response;
  */
 class HomeController extends Controller
 {
-    public function __invoke(Request $request): View|RedirectResponse|Response
+    public function __invoke(Request $request, OpenWorkList $work): View|RedirectResponse|Response
     {
         $user = $request->user();
 
@@ -29,6 +30,7 @@ class HomeController extends Controller
         return Inertia::render('Home/Welcome', [
             'welcome' => WelcomeData::forUser($user),
             ...NewThreadData::for($user),
+            'myPullRequests' => fn (): ?array => $work->rememberedMine($user),
         ]);
     }
 }

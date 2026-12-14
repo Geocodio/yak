@@ -127,3 +127,35 @@ it('asks GitHub nothing for a person without a GitHub account', function () {
     $this->actingAs($this->user)->getJson(route('threads.my-pull-requests'))->assertOk()->assertExactJson(['pullRequests' => []]);
     Http::assertNothingSent();
 });
+
+it('brings the last known own pull requests with the start screen, without asking GitHub', function (string $url) {
+    $open = fn (): mixed => $this->actingAs($this->user)->get($url)->assertOk()->inertiaProps('myPullRequests');
+    Http::fake(['api.github.com/graphql' => Http::response(['data' => ['search' => ['nodes' => [
+        pullRequestNode(1, ['author' => ['login' => 'jane-acme'], 'repository' => ['nameWithOwner' => 'acme/website']]),
+    ]]]])]);
+
+    expect($open())->toBeNull();
+    Http::assertNothingSent();
+
+    $this->actingAs($this->user)->getJson(route('threads.my-pull-requests'))->assertOk();
+    $thread = Thread::factory()->create(['repo' => 'acme/website', 'title' => 'Pricing work', 'last_activity_at' => now()]);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/website', 'pull_request_number' => 1]);
+
+    expect($open())->toHaveCount(1)
+        ->and($open()[0])->toMatchArray(['number' => 1, 'title' => 'Change 1'])
+        ->and($open()[0]['thread']['title'])->toBe('Pricing work');
+    Http::assertSentCount(1);
+
+    Repository::factory()->create(['slug' => 'acme/other']);
+    Repository::query()->where('slug', 'acme/website')->update(['is_active' => false]);
+    expect($open())->toBe([]);
+
+    $this->user->update(['github_login' => 'someone-else']);
+    expect($open())->toBeNull();
+})->with(['home' => '/', 'new thread' => '/threads/new']);
+
+it('knows without GitHub that a person without a GitHub account has no pull requests', function () {
+    $this->user->update(['github_login' => null]);
+
+    expect($this->actingAs($this->user)->get('/')->inertiaProps('myPullRequests'))->toBe([]);
+});

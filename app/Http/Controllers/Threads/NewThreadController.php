@@ -7,16 +7,18 @@ use App\Enums\ThreadStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\NewThreadData;
 use App\Models\Thread;
+use App\Services\Threads\ExistingWork\OpenWorkList;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class NewThreadController extends Controller
 {
-    public function __invoke(Request $request): Response
+    public function __invoke(Request $request, OpenWorkList $work): Response
     {
         return Inertia::render('Threads/New', [
             ...NewThreadData::for($request->user()),
+            'myPullRequests' => fn (): ?array => $request->user() === null ? [] : $work->rememberedMine($request->user()),
             'follows' => $this->follows($request),
             'emailToYakAddress' => app(ChannelRegistry::class)->for('email')?->enabled() === true
                 ? (string) config('yak.channels.email.inbound_address')

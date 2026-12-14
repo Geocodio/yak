@@ -1,55 +1,164 @@
 import { Link } from '@inertiajs/react';
-import { Button } from '@geocodio/console-ui';
-import { GitPullRequest, GitPullRequestDraft } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Button, cn } from '@geocodio/console-ui';
+import { GitPullRequest, GitPullRequestDraft, Unplug } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { fetchJsonWithRetry } from '@/lib/fetchJsonWithRetry';
 import { myPullRequests, show } from '@/routes/threads';
 import { ownPullRequestLine, workOfPullRequest } from '@/threads/existingWork';
 import type { OpenPullRequest, PickedWork } from '@/types/existing-work';
 
+const CARD = 'overflow-hidden rounded-xl border border-hair bg-panel';
+
+/** The widths of the title and the detail line of each placeholder row. */
+const PLACEHOLDER_ROWS = [
+    ['w-[46%]', 'w-[24%]'],
+    ['w-[61%]', 'w-[38%]'],
+    ['w-[38%]', 'w-[19%]'],
+];
+
+const rowDelay = (milliseconds: number) => ({ '--row-delay': `${milliseconds}ms` }) as CSSProperties;
+
+function PlaceholderRows() {
+    return (
+        <div className={cn(CARD, 'divide-y divide-hair')} role="status" aria-label="Looking for your open pull requests" data-testid="my-pull-requests-loading">
+            {PLACEHOLDER_ROWS.map(([title, detail], index) => (
+                <div key={title} className="flex h-[57px] items-center gap-3 pl-3.5 pr-3" style={rowDelay(index * 130)}>
+                    <span className="pull-request-placeholder size-[15px] rounded-full" />
+                    <span className="grid flex-1 gap-[9px]">
+                        <span className={cn('pull-request-placeholder h-2.5 rounded-[5px]', title)} />
+                        <span className={cn('pull-request-placeholder h-2 rounded-[5px] opacity-70', detail)} />
+                    </span>
+                    <span className="pull-request-placeholder h-8 w-[82px] rounded-lg opacity-60" />
+                </div>
+            ))}
+        </div>
+    );
+}
+
+function NoAnswer({ onRetry }: { onRetry: () => void }) {
+    return (
+        <div className={cn(CARD, 'flex items-center gap-3 py-3 pl-3.5 pr-3')} role="alert" data-testid="my-pull-requests-failed">
+            <span className="grid size-[34px] shrink-0 place-items-center rounded-[10px] bg-panel-2 text-muted">
+                <Unplug size={17} aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1 text-[13px] leading-[1.45]">
+                <p className="font-medium text-body">GitHub did not answer</p>
+                <p className="text-[12px] text-muted">Your pull requests are not here yet. You can still start a new thread.</p>
+            </div>
+            <Button variant="secondary" onClick={onRetry}>Try again</Button>
+        </div>
+    );
+}
+
 /**
- * The viewer's open pull requests under the prompt box. The page never waits for GitHub: the list shows up when it
- * arrives, and stays away when there is nothing to list or GitHub does not answer.
+ * The viewer's open pull requests, last on the start screen. The page brings what GitHub answered last time
+ * (`remembered`), so the list is there from the first frame and only its rows change when GitHub answers again.
+ * Placeholders show when there is no such answer yet, and the section leaves when there is nothing to list.
  */
-export function MyPullRequests({ onContinue }: { onContinue: (work: PickedWork) => void }) {
-    const [pullRequests, setPullRequests] = useState<OpenPullRequest[]>([]);
+export function MyPullRequests({ remembered, onContinue }: { remembered: OpenPullRequest[] | null; onContinue: (work: PickedWork) => void }) {
+    const [pullRequests, setPullRequests] = useState(remembered);
+    const [attempt, setAttempt] = useState(0);
+    const [hasFailed, setHasFailed] = useState(false);
+    const [isEntering, setIsEntering] = useState(false);
+    const [isLeaving, setIsLeaving] = useState(false);
+    const sectionRef = useRef<HTMLElement>(null);
+    const shown = useRef(remembered);
+    const waiting = useRef<OpenPullRequest[] | null>(null);
+    const isPointerInside = useRef(false);
+
+    const showAnswer = (answer: OpenPullRequest[]) => {
+        const hadRows = (shown.current?.length ?? 0) > 0;
+        const hadSection = shown.current === null || hadRows;
+        waiting.current = null;
+        shown.current = answer;
+
+        if (answer.length === 0) {
+            setIsLeaving(hadSection);
+        } else {
+            setIsEntering(!hadRows);
+            setPullRequests(answer);
+        }
+    };
+
+    /** Rows never change under a pointer or the keyboard focus: the answer waits until both are gone. */
+    const showWaitingAnswer = (focused: EventTarget | null) => {
+        if (waiting.current !== null && !isPointerInside.current && !sectionRef.current?.contains(focused as Node | null)) {
+            showAnswer(waiting.current);
+        }
+    };
 
     useEffect(() => {
         const controller = new AbortController();
         fetchJsonWithRetry<{ pullRequests: OpenPullRequest[] }>(myPullRequests.url(), { signal: controller.signal, retryDelaysMs: [] })
-            .then((answer) => setPullRequests(answer.pullRequests))
-            .catch(() => undefined);
+            .then((answer) => {
+                waiting.current = answer.pullRequests;
+
+                if ((shown.current?.length ?? 0) === 0) {
+                    showAnswer(answer.pullRequests);
+                } else {
+                    showWaitingAnswer(document.activeElement);
+                }
+            })
+            .catch(() => {
+                if (!controller.signal.aborted) {
+                    setHasFailed(true);
+                }
+            });
 
         return () => controller.abort();
-    }, []);
+    }, [attempt]);
 
-    if (pullRequests.length === 0) {
+    const retry = () => {
+        // The button goes away, so the focus stays with its section.
+        sectionRef.current?.focus();
+        setHasFailed(false);
+        setAttempt((current) => current + 1);
+    };
+
+    if (pullRequests?.length === 0) {
         return null;
     }
 
     return (
-        <section className="mt-6 w-full" aria-labelledby="my-pull-requests-title" data-testid="my-pull-requests">
+        <section
+            ref={sectionRef}
+            tabIndex={-1}
+            className={cn('mt-6 w-full outline-none', isLeaving && 'pull-requests-leave')}
+            aria-labelledby="my-pull-requests-title"
+            onPointerEnter={() => (isPointerInside.current = true)}
+            onPointerLeave={() => {
+                isPointerInside.current = false;
+                showWaitingAnswer(document.activeElement);
+            }}
+            onBlur={(event) => showWaitingAnswer(event.relatedTarget)}
+            onAnimationEnd={(event) => event.target === event.currentTarget && setPullRequests([])}
+            data-testid="my-pull-requests"
+        >
             <h2 id="my-pull-requests-title" className="start-glow mb-2 text-[13px] font-semibold text-muted">Or continue one of your pull requests</h2>
-            <ul className="divide-y divide-hair overflow-hidden rounded-xl border border-hair bg-panel">
-                {pullRequests.map((pullRequest) => {
-                    const Icon = pullRequest.isDraft ? GitPullRequestDraft : GitPullRequest;
+            {pullRequests === null ? (
+                hasFailed ? <NoAnswer onRetry={retry} /> : <PlaceholderRows />
+            ) : (
+                <ul className={cn(CARD, 'divide-y divide-hair')}>
+                    {pullRequests.map((pullRequest, index) => {
+                        const Icon = pullRequest.isDraft ? GitPullRequestDraft : GitPullRequest;
 
-                    return (
-                        <li key={pullRequest.url} className="flex items-center gap-3 py-2.5 pl-3.5 pr-3">
-                            <Icon size={15} className={pullRequest.isDraft ? 'shrink-0 text-muted' : 'shrink-0 text-ok'} aria-hidden="true" />
-                            <div className="min-w-0 flex-1 text-[13px] leading-[1.45]">
-                                <a href={pullRequest.url} target="_blank" rel="noreferrer" className="block truncate font-medium text-body hover:underline" title={pullRequest.title}>{pullRequest.title}</a>
-                                <p className="truncate text-[12px] text-muted">{ownPullRequestLine(pullRequest)}</p>
-                            </div>
-                            {pullRequest.thread?.isVisible ? (
-                                <Link href={show.url(pullRequest.thread.id)} aria-label={`Open thread of #${pullRequest.number}`}><Button variant="secondary" tabIndex={-1}>Open thread</Button></Link>
-                            ) : (
-                                <Button variant="secondary" onClick={() => onContinue(workOfPullRequest(pullRequest))} aria-label={`Continue #${pullRequest.number}`}>Continue</Button>
-                            )}
-                        </li>
-                    );
-                })}
-            </ul>
+                        return (
+                            <li key={pullRequest.url} className={cn('flex items-center gap-3 py-2.5 pl-3.5 pr-3', isEntering && 'row-enter')} style={isEntering ? { animationDelay: `${index * 45}ms` } : undefined}>
+                                <Icon size={15} className={pullRequest.isDraft ? 'shrink-0 text-muted' : 'shrink-0 text-ok'} aria-hidden="true" />
+                                <div className="min-w-0 flex-1 text-[13px] leading-[1.45]">
+                                    <a href={pullRequest.url} target="_blank" rel="noreferrer" className="block truncate font-medium text-body hover:underline" title={pullRequest.title}>{pullRequest.title}</a>
+                                    <p className="truncate text-[12px] text-muted">{ownPullRequestLine(pullRequest)}</p>
+                                </div>
+                                {pullRequest.thread?.isVisible ? (
+                                    <Link href={show.url(pullRequest.thread.id)} aria-label={`Open thread of #${pullRequest.number}`}><Button variant="secondary" tabIndex={-1}>Open thread</Button></Link>
+                                ) : (
+                                    <Button variant="secondary" onClick={() => onContinue(workOfPullRequest(pullRequest))} aria-label={`Continue #${pullRequest.number}`}>Continue</Button>
+                                )}
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
         </section>
     );
 }
