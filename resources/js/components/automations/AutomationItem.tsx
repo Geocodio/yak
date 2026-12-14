@@ -1,17 +1,13 @@
-import { Button, Toggle, cn } from '@geocodio/console-ui';
-import { Check, ChevronRight, History, Lock, Pencil, Play, TriangleAlert, X } from 'lucide-react';
+import { Button, Toggle } from '@geocodio/console-ui';
+import { Check, History, Pencil, Play, TriangleAlert, X } from 'lucide-react';
 import { useId, useState } from 'react';
-import { Link } from '@inertiajs/react';
-import { AccountMark } from '@/components/accounts/AccountMark';
-import { formatAgo } from '@/lib/format';
-import { show } from '@/routes/threads';
 import type { AutomationRow, AutomationsPageProps } from '@/types/automations';
 import { accountLine, limitLine, mayLines, pausedLine } from './automationText';
 import { switchAutomation, tryNow } from './automationActions';
+import { AutomationLine } from './AutomationLine';
+import { FoundCard } from './FoundCard';
 import { ReadingsChart } from './ReadingsChart';
-import { RunStrip } from './RunStrip';
 import { RunsOnChips } from './RunsOnChips';
-import { TriggerTile } from './TriggerTile';
 
 type Props = {
     row: AutomationRow;
@@ -36,36 +32,19 @@ export function AutomationItem({ row, page, onChange, onHistory }: Props) {
 
     return (
         <div className="group/row" data-testid="automation-row" data-automation={row.id}>
-            <div className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-panel-2/55 sm:gap-3.5">
-                <button
-                    type="button"
-                    onClick={() => setIsOpen((open) => !open)}
-                    aria-expanded={isOpen}
-                    aria-controls={bodyId}
-                    className="grid min-w-0 flex-1 cursor-pointer grid-cols-[30px_minmax(0,1fr)] items-center gap-x-3 rounded-lg text-left @3xl:grid-cols-[30px_minmax(0,1fr)_144px_190px] @3xl:gap-x-3.5"
-                >
-                    <TriggerTile trigger={row.trigger} />
-                    <span className="min-w-0">
-                        <span className="flex items-center gap-1.5 text-[13.5px] font-medium text-body">
-                            <span className="truncate">{row.name || 'Untitled automation'}</span>
-                            {isPrivate && <Lock size={12} className="shrink-0 text-faint" aria-label="Its threads are private" />}
-                        </span>
-                        <span className="flex min-w-0 items-center gap-2 text-[12.5px] text-muted">
-                            <span className="truncate @max-lg:line-clamp-2 @max-lg:whitespace-normal" title={row.triggerText}>{row.triggerText}</span>
-                            {account !== null && (
-                                <span className="inline-flex shrink-0 items-center gap-1 @max-lg:hidden">
-                                    <AccountMark appearance={account} size={16} />
-                                    {account.name}
-                                </span>
-                            )}
-                        </span>
-                    </span>
-                    <RunStrip runs={row.runs} className="@max-3xl:hidden" />
-                    <span className="min-w-0 text-[12.5px] @max-3xl:hidden">
-                        <span className={cn('block truncate', row.isActive && found !== null ? 'text-body' : 'text-muted')} title={status}>{status}</span>
-                        {row.isActive && found !== null && <span className="block truncate text-faint">{formatAgo(found.at)}</span>}
-                    </span>
-                </button>
+            <AutomationLine
+                name={row.name || 'Untitled automation'}
+                trigger={row.trigger}
+                triggerText={row.triggerText}
+                account={account}
+                isPrivate={isPrivate}
+                runs={row.runs}
+                status={status}
+                foundAt={row.isActive && found !== null ? found.at : null}
+                bodyId={bodyId}
+                isOpen={isOpen}
+                onToggleOpen={() => setIsOpen((open) => !open)}
+            >
                 <Toggle
                     checked={isOn}
                     label={`${row.name || 'Automation'} is ${isOn ? 'on' : 'off'}`}
@@ -77,16 +56,7 @@ export function AutomationItem({ row, page, onChange, onHistory }: Props) {
                     }}
                     data-testid="automation-switch"
                 />
-                <button
-                    type="button"
-                    tabIndex={-1}
-                    aria-hidden="true"
-                    onClick={() => setIsOpen((open) => !open)}
-                    className="grid size-6 shrink-0 cursor-pointer place-items-center text-faint"
-                >
-                    <ChevronRight size={14} className={cn('transition-transform duration-150 motion-reduce:transition-none', isOpen && 'rotate-90')} />
-                </button>
-            </div>
+            </AutomationLine>
 
             {paused !== null && (
                 <p className="mx-3.5 mb-2.5 flex items-start gap-2 rounded-lg bg-warn-soft px-3 py-1.5 text-[12.5px] text-body" role="status" data-testid="automation-paused">
@@ -122,16 +92,9 @@ export function AutomationItem({ row, page, onChange, onHistory }: Props) {
                         </p>
                     </div>
                     {found !== null && (
-                        <div className="min-w-0 self-start rounded-xl border border-hair-strong bg-panel p-3.5" data-testid="automation-found">
-                            <h4 className="text-[13.5px] font-semibold text-body wrap-anywhere">{found.headline ?? 'It found something'}</h4>
-                            <p className="mt-0.5 text-[12.5px] text-muted">{formatAgo(found.at)}</p>
+                        <FoundCard found={found}>
                             {row.check !== null && row.readings.length > 1 && <ReadingsChart readings={row.readings} rule={row.check.rule} />}
-                            {found.threadId !== null && (
-                                <Link href={show.url(found.threadId)} className="mt-3 inline-flex h-8 items-center rounded-lg bg-accent px-3 text-[13px] font-medium text-accent-ink hover:brightness-[1.07]">
-                                    Open the thread
-                                </Link>
-                            )}
-                        </div>
+                        </FoundCard>
                     )}
                 </div>
             )}

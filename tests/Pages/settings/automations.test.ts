@@ -91,6 +91,78 @@ test.describe('the automations of a team', () => {
     });
 });
 
+test.describe('the jobs that Yak starts by itself', () => {
+    const builtIn = (yak: { props: { builtIns: BuiltIn[] } }, id: string): BuiltIn => yak.props.builtIns.find((row) => row.id === id) as BuiltIn;
+    type BuiltIn = { id: string; isActive: boolean; canEdit: boolean; setUpUrl: string | null; repositories: { slug: string; isExcluded: boolean }[] };
+
+    test('an admin turns one off, and it keeps its history', async ({ yak, page }) => {
+        await yak.open('settings/automations');
+        yak.answer('PATCH', '/automations/built-in/ci-failure', (sent) => {
+            builtIn(yak, 'ci-failure').isActive = sent.body.on;
+        });
+        yak.answer('GET', '/automations/built-in/ci-failure/runs', {
+            json: { runs: [{ id: 1, state: 'quiet', headline: 'No PR: Fix the cache key of the lint job', at: '2026-03-02T09:00:00+00:00', threadId: null }] },
+        });
+        const row = page.getByTestId('built-in-row').filter({ hasText: 'Fix CI failures' });
+
+        await expect(row).toContainText('PR #482: Pin the Node version in the build job');
+        await row.getByTestId('built-in-switch').click();
+        expect((await yak.waitForSent('PATCH', '/automations/built-in/ci-failure')).body).toEqual({ on: false });
+        await expect(row.getByTestId('built-in-switch')).toHaveAttribute('aria-checked', 'false');
+
+        await row.getByRole('button', { name: /Fix CI failures/ }).first().click();
+        await row.getByTestId('built-in-history').click();
+        await expect(page.getByRole('dialog', { name: 'Runs of Fix CI failures' })).toContainText('No PR: Fix the cache key of the lint job');
+    });
+
+    test('an admin keeps one out of a repository', async ({ yak, page }) => {
+        await yak.open('settings/automations');
+        yak.answer('PATCH', '/automations/built-in/flaky-test', (sent) => {
+            builtIn(yak, 'flaky-test').repositories.forEach((repository) => {
+                repository.isExcluded = sent.body.excludedRepositories.includes(repository.slug);
+            });
+        });
+        const row = page.getByTestId('built-in-row').filter({ hasText: 'Fix flaky tests' });
+
+        await row.getByRole('button', { name: /Fix flaky tests/ }).first().click();
+        await expect(row.getByTestId('built-in-repositories')).toContainText('All2 repositories');
+        await row.getByTestId('built-in-repositories').click();
+        await page.getByRole('checkbox', { name: 'acme/docs' }).click();
+        await expect(page.getByText('Works in 1 of 2')).toBeVisible();
+        await page.getByTestId('built-in-repositories-save').click();
+
+        expect((await yak.waitForSent('PATCH', '/automations/built-in/flaky-test')).body).toEqual({ excludedRepositories: ['acme/docs'] });
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await expect(row.getByTestId('built-in-repositories')).toContainText('1of 2 repositories');
+    });
+
+    test('a teammate who is no admin sees them but cannot change them, and Sentry asks to be set up', async ({ yak, page }) => {
+        await yak.open('settings/automations', (props) => {
+            props.builtIns.forEach((row: BuiltIn) => {
+                row.canEdit = false;
+            });
+            builtIn({ props }, 'sentry').setUpUrl = '/channels';
+        });
+
+        await expect(page.getByTestId('built-in-switch')).toHaveCount(3);
+        for (const toggle of await page.getByTestId('built-in-switch').all()) {
+            await expect(toggle).toBeDisabled();
+        }
+        await expect(page.getByRole('link', { name: 'Set up Fix new Sentry issues on the Channels page' })).toBeVisible();
+    });
+
+    test('an example writes the whole request, and the Linear one needs Linear', async ({ yak, page }) => {
+        await yak.open('settings/automations', (props) => {
+            props.automations = [];
+        });
+
+        await expect(page.getByRole('button', { name: 'Find Linear issues that got stuck' })).toHaveCount(0);
+        await page.getByRole('button', { name: 'Chase stale pull requests' }).click();
+        await expect(page.getByTestId('automation-text')).toHaveValue(/^Every weekday at 08:30, find open pull requests .* report nothing\.$/);
+        await expect(page.getByTestId('automation-set-up')).toBeEnabled();
+    });
+});
+
 test.describe('the automation that a thread proposed', () => {
     test('turns on from the card in the thread and says so afterwards', async ({ yak, page }) => {
         await yak.open('thread/automation-proposed');

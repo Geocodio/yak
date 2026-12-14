@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\CIBuildFailure;
 use App\DataTransferObjects\CiFailureQualification;
+use App\Enums\BuiltInAutomation;
 use App\Enums\TaskStatus;
 use App\Models\CiFailureClaim;
 use App\Models\CiJobFailure;
@@ -12,6 +13,7 @@ use App\Models\FlakyTestClaim;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
+use App\Services\Automations\BuiltInAutomations;
 use App\Services\CiFailure\CiFailureIntake;
 use App\Services\CiFailure\CiFailureQualifier;
 use App\Services\CiFailure\CiFailureTaskCreator;
@@ -100,6 +102,15 @@ class HandleCiJobFailureJob implements ShouldQueue
             if (in_array($qualification->reason, ['different_causes', 'shared_parent', 'stale_after_green', 'deferred_to_flaky_scan'], true)) {
                 $this->declined($repository, 'ci_failure.' . $qualification->reason, $failure->job_name, "{$failure->job_name} failed on {$failure->branch}, but it does not qualify ({$qualification->reason}).");
             }
+
+            return;
+        }
+
+        $builtIns = app(BuiltInAutomations::class);
+
+        // The failure stays recorded, so the job has its evidence when an admin turns it on again.
+        if (! $builtIns->allows(BuiltInAutomation::CiFailures, $repository)) {
+            $builtIns->recordStopped(BuiltInAutomation::CiFailures, $repository, "{$failure->job_name} is failing", $failure->job_name, $failure->job_url);
 
             return;
         }

@@ -138,6 +138,80 @@
             "maxFileBytes": 10485760
         },
         "automations": [],
+        "builtIns": [
+            {
+                "id": "ci-failure",
+                "name": "Fix CI failures",
+                "description": "Finds the cause of a failed CI job and opens a PR with the fix. A failure that only one branch has stays with the author of that branch.",
+                "trigger": "call",
+                "triggerText": "When the default branch fails, or several branches fail for one cause",
+                "may": [
+                    "Read the code and the CI logs",
+                    "Open one PR for each cause",
+                    "Message the person responsible for the repository when the PR is ready or there is no fix"
+                ],
+                "isActive": true,
+                "setUpUrl": null,
+                "repositories": [],
+                "runs": [],
+                "lastResult": null,
+                "canEdit": false
+            },
+            {
+                "id": "flaky-test",
+                "name": "Fix flaky tests",
+                "description": "Finds tests that failed on the default branch in the last two days and opens a PR with the fix.",
+                "trigger": "time",
+                "triggerText": "Every 2 hours, from the CI logs",
+                "may": [
+                    "Read the code and the CI logs",
+                    "Open one PR for the tests that failed on one commit",
+                    "Message the person responsible for the repository when the PR is ready"
+                ],
+                "isActive": true,
+                "setUpUrl": null,
+                "repositories": [],
+                "runs": [],
+                "lastResult": null,
+                "canEdit": false
+            },
+            {
+                "id": "sentry",
+                "name": "Fix new Sentry issues",
+                "description": "Finds the cause of a new error and opens a PR with the fix. It skips errors that code cannot fix, such as a short network problem.",
+                "trigger": "call",
+                "triggerText": "When a Sentry alert reports an error",
+                "may": [
+                    "Read the code and the Sentry issue",
+                    "Open one PR for each issue",
+                    "Message the person responsible for the repository when the PR is ready"
+                ],
+                "isActive": true,
+                "setUpUrl": "/channels",
+                "repositories": [],
+                "runs": [],
+                "lastResult": null,
+                "canEdit": false
+            },
+            {
+                "id": "preview-repair",
+                "name": "Repair broken previews",
+                "description": "Finds out why a preview failed. It opens a PR only when the shared preview setup of the repository is broken.",
+                "trigger": "call",
+                "triggerText": "When a preview does not start",
+                "may": [
+                    "Read the code and the output of the preview",
+                    "Open one PR for each cause, at most 3 investigations a day in a repository",
+                    "Tell the author of the PR whose preview failed"
+                ],
+                "isActive": true,
+                "setUpUrl": null,
+                "repositories": [],
+                "runs": [],
+                "lastResult": null,
+                "canEdit": false
+            }
+        ],
         "picker": {
             "accounts": [],
             "defaultsByRepo": [],
@@ -216,11 +290,10 @@
                 "name": "Jane Cooper"
             }
         ],
-        "sentryUrl": "/channels",
         "callUrl": null
     },
     "url": "/automations",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "ab1dec59654d934a785f989fc1ed7a77",
     "sharedProps": [
         "errors",
         "auth",

@@ -5,6 +5,7 @@ use App\Channels\Drone\BuildScanner as DroneBuildScanner;
 use App\Channels\GitHub\ActionsBuildScanner as GitHubActionsBuildScanner;
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\DataTransferObjects\CIBuildFailure;
+use App\Enums\BuiltInAutomation;
 use App\Enums\TaskStatus;
 use App\Jobs\RunYakJob;
 use App\Models\CiFailureClaim;
@@ -13,6 +14,7 @@ use App\Models\Observation;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Automations\BuiltInAutomations;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Queue;
 
@@ -1163,4 +1165,18 @@ test('a ci-failure claim for a different test class does not suppress the flaky 
 
     expect(YakTask::where('repo', 'claim-repo')->where('source', 'flaky-test')->count())->toBe(1);
     expect(Observation::where('kind', 'flaky_test.ci_failure_in_flight')->count())->toBe(0);
+});
+
+test('does not scan a repository where flaky test fixes are turned off', function () {
+    Repository::factory()->create(['slug' => 'quiet-repo', 'ci_system' => 'github_actions']);
+    $scanned = Repository::factory()->create(['slug' => 'scanned-repo', 'ci_system' => 'github_actions']);
+    app(BuiltInAutomations::class)->exclude(BuiltInAutomation::FlakyTests, ['quiet-repo']);
+
+    $scanner = Mockery::mock(CIBuildScanner::class);
+    $scanner->shouldReceive('getRecentFailures')->once()->with(Mockery::on(fn (Repository $repository) => $repository->is($scanned)), 48)->andReturn(collect());
+    app()->instance(GitHubActionsBuildScanner::class, $scanner);
+
+    $this->artisan('yak:scan-ci')->assertSuccessful();
+
+    expect(Observation::where('kind', 'flaky_test.turned_off')->sole()->summary)->toContain('does not work in quiet-repo');
 });

@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\BuiltInAutomation;
 use App\Enums\ConnectionAccess;
 use App\Enums\DeviceKind;
 use App\Enums\TaskMode;
@@ -15,6 +16,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Models\UserEmailAddress;
 use App\Models\YakTask;
+use App\Services\Automations\BuiltInAutomations;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Devices\DeviceFlow;
 use Illuminate\Support\Facades\Cache;
@@ -133,6 +135,10 @@ it('saves the automations of a team', function (): void {
     $personal = ClaudeAccount::factory()->create(['owner_user_id' => $this->priya->id]);
     Automation::factory()->active()->time()->create(['name' => 'My review list', 'prompt' => 'A private prompt', 'created_by_user_id' => $this->priya->id, 'claude_account_id' => $personal->id]);
     Repository::factory()->create(['slug' => 'acme/app']);
+    Repository::factory()->create(['slug' => 'acme/docs']);
+    YakTask::factory()->create(['source' => 'ci-failure', 'repo' => 'acme/app', 'status' => TaskStatus::Success, 'title' => 'Fix the cache key of the lint job', 'pr_url' => null]);
+    YakTask::factory()->create(['source' => 'ci-failure', 'repo' => 'acme/app', 'status' => TaskStatus::Success, 'title' => 'Pin the Node version in the build job', 'pr_url' => 'https://github.com/acme/app/pull/482']);
+    app(BuiltInAutomations::class)->switch(BuiltInAutomation::PreviewRepairs, false);
 
     SavedPage::matches('settings/automations', $this->get(route('automations.index')));
 });

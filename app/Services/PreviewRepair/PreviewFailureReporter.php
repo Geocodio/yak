@@ -3,6 +3,7 @@
 namespace App\Services\PreviewRepair;
 
 use App\Channels\Slack\PreviewRepairMessenger;
+use App\Enums\BuiltInAutomation;
 use App\Enums\PreviewRepairVerdict;
 use App\Jobs\RunYakJob;
 use App\Models\BranchDeployment;
@@ -10,6 +11,7 @@ use App\Models\PreviewRepair;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
+use App\Services\Automations\BuiltInAutomations;
 use App\Services\ObservationRecorder;
 use App\Services\PreviewManifestResolver;
 use App\Services\ResponsiblePersonResolver;
@@ -37,6 +39,7 @@ class PreviewFailureReporter
         private readonly AgentJobDispatcher $dispatcher,
         private readonly PreviewManifestResolver $manifests,
         private readonly ResponsiblePersonResolver $responsiblePeople,
+        private readonly BuiltInAutomations $builtIns,
     ) {}
 
     /**
@@ -48,7 +51,13 @@ class PreviewFailureReporter
 
         $repository = $deployment->repository;
 
-        if (! $repository->deployments_enabled || ! $repository->preview_repair_enabled) {
+        if (! $repository->deployments_enabled) {
+            return null;
+        }
+
+        if (! $this->builtIns->allows(BuiltInAutomation::PreviewRepairs, $repository)) {
+            $this->builtIns->recordStopped(BuiltInAutomation::PreviewRepairs, $repository, "The preview for {$deployment->branch_name} failed", "deployment:{$deployment->id}");
+
             return null;
         }
 

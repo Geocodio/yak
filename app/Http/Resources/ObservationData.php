@@ -102,6 +102,7 @@ final class ObservationData
             'sentry.transient_error' => 'Transient error',
             'sentry.unknown_project' => 'Unmapped project',
             'sentry.missing_tag' => 'Missing tag',
+            'flaky_test.turned_off', 'ci_failure.turned_off', 'sentry.turned_off', 'preview_repair.turned_off' => 'Turned off',
             default => $kind,
         };
     }

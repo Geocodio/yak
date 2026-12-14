@@ -2,6 +2,7 @@
 
 use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\CIBuildFailure;
+use App\Enums\BuiltInAutomation;
 use App\Enums\TaskStatus;
 use App\Events\TaskStatusChanged;
 use App\Jobs\HandleCiJobFailureJob;
@@ -14,6 +15,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
+use App\Services\Automations\BuiltInAutomations;
 use App\Services\CiFailure\CiFailureNotificationGate;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
@@ -527,4 +529,20 @@ it('deletes claims that were attached to a task after it was created', function 
     (require database_path('migrations/2026_12_22_000001_delete_ci_failure_claims_attached_to_unrelated_tasks.php'))->up();
 
     expect(CiFailureClaim::pluck('id')->all())->toBe([$own->id]);
+});
+
+it('records the failure but opens no task while the job is turned off', function () {
+    fakeFailureGitHub();
+    app(BuiltInAutomations::class)->switch(BuiltInAutomation::CiFailures, false);
+
+    runFailureJob($this->repository);
+
+    expect(CiJobFailure::count())->toBe(1)
+        ->and(ciFailureTasks()->count())->toBe(0)
+        ->and(Observation::where('kind', 'ci_failure.turned_off')->sole()->summary)->toBe('Static Analysis is failing, but "Fix CI failures" is off on the Automations page.');
+
+    app(BuiltInAutomations::class)->switch(BuiltInAutomation::CiFailures, true);
+    runFailureJob($this->repository);
+
+    expect(ciFailureTasks()->count())->toBe(1);
 });

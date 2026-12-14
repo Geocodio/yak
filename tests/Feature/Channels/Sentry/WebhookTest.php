@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\BuiltInAutomation;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadSource;
 use App\Jobs\RunYakJob;
@@ -8,6 +9,7 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
+use App\Services\Automations\BuiltInAutomations;
 use Illuminate\Support\Facades\Queue;
 
 /**
@@ -756,4 +758,19 @@ it('records a duplicate Sentry alert against the existing task', function () {
     $observation = Observation::sole();
     expect($observation->kind)->toBe('sentry.duplicate')
         ->and($observation->yak_task_id)->toBe($existing->id);
+});
+
+it('answers an alert but opens no task while the job is turned off', function () {
+    $secret = enableSentryChannel();
+    Queue::fake();
+    Repository::factory()->withSentry()->create(['slug' => 'my-app', 'sentry_project' => 'my-sentry-project']);
+    app(BuiltInAutomations::class)->switch(BuiltInAutomation::SentryIssues, false);
+    $body = sentryAlertPayload(['issueId' => '99001', 'projectSlug' => 'my-sentry-project']);
+
+    $this->call('POST', '/webhooks/sentry', content: $body, server: ['HTTP_Sentry-Hook-Signature' => signSentryPayload($body, $secret), 'CONTENT_TYPE' => 'application/json'])
+        ->assertOk()->assertJson(['skipped' => 'turned off']);
+
+    expect(YakTask::count())->toBe(0)
+        ->and(Observation::where('kind', 'sentry.turned_off')->where('subject', '99001')->exists())->toBeTrue();
+    Queue::assertNothingPushed();
 });

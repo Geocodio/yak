@@ -72,6 +72,25 @@ export type AutomationRow = {
     canEdit: boolean;
 };
 
+/** A job that Yak starts by itself on every install. Mirrors the array shape of `App\Http\Resources\BuiltInAutomationData`. */
+export type BuiltInAutomationRow = {
+    id: string;
+    name: string;
+    description: string;
+    trigger: AutomationTrigger;
+    triggerText: string;
+    /** What it does without asking anybody. */
+    may: string[];
+    isActive: boolean;
+    /** Where to connect what the job needs, null when it is connected. */
+    setUpUrl: string | null;
+    /** Where the job has something to work on. */
+    repositories: { slug: string; isExcluded: boolean }[];
+    runs: AutomationRunMark[];
+    lastResult: AutomationRunMark | null;
+    canEdit: boolean;
+};
+
 export type AutomationConnection = {
     id: number;
     name: string;
@@ -82,12 +101,11 @@ export type AutomationConnection = {
 /** Props of `Automations/Index`. */
 export type AutomationsPageProps = {
     automations: (AutomationRow | NameOnlyAutomation)[];
+    builtIns: BuiltInAutomationRow[];
     picker: NewThreadPageData['picker'];
     repositories: string[];
     connections: AutomationConnection[];
     people: { id: number; name: string }[];
-    /** The page of the built-in Sentry row. */
-    sentryUrl: string;
     /** Flashed once after turning on a call automation. */
     callUrl: string | null;
 };

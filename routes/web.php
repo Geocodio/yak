@@ -29,6 +29,7 @@ use App\Http\Controllers\ArtifactController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\LinearOAuthController;
 use App\Http\Controllers\Automations\AutomationController;
+use App\Http\Controllers\Automations\BuiltInAutomationController;
 use App\Http\Controllers\ChannelController;
 use App\Http\Controllers\Cli\DeviceCodeController;
 use App\Http\Controllers\Cli\DeviceController;
@@ -283,6 +284,8 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('automations', [AutomationController::class, 'index'])->name('automations.index');
     Route::post('automations', [AutomationController::class, 'store'])->name('automations.store');
+    Route::patch('automations/built-in/{builtIn}', [BuiltInAutomationController::class, 'update'])->name('automations.built-in.update');
+    Route::get('automations/built-in/{builtIn}/runs', [BuiltInAutomationController::class, 'runs'])->name('automations.built-in.runs');
     Route::patch('automations/{automation}', [AutomationController::class, 'update'])->name('automations.update');
     Route::delete('automations/{automation}', [AutomationController::class, 'destroy'])->name('automations.destroy');
     Route::post('automations/{automation}/toggle', [AutomationController::class, 'toggle'])->name('automations.toggle');
