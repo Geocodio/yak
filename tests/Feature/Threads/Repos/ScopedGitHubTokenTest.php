@@ -7,6 +7,7 @@ use App\Enums\ThreadShareMode;
 use App\Enums\ThreadVisibility;
 use App\Jobs\SyncSandboxKeysJob;
 use App\Models\GitHubInstallationToken;
+use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -29,6 +30,9 @@ beforeEach(function () {
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 42);
+    foreach (['acme/app', 'acme/lib', 'acme/docs'] as $slug) {
+        Repository::factory()->create(['slug' => $slug, 'github_full_name' => $slug]);
+    }
     GitHubInstallationToken::factory()->create(['installation_id' => 42, 'token' => 'ghs_installation', 'expires_at' => now()->addHour()]);
 });
 

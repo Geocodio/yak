@@ -21,6 +21,7 @@ beforeEach(function () {
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 42);
 
+    Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
     $this->thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running, 'repo' => 'acme/app', 'branch' => 'yak/thread-branch']);
     ThreadRepository::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app']);
 });
@@ -84,6 +85,7 @@ it('adds a changes repository and returns its path', function () {
 
 it('gives a repository with a colliding short name an owner-prefixed path', function () {
     ThreadRepository::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/docs', 'role' => RepositoryRole::Changes, 'sandbox_path' => '/home/yak/extras/docs']);
+    Repository::factory()->create(['slug' => 'acme/docs']);
     Repository::factory()->create(['slug' => 'other/docs']);
     fakeReachableRepositories(['other/docs']);
     queueSetup();

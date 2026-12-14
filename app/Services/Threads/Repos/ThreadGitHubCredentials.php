@@ -106,7 +106,12 @@ class ThreadGitHubCredentials
     {
         $this->exclusively($thread, function (Thread $holder): void {
             if ($holder->sandbox_state === ThreadSandboxState::Running) {
+                $earlierPush = $this->livePushTokens($holder);
+                $earlierGh = $this->liveGhTokens($holder);
+
                 $this->write($holder);
+                $this->revokeEarlier($this->pushTokensKey($holder), $earlierPush);
+                $this->revokeEarlier($this->ghTokensKey($holder), $earlierGh);
 
                 return;
             }
@@ -115,6 +120,23 @@ class ThreadGitHubCredentials
             $this->revokeLivePushTokens($holder);
             $this->revokeLiveGhTokens($holder);
         });
+    }
+
+    /**
+     * Ends the tokens that were live before a new set was written and are still on their list, and drops them from it.
+     *
+     * @param  array<string, int>  $earlier  when each token ends, by its encrypted value
+     */
+    private function revokeEarlier(string $key, array $earlier): void
+    {
+        foreach (array_keys($earlier) as $encrypted) {
+            if (! array_key_exists($encrypted, Cache::get($key, []))) {
+                continue;
+            }
+
+            $this->github->revokeInstallationToken(Crypt::decryptString($encrypted));
+            Cache::put($key, array_diff_key(Cache::get($key, []), [$encrypted => true]), self::LIFETIME_SECONDS);
+        }
     }
 
     /** Whether a push token or a gh token was minted for the sandbox of this thread and has not ended. */
@@ -163,7 +185,7 @@ class ThreadGitHubCredentials
 
         $reach = new RepositoryReach($this->github);
         $isLimited = $thread->hasPublicRepoLimits();
-        $gitNames = $reach->ownNames($this->fullNames($isLimited ? $slugs : $this->slugsNotPublic($slugs)));
+        $gitNames = $reach->ownNames($this->fullNames($isLimited ? [$thread->repo] : $this->slugsNotPublic($slugs)));
 
         if ($gitNames === []) {
             $this->removeGitToken($thread);
@@ -351,18 +373,19 @@ class ThreadGitHubCredentials
     }
 
     /**
-     * The slugs of repositories that Yak does not store as public or unknown.
+     * The slugs of repositories that Yak stores as private. A repository without a row is unknown, so it is left out.
      *
      * @param  list<string>  $slugs
      * @return list<string>
      */
     private function slugsNotPublic(array $slugs): array
     {
-        $publicSlugs = Repository::query()->whereIn('slug', $slugs)->get()
-            ->filter(fn (Repository $repository): bool => $repository->isPublicOnGitHub())
-            ->pluck('slug')->all();
+        $private = Repository::query()->whereIn('slug', $slugs)->get()
+            ->reject(fn (Repository $repository): bool => $repository->isPublicOnGitHub())
+            ->map(fn (Repository $repository): string => $repository->slug)
+            ->all();
 
-        return array_values(array_diff($slugs, $publicSlugs));
+        return array_values($private);
     }
 
     /**

@@ -226,11 +226,12 @@ class IncusSandboxManager implements SandboxShell
 
     /**
      * Inject a fresh GitHub App installation token into the sandbox as a
-     * git credential helper for github.com. The token reaches the repository
-     * only, and the agent's `gh` token reaches what {@see RepositoryReach::namesFor()}
-     * allows, so a sandbox of a public repository holds no access to private ones.
-     * A repository the installation cannot reach gets no token and is cloned
-     * without credentials.
+     * git credential helper for github.com. Both the git token and the agent's
+     * `gh` token reach what {@see RepositoryReach::namesFor()} allows: a public
+     * repository gets its own name only, so its sandbox holds no access to private
+     * repositories, and a private repository gets every non-public repository, so
+     * its installs can fetch private git dependencies and submodules. A repository
+     * the installation cannot reach gets no token and is cloned without credentials.
      *
      * Tokens TTL out after ~1 hour, so callers should re-invoke this
      * before each git network operation rather than relying on the
@@ -248,7 +249,7 @@ class IncusSandboxManager implements SandboxShell
 
         $github = app(GitHubAppService::class);
         $reach = new RepositoryReach($github);
-        $names = $reach->ownNames([$repository->github_full_name ?: $repository->slug]);
+        $names = $reach->namesFor($repository);
 
         if ($names === []) {
             $this->run($containerName, 'git config --global --unset-all credential.https://github.com.helper || true', timeout: 10);
@@ -270,9 +271,10 @@ class IncusSandboxManager implements SandboxShell
         }
 
         try {
-            $this->installAgentGhToken($containerName, $installationId, $reach->namesFor($repository));
+            $this->installAgentGhToken($containerName, $installationId, $names);
         } catch (\Throwable $e) {
             Log::channel('yak')->warning('Could not give the sandbox the agent gh token', ['container' => $containerName, 'error' => $e->getMessage()]);
+            $this->run($containerName, 'rm -f /home/yak/.config/yak/gh-token', timeout: 10);
         }
     }
 

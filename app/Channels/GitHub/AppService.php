@@ -134,7 +134,8 @@ class AppService
                 ->get('https://api.github.com/installation/repositories', [
                     'per_page' => 100,
                     'page' => $page,
-                ]);
+                ])
+                ->throw();
 
             $data = $response->json();
             $fetched = $data['repositories'] ?? [];

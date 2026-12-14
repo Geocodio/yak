@@ -127,8 +127,19 @@ class RepositoryReach
     private function accountLogin(): string
     {
         $installationId = (int) config('yak.channels.github.installation_id');
-        $login = Cache::remember("repository-reach:account:{$installationId}", self::CACHE_SECONDS, fn (): string => strtolower($this->github->installationAccountLogin($installationId)));
+        $key = "repository-reach:account:{$installationId}";
+        $login = Cache::get($key);
 
-        return $login !== '' ? $login : throw new RuntimeException("GitHub installation {$installationId} has no account");
+        if (! is_string($login) || $login === '') {
+            $login = strtolower($this->github->installationAccountLogin($installationId));
+
+            if ($login === '') {
+                throw new RuntimeException("GitHub installation {$installationId} has no account");
+            }
+
+            Cache::put($key, $login, self::CACHE_SECONDS);
+        }
+
+        return $login;
     }
 }

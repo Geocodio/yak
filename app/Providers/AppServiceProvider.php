@@ -18,6 +18,7 @@ use App\Services\Telemetry\Sinks\DatabaseSink;
 use App\Services\Telemetry\Sinks\NullSink;
 use App\Services\Telemetry\Telemetry;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\PublicRepos\RenewTokensOfPrivateThreads;
 use App\Services\Threads\PublicRepos\StartQueuesOfKnownRepo;
 use App\Services\Threads\PublicRepos\StopThreadsOfPublicRepo;
 use App\Services\Threads\RedisBrokerStreams;
@@ -120,6 +121,7 @@ class AppServiceProvider extends ServiceProvider
         Blade::anonymousComponentNamespace('layouts', 'layouts');
 
         Event::listen(RepositoryBecamePublic::class, StopThreadsOfPublicRepo::class);
+        Event::listen(RepositoryBecamePublic::class, RenewTokensOfPrivateThreads::class);
         Event::listen(RepositoryKnownNotPublic::class, StartQueuesOfKnownRepo::class);
 
         // Listeners in app/Listeners are auto-discovered. Registering

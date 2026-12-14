@@ -10,6 +10,7 @@ use App\Exceptions\PushRightNotTaken;
 use App\Jobs\PrepareTeleportDownJob;
 use App\Jobs\PrepareTeleportUpJob;
 use App\Jobs\SyncSandboxKeysJob;
+use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\User;
@@ -96,6 +97,7 @@ beforeEach(function () {
     app()->instance(SandboxManager::class, $sandboxes);
     $this->mock(SandboxAuthorizedKeys::class)->shouldReceive('sync');
 
+    Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
     $this->jane = User::factory()->create(['name' => 'Jane Cooper']);
     $this->thread = Thread::factory()->create(['repo' => 'acme/app', 'owner_user_id' => $this->jane->id, 'visibility' => ThreadVisibility::Team, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'box']);
     app(ThreadGitHubCredentials::class)->ensureFresh($this->thread);
