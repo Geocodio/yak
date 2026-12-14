@@ -2,6 +2,7 @@ import { AccountPicker } from '@/components/accounts/AccountPicker';
 import { ModelPicker } from '@/components/accounts/ModelPicker';
 import type { AutomationRow, AutomationsPageProps } from '@/types/automations';
 import { patchAutomation } from './automationActions';
+import { accountsFor } from './automationText';
 
 /** "Runs on {account} with {model}" for one automation. A change is saved at once. */
 export function RunsOnChips({ row, picker, disabled }: { row: AutomationRow; picker: AutomationsPageProps['picker']; disabled?: boolean }) {
@@ -15,10 +16,10 @@ export function RunsOnChips({ row, picker, disabled }: { row: AutomationRow; pic
                 variant="chip"
                 label={`Claude account for ${row.name || 'this automation'}`}
                 value={isDefault ? '' : String(row.claudeAccountId)}
-                accounts={picker.accounts}
+                accounts={accountsFor(picker, row.isPrivate)}
                 onChange={(id) => patchAutomation(row.id, { claudeAccountId: id === '' ? null : Number(id) })}
                 disabled={disabled}
-                defaultLabel={account === null ? 'A personal account' : isDefault ? `${account.name} (default)` : 'Default account'}
+                defaultLabel={account === null ? (row.isPrivate ? 'Default account' : 'No shared account') : isDefault ? `${account.name} (default)` : 'Default account'}
                 defaultAccount={isDefault ? picker.accounts.find((each) => each.id === account?.id) : undefined}
                 className="justify-self-start"
             />

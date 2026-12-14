@@ -3,6 +3,7 @@ import { Badge, Button, ConfirmDialog, Textarea } from '@geocodio/console-ui';
 import { AlertTriangle, Check, ExternalLink, GitPullRequest, Link as LinkIcon, RefreshCw, UserX } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { cardDraftKey, useCardDraft } from '@/components/threads/cards/useCardDraft';
+import { clockTime } from '@/lib/format';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { newMethod as newThread } from '@/routes/threads';
 import { leavePage } from '@/threads/dock/panelFrame';
@@ -31,13 +32,9 @@ function attemptLabel(kind: string): string {
     return kind === 'tagged' ? 'Tagged by the requester' : kind === 'fallback' ? 'Fallback owner' : kind === 'changes_requester' ? 'Requested changes' : 'CODEOWNERS';
 }
 
-function clock(iso: string): string {
-    return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
-}
-
 function dateAndTime(iso: string): string {
     const date = new Date(iso);
-    return `${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} at ${date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}`;
+    return `${date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} at ${clockTime(date)}`;
 }
 
 function daysLeft(iso: string): string {
@@ -232,7 +229,7 @@ function PendingPanel({ coOwner, routes, shareUrl, repoUrl, variant = 'panel', o
                     <h2 id="co-owner-title" className="text-[15px] font-semibold">{isCard ? 'Yak is waiting for a co-owner before it opens the pull request' : 'This change needs a co-owner'}</h2>
                     <p className="mt-0.5 text-[12.5px] leading-normal text-muted" data-testid="co-owner-explanation">{isCard ? cardBody : body}</p>
                 </div>
-                {!isCard && <Badge tone="warn">Held since {clock(coOwner.heldAt)} · expires in {daysLeft(coOwner.expiresAt)}</Badge>}
+                {!isCard && <Badge tone="warn">Held since {clockTime(coOwner.heldAt)} · expires in {daysLeft(coOwner.expiresAt)}</Badge>}
             </div>
 
             <div className={`${dividers} ${gutter} ${isCard ? 'pb-3' : 'py-5'}`}>

@@ -9,7 +9,9 @@ import { RunsOnStrip } from '@/components/threads/start/RunsOnStrip';
 import { store } from '@/routes/automations';
 import type { AutomationsPageProps } from '@/types/automations';
 import type { SharedProps } from '@/types/shared';
-import { runsOnDefaults } from './automationText';
+import { accountsFor, runsOnDefaults } from './automationText';
+import { homeZone } from './schedule';
+import { WhoIsItFor } from './WhoIsItFor';
 
 const MAX_LENGTH = 2000;
 
@@ -36,13 +38,14 @@ const EXAMPLES = [
 ];
 
 /** "What should Yak do, and when?" One sentence becomes a draft; nothing runs until someone turns it on. */
-export function AutomationPromptBox({ picker, repositories, shouldFocus, hasExamples, hasLinear }: Pick<AutomationsPageProps, 'picker' | 'repositories'> & { shouldFocus: boolean; hasExamples: boolean; hasLinear: boolean }) {
+export function AutomationPromptBox({ picker, teamAccountIds, repositories, shouldFocus, hasExamples, hasLinear }: Pick<AutomationsPageProps, 'picker' | 'teamAccountIds' | 'repositories'> & { shouldFocus: boolean; hasExamples: boolean; hasLinear: boolean }) {
     const { docs } = usePage<SharedProps>().props;
-    const form = useForm<{ text: string; repository: string; claude_account_id: string; model: string | null; effort: string | null }>({ text: '', repository: '', claude_account_id: '', model: null, effort: null });
+    const form = useForm<{ text: string; is_private: boolean; repository: string; claude_account_id: string; model: string | null; effort: string | null }>({ text: '', is_private: true, repository: '', claude_account_id: '', model: null, effort: null });
+    const isPrivate = form.data.is_private;
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const canSubmit = form.data.text.trim().length >= 3 && !form.processing;
     const error = Object.values(form.errors)[0];
-    const { defaultAccount, defaultLabel, model, effort } = runsOnDefaults(picker, { repository: form.data.repository, accountId: form.data.claude_account_id, model: form.data.model, effort: form.data.effort });
+    const { defaultAccount, defaultLabel, model, effort } = runsOnDefaults(picker, teamAccountIds, { isPrivate, repository: form.data.repository, accountId: form.data.claude_account_id, model: form.data.model, effort: form.data.effort });
 
     useEffect(() => {
         // A focus on a touch screen would open the keyboard over the page.
@@ -53,6 +56,7 @@ export function AutomationPromptBox({ picker, repositories, shouldFocus, hasExam
 
     const submit = () => {
         if (canSubmit) {
+            form.transform((data) => ({ ...data, timezone: homeZone() }));
             form.post(store.url(), { preserveScroll: true, onSuccess: () => form.reset('text') });
         }
     };
@@ -94,8 +98,18 @@ export function AutomationPromptBox({ picker, repositories, shouldFocus, hasExam
                         </PromptButton>
                     </span>
                 </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-hair px-3 py-2 text-[12.5px] text-muted" data-testid="automation-who">
+                    <span>Who is it for?</span>
+                    <WhoIsItFor
+                        isPrivate={isPrivate}
+                        canBeTeam={teamAccountIds[''] !== null}
+                        disabled={form.processing}
+                        onChange={(next) => form.setData((data) => ({ ...data, is_private: next, claude_account_id: accountsFor(picker, next).some((account) => String(account.id) === data.claude_account_id) ? data.claude_account_id : '' }))}
+                    />
+                </div>
                 <RunsOnStrip
-                    picker={picker}
+                    picker={{ ...picker, accounts: accountsFor(picker, isPrivate) }}
+                    note={isPrivate ? undefined : 'A team automation runs on a shared account.'}
                     accountId={form.data.claude_account_id}
                     onAccountChange={(id) => form.setData('claude_account_id', id)}
                     model={model}

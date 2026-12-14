@@ -21,10 +21,10 @@ beforeEach(function () {
 it('a sentence becomes a draft and nothing runs', function () {
     AutomationDraftAgent::fake([json_encode([
         'name' => 'Weekly invites', 'prompt' => 'Summarise last week invites.', 'trigger' => 'time',
-        'schedule' => ['every' => 'week', 'at' => '08:30', 'dayOfWeek' => 1], 'timezone' => 'Europe/Copenhagen', 'repository' => null,
+        'schedule' => ['every' => 'week', 'at' => '08:30', 'daysOfWeek' => [1]], 'timezone' => 'Europe/Copenhagen', 'repository' => null,
     ])]);
 
-    $this->actingAs($this->person)->post(route('automations.store'), ['text' => 'Every Monday morning, summarise invites'])->assertRedirect(route('automations.index'));
+    $this->actingAs($this->person)->post(route('automations.store'), ['text' => 'Every Monday morning, summarise invites', 'timezone' => 'America/New_York'])->assertRedirect(route('automations.index'));
 
     $automation = Automation::query()->sole();
 
@@ -32,9 +32,43 @@ it('a sentence becomes a draft and nothing runs', function () {
         ->and($automation->is_active)->toBeFalse()
         ->and($automation->next_run_at)->toBeNull()
         ->and($automation->name)->toBe('Weekly invites')
-        ->and($automation->schedule)->toBe(['every' => 'week', 'at' => '08:30', 'dayOfWeek' => 1])
+        ->and($automation->schedule)->toBe(['every' => 'week', 'at' => '08:30', 'daysOfWeek' => [1]])
+        ->and($automation->is_private)->toBeTrue()
         ->and($automation->timezone)->toBe('Europe/Copenhagen')
         ->and($automation->runs()->count())->toBe(0);
+});
+
+it('reads the time in the time zone of the person when the sentence names none', function (?string $named, ?string $browser, string $expected) {
+    AutomationDraftAgent::fake([json_encode(['name' => 'Morning check', 'prompt' => 'Look.', 'trigger' => 'time', 'timezone' => $named])]);
+
+    $this->actingAs($this->person)->post(route('automations.store'), ['text' => 'Every morning at 8', 'timezone' => $browser])->assertSessionHasNoErrors();
+
+    expect(Automation::query()->sole()->timezone)->toBe($expected);
+})->with([
+    'from the browser' => [null, 'America/New_York', 'America/New_York'],
+    'from the sentence first' => ['Asia/Tokyo', 'America/New_York', 'Asia/Tokyo'],
+    'a browser with an old name for its zone' => [null, 'Asia/Calcutta', 'Asia/Calcutta'],
+    'a browser with an unknown zone' => [null, 'Mars/Olympus', 'UTC'],
+]);
+
+it('lets an hourly automation run the whole day', function () {
+    AutomationDraftAgent::fake([json_encode(['name' => 'Queue check', 'prompt' => 'Look.', 'trigger' => 'time', 'schedule' => ['every' => 'hour', 'at' => '00:00']])]);
+
+    $this->actingAs($this->person)->post(route('automations.store'), ['text' => 'Check the queue every hour'])->assertSessionHasNoErrors();
+
+    expect(Automation::query()->sole()->daily_limit)->toBe(24);
+});
+
+it('makes a draft for the team only on a shared account', function () {
+    AutomationDraftAgent::fake(fn () => json_encode(['name' => 'Morning check', 'prompt' => 'Look.', 'trigger' => 'time']));
+    $own = ClaudeAccount::factory()->create(['owner_user_id' => $this->person->id]);
+    $shared = ClaudeAccount::factory()->system()->create();
+    $store = fn (int $account) => $this->actingAs($this->person)->post(route('automations.store'), ['text' => 'Check the jobs', 'is_private' => false, 'claude_account_id' => $account]);
+
+    $store($own->id)->assertSessionHasErrors('claude_account_id');
+    $store($shared->id)->assertSessionHasNoErrors();
+
+    expect(Automation::query()->sole())->is_private->toBeFalse()->claude_account_id->toBe($shared->id);
 });
 
 it('keeps the account, the model and the repository that the person picked next to the sentence', function () {
@@ -81,7 +115,7 @@ it('propose_automation shows a card in the thread and a person turns it on', fun
 
     expect($result->isError)->toBeFalse()
         ->and(Automation::query()->sole()->is_active)->toBeFalse()
-        ->and($card)->toMatchArray(['name' => 'Nightly check', 'isActive' => false, 'canTurnOn' => true, 'triggerText' => 'Every day at 02:00 (UTC)']);
+        ->and($card)->toMatchArray(['name' => 'Nightly check', 'isActive' => false, 'canTurnOn' => true, 'schedule' => ['every' => 'day', 'at' => '02:00'], 'timezone' => 'UTC', 'isDraft' => true, 'isPrivate' => true, 'tellsOthers' => []]);
 
     $this->actingAs($this->person)->post(route('automations.toggle', $card['id']), ['on' => true, 'revision' => $card['revision']])->assertRedirect();
 
@@ -111,12 +145,12 @@ it('a second proposal with the same name changes the draft and names the people 
     $propose = fn (string $callId, array $input) => app(YakToolRouter::class)->handle($thread, new YakToolCall($callId, 'propose_automation', ['name' => 'Package check', 'trigger' => 'time', 'timezone' => 'UTC', ...$input]));
     $propose('c1', ['what' => 'List the old packages.', 'schedule' => ['every' => 'day', 'at' => '09:00']]);
 
-    $result = $propose('c2', ['what' => 'Update the old packages.', 'schedule' => ['every' => 'week', 'at' => '08:00', 'day_of_week' => 1], 'tell' => ['jane cooper', 'Priya Shah']]);
+    $result = $propose('c2', ['what' => 'Update the old packages.', 'schedule' => ['every' => 'week', 'at' => '08:00', 'days_of_week' => [4, 1]], 'tell' => ['jane cooper', 'Priya Shah']]);
     $draft = Automation::query()->sole();
 
     expect($result->isError)->toBeFalse()
         ->and($draft->prompt)->toBe('Update the old packages.')
-        ->and($draft->schedule)->toBe(['every' => 'week', 'at' => '08:00', 'dayOfWeek' => 1])
+        ->and($draft->schedule)->toBe(['every' => 'week', 'at' => '08:00', 'daysOfWeek' => [1, 4]])
         ->and($draft->tell_user_ids)->toBe([$jane->id])
         ->and($draft->is_draft)->toBeTrue()
         ->and($result->content)->toContain('changed')->toContain('Priya Shah')->not->toContain('jane cooper');
@@ -155,7 +189,7 @@ it('answers with a sentence when a check names a tool that does not only read', 
 });
 
 it('refuses to turn on a draft that is not ready or on an account that is not the person own', function () {
-    $draft = Automation::factory()->create(['name' => '', 'created_by_user_id' => $this->person->id]);
+    $draft = Automation::factory()->create(['name' => '', 'created_by_user_id' => $this->person->id, 'is_private' => true]);
     $this->actingAs($this->person)->post(route('automations.toggle', $draft), ['on' => true, 'revision' => $draft->refresh()->revision()])->assertSessionHasErrors('name');
 
     $draft->update(['name' => 'Report', 'claude_account_id' => ClaudeAccount::factory()->create(['owner_user_id' => User::factory()->create()->id])->id]);
@@ -165,6 +199,7 @@ it('refuses to turn on a draft that is not ready or on an account that is not th
 });
 
 it('lets only the person who turned it on and admins change it', function () {
+    ClaudeAccount::factory()->system()->create();
     $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->person->id]);
     $stranger = User::factory()->create();
     $admin = User::factory()->create(['is_admin' => true]);
@@ -176,9 +211,9 @@ it('lets only the person who turned it on and admins change it', function () {
     expect($automation->refresh()->name)->toBe('Renamed');
 });
 
-it('shows an automation on a personal account only to its creator and admins', function () {
+it('shows a private automation only to its creator and admins', function () {
     $personal = ClaudeAccount::factory()->create(['owner_user_id' => $this->person->id]);
-    Automation::factory()->active()->create(['created_by_user_id' => $this->person->id, 'claude_account_id' => $personal->id, 'name' => 'Private one']);
+    Automation::factory()->active()->create(['created_by_user_id' => $this->person->id, 'claude_account_id' => $personal->id, 'is_private' => true, 'name' => 'Private one']);
     Automation::factory()->active()->create(['created_by_user_id' => $this->person->id, 'claude_account_id' => ClaudeAccount::factory()->system()->create()->id, 'name' => 'Shared one']);
 
     $names = fn (User $user): array => collect($this->actingAs($user)->get(route('automations.index'))->viewData('page')['props']['automations'])->pluck('name')->sort()->values()->all();

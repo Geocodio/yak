@@ -7,6 +7,7 @@ use App\Models\Automation;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\User;
+use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionAccess;
 use App\Services\Threads\ThreadPageRevision;
 use Carbon\CarbonImmutable;
@@ -26,19 +27,28 @@ class AutomationSwitch
         private readonly ConnectionAccess $access,
         private readonly ConnectionToolKind $toolKind,
         private readonly AutomationAccess $automationAccess,
+        private readonly ClaudeAccountResolver $accounts,
     ) {}
 
     /**
      * @param  string|null  $revision  the {@see Automation::revision()} that the card showed
      * @param  list<string>  $allowedWrites  what the person allowed on the card; without it nothing is allowed
+     * @param  bool|null  $isPrivate  who it is for, when the card asked; null keeps what it has
+     * @param  string|null  $timezone  where the person is; used when the automation names no time zone
      * @return string|null the secret address token of a call automation; it is shown once, only its hash is kept
      *
      * @throws AuthorizationException when the person may not change it
      * @throws ValidationException when the automation is not ready to run, or is not what the person looked at
      */
-    public function turnOn(Automation $automation, User $actor, ?string $revision, array $allowedWrites = []): ?string
+    public function turnOn(Automation $automation, User $actor, ?string $revision, array $allowedWrites = [], ?bool $isPrivate = null, ?string $timezone = null): ?string
     {
-        $token = DB::transaction(fn (): ?string => $this->turnOnLocked($this->lockAsSeen($automation, $actor, $revision)->forceFill(['allowed_writes' => $allowedWrites]), $actor));
+        $token = DB::transaction(function () use ($automation, $actor, $revision, $allowedWrites, $isPrivate, $timezone): ?string {
+            $locked = $this->lockAsSeen($automation, $actor, $revision);
+            $locked->forceFill(['allowed_writes' => $allowedWrites, 'timezone' => $locked->timezone ?? $timezone ?? config('app.timezone'), 'is_private' => $isPrivate ?? $locked->is_private]);
+            $this->settleWhoItIsFor($locked, $actor);
+
+            return $this->turnOnLocked($locked, $actor);
+        });
         $this->bump($automation);
 
         return $token;
@@ -105,6 +115,34 @@ class AutomationSwitch
         return $locked;
     }
 
+    /**
+     * Call it on an automation that is filled but not saved: it holds the rules between who it is for and its account.
+     *
+     * @throws ValidationException when the person may not make that choice
+     */
+    public function settleWhoItIsFor(Automation $automation, User $actor): void
+    {
+        if ($automation->is_private) {
+            if ($automation->isDirty('is_private') && ! $this->automationAccess->mayMakePrivate($automation, $actor)) {
+                throw ValidationException::withMessages(['isPrivate' => 'Only the person who set it up can keep it to themselves.']);
+            }
+
+            return;
+        }
+
+        $account = $automation->claude_account_id === null ? null : ClaudeAccount::query()->find($automation->claude_account_id);
+
+        if ($account === null || $account->isSystem()) {
+            return;
+        }
+
+        if (! $automation->isDirty('is_private')) {
+            throw ValidationException::withMessages(['claudeAccountId' => 'An automation for the team runs on a shared account.']);
+        }
+
+        $automation->claude_account_id = null;
+    }
+
     public function turnOff(Automation $automation): void
     {
         $automation->forceFill(['is_active' => false, 'next_run_at' => null])->save();
@@ -126,7 +164,7 @@ class AutomationSwitch
             $errors['prompt'] = 'Say what Yak should do.';
         }
 
-        if ($automation->trigger === AutomationTrigger::Time && ($automation->schedule === null || ! in_array($automation->timezone, timezone_identifiers_list(), true))) {
+        if ($automation->trigger === AutomationTrigger::Time && ($automation->schedule === null || ($automation->timezone !== null && ! in_array($automation->timezone, AutomationSchedule::timezones(), true)))) {
             $errors['schedule'] = 'Pick when it runs and a time zone.';
         }
 
@@ -140,6 +178,10 @@ class AutomationSwitch
             if ($account === null || (! $account->isSystem() && $account->owner_user_id !== $actor->id)) {
                 $errors['claude_account_id'] = 'Pick a shared account or one of your own.';
             }
+        }
+
+        if (! $automation->is_private && $automation->resolveAccount($this->accounts, null)->account === null) {
+            $errors['claude_account_id'] ??= 'An automation for the team needs a shared Claude account. An admin can add one.';
         }
 
         if ($errors !== []) {

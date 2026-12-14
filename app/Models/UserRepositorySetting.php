@@ -23,12 +23,6 @@ class UserRepositorySetting extends Model
 
     protected $guarded = [];
 
-    protected static function booted(): void
-    {
-        static::saved(fn (self $setting) => Automation::closeThoseOnPersonalAccounts($setting->user_id));
-        static::deleted(fn (self $setting) => Automation::closeThoseOnPersonalAccounts($setting->user_id));
-    }
-
     /**
      * @return BelongsTo<User, $this>
      */

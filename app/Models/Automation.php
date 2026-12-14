@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\DataTransferObjects\ResolvedAccount;
 use App\Enums\AutomationTrigger;
 use App\Models\Concerns\HasPublicId;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
@@ -21,7 +22,7 @@ use Illuminate\Support\Arr;
  * @property string $name
  * @property string $prompt
  * @property AutomationTrigger $trigger
- * @property array{every: 'hour'|'day'|'weekday'|'week'|'month', at?: string, dayOfWeek?: int, dayOfMonth?: int}|null $schedule
+ * @property array{every: 'hour'|'day'|'weekday'|'week'|'month', at?: string, daysOfWeek?: list<int>, dayOfWeek?: int, dayOfMonth?: int}|null $schedule
  * @property string|null $timezone
  * @property string|null $call_token_hash
  * @property array<string, mixed>|null $check
@@ -34,7 +35,7 @@ use Illuminate\Support\Arr;
  * @property int $daily_limit
  * @property bool $is_active
  * @property bool $is_draft
- * @property bool $is_private It runs on a personal account, so others see only its name and its switch. It stays set when that account is removed.
+ * @property bool $is_private The choice of its person. Private: only they see it and its threads, on any account of theirs or a shared one. Otherwise it is for the team, and runs only on a shared account.
  * @property string|null $paused_reason
  * @property CarbonImmutable|null $next_run_at
  * @property array<string, mixed>|null $check_state
@@ -58,29 +59,31 @@ class Automation extends Model
     protected static function booted(): void
     {
         static::saving(function (self $automation): void {
-            if (! $automation->exists || $automation->isDirty(['claude_account_id', 'created_by_user_id', 'repository'])) {
-                $automation->is_private = $automation->runsOnPersonalAccount();
+            // Nobody else may open what a private automation makes, so nobody else is told.
+            if ($automation->is_private && $automation->created_by_user_id !== null) {
+                $automation->tell_user_ids = [$automation->created_by_user_id];
             }
         });
     }
 
-    private function runsOnPersonalAccount(): bool
-    {
-        return app(ClaudeAccountResolver::class)->isPersonal(User::query()->find($this->created_by_user_id), $this->repository ?? Repository::WORKSPACE_SLUG, $this->claude_account_id);
-    }
-
     /**
-     * Call it after anything that decides on which account an automation runs: a default, a choice for a repository, or
-     * an account that is gone. What runs on a personal account from now on is private at once, not only after its next run.
+     * The account and model of its next run. One for the team never falls back to an account of a person.
      *
-     * @param  int|null  $userId  the person the automations act for; null means everybody
+     * @param  User|null  $person  who it acts for
      */
-    public static function closeThoseOnPersonalAccounts(?int $userId): void
+    public function resolveAccount(ClaudeAccountResolver $accounts, ?User $person): ResolvedAccount
     {
-        self::query()->whereNotNull('created_by_user_id')->where('is_private', false)
-            ->when($userId !== null, fn ($query) => $query->where('created_by_user_id', $userId))->get()
-            ->filter(fn (self $automation): bool => $automation->runsOnPersonalAccount())
-            ->each(fn (self $automation) => $automation->forceFill(['is_private' => true])->save());
+        $repository = $this->repository ?? Repository::WORKSPACE_SLUG;
+
+        if ($this->is_private) {
+            return $accounts->forNewThread($person, $repository, $this->claude_account_id, $this->model, $this->effort);
+        }
+
+        $chosen = $accounts->forNewThread(null, $repository, $this->claude_account_id, $this->model, $this->effort);
+
+        return $this->claude_account_id !== null && $chosen->account?->id === $this->claude_account_id
+            ? $chosen
+            : $accounts->forNewThread(null, $repository, $accounts->sharedAccountFor($repository)?->id, $this->model, $this->effort);
     }
 
     /**
@@ -89,7 +92,7 @@ class Automation extends Model
      */
     public function revision(): string
     {
-        return sha1((string) json_encode($this->only(['name', 'prompt', 'trigger', 'schedule', 'timezone', 'check', 'repository', 'claude_account_id', 'model', 'effort', 'tell_user_ids', 'daily_limit', 'allowed_writes'])));
+        return sha1((string) json_encode($this->only(['name', 'prompt', 'trigger', 'schedule', 'timezone', 'check', 'repository', 'claude_account_id', 'model', 'effort', 'tell_user_ids', 'daily_limit', 'allowed_writes', 'is_private'])));
     }
 
     /**

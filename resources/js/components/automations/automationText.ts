@@ -76,9 +76,12 @@ export function mayLines(row: AutomationRow, connections: AutomationConnection[]
 }
 
 /** The account, model and effort a new automation of this person gets, as long as they pick none. */
-export function runsOnDefaults(picker: AutomationsPageProps['picker'], picked: { repository: string; accountId: string; model: string | null; effort: string | null }): { defaultAccount?: PickerAccount; defaultLabel: string; model: string | null; effort: string | null } {
-    const defaults = picker.defaultsByRepo[picked.repository];
-    const defaultAccount = picker.accounts.find((account) => account.id === defaults?.accountId) ?? picker.accounts.find((account) => account.isDefault && !account.isSystem) ?? picker.accounts.find((account) => account.isDefault);
+export function runsOnDefaults(picker: AutomationsPageProps['picker'], teamAccountIds: AutomationsPageProps['teamAccountIds'], picked: { isPrivate: boolean; repository: string; accountId: string; model: string | null; effort: string | null }): { defaultAccount?: PickerAccount; defaultLabel: string; model: string | null; effort: string | null } {
+    // The defaults of a person count only for what runs as that person.
+    const defaults = picked.isPrivate ? picker.defaultsByRepo[picked.repository] : undefined;
+    const defaultAccount = picked.isPrivate
+        ? (picker.accounts.find((account) => account.id === defaults?.accountId) ?? picker.accounts.find((account) => account.isDefault && !account.isSystem) ?? picker.accounts.find((account) => account.isDefault))
+        : teamAccount(picker, teamAccountIds, picked.repository);
     const chosen = picker.accounts.find((account) => String(account.id) === picked.accountId);
 
     return {
@@ -89,9 +92,44 @@ export function runsOnDefaults(picker: AutomationsPageProps['picker'], picked: {
     };
 }
 
-/** Whose account it runs on decides who sees its threads. */
-export function accountLine(row: Pick<AutomationRow, 'runsOn'>): string {
-    return row.runsOn.isPrivate ? 'It runs on a personal account, so its threads are private.' : 'It runs on a shared account, so its threads are open to the team.';
+/** The shared account that an automation for the team gets without a choice. */
+export function teamAccount(picker: AutomationsPageProps['picker'], teamAccountIds: AutomationsPageProps['teamAccountIds'], repository: string | null): PickerAccount | undefined {
+    return picker.accounts.find((account) => account.id === teamAccountIds[repository ?? '']);
+}
+
+/** An automation for the team runs only on a shared account. */
+export function accountsFor(picker: AutomationsPageProps['picker'], isPrivate: boolean): PickerAccount[] {
+    return isPrivate ? picker.accounts : picker.accounts.filter((account) => account.isSystem);
+}
+
+/** The line next to "Only me" and "Team". */
+export function whoLine(isPrivate: boolean, canBeTeam: boolean, canBePrivate: boolean): string {
+    if (isPrivate) {
+        return canBeTeam ? 'Only you see it and the threads it opens.' : 'Team needs a shared account, and Yak has none yet. An admin can add one.';
+    }
+
+    return canBePrivate ? 'Everyone sees it and the threads it opens.' : 'Everyone sees it. Only the person who set it up can keep it to themselves.';
+}
+
+/** What another choice does to an automation that is already set up, null while the choice is the saved one. */
+export function whoChange(row: Pick<AutomationRow, 'isDraft' | 'isPrivate' | 'runsOn'>, isPrivate: boolean, shared: Pick<PickerAccount, 'id' | 'name'> | undefined): { lead: string; text: string } | null {
+    if (row.isDraft || row.isPrivate === isPrivate) {
+        return null;
+    }
+    if (isPrivate) {
+        return { lead: 'As soon as you save:', text: 'your teammates stop seeing it. An admin still sees its name and can turn it off. The threads it already opened stay open to the team.' };
+    }
+    const { account } = row.runsOn;
+    const isMoving = shared !== undefined && account !== null && account.isSystem === false;
+
+    return isMoving
+        ? { lead: 'From the next run:', text: `it runs on ${shared.name}, the shared account, in place of ${account.name}. Threads it already opened stay private.` }
+        : { lead: 'As soon as you save:', text: 'everyone sees it. Threads it already opened stay private.' };
+}
+
+/** Who an automation is for, in the open row. */
+export function forLine(isPrivate: boolean): string {
+    return isPrivate ? 'For you only: nobody else sees it or the threads it opens.' : 'For the team: everyone sees it and the threads it opens.';
 }
 
 export function limitLine(dailyLimit: number): string {

@@ -284,6 +284,9 @@
         },
         "repositories": [],
         "connections": [],
+        "teamAccountIds": {
+            "": null
+        },
         "people": [
             {
                 "id": 1,
@@ -293,7 +296,7 @@
         "callUrl": null
     },
     "url": "/automations",
-    "version": "ab1dec59654d934a785f989fc1ed7a77",
+    "version": "41d0ee6c2c80c6389e9a481f126241e0",
     "sharedProps": [
         "errors",
         "auth",

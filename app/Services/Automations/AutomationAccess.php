@@ -9,7 +9,7 @@ use App\Services\Threads\ThreadAccess;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Who sees and who changes an automation. One on a shared account is visible to the team. One on a personal account
+ * Who sees and who changes an automation. One for the team is visible to everybody. A private one
  * is visible to the person it acts for; an admin sees only its name and its switch, and may turn it off and delete it.
  */
 class AutomationAccess
@@ -31,7 +31,8 @@ class AutomationAccess
 
     public function mayReadDetails(Automation $automation, User $user): bool
     {
-        return ! $automation->is_private || $automation->created_by_user_id === $user->id;
+        // A draft that a thread proposed belongs to nobody yet, so nothing in it is private to a person.
+        return ! $automation->is_private || $automation->created_by_user_id === $user->id || ($automation->is_draft && $automation->created_by_user_id === null);
     }
 
     /**
@@ -40,6 +41,14 @@ class AutomationAccess
     public function canChange(Automation $automation, User $user): bool
     {
         return $this->canStop($automation, $user) && $this->mayReadDetails($automation, $user);
+    }
+
+    /**
+     * Whether the person may keep it to themselves. Nobody can hide the automation of somebody else from the team.
+     */
+    public function mayMakePrivate(Automation $automation, User $user): bool
+    {
+        return $automation->created_by_user_id === null || $automation->created_by_user_id === $user->id;
     }
 
     /**

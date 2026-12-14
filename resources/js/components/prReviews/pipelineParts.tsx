@@ -94,10 +94,10 @@ export function clock(iso: string | null): string | null {
         return null;
     }
 
-    return new Date(iso).toLocaleTimeString('en-GB', { hour12: false });
+    return new Date(iso).toLocaleTimeString();
 }
 
-/** `14:05:12 to 14:09:41 (4m 29s)`, or `to now` while it runs. */
+/** `14:05:12 to 14:09:41 (4m 29s)` in the clock of the browser, or `to now` while it runs. */
 export function span(from: string | null, to: string | null, now: number | null): string | null {
     const start = clock(from);
     const length = duration(from, to, now);

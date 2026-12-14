@@ -16,7 +16,7 @@ import { runs as builtInRunsRoute } from '@/routes/automations/built-in';
 import type { AutomationsPageProps } from '@/types/automations';
 import type { PageProps } from '@/types/shared';
 
-export default function Index({ automations, picker, repositories, connections, people, builtIns, callUrl }: PageProps<AutomationsPageProps>) {
+export default function Index({ automations, picker, teamAccountIds, repositories, connections, people, builtIns, callUrl }: PageProps<AutomationsPageProps>) {
     // Runs arrive while the page is open; a partial reload keeps open dialogs and what is typed.
     usePoll(15000, { only: ['automations', 'builtIns'] });
 
@@ -27,9 +27,14 @@ export default function Index({ automations, picker, repositories, connections, 
     const [isDiscarding, setIsDiscarding] = useState(false);
     const readable = automations.filter((row) => !row.isNameOnly);
     const drafts = readable.filter((row) => row.isDraft);
-    const rows = automations.filter((row) => row.isNameOnly || !row.isDraft);
+    const settled = readable.filter((row) => !row.isDraft);
+    const groups = [
+        { id: 'team', title: 'Team', text: 'Everyone sees these. The person who set one up, or an admin, can change it.', rows: settled.filter((row) => !row.isPrivate) },
+        { id: 'private', title: 'Only me', text: 'Nobody else sees what these do or the threads they open.', rows: settled.filter((row) => row.isPrivate) },
+        { id: 'others', title: 'Private to somebody else', text: 'You see the names because you are an admin. You can turn one off or delete it.', rows: automations.filter((row) => row.isNameOnly) },
+    ];
     const knownDrafts = useRef(new Set(drafts.map((row) => row.id)));
-    const page = { picker, connections, people, repositories };
+    const page = { picker, teamAccountIds, connections, people, repositories };
 
     // A sentence that Yak could not read gives a draft with an empty name: open its form at once.
     useEffect(() => {
@@ -58,12 +63,26 @@ export default function Index({ automations, picker, repositories, connections, 
                 <div className="mx-auto w-full max-w-[980px]" data-testid="automations-page">
                     <p className="mb-4 max-w-2xl text-[13.5px] text-muted">Work that starts by itself. You get a thread only when it matters.</p>
 
-                    <AutomationPromptBox picker={picker} repositories={repositories} shouldFocus={automations.length === 0} hasExamples={drafts.length === 0} hasLinear={connections.some((connection) => connection.slug === 'linear')} />
+                    <AutomationPromptBox picker={picker} teamAccountIds={teamAccountIds} repositories={repositories} shouldFocus={automations.length === 0} hasExamples={drafts.length === 0} hasLinear={connections.some((connection) => connection.slug === 'linear')} />
 
                     {callUrl !== null && <CallAddressCard url={callUrl} />}
 
                     {drafts.map((draft) => (
                         <DraftCard key={draft.id} row={draft} page={page} onChange={() => setEditingId(draft.id)} onDiscard={() => setDiscardId(draft.id)} />
+                    ))}
+
+                    {groups.every((group) => group.rows.length === 0) && <p className="mt-6 px-1 text-[12.5px] text-muted" data-testid="automations-empty">Nothing yet. Describe one above, or start from an example.</p>}
+
+                    {groups.map(({ id, title, text, rows }) => rows.length > 0 && (
+                        <section key={id} aria-labelledby={`${id}-automations`} className="mt-6">
+                            <h2 id={`${id}-automations`} className="px-1 text-[13.5px] font-semibold text-body">{title}</h2>
+                            <p className="mb-2 px-1 text-[12.5px] text-muted">{text}</p>
+                            <div className="@container divide-y divide-hair overflow-hidden rounded-xl border border-hair-strong bg-panel shadow-card" data-testid={`${id}-list`}>
+                                {rows.map((row) => row.isNameOnly
+                                    ? <NameOnlyItem key={row.id} row={row} onDelete={() => setDiscardId(row.id)} />
+                                    : <AutomationItem key={row.id} row={row} page={page} onChange={() => setEditingId(row.id)} onHistory={() => setHistoryId(row.id)} />)}
+                            </div>
+                        </section>
                     ))}
 
                     <section aria-labelledby="built-in-automations" className="mt-6">
@@ -72,22 +91,6 @@ export default function Index({ automations, picker, repositories, connections, 
                         <div className="@container divide-y divide-hair overflow-hidden rounded-xl border border-hair-strong bg-panel shadow-card" data-testid="built-in-list">
                             {builtIns.map((row) => <BuiltInItem key={row.id} row={row} onHistory={() => setBuiltInHistoryId(row.id)} />)}
                         </div>
-                    </section>
-
-                    <section aria-labelledby="own-automations" className="mt-6">
-                        <h2 id="own-automations" className="px-1 text-[13.5px] font-semibold text-body">Yours and your team’s</h2>
-                        {rows.length === 0 ? (
-                            <p className="px-1 text-[12.5px] text-muted" data-testid="automations-empty">Nothing yet. Describe one above, or start from an example.</p>
-                        ) : (
-                            <>
-                                <p className="mb-2 px-1 text-[12.5px] text-muted">Set up by a person, and run as that person.</p>
-                                <div className="@container divide-y divide-hair overflow-hidden rounded-xl border border-hair-strong bg-panel shadow-card" data-testid="automation-list">
-                                    {rows.map((row) => row.isNameOnly
-                                        ? <NameOnlyItem key={row.id} row={row} onDelete={() => setDiscardId(row.id)} />
-                                        : <AutomationItem key={row.id} row={row} page={page} onChange={() => setEditingId(row.id)} onHistory={() => setHistoryId(row.id)} />)}
-                                </div>
-                            </>
-                        )}
                     </section>
                     <RunLegend />
                 </div>
