@@ -25,9 +25,14 @@ use Symfony\Component\Process\Process;
  *   working directory, `YAK_DATA_DIR` and `YAK_DATA_VERSIONS` are in its environment, and its output goes
  *   to a log. It does not use a login shell and does not read the environment from a root-only file.
  * - `state()` and `outputTail()` read that process and log instead of systemd and the log file.
- * - `fingerprint()` hashes the same records as the real one (path, size and modification time to the
- *   nanosecond of every file that is not a folder, sorted bytewise), with perl in place of GNU find.
+ * - `fingerprint()` hashes the same records as the real one (path, size and modification time of every file
+ *   that is not a folder, sorted bytewise), with perl in place of GNU find. The time is a double, so it is
+ *   exact to about a microsecond where the real one has nanoseconds.
  * - `stop()` does nothing and `remove()` ends the process and deletes the workspace; the volume stays.
+ *
+ * Where it is easier than the real sandbox: the command has no time limit (TimedOut never happens), it
+ * runs as the user of the test, there is no template and no checkout of the repository, no login is in its
+ * environment, the volume has no size cap, and a snapshot is a plain copy.
  *
  * Snapshots still go through `DatasetVolumes`: `answer()` is the Process fake that stands in for Incus. It
  * makes a snapshot as a copy of the volume folder that keeps modes and times.
@@ -44,6 +49,9 @@ class LocalDatasetSandbox extends DatasetSandbox
             printf("%s\t%d\t%.9f\0", substr($_, length($root) + 1), $stat[7], $stat[9]);
         } }, $root);
         PERL;
+
+    /** How long a test waits for the command; a wait that takes longer fails with a message. */
+    public const WAIT_SECONDS = 30;
 
     private string $root;
 
@@ -85,6 +93,10 @@ class LocalDatasetSandbox extends DatasetSandbox
 
     public function start(Dataset $dataset, DatasetConfig $config, array $versions): void
     {
+        if ($this->process !== null) {
+            return;
+        }
+
         is_dir($this->root . '/run') || mkdir($this->root . '/run', 0755, true);
         file_put_contents($this->root . '/run/command', (string) $config->command);
 
@@ -94,6 +106,7 @@ class LocalDatasetSandbox extends DatasetSandbox
             'YAK_DATA_DIR' => $this->volumePath(),
             'YAK_DATA_VERSIONS' => implode(' ', $versions),
         ]);
+        $this->process->setTimeout(self::WAIT_SECONDS * 4);
         $this->process->start();
     }
 
@@ -155,10 +168,26 @@ class LocalDatasetSandbox extends DatasetSandbox
         $this->deleteFolder($this->root . '/run');
     }
 
-    /** Waits for the command to end, however long it takes. */
+    /** Waits for the command to end, and fails the test after WAIT_SECONDS. */
     public function waitForExit(): void
     {
-        $this->process?->wait();
+        $this->waitUntil(fn (): bool => $this->process === null || ! $this->process->isRunning(), 'the command to end');
+    }
+
+    /** Waits until the condition holds, and fails after WAIT_SECONDS. */
+    public function waitUntil(callable $condition, string $what): void
+    {
+        $deadline = microtime(true) + self::WAIT_SECONDS;
+
+        while (! $condition()) {
+            if (microtime(true) > $deadline) {
+                $this->kill();
+
+                throw new \RuntimeException('Waited ' . self::WAIT_SECONDS . " seconds for {$what}.");
+            }
+
+            usleep(1000);
+        }
     }
 
     /**
@@ -172,11 +201,11 @@ class LocalDatasetSandbox extends DatasetSandbox
         }
 
         $children = $this->descendants((int) $this->process->getPid());
-        $this->process->signal(SIGKILL);
+        $this->process->signal(9);
         $this->process->wait();
 
         foreach ($children as $pid) {
-            posix_kill($pid, SIGKILL);
+            posix_kill($pid, 9);
         }
     }
 

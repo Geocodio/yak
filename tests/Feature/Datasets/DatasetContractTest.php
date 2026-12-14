@@ -8,6 +8,7 @@ use App\Models\DatasetUpdate;
 use App\Models\Repository;
 use App\Services\Datasets\DatasetConfig;
 use App\Services\Datasets\DatasetSandbox;
+use App\Services\Datasets\DatasetSecrets;
 use App\Services\Datasets\DatasetUpdates;
 use Carbon\CarbonImmutable;
 use Illuminate\Process\PendingProcess;
@@ -102,10 +103,7 @@ function contractCutOff(string $path, string $partialInVolume): void
     fflush($test->fifo);
 
     $partial = $test->local->volumePath() . '/' . $partialInVolume;
-    while (! file_exists($partial)) {
-        expect($test->local->state(''))->toBe(DatasetUnitState::Running);
-        usleep(1000);
-    }
+    $test->local->waitUntil(fn (): bool => file_exists($partial), "the half-written file {$partialInVolume}");
 
     $test->local->kill();
     fclose($test->fifo);
@@ -164,14 +162,14 @@ dataset('commands', [
     ]],
     'search-index.sh' => [[
         'script' => 'search-index',
-        'first' => ['main/words.txt' => "red green red\n"],
-        'firstVolume' => ['main/index.tsv' => "green\t1\nred\t2\n"],
-        'change' => ['main/words.txt' => "red green blue red\n"],
-        'changedVolume' => ['main/index.tsv' => "blue\t1\ngreen\t1\nred\t2\n"],
+        'first' => ['main/words.txt' => "the red green red the\n", 'main/stopwords.txt' => "the\n"],
+        'firstVolume' => ['main/index.tsv' => "green\t1\nred\t2\n", 'main/stopwords.txt' => "the\n"],
+        'change' => ['main/words.txt' => "the red green blue red\n"],
+        'changedVolume' => ['main/index.tsv' => "blue\t1\ngreen\t1\nred\t2\n", 'main/stopwords.txt' => "the\n"],
         'changed' => ['main/index.tsv'],
-        'kept' => [],
-        'cutOff' => ['source' => 'main/words.txt', 'partial' => 'main/words.partial', 'before' => [], 'after' => ['main/words.txt' => "red blue\n"]],
-        'finalVolume' => ['main/index.tsv' => "blue\t1\nred\t1\n"],
+        'kept' => ['main/stopwords.txt'],
+        'cutOff' => ['source' => 'main/words.txt', 'partial' => 'main/words.partial', 'before' => [], 'after' => ['main/words.txt' => "red blue the\n"]],
+        'finalVolume' => ['main/index.tsv' => "blue\t1\nred\t1\n", 'main/stopwords.txt' => "the\n"],
     ]],
     'seeded-database.sh' => [[
         'script' => 'seeded-database',
@@ -283,37 +281,61 @@ it('keeps the modes of the database files in the snapshot', function () {
 
 it('builds an index per wanted version and removes the one that is no longer wanted', function () {
     contractWorld('search-index', [
-        'main/words.txt' => "red green red\n",
-        'alpha/words.txt' => "one two\n",
-        'beta/words.txt' => "three\n",
+        'main/words.txt' => "red green red\n", 'main/stopwords.txt' => "green\n",
+        'alpha/words.txt' => "one two\n", 'alpha/stopwords.txt' => "two\n",
+        'beta/words.txt' => "three\n", 'beta/stopwords.txt' => "\n",
     ]);
-    $config = DatasetConfig::fromRepository($this->repository);
-    $run = function (array $versions) use ($config): ?string {
-        $this->local->create($this->dataset, $this->repository, $config);
-        $this->local->start($this->dataset, $config, $versions);
-        $this->local->waitForExit();
-        expect($this->local->state(''))->toBe(DatasetUnitState::Succeeded);
-        $this->local->remove('');
+    $run = fn (array $versions): ?string => contractSandboxRun($versions);
 
-        return $this->local->fingerprint('');
-    };
-
-    $withBoth = $run(['alpha', 'beta']);
+    $withAll = $run(['main', 'alpha', 'beta']);
     $times = contractTimes($this->local->volumePath());
 
     expect(contractFiles($this->local->volumePath()))->toBe([
-        'alpha/index.tsv' => "one\t1\ntwo\t1\n",
+        'alpha/index.tsv' => "one\t1\n",
+        'alpha/stopwords.txt' => "two\n",
         'beta/index.tsv' => "three\t1\n",
-        'main/index.tsv' => "green\t1\nred\t2\n",
+        'beta/stopwords.txt' => "\n",
+        'main/index.tsv' => "red\t2\n",
+        'main/stopwords.txt' => "green\n",
     ]);
 
-    $withOne = $run(['alpha']);
+    $withTwo = $run(['main', 'alpha']);
 
-    expect($withOne)->not->toBe($withBoth)
-        ->and(contractFiles($this->local->volumePath()))->toBe([
-            'alpha/index.tsv' => "one\t1\ntwo\t1\n",
-            'main/index.tsv' => "green\t1\nred\t2\n",
-        ])
+    expect($withTwo)->not->toBe($withAll)
+        ->and(array_keys(contractFiles($this->local->volumePath())))->toBe(['alpha/index.tsv', 'alpha/stopwords.txt', 'main/index.tsv', 'main/stopwords.txt'])
         ->and(is_dir($this->local->volumePath() . '/beta'))->toBeFalse()
-        ->and(contractTimes($this->local->volumePath()))->toBe(array_diff_key($times, ['beta/index.tsv' => true]));
+        ->and(contractTimes($this->local->volumePath()))->toBe(array_diff_key($times, ['beta/index.tsv' => true, 'beta/stopwords.txt' => true]));
 });
+
+it('refuses a version that is not a plain folder name before it touches a file', function (string $version) {
+    contractWorld('search-index', ['main/words.txt' => "red\n", 'main/stopwords.txt' => "the\n"]);
+    contractSandboxRun(['main']);
+    $outside = fn (): array => array_filter(
+        $this->local->records(dirname($this->local->volumePath())),
+        fn (string $path): bool => ! str_starts_with($path, 'run/') && ! str_starts_with($path, 'workspace/'),
+        ARRAY_FILTER_USE_KEY,
+    );
+    $before = $outside();
+
+    $this->local->create($this->dataset, $this->repository, DatasetConfig::fromRepository($this->repository));
+    $this->local->start($this->dataset, DatasetConfig::fromRepository($this->repository), ['main', $version]);
+    $this->local->waitForExit();
+
+    expect($this->local->state(''))->toBe(DatasetUnitState::Failed)
+        ->and($this->local->outputTail('', DatasetSecrets::for(DatasetConfig::fromRepository($this->repository))))->toContain('refusing version')
+        ->and($outside())->toBe($before);
+})->with(['..', '-p', 'a/b']);
+
+/** One run of the command in the sandbox itself, with the wanted versions; returns the fingerprint. */
+function contractSandboxRun(array $versions): ?string
+{
+    $test = test();
+    $config = DatasetConfig::fromRepository($test->repository);
+    $test->local->create($test->dataset, $test->repository, $config);
+    $test->local->start($test->dataset, $config, $versions);
+    $test->local->waitForExit();
+    expect($test->local->state(''))->toBe(DatasetUnitState::Succeeded);
+    $test->local->remove('');
+
+    return $test->local->fingerprint('');
+}
