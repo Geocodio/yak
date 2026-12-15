@@ -2,6 +2,7 @@
 
 use App\Enums\TaskMode;
 use App\Jobs\TriageReviewJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
@@ -29,7 +30,7 @@ beforeEach(function () {
 
     (new ChannelServiceProvider(app()))->boot();
 
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.github.com/*' => Http::response([], 200)]);
 });
 
@@ -92,13 +93,13 @@ it('dispatches TriageReviewJob for a submitted review on a Yak PR', function () 
 it('ignores review actions other than submitted', function () {
     reviewedYakTask();
 
-    postReview(['action' => 'dismissed'])->assertOk()->assertJsonPath('skipped', 'not a submitted review');
+    postReview(['action' => 'dismissed'])->assertOk()->assertWebhookJsonPath('skipped', 'not a submitted review');
 
     Bus::assertNotDispatched(TriageReviewJob::class);
 });
 
 it('routes a PR that Yak did not open to the summon job', function () {
-    postReview()->assertOk()->assertJsonPath('summon', true);
+    postReview()->assertOk()->assertWebhookJsonPath('summon', true);
 
     Bus::assertNotDispatched(TriageReviewJob::class);
 });
@@ -106,7 +107,7 @@ it('routes a PR that Yak did not open to the summon job', function () {
 it('skips a review that Yak wrote itself', function () {
     reviewedYakTask();
 
-    postReview(['review' => ['user' => ['login' => 'yak-bot[bot]']]])->assertOk()->assertJsonPath('skipped', 'yak authored review');
+    postReview(['review' => ['user' => ['login' => 'yak-bot[bot]']]])->assertOk()->assertWebhookJsonPath('skipped', 'yak authored review');
 
     Bus::assertNotDispatched(TriageReviewJob::class);
 });
@@ -115,7 +116,7 @@ it('skips a review from any bot account, regardless of login', function () {
     reviewedYakTask();
 
     postReview(['review' => ['user' => ['login' => 'some-other-bot[bot]', 'type' => 'Bot']]])
-        ->assertOk()->assertJsonPath('skipped', 'yak authored review');
+        ->assertOk()->assertWebhookJsonPath('skipped', 'yak authored review');
 
     Bus::assertNotDispatched(TriageReviewJob::class);
 });
@@ -124,7 +125,7 @@ it('skips a review from the bot login without its [bot] suffix', function () {
     reviewedYakTask();
 
     postReview(['review' => ['user' => ['login' => 'yak-bot', 'id' => TEST_GITHUB_PERSON_ID]]])
-        ->assertOk()->assertJsonPath('skipped', 'yak authored review');
+        ->assertOk()->assertWebhookJsonPath('skipped', 'yak authored review');
 
     Bus::assertNotDispatched(TriageReviewJob::class);
 });
@@ -132,7 +133,7 @@ it('skips a review from the bot login without its [bot] suffix', function () {
 it('skips a closed PR', function () {
     reviewedYakTask(['pr_closed_at' => now()]);
 
-    postReview()->assertOk()->assertJsonPath('skipped', 'pr not open');
+    postReview()->assertOk()->assertWebhookJsonPath('skipped', 'pr not open');
 
     Bus::assertNotDispatched(TriageReviewJob::class);
 });
@@ -140,7 +141,7 @@ it('skips a closed PR', function () {
 it('skips an approval with no text', function () {
     reviewedYakTask();
 
-    postReview(['review' => ['state' => 'approved', 'body' => '  ']])->assertOk()->assertJsonPath('skipped', 'empty approval');
+    postReview(['review' => ['state' => 'approved', 'body' => '  ']])->assertOk()->assertWebhookJsonPath('skipped', 'empty approval');
 
     Bus::assertNotDispatched(TriageReviewJob::class);
 });
@@ -156,7 +157,7 @@ it('still triages an approval that has a body', function () {
 it('routes a Review-mode task PR to the summon job instead of triage', function () {
     reviewedYakTask(['mode' => TaskMode::Review]);
 
-    postReview()->assertOk()->assertJsonPath('summon', true);
+    postReview()->assertOk()->assertWebhookJsonPath('summon', true);
 
     Bus::assertNotDispatched(TriageReviewJob::class);
 });
@@ -174,7 +175,7 @@ it('ignores reviews entirely when the flag is off', function () {
     config()->set('yak.followup.github_review_triage_enabled', false);
     reviewedYakTask();
 
-    postReview()->assertOk()->assertJsonPath('skipped', 'review triage disabled');
+    postReview()->assertOk()->assertWebhookJsonPath('skipped', 'review triage disabled');
 
     Bus::assertNotDispatched(TriageReviewJob::class);
 });

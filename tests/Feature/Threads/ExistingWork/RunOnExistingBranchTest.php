@@ -9,6 +9,7 @@ use App\Jobs\AfterTurn\FinishRunYakTurnJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\ResearchYakJob;
 use App\Jobs\RunYakJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -20,7 +21,7 @@ use Tests\Support\FakeSandboxManager;
 
 require_once __DIR__ . '/../../../Support/FinishTurnHelpers.php';
 
-beforeEach(fn () => Queue::fake());
+beforeEach(fn () => Queue::fake()->except(ProcessWebhookJob::class));
 
 it('checks out the branch of the person and gives an extra repository a branch of its own', function () {
     $context = pendingRunYak(['branch_name' => 'pricing-table']);
@@ -93,8 +94,8 @@ it('hears the CI of a branch that a thread continues, and of no other branch of 
 
     confirmBranchHead('acme/website', 'pricing-table', 'abc123');
 
-    checkSuiteOn('pricing-table')->assertJson(['dispatched' => true]);
-    checkSuiteOn('other')->assertJson(['skipped' => 'not a yak branch']);
+    checkSuiteOn('pricing-table')->assertWebhookJson(['dispatched' => true]);
+    checkSuiteOn('other')->assertWebhookJson(['skipped' => 'not a yak branch']);
 
     Queue::assertPushed(ProcessCIResultJob::class, 1);
     Queue::assertPushed(fn (ProcessCIResultJob $job): bool => $job->task->is($task));
@@ -107,7 +108,7 @@ it('leaves the CI of an earlier commit alone while the first run works', functio
 
     confirmBranchHead('acme/website', 'pricing-table', 'abc123');
 
-    checkSuiteOn('pricing-table')->assertJson(['skipped' => 'the run has not pushed yet']);
+    checkSuiteOn('pricing-table')->assertWebhookJson(['skipped' => 'the run has not pushed yet']);
 
     Queue::assertNotPushed(ProcessCIResultJob::class);
 });

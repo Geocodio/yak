@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -21,7 +22,7 @@ beforeEach(function () {
     ]);
     config()->set('yak.followup.github_review_triage_enabled', true);
     (new ChannelServiceProvider(app()))->boot();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake();
 
     Repository::factory()->create(['slug' => 'acme-app', 'github_full_name' => 'acme/app', 'ci_system' => 'github_actions']);

@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\ProcessCIResultJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\TaskLog;
@@ -75,7 +76,7 @@ test('GitHub CI webhook rejects invalid signature', function () {
 */
 
 test('GitHub check_suite.completed dispatches ProcessCIResultJob', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $secret = 'github-webhook-secret';
     config()->set('yak.channels.github.webhook_secret', $secret);
@@ -110,7 +111,7 @@ test('GitHub check_suite.completed dispatches ProcessCIResultJob', function () {
     $this->postJson('/webhooks/ci/github', $payload, [
         'X-Hub-Signature-256' => $signature,
         'X-GitHub-Event' => 'check_suite',
-    ])->assertOk()->assertJson(['ok' => true, 'dispatched' => true]);
+    ])->assertOk()->assertWebhookJson(['ok' => true, 'dispatched' => true]);
 
     Queue::assertPushed(ProcessCIResultJob::class, function (ProcessCIResultJob $job) use ($task) {
         return $job->task->id === $task->id && $job->passed === true && $job->output === null;
@@ -118,7 +119,7 @@ test('GitHub check_suite.completed dispatches ProcessCIResultJob', function () {
 });
 
 test('GitHub check_suite.completed reports to the newest task on a branch shared with a follow-up', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $secret = 'github-webhook-secret';
     config()->set('yak.channels.github.webhook_secret', $secret);
@@ -157,13 +158,13 @@ test('GitHub check_suite.completed reports to the newest task on a branch shared
     $this->postJson('/webhooks/ci/github', $payload, [
         'X-Hub-Signature-256' => signGitHubPayload($payload, $secret),
         'X-GitHub-Event' => 'check_suite',
-    ])->assertOk()->assertJson(['ok' => true, 'dispatched' => true]);
+    ])->assertOk()->assertWebhookJson(['ok' => true, 'dispatched' => true]);
 
     Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job) => $job->task->id === $followUp->id);
 });
 
 test('GitHub check_suite.completed reports to the run waiting on CI, not a newer run that has not pushed', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $secret = 'github-webhook-secret';
     config()->set('yak.channels.github.webhook_secret', $secret);
@@ -202,13 +203,13 @@ test('GitHub check_suite.completed reports to the run waiting on CI, not a newer
     $this->postJson('/webhooks/ci/github', $payload, [
         'X-Hub-Signature-256' => signGitHubPayload($payload, $secret),
         'X-GitHub-Event' => 'check_suite',
-    ])->assertOk()->assertJson(['ok' => true, 'dispatched' => true]);
+    ])->assertOk()->assertWebhookJson(['ok' => true, 'dispatched' => true]);
 
     Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job) => $job->task->id === $pushed->id);
 });
 
 test('GitHub check_suite.completed with failure fetches check_run output from API', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $secret = 'github-webhook-secret';
     config()->set('yak.channels.github.webhook_secret', $secret);
@@ -345,7 +346,7 @@ function workflowRunsResponse(int $runAttempt): array
 }
 
 test('a first failed attempt re-runs the failed jobs instead of reporting the failure', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $task = setUpFailingGitHubActionsTask();
 
     Http::fake([
@@ -353,7 +354,7 @@ test('a first failed attempt re-runs the failed jobs instead of reporting the fa
         'https://api.github.com/repos/org/my-repo/actions/runs*' => Http::response(workflowRunsResponse(runAttempt: 1)),
     ]);
 
-    postFailedCheckSuite()->assertOk()->assertJson(['skipped' => 'rerunning failed jobs']);
+    postFailedCheckSuite()->assertOk()->assertWebhookJson(['skipped' => 'rerunning failed jobs']);
 
     Queue::assertNotPushed(ProcessCIResultJob::class);
     Http::assertSent(fn ($request) => $request->method() === 'POST'
@@ -364,7 +365,7 @@ test('a first failed attempt re-runs the failed jobs instead of reporting the fa
 });
 
 test('a duplicate failure event while the re-run is pending is not reported', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     setUpFailingGitHubActionsTask();
 
     Http::fake([
@@ -373,14 +374,14 @@ test('a duplicate failure event while the re-run is pending is not reported', fu
     ]);
 
     postFailedCheckSuite()->assertOk();
-    postFailedCheckSuite()->assertOk()->assertJson(['skipped' => 'rerunning failed jobs']);
+    postFailedCheckSuite()->assertOk()->assertWebhookJson(['skipped' => 'rerunning failed jobs']);
 
     Queue::assertNotPushed(ProcessCIResultJob::class);
     Http::assertSentCount(5);
 });
 
 test('a failed re-run reports the failure with the job log excerpt', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $task = setUpFailingGitHubActionsTask();
 
     $log = implode("\n", [
@@ -405,7 +406,7 @@ test('a failed re-run reports the failure with the job log excerpt', function ()
         ]]]),
     ]);
 
-    postFailedCheckSuite()->assertOk()->assertJson(['dispatched' => true]);
+    postFailedCheckSuite()->assertOk()->assertWebhookJson(['dispatched' => true]);
 
     Http::assertNotSent(fn ($request) => $request->method() === 'POST');
     Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job) => $job->task->is($task)
@@ -417,7 +418,7 @@ test('a failed re-run reports the failure with the job log excerpt', function ()
 });
 
 test('a re-run GitHub refuses falls through to reporting the failure', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     setUpFailingGitHubActionsTask();
 
     Http::fake([
@@ -426,7 +427,7 @@ test('a re-run GitHub refuses falls through to reporting the failure', function 
         'https://api.github.com/repos/org/my-repo/commits/abc123/check-runs*' => Http::response(['check_runs' => []]),
     ]);
 
-    postFailedCheckSuite()->assertOk()->assertJson(['dispatched' => true]);
+    postFailedCheckSuite()->assertOk()->assertWebhookJson(['dispatched' => true]);
 
     Queue::assertPushed(ProcessCIResultJob::class);
 });
@@ -438,7 +439,7 @@ test('a re-run GitHub refuses falls through to reporting the failure', function 
 */
 
 test('GitHub CI webhook ignores non-yak branches', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $secret = 'github-webhook-secret';
     config()->set('yak.channels.github.webhook_secret', $secret);
@@ -460,7 +461,7 @@ test('GitHub CI webhook ignores non-yak branches', function () {
     $this->postJson('/webhooks/ci/github', $payload, [
         'X-Hub-Signature-256' => $signature,
         'X-GitHub-Event' => 'check_suite',
-    ])->assertOk()->assertJson(['skipped' => 'not a yak branch']);
+    ])->assertOk()->assertWebhookJson(['skipped' => 'not a yak branch']);
 
     Queue::assertNotPushed(ProcessCIResultJob::class);
 });
@@ -472,7 +473,7 @@ test('GitHub CI webhook ignores non-yak branches', function () {
 */
 
 test('GitHub CI webhook ignores task when repo uses different CI system', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $secret = 'github-webhook-secret';
     config()->set('yak.channels.github.webhook_secret', $secret);
@@ -504,7 +505,7 @@ test('GitHub CI webhook ignores task when repo uses different CI system', functi
     $this->postJson('/webhooks/ci/github', $payload, [
         'X-Hub-Signature-256' => $signature,
         'X-GitHub-Event' => 'check_suite',
-    ])->assertOk()->assertJson(['skipped' => 'wrong CI system']);
+    ])->assertOk()->assertWebhookJson(['skipped' => 'wrong CI system']);
 
     Queue::assertNotPushed(ProcessCIResultJob::class);
 });
@@ -535,7 +536,7 @@ function checkRunsWithOneFailure(): array
 }
 
 test('a failed check_suite stores each check on the primary thread repository row', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $task = setUpFailingGitHubActionsTask();
     $thread = Thread::factory()->create();
     $task->update(['thread_id' => $thread->id]);
@@ -546,7 +547,7 @@ test('a failed check_suite stores each check on the primary thread repository ro
         'https://api.github.com/repos/org/my-repo/commits/abc123/check-runs*' => Http::response(checkRunsWithOneFailure()),
     ]);
 
-    postFailedCheckSuite()->assertOk()->assertJson(['dispatched' => true]);
+    postFailedCheckSuite()->assertOk()->assertWebhookJson(['dispatched' => true]);
 
     $checks = collect($row->refresh()->ci_checks)->keyBy('name');
 
@@ -559,7 +560,7 @@ test('a failed check_suite stores each check on the primary thread repository ro
 });
 
 test('a failed check_suite on a sibling changes repo stores its checks on that row', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     setUpFailingGitHubActionsTask();
     Repository::factory()->create(['slug' => 'org/other-repo', 'ci_system' => 'github_actions']);
     $row = ThreadRepository::factory()->changes()->withPullRequest(7)->create(['repo' => 'org/other-repo', 'branch' => 'yak/fix-flake']);
@@ -578,7 +579,7 @@ test('a failed check_suite on a sibling changes repo stores its checks on that r
     $this->postJson('/webhooks/ci/github', $payload, [
         'X-Hub-Signature-256' => signGitHubPayload($payload, 'github-webhook-secret'),
         'X-GitHub-Event' => 'check_suite',
-    ])->assertOk()->assertJson(['dispatched' => true]);
+    ])->assertOk()->assertWebhookJson(['dispatched' => true]);
 
     $checks = collect($row->refresh()->ci_checks)->keyBy('name');
 
@@ -588,7 +589,7 @@ test('a failed check_suite on a sibling changes repo stores its checks on that r
 });
 
 test('GitHub check_suite.completed of Yak\'s own app is not a CI result', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $secret = 'github-webhook-secret';
     config()->set('yak.channels.github.webhook_secret', $secret);
@@ -611,7 +612,7 @@ test('GitHub check_suite.completed of Yak\'s own app is not a CI result', functi
     $this->postJson('/webhooks/ci/github', $payload, [
         'X-Hub-Signature-256' => signGitHubPayload($payload, $secret),
         'X-GitHub-Event' => 'check_suite',
-    ])->assertOk()->assertJson(['ok' => true, 'skipped' => 'check suite of Yak itself']);
+    ])->assertOk()->assertWebhookJson(['ok' => true, 'skipped' => 'check suite of Yak itself']);
 
     Queue::assertNotPushed(ProcessCIResultJob::class);
 });

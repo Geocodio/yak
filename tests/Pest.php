@@ -4,6 +4,7 @@ use App\Channels\Slack\SenderPolicy;
 use App\DataTransferObjects\ConfigFile;
 use App\DataTransferObjects\ConfigSnapshot;
 use App\Models\Repository;
+use App\Models\TelemetryEvent;
 use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\PreviewAccess;
@@ -22,7 +23,9 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\ParallelTesting;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Pest\Browser\Api\AwaitableWebpage;
+use PHPUnit\Framework\Assert;
 use Tests\Support\FakeSessionFileSync;
 use Tests\TestCase;
 
@@ -569,6 +572,42 @@ function parallelToken(): string
 {
     return (string) (ParallelTesting::token() ?: '0');
 }
+
+/*
+ * A webhook that queues its work answers `{ok, queued}`; the job records the outcome the handler reached as a
+ * `webhook.received` telemetry event. This asserts the handler's `skipped`, `handled` and `filtered` answers from
+ * either place, so a test reads the same whether the work ran in the request or in the job.
+ */
+TestResponse::macro('assertWebhookJson', function (array $expected) {
+    /** @var TestResponse $this */
+    if ($this->json('queued') !== true) {
+        return $this->assertJson($expected);
+    }
+
+    $properties = TelemetryEvent::query()->where('name', 'webhook.received')->latest('id')->first()?->properties ?? [];
+    $outcomes = ['skipped' => 'skipped', 'handled' => 'accepted', 'filtered' => 'rejected'];
+
+    if (($expected['dispatched'] ?? false) === true || ($expected['updated'] ?? false) === true) {
+        Assert::assertSame('accepted', $properties['outcome'] ?? null);
+    }
+
+    foreach ($expected as $key => $value) {
+        if (isset($outcomes[$key])) {
+            Assert::assertSame([$outcomes[$key], $value], [$properties['outcome'] ?? null, $properties['reason'] ?? null], "The queued webhook did not end as {$key}: {$value}.");
+        }
+    }
+
+    return $this;
+});
+
+TestResponse::macro('assertWebhookJsonPath', function (string $path, mixed $value) {
+    /** @var TestResponse $this */
+    if ($this->json('queued') !== true) {
+        return $this->assertJsonPath($path, $value);
+    }
+
+    return $this->assertWebhookJson([$path => $value]);
+});
 
 pest()->group('browser')->in('Browser');
 pest()->group('contract')->in('Contract');

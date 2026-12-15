@@ -7,6 +7,7 @@ use App\Jobs\HandlePullRequestSummonJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Jobs\Threads\StartRepositoryTurnJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -26,7 +27,7 @@ beforeEach(function () {
     ]);
     config()->set('yak.followup.github_review_triage_enabled', true);
     (new ChannelServiceProvider(app()))->boot();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake();
 
     Repository::factory()->create(['slug' => 'acme-api', 'github_full_name' => 'acme/api', 'ci_system' => 'github_actions']);
@@ -73,7 +74,7 @@ function issueComment(string $repo, string $body, string $type = 'User', int $nu
 }
 
 it('retries only the sibling repo when its CI fails', function () {
-    sendGitHub('check_suite', checkSuite('acme/web'))->assertOk()->assertJson(['dispatched' => true]);
+    sendGitHub('check_suite', checkSuite('acme/web'))->assertOk()->assertWebhookJson(['dispatched' => true]);
 
     Queue::assertPushed(RetryRepositoryCiJob::class, fn ($job) => $job->threadRepositoryId === $this->web->id);
     Queue::assertNotPushed(ProcessCIResultJob::class);
@@ -104,7 +105,7 @@ it('keeps primary pull request CI on the task path', function () {
 it('drops a check result for a commit that is not the branch head', function () {
     Http::fake(['api.github.com/*' => Http::response([], 500)]);
 
-    sendGitHub('check_suite', checkSuite('acme/api'))->assertOk()->assertJson(['skipped' => 'commit is not the head of the branch on the repository']);
+    sendGitHub('check_suite', checkSuite('acme/api'))->assertOk()->assertWebhookJson(['skipped' => 'commit is not the head of the branch on the repository']);
 
     Queue::assertNotPushed(ProcessCIResultJob::class);
 });
@@ -112,7 +113,7 @@ it('drops a check result for a commit that is not the branch head', function () 
 it('sends primary pull request CI to the repo row once no run waits on it', function () {
     $this->task->update(['status' => TaskStatus::Success]);
 
-    sendGitHub('check_suite', checkSuite('acme/api'))->assertOk()->assertJson(['dispatched' => true]);
+    sendGitHub('check_suite', checkSuite('acme/api'))->assertOk()->assertWebhookJson(['dispatched' => true]);
 
     Queue::assertPushed(RetryRepositoryCiJob::class, fn ($job) => $job->threadRepositoryId === $this->api->id);
     Queue::assertNotPushed(ProcessCIResultJob::class);
@@ -133,11 +134,11 @@ it('records the checks of a person\'s branch only when a thread has its pull req
     $payload = checkSuite('acme/api', 'success');
     $payload['check_suite']['head_branch'] = 'fix/sign-up';
 
-    sendGitHub('check_suite', $payload)->assertOk()->assertJson(['skipped' => 'not a yak branch']);
+    sendGitHub('check_suite', $payload)->assertOk()->assertWebhookJson(['skipped' => 'not a yak branch']);
 
     $this->api->forceFill(['branch' => 'fix/sign-up'])->save();
     YakTask::factory()->create(['repo' => $this->api->repo, 'branch_name' => 'fix/sign-up', 'status' => TaskStatus::Running, 'answer_only' => false]);
-    sendGitHub('check_suite', $payload)->assertOk()->assertJson(['dispatched' => true]);
+    sendGitHub('check_suite', $payload)->assertOk()->assertWebhookJson(['dispatched' => true]);
 
     expect($this->api->refresh()->ci_status)->toBe('passing');
     Queue::assertNotPushed(ProcessCIResultJob::class);
@@ -147,7 +148,7 @@ it('starts a turn naming the repo for a sibling comment', function () {
     permitSiblingFeedback();
     config()->set('yak.followup.github_prefixes', '/yak');
 
-    sendGitHub('issue_comment', issueComment('acme/web', '/yak rename the field'))->assertOk()->assertJson(['dispatched' => true]);
+    sendGitHub('issue_comment', issueComment('acme/web', '/yak rename the field'))->assertOk()->assertWebhookJson(['dispatched' => true]);
 
     Queue::assertPushed(StartRepositoryTurnJob::class, fn ($job) => $job->threadRepositoryId === $this->web->id
         && str_contains($job->prompt, 'acme/web#188') && str_contains($job->prompt, 'rename the field'));
@@ -157,7 +158,7 @@ it('passes the commenter\'s login to the sibling turn', function () {
     permitSiblingFeedback();
     config()->set('yak.followup.github_prefixes', '/yak');
 
-    sendGitHub('issue_comment', issueComment('acme/web', '/yak rename the field'))->assertOk()->assertJson(['dispatched' => true]);
+    sendGitHub('issue_comment', issueComment('acme/web', '/yak rename the field'))->assertOk()->assertWebhookJson(['dispatched' => true]);
 
     Queue::assertPushed(StartRepositoryTurnJob::class, fn ($job) => $job->commenterLogin === 'sam');
 });
@@ -222,7 +223,7 @@ it('declines a comment on a merged sibling pull request', function () {
     $service->shouldReceive('commentOnPullRequest')->once()->withArgs(fn ($installation, $repo, $number, $text) => $repo === 'acme/web' && $number === 188 && str_contains($text, 'already merged'));
     app()->instance(AppService::class, $service);
 
-    sendGitHub('issue_comment', issueComment('acme/web', '/yak more'))->assertOk()->assertJson(['skipped' => 'pr not open']);
+    sendGitHub('issue_comment', issueComment('acme/web', '/yak more'))->assertOk()->assertWebhookJson(['skipped' => 'pr not open']);
 
     Queue::assertNotPushed(StartRepositoryTurnJob::class);
 });
@@ -241,8 +242,8 @@ it('ignores events on a context repo', function () {
     config()->set('yak.followup.github_prefixes', '/yak');
     $this->docs->forceFill(['pull_request_number' => 3, 'pull_request_url' => 'https://github.com/acme/docs/pull/3'])->save();
 
-    sendGitHub('check_suite', checkSuite('acme/docs', 'failure', 3))->assertOk()->assertJson(['skipped' => 'context repo']);
-    sendGitHub('issue_comment', issueComment('acme/docs', '/yak hi', 'User', 3))->assertOk()->assertJson(['skipped' => 'context repo']);
+    sendGitHub('check_suite', checkSuite('acme/docs', 'failure', 3))->assertOk()->assertWebhookJson(['skipped' => 'context repo']);
+    sendGitHub('issue_comment', issueComment('acme/docs', '/yak hi', 'User', 3))->assertOk()->assertWebhookJson(['skipped' => 'context repo']);
 
     Queue::assertNothingPushed();
 });
@@ -260,7 +261,7 @@ describe('a thread that took up a pull request it did not open', function () {
     });
 
     it('starts a turn on that thread for a /yak comment', function () {
-        sendGitHub('issue_comment', issueComment('acme/api', '/yak rename the field', number: 300))->assertOk()->assertJson(['dispatched' => true]);
+        sendGitHub('issue_comment', issueComment('acme/api', '/yak rename the field', number: 300))->assertOk()->assertWebhookJson(['dispatched' => true]);
 
         Queue::assertPushed(StartRepositoryTurnJob::class, fn ($job) => $job->threadRepositoryId === $this->ownerRow->id && str_contains($job->prompt, 'rename the field'));
         Queue::assertNotPushed(HandlePullRequestSummonJob::class);

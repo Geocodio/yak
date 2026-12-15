@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\RunConfigCheckJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Repository;
 use App\Providers\ChannelServiceProvider;
 use Illuminate\Support\Facades\Http;
@@ -14,7 +15,7 @@ beforeEach(function () {
         'app_bot_login' => 'yak-bot[bot]',
     ]);
     (new ChannelServiceProvider(app()))->boot();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 });
 
 function postConfigCheckPullRequest(string $action, string $fullName = 'example-org/example-repo', string $headRepository = 'example-org/example-repo'): void
@@ -56,7 +57,7 @@ it('keeps the synchronize response unchanged', function () {
     $this->postJson('/webhooks/ci/github', $payload, [
         'X-GitHub-Event' => 'pull_request',
         'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), 'secret'),
-    ])->assertOk()->assertJson(['skipped' => 'synchronize does not trigger review']);
+    ])->assertOk()->assertWebhookJson(['skipped' => 'synchronize does not trigger review']);
 });
 
 it('dispatches nothing for an unknown repository or an unrelated action', function () {
