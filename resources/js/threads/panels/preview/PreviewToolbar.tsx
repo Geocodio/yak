@@ -33,18 +33,35 @@ type Props = {
     noteToggle?: ReactNode;
     /** The pointer switch; null while nobody else is on the app. */
     pointerToggle?: ReactNode;
+    /** The Page and Requests switch; null where the target has no API requests. */
+    viewSwitch?: ReactNode;
+    /** The Requests view is shown: the bar keeps the pickers and the switch, and drops the address and the page widths. */
+    isRequestsShown?: boolean;
 };
 
-export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled, picker, apps = null, following = null, noteToggle = null, pointerToggle = null }: Props) {
+export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled, picker, apps = null, following = null, noteToggle = null, pointerToggle = null, viewSwitch = null, isRequestsShown = false }: Props) {
     const [draft, setDraft] = useState(path);
 
     useEffect(() => setDraft(path), [path]);
+
+    if (isRequestsShown) {
+        return (
+            <div className="@container flex shrink-0 items-center gap-2 border-b border-hair px-3 py-2" data-testid="preview-toolbar" data-follow-bar>
+                {picker}
+                {apps}
+                {following}
+                {viewSwitch}
+                <span className="min-w-0 truncate text-[12px] text-muted">Sends only to this thread&apos;s sandbox</span>
+            </div>
+        );
+    }
 
     return (
         <div className="@container flex shrink-0 items-center gap-2 border-b border-hair px-3 py-2" data-testid="preview-toolbar" data-follow-bar>
             {picker}
             {apps}
             {following}
+            {viewSwitch}
             <button
                 type="button"
                 onClick={onReload}

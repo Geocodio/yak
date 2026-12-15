@@ -1,0 +1,270 @@
+import { router, usePage } from '@inertiajs/react';
+import { toast } from '@geocodio/console-ui';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { draftOf, isChanged, readDrafts, writeDrafts, type ApiDraft } from '@/threads/api-requests/draft';
+import { parseCurl } from '@/threads/api-requests/curlCommand';
+import { fillPath, pathParameters } from '@/threads/api-requests/requestPath';
+import { store as storeMessage } from '@/routes/threads/messages';
+import type { PanelProps } from '@/threads/panels';
+import type { SharedProps } from '@/types/shared';
+import type { ThreadData } from '@/types/threads';
+import type { ApiExactRequest, ApiRequestItem } from '@/types/api-requests';
+import { NEW_REQUEST, RequestList } from './RequestList';
+import { RequestEditor } from './RequestEditor';
+import { ResponsePlaceholder } from './ResponsePlaceholder';
+import { useApiRequests } from './useApiRequests';
+
+type Props = {
+    thread: ThreadData;
+    /** The thread whose requests these are: the page's own, or a sub-thread's. */
+    targetThreadId: string;
+    canDrive: boolean;
+    notes?: PanelProps['notes'];
+    /** A request to open, such as the one a card in the conversation points to. */
+    openRequestId?: string | null;
+    follow?: PanelProps['follow'];
+    /** The app of the sandbox whose requests are shown and that receives them. */
+    appName: string;
+    /** How many `api_requests.changed` events arrived; the list is read again when it changes. */
+    version: number;
+};
+
+const askYakToAddOpenApi = 'This repository has no OpenAPI file. Add one that describes the API, and name it under api.openapi in .yak/preview.yml if it is not in the root, docs/ or resources/. The request panel uses it to suggest endpoints and parameters.';
+
+const without = (drafts: Record<string, ApiDraft>, key: string): Record<string, ApiDraft> => Object.fromEntries(Object.entries(drafts).filter(([name]) => name !== key));
+
+/** A request with nothing in it. */
+const blankDraft = (keyLabel: string | null): ApiDraft => ({ method: 'GET', path: '', parameters: [], headers: [], body: '', keyLabel });
+
+/** The first sentence that stops a send, or null. */
+function blockedBecause(draft: ApiDraft, pathValues: Record<string, string>, keys: { label: string }[] | null): string | null {
+    if (draft.path.trim() === '') {
+        return 'Type a path first.';
+    }
+
+    const empty = pathParameters(draft.path).find((name) => (pathValues[name] ?? '').trim() === '');
+
+    if (empty !== undefined) {
+        return `Fill in ${empty}.`;
+    }
+
+    if (draft.keyLabel !== null && keys !== null && !keys.some((key) => key.label === draft.keyLabel)) {
+        return `This branch has no key named ${draft.keyLabel}.`;
+    }
+
+    return null;
+}
+
+export function RequestsView({ thread, targetThreadId, canDrive, openRequestId = null, appName, version }: Props) {
+    const meId = usePage<SharedProps>().props.auth.user?.id ?? null;
+    const api = useApiRequests(targetThreadId, version, appName);
+    const requests = useMemo(() => api.requests.filter((request) => request.app === appName), [api.requests, appName]);
+    const defaultKey = api.meta?.keys?.[0]?.label ?? null;
+    const [drafts, setDrafts] = useState<Record<string, ApiDraft>>(() => readDrafts(targetThreadId));
+    const [chosenId, setChosenId] = useState<string | null>(openRequestId);
+    const [chosenResponseId, setChosenResponseId] = useState<string | null>(null);
+    const [pathValues, setPathValues] = useState<Record<string, string>>({});
+    const [curlHost, setCurlHost] = useState<string | null>(null);
+    const [problem, setProblem] = useState<string | null>(null);
+    const [isSending, setIsSending] = useState(false);
+    const [exacts, setExacts] = useState<Record<string, ApiExactRequest | null>>({});
+    const lastExact = useRef<Record<string, ApiExactRequest>>({});
+    const isInFlight = useRef(false);
+    const sendKey = useRef<{ signature: string; key: string } | null>(null);
+
+    // Yak's requests come first, as in the list.
+    const firstRequest = requests.find((request) => request.createdBy === 'yak') ?? requests[0];
+    const selectedId = chosenId !== null && (chosenId === NEW_REQUEST || requests.some((request) => request.id === chosenId)) ? chosenId : (firstRequest?.id ?? NEW_REQUEST);
+    const isNew = selectedId === NEW_REQUEST;
+    const selected: ApiRequestItem | null = isNew ? null : (requests.find((request) => request.id === selectedId) ?? null);
+    const shown = selected === null ? null : (selected.responses.find((response) => response.id === chosenResponseId) ?? selected.responses[0] ?? null);
+    const exactKey = selected !== null && shown !== null ? `${selected.id}:${shown.id}` : null;
+    const base = exactKey === null || selected === null ? null : (exacts[exactKey] ?? lastExact.current[selected.id] ?? null);
+
+    useEffect(() => writeDrafts(targetThreadId, drafts), [targetThreadId, drafts]);
+
+    useEffect(() => {
+        if (selected === null || shown === null || exactKey === null || exactKey in exacts) {
+            return;
+        }
+
+        let isCurrent = true;
+        api.loadRequest(selected.id, shown.id)
+            .then((detail) => {
+                if (isCurrent && detail.response !== null) {
+                    lastExact.current[selected.id] = detail.response;
+                    setExacts((current) => ({ ...current, [exactKey]: detail.response }));
+                }
+            })
+            .catch(() => undefined);
+
+        return () => {
+            isCurrent = false;
+        };
+        // A request is read once for each response that is shown.
+    }, [exactKey]);
+
+    // Another request starts with nothing carried over from the last one.
+    useEffect(() => {
+        setPathValues({});
+        setCurlHost(null);
+        setProblem(null);
+    }, [selectedId]);
+
+    const fallback: ApiDraft = selected === null ? blankDraft(defaultKey) : { ...blankDraft(null), method: selected.method, path: selected.path };
+    const draft = drafts[selectedId] ?? (base === null ? fallback : draftOf(base));
+    const hasChanges = !isNew && drafts[selectedId] !== undefined;
+    const isOwn = selected !== null && selected.createdBy === 'person' && selected.createdByUser?.id === meId;
+    const isClosed = thread.preview.state === 'closed';
+
+    const edit = (change: (current: ApiDraft) => ApiDraft) => {
+        const next = change(draft);
+        setProblem(null);
+        setDrafts((current) => (!isNew && base !== null && !isChanged(next, base) ? without(current, selectedId) : { ...without(current, selectedId), [selectedId]: next }));
+    };
+    const open = (id: string) => {
+        setChosenId(id);
+        setChosenResponseId(null);
+    };
+    const startNew = () => {
+        setDrafts((current) => (NEW_REQUEST in current ? current : { ...current, [NEW_REQUEST]: blankDraft(defaultKey) }));
+        open(NEW_REQUEST);
+    };
+    const isUnsent = (requestId: string) => drafts[requestId] !== undefined;
+
+    const send = async () => {
+        if (isInFlight.current || isClosed) {
+            return;
+        }
+
+        const blocked = blockedBecause(draft, pathValues, api.meta?.keys ?? null);
+
+        if (blocked !== null) {
+            setProblem(blocked);
+
+            return;
+        }
+
+        isInFlight.current = true;
+        setIsSending(true);
+        setProblem(null);
+        const payload = {
+            requestId: isNew ? null : selectedId,
+            app: appName,
+            method: draft.method,
+            path: fillPath(draft.path, pathValues),
+            parameters: draft.parameters.filter((row) => row.name !== ''),
+            headers: draft.headers.filter((row) => row.name !== ''),
+            body: draft.body,
+            keyLabel: draft.keyLabel,
+        };
+        // The same send, tried again, keeps its key, so that the server makes it once.
+        const signature = JSON.stringify(payload);
+        const clientKey = sendKey.current?.signature === signature ? sendKey.current.key : crypto.randomUUID();
+        sendKey.current = { signature, key: clientKey };
+
+        try {
+            const response = await api.send({ ...payload, clientKey });
+            sendKey.current = null;
+            setDrafts((current) => without(current, selectedId));
+            setChosenId(response.requestId);
+            setChosenResponseId(response.id);
+        } catch (failure) {
+            setProblem(failure instanceof Error ? failure.message : 'Yak could not send the request.');
+        } finally {
+            isInFlight.current = false;
+            setIsSending(false);
+        }
+    };
+
+    const pasteCurl = (text: string): boolean => {
+        const parsed = parseCurl(text);
+
+        if (parsed === null) {
+            return false;
+        }
+
+        edit((current) => ({ ...parsed.draft, keyLabel: parsed.draft.keyLabel ?? current.keyLabel }));
+        setCurlHost(parsed.host);
+
+        return true;
+    };
+    const makeNewKeys = () =>
+        api
+            .resetKey()
+            .then(() => toast.success('The test keys were deleted. New ones are made when a request is sent.'))
+            .catch((failure: unknown) => setProblem(failure instanceof Error ? failure.message : 'Yak could not delete the keys.'));
+    const askYak = () => router.post(storeMessage.url(targetThreadId), { message: askYakToAddOpenApi }, { preserveScroll: true });
+
+    if (api.isLoading) {
+        return (
+            <div className="flex flex-1 items-center justify-center p-6 text-[13px] text-muted" data-testid="api-requests-view">
+                Reading the requests
+            </div>
+        );
+    }
+
+    if (api.error !== null && api.meta === null) {
+        return (
+            <div className="flex flex-1 items-center justify-center p-6 text-[13px] text-muted" data-testid="api-requests-view">
+                {api.error}
+            </div>
+        );
+    }
+
+    return (
+        <div
+            className="@container flex min-h-0 flex-1 @max-[44rem]:flex-col"
+            data-testid="api-requests-view"
+            onKeyDown={(event) => {
+                if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                    event.preventDefault();
+                    void send();
+                }
+            }}
+        >
+            <RequestList requests={requests} meId={meId} selectedId={selectedId} hasNewRequest={isNew || NEW_REQUEST in drafts} isChanged={isUnsent} onSelect={open} onNew={startNew} />
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+                <RequestEditor
+                    key={selectedId}
+                    request={selected}
+                    draft={draft}
+                    isChanged={hasChanges}
+                    isOwn={isOwn}
+                    keys={api.meta?.keys ?? null}
+                    endpoints={api.endpoints}
+                    pathValues={pathValues}
+                    curlHost={curlHost}
+                    problem={problem}
+                    dataNotice={api.meta?.dataNotice ?? null}
+                    isSending={isSending}
+                    isClosed={isClosed}
+                    shownStatus={shown?.status ?? null}
+                    canAskYak={canDrive}
+                    onEdit={edit}
+                    onPathValues={setPathValues}
+                    onDiscard={() => setDrafts((current) => without(current, selectedId))}
+                    onSend={() => void send()}
+                    onRename={(name) => selected !== null && void api.rename(selected.id, name).catch((failure: unknown) => setProblem(failure instanceof Error ? failure.message : 'Yak could not rename the request.'))}
+                    onOpenSource={() => selected?.sourceRequestId != null && open(selected.sourceRequestId)}
+                    onMakeNewKeys={() => void makeNewKeys()}
+                    onAskYak={askYak}
+                    onPasteCurl={pasteCurl}
+                />
+                {/* The response view goes here: the response of the selected request, its Compare view and its notes. */}
+                {selected !== null && shown !== null ? (
+                    <ResponsePlaceholder
+                        request={selected}
+                        response={shown}
+                        context={{ threadFingerprint: api.meta?.threadFingerprint ?? null, isTurnRunning: api.meta?.isTurnRunning ?? false, isSandboxRemoved: thread.preview.state === 'destroyed' }}
+                        isChanged={hasChanges}
+                        loadBody={api.loadBody}
+                        onPick={setChosenResponseId}
+                    />
+                ) : (
+                    <p className="p-3 text-[12.5px] text-muted">Send the request to see the response here.</p>
+                )}
+            </div>
+        </div>
+    );
+}
