@@ -3,6 +3,7 @@
 namespace App\Services\Threads\Preview;
 
 use App\DataTransferObjects\PreviewManifest;
+use App\Enums\ThreadSandboxState;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\TestKeyUnavailable;
 use App\Jobs\Threads\StartThreadPreviewJob;
@@ -199,7 +200,8 @@ class ThreadPreviewDevServer
     }
 
     /**
-     * Runs `cold_start` in the background and waits for the probe; one run per thread at a time.
+     * Runs `cold_start` in the background and waits for the probe; one run per thread at a time. A sandbox
+     * paused before or during the run leaves the state forgotten, so the next Preview open wakes it and starts again.
      * The log tail is saved after every failed probe, so the waking card shows live output.
      */
     public function runColdStart(Thread $thread): void
@@ -211,6 +213,12 @@ class ThreadPreviewDevServer
         }
 
         try {
+            if ($thread->refresh()->sandbox_state !== ThreadSandboxState::Running) {
+                $this->forgetState($thread);
+
+                return;
+            }
+
             $manifest = $this->reader->read($thread)->manifest;
 
             if ($manifest === null || $manifest->coldStart === '') {
@@ -224,10 +232,26 @@ class ThreadPreviewDevServer
             ]);
 
             $this->awaitHealthy($thread, $manifest);
+        } catch (SandboxCommandFailed $failure) {
+            if (! $this->sandboxWentToSleep($thread, $failure)) {
+                throw $failure;
+            }
+
+            $this->forgetState($thread);
         } finally {
             Cache::forget($this->key('starting', $thread));
             $lock->release();
         }
+    }
+
+    /**
+     * True when the sandbox was paused or stopped under the cold start, which is no fault of the dev server:
+     * the next Preview open wakes the sandbox and starts it again.
+     */
+    private function sandboxWentToSleep(Thread $thread, SandboxCommandFailed $failure): bool
+    {
+        return $thread->refresh()->sandbox_state !== ThreadSandboxState::Running
+            || preg_match('/frozen|not running/i', $failure->getMessage()) === 1;
     }
 
     private function awaitHealthy(Thread $thread, PreviewManifest $manifest): void
