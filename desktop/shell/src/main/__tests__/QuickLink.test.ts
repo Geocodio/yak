@@ -74,9 +74,9 @@ describe('QuickLink', () => {
         expect(first).toMatchObject({ type: 'sessionCode', installation: '11111111-1111-1111-1111-111111111111', path: '/tasks' });
         expect(second).toMatchObject({ type: 'installations' });
         peer.socket.write(`${JSON.stringify({ id: second.id, installations: [], defaultInstallation: null })}\n`);
-        peer.socket.write(`${JSON.stringify({ id: first.id, redeemUrl: 'https://yak.example/r', code: 'abc' })}\n`);
+        peer.socket.write(`${JSON.stringify({ id: first.id, redeemUrl: 'https://yak.example.test/r', code: 'abc' })}\n`);
         expect(await list).toEqual({ installations: [], defaultInstallation: null });
-        expect(await code).toEqual({ redeemUrl: 'https://yak.example/r', code: 'abc' });
+        expect(await code).toEqual({ redeemUrl: 'https://yak.example.test/r', code: 'abc' });
     });
 
     it('anErrorAnswerCarriesItsName', async () => {
@@ -104,9 +104,9 @@ describe('QuickLink', () => {
     });
 
     it.each([
-        ['installations', 5000, (quick: QuickLink) => quick.installations()],
-        ['sessionCode', 12_000, (quick: QuickLink) => quick.sessionCode('11111111-1111-1111-1111-111111111111', '/')],
-    ])('a %s request without answer times out after %d ms', async (_name, limit, send) => {
+        ['installations', 5000, 'quickUnavailable', (quick: QuickLink) => quick.installations()],
+        ['sessionCode', 12_000, 'unreachable', (quick: QuickLink) => quick.sessionCode('11111111-1111-1111-1111-111111111111', '/')],
+    ])('a %s request without answer times out after %d ms with %s', async (_name, limit, error, send) => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         const quick = link();
         const answer = send(quick);
@@ -120,7 +120,7 @@ describe('QuickLink', () => {
         await Promise.resolve();
         expect(settled).toBe(false);
         await vi.advanceTimersByTimeAsync(1);
-        expect(await answer).toEqual({ error: 'quickUnavailable' });
+        expect(await answer).toEqual({ error });
     });
 
     it('anInstallationWithAnUnparsableUrlIsDropped', async () => {
@@ -128,7 +128,7 @@ describe('QuickLink', () => {
         const list = quick.installations();
         const peer = await firstPeer();
         const request = await nextRequest(peer, 0);
-        const good = { id: 'a', name: 'A', url: 'https://yak.example', letter: 'A', state: 'ready', previewHostSuffix: null };
+        const good = { id: 'a', name: 'A', url: 'https://yak.example.test', letter: 'A', state: 'ready', previewHostSuffix: null };
         peer.socket.write(`${JSON.stringify({ id: request.id, installations: [good, { ...good, id: 'b', url: 'not a url' }, { id: 'c' }], defaultInstallation: null })}\n`);
         expect(await list).toEqual({ installations: [good], defaultInstallation: null });
     });

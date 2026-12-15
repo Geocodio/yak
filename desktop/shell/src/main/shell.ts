@@ -4,7 +4,7 @@ import { acceptTabStatus, isBridgeSender, isTrustedSender, withTabStatuses, type
 import { resolveAppUrl } from './config';
 import { InstallationSet } from './installations/InstallationSet';
 import { InstallationsController } from './installations/InstallationsController';
-import { QuitGuard, restartToUpdate } from './windowClose';
+import { decideShowWindow, QuitGuard, restartToUpdate } from './windowClose';
 import { LoadWatcher } from './connection/LoadWatcher';
 import { decideCrash } from './connection/retrySchedule';
 import { handleNoticeAction, Notices } from './notices/Notices';
@@ -507,6 +507,10 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         if (hadTabs) installations.switchInstallation(installation.id);
         openOrFocusTab(installation, deepLinkTarget(link, installation.url));
         if (!hadTabs) installations.switchInstallation(installation.id);
+        if (decideShowWindow(window.isDestroyed()) === 'quit') {
+            app.quit();
+            return;
+        }
         window.show();
         app.focus({ steal: true });
     }

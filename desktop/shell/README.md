@@ -52,6 +52,8 @@ A packaged app with a feed checks at start and every 4 hours, downloads in the b
 
 `scripts/prove-update.sh` builds 0.0.1 and 0.0.2 signed, serves 0.0.2 from `http://127.0.0.1:8765`, launches a copy of 0.0.1 from a temporary folder, waits for the download, quits it and waits for the bundle to read 0.0.2. It needs the four variables above in the environment and prints `PROVEN: 0.0.1 updated itself to 0.0.2` on success, followed by the `codesign` and `spctl` results.
 
+Before a scratch copy of Yak launches, set Yak Quick's default so it never registers a login item: `defaults write <YAK_QUICK_BUNDLE_ID> loginItemOffered -bool true` (the script does this and puts it back). Do the same before any other smoke run of a copy.
+
 Not proven yet: notarization. `spctl` is expected to report an unnotarized Developer ID build until the release step adds it.
 
 ## Checked

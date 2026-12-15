@@ -60,7 +60,8 @@ export class QuickLink {
         options: { timeoutMs?: number; sessionCodeTimeoutMs?: number } = {},
     ) {
         this.timeoutMs = options.timeoutMs ?? 5000;
-        // Yak Quick allows a mint ten seconds, so the answer is awaited a little longer.
+        // Yak Quick waits up to 8 s for a starting session and then allows a mint 10 s, so the answer is awaited a little longer.
+        // A code request that times out answers `unreachable` (Try again), never `quickUnavailable`, which restarts Yak Quick.
         this.sessionCodeTimeoutMs = options.sessionCodeTimeoutMs ?? options.timeoutMs ?? 12_000;
     }
 
@@ -79,7 +80,7 @@ export class QuickLink {
     }
 
     async sessionCode(installation: string, path: string): Promise<SessionCodeAnswer> {
-        const answer = await this.request({ type: 'sessionCode', installation, path }, this.sessionCodeTimeoutMs);
+        const answer = await this.request({ type: 'sessionCode', installation, path }, this.sessionCodeTimeoutMs, 'unreachable');
         if (typeof answer.error === 'string') {
             return { error: errorName(answer.error) };
         }
@@ -167,7 +168,8 @@ export class QuickLink {
         this.listeners.forEach((listener) => listener());
     }
 
-    private request(body: Record<string, unknown>, timeoutMs = this.timeoutMs): Promise<Answer> {
+    /** A request that gets no answer in time ends with `timeoutError`; a connection that fails ends with `quickUnavailable`. */
+    private request(body: Record<string, unknown>, timeoutMs = this.timeoutMs, timeoutError: QuickError = 'quickUnavailable'): Promise<Answer> {
         if (this.isClosed) {
             return Promise.resolve({ error: 'quickUnavailable' });
         }
@@ -175,7 +177,7 @@ export class QuickLink {
         return new Promise<Answer>((resolve) => {
             const timer = setTimeout(() => {
                 this.pending.delete(id);
-                resolve({ error: 'quickUnavailable' });
+                resolve({ error: timeoutError });
                 if (this.socket?.connecting === true) {
                     this.socket.destroy();
                 }

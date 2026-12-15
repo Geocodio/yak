@@ -3,6 +3,11 @@ export function decideWindowClose(isQuitting: boolean, platform: string): 'hide'
     return platform === 'darwin' && !isQuitting ? 'hide' : 'close';
 }
 
+/** A window that was closed for real while the app is not quitting cannot be shown again, so the app quits. */
+export function decideShowWindow(isDestroyed: boolean): 'show' | 'quit' {
+    return isDestroyed ? 'quit' : 'show';
+}
+
 /** Remembers that the app is quitting, so closing the window then closes it for real. */
 export class QuitGuard {
     private isQuitting = false;

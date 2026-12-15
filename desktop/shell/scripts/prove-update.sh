@@ -20,11 +20,14 @@ export YAK_UPDATE_URL="http://127.0.0.1:8765"
 work="$(mktemp -d "${TMPDIR:-/tmp}/yak-prove-update.XXXXXX")"
 serverPid=""
 appPid=""
+hadOffered="untouched"
 cleanup() {
     [ -n "$serverPid" ] && kill "$serverPid" 2>/dev/null
     [ -n "$appPid" ] && kill "$appPid" 2>/dev/null
     # The Yak Quick the app started runs from the temporary folder and outlives the app.
     for quickPid in $(pgrep -f "$work/.*Yak Quick.app/Contents/MacOS/Yak Quick" 2>/dev/null); do kill "$quickPid" 2>/dev/null; done
+    # Put the default back as it was.
+    if [ "$hadOffered" = "" ]; then defaults delete "$YAK_QUICK_BUNDLE_ID" loginItemOffered 2>/dev/null; fi
     return 0
 }
 trap cleanup EXIT
@@ -55,6 +58,9 @@ sleep 1
 
 updateLog="$work/update.log"
 : > "$updateLog"
+# A scratch copy never registers a login item: Yak Quick registers one only when it was not offered before.
+hadOffered=$(defaults read "$YAK_QUICK_BUNDLE_ID" loginItemOffered 2>/dev/null || echo "")
+defaults write "$YAK_QUICK_BUNDLE_ID" loginItemOffered -bool true
 YAK_UPDATE_LOG="$updateLog" "$installed/Yak.app/Contents/MacOS/Yak" &
 appPid=$!
 

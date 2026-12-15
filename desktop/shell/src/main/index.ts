@@ -3,6 +3,7 @@ import { app } from 'electron';
 import { buildSettings } from './buildSettings';
 import { installMenu } from './menu';
 import { quickLink } from './quick/sharedQuickLink';
+import { decideShowWindow } from './windowClose';
 import { quickAppPath } from './quick/quickProcess';
 import { loadPersistedWindow } from './persistence';
 import { buildShell, type Shell } from './shell';
@@ -25,6 +26,13 @@ app.on('open-url', (event, url) => {
     }
 });
 
+/** Shows the main window; one that was destroyed (a close after Restart to update did not quit) ends the app. */
+function showMainWindow(): void {
+    if (shell === null) return;
+    if (decideShowWindow(shell.window.isDestroyed()) === 'quit') app.quit();
+    else shell.window.show();
+}
+
 function startQuick(): Promise<void> {
     const appPath = quickAppPath({
         isPackaged: app.isPackaged,
@@ -43,7 +51,7 @@ if (!app.requestSingleInstanceLock()) {
     app.quit();
 } else {
     app.on('second-instance', () => {
-        shell?.window.show();
+        showMainWindow();
         app.focus({ steal: true });
     });
 
@@ -63,9 +71,7 @@ if (!app.requestSingleInstanceLock()) {
     });
 }
 
-app.on('activate', () => {
-    shell?.window.show();
-});
+app.on('activate', showMainWindow);
 
 app.on('will-quit', () => quickLink.close());
 
