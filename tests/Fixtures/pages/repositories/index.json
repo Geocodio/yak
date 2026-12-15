@@ -9,7 +9,7 @@
                 "name": "Jane Cooper",
                 "email": "jane@example.com",
                 "initials": "JC",
-                "isAdmin": false
+                "isAdmin": true
             }
         },
         "flash": {
@@ -268,7 +268,7 @@
             "brokenAccount": null,
             "hasDevice": false,
             "latestDeviceName": null,
-            "needsYakAccount": false,
+            "needsYakAccount": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -352,6 +352,7 @@
             "maxFiles": 8,
             "maxFileBytes": 10485760
         },
+        "canAdd": true,
         "repositories": [
             {
                 "slug": "acme/api",
@@ -392,7 +393,7 @@
         ]
     },
     "url": "/repos",
-    "version": "4adde56f26004a95b2e6606c9921da87",
+    "version": "7b5dfc63b0a1a7d3d9d21d494a13ec4f",
     "sharedProps": [
         "errors",
         "userActionRuns",

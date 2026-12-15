@@ -71,7 +71,7 @@ test('show renders deployment props', function () {
 
     DeploymentLog::record($deployment, 'info', 'lifecycle', 'Deployment ready');
 
-    $this->get(route('deployments.show', $deployment))
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->get(route('deployments.show', $deployment))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Deployments/Show')
@@ -204,4 +204,11 @@ test('show renders a destroyed row as destroyed and still queues a rebuild', fun
 
     $this->post(route('deployments.rebuild', $deployment))->assertRedirect(route('deployments.show', $deployment));
     Queue::assertPushed(RebuildDeploymentJob::class);
+});
+
+test('a member gets no manifest to edit, because only an admin saves it', function () {
+    $deployment = BranchDeployment::factory()->running()->create();
+
+    $this->get(route('deployments.show', $deployment))
+        ->assertInertia(fn (Assert $page) => $page->where('manifest', null));
 });

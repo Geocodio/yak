@@ -23,6 +23,8 @@ type Props = PageProps<{
     added: string[];
     catalog: AddableCatalog;
     sentryProjects: Fetched<SentryProjectOption[]>;
+    /** The repository a thread's Connect link names (preselected once the list loads) and that thread, where saving returns to. */
+    prefill: { repo: string | null; thread: string | null };
 }>;
 
 type BulkItem = {
@@ -36,7 +38,7 @@ type BulkItem = {
     pr_review_enabled: boolean;
 };
 
-type BulkPayload = { repositories: BulkItem[]; apply_to_open_prs: boolean; default_responsible_user_id: string | null };
+type BulkPayload = { thread: string | null; repositories: BulkItem[]; apply_to_open_prs: boolean; default_responsible_user_id: string | null };
 
 const FILTERS: { key: RepositoryFilter; label: string }[] = [
     { key: 'active', label: 'Active' },
@@ -79,7 +81,7 @@ async function detectCiSystem(fullName: string, signal: AbortSignal): Promise<{ 
     return { ciSystem: 'none' };
 }
 
-export default function Create({ options, currentUserId, installationUrl, added, catalog, sentryProjects }: Props) {
+export default function Create({ options, currentUserId, installationUrl, added, catalog, sentryProjects, prefill }: Props) {
     const userId = usePage<PageProps>().props.auth.user?.id;
     const sentryOptions = sentryProjects.data ?? [];
 
@@ -92,7 +94,7 @@ export default function Create({ options, currentUserId, installationUrl, added,
     const [responsibleUserId, setResponsibleUserId] = useState(currentUserId);
     const submittedOrder = useRef<string[]>([]);
     const now = useMemo(() => Date.now(), []);
-    const form = useForm<BulkPayload>({ repositories: [], apply_to_open_prs: true, default_responsible_user_id: null });
+    const form = useForm<BulkPayload>({ thread: prefill.thread, repositories: [], apply_to_open_prs: true, default_responsible_user_id: null });
 
     const repositories = catalog.repositories;
     const selected = useMemo(() => new Set(Object.keys(choices)), [choices]);
@@ -193,6 +195,20 @@ export default function Create({ options, currentUserId, installationUrl, added,
         runDetections();
     };
 
+    // The repository named in the link comes preselected once the list is ready (and the Sentry guess can see its projects).
+    const isPrefilled = useRef(false);
+
+    useEffect(() => {
+        const linked = prefill.repo === null ? undefined : repositories.find((repository) => repository.fullName.toLowerCase() === prefill.repo?.toLowerCase());
+
+        if (isPrefilled.current || linked === undefined || sentryProjects.state === 'loading') {
+            return;
+        }
+
+        isPrefilled.current = true;
+        selectMany([linked]);
+    }, [repositories, sentryProjects.state]);
+
     const change = (fullName: string, patch: Partial<RowChoice> | ((choice: RowChoice) => Partial<RowChoice>)) =>
         setChoices((current) => (current[fullName] === undefined ? current : { ...current, [fullName]: { ...current[fullName], ...(typeof patch === 'function' ? patch(current[fullName]) : patch) } }));
 
@@ -241,6 +257,7 @@ export default function Create({ options, currentUserId, installationUrl, added,
                     pr_review_enabled: choice.review,
                 };
             }),
+            thread: prefill.thread,
             apply_to_open_prs: applyToOpenPrs,
             default_responsible_user_id: responsibleUserId === '' ? null : responsibleUserId,
         }));

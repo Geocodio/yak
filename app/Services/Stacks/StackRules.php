@@ -2,6 +2,8 @@
 
 namespace App\Services\Stacks;
 
+use App\DataTransferObjects\RepositoryAccessResult;
+use App\Enums\RepositoryRole;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadOwnerSide;
 use App\Exceptions\StackRuleViolation;
@@ -11,6 +13,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\RepositoryAccess;
+use App\Services\Threads\Repos\RepositoryCardPublisher;
 use App\Services\Threads\ThreadAccess;
 
 /**
@@ -101,9 +104,10 @@ class StackRules
 
     /**
      * The slug of the other repository a child should build in, or null when
-     * the child stays in the parent's repo.
+     * the child stays in the parent's repo. With `$showsAccessCard`, a repository Yak can't reach also gets the card
+     * that connects it; a person's own sub-thread and a plan part only get the refusal.
      */
-    public function resolveChildRepo(Thread $parent, ThreadKind $kind, ?string $repo): ?string
+    public function resolveChildRepo(Thread $parent, ThreadKind $kind, ?string $repo, bool $showsAccessCard = false): ?string
     {
         $repo = trim((string) $repo);
 
@@ -115,10 +119,21 @@ class StackRules
             throw new StackRuleViolation('Only implement and research sub-threads take a repo.', personMessage: 'Only an implement or research sub-thread works in a repository of its own.', field: 'repo');
         }
 
-        $slug = Repository::selectable()->where(fn ($match) => $match->where('slug', $repo)->orWhere('github_full_name', $repo))->value('slug');
+        $lowered = mb_strtolower($repo);
+        $slug = Repository::selectable()->where(fn ($match) => $match->whereRaw('lower(slug) = ?', [$lowered])->orWhereRaw('lower(github_full_name) = ?', [$lowered]))->value('slug');
 
         if (! is_string($slug)) {
-            throw new StackRuleViolation("Yak cannot reach {$repo}. Add the repository to the Yak GitHub app first.", personMessage: "Yak cannot reach {$repo}. Ask an admin to add the repository to Yak's GitHub app.", field: 'repo');
+            if (preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', $repo) !== 1) {
+                throw new StackRuleViolation("{$repo} is not a repository. Give it as owner/name.", personMessage: "{$repo} is not a repository. Give it as owner/name.", field: 'repo');
+            }
+
+            $refusal = $this->publicRepoRefusal($parent, $repo);
+
+            if ($refusal !== null) {
+                throw new StackRuleViolation($refusal, personMessage: $refusal, field: 'repo');
+            }
+
+            $this->refuse($parent, $repo, app(RepositoryAccess::class)->check($repo), $showsAccessCard);
         }
 
         if ($slug === $parent->repo) {
@@ -134,10 +149,27 @@ class StackRules
         $access = app(RepositoryAccess::class)->check($slug);
 
         if (! $access->allowed) {
-            throw new StackRuleViolation("Yak cannot use {$slug} here. {$access->reason}", personMessage: (string) $access->reason, field: 'repo');
+            $this->refuse($parent, $slug, $access, $showsAccessCard);
         }
 
         return $slug;
+    }
+
+    /**
+     * Refuses a repository Yak can't reach. For Claude's own request it also shows the thread's people the card that
+     * gets the repository connected, and tells Claude to wait for it.
+     */
+    private function refuse(Thread $parent, string $slug, RepositoryAccessResult $access, bool $showsAccessCard): never
+    {
+        $reason = $access->reason ?? "Yak cannot reach {$slug}.";
+
+        if (! $showsAccessCard) {
+            throw new StackRuleViolation($reason, personMessage: $reason, field: 'repo');
+        }
+
+        app(RepositoryCardPublisher::class)->publishDenied($parent->id, $slug, RepositoryRole::Changes->value, null, $access);
+
+        throw new StackRuleViolation($access->agentMessage($slug), personMessage: $reason, field: 'repo');
     }
 
     /**

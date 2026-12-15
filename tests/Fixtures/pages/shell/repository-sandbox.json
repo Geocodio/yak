@@ -147,6 +147,7 @@
             "isPublic": false,
             "isVisibilityUnknown": false,
             "isActive": true,
+            "canEdit": true,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,
             "approval": {
@@ -209,7 +210,7 @@
             {
                 "status": "failed",
                 "id": "setup-row-link",
-                "url": "/repos/acme/api/runs/v63bz5xx",
+                "url": "/repos/acme/api/runs/bcs4954v",
                 "startedAgo": "0 seconds ago",
                 "duration": "1m"
             }
@@ -264,7 +265,7 @@
         "actionRuns": []
     },
     "url": "/repos/acme/api/settings/sandbox",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "c194c8ad462afc414f30f945b8e8fbc8",
     "sharedProps": [
         "errors",
         "userActionRuns",

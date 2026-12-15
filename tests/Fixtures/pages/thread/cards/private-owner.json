@@ -510,7 +510,7 @@
             "durationSeconds": 0,
             "costUsd": 0,
             "apiSpendUsd": 0,
-            "sessionId": "65e4cf0a-abc6-47a4-8142-77f2e9e3178c",
+            "sessionId": "518e9f99-71fd-4c34-8575-af6942347f4f",
             "startedAt": null,
             "completedAt": null,
             "errorLog": null,
@@ -577,7 +577,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "7b5dfc63b0a1a7d3d9d21d494a13ec4f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -780,7 +780,8 @@
                 "/repo/.env"
             ],
             "memoryFolder": null,
-            "memoryFiles": []
+            "memoryFiles": [],
+            "hasApiResponses": false
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

@@ -147,6 +147,7 @@
             "isPublic": false,
             "isVisibilityUnknown": false,
             "isActive": true,
+            "canEdit": true,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,
             "approval": {
@@ -396,7 +397,7 @@
         }
     },
     "url": "/repos/acme/app/approvals",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "c194c8ad462afc414f30f945b8e8fbc8",
     "sharedProps": [
         "errors",
         "userActionRuns",

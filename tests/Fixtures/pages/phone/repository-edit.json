@@ -147,6 +147,7 @@
             "isPublic": false,
             "isVisibilityUnknown": false,
             "isActive": true,
+            "canEdit": false,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,
             "approval": {
@@ -332,7 +333,7 @@
         "actionRuns": []
     },
     "url": "/repos/a-repository-with-a-deliberately-long-slug-name/edit",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "c194c8ad462afc414f30f945b8e8fbc8",
     "sharedProps": [
         "errors",
         "userActionRuns",

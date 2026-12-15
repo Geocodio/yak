@@ -20,7 +20,7 @@ type Props = PageProps<{
     deployment: DeploymentDetail;
     apps: DeploymentApp[];
     hibernation: HibernationData;
-    manifest: ManifestData;
+    manifest: ManifestData | null;
     shareLink: ShareLinkData;
     mintedUrl: string | null;
     logs: DeploymentLogEntry[];
@@ -144,7 +144,7 @@ export default function Show({ deployment, apps, hibernation, manifest, shareLin
                             <div className="flex flex-col gap-4">
                                 {apps.length >= 2 && <AppsCard apps={apps} />}
                                 <HibernationCard deploymentId={deployment.id} hibernation={hibernation} />
-                                <ManifestCard repoSlug={deployment.repoSlug} manifest={manifest} />
+                                {manifest !== null && <ManifestCard repoSlug={deployment.repoSlug} manifest={manifest} />}
                                 <ShareLinkCard deploymentId={deployment.id} shareLink={shareLink} mintedUrl={mintedUrl} />
                             </div>
                         )}

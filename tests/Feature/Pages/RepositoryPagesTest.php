@@ -29,7 +29,7 @@ use Tests\Support\SavedPage;
  */
 beforeEach(function (): void {
     SavedPage::start();
-    $this->jane = User::factory()->create(['name' => 'Jane Cooper', 'email' => 'jane@example.com']);
+    $this->jane = User::factory()->admin()->create(['name' => 'Jane Cooper', 'email' => 'jane@example.com']);
     $this->actingAs($this->jane);
     $this->repository = Repository::factory()->create(['slug' => 'acme/site', 'name' => 'Site', 'ci_system' => 'github_actions', 'sandbox_snapshot' => 'acme-site-v1', 'sandbox_base_version' => 6, 'test_command' => 'make test']);
     fakeYakFiles([]);
@@ -61,6 +61,8 @@ it('saves the repository list and the add repository page', function (): void {
             TaskRun::factory()->create(['yak_task_id' => YakTask::factory()->create(['thread_id' => $thread->id])->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
         }
     }
+
+    $this->jane->forceFill(['is_admin' => true])->save();
 
     SavedPage::matches('repositories/index', $this->get(route('repos')), ['/threads/list' => route('threads.list', ['filter' => 'review'])]);
 });

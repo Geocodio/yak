@@ -18,7 +18,7 @@ beforeEach(function () {
 it('queues the removal of the data when a repository is deleted, and drops the rows', function () {
     Queue::fake();
     linkGitHubPerson();
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->create(['is_admin' => true]));
     $repository = Repository::factory()->create(['slug' => 'demo']);
     $dataset = Dataset::factory()->command()->create(['repository_id' => $repository->id, 'volume_name' => 'yak-data-1-demo']);
     DatasetVersion::factory()->create(['dataset_id' => $dataset->id, 'version' => '20261201-000000']);

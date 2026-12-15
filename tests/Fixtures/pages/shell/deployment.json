@@ -140,7 +140,7 @@
             "maxFileBytes": 10485760
         },
         "deployment": {
-            "id": "g272tx4s",
+            "id": "59c3ykzb",
             "hostname": "commodi-fugiat-at-quia.yak.example.com",
             "url": "https://commodi-fugiat-at-quia.yak.example.com",
             "repoSlug": "acme/site",
@@ -170,20 +170,14 @@
             "timeout": "15m",
             "destroyDays": 7
         },
-        "manifest": {
-            "port": 80,
-            "healthProbePath": "/",
-            "coldStart": "",
-            "checkoutRefresh": "",
-            "wakeTimeoutSeconds": 120
-        },
+        "manifest": null,
         "shareLink": null,
         "mintedUrl": null,
         "logs": [],
         "pollInterval": 15000
     },
-    "url": "/deployments/g272tx4s",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "url": "/deployments/59c3ykzb",
+    "version": "c194c8ad462afc414f30f945b8e8fbc8",
     "sharedProps": [
         "errors",
         "userActionRuns",

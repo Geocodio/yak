@@ -38,6 +38,7 @@ import stack from './stack'
 import preview from './preview'
 import files from './files'
 import terminalSessions from './terminal-sessions'
+import repositoryAccessE0c408 from './repository-access'
 import repositories from './repositories'
 import pullRequests from './pull-requests'
 /**
@@ -1389,7 +1390,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:668
+* @see routes/web.php:694
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1403,7 +1404,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:668
+* @see routes/web.php:694
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1429,7 +1430,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:668
+* @see routes/web.php:694
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1438,7 +1439,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:668
+* @see routes/web.php:694
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1507,7 +1508,7 @@ const threads = {
     preview: Object.assign(preview, preview),
     files: Object.assign(files, files),
     terminalSessions: Object.assign(terminalSessions, terminalSessions),
-    repositoryAccess: Object.assign(repositoryAccess, repositoryAccess),
+    repositoryAccess: Object.assign(repositoryAccess, repositoryAccessE0c408),
     existingWork: Object.assign(existingWork, existingWork),
     myPullRequests: Object.assign(myPullRequests, myPullRequests),
     repositorySetup: Object.assign(repositorySetup, repositorySetup),

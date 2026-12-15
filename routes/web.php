@@ -147,6 +147,7 @@ use App\Http\Controllers\Threads\ThreadPullRequestController;
 use App\Http\Controllers\Threads\ThreadQueueController;
 use App\Http\Controllers\Threads\ThreadQueuedMessageController;
 use App\Http\Controllers\Threads\ThreadReopenController;
+use App\Http\Controllers\Threads\ThreadRepositoryAccessController;
 use App\Http\Controllers\Threads\ThreadRepositoryAnswerController;
 use App\Http\Controllers\Threads\ThreadRepositoryController;
 use App\Http\Controllers\Threads\ThreadRepositoryProgressController;
@@ -221,23 +222,27 @@ Route::middleware(['auth'])->group(function () {
     Route::get('analytics', AnalyticsController::class)->name('analytics');
 
     Route::get('repos', [RepositoryController::class, 'index'])->name('repos');
-    Route::get('repos/create', [RepositoryController::class, 'create'])->name('repos.create');
-    Route::post('repos', [RepositoryController::class, 'store'])->name('repos.store');
-    Route::post('repos/bulk', [BulkRepositoryController::class, 'store'])->name('repos.bulk-store');
-    Route::get('repos/adding', [BulkRepositoryController::class, 'adding'])->name('repos.adding');
-    Route::get('repos/github-search', GitHubRepoSearchController::class)->name('repos.github-search');
-    Route::get('repos/github-detect', GitHubCiDetectController::class)->name('repos.github-detect');
+    Route::get('repos/create', [RepositoryController::class, 'create'])->middleware('can:manageRepositories')->name('repos.create');
+    Route::post('repos', [RepositoryController::class, 'store'])->middleware('can:manageRepositories')->name('repos.store');
+    Route::post('repos/bulk', [BulkRepositoryController::class, 'store'])->middleware('can:manageRepositories')->name('repos.bulk-store');
+    Route::get('repos/adding', [BulkRepositoryController::class, 'adding'])->middleware('can:manageRepositories')->name('repos.adding');
+    Route::get('repos/github-search', GitHubRepoSearchController::class)->middleware('can:manageRepositories')->name('repos.github-search');
+    Route::get('repos/github-detect', GitHubCiDetectController::class)->middleware('can:manageRepositories')->name('repos.github-detect');
     Route::post('repos/{repository}/dataset/enable', [RepositoryDatasetController::class, 'enable'])
         ->name('repos.dataset.enable')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/dataset/disable', [RepositoryDatasetController::class, 'disable'])
         ->name('repos.dataset.disable')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/dataset/retry', [RepositoryDatasetController::class, 'retry'])
         ->name('repos.dataset.retry')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/sentry-alerts/retry', [SentryAlertController::class, 'retry'])
         ->name('repos.sentry-alerts.retry')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::get('repos/{repository}/edit', [RepositoryController::class, 'edit'])
         ->name('repos.edit')
@@ -250,12 +255,15 @@ Route::middleware(['auth'])->group(function () {
         ->where('repository', '.+');
     Route::put('repos/{repository}/approvals', [ApprovalSettingsController::class, 'update'])
         ->name('repos.approvals.update')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/approvals/check', [ApprovalSettingsController::class, 'check'])
         ->name('repos.approvals.check')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/approvals/review/{number}', [ApprovalSettingsController::class, 'review'])
         ->name('repos.approvals.review')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+')
         ->whereNumber('number');
     Route::get('repos/{repository}/runs', [RepositoryRunController::class, 'show'])
@@ -269,7 +277,7 @@ Route::middleware(['auth'])->group(function () {
         ->where('repository', '.+');
     Route::post('repos/{repository}/runs/{task}/retry', [RepositoryRunController::class, 'retry'])
         ->name('repos.runs.retry')
-        ->middleware('task.drive')
+        ->middleware(['can:manageRepositories', 'task.drive'])
         ->where('repository', '.+');
     Route::get('repos/{repository}/settings/{section}', [RepositorySettingsController::class, 'show'])
         ->name('repos.settings.show')
@@ -277,33 +285,43 @@ Route::middleware(['auth'])->group(function () {
         ->whereIn('section', ['review', 'previews', 'sandbox', 'accounts', 'danger']);
     Route::patch('repos/{repository}', [RepositoryController::class, 'update'])
         ->name('repos.update')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::delete('repos/{repository}', [RepositoryController::class, 'destroy'])
         ->name('repos.destroy')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/toggle-active', [RepositoryActionController::class, 'toggleActive'])
         ->name('repos.toggle-active')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/rerun-setup', [RepositoryActionController::class, 'rerunSetup'])
         ->name('repos.rerun-setup')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/config/refresh', [RepositoryActionController::class, 'refreshConfig'])
         ->name('repos.config.refresh')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/config/migrate', [RepositoryActionController::class, 'migrateConfig'])
         ->name('repos.config.migrate')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/review-open-prs', [RepositoryActionController::class, 'reviewOpenPrs'])
         ->name('repos.review-open-prs')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/concerns/draft', [RepositoryActionController::class, 'draftConcerns'])
         ->name('repos.concerns.draft')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/rebuild-deployments', [RepositoryActionController::class, 'rebuildDeployments'])
         ->name('repos.rebuild-deployments')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::put('repos/{repository}/manifest', [ManifestController::class, 'update'])
         ->name('repos.manifest.update')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
 
     Route::get('observations', ObservationController::class)->name('observations');
@@ -647,6 +665,14 @@ Route::middleware(['auth'])->group(function () {
     Route::get('threads/new/repository-setup', RepositorySetupStatusController::class)
         ->middleware('throttle:60,1')
         ->name('threads.repository-setup');
+
+    Route::post('threads/{thread}/repository-access/ask', [ThreadRepositoryAccessController::class, 'ask'])
+        ->middleware('throttle:10,1')
+        ->name('threads.repository-access.ask');
+
+    Route::post('threads/{thread}/repository-access/check', [ThreadRepositoryAccessController::class, 'check'])
+        ->middleware('throttle:10,1')
+        ->name('threads.repository-access.check');
 
     Route::get('threads/{thread}/repositories', ThreadRepositoryProgressController::class)
         ->name('threads.repositories.progress');
