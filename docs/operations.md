@@ -78,7 +78,7 @@ Queue depth, throughput and worker state show on the System page.
 | `yak:check-stack-usage` | every 5 minutes | Alert the owner of a stack that crossed its turn, hour or sub-thread mark. |
 | `deployments:watchdog-stuck` | every 10 minutes | Recover deployments stuck while starting or destroying. |
 | `yak:timeout-ci` | every 15 minutes | Advance or fail tasks stuck awaiting CI past `YAK_CI_TIMEOUT_MINUTES` (30). |
-| `yak:healthcheck` | every 15 minutes | Run the health checks and alert Slack on failure. |
+| `yak:healthcheck --exit-zero` | every 15 minutes | Run the health checks and alert Slack on failure. Exits 0 so a failing check is not also reported as a failed scheduled command. |
 | `yak:scan-ci` | every 2 hours | Scan CI logs for flaky tests and create fix tasks. |
 | `yak:cleanup` | hourly | Expire unanswered clarifications and remind about open ones. |
 | `yak:cleanup-sandboxes` | hourly | Delete leftover sandbox containers from aborted runs. |

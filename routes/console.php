@@ -34,7 +34,9 @@ Schedule::command('yak:reap-orphaned-tasks')->everyFiveMinutes()->withoutOverlap
 Schedule::command('yak:reap-lost-pending')->everyFiveMinutes()->withoutOverlapping(30);
 Schedule::command('yak:timeout-ci')->everyFifteenMinutes();
 Schedule::command('yak:recover-stopped-tasks')->everyFifteenMinutes()->withoutOverlapping(45);
-Schedule::command('yak:healthcheck')->everyFifteenMinutes();
+// Failing checks reach Slack through the command itself; a non-zero exit would make the
+// scheduler report every failing run, even a single blip, as an exception.
+Schedule::command('yak:healthcheck --exit-zero')->everyFifteenMinutes();
 Schedule::command('yak:scan-ci')->everyTwoHours()->withoutOverlapping(180);
 Schedule::command('yak:observations:prune')->daily();
 Schedule::command('yak:telemetry:prune')->daily();
