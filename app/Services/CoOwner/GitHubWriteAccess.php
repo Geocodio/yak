@@ -7,12 +7,11 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
-use Illuminate\Support\Facades\Cache;
 
 /**
  * Whether a Yak user can write to a repository on GitHub. Checked by GitHub
  * user id, so a renamed login still resolves. Every failure is `error`, which
- * callers treat as no access.
+ * callers treat as no access: an unread or unreachable value never grants it.
  */
 class GitHubWriteAccess
 {
@@ -31,22 +30,23 @@ class GitHubWriteAccess
             return 'unlinked';
         }
 
-        $key = $this->cacheKey($repository, $user);
-        $cached = Cache::get($key);
-        if (is_string($cached)) {
-            return $cached;
+        $key = self::readKey($repository, $user);
+        $peeked = RemoteRead::peek($key, self::FRESH_SECONDS);
+
+        if ($peeked !== null) {
+            return $peeked['state'] === 'ready' && is_string($peeked['data']) ? $peeked['data'] : 'error';
         }
 
         try {
             $result = $this->lookup($repository, $user, $isTimeBounded);
         } catch (\Throwable $exception) {
             report($exception);
-            Cache::put($key, 'error', now()->addMinute());
+            RemoteRead::putFailure($key, 'GitHub did not answer.');
 
             return 'error';
         }
 
-        Cache::put($key, $result, now()->addMinutes(10));
+        RemoteRead::put($key, $result);
 
         return $result;
     }
@@ -85,7 +85,7 @@ class GitHubWriteAccess
         $repositoryId = $repository->id;
         $userId = $user->id;
         $fetched = RemoteRead::read(
-            $this->readKey($repository, $user),
+            self::readKey($repository, $user),
             self::FRESH_SECONDS,
             static function () use ($repositoryId, $userId): string {
                 try {
@@ -116,8 +116,7 @@ class GitHubWriteAccess
 
     public function forget(Repository $repository, User $user): void
     {
-        Cache::forget($this->cacheKey($repository, $user));
-        RemoteRead::forget($this->readKey($repository, $user));
+        RemoteRead::forget(self::readKey($repository, $user));
     }
 
     /** @param array<string, mixed>|null $permission */
@@ -131,13 +130,11 @@ class GitHubWriteAccess
             || data_get($permission, 'user.permissions.push') === true;
     }
 
-    private function readKey(Repository $repository, User $user): string
+    /**
+     * The one cache entry of a person's access to a repository, read by pages and by the checks that gate an action.
+     */
+    public static function readKey(Repository $repository, User $user): string
     {
         return "co-owner-write-access:{$repository->id}:{$user->github_id}";
-    }
-
-    private function cacheKey(Repository $repository, User $user): string
-    {
-        return "co-owner:write-access:{$repository->id}:{$user->github_id}";
     }
 }

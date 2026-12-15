@@ -71,7 +71,7 @@ class ExistingWorkController extends Controller
         $fetched = RemoteRead::read($key, self::FRESH_SECONDS, $fetch, $audience);
 
         if ($isRetry && $fetched['state'] === 'unreachable') {
-            RemoteRead::forget($key);
+            RemoteRead::retry($key, $fetched);
             $fetched = RemoteRead::read($key, self::FRESH_SECONDS, $fetch, $audience);
         }
 

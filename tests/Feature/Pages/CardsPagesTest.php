@@ -29,6 +29,7 @@ use App\Models\ThreadRestoreStep;
 use App\Models\ThreadSession;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteRead;
 use App\Services\SessionStore\SessionStore;
 use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadPublishGuard;
@@ -114,7 +115,7 @@ function heldForCoOwner(): array
         'deletions' => 2,
         'file_count' => 3,
     ]);
-    Cache::put("co-owner:write-access:{$repository->id}:" . test()->jane->github_id, 'write', now()->addMinutes(10));
+    Cache::put("co-owner-write-access:{$repository->id}:" . test()->jane->github_id, 'write', now()->addMinutes(10));
 
     return [$thread, $request];
 }
@@ -172,7 +173,7 @@ it('saves an early warning that the requester answers', function (): void {
     $repository = cardsRepository();
     [$thread] = savedCardsThread([], 'running', ['early_warning' => ['areas' => [['name' => 'API response pipeline', 'risk' => 'high']], 'state' => 'shown'], 'started_by_user_id' => test()->jane->id]);
     $sam = User::factory()->withGitHub(11, 'sam-lee')->create(['name' => 'Sam Lee']);
-    Cache::put("co-owner:write-access:{$repository->id}:{$sam->github_id}", 'write', now()->addMinutes(10));
+    RemoteRead::put("co-owner-write-access:{$repository->id}:{$sam->github_id}", 'write');
 
     landBackgroundReads($thread, [route('threads.co-owner.candidates', $thread)]);
 

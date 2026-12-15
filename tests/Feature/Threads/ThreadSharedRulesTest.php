@@ -22,9 +22,9 @@ use App\Models\ThreadEvent;
 use App\Models\User;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadMessageSender;
 use Illuminate\Http\Client\Factory;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -205,7 +205,7 @@ describe('early warning', function () {
 
     function sharedRulesGrant(Repository $repository, User $user, string $access = 'write'): void
     {
-        Cache::put("co-owner:write-access:{$repository->id}:{$user->github_id}", $access, now()->addMinutes(10));
+        RemoteRead::put("co-owner-write-access:{$repository->id}:{$user->github_id}", $access);
     }
 
     it('carries the repository name, the areas and no tagged name', function () {
