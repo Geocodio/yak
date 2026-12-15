@@ -111,7 +111,8 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
             sessions: sessions, poster: notificationPoster, events: { await $0.desktopEvents() },
             open: { path, installation in opening.open(path: path, in: installation) },
             setNeedsYouCount: { [weak tasks] in tasks?.setNeedsYouCount($0, $1) },
-            refresh: { [weak tasks] in tasks?.refreshNow($0) })
+            refresh: { [weak tasks] in tasks?.refreshNow($0) },
+            setChannelLive: { [weak tasks] in tasks?.setChannelLive($0, $1) })
         notifications = desktopNotifications
         notificationPoster.onClick = { [weak desktopNotifications] in desktopNotifications?.handleClick(userInfo: $0) }
         menuBar = MenuBarController(model: tasks, actions: menuActions(tasks: tasks))

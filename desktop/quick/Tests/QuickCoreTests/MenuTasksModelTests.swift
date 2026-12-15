@@ -100,6 +100,26 @@ struct MenuTasksModelTests {
         #expect(world.model.tasks.working.rows.map(\.title) == ["Remove the banner"])
     }
 
+    @Test func aLiveChannelSlowsTheClosedPollToFiveMinutesAndLosingItAsksAtOnce() async throws {
+        let world = try await world()
+        defer { world.model.stop() }
+        let transport = world.harness.transport
+        await waitUntil("first request") { transport.count("threads") == 1 }
+        await waitForSleep(world)
+        world.model.setChannelLive(world.instance.id, true)
+        // The sleeping 60 s wait ends, and the next wait is five minutes.
+        await world.clock.advance(by: .seconds(60))
+        await waitUntil("second request") { transport.count("threads") == 2 }
+        await waitForSleep(world)
+        await world.clock.advance(by: .seconds(299))
+        await settle()
+        #expect(transport.count("threads") == 2)
+        world.model.setChannelLive(world.instance.id, false)
+        await waitUntil("asked at once when the channel is lost") { transport.count("threads") == 3 }
+        world.model.setMenuOpen(true)
+        await waitUntil("asked at once on opening") { transport.count("threads") == 4 }
+    }
+
     @Test func onlyOneRequestIsOnItsWayPerInstallation() async throws {
         let gate = Gate()
         let world = try await world(threads: .gated(gate, 200, Self.working))

@@ -269,6 +269,8 @@ struct MenuRefreshTests {
     @Test func successAsksAgainAtTheRateOfTheMenu() {
         #expect(MenuRefresh.delay(after: .answered, isMenuOpen: true) == .seconds(5))
         #expect(MenuRefresh.delay(after: .answered, isMenuOpen: false) == .seconds(60))
+        #expect(MenuRefresh.delay(after: .answered, isMenuOpen: false, isChannelLive: true) == .seconds(300))
+        #expect(MenuRefresh.delay(after: .answered, isMenuOpen: true, isChannelLive: true) == .seconds(5))
     }
 
     @Test func aFailureTheNetworkCausesKeepsTheRate() {

@@ -86,17 +86,21 @@ struct DesktopNotifierTests {
         let (stream, feed) = AsyncStream<PersonChannelMessage>.makeStream()
         var counts: [Int] = []
         var refreshed = 0
+        var live: [Bool] = []
         let notifications = DesktopNotifications(
             sessions: harness.sessions, poster: poster, events: { _ in stream }, open: { _, _ in },
-            setNeedsYouCount: { _, count in counts.append(count) }, refresh: { _ in refreshed += 1 })
+            setNeedsYouCount: { _, count in counts.append(count) }, refresh: { _ in refreshed += 1 },
+            setChannelLive: { _, isLive in live.append(isLive) })
         notifications.start()
         feed.yield(.subscribed)
         await waitUntil("the permission is asked") { poster.requests == 1 }
         feed.yield(.notification(notification(count: 3)))
         feed.yield(.needsYouChanged)
         feed.yield(.subscribed)
-        await waitUntil("the notification is posted") { poster.posted.count == 1 && refreshed == 3 }
-        #expect(counts == [3] && poster.requests == 1)
+        await waitUntil("the notification is posted") { poster.posted.count == 1 && refreshed == 4 }
+        #expect(counts == [3] && poster.requests == 1 && live.first == true)
+        feed.yield(.subscriptionFailed(nil))
+        await waitUntil("the channel is not live") { live.last == false }
         #expect(poster.posted.first?.userInfo[NotificationContent.installationKey] == instance.id.uuidString)
         notifications.stop()
     }
@@ -109,7 +113,7 @@ struct DesktopNotifierTests {
         let notifications = DesktopNotifications(
             sessions: harness.sessions, poster: FakePoster(), events: { _ in AsyncStream { _ in } },
             open: { path, installation in opened.append((path, installation.id)) }, setNeedsYouCount: { _, _ in },
-            refresh: { _ in })
+            refresh: { _ in }, setChannelLive: { _, _ in })
         let content = DesktopNotifier.content(for: notification(), installation: instance, connectedCount: 1)
         notifications.handleClick(userInfo: content.userInfo)
         #expect(opened.count == 1 && opened[0].0 == "/threads/abc12345#card-question" && opened[0].1 == instance.id)
@@ -126,7 +130,7 @@ struct DesktopNotifierTests {
         let poster = FakePoster()
         let notifications = DesktopNotifications(
             sessions: harness.sessions, poster: poster, events: { _ in AsyncStream { _ in } }, open: { _, _ in },
-            setNeedsYouCount: { _, _ in }, refresh: { _ in })
+            setNeedsYouCount: { _, _ in }, refresh: { _ in }, setChannelLive: { _, _ in })
         await notifications.handle(.notification(notification()), from: UUID())
         #expect(poster.posted.isEmpty)
     }

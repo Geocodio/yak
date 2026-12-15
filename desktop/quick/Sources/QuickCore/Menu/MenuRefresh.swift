@@ -11,11 +11,13 @@ public enum MenuRefresh {
 
     public static let openInterval: Duration = .seconds(5)
     public static let closedInterval: Duration = .seconds(60)
+    /// The closed rate while the desktop channel is subscribed: the channel brings the changes, the poll is a fallback.
+    public static let closedChannelInterval: Duration = .seconds(300)
 
     /// The wait before the next request. A result without data (429, 401, 403, 404, anything the server answers other
     /// than a 5xx) never asks faster than the closed rate, and a 429 follows its Retry-After.
-    public static func delay(after result: Result, isMenuOpen: Bool) -> Duration {
-        let rate = isMenuOpen ? openInterval : closedInterval
+    public static func delay(after result: Result, isMenuOpen: Bool, isChannelLive: Bool = false) -> Duration {
+        let rate = isMenuOpen ? openInterval : (isChannelLive ? closedChannelInterval : closedInterval)
         switch result {
         case .answered, .cancelled: return rate
         case .failed(let status, let retryAfter):

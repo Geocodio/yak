@@ -19,6 +19,8 @@ public final class MenuTasksModel {
         var nextAttempt: Date?
         /// No request before this time: the last answer had no data, or asked to wait.
         var pausedUntil: Date?
+        /// The desktop channel is subscribed, so the closed poll is only a fallback.
+        var isChannelLive = false
         var session: InstanceSession?
         var loop: Task<Void, Never>?
         var outboxTask: Task<Void, Never>?
@@ -94,6 +96,14 @@ public final class MenuTasksModel {
         guard known[id] != nil else { return }
         known[id]?.pushedNeedsYouCount = count
         recompute()
+    }
+
+    /// The desktop channel of an installation is subscribed or not. Losing it asks again at once, so the slow wait of a
+    /// live channel does not outlast it.
+    public func setChannelLive(_ id: UUID, _ isLive: Bool) {
+        guard known[id] != nil, known[id]?.isChannelLive != isLive else { return }
+        known[id]?.isChannelLive = isLive
+        if !isLive { refreshNow(id) }
     }
 
     // MARK: Following the installations
@@ -197,7 +207,8 @@ public final class MenuTasksModel {
                 // Without a client nothing is asked; the loop waits for a session change to start it again.
                 guard let result = await self.fetch(id, session) else { return }
                 guard !Task.isCancelled else { return }
-                let delay = MenuRefresh.delay(after: result, isMenuOpen: self.isMenuOpen)
+                let delay = MenuRefresh.delay(
+                    after: result, isMenuOpen: self.isMenuOpen, isChannelLive: self.known[id]?.isChannelLive ?? false)
                 let next = self.clock.now().addingTimeInterval(Double(delay.components.seconds))
                 self.known[id]?.nextAttempt = next
                 self.known[id]?.pausedUntil = MenuRefresh.pauses(result) ? next : nil

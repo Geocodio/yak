@@ -17,6 +17,7 @@ public final class DesktopNotifications {
     private let open: (String, Instance) -> Void
     private let setNeedsYouCount: (UUID, Int) -> Void
     private let refresh: (UUID) -> Void
+    private let setChannelLive: (UUID, Bool) -> Void
     private var subscriptions: [UUID: Subscription] = [:]
     private var watcher: Task<Void, Never>?
     private var hasAskedPermission = false
@@ -26,8 +27,9 @@ public final class DesktopNotifications {
         sessions: QuickSessions, poster: any NotificationPosting,
         events: @escaping (InstanceSession) async -> AsyncStream<PersonChannelMessage>,
         open: @escaping (String, Instance) -> Void, setNeedsYouCount: @escaping (UUID, Int) -> Void,
-        refresh: @escaping (UUID) -> Void
+        refresh: @escaping (UUID) -> Void, setChannelLive: @escaping (UUID, Bool) -> Void
     ) {
+        self.setChannelLive = setChannelLive
         self.sessions = sessions
         self.poster = poster
         self.events = events
@@ -85,10 +87,13 @@ public final class DesktopNotifications {
     private func drop(_ id: UUID) {
         subscriptions[id]?.task.cancel()
         subscriptions[id] = nil
+        setChannelLive(id, false)
     }
 
     private func streamEnded(_ id: UUID, token: UUID) {
-        if subscriptions[id]?.token == token { subscriptions[id] = nil }
+        guard subscriptions[id]?.token == token else { return }
+        subscriptions[id] = nil
+        setChannelLive(id, false)
     }
 
     private func askPermissionOnce() async {
@@ -105,14 +110,18 @@ public final class DesktopNotifications {
             let content = DesktopNotifier.content(
                 for: notification, installation: installation, connectedCount: subscriptions.count)
             await poster.post(content)
+            refresh(id)
         case .subscribed:
             // The first successful connect is the moment to ask; the channel also catches up on what was missed.
+            setChannelLive(id, true)
             await askPermissionOnce()
             refresh(id)
         case .needsYouChanged:
             refresh(id)
-        case .connection, .subscriptionFailed:
-            break
+        case .connection(let state):
+            if state != .live { setChannelLive(id, false) }
+        case .subscriptionFailed:
+            setChannelLive(id, false)
         }
     }
 
