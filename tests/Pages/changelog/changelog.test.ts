@@ -38,8 +38,18 @@ test.describe('the changelog', () => {
         await expect(page.getByTestId('changelog-last-visit')).toHaveCount(0);
     });
 
-    test('has no last visit line on a first visit', async ({ yak, page }) => {
+    test('marks the features that came out after the last visit as new', async ({ yak, page }) => {
+        await yak.open('changelog');
+        const features = page.getByTestId('changelog-feature');
+
+        await expect(features.filter({ hasText: 'Example feature gamma' }).getByTestId('changelog-new')).toHaveText('New');
+        await expect(features.filter({ hasText: 'Example feature alpha' }).getByTestId('changelog-new')).toHaveCount(0);
+    });
+
+    test('has no last visit line and nothing new on a first visit', async ({ yak, page }) => {
         await yak.open('changelog-first-visit');
+
+        await expect(page.getByTestId('changelog-new')).toHaveCount(0);
 
         await expect(page.getByTestId('changelog-day')).toHaveCount(2);
         await expect(page.getByTestId('changelog-last-visit')).toHaveCount(0);

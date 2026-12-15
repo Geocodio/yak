@@ -12,8 +12,8 @@ const TONE_CLASSES: Record<IconTone, string> = {
     ok: 'bg-ok-soft text-ok',
 };
 
-/** One feature: a tinted icon, the title, its points and a screenshot that opens full size. `order` staggers the fade in. */
-export function FeatureCard({ entry, order }: { entry: ChangelogEntryData; order: number }) {
+/** One feature: a tinted icon, the title with a New pill when it came out after the last visit, its points and a screenshot that opens full size. `order` staggers the fade in. */
+export function FeatureCard({ entry, order, isNew }: { entry: ChangelogEntryData; order: number; isNew: boolean }) {
     const Icon = changelogIcon(entry.icon);
     const style: CSSProperties = { animationDelay: `${Math.min(order, 8) * 60}ms` };
 
@@ -28,12 +28,13 @@ export function FeatureCard({ entry, order }: { entry: ChangelogEntryData; order
                     <Icon size={18} aria-hidden />
                 </span>
                 <h3 className="flex-1 text-[15.5px] font-semibold leading-[1.35] sm:text-[16.5px]">{entry.title}</h3>
+                {isNew ? <span className="shrink-0 rounded-pill bg-accent-soft px-[7px] py-0.5 text-[11px] font-semibold tracking-[0.03em] text-accent-text" data-testid="changelog-new">New</span> : null}
             </div>
             <div className="flex flex-col gap-3 sm:gap-4 sm:pl-12">
                 {entry.bulletsHtml.length > 0 ? (
                     <ul className="flex flex-col gap-1.5">
-                        {entry.bulletsHtml.map((html) => (
-                            <li key={html} className="flex gap-2.5">
+                        {entry.bulletsHtml.map((html, index) => (
+                            <li key={index} className="flex gap-2.5">
                                 <span aria-hidden className="mt-[9.5px] size-1 shrink-0 rounded-full bg-hair-strong" />
                                 <Prose html={html} className="min-w-0 flex-1 text-[14px] leading-[1.55] text-body/80" />
                             </li>

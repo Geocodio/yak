@@ -1,3 +1,4 @@
+import { isNewSince } from '@/components/changelog/changelogDates';
 import { FeatureCard } from '@/components/changelog/FeatureCard';
 import { FixList } from '@/components/changelog/FixList';
 import type { ChangelogDayData } from '@/types/changelog';
@@ -20,9 +21,9 @@ function DayDot({ isToday }: { isToday: boolean }) {
  * A day on the timeline: the date beside its cards from `sm` up, a header that sticks to the top on a phone. The
  * phone's header clears the navigation toggle in the corner.
  */
-export function ChangelogDay({ day, firstOrder }: { day: ChangelogDayData; firstOrder: number }) {
+export function ChangelogDay({ day, firstOrder, lastSeenAt }: { day: ChangelogDayData; firstOrder: number; lastSeenAt: string | null }) {
     return (
-        <section className="relative flex flex-col gap-3 sm:grid sm:grid-cols-[150px_minmax(0,1fr)] sm:gap-x-7" aria-label={`${day.label}, ${day.detail}`} data-testid="changelog-day">
+        <section className="relative flex flex-col gap-3 sm:grid sm:grid-cols-[150px_minmax(0,1fr)] sm:gap-x-7" data-testid="changelog-day">
             <div className="sticky top-0 z-[1] flex h-12 items-center gap-2.5 bg-app pl-11 sm:static sm:h-auto sm:flex-row-reverse sm:items-start sm:gap-3.5 sm:bg-transparent sm:py-0 sm:pl-0 sm:pt-2">
                 <span className="flex sm:mt-[5px]"><DayDot isToday={day.isToday} /></span>
                 <h2 className="flex items-baseline gap-2.5 sm:flex-1 sm:flex-col sm:items-end sm:gap-0.5 sm:text-right">
@@ -31,7 +32,7 @@ export function ChangelogDay({ day, firstOrder }: { day: ChangelogDayData; first
                 </h2>
             </div>
             <div className="flex min-w-0 flex-col gap-3 sm:gap-3.5">
-                {day.features.map((entry, index) => <FeatureCard key={entry.slug} entry={entry} order={firstOrder + index} />)}
+                {day.features.map((entry, index) => <FeatureCard key={entry.slug} entry={entry} order={firstOrder + index} isNew={isNewSince(entry, lastSeenAt)} />)}
                 {day.fixes.length > 0 ? <FixList fixes={day.fixes} /> : null}
             </div>
         </section>

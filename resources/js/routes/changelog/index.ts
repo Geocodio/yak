@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../wayfinder'
 /**
 * @see \App\Http\Controllers\ChangelogController::latest
-* @see app/Http/Controllers/ChangelogController.php:42
+* @see app/Http/Controllers/ChangelogController.php:43
 * @route '/changelog/latest'
 */
 export const latest = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ latest.definition = {
 
 /**
 * @see \App\Http\Controllers\ChangelogController::latest
-* @see app/Http/Controllers/ChangelogController.php:42
+* @see app/Http/Controllers/ChangelogController.php:43
 * @route '/changelog/latest'
 */
 latest.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ latest.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\ChangelogController::latest
-* @see app/Http/Controllers/ChangelogController.php:42
+* @see app/Http/Controllers/ChangelogController.php:43
 * @route '/changelog/latest'
 */
 latest.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ latest.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\ChangelogController::latest
-* @see app/Http/Controllers/ChangelogController.php:42
+* @see app/Http/Controllers/ChangelogController.php:43
 * @route '/changelog/latest'
 */
 latest.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
