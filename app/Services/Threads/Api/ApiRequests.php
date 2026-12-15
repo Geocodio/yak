@@ -468,10 +468,10 @@ class ApiRequests
                     return $existing;
                 }
 
-                $before = ThreadApiRequest::query()->where('thread_id', $thread->id)->count();
+                $before = ThreadApiRequest::query()->where('thread_id', $thread->id)->where('is_kept', true)->count();
                 $request = $resolveRequest();
 
-                if ($before >= self::MAXIMUM_REQUESTS && ThreadApiRequest::query()->where('thread_id', $thread->id)->count() > $before) {
+                if ($before >= self::MAXIMUM_REQUESTS && ThreadApiRequest::query()->where('thread_id', $thread->id)->where('is_kept', true)->count() > $before) {
                     throw new ApiRequestRefused('This thread has ' . self::MAXIMUM_REQUESTS . ' requests. Delete some first.');
                 }
 
@@ -547,7 +547,7 @@ class ApiRequests
     }
 
     /** The app a send names; none means the default app, which is named in the settings when they declare apps. */
-    private function appNamed(Thread $thread, ?string $app): string
+    public function appNamed(Thread $thread, ?string $app): string
     {
         return $app ?? app(ThreadPreviewDevServer::class)->cachedManifest($thread)?->app(null)->name ?? 'default';
     }

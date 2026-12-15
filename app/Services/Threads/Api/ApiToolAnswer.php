@@ -9,6 +9,7 @@ use App\Models\Thread;
 use App\Models\ThreadApiRequest;
 use App\Models\ThreadApiResponse;
 use App\Services\Threads\YakToolAnswers;
+use Throwable;
 
 /**
  * Answers Claude's `send_api_request` call from the stored row, which is already redacted: the row has status, headers,
@@ -20,7 +21,8 @@ class ApiToolAnswer
 
     public function __construct(private readonly YakToolAnswers $answers) {}
 
-    public function send(?ThreadApiResponse $response): void
+    /** A hidden request is deleted once its answer was sent, or at the last try when `$isLastTry`. */
+    public function send(?ThreadApiResponse $response, bool $isLastTry = false): void
     {
         if ($response === null || $response->sent_by !== ApiRequestSender::Yak || ! $response->state->isFinal()) {
             return;
@@ -32,9 +34,20 @@ class ApiToolAnswer
             if ($thread !== null) {
                 $this->answers->answer($thread, $response->client_key, $this->resultFor($response));
             }
-        } finally {
-            ThreadApiRequest::query()->whereKey($response->thread_api_request_id)->where('is_kept', false)->delete();
+        } catch (Throwable $exception) {
+            if ($isLastTry) {
+                $this->discard($response);
+            }
+
+            throw $exception;
         }
+
+        $this->discard($response);
+    }
+
+    private function discard(ThreadApiResponse $response): void
+    {
+        ThreadApiRequest::query()->whereKey($response->thread_api_request_id)->where('is_kept', false)->delete();
     }
 
     public function resultFor(ThreadApiResponse $response): YakToolResult

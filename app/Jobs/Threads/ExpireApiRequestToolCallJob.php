@@ -7,6 +7,7 @@ use App\Enums\ApiResponseState;
 use App\Models\Thread;
 use App\Models\ThreadApiResponse;
 use App\Services\Threads\Api\ApiRequests;
+use App\Services\Threads\Api\ApiToolAnswer;
 use App\Services\Threads\YakToolAnswers;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -22,16 +23,29 @@ class ExpireApiRequestToolCallJob implements ShouldQueue
 
     public const SECONDS = 100;
 
+    /** The job runs a little before the 100 seconds so that a busy queue still answers before the runner gives up at 120. */
+    public const DELAY_SECONDS = 90;
+
     public int $tries = 1;
 
-    public function __construct(public readonly int $threadId, public readonly string $callId) {}
+    public function __construct(public readonly int $threadId, public readonly string $callId)
+    {
+        $this->onQueue('yak-api-requests');
+    }
 
-    public function handle(YakToolAnswers $answers, ApiRequests $requests): void
+    public function handle(YakToolAnswers $answers, ApiRequests $requests, ApiToolAnswer $toolAnswer): void
     {
         $thread = Thread::query()->withoutGlobalScopes()->find($this->threadId);
         $response = ThreadApiResponse::query()->where('thread_id', $this->threadId)->where('client_key', $this->callId)->first();
 
-        if ($thread === null || $response === null || $response->state->isFinal()) {
+        if ($thread === null || $response === null) {
+            return;
+        }
+
+        // A final row whose answer was not sent yet (the send failed) is answered again; the claim makes it once.
+        if ($response->state->isFinal()) {
+            $toolAnswer->send($response, isLastTry: true);
+
             return;
         }
 
@@ -43,6 +57,7 @@ class ExpireApiRequestToolCallJob implements ShouldQueue
 
         if (! $isSending) {
             $requests->cancel($response);
+            $toolAnswer->send($response->fresh(), isLastTry: true);
         }
     }
 }

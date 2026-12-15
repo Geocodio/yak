@@ -86,7 +86,7 @@ class ApiRequestToolRouter implements YakToolRouter
             ThreadApiResponse::query()->whereKey($response->id)->update(['shown_paths' => json_encode(array_values($shows))]);
         }
 
-        ExpireApiRequestToolCallJob::dispatch($thread->id, $call->callId)->delay(now()->addSeconds(ExpireApiRequestToolCallJob::SECONDS))->afterCommit();
+        ExpireApiRequestToolCallJob::dispatch($thread->id, $call->callId)->delay(now()->addSeconds(ExpireApiRequestToolCallJob::DELAY_SECONDS))->afterCommit();
 
         return YakToolResult::pending();
     }
@@ -131,18 +131,15 @@ class ApiRequestToolRouter implements YakToolRouter
     /** The kept requests of this turn, with the one that the call would add. A name that was already sent in the turn is not another one. */
     private function isOverTheLimit(Thread $thread, ?int $turnId, string $name, ?string $app): bool
     {
-        if ($turnId === null) {
-            return false;
-        }
-
         $inTurn = ThreadApiRequest::query()
             ->where('thread_id', $thread->id)
             ->where('created_by', ApiRequestSender::Yak->value)
             ->where('is_kept', true)
-            ->whereHas('responses', fn ($query) => $query->where('task_run_id', $turnId))
+            ->whereHas('responses', fn ($query) => $turnId === null ? $query->whereNull('task_run_id') : $query->where('task_run_id', $turnId))
             ->get(['name', 'app']);
 
-        $sameName = $inTurn->contains(fn (ThreadApiRequest $request): bool => $request->name === $name && $request->app === ($app ?? app(ThreadPreviewDevServer::class)->cachedManifest($thread)?->app(null)->name ?? 'default'));
+        $appName = app(ApiRequests::class)->appNamed($thread, $app);
+        $sameName = $inTurn->contains(fn (ThreadApiRequest $request): bool => $request->name === $name && $request->app === $appName);
 
         return ! $sameName && $inTurn->count() >= self::KEPT_PER_TURN;
     }

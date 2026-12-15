@@ -813,7 +813,7 @@ class Thread extends Model
      */
     public function apiRequests(): HasMany
     {
-        return $this->hasMany(ThreadApiRequest::class);
+        return $this->hasMany(ThreadApiRequest::class)->where('is_kept', true);
     }
 
     /**
