@@ -39,6 +39,7 @@
                     "pullRequests": [],
                     "isPrivate": false,
                     "isShared": false,
+                    "isPublic": false,
                     "isUnattended": false,
                     "isStarred": false,
                     "canDelete": true,
@@ -567,7 +568,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "0b5e3842e98570e34ed579ffcdda2508",
+    "version": "ad4d8ec2d7c0ba4f166de91abeb1521c",
     "sharedProps": [
         "errors",
         "auth",
