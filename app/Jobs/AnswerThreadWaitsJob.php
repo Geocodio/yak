@@ -35,6 +35,11 @@ class AnswerThreadWaitsJob implements ShouldQueue
             $thread = Thread::query()->withoutGlobalScopes()->find($wait->thread_id);
 
             if ($thread === null || $wait->generation !== $thread->runner_generation) {
+                // Nobody reads this call any more; once its time has passed it leaves the scan for good.
+                if ($wait->wait_until === null || now()->greaterThanOrEqualTo($wait->wait_until)) {
+                    DB::table('thread_tool_calls')->where('id', $wait->id)->whereNull('answered_at')->update(['answered_at' => now()]);
+                }
+
                 continue;
             }
 

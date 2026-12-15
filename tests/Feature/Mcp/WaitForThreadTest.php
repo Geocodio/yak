@@ -141,3 +141,24 @@ it('lets a device wait end when the target changes during the wait', function ()
 
     expect($text)->toContain('finished a turn');
 });
+
+it('does not let a stale wait of the target block a new wait', function () {
+    waitCall($this->target, $this->waiter, 'old-call');
+    DB::table('thread_tool_calls')->where('call_id', 'old-call')->update(['waits_for_thread_id' => $this->waiter->id, 'wait_snapshot' => 'x', 'wait_until' => now()->subMinute(), 'pending_at' => now()->subMinutes(3)]);
+
+    expect(waitCall($this->waiter, $this->target)->isPending)->toBeTrue();
+});
+
+it('closes the wait of a thread that is gone or of an old generation once it expired, and scans it no more', function () {
+    waitCall($this->waiter, $this->target);
+    DB::table('thread_tool_calls')->where('thread_id', $this->waiter->id)->update(['pending_at' => now(), 'generation' => 99]);
+
+    app()->call([new AnswerThreadWaitsJob, 'handle']);
+    expect(DB::table('thread_tool_calls')->where('thread_id', $this->waiter->id)->whereNull('answered_at')->exists())->toBeTrue();
+
+    $this->travel(91)->seconds();
+    app()->call([new AnswerThreadWaitsJob, 'handle']);
+
+    expect(DB::table('thread_tool_calls')->where('thread_id', $this->waiter->id)->whereNull('answered_at')->exists())->toBeFalse()
+        ->and(waitAnswers($this->waiter))->toBe([]);
+});

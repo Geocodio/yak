@@ -50,7 +50,7 @@ class WaitForThread extends YakTool
             throw new ToolRefused('A thread cannot wait for itself. Wait for another thread, or carry on with your own work.');
         }
 
-        if ($caller->thread !== null && DB::table('thread_tool_calls')->where('thread_id', $target->id)->where('waits_for_thread_id', $caller->thread->id)->whereNull('answered_at')->exists()) {
+        if ($caller->thread !== null && DB::table('thread_tool_calls')->where('thread_id', $target->id)->where('waits_for_thread_id', $caller->thread->id)->whereNotNull('pending_at')->whereNull('answered_at')->where('wait_until', '>', now())->exists()) {
             throw new ToolRefused('Those two threads would wait on each other. Carry on with your own work, or ask the other thread to stop waiting.');
         }
 
