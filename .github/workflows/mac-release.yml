@@ -58,6 +58,7 @@ jobs:
         working-directory: desktop/shell
         run: |
           case "$TAG" in mac-v*) ;; *) echo "$TAG is not a mac-v tag." >&2; exit 1 ;; esac
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
           if [ "$(git cat-file -t "refs/tags/$TAG")" != tag ]; then
             echo "$TAG is not an annotated tag (use git tag -a)." >&2
             exit 1
@@ -71,6 +72,7 @@ jobs:
             echo "Tag $TAG does not match package.json version $version (expected mac-v$version)." >&2
             exit 1
           fi
+          case "$version" in *-*) echo "Prerelease version $version is not released." >&2; exit 1 ;; esac
           echo "YAK_VERSION=$version" >> "$GITHUB_ENV"
       - name: Select Xcode
         run: sudo xcode-select -s "/Applications/Xcode_$(cat ios/.xcode-version).app"
@@ -155,12 +157,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view mac-latest >/dev/null 2>&1 || gh release create mac-latest --title "Yak for Mac (update feed)" --notes "The files the Mac app updates from. Download Yak from the numbered releases." --latest=false --prerelease=false --target "$(git rev-parse HEAD)"
-          current=$(curl -fsSL "$YAK_UPDATE_URL/latest-mac.yml" | sed -n 's/^version: *//p' | head -1 || true)
+          status=$(curl -sSL -o "$RUNNER_TEMP/current-feed.yml" -w '%{http_code}' "$YAK_UPDATE_URL/latest-mac.yml")
+          current=""
+          if [ "$status" = 200 ]; then
+            current=$(sed -n 's/^version: *//p' "$RUNNER_TEMP/current-feed.yml" | head -1)
+          elif [ "$status" != 404 ]; then
+            echo "Reading the current feed failed with HTTP $status." >&2
+            exit 1
+          fi
           newest=$(printf '%s\n%s\n' "${current:-0}" "$YAK_VERSION" | sort -V | tail -1)
           if [ "$newest" != "$YAK_VERSION" ]; then
             echo "mac-latest has $current, which is newer than $YAK_VERSION: the feed stays."
             exit 0
           fi
+          # The dmg checksum in latest-mac.yml predates signing and stapling the dmg; the updater reads only the zip.
           cp ./*.dmg Yak.dmg
           gh release upload mac-latest ./*.zip ./*.zip.blockmap Yak.dmg --clobber
           # The manifest goes last, so a client never reads one that names a file not yet there.

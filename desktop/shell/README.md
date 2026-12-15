@@ -67,7 +67,7 @@ Secrets live in the environment `mac-release`, whose deployment rules allow only
 To release:
 
 1. In `desktop/shell`, run `npm version <x.y.z> --no-git-tag-version`, commit and merge to main.
-2. On main, tag `mac-v<x.y.z>` with `git tag -a` (an annotated tag is required) and push the tag. A third tag pushed while one run is waiting cancels the waiting run.
+2. On main, tag `mac-v<x.y.z>` with `git tag -a` (an annotated tag is required; a version with a `-`, such as a beta, is refused) and push the tag. A third tag pushed while one run is waiting cancels the waiting run.
 
 The workflow checks that the tag is on main and matches `package.json` before it reads a secret. It builds Yak Quick and Yak, signs with a temporary keychain, notarizes, and then proves with `codesign --verify --deep --strict`, `spctl` and `stapler validate` on the app and the dmg (the dmg is signed, notarized and stapled too). It publishes the dmg, zip, blockmap, `latest-mac.yml` and `SHA256SUMS` on the numbered release (never GitHub's "latest", which belongs to the CLI), then overwrites the fixed `mac-latest` release (only when the version is not older than the one there; `latest-mac.yml` is uploaded last) that the app updates from, with the zip, blockmap, `latest-mac.yml` and a copy of the dmg named `Yak.dmg` (a stable download link). The feed URL is that release's download folder, set at build time.
 
