@@ -229,12 +229,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +236,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -296,7 +296,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "fc697f54-b964-409a-805a-3cfa8d766477",
+                "uuid": "809516f6-c232-44e0-a57f-7da5f5931836",
                 "text": "add docs afterwards",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -548,6 +548,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -558,7 +559,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "44cd6e66f330e592903e69754ef44b8e",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",

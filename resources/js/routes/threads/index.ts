@@ -40,7 +40,7 @@ import repositories from './repositories'
 import pullRequests from './pull-requests'
 /**
 * @see \App\Http\Controllers\Threads\ThreadMessageController::stop
-* @see app/Http/Controllers/Threads/ThreadMessageController.php:83
+* @see app/Http/Controllers/Threads/ThreadMessageController.php:86
 * @route '/threads/{thread}/stop'
 */
 export const stop = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -55,7 +55,7 @@ stop.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadMessageController::stop
-* @see app/Http/Controllers/Threads/ThreadMessageController.php:83
+* @see app/Http/Controllers/Threads/ThreadMessageController.php:86
 * @route '/threads/{thread}/stop'
 */
 stop.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -88,7 +88,7 @@ stop.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadMessageController::stop
-* @see app/Http/Controllers/Threads/ThreadMessageController.php:83
+* @see app/Http/Controllers/Threads/ThreadMessageController.php:86
 * @route '/threads/{thread}/stop'
 */
 stop.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -684,7 +684,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:46
+* @see app/Http/Controllers/Threads/ThreadController.php:47
 * @route '/threads/{thread}'
 */
 export const show = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -699,7 +699,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:46
+* @see app/Http/Controllers/Threads/ThreadController.php:47
 * @route '/threads/{thread}'
 */
 show.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -732,7 +732,7 @@ show.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:46
+* @see app/Http/Controllers/Threads/ThreadController.php:47
 * @route '/threads/{thread}'
 */
 show.get = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -742,7 +742,7 @@ show.get = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:46
+* @see app/Http/Controllers/Threads/ThreadController.php:47
 * @route '/threads/{thread}'
 */
 show.head = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1387,7 +1387,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:629
+* @see routes/web.php:635
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1401,7 +1401,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:629
+* @see routes/web.php:635
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1427,7 +1427,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:629
+* @see routes/web.php:635
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1436,7 +1436,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:629
+* @see routes/web.php:635
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({

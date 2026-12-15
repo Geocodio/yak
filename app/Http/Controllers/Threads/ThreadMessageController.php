@@ -4,13 +4,16 @@ namespace App\Http\Controllers\Threads;
 
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\MessageDelivery;
+use App\Enums\TurnMessageKind;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Threads\SendThreadMessageRequest;
+use App\Jobs\Threads\PrepareThreadTurnJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
+use App\Services\Remote\ActionRuns;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadTurns;
@@ -87,5 +90,44 @@ class ThreadMessageController extends Controller
         $turns->stop($thread, $request->user());
 
         return back()->with('success', 'Stopped.');
+    }
+
+    /**
+     * Runs the preparation of a message that was recorded but not sent, as a new run of the same job.
+     */
+    public function retry(Thread $thread, ThreadAccess $access): JsonResponse
+    {
+        abort_unless(Gate::allows('view', $thread), 404);
+        abort_unless($access->canDrive(request()->user(), $thread), 403);
+
+        $run = ThreadTurns::activeTurn($thread);
+
+        if ($run === null || ! in_array($run->getAttribute('turn_state'), ThreadTurns::WAITING_STATES, true)) {
+            return response()->json(['message' => 'This message is no longer waiting to be sent.'], 422);
+        }
+
+        PrepareThreadTurnJob::dispatch($run->id, ActionRuns::start($thread, PrepareThreadTurnJob::KIND, request()->user())->id);
+
+        return response()->json(['status' => 'retrying']);
+    }
+
+    /**
+     * Takes back a message that was recorded but not sent and answers with its text for the composer.
+     */
+    public function discard(Thread $thread, ThreadAccess $access, ThreadTurns $turns): JsonResponse
+    {
+        abort_unless(Gate::allows('view', $thread), 404);
+        abort_unless($access->canDrive(request()->user(), $thread), 403);
+
+        $run = ThreadTurns::activeTurn($thread);
+
+        if ($run === null || ! in_array($run->getAttribute('turn_state'), ThreadTurns::WAITING_STATES, true)) {
+            return response()->json(['message' => 'This message is no longer waiting to be sent.'], 422);
+        }
+
+        $text = (string) ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->orderBy('id')->value('text');
+        $turns->stop($thread, null, pausesQueue: false);
+
+        return response()->json(['text' => $text]);
     }
 }

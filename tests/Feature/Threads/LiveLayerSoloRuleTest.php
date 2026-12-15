@@ -104,6 +104,7 @@ it('renders the thread page with the same props as before the live layer', funct
             'checklist',
             'openQuestions',
             'waitingForPlace',
+            'sendRun',
             'closedInfo',
             'connectionRequests',
             'automationCard',

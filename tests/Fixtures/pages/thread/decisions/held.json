@@ -17,7 +17,7 @@
             "link": null,
             "connectedAccount": null,
             "startedThreadId": null,
-            "id": "5c6c2d8c-3b7b-4e3b-a47c-d1b7c1030544"
+            "id": "4404a66f-0690-4afc-9c65-f1b39fb12bea"
         },
         "embed": null,
         "threadList": {
@@ -179,12 +179,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -192,7 +186,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -248,7 +248,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "5e2c6c3d-2343-488f-a9ac-48fc999037d1",
+                "uuid": "6e9fbf8c-1987-4be8-bf22-85da5df3515a",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
@@ -289,7 +289,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "c9bbcfe6-f672-4f81-9424-a9206da26f81",
+                "uuid": "0d2888b5-5c52-428b-af91-e580f6bdaf3b",
                 "text": "Group the board by stage",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
@@ -310,7 +310,7 @@
                 "state": "cancelled",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "a0fad6b1-880b-41a3-a314-a3ec6dffd3b2",
+                "sendKey": "9deec8d2-bf3f-4c21-9f96-015d28dc12ff",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": null,
@@ -323,7 +323,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "eaecc380-928d-4c6c-a0d1-13f5efa17fa8",
+                "uuid": "bfa7e409-cd54-4d92-988b-ad7e4de6f5df",
                 "text": "Group the board by owner",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -344,7 +344,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "645a25f2-f556-420b-b5e4-987fe890ca82",
+                "sendKey": "9375c1ac-4f6b-49a6-bb07-296dc2b26ecf",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": null,
@@ -510,7 +510,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-5e2c6c3d-2343-488f-a9ac-48fc999037d1"
+            "task0001": "message-6e9fbf8c-1987-4be8-bf22-85da5df3515a"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -563,7 +563,7 @@
         "runs": [
             {
                 "runId": "1",
-                "afterSequence": 14,
+                "afterSequence": 19,
                 "durationSeconds": 31,
                 "stepCount": 0,
                 "isRetry": false,
@@ -600,7 +600,7 @@
                         "colour": 1
                     },
                     "text": "asked. Yak: “Renamed it.”",
-                    "sequence": 14
+                    "sequence": 19
                 }
             ],
             "hasEarlier": false
@@ -632,6 +632,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -642,7 +643,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "44cd6e66f330e592903e69754ef44b8e",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",
@@ -688,7 +689,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "5e2c6c3d-2343-488f-a9ac-48fc999037d1",
+                        "uuid": "6e9fbf8c-1987-4be8-bf22-85da5df3515a",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -749,7 +750,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "5e2c6c3d-2343-488f-a9ac-48fc999037d1",
+                        "uuid": "6e9fbf8c-1987-4be8-bf22-85da5df3515a",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -778,7 +779,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "a41a8daf9974"
+                        "showKey": "6dc334f0dfcb"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
@@ -792,12 +793,82 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "45831df0e50d"
+                        "showKey": "8bf8807cba8e"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
                     "sequence": 12,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "f90b43d2d6d7"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 13,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "dd672e761433"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 14,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "f9125d420228"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 15,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "d4c7d2c83499"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 16,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "ccb1c680aecb"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 17,
                     "type": "turn",
                     "data": {
                         "turnId": 2,
@@ -806,16 +877,16 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 13,
+                    "sequence": 18,
                     "type": "message.state",
                     "data": {
-                        "uuid": "c9bbcfe6-f672-4f81-9424-a9206da26f81",
+                        "uuid": "0d2888b5-5c52-428b-af91-e580f6bdaf3b",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 14,
+                    "sequence": 19,
                     "type": "action",
                     "data": {
                         "kind": "turn.stopped",
@@ -840,7 +911,7 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 }
             ],
-            "latestSequence": 14,
+            "latestSequence": 19,
             "source": "database"
         },
         "/threads/thread01/environment": {

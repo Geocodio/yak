@@ -179,12 +179,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -192,7 +186,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -248,7 +248,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "150a0e6c-b695-4fa3-819b-7c443e59f044",
+                "uuid": "69227718-051a-4d9b-b2fc-90174020fd30",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -289,7 +289,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "9eb5e75d-b7d3-48fe-8b0b-0af680815978",
+                "uuid": "96d8f317-fe2e-4709-a258-9d5ab95f28d6",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -528,7 +528,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "d0xpak41": "message-150a0e6c-b695-4fa3-819b-7c443e59f044"
+            "dhnx6knf": "message-69227718-051a-4d9b-b2fc-90174020fd30"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -693,6 +693,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -703,7 +704,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",
@@ -749,7 +750,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "150a0e6c-b695-4fa3-819b-7c443e59f044",
+                        "uuid": "69227718-051a-4d9b-b2fc-90174020fd30",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -810,7 +811,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "150a0e6c-b695-4fa3-819b-7c443e59f044",
+                        "uuid": "69227718-051a-4d9b-b2fc-90174020fd30",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -889,7 +890,7 @@
                     "sequence": 14,
                     "type": "message.state",
                     "data": {
-                        "uuid": "9eb5e75d-b7d3-48fe-8b0b-0af680815978",
+                        "uuid": "96d8f317-fe2e-4709-a258-9d5ab95f28d6",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -935,7 +936,7 @@
                     "sequence": 18,
                     "type": "message.state",
                     "data": {
-                        "uuid": "9eb5e75d-b7d3-48fe-8b0b-0af680815978",
+                        "uuid": "96d8f317-fe2e-4709-a258-9d5ab95f28d6",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"

@@ -229,12 +229,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +236,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -425,7 +425,7 @@
                 }
             ],
             "url": "/artifacts/task0002/viewer/research.html",
-            "writtenAt": "2026-12-14T15:04:20+00:00",
+            "writtenAt": "2026-12-15T10:46:13+00:00",
             "runId": "2",
             "afterSequence": 42,
             "earlier": [
@@ -440,7 +440,7 @@
                         }
                     ],
                     "url": "/artifacts/task0001/viewer/research.html",
-                    "writtenAt": "2026-12-14T15:04:20+00:00",
+                    "writtenAt": "2026-12-15T10:46:13+00:00",
                     "runId": "1",
                     "afterSequence": 40
                 }
@@ -559,6 +559,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -569,7 +570,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "517555aac76605eeb418b8b1eeab432c",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",

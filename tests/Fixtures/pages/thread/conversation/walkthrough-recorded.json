@@ -229,12 +229,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +236,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -285,7 +285,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "f87ceba2-18b6-44e8-b8b9-66ac67868795",
+                "uuid": "9ad38cad-c9d1-4ad1-b5d1-711e6d2c24fc",
                 "text": "Record",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -326,7 +326,7 @@
             "number": 1,
             "nextNumber": 2,
             "anchorSequence": null,
-            "recordedAt": "2026-12-13T15:58:51+00:00",
+            "recordedAt": "2026-12-15T10:46:13+00:00",
             "isOutdated": false,
             "isRecording": false,
             "isRendering": false,
@@ -544,7 +544,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-f87ceba2-18b6-44e8-b8b9-66ac67868795"
+            "task0001": "message-9ad38cad-c9d1-4ad1-b5d1-711e6d2c24fc"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -578,6 +578,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -588,7 +589,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",

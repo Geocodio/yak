@@ -811,6 +811,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -821,7 +822,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "eeea716c5a717379c7e54f0506cb2a9e",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",
@@ -858,7 +859,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "0fcy1n3s",
+                        "childThreadId": "57cxcnvs",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -895,7 +896,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "khm7mm84",
+                        "childThreadId": "tw5abqns",
                         "name": "cli",
                         "kind": "implement",
                         "model": "sonnet",

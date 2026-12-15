@@ -57,6 +57,8 @@ class VisibilityRoutes
         'threads.access-requests.decline' => ['POST', '/threads/{thread}/access-requests/5/decline', [], 404],
         'threads.teleport-request.destroy' => ['DELETE', '/threads/{thread}/teleport-request'],
         'threads.messages.store' => ['POST', '/threads/{thread}/messages', ['message' => ''], 302],
+        'threads.messages.retry' => ['POST', '/threads/{thread}/messages/retry'],
+        'threads.messages.discard' => ['POST', '/threads/{thread}/messages/discard'],
         'threads.people.index' => ['GET', '/threads/{thread}/people'],
         'threads.comments.store' => ['POST', '/threads/{thread}/comments', ['body' => ''], 302],
         'threads.notes.index' => ['GET', '/threads/{thread}/notes'],

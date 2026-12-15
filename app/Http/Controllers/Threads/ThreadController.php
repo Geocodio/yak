@@ -25,6 +25,7 @@ use App\Http\Resources\ThreadQueuedMessagesData;
 use App\Http\Resources\ThreadRecapData;
 use App\Http\Resources\ThreadRequestData;
 use App\Http\Resources\ThreadRunLogData;
+use App\Http\Resources\ThreadSendRunData;
 use App\Http\Resources\ThreadShowData;
 use App\Jobs\Threads\ResolveExistingWorkJob;
 use App\Models\TaskRun;
@@ -81,6 +82,7 @@ class ThreadController extends Controller
             'checklist' => ThreadChecklistData::for($thread, $viewer),
             'openQuestions' => ThreadOpenQuestionsData::for($thread, $viewer),
             'waitingForPlace' => ThreadWaitingData::for($thread, $viewer),
+            'sendRun' => ThreadSendRunData::for($thread),
             'closedInfo' => ThreadClosedData::for($thread, $viewer),
             'openPullRequestCount' => Inertia::optional(fn (): int => app(ThreadFamilyWork::class)->openPullRequestCount($thread)),
             'connectionRequests' => ThreadConnectionRequestsData::for($thread, $viewer),

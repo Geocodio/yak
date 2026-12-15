@@ -17,7 +17,7 @@
             "link": null,
             "connectedAccount": null,
             "startedThreadId": null,
-            "id": "823c0178-42a5-4c59-b49b-90fd83798e3d"
+            "id": "af2c45a6-fdea-4a8e-9fd5-6861e1abed02"
         },
         "embed": null,
         "threadList": {
@@ -229,12 +229,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +236,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -340,7 +340,7 @@
                 },
                 "noteSet": null,
                 "decision": null,
-                "uuid": "a2c8650a-ac75-4cc9-8376-54a5be3359cf",
+                "uuid": "3c68efb0-a475-467d-922d-930557eb7e7a",
                 "text": "Cancelled the questions",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -634,6 +634,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -644,7 +645,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",
@@ -689,7 +690,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "a2c8650a-ac75-4cc9-8376-54a5be3359cf",
+                        "uuid": "3c68efb0-a475-467d-922d-930557eb7e7a",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"

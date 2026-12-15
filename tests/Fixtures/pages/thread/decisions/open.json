@@ -128,7 +128,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "est-aut-aut",
+            "name": "delectus-totam-praesentium",
             "title": "Group the deal board",
             "repo": "acme/app",
             "kind": "general",
@@ -179,12 +179,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -192,7 +186,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -248,8 +248,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "70af6d20-6e92-41e8-90a9-b5e1d88e6b5f",
-                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
+                "uuid": "3a054794-3a95-4b36-b753-cffbe574985d",
+                "text": "Et saepe voluptatem excepturi reiciendis rerum.",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
                 "via": {
@@ -278,7 +278,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
+                "bodyHtml": "<p>Et saepe voluptatem excepturi reiciendis rerum.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             },
@@ -289,7 +289,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "c7074e2b-2ea7-44ad-88bf-eb09204ab607",
+                "uuid": "18fecabd-7046-4ff5-806a-a41ecbf62d79",
                 "text": "Group the board by stage",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
@@ -310,7 +310,7 @@
                 "state": "cancelled",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "32c0efd7-723b-4490-953e-a2681fbe41c1",
+                "sendKey": "4ed8cc92-69cf-42db-8696-45ee750fab20",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": null,
@@ -323,7 +323,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "bce43210-4d2b-4bfe-a1ea-ebaa74f586cc",
+                "uuid": "66c4aae1-a550-4a9c-b658-97aba7b11a66",
                 "text": "Group the board by owner",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -344,7 +344,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "b68eb5bf-9306-464c-84df-b824b9799d65",
+                "sendKey": "56a291a7-94d5-426e-a113-d5b4c0d089d2",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": null,
@@ -510,7 +510,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-70af6d20-6e92-41e8-90a9-b5e1d88e6b5f"
+            "task0001": "message-3a054794-3a95-4b36-b753-cffbe574985d"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -563,7 +563,7 @@
         "runs": [
             {
                 "runId": "1",
-                "afterSequence": 17,
+                "afterSequence": 22,
                 "durationSeconds": 31,
                 "stepCount": 0,
                 "isRetry": false,
@@ -600,7 +600,7 @@
                         "colour": 1
                     },
                     "text": "asked. Yak: “Renamed it.”",
-                    "sequence": 17
+                    "sequence": 22
                 },
                 {
                     "kind": "decision",
@@ -614,7 +614,7 @@
                         "colour": null
                     },
                     "text": "raised a decision: Jane's request would undo Priya's.",
-                    "sequence": 15
+                    "sequence": 20
                 }
             ],
             "hasEarlier": false
@@ -646,6 +646,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -656,7 +657,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "44cd6e66f330e592903e69754ef44b8e",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",
@@ -702,7 +703,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "70af6d20-6e92-41e8-90a9-b5e1d88e6b5f",
+                        "uuid": "3a054794-3a95-4b36-b753-cffbe574985d",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -763,7 +764,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "70af6d20-6e92-41e8-90a9-b5e1d88e6b5f",
+                        "uuid": "3a054794-3a95-4b36-b753-cffbe574985d",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -792,7 +793,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "a41a8daf9974"
+                        "showKey": "6dc334f0dfcb"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
@@ -806,12 +807,82 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "45831df0e50d"
+                        "showKey": "8bf8807cba8e"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
                     "sequence": 12,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "f90b43d2d6d7"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 13,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "dd672e761433"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 14,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "f9125d420228"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 15,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "d4c7d2c83499"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 16,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "ccb1c680aecb"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 17,
                     "type": "turn",
                     "data": {
                         "turnId": 2,
@@ -820,16 +891,16 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 13,
+                    "sequence": 18,
                     "type": "message.state",
                     "data": {
-                        "uuid": "c7074e2b-2ea7-44ad-88bf-eb09204ab607",
+                        "uuid": "18fecabd-7046-4ff5-806a-a41ecbf62d79",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 14,
+                    "sequence": 19,
                     "type": "action",
                     "data": {
                         "kind": "turn.stopped",
@@ -854,7 +925,7 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 15,
+                    "sequence": 20,
                     "type": "decision",
                     "data": {
                         "id": 1,
@@ -876,7 +947,7 @@
                                 "avatarUrl": null,
                                 "colour": 1
                             },
-                            "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
+                            "text": "Et saepe voluptatem excepturi reiciendis rerum.",
                             "isDone": true,
                             "version": null
                         },
@@ -911,7 +982,7 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 16,
+                    "sequence": 21,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -920,12 +991,12 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "79a4dae825fc"
+                        "showKey": "e3e4e60ae2ba"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 17,
+                    "sequence": 22,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -934,12 +1005,12 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "79a4dae825fc"
+                        "showKey": "e3e4e60ae2ba"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 }
             ],
-            "latestSequence": 17,
+            "latestSequence": 22,
             "source": "database"
         },
         "/threads/thread01/environment": {

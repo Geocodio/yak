@@ -581,7 +581,7 @@ channels.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\SkillController::skills
-* @see app/Http/Controllers/SkillController.php:29
+* @see app/Http/Controllers/SkillController.php:27
 * @route '/skills'
 */
 export const skills = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -596,7 +596,7 @@ skills.definition = {
 
 /**
 * @see \App\Http\Controllers\SkillController::skills
-* @see app/Http/Controllers/SkillController.php:29
+* @see app/Http/Controllers/SkillController.php:27
 * @route '/skills'
 */
 skills.url = (options?: RouteQueryOptions) => {
@@ -605,7 +605,7 @@ skills.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\SkillController::skills
-* @see app/Http/Controllers/SkillController.php:29
+* @see app/Http/Controllers/SkillController.php:27
 * @route '/skills'
 */
 skills.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -615,7 +615,7 @@ skills.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\SkillController::skills
-* @see app/Http/Controllers/SkillController.php:29
+* @see app/Http/Controllers/SkillController.php:27
 * @route '/skills'
 */
 skills.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -625,7 +625,7 @@ skills.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::mcp
-* @see app/Http/Controllers/Settings/McpServerController.php:19
+* @see app/Http/Controllers/Settings/McpServerController.php:13
 * @route '/mcp'
 */
 export const mcp = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -640,7 +640,7 @@ mcp.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::mcp
-* @see app/Http/Controllers/Settings/McpServerController.php:19
+* @see app/Http/Controllers/Settings/McpServerController.php:13
 * @route '/mcp'
 */
 mcp.url = (options?: RouteQueryOptions) => {
@@ -649,7 +649,7 @@ mcp.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::mcp
-* @see app/Http/Controllers/Settings/McpServerController.php:19
+* @see app/Http/Controllers/Settings/McpServerController.php:13
 * @route '/mcp'
 */
 mcp.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -659,7 +659,7 @@ mcp.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::mcp
-* @see app/Http/Controllers/Settings/McpServerController.php:19
+* @see app/Http/Controllers/Settings/McpServerController.php:13
 * @route '/mcp'
 */
 mcp.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

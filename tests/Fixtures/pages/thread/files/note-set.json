@@ -235,12 +235,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -248,7 +242,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -390,7 +390,7 @@
                     ]
                 },
                 "decision": null,
-                "uuid": "d7657265-c9b3-4af4-83a8-e87392df0bf3",
+                "uuid": "4204cea8-fc59-41bd-8412-47b8a38a2e9c",
                 "text": "Notes for Yak\n1. board.html, “Meridian Clinics”: Make this card wider.\n2. Running app /, “Call with Marta Visser”: Add the call date here.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -626,7 +626,7 @@
                 "tone": "ok",
                 "url": null,
                 "runId": "2",
-                "afterSequence": 7
+                "afterSequence": 12
             }
         ],
         "researchReport": null,
@@ -759,7 +759,7 @@
             },
             {
                 "runId": "2",
-                "afterSequence": 7,
+                "afterSequence": 12,
                 "durationSeconds": 888,
                 "stepCount": 84,
                 "isRetry": false,
@@ -810,7 +810,7 @@
                         "colour": 2
                     },
                     "text": "asked. Done.",
-                    "sequence": 7
+                    "sequence": 12
                 }
             ],
             "hasEarlier": false
@@ -842,6 +842,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -852,7 +853,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",
@@ -934,9 +935,79 @@
                         "showKey": "8c0c43c1d933"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 8,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "26f1e78010dc"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 9,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "6977916eafa8"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 10,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "d6a96ba99292"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 11,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "711f1cec3d77"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 12,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "7286a3059a13"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
-            "latestSequence": 7,
+            "latestSequence": 12,
             "source": "database"
         },
         "/threads/thread01/environment": {

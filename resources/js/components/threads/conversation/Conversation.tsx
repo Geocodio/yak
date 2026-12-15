@@ -26,6 +26,7 @@ import { nextStreamingLatch } from './nextStreamingLatch';
 import { shouldShowWaitingRow, WAITING_ROW_DELAY_MS } from './shouldShowWaitingRow';
 import { ConnectionStrip } from './ConnectionStrip';
 import { LocalTurnsFold } from './LocalTurnsFold';
+import { SendProgress } from './SendProgress';
 import { UnsentMessage } from './UnsentMessage';
 import { useStickToBottom } from './useStickToBottom';
 import { RepositoryCard } from './RepositoryCard';
@@ -540,6 +541,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                         onDiscard={embed === null ? undefined : () => embed.post({ type: 'unsentAction', key: message.key, action: 'discard' })}
                     />
                 ))}
+                <SendProgress threadId={threadId} onEdit={onEditUnsent} />
                 {trailingBoard.length > 0 && board?.card}
                 {trailingReport.filter(({ report }) => report === researchReport).map(({ report }) => renderReport(report))}
                 {trailingWalkthroughs.map(renderWalkthrough)}

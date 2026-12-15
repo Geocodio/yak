@@ -60,7 +60,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "89gsn73f",
+                            "id": "ncm6v3pt",
                             "title": "Api",
                             "repo": "acme/app",
                             "step": null,
@@ -102,7 +102,7 @@
                             "canClose": true
                         },
                         {
-                            "id": "hhm3zw76",
+                            "id": "4m6ww1ej",
                             "title": "Docs",
                             "repo": "acme/app",
                             "step": null,
@@ -546,7 +546,7 @@
             "agents": [],
             "subThreads": [
                 {
-                    "id": "89gsn73f",
+                    "id": "ncm6v3pt",
                     "name": "qui-itaque-voluptatem-quis",
                     "title": "Api",
                     "kind": "implement",
@@ -556,7 +556,7 @@
                     "pullRequestUrl": null
                 },
                 {
-                    "id": "hhm3zw76",
+                    "id": "4m6ww1ej",
                     "name": "sint-laboriosam",
                     "title": "Docs",
                     "kind": "implement",
@@ -590,7 +590,7 @@
             "rows": [
                 {
                     "key": "qui-itaque-voluptatem-quis",
-                    "threadId": "89gsn73f",
+                    "threadId": "ncm6v3pt",
                     "position": null,
                     "name": "Api",
                     "title": "Api",
@@ -641,7 +641,7 @@
                 },
                 {
                     "key": "sint-laboriosam",
-                    "threadId": "hhm3zw76",
+                    "threadId": "4m6ww1ej",
                     "position": null,
                     "name": "Docs",
                     "title": "Docs",
@@ -698,6 +698,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -708,7 +709,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",
@@ -787,7 +788,7 @@
             "parent": null,
             "children": [
                 {
-                    "id": "89gsn73f",
+                    "id": "ncm6v3pt",
                     "name": "qui-itaque-voluptatem-quis",
                     "title": "Api",
                     "kind": "implement",
@@ -807,7 +808,7 @@
                     "canOverride": false
                 },
                 {
-                    "id": "hhm3zw76",
+                    "id": "4m6ww1ej",
                     "name": "sint-laboriosam",
                     "title": "Docs",
                     "kind": "implement",

@@ -16,6 +16,7 @@ use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
+use App\Jobs\Threads\PrepareThreadTurnJob;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
@@ -30,6 +31,7 @@ use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Connections\ThreadConnections;
 use App\Services\Devices\ShortLockWait;
+use App\Services\Remote\ActionRuns;
 use App\Services\Stacks\ResearchChildRunner;
 use App\Services\TaskAttachmentStager;
 use App\Services\Teleport\ThreadNotOwnedByYak;
@@ -51,6 +53,12 @@ use Throwable;
  */
 class ThreadTurns
 {
+    public const STEP_SANDBOX = 'Waking the sandbox';
+
+    public const STEP_GITHUB = 'Preparing GitHub access';
+
+    public const STEP_TURN = 'Starting the turn';
+
     public const WAITING_STATES = [TurnState::Pending, TurnState::WaitingForAccount, TurnState::WaitingForSandbox];
 
     /** The states of a turn that has not ended. */
@@ -59,6 +67,9 @@ class ThreadTurns
     private const MAX_ADVANCE_FAILURES = 5;
 
     private const ADVANCE_LOCK_SECONDS = 960;
+
+    /** @var (Closure(string): void)|null Told which step a turn that is being prepared has reached. */
+    private ?Closure $progress = null;
 
     public function __construct(
         private readonly ThreadCommands $commands,
@@ -143,13 +154,15 @@ class ThreadTurns
      * @param  array<string, mixed>|null  $answeredQuestions
      * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}>}|null  $noteSet
      *
+     * $queuesAdvance leaves the turn pending and queues {@see prepare()} in a job, which wakes the sandbox and sends the turn while the message shows its progress.
+     *
      * @throws ThreadBusy when the thread already runs a turn
      * @throws ThreadNotOwnedByYak when a device owns the thread or a teleport is open
      * @throws ThreadActionRefused when the repo became public and the thread had private access
      */
-    public function start(YakTask $task, string $prompt, ?User $driver, ?string $model, ?TaskRunKind $kind = null, ?string $shownText = null, ?string $intent = null, ?Closure $storeAttachments = null, ?string $sendKey = null, bool $answersQuestion = false, ?string $effort = null, ?array $answeredQuestions = null, ?TurnSpeaker $speaker = null, ?array $noteSet = null): TaskRun
+    public function start(YakTask $task, string $prompt, ?User $driver, ?string $model, ?TaskRunKind $kind = null, ?string $shownText = null, ?string $intent = null, ?Closure $storeAttachments = null, ?string $sendKey = null, bool $answersQuestion = false, ?string $effort = null, ?array $answeredQuestions = null, ?TurnSpeaker $speaker = null, ?array $noteSet = null, bool $queuesAdvance = false): TaskRun
     {
-        return $this->begin($task, $prompt, $driver, $speaker ?? ($driver === null ? TurnSpeaker::nobody() : TurnSpeaker::person($driver)), $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions, null, $noteSet);
+        return $this->begin($task, $prompt, $driver, $speaker ?? ($driver === null ? TurnSpeaker::nobody() : TurnSpeaker::person($driver)), $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions, null, $noteSet, $queuesAdvance);
     }
 
     /**
@@ -171,7 +184,7 @@ class ThreadTurns
      * @param  array<string, mixed>|null  $answeredQuestions
      * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}>}|null  $noteSet
      */
-    private function begin(YakTask $task, string $prompt, ?User $driver, TurnSpeaker $speaker, ?string $model, ?TaskRunKind $kind, ?string $shownText, ?string $intent, ?Closure $storeAttachments, ?string $sendKey, bool $answersQuestion, ?string $effort, ?array $answeredQuestions, ?int $requestId, ?array $noteSet = null): TaskRun
+    private function begin(YakTask $task, string $prompt, ?User $driver, TurnSpeaker $speaker, ?string $model, ?TaskRunKind $kind, ?string $shownText, ?string $intent, ?Closure $storeAttachments, ?string $sendKey, bool $answersQuestion, ?string $effort, ?array $answeredQuestions, ?int $requestId, ?array $noteSet = null, bool $queuesAdvance = false): TaskRun
     {
         [$thread, $run, $account, $blocked] = ShortLockWait::threadTransaction(function () use ($task, $prompt, $driver, $speaker, $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions, $requestId, $noteSet): array {
             $thread = Thread::query()->lockForUpdate()->findOrFail($task->thread_id);
@@ -312,12 +325,14 @@ class ThreadTurns
                 'current_step' => null,
             ])->save();
 
-            $blocked = in_array($thread->blocked_reason, [ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired, ThreadBlockReason::UsageLimit], true);
+            $blocked = self::isBlockedOnAccount($thread);
 
             return [$thread, $run, $account, $blocked];
         });
 
-        if (! $blocked) {
+        if (! $blocked && $queuesAdvance) {
+            PrepareThreadTurnJob::dispatch($run->id, ActionRuns::start($thread, PrepareThreadTurnJob::KIND, $driver)->id);
+        } elseif (! $blocked) {
             $this->advance($thread, $run, $account);
         }
 
@@ -457,11 +472,13 @@ class ThreadTurns
         }
 
         // Claude pushes during the turn, so the sandbox needs a token that outlives it.
+        $this->reportStep(self::STEP_GITHUB);
         app(ThreadGitHubCredentials::class)->ensureFresh($thread);
 
         // The turn is recorded as running before the command goes out: the broker can answer no_runner within
         // milliseconds, and the driver only recovers a lost runner for a turn that is already running.
         $waitingState = $run->getAttribute('turn_state');
+        $this->reportStep(self::STEP_TURN);
         self::trackUuid($run, (string) $run->prompt_uuid);
 
         if (! $this->moveWaiting($run, TurnState::Running)) {
@@ -659,6 +676,7 @@ class ThreadTurns
      * person outside Yak (name only) or a linked Yak user under a channel source.
      * `$startsAs` names how a waiting request starts when it is not a thread turn.
      * `$noteSet` is the frozen card of a note set; such a message never steers and its text is not edited.
+     * `$joinsTaskRunId` names a turn that is still being prepared: the stored message goes into it once it runs.
      *
      * Delivery is at least once: when the command reached the runner but its
      * answer was lost, or the bookkeeping after it failed, the message is queued
@@ -667,7 +685,7 @@ class ThreadTurns
      * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}>}|null  $noteSet
      * @param  array<string, mixed>|null  $answeredQuestions  the questions the text answers, which the thread shows as a card
      */
-    public function steer(Thread $thread, string $text, ?User $sender, ?string $model, ?Closure $storeAttachments = null, string $source = 'system', ?string $sendKey = null, bool $isQueueOnly = false, ?string $effort = null, ?TurnSpeaker $author = null, ?string $startsAs = null, ?array $noteSet = null, ?array $answeredQuestions = null): PendingSteeringMessage
+    public function steer(Thread $thread, string $text, ?User $sender, ?string $model, ?Closure $storeAttachments = null, string $source = 'system', ?string $sendKey = null, bool $isQueueOnly = false, ?string $effort = null, ?TurnSpeaker $author = null, ?string $startsAs = null, ?array $noteSet = null, ?array $answeredQuestions = null, ?int $joinsTaskRunId = null): PendingSteeringMessage
     {
         app(ThreadOwnership::class)->assertYakMayRunTurns($thread->fresh() ?? $thread);
 
@@ -687,6 +705,7 @@ class ThreadTurns
             'starts_as' => $startsAs,
             'note_set' => $noteSet,
             'answered_questions' => $answeredQuestions,
+            'joins_task_run_id' => $joinsTaskRunId,
         ]);
 
         if ($storeAttachments !== null) {
@@ -801,6 +820,69 @@ class ThreadTurns
     }
 
     /**
+     * Moves a turn that was started with `$queuesAdvance` on: takes its account slot, wakes the sandbox, prepares the
+     * GitHub tokens and sends the turn, then hands the messages that arrived meanwhile to the running turn. `$progress`
+     * is told each step as it begins. A turn that waits for a slot or a place stays waiting and the sweep moves it on.
+     *
+     * @param  Closure(string): void|null  $progress
+     */
+    public function prepare(TaskRun $run, ?Closure $progress = null): void
+    {
+        $thread = Thread::query()->withoutGlobalScopes()->find($run->thread_id);
+
+        if ($thread === null || $thread->status !== ThreadStatus::Open || self::isBlockedOnAccount($thread)) {
+            return;
+        }
+
+        $this->progress = $progress;
+
+        try {
+            $this->advance($thread, $run, ClaudeAccount::query()->findOrFail($run->claude_account_id));
+        } finally {
+            $this->progress = null;
+        }
+    }
+
+    /**
+     * The messages that waited for this turn to start are steered into it. One that cannot be delivered stays queued
+     * for the next prompt, as a message sent to a turn that was not running always did.
+     */
+    private function joinWaitingMessages(TaskRun $run): void
+    {
+        if ($run->refresh()->getAttribute('turn_state') !== TurnState::Running) {
+            return;
+        }
+
+        $messages = PendingSteeringMessage::query()->where('joins_task_run_id', $run->id)->where('mode', SteeringMode::Queue)->oldest('id')->get();
+        $thread = $messages->isEmpty() ? null : Thread::query()->withoutGlobalScopes()->find($run->thread_id);
+
+        if ($thread === null) {
+            return;
+        }
+
+        foreach ($messages as $message) {
+            try {
+                app(SteeringDelivery::class)->deliver($thread, $message);
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        }
+    }
+
+    /** A turn written on a thread whose account cannot run it waits for the person, not for a worker. */
+    private static function isBlockedOnAccount(Thread $thread): bool
+    {
+        return in_array($thread->blocked_reason, [ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired, ThreadBlockReason::UsageLimit], true);
+    }
+
+    private function reportStep(string $step): void
+    {
+        if ($this->progress !== null) {
+            ($this->progress)($step);
+        }
+    }
+
+    /**
      * Moves a turn on that has not started. Waking a sandbox can take minutes, so this runs in no transaction: no row
      * stays locked meanwhile, and other workers see the place that the sandbox takes. The lock keeps a second worker
      * off the same turn.
@@ -816,6 +898,7 @@ class ThreadTurns
         try {
             if (in_array($run->refresh()->getAttribute('turn_state'), self::WAITING_STATES, true)) {
                 $this->advanceLocked($thread->refresh(), $run, $account);
+                $this->joinWaitingMessages($run);
             }
         } catch (Throwable $exception) {
             // The next try takes a slot again. Only a turn that waits for its sandbox keeps the one it has.
@@ -841,6 +924,7 @@ class ThreadTurns
             return;
         }
 
+        $this->reportStep(self::STEP_SANDBOX);
         $wake = $this->wake($thread, $run);
 
         if ($wake->waitingForSlot || $wake->restoring || ! $wake->ready) {

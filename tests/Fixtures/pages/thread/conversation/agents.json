@@ -60,7 +60,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "xnrrt5m3",
+                            "id": "zjhtn978",
                             "title": "Widgets design tokens",
                             "repo": "acme/app",
                             "step": null,
@@ -778,7 +778,7 @@
             ],
             "subThreads": [
                 {
-                    "id": "xnrrt5m3",
+                    "id": "zjhtn978",
                     "name": "neque-enim-nostrum-consequatur-perspiciatis",
                     "title": "Widgets design tokens",
                     "kind": "implement",
@@ -812,7 +812,7 @@
             "rows": [
                 {
                     "key": "neque-enim-nostrum-consequatur-perspiciatis",
-                    "threadId": "xnrrt5m3",
+                    "threadId": "zjhtn978",
                     "position": null,
                     "name": "Widgets design tokens",
                     "title": "Widgets design tokens",
@@ -869,6 +869,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -879,7 +880,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",
@@ -1081,7 +1082,7 @@
             "parent": null,
             "children": [
                 {
-                    "id": "xnrrt5m3",
+                    "id": "zjhtn978",
                     "name": "neque-enim-nostrum-consequatur-perspiciatis",
                     "title": "Widgets design tokens",
                     "kind": "implement",

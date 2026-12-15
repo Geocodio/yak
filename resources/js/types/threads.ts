@@ -386,6 +386,8 @@ export type ThreadPageData = {
     openQuestions: OpenQuestion[];
     /** Web only: the place in line while the thread waits for a sandbox, or null. */
     waitingForPlace: WaitingForPlace | null;
+    /** Where the preparation of the latest message has got to, while it waits for its turn to start; null otherwise. */
+    sendRun: ActionRun | null;
     /** Web only: why and when the thread closed, or null while it is open. */
     closedInfo: ClosedInfo | null;
     /** Web only: pull requests of this thread and its sub-threads that are not merged or closed; loaded when the close dialog opens. */
