@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { nextNewVersionAction } from './newVersion.ts';
+
+const act = (state, event, { isHidden = false, hasMutationsInFlight = false } = {}) => nextNewVersionAction({ state, event, isHidden, hasMutationsInFlight });
+
+test('a new version in a hidden tab reloads at once, without the card', () => {
+    assert.deepEqual(act('none', 'version-changed', { isHidden: true }), { state: 'reloading', reload: 'now' });
+});
+
+test('a new version in a hidden tab waits for a save in flight', () => {
+    assert.deepEqual(act('none', 'version-changed', { isHidden: true, hasMutationsInFlight: true }), { state: 'reloading', reload: 'when-idle' });
+});
+
+test('a new version in a visible tab shows the card', () => {
+    assert.deepEqual(act('none', 'version-changed'), { state: 'card', reload: 'no' });
+});
+
+test('leaving the tab while the card shows reloads', () => {
+    assert.deepEqual(act('card', 'hidden', { isHidden: true }), { state: 'reloading', reload: 'now' });
+});
+
+test('leaving the tab while the pill shows reloads, after a save in flight', () => {
+    assert.deepEqual(act('pill', 'hidden', { isHidden: true, hasMutationsInFlight: true }), { state: 'reloading', reload: 'when-idle' });
+});
+
+test('Later folds the card into the pill', () => {
+    assert.deepEqual(act('card', 'later'), { state: 'pill', reload: 'no' });
+});
+
+test('Reload on the card reloads', () => {
+    assert.deepEqual(act('card', 'reload'), { state: 'reloading', reload: 'now' });
+});
+
+test('Reload on the pill reloads', () => {
+    assert.deepEqual(act('pill', 'reload'), { state: 'reloading', reload: 'now' });
+});
+
+test('Reload with a save in flight waits for it', () => {
+    assert.deepEqual(act('card', 'reload', { hasMutationsInFlight: true }), { state: 'reloading', reload: 'when-idle' });
+});
+
+test('nothing changes while the page reloads', () => {
+    for (const event of ['version-changed', 'hidden', 'later', 'reload']) {
+        assert.deepEqual(act('reloading', event, { isHidden: true }), { state: 'reloading', reload: 'no' });
+    }
+});
+
+test('a second new version leaves the card and the pill as they are', () => {
+    assert.deepEqual(act('card', 'version-changed'), { state: 'card', reload: 'no' });
+    assert.deepEqual(act('pill', 'version-changed', { isHidden: true }), { state: 'pill', reload: 'no' });
+});
+
+test('a hidden tab with no new version does nothing', () => {
+    assert.deepEqual(act('none', 'hidden', { isHidden: true }), { state: 'none', reload: 'no' });
+});

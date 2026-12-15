@@ -8,6 +8,7 @@ import { FlashToasts } from '@/components/FlashToasts';
 import { MobileNavSheet } from '@/components/MobileNavSheet';
 import { MobileTabBar } from '@/components/MobileTabBar';
 import { MobileNavToggle } from '@/components/shell/MobileNavToggle';
+import { NewVersionCard } from '@/components/shell/NewVersionCard';
 import { SetupBar } from '@/components/setup/SetupBar';
 import { useMarkThreadSeen } from '@/components/shell/useMarkThreadSeen';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
@@ -35,6 +36,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
     // A thread page has no tab bar below `sm`; its composer and tools row sit at the bottom instead.
     const toastOffset = threadIdOfUrl(url) !== null ? 'max-sm:bottom-[calc(9rem+env(safe-area-inset-bottom))] sm:max-lg:bottom-[calc(5.75rem+env(safe-area-inset-bottom))]' : 'max-lg:bottom-[calc(5.75rem+env(safe-area-inset-bottom))]';
 
+    // Below `lg` the tab bar or a thread's tools row sits at the bottom, and on a thread page the composer spans the
+    // conversation column; below `sm` the card is at the top.
+    const newVersionOffset = threadIdOfUrl(url) !== null ? 'sm:max-lg:bottom-[calc(15rem+env(safe-area-inset-bottom))] lg:bottom-[10.5rem]' : 'sm:max-lg:bottom-[calc(6.25rem+env(safe-area-inset-bottom))]';
+
     // The tab favicon wears a pip while tasks are running, so a backgrounded
     // Yak tab still says whether anything is in flight.
     useBrandFavicon(YAK_MARK, YAK_BRAND_COLOR, { pip: activeTaskCount > 0 ? YAK_ACTIVITY_PIP : null });
@@ -47,6 +52,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <EmbedBridge />
                 <FlashToasts />
                 <ToastHost />
+                <NewVersionCard />
             </div>
         );
     }
@@ -72,6 +78,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <AppCommandPalette />
             <NewThreadDialogHost />
             <ToastHost className={toastOffset} />
+            <NewVersionCard className={newVersionOffset} />
         </div>
     );
 }
