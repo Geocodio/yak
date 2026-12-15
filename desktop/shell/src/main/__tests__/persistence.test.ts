@@ -12,7 +12,7 @@ describe('sameOriginTabs', () => {
 
     it('drops foreign-origin tabs -- a saved prod session never leaks into dev', () => {
         const data = {
-            urls: ['https://other.example.com/', `${ORIGIN}/tickets/a`, 'https://api.geocodio.dev/'],
+            urls: ['https://other.example.com/', `${ORIGIN}/tickets/a`, 'https://api.example.test/'],
             activeIndex: 0,
         };
 

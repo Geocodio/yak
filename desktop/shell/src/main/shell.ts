@@ -1,7 +1,7 @@
 import path from 'node:path';
-import { app, BaseWindow, ipcMain, shell as electronShell, WebContentsView } from 'electron';
+import { app, BaseWindow, ipcMain, session, shell as electronShell, WebContentsView } from 'electron';
 import { homeUrl, resolveAppUrl } from './config';
-import { isSameOrigin as sharesOrigin } from './origin';
+import { isPermissionAllowed, isSafeExternalUrl, isSameOrigin as sharesOrigin } from './origin';
 import { savePersistedTabs } from './persistence';
 import { TabManager, type TabsState } from './TabManager';
 
@@ -25,6 +25,22 @@ function isSameOrigin(url: string): boolean {
 }
 
 export function buildShell(): Shell {
+    // Deny by default; the decision lives in isPermissionAllowed.
+    const appSession = session.fromPartition(PARTITION);
+    appSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
+        callback(isPermissionAllowed(permission, details.requestingUrl, resolveAppUrl()));
+    });
+    appSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) =>
+        isPermissionAllowed(permission, requestingOrigin, resolveAppUrl()),
+    );
+    appSession.setDevicePermissionHandler(() => false);
+    for (const event of ['select-hid-device', 'select-serial-port', 'select-usb-device'] as const) {
+        // Not choosing a device cancels the request.
+        (appSession as unknown as { on(name: string, listener: (event: { preventDefault(): void }) => void): void }).on(event, (selectEvent) =>
+            selectEvent.preventDefault(),
+        );
+    }
+
     const window = new BaseWindow({
         width: 1280,
         height: 840,
@@ -122,16 +138,25 @@ export function buildShell(): Shell {
             const leaveForForeign = (event: { preventDefault(): void }, url: string): void => {
                 if (isSameOrigin(url)) return;
                 event.preventDefault();
-                void electronShell.openExternal(url);
+                if (isSafeExternalUrl(url)) void electronShell.openExternal(url);
             };
             view.webContents.on('will-navigate', leaveForForeign);
             view.webContents.on('will-redirect', leaveForForeign);
+            view.webContents.on('select-bluetooth-device', (event, _devices, callback) => {
+                event.preventDefault();
+                callback('');
+            });
+            // A subframe may not navigate off-origin either; it is blocked, never handed to the system.
+            view.webContents.on('will-frame-navigate', (event) => {
+                if (event.isMainFrame || event.url.startsWith('about:') || isSameOrigin(event.url)) return;
+                event.preventDefault();
+            });
 
             view.webContents.setWindowOpenHandler((details) => {
                 if (isSameOrigin(details.url)) {
                     tabs.open(details.url, details.disposition !== 'background-tab');
                 } else {
-                    void electronShell.openExternal(details.url);
+                    if (isSafeExternalUrl(details.url)) void electronShell.openExternal(details.url);
                 }
                 return { action: 'deny' };
             });
