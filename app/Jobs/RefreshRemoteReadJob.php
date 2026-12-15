@@ -25,6 +25,8 @@ class RefreshRemoteReadJob implements ShouldBeUnique, ShouldQueue
 
     public int $timeout = 60;
 
+    public int $uniqueFor = RemoteRead::REFRESH_LOCK_SECONDS;
+
     public function __construct(
         public readonly string $key,
         public readonly SerializableClosure $fetch,
