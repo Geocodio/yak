@@ -38,7 +38,7 @@ class RepositoryConfigParser
     /** The `api` block of preview.yml, shared by the top level and every app. */
     private const API_KEYS = [
         'openapi' => [], 'base_path' => [],
-        'test_keys' => ['*' => ['label' => [], 'command' => [], 'in' => [], 'name' => []]],
+        'test_keys' => ['*' => ['label' => [], 'command' => [], 'value' => [], 'in' => [], 'name' => []]],
     ];
 
     /**
@@ -185,6 +185,9 @@ class RepositoryConfigParser
             "{$prefix}.openapi.regex" => 'must be a path inside the repository',
             "{$prefix}.base_path.starts_with" => 'must start with /',
             "{$prefix}.test_keys.*.name.required_if" => 'is required when in is query or header',
+            "{$prefix}.test_keys.*.command.required_without" => 'or value is required',
+            "{$prefix}.test_keys.*.command.prohibits" => 'and value cannot both be set',
+            "{$prefix}.test_keys.*.value.regex" => 'must be one line without control characters',
         ];
     }
 
@@ -201,7 +204,8 @@ class RepositoryConfigParser
                     $fail('must not be none');
                 }
             }],
-            "{$prefix}.test_keys.*.command" => ['required', 'string', 'max:2000'],
+            "{$prefix}.test_keys.*.command" => ["required_without:{$prefix}.test_keys.*.value", "prohibits:{$prefix}.test_keys.*.value", 'string', 'max:2000'],
+            "{$prefix}.test_keys.*.value" => ['string', 'min:4', 'max:4096', 'regex:/^[^\p{Cc}]+$/u'],
             "{$prefix}.test_keys.*.in" => ['required', Rule::in(['query', 'header', 'bearer'])],
             "{$prefix}.test_keys.*.name" => ["required_if:{$prefix}.test_keys.*.in,query,header", 'string', 'regex:/^[A-Za-z0-9_-]{1,64}$/D'],
         ];

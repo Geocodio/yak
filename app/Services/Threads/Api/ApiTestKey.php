@@ -114,7 +114,7 @@ class ApiTestKey
 
     private function path(ApiTestKeyConfig $key): string
     {
-        return self::DIRECTORY . '/' . hash('sha256', $key->label . "\0" . $key->command);
+        return self::DIRECTORY . '/' . hash('sha256', $key->label . "\0" . ($key->command ?? "value\0" . $key->value));
     }
 
     /**
@@ -132,6 +132,13 @@ class ApiTestKey
 
     private function make(Thread $thread, ApiTestKeyConfig $key, string $path): string
     {
+        // A fixed value is stored like a made key, so it is hidden in answers and logs the same way.
+        if ($key->command === null) {
+            $this->store($thread, $path, (string) $key->value);
+
+            return (string) $key->value;
+        }
+
         $result = $this->run($thread, $key->command, self::COMMAND_TIMEOUT_SECONDS, true);
 
         if ($result->exitCode() === TimeLimit::TIMED_OUT) {
