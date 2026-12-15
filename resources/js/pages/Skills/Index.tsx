@@ -1,9 +1,13 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import { Button, ConfirmDialog, Menu, PageHeader, TextInput, cn } from '@geocodio/console-ui';
+import { FetchedSection } from '@/components/async/FetchedSection';
+import { JobFailure } from '@/components/async/JobFailure';
+import { useUserActionRuns } from '@/components/async/useUserActionRuns';
+import type { Fetched } from '@/types/async';
 import { ChevronDown, Loader2, Plus, RotateCw } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppLayout } from '@/layouts/AppLayout';
-import { SkillCard } from '@/components/skills/SkillCard';
+import { SkillCard, SkillRunCard } from '@/components/skills/SkillCard';
 import { InstallFromUrlDialog } from '@/components/skills/InstallFromUrlDialog';
 import { MarketplaceList } from '@/components/skills/MarketplaceList';
 import { skills } from '@/routes';
@@ -22,15 +26,22 @@ import type {
     SkillsFilterValue,
 } from '@/types/skills';
 
-type Props = PageProps<{
+type Catalog = {
     installed: InstalledSkillRow[];
     bundled: BundledSkillRow[];
     available: AvailablePage;
     categories: SkillCategory[];
     recommended: RecommendedSkillRow[];
     marketplaces: MarketplaceRow[];
+};
+
+type Props = PageProps<{
+    catalog: Fetched<Catalog>;
     filters: SkillsFilters;
 }>;
+
+const KEY_LENGTH = 48;
+const runKind = (action: string, name?: string) => (name === undefined ? `skills.${action}` : `skills.${action}:${name.slice(0, KEY_LENGTH)}`);
 
 const FILTER_OPTIONS: { value: SkillsFilterValue; label: string }[] = [
     { value: 'all', label: 'All' },
@@ -39,16 +50,14 @@ const FILTER_OPTIONS: { value: SkillsFilterValue; label: string }[] = [
     { value: 'available', label: 'Available' },
 ];
 
-export default function Index({ installed, bundled, available, categories, recommended, marketplaces: marketplaceRows, filters }: Props) {
+export default function Index({ catalog, filters }: Props) {
     const [search, setSearch] = useState(filters.search);
     const [searching, setSearching] = useState(false);
     const [showInstallFromUrl, setShowInstallFromUrl] = useState(false);
-    const [refreshing, setRefreshing] = useState(false);
-    const [togglingKey, setTogglingKey] = useState<string | null>(null);
-    const [updatingKey, setUpdatingKey] = useState<string | null>(null);
-    const [installingKey, setInstallingKey] = useState<string | null>(null);
     const [pendingUninstall, setPendingUninstall] = useState<InstalledSkillRow | null>(null);
-    const [uninstalling, setUninstalling] = useState(false);
+    const { runs } = useUserActionRuns(['catalog'], catalog.state !== 'ready');
+    const isRunning = (action: string, name?: string) => runs[runKind(action, name)]?.status === 'pending';
+    const refreshing = isRunning('marketplace-refresh');
 
     // Any change other than an explicit page navigation resets to page 1, so
     // `page` is only included when the caller passes it.
@@ -97,17 +106,15 @@ export default function Index({ installed, bundled, available, categories, recom
     }, [search, filters.search]);
 
     const toggle = (skill: InstalledSkillRow, enabled: boolean) => {
-        setTogglingKey(skill.key);
-        router.patch(
-            update.url(skill.key),
-            { enabled },
-            { preserveScroll: true, onFinish: () => setTogglingKey(null) },
-        );
+        router.patch(update.url(skill.key), { enabled }, { preserveScroll: true });
     };
 
     const updatePlugin = (skill: InstalledSkillRow) => {
-        setUpdatingKey(skill.key);
-        router.post(upgrade.url(skill.key), {}, { preserveScroll: true, onFinish: () => setUpdatingKey(null) });
+        router.post(upgrade.url(skill.key), {}, { preserveScroll: true });
+    };
+
+    const uninstallKey = (key: string, onFinish?: () => void) => {
+        router.delete(destroy.url(key), { preserveScroll: true, onFinish });
     };
 
     const uninstall = () => {
@@ -115,39 +122,33 @@ export default function Index({ installed, bundled, available, categories, recom
             return;
         }
 
-        setUninstalling(true);
-        router.delete(destroy.url(pendingUninstall.key), {
-            preserveScroll: true,
-            onFinish: () => {
-                setUninstalling(false);
-                setPendingUninstall(null);
-            },
-        });
+        uninstallKey(pendingUninstall.key, () => setPendingUninstall(null));
     };
 
-    const install = (skill: AvailableSkillRow) => {
-        setInstallingKey(skill.key);
-        router.post(
-            installSkill.url(),
-            { name: skill.name, marketplace: skill.marketplace },
-            { preserveScroll: true, onFinish: () => setInstallingKey(null) },
-        );
+    const installKey = (key: string) => {
+        const [name, marketplace] = key.split('@');
+
+        router.post(installSkill.url(), { name, marketplace: marketplace ?? '' }, { preserveScroll: true });
     };
+
+    const install = (skill: AvailableSkillRow) => installKey(skill.key);
 
     const refreshMarketplaces = () => {
-        setRefreshing(true);
-        router.post(refresh.url(), {}, { preserveScroll: true, onFinish: () => setRefreshing(false) });
+        router.post(refresh.url(), {}, { preserveScroll: true });
     };
+
+    // Installs that are running or failed show as cards of their own until the plugin is installed.
+    const installRuns = Object.entries(runs)
+        .filter(([kind]) => kind.startsWith('skills.install:'))
+        .map(([kind, run]) => ({ key: kind.slice('skills.install:'.length), run }));
+    const failedOtherRuns = Object.entries(runs).filter(([kind, run]) => run.status === 'failed' && !kind.startsWith('skills.install:') && !(kind.startsWith('skills.uninstall:') && run.message === 'Cancelled'));
+    const isUrlInstallPending = isRunning('install-url');
 
     const selectedFilter = FILTER_OPTIONS.find((o) => o.value === filters.filter) ?? FILTER_OPTIONS[0];
     const showInstalled = filters.filter === 'all' || filters.filter === 'installed';
     const showBundled = filters.filter === 'all' || filters.filter === 'bundled';
     const showAvailable = filters.filter === 'all' || filters.filter === 'available';
     const showMarketplaces = filters.filter === 'all';
-    const showAvailableSection = showAvailable && (marketplaceRows.length > 0 || available.total > 0);
-    const recommendedMeta = recommended.some((r) => r.recommendedReason === 'similar')
-        ? 'based on what you have installed'
-        : 'popular picks';
 
     return (
         <>
@@ -207,12 +208,38 @@ export default function Index({ installed, bundled, available, categories, recom
             </PageHeader>
 
             <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-5">
+                {failedOtherRuns.length > 0 && (
+                    <div className="mb-4 space-y-2" data-testid="skills-failures">
+                        {failedOtherRuns.map(([kind, run]) => <JobFailure key={kind} title="That did not work" message={run.message} />)}
+                    </div>
+                )}
+                <FetchedSection fetched={catalog} label="Reading installed skills and marketplaces" skeleton={<SkillsSkeleton />} source="the plugin marketplaces" onRetry={() => router.reload({ only: ['catalog'] })} testId="skills-catalog">
+                    {({ installed, bundled, available, categories, recommended, marketplaces: marketplaceRows }) => {
+                        const recommendedMeta = recommended.some((r) => r.recommendedReason === 'similar') ? 'based on what you have installed' : 'popular picks';
+                        const showAvailableSection = showAvailable && (marketplaceRows.length > 0 || available.total > 0);
+                        const installedKeys = installed.map((skill) => skill.key);
+                        const shownInstallRuns = installRuns.filter(({ key, run }) => !installedKeys.includes(key) && (run.status === 'pending' || (run.status === 'failed' && run.message !== 'Cancelled')));
+
+                        return (
+                            <>
                 {showInstalled && (
                     <Section title="Installed" meta={`${installed.length}`}>
-                        {installed.length === 0 ? (
+                        {installed.length === 0 && shownInstallRuns.length === 0 && !isUrlInstallPending ? (
                             <p className="text-[12.5px] text-muted">No plugins installed yet.</p>
                         ) : (
                             <Grid>
+                                {isUrlInstallPending && <SkillRunCard name="Plugin from URL" detail="Installing from the address you gave" status="pending" />}
+                                {shownInstallRuns.map(({ key, run }) => (
+                                    <SkillRunCard
+                                        key={key}
+                                        name={key.split('@')[0]}
+                                        detail={key.includes('@') ? `From ${key.split('@')[1]}` : undefined}
+                                        status={run.status === 'pending' ? 'pending' : 'failed'}
+                                        message={run.message}
+                                        onRetry={() => installKey(key)}
+                                        onRemove={() => uninstallKey(key)}
+                                    />
+                                ))}
                                 {installed.map((skill) => (
                                     <SkillCard
                                         key={skill.key}
@@ -221,9 +248,9 @@ export default function Index({ installed, bundled, available, categories, recom
                                         onToggle={(enabled) => toggle(skill, enabled)}
                                         onUpdate={() => updatePlugin(skill)}
                                         onUninstall={() => setPendingUninstall(skill)}
-                                        toggling={togglingKey === skill.key}
-                                        updating={updatingKey === skill.key}
-                                        uninstalling={uninstalling && pendingUninstall?.key === skill.key}
+                                        toggling={isRunning('enable', skill.key) || isRunning('disable', skill.key)}
+                                        updating={isRunning('upgrade', skill.key)}
+                                        uninstalling={isRunning('uninstall', skill.key)}
                                     />
                                 ))}
                             </Grid>
@@ -250,7 +277,7 @@ export default function Index({ installed, bundled, available, categories, recom
                                     variant="available"
                                     skill={skill}
                                     onInstall={() => install(skill)}
-                                    installing={installingKey === skill.key}
+                                    installing={isRunning('install', skill.key)}
                                 />
                             ))}
                         </Grid>
@@ -304,7 +331,7 @@ export default function Index({ installed, bundled, available, categories, recom
                                                     variant="available"
                                                     skill={skill}
                                                     onInstall={() => install(skill)}
-                                                    installing={installingKey === skill.key}
+                                                    installing={isRunning('install', skill.key)}
                                                 />
                                             </Fragment>
                                         );
@@ -344,6 +371,10 @@ export default function Index({ installed, bundled, available, categories, recom
                         <MarketplaceList marketplaces={marketplaceRows} />
                     </Section>
                 )}
+                            </>
+                        );
+                    }}
+                </FetchedSection>
             </div>
 
             <InstallFromUrlDialog open={showInstallFromUrl} onOpenChange={setShowInstallFromUrl} />
@@ -358,11 +389,19 @@ export default function Index({ installed, bundled, available, categories, recom
                 title="Uninstall plugin?"
                 body={`This removes ${pendingUninstall?.name} from this Yak instance.`}
                 confirmLabel="Uninstall"
-                busy={uninstalling}
+                busy={pendingUninstall !== null && isRunning('uninstall', pendingUninstall.key)}
                 confirmTestId="uninstall-confirm"
                 onConfirm={uninstall}
             />
         </>
+    );
+}
+
+function SkillsSkeleton() {
+    return (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
+            {[0, 1, 2, 3, 4, 5].map((index) => <div key={index} className="h-32 animate-pulse rounded-card border border-hair bg-panel-2 motion-reduce:animate-none" />)}
+        </div>
     );
 }
 
