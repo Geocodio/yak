@@ -186,13 +186,17 @@ CLI messages are in [Teleport](teleport.md#troubleshooting). On the server:
 
 ## Datasets are not attached
 
-A thread or preview sandbox starts without its dataset when the repository has none fetched, or when the clone fails. The repository settings and the thread's environment note show the state: not declared, not on this server, fetching, failed, ready.
+A thread or preview sandbox starts without its data when the data set is not turned on, has no version yet, or the clone failed. The repository settings and the thread's environment note show the state.
 
-```bash
-docker exec yak php artisan yak:dataset-fetch {slug}
-```
+- **Not turned on.** An admin must approve the data set once: `docker exec yak php artisan yak:dataset-fetch acme/app`. The argument is the slug or the GitHub name. The command turns updates on and queues an update. It does not wait for the download.
+- **No value for a login.** The update says which name is missing. Set `YAK_DATASET_SECRET_<NAME>` in the container env, or `yak_dataset_secrets` in Ansible.
+- **Paused for disk.** An update stops above `YAK_THREADS_POOL_WATERMARK_PERCENT` (80) and tries again after 30 minutes. Free space on the pool.
+- **Public repository.** Data downloaded with a login is never given to a public repository's sandboxes. Yak keeps the data. Make the repository private to use it again.
+- **A failed update.** The last output line is on the repository settings page. Yak tries again after 10 minutes, then 1 hour, then at the normal interval. `yak:dataset-fetch` tries now.
+- **A clone failed.** Search `docker logs yak` for "Dataset clone failed". The swap of new data has a 300 second deadline, so a slow clone ends and the next start tries again.
+- **A preview stuck in Starting.** The watchdog moves a preview that has been `Starting` longer than the lock lifetime (25 minutes) on.
 
-The argument is the repository's slug. The command runs inline for as long as the sync takes (`YAK_DATASETS_FETCH_TIMEOUT_MINUTES`, default 720). It needs `YAK_DATASETS_S3_ENDPOINT`, `YAK_DATASETS_S3_BUCKET`, `YAK_DATASETS_S3_ACCESS_KEY` and `YAK_DATASETS_S3_SECRET` set in the container env, and the `aws` CLI (`YAK_DATASETS_CLI`). If the dataset is ready but a sandbox lacks it, a clone failure was logged: search `docker logs yak` for "Dataset clone failed". Only the primary repository's dataset is attached. `yak:dataset-sweep` (hourly) releases clones of vanished containers.
+Only the primary repository's data set is attached. `yak:dataset-sweep` (hourly) releases clones of vanished containers.
 
 ## Push notifications are not arriving
 

@@ -148,8 +148,8 @@ return [
     | Datasets
     |--------------------------------------------------------------------------
     |
-    | A repo declares a dataset in `.yak/config.yml`; it is fetched once from a
-    | generic S3-compatible store into one Incus volume per repo. The S3
+    | A repo declares a dataset in `.yak/config.yml`; Yak downloads it into
+    | one Incus volume per repo, with a command or from an S3-compatible store. The S3
     | credential is only ever handed to the one-shot data sandbox.
     |
     */
@@ -164,7 +164,6 @@ return [
             'use_path_style_endpoint' => (bool) env('YAK_DATASETS_S3_PATH_STYLE', true),
         ],
         'fetch_timeout_minutes' => (int) env('YAK_DATASETS_FETCH_TIMEOUT_MINUTES', 720),
-        'extra_versions' => (int) env('YAK_DATASETS_EXTRA_VERSIONS', 2),
     ],
 
     /*

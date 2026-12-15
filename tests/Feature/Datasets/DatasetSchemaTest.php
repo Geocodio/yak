@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Datasets\DatasetConfig;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 
 it('creates a dataset with versions and clones through factories', function () {
@@ -127,6 +128,7 @@ it('needs approval for each reason only', function () {
 });
 
 it('finds the active update and deletes updates with the repository', function () {
+    Queue::fake();
     $dataset = Dataset::factory()->command()->enabled()->running()->create();
     DatasetUpdate::factory()->for($dataset)->create(['status' => DatasetUpdateStatus::Failed]);
 

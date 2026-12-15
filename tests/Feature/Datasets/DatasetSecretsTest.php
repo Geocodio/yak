@@ -40,8 +40,7 @@ it('reads logins from the environment, and the config never holds them', functio
 
     expect(DatasetSecrets::for(commandConfig())->environment())->toBe(['STORE_PASSWORD' => 'hunter22'])
         ->and(config('yak.datasets'))->not->toHaveKey('secrets')
-        ->and(json_encode(config('yak')))->not->toContain('hunter22')
-        ->and(config('yak.datasets.extra_versions'))->toBe(2);
+        ->and(json_encode(config('yak')))->not->toContain('hunter22');
 });
 
 it('finds the logins the repository asks for and names the others as missing', function () {

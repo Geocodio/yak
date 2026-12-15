@@ -99,9 +99,9 @@ co_owner_gate:
 | `pull_requests.large_change_lines` | The number of changed lines above which a PR counts as large. At least 1. Without it, the host default applies (`YAK_LARGE_CHANGE_THRESHOLD`, 200). |
 | `co_owner_gate.mode` | `off` (default) or `enforce`. See [The co-owner gate](#the-co-owner-gate). |
 | `data.name` | The dataset name: letters, digits, spaces, `_` and `-`, starting with a letter or digit, up to 40 characters. Required when `data` is set. |
-| `data.mount_path` | Where the dataset is mounted in the sandbox. A folder strictly inside `/workspace`, `/data`, `/mnt` or `/srv` (for example `/data/geo`), never one of them itself. Every folder name starts with a letter, digit, `_` or `-` (no `.git` or other dot folders), no trailing slash, up to 200 characters. Required when `data` is set. |
+| `data.mount_path` | Where the dataset is mounted in the sandbox. A folder strictly inside `/workspace`, `/data`, `/mnt` or `/srv` (for example `/data/geo`), never one of them itself. Every folder name starts with a letter, digit, `_` or `-` and then holds letters, digits, `_`, `-` or `.` (so no `.git` or other dot folders), there is no trailing slash, and the path is at most 200 characters. Required when `data` is set. |
 | `data.command` | The command Yak runs from a checkout of the default branch to fill the data folder, up to 500 characters. Use it or `prefix`, not both. See [Datasets](#datasets). |
-| `data.version_file` | A file in the checkout whose first line is the data version of that branch. A path relative to the checkout: no leading `/`, no `..`, no control characters, up to 200 characters. Only with `command`. Without it there is one version. |
+| `data.version_file` | A file in the checkout whose first line is the data version of that branch. A path relative to the checkout: no leading `/`, no `..`, no control characters, up to 200 characters. Only with `command`. Yak reads the key but does not use it yet: there is one version of the data. |
 | `data.secrets` | Up to 10 names of Yak secrets that Yak passes to the command as environment variables. Upper case, up to 64 characters, no duplicates, and not `PATH`, `HOME`, `USER`, `SHELL`, `PWD`, `LD_PRELOAD`, `LD_LIBRARY_PATH` or a name starting with `YAK_`. Only with `command`. |
 | `data.check_every_hours` | How often Yak checks for new data, from 1 to 168. Default 24. |
 | `data.prefix` | The S3 form: the object key prefix in the dataset bucket. No leading slash and no `..`, up to 500 characters. The data for version `V` is under `<prefix>/V/`. Use it with `version_key` instead of `command`. |
@@ -137,9 +137,11 @@ data:
   secrets: [DATA_USERNAME, DATA_PASSWORD]
 ```
 
-Only `name`, `mount_path` and `command` are required. Without `version_file` there is one version.
+Only `name`, `mount_path` and `command` are required. `version_file` has no effect yet: there is one version of the data for every branch.
 
 `mount_path` is a folder strictly inside `/workspace`, `/data`, `/mnt` or `/srv`. A mount inside the checkout covers the files at that path in the sandbox, and Yak's diff then shows them as deleted. Choose a folder the repository does not track, such as `/workspace/data` or `/data/<name>`.
+
+An admin approves the data once, with the logins and the size it asks for. A change to the logins or a larger size needs a new yes. Data downloaded with a login is never given to the sandboxes of a public repository. When you remove the `data` block, Yak stops new downloads. Sandboxes keep the last data until the repository is deleted.
 
 The S3 form (`prefix` and `version_key`) fetches from the S3-compatible store that an admin configures on the host (see [Operations](operations.md)). Yak fetches the version named in `version_key` when it changes. It takes `check_every_hours` and `size_gb` too.
 

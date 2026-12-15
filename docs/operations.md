@@ -85,6 +85,7 @@ Queue depth, throughput and worker state show on the System page.
 | `yak:reconcile-pr-state` | hourly | Record merged and closed state of Yak's PRs. |
 | `yak:co-owner:sweep` | hourly | Expire and remind co-owner requests. |
 | `yak:preview-repair:sweep` | hourly | Remind people about open preview repair PRs. |
+| `yak:dataset-updates` | every minute | Queue the next step for each dataset that is due, has an update running, or has a data sandbox left to delete. |
 | `yak:dataset-sweep` | hourly | Release dataset clones of vanished containers, delete unused old snapshots. |
 | `yak:ssh-sweep` | hourly | Refresh cached GitHub keys, drop expired terminal keys. |
 | `poll-pr-reactions`, `deployments:sweep-expired`, `deployments:gc-template-snapshots`, `deployments:backfill-open-prs` | hourly | Jobs: PR reactions, expired deployments, template snapshot cleanup, open PR backfill. |
@@ -103,7 +104,7 @@ Queue depth, throughput and worker state show on the System page.
 | `yak:drain {--wait=300} {--max-wait=2700} {--poll=5}` | Before recreating the container by hand. The playbook runs it for you. See [Deploys and draining](#deploys-and-draining). | `php artisan yak:drain --max-wait=600` |
 | `yak:resume` | Clear the drain flag so workers pick up jobs again. | `php artisan yak:resume` |
 | `yak:resume-interrupted-tasks {--max-resumes=3}` | Requeue tasks a drain force-failed. A task is resumed at most `--max-resumes` times. | `php artisan yak:resume-interrupted-tasks` |
-| `yak:dataset-fetch {repository} {--dataset-version=}` | Fetch a repository's dataset now, instead of waiting for a thread to need it. | `php artisan yak:dataset-fetch acme-storefront` |
+| `yak:dataset-fetch {repository}` | Turn on updates for a repository's data set and queue an update now. The argument is the slug or the GitHub name, such as `acme/app`. It approves the logins and the size the repository's config asks for. | `php artisan yak:dataset-fetch acme/app` |
 | `yak:setup-repo {slug}` | Re-run a repository's setup task. | `php artisan yak:setup-repo acme-storefront` |
 | `yak:thread-sandboxes` | Run the sandbox lifecycle now, for example after raising a cap. | `php artisan yak:thread-sandboxes` |
 | `yak:reap-account-slots`, `yak:ssh-sweep`, `yak:prune-session-store` | Run a scheduled sweep by hand. | `php artisan yak:reap-account-slots` |
@@ -169,9 +170,28 @@ How the runaway guard stops a turn is described in [Threads](threads.md). Accoun
 
 ## Datasets
 
-A dataset is a large read-only data set, such as a database snapshot, that a repository's threads and previews mount instead of downloading each time. A repository declares one in the `data:` section of `.yak/config.yml` (`name`, `prefix`, `version_key`, `mount_path`, `size_gb`). See [Repository config](repo-config.md) for the keys.
+A data set is large read-only data, such as a database fixture. A repository declares one in the `data:` section of `.yak/config.yml` (see [Repository config](repo-config.md#datasets)). Yak downloads it into a data sandbox and keeps it in one Incus volume for the repository. Each thread and preview sandbox of that repository gets a copy-on-write clone, attached as device `data` at `mount_path`. A repository without data costs no Incus call.
 
-Yak fetches the data from an S3-compatible store you configure once for the whole host:
+### What starts an update
+
+A thread or a preview never starts a download. An update starts when all of these hold:
+
+- An admin turned the data set on. `php artisan yak:dataset-fetch acme/app` does that and queues an update. It approves the logins and the size that the config asks for. A change to the logins or a larger size needs a new yes.
+- The data set is due. `data.check_every_hours` (default 24) sets how often Yak checks. A failed update is tried again after 10 minutes, then after 1 hour, then at the normal interval.
+- The storage pool is below its watermark (`YAK_THREADS_POOL_WATERMARK_PERCENT`, 80). Above it, an update does not start and a running one stops. Yak waits 30 minutes and tries again.
+- The repository is not public when the data needs a login (see below).
+
+`yak:dataset-updates` runs every minute and queues one step at a time. Run `yak:dataset-fetch acme/app` again to start an update now. An update that ends with the same files as the current version adds no version.
+
+### Logins
+
+The command of a data set may need logins, named in `data.secrets`. Yak reads them from the server's environment as `YAK_DATASET_SECRET_<NAME>`: `DATA_PASSWORD` in the config is the variable `YAK_DATASET_SECRET_DATA_PASSWORD`. A repository can only ask for names with that prefix, so it cannot read other settings of the server. In the Ansible install, set them in the `yak_dataset_secrets` dictionary. The value must not contain a line break. The output of the command is redacted before Yak stores it. When the server has no value for a name, the update waits and says which name is missing.
+
+Data downloaded with a login is never given to the sandboxes of a public repository. A public repository cannot declare a login. When a repository becomes public after a download with a login, the admin sees: "This repository is public and its data was downloaded with a login, so sandboxes get none of it. Yak keeps the data; make the repository private to use it again."
+
+### S3 form
+
+The S3 form (`prefix` and `version_key`) reads from an S3-compatible store that you configure once for the whole host:
 
 | Env var | Default | Meaning |
 |---|---|---|
@@ -180,18 +200,25 @@ Yak fetches the data from an S3-compatible store you configure once for the whol
 | `YAK_DATASETS_S3_ACCESS_KEY`, `YAK_DATASETS_S3_SECRET` | none | Credentials. Required. Use a key that can only read this bucket. |
 | `YAK_DATASETS_S3_REGION` | `us-east-1` | Region. |
 | `YAK_DATASETS_S3_PATH_STYLE` | `true` | Path-style addressing. |
-| `YAK_DATASETS_FETCH_TIMEOUT_MINUTES` | 720 | Longest a fetch may run. |
-| `YAK_DATASETS_CLI` | `aws` | The CLI the fetch sandbox runs. It must exist in the `yak-base` image. |
 
-Without the endpoint, bucket and both credentials, every fetch is refused. The S3 credential goes only to a short-lived data sandbox that does the fetch. Threads and previews never see it.
+The S3 credential goes only to the short-lived data sandbox. The sandbox for this form is a copy of the base template with no checkout of the repository.
 
-How it works:
+### Limits and keep rules
 
-1. `yak:dataset-fetch {repository}` creates a data sandbox, syncs the prefix into one Incus volume for that repository, and takes a snapshot per version. It runs in the foreground and can take as long as the sync does. Add `--dataset-version=` to fetch a named version.
-2. A thread or preview for that repository gets a clone of the current snapshot, attached as device `data` at `mount_path`. A repository that never fetched a dataset costs no Incus call.
-3. `yak:dataset-sweep` (hourly) releases clones whose container is gone and deletes old snapshots nobody clones.
+| Setting | Default | Env var |
+|---|---|---|
+| Longest an update may run, in minutes | 720 | `YAK_DATASETS_FETCH_TIMEOUT_MINUTES` |
 
-A fetch is refused when the declared size exceeds the repository's cap, when the storage pool is at its watermark (`YAK_THREADS_POOL_WATERMARK_PERCENT`), or when two versions already have live clones.
+- Yak keeps the current version and any older version that a live clone still uses. The hourly `yak:dataset-sweep` deletes the other snapshots.
+- Yak keeps the newest 30 update records of each data set.
+- The size limit of the volume is the size an admin approved. With no size, the volume has no limit.
+- Removing the `data` block from the config stops new downloads. Sandboxes keep the last data until the repository is deleted.
+- Deleting a repository deletes its data set records and queues the removal of its data sandbox, snapshots and volume. A volume that a running sandbox still has attached stays until that sandbox stops. The job tries again every 10 minutes, and the sweep removes the clones.
+- `version_file` is read from the config but has no effect yet. A data set has one version.
+
+### What a sandbox does with new data
+
+A sandbox does not change data while it runs. A thread start or a preview start swaps in a newer version at its next start. The swap has a 300 second deadline. When it runs out of time, the sandbox starts with the data it had, and the next start tries again. A preview that stays `Starting` longer than the lock lifetime (25 minutes) is moved on by the watchdog. A missing or failed data set never blocks a sandbox from starting.
 
 ## Session Store
 

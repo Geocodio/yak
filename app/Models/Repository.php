@@ -6,6 +6,7 @@ use App\DataTransferObjects\RepositorySettings;
 use App\Enums\GitHubVisibility;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Jobs\RemoveDatasetDataJob;
 use App\Services\RepositoryConfig;
 use App\Services\Tasks\TaskActions;
 use App\Services\Threads\Repos\ThreadsAwaitingRepository;
@@ -115,6 +116,14 @@ class Repository extends Model
         static::saving(function (self $repository): void {
             if ($repository->exists && ($repository->isDirty('git_url') || $repository->isDirty('github_full_name')) && ! $repository->isDirty('github_visibility')) {
                 $repository->github_visibility = null;
+            }
+        });
+
+        static::deleting(function (self $repository): void {
+            $dataset = $repository->dataset()->with('versions')->first();
+
+            if ($dataset !== null) {
+                RemoveDatasetDataJob::dispatch($dataset->volume_name, array_values($dataset->versions->map(fn (DatasetVersion $version): string => $version->version)->all()))->afterCommit();
             }
         });
 
