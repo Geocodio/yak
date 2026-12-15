@@ -11,6 +11,7 @@ import WalkthroughController from './WalkthroughController'
 import Tasks from './Tasks'
 import TaskAttachmentController from './TaskAttachmentController'
 import CostDashboardController from './CostDashboardController'
+import UsageLimitsController from './UsageLimitsController'
 import AnalyticsController from './AnalyticsController'
 import Repositories from './Repositories'
 import ObservationController from './ObservationController'
@@ -47,6 +48,7 @@ const Controllers = {
     Tasks: Object.assign(Tasks, Tasks),
     TaskAttachmentController: Object.assign(TaskAttachmentController, TaskAttachmentController),
     CostDashboardController: Object.assign(CostDashboardController, CostDashboardController),
+    UsageLimitsController: Object.assign(UsageLimitsController, UsageLimitsController),
     AnalyticsController: Object.assign(AnalyticsController, AnalyticsController),
     Repositories: Object.assign(Repositories, Repositories),
     ObservationController: Object.assign(ObservationController, ObservationController),
