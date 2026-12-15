@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TIMING, buildBlocks, readingSeconds } from '../blocks';
 import type { Block, ChapterBlock, ShotBlock, TitleBlock } from '../blocks';
 import type { Manifest, Script, Voiceover } from '../types';
-import { BROWSER_BAR_HEIGHT } from '../types';
+import { BROWSER_BAR_HEIGHT, framing, isDarkWindow } from '../types';
 
 const FPS = 30;
 
@@ -332,5 +332,26 @@ describe('determinism', () => {
     const a = build(script(), manifest(), { intro: { file: 'vo/intro.mp3', durationSeconds: 5 } });
     const b = build(script(), manifest(), { intro: { file: 'vo/intro.mp3', durationSeconds: 5 } });
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+  });
+});
+
+describe('shot kinds', () => {
+  it('carries kind and title from the manifest onto the shot block', () => {
+    const m = manifest();
+    m.shots[0] = { ...m.shots[0], kind: 'terminal', title: 'Tests' };
+    const block = firstShot(build(script(), m).blocks);
+    expect(block.manifestShot.kind).toBe('terminal');
+    expect(block.manifestShot.title).toBe('Tests');
+  });
+
+  it('frames every kind but page with the window bar', () => {
+    expect(framing(undefined)).toBe('browser');
+    expect(framing('page')).toBe('browser');
+    for (const kind of ['request', 'terminal', 'code', 'visual'] as const) {
+      expect(framing(kind)).toBe('window');
+    }
+    expect(isDarkWindow('terminal')).toBe(true);
+    expect(isDarkWindow('code')).toBe(true);
+    expect(isDarkWindow('request')).toBe(false);
   });
 });
