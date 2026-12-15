@@ -150,3 +150,40 @@ test('a report and the line about it are one row', () => {
     assert.deepEqual(shape(folded), ['child-result:1', 'stack:4']);
     assert.equal(folded[0].item.stackMessages[0].seconds, 91);
 });
+
+test('a turn is watched from its start, and leaving the tab ends what was watched', () => {
+    const started = nextWatched([], { isWorking: true, lastEndedSequence: 10, leftAt: null });
+    assert.deepEqual(started, [{ after: 10, until: Infinity }]);
+    assert.equal(nextWatched(started, { isWorking: false, lastEndedSequence: 40, leftAt: null }), started, 'the same list while nothing changed');
+    assert.deepEqual(nextWatched(started, { isWorking: false, lastEndedSequence: 90, leftAt: 40 }), [{ after: 10, until: 40 }]);
+    assert.deepEqual(nextWatched([{ after: 10, until: 40 }], { isWorking: true, lastEndedSequence: 90, leftAt: null }), [{ after: 10, until: 40 }, { after: 90, until: Infinity }]);
+});
+
+test('a reply splits after its first paragraph', () => {
+    const rest = `<ul>\n<li>${'One. '.repeat(60)}</li>\n</ul>\n<p>End &amp; more.</p>\n`;
+
+    assert.deepEqual(splitReply(`<p>All <strong>three</strong> issues are real.</p>\n${rest}`), { conclusion: '<p>All <strong>three</strong> issues are real.</p>\n', rest });
+    assert.equal(splitReply(`<h2>Summary</h2>\n<p>All three issues are real and fixed now.</p>\n${rest}`).conclusion, '<h2>Summary</h2>\n<p>All three issues are real and fixed now.</p>\n');
+});
+
+test('a first paragraph that leads into the next block keeps that block', () => {
+    const more = `<p>${'Detail. '.repeat(60)}</p>`;
+
+    assert.equal(splitReply(`<p>The fix needs changes in two repositories:</p><ul><li>app</li><li>docs</li></ul>${more}`).rest, more);
+    assert.equal(splitReply(`<p>Done.</p><p>The mobile app shows a clear message.</p>${more}`).rest, more);
+});
+
+test('a reply with nothing worth hiding does not split', () => {
+    assert.equal(splitReply('<p>Only this.</p>'), null);
+    assert.equal(splitReply(`<p>${'A sentence. '.repeat(20)}</p><p>One more line.</p>`), null);
+    assert.equal(splitReply(''), null);
+    assert.equal(splitReply('<p>Broken <b>markup</p>'.repeat(40)), null);
+});
+
+test('a split never cuts through a nested or an empty element', () => {
+    const first = '<div class="table"><div><table><tr><td>a<br>b</td></tr></table></div></div><hr>';
+    const split = splitReply(`${first}<p>${'Detail. '.repeat(60)}</p>`);
+
+    assert.equal(split.conclusion + split.rest, `${first}<p>${'Detail. '.repeat(60)}</p>`);
+    assert.ok(split.conclusion.startsWith('<div class="table"><div><table><tr><td>a<br>b</td></tr></table></div></div>'));
+});
