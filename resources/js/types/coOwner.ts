@@ -15,7 +15,7 @@ export type CoOwnerViewer = {
     isLinked: boolean;
     login: string | null;
     /** A placeholder once the request is resolved. */
-    access: 'write' | 'read' | 'unlinked' | 'error';
+    access: 'write' | 'read' | 'unlinked' | 'error' | 'checking';
 };
 
 export type CoOwnerLinkError = {

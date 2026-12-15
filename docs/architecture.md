@@ -70,6 +70,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 | `default` | 3 | 30 s | CI results, PR creation, notifications, webhooks |
 | `yak-render` | 1 | 900 s | walkthrough renders |
 | `yak-deployments` | 2 | 900 s | branch deployments |
+| `yak-interactive` | 4 | 900 s | work a person waits on: preparing a message's turn, thread and repository actions, skill installs, Claude account checks |
 | `yak-poll` | 1 | 600 s | polling |
 
 ## Steering and tool calls
@@ -163,7 +164,7 @@ Active states (`TaskStatus::activeValues`) are `pending`, `running`, `awaiting_c
 
 There are two preview mechanisms.
 
-- **Thread preview.** `ThreadPreviewWaker` runs the dev server inside the thread's own sandbox, reading `.yak/preview.yml` from the primary repository. Each thread gets a single-label host `t-<random10>.<hostname suffix>` (`ThreadPreviewHosts`). A request through the ingress hits `/internal/threads/preview/wake`, which wakes the sandbox, starts the dev server and waits up to `YAK_THREADS_PREVIEW_HOLD_SECONDS` (10). A closed thread, a thread on the user's computer or a destroyed sandbox is never woken by a view.
+- **Thread preview.** `ThreadPreviewWaker` runs the dev server inside the thread's own sandbox, reading `.yak/preview.yml` from the primary repository. Each thread gets a single-label host `t-<random10>.<hostname suffix>` (`ThreadPreviewHosts`). A request through the ingress hits `/internal/threads/preview/wake`, which answers at once and queues `WakeThreadPreviewJob` to wake the sandbox and start the dev server while the waking page polls. A closed thread, a thread on the user's computer or a destroyed sandbox is never woken by a view.
 - **Branch deployment.** Every open PR on an opted-in repository gets its own Incus container cloned from the repository template, at `<repo>-<branch>.<hostname suffix>` (`DeploymentStatus`: pending, starting, running, hibernated, destroying, destroyed, failed). `DeploymentWaker` wakes a hibernated deployment on request. The `yak-deployments` queue and the `deployments:*` scheduled jobs hibernate idle deployments (`YAK_DEPLOYMENTS_IDLE_MINUTES`, 15), cap running ones (`YAK_DEPLOYMENTS_RUNNING_CAP`, 6), destroy old ones (`YAK_DEPLOYMENTS_DESTROY_DAYS`, 7) and recover stuck ones. Caddy provides wildcard TLS and forward-auth; share links are time-boxed tokens stored as hashes. Deployment state is mirrored to GitHub's Deployments API.
 
 Both serve previews only. Merging a PR deploys nothing. See [Previews](previews.md).

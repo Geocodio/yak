@@ -1,8 +1,10 @@
 import {
     ArrowUpRight, CircleCheck, CircleSlash, CircleX, Copy, Gauge, GitMerge, GitPullRequest, GitPullRequestClosed, History, Hourglass, Inbox, ListChecks, LoaderCircle, Mail, MessageCircleQuestionMark,
-    MonitorPlay, Repeat, ShieldX, Shuffle, TriangleAlert, UserCheck, Workflow, type LucideIcon,
+    MonitorPlay, Repeat, ShieldX, Shuffle, UserCheck, Workflow, type LucideIcon,
 } from 'lucide-react';
-import type { ObservationThreadState } from '@/types/observations';
+import { IconBrandGithub, IconBrandSentry } from '@tabler/icons-react';
+import type { ComponentType } from 'react';
+import type { ObservationRow, ObservationThreadState } from '@/types/observations';
 
 /** Icons by the reason key that the server sends; a reason without one gets the plain "no action" mark. */
 const REASON_ICONS: Record<string, LucideIcon> = {
@@ -29,10 +31,26 @@ export function reasonIcon(reason: string): LucideIcon {
     return REASON_ICONS[reason] ?? CircleSlash;
 }
 
-const SOURCE_ICONS: Record<string, LucideIcon> = { ci: Workflow, previews: MonitorPlay, sentry: TriangleAlert, email: Mail };
+type MarkIcon = ComponentType<{ size?: number; className?: string; 'aria-hidden'?: boolean }>;
 
-export function sourceIcon(sourceGroup: string): LucideIcon {
-    return SOURCE_ICONS[sourceGroup] ?? Inbox;
+/** The icon of a source, and the fill and ink it wears on the timeline when Yak opened a thread. */
+export type SourceMark = { icon: MarkIcon; fill: string };
+
+const MAIL: SourceMark = { icon: Mail, fill: 'bg-info text-panel' };
+const SOURCE_MARKS: Record<string, SourceMark> = {
+    ci: { icon: Workflow, fill: 'bg-info text-panel' },
+    previews: { icon: MonitorPlay, fill: 'bg-accent text-accent-ink' },
+    sentry: { icon: IconBrandSentry, fill: 'bg-brand-sentry text-brand-sentry-ink' },
+    email: MAIL,
+};
+
+/** Brand marks stand for Sentry and GitHub Actions; the other sources keep Lucide icons in Yak's own colours. */
+export function sourceMark(row: Pick<ObservationRow, 'sourceGroup' | 'ciSystem'>): SourceMark {
+    if (row.sourceGroup === 'ci' && row.ciSystem === 'github_actions') {
+        return { icon: IconBrandGithub, fill: 'bg-brand-github text-brand-github-ink' };
+    }
+
+    return SOURCE_MARKS[row.sourceGroup] ?? { icon: Inbox, fill: 'bg-info text-panel' };
 }
 
 /** `pill` marks the states that wait for a person or went wrong; the rest stay quiet text. */

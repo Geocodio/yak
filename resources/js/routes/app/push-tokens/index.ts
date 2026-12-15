@@ -105,7 +105,7 @@ destroy.delete = (args: { kind: string | number } | [kind: string | number ] | s
 
 /**
 * @see \App\Http\Controllers\Api\App\Push\PushTestController::__invoke
-* @see app/Http/Controllers/Api/App/Push/PushTestController.php:24
+* @see app/Http/Controllers/Api/App/Push/PushTestController.php:20
 * @route '/api/app/v1/push-tokens/alert/test'
 */
 export const test = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -120,7 +120,7 @@ test.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Push\PushTestController::__invoke
-* @see app/Http/Controllers/Api/App/Push/PushTestController.php:24
+* @see app/Http/Controllers/Api/App/Push/PushTestController.php:20
 * @route '/api/app/v1/push-tokens/alert/test'
 */
 test.url = (options?: RouteQueryOptions) => {
@@ -129,7 +129,7 @@ test.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Api\App\Push\PushTestController::__invoke
-* @see app/Http/Controllers/Api/App/Push/PushTestController.php:24
+* @see app/Http/Controllers/Api/App/Push/PushTestController.php:20
 * @route '/api/app/v1/push-tokens/alert/test'
 */
 test.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({

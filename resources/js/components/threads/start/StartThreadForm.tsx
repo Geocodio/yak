@@ -20,7 +20,7 @@ import { repositoryMix } from './repositoryMix';
 import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
 import { CONTOUR } from '@/lib/contour';
-import { fetchJsonWithRetry } from '@/lib/fetchJsonWithRetry';
+import { readRemote } from '@/lib/readRemote';
 import { existingWork, show, store } from '@/routes/threads';
 import { claudeAccounts } from '@/routes/settings';
 import { addedPullRequestLink, startWorkLabel, workNote, workOfPullRequest, type PullRequestLink } from '@/threads/existingWork';
@@ -198,7 +198,12 @@ export function StartThreadForm({
         const lookup = ++lookups.current;
         setFindingNumber(number);
         try {
-            const list = await fetchJsonWithRetry<OpenWorkList>(existingWork.url({ query: { repo, number } }), { retryDelaysMs: [] });
+            const list = await readRemote<OpenWorkList & { state: 'loading' | 'ready' | 'refreshing' | 'unreachable'; data: OpenWorkList | null }>(existingWork.url({ query: { repo, number } }));
+
+            if (list.state === 'unreachable' && list.data === null) {
+                throw new Error('GitHub did not answer');
+            }
+
             const pullRequest = list.pullRequests.find((candidate) => candidate.number === number);
 
             if (lookup !== lookups.current) {

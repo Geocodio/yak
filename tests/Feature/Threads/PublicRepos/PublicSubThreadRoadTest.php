@@ -23,6 +23,7 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteAudience;
 use App\Services\Ssh\SandboxAuthorizedKeys;
 use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Stacks\ChildSpawner;
@@ -75,6 +76,11 @@ beforeEach(function () {
     app()->instance(RepositoryAccess::class, new class extends RepositoryAccess
     {
         public function __construct() {}
+
+        public function lookup(string $slug, RemoteAudience $audience): array
+        {
+            return ['result' => $this->check($slug), 'state' => 'ready'];
+        }
 
         public function check(string $slug): RepositoryAccessResult
         {

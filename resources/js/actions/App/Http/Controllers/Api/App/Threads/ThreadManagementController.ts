@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadManagementController::star
-* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:24
+* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:26
 * @route '/api/app/v1/threads/{thread}/star'
 */
 export const star = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ star.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadManagementController::star
-* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:24
+* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:26
 * @route '/api/app/v1/threads/{thread}/star'
 */
 star.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ star.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadManagementController::star
-* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:24
+* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:26
 * @route '/api/app/v1/threads/{thread}/star'
 */
 star.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -59,7 +59,7 @@ star.post = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadManagementController::close
-* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:41
+* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:46
 * @route '/api/app/v1/threads/{thread}/close'
 */
 export const close = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -74,7 +74,7 @@ close.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadManagementController::close
-* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:41
+* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:46
 * @route '/api/app/v1/threads/{thread}/close'
 */
 close.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -107,7 +107,7 @@ close.url = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadManagementController::close
-* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:41
+* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:46
 * @route '/api/app/v1/threads/{thread}/close'
 */
 close.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -117,7 +117,7 @@ close.post = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadManagementController::destroy
-* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:48
+* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:56
 * @route '/api/app/v1/threads/{thread}'
 */
 export const destroy = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -132,7 +132,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadManagementController::destroy
-* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:48
+* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:56
 * @route '/api/app/v1/threads/{thread}'
 */
 destroy.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -165,7 +165,7 @@ destroy.url = (args: { thread: string | { public_id: string } } | [thread: strin
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadManagementController::destroy
-* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:48
+* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:56
 * @route '/api/app/v1/threads/{thread}'
 */
 destroy.delete = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({

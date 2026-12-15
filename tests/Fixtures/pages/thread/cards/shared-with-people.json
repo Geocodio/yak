@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -521,6 +522,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -556,6 +558,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -566,9 +569,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "67884b5cf8f4ef74d1106d6705dc299c",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -769,8 +773,7 @@
             ],
             "secretFiles": [],
             "memoryFolder": null,
-            "memoryFiles": [],
-            "hasApiResponses": false
+            "memoryFiles": []
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

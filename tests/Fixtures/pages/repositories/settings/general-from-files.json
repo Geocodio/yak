@@ -2,6 +2,7 @@
     "component": "Repositories/Settings/General",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -137,9 +138,10 @@
             "maxFileBytes": 10485760
         },
         "header": {
+            "id": 2,
             "slug": "acme/site",
             "name": "Site",
-            "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
+            "githubUrl": "https://github.com/acme/voluptatem-autem",
             "isPublic": false,
             "isVisibilityUnknown": false,
             "isActive": true,
@@ -198,8 +200,8 @@
             "name": "Site",
             "description": "From the database",
             "agentInstructions": "Database rules",
-            "gitUrl": "https://github.com/acme/quibusdam-itaque-ut.git",
-            "path": "/home/yak/repos/quibusdam-itaque-ut",
+            "gitUrl": "https://github.com/acme/voluptatem-autem.git",
+            "path": "/home/yak/repos/voluptatem-autem",
             "defaultBranch": "main",
             "publicSiteUrl": "https://db.example.test",
             "isActive": true,
@@ -216,7 +218,7 @@
             },
             "prReviewEnabled": false,
             "githubFullName": "acme/site",
-            "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
+            "githubUrl": "https://github.com/acme/voluptatem-autem",
             "githubNameDiverged": false
         },
         "sentryDefaults": {
@@ -246,7 +248,6 @@
                     "label": "Drone"
                 }
             ],
-            "sentryProjects": [],
             "users": [
                 {
                     "value": "1",
@@ -284,60 +285,78 @@
             "previews": "https://geocodio.github.io/yak/previews/"
         },
         "shadowDays": 0,
-        "concernsPullRequest": null,
+        "concernsPullRequest": {
+            "state": "unreachable",
+            "data": null,
+            "updatedAt": null,
+            "error": "The read failed."
+        },
+        "sentryProjects": {
+            "state": "ready",
+            "data": [],
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
         "yakConfig": {
-            "state": "read",
-            "setupStatus": "ready",
-            "setupRunUrl": null,
-            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "commitUrl": "https://github.com/acme/quibusdam-itaque-ut/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "readAt": "2026-03-02T09:30:00+00:00",
-            "readError": null,
-            "directoryUrl": "https://github.com/acme/quibusdam-itaque-ut/tree/main/.yak",
-            "configPullRequest": null,
-            "files": [
-                {
-                    "name": "config.yml",
-                    "valid": true,
-                    "error": null,
-                    "validCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                    "errorCommitSha": null,
-                    "errorCommitUrl": null,
-                    "errorPullRequest": null,
-                    "blobUrl": "https://github.com/acme/quibusdam-itaque-ut/blob/main/.yak/config.yml",
-                    "editUrl": "https://github.com/acme/quibusdam-itaque-ut/edit/main/.yak/config.yml"
-                },
-                {
-                    "name": "AGENTS.md",
-                    "valid": true,
-                    "error": null,
-                    "validCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                    "errorCommitSha": null,
-                    "errorCommitUrl": null,
-                    "errorPullRequest": null,
-                    "blobUrl": "https://github.com/acme/quibusdam-itaque-ut/blob/main/.yak/AGENTS.md",
-                    "editUrl": "https://github.com/acme/quibusdam-itaque-ut/edit/main/.yak/AGENTS.md"
+            "state": "ready",
+            "data": {
+                "state": "read",
+                "setupStatus": "ready",
+                "setupRunUrl": null,
+                "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "commitUrl": "https://github.com/acme/voluptatem-autem/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "readAt": "2026-03-02T09:30:00+00:00",
+                "readError": null,
+                "directoryUrl": "https://github.com/acme/voluptatem-autem/tree/main/.yak",
+                "configPullRequest": null,
+                "files": [
+                    {
+                        "name": "config.yml",
+                        "valid": true,
+                        "error": null,
+                        "validCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "errorCommitSha": null,
+                        "errorCommitUrl": null,
+                        "errorPullRequest": null,
+                        "blobUrl": "https://github.com/acme/voluptatem-autem/blob/main/.yak/config.yml",
+                        "editUrl": "https://github.com/acme/voluptatem-autem/edit/main/.yak/config.yml"
+                    },
+                    {
+                        "name": "AGENTS.md",
+                        "valid": true,
+                        "error": null,
+                        "validCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "errorCommitSha": null,
+                        "errorCommitUrl": null,
+                        "errorPullRequest": null,
+                        "blobUrl": "https://github.com/acme/voluptatem-autem/blob/main/.yak/AGENTS.md",
+                        "editUrl": "https://github.com/acme/voluptatem-autem/edit/main/.yak/AGENTS.md"
+                    }
+                ],
+                "values": {
+                    "description": "From the file",
+                    "agentInstructions": "# File rules\n",
+                    "publicSiteUrl": "https://file.example.test",
+                    "ciSystem": null,
+                    "prReviewEnabled": null,
+                    "pathExcludes": null,
+                    "reviewPolicy": null,
+                    "reviewApproval": null,
+                    "previewManifest": null,
+                    "previewScript": false,
+                    "hasConcernsFile": false
                 }
-            ],
-            "values": {
-                "description": "From the file",
-                "agentInstructions": "# File rules\n",
-                "publicSiteUrl": "https://file.example.test",
-                "ciSystem": null,
-                "prReviewEnabled": null,
-                "pathExcludes": null,
-                "reviewPolicy": null,
-                "reviewApproval": null,
-                "previewManifest": null,
-                "previewScript": false,
-                "hasConcernsFile": false
-            }
-        }
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
+        "actionRuns": []
     },
     "url": "/repos/acme/site/edit",
-    "version": "8cacf2aabcd952767bc4a61817bc8a68",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

@@ -13,6 +13,7 @@ use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Http\Resources\ThreadMessagesData;
 use App\Http\Resources\ThreadQueuedMessagesData;
+use App\Jobs\Threads\CloseThreadJob;
 use App\Listeners\PushTurnFinished;
 use App\Models\Automation;
 use App\Models\AutomationRun;
@@ -381,6 +382,7 @@ it('starts the next run when a person closed the thread in which the last one wa
     expect(($this->run)()->headline)->toBe('The last run is still working.');
 
     $this->actingAs($this->jane)->post(route('threads.close', $thread))->assertRedirect();
+    runPushedJobs(CloseThreadJob::class);
 
     expect(($this->run)()->state)->toBe(AutomationRunState::Running);
 });

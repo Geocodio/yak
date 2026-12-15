@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -59,7 +60,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "5q596jm0",
+                            "id": "d9p983ja",
                             "title": "Replace the invite links",
                             "repo": "acme/app",
                             "step": null,
@@ -562,6 +563,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
@@ -581,7 +583,7 @@
             "agents": [],
             "subThreads": [
                 {
-                    "id": "5q596jm0",
+                    "id": "d9p983ja",
                     "name": "website",
                     "title": "Replace the invite links",
                     "kind": "implement",
@@ -615,7 +617,7 @@
             "rows": [
                 {
                     "key": "website",
-                    "threadId": "5q596jm0",
+                    "threadId": "d9p983ja",
                     "position": null,
                     "name": "Replace the invite links",
                     "title": "Replace the invite links",
@@ -694,7 +696,7 @@
             {
                 "id": "01JX0000000000000000000001",
                 "kind": "sub_thread",
-                "threadId": "5q596jm0",
+                "threadId": "d9p983ja",
                 "from": "website",
                 "forName": null,
                 "questions": [
@@ -710,6 +712,7 @@
             }
         ],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -720,9 +723,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -770,7 +774,7 @@
             "parent": null,
             "children": [
                 {
-                    "id": "5q596jm0",
+                    "id": "d9p983ja",
                     "name": "website",
                     "title": "Replace the invite links",
                     "kind": "implement",

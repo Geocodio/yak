@@ -34,9 +34,12 @@ it('takes a team thread from bounce to ticket to cookie to wake, then hides it f
 
     queueHealthyPreview();
     // The exchange answers an encrypted cookie; send it back exactly as a browser would.
-    $wake = $this->withHeaders(['X-Forwarded-Host' => $host, 'X-Forwarded-Uri' => '/docs', 'X-Upstream-Host' => 'evil.test'])
+    $visit = fn () => $this->withHeaders(['X-Forwarded-Host' => $host, 'X-Forwarded-Uri' => '/docs', 'X-Upstream-Host' => 'evil.test'])
         ->withUnencryptedCookie(PreviewAccess::COOKIE_NAME, $cookie)
         ->get('/internal/threads/preview/wake');
+    // The first visit shows the waking page while the queued wake runs; the next one is served.
+    $visit()->assertStatus(425);
+    $wake = $visit();
     $wake->assertOk()->assertHeader('X-Upstream-Host', '10.0.0.7')->assertHeader('X-Upstream-Port', '3000');
 
     $thread->update(['status' => ThreadStatus::Closed]);

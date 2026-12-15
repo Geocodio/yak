@@ -3,6 +3,7 @@
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\Remote\RemoteRead;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
@@ -95,4 +96,19 @@ it('returns error on a 403 from the permission endpoint', function () {
     fakePermission(403);
 
     expect(app(GitHubWriteAccess::class)->check($this->repository, $this->user))->toBe('error');
+});
+
+it('gates on the same cached value the page reads, and an unreadable value is no access', function () {
+    Http::fake();
+    $access = app(GitHubWriteAccess::class);
+    RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $this->user), 'write');
+
+    expect($access->hasWriteAccess($this->repository, $this->user))->toBeTrue();
+
+    $this->travel(1)->second();
+    RemoteRead::putFailure(GitHubWriteAccess::readKey($this->repository, $this->user), 'GitHub did not answer.');
+
+    expect($access->check($this->repository, $this->user))->toBe('error')
+        ->and($access->hasWriteAccess($this->repository, $this->user))->toBeFalse();
+    Http::assertNothingSent();
 });

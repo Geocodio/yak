@@ -2,13 +2,16 @@
 
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
+use App\Jobs\RefreshGitHubKeysJob;
 use App\Jobs\StartQueuedRequestsAfterWakeJob;
+use App\Jobs\WakeThreadSandboxJob;
 use App\Models\SshKey;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
@@ -40,14 +43,14 @@ it('wakes a paused sandbox, installs keys and answers ready', function () {
 });
 
 it('queues one restart of the thread queue once the sandbox is ready, and none while it waits', function () {
-    Queue::fake();
+    Queue::fake([StartQueuedRequestsAfterWakeJob::class]);
     $thread = Thread::factory()->paused()->create();
 
     $this->postJson('/internal/ssh/wake', wakeAddress($thread))->assertJson(['state' => 'ready']);
 
     Queue::assertPushed(StartQueuedRequestsAfterWakeJob::class, fn (StartQueuedRequestsAfterWakeJob $job): bool => $job->threadId === $thread->id);
 
-    Queue::fake();
+    Queue::fake([StartQueuedRequestsAfterWakeJob::class]);
     config(['yak.threads.awake_cap' => 1]);
     Thread::factory()->paused()->create(['sandbox_state' => ThreadSandboxState::Running]);
     $waiting = Thread::factory()->stopped()->create();
@@ -55,6 +58,16 @@ it('queues one restart of the thread queue once the sandbox is ready, and none w
     $this->postJson('/internal/ssh/wake', wakeAddress($waiting))->assertJson(['state' => 'waiting']);
 
     Queue::assertNothingPushed();
+});
+
+it('answers waiting at once and queues the wake of a sleeping sandbox', function () {
+    Queue::fake();
+    $thread = Thread::factory()->stopped()->create();
+
+    $this->postJson('/internal/ssh/wake', wakeAddress($thread))->assertOk()->assertJson(['state' => 'waiting', 'message' => 'The sandbox is starting.']);
+
+    Queue::assertPushed(WakeThreadSandboxJob::class, fn (WakeThreadSandboxJob $job): bool => $job->threadId === $thread->id);
+    expect(sandboxOperations())->toBe([])->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
 });
 
 it('starts a stopped sandbox', function () {
@@ -173,6 +186,16 @@ it('returns key lines for an authorised key and none for an unknown one', functi
         ->assertJsonPath('lines.0', 'restrict,port-forwarding,permitopen="' . SandboxSshAddress::for($thread) . ':22" ' . $key->public_key);
     $this->postJson('/internal/ssh/authorized-keys', ['fingerprint' => 'SHA256:nope'])->assertOk()->assertExactJson(['lines' => []]);
     $this->postJson('/internal/ssh/authorized-keys', [])->assertUnprocessable();
+});
+
+it('answers the jump host from the keys on file and queues the GitHub refresh', function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+    $key = SshKey::factory()->create();
+
+    $this->postJson('/internal/ssh/authorized-keys', ['fingerprint' => $key->fingerprint])->assertOk();
+
+    Queue::assertPushed(RefreshGitHubKeysJob::class, fn (RefreshGitHubKeysJob $job): bool => $job->userId === $key->user_id);
 });
 
 it('returns no lines once the owner lost the right to drive', function () {

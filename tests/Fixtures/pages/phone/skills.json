@@ -2,6 +2,7 @@
     "component": "Skills/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -126,18 +127,25 @@
             "maxFiles": 8,
             "maxFileBytes": 10485760
         },
-        "installed": [],
-        "bundled": [],
-        "available": {
-            "items": [],
-            "page": 1,
-            "lastPage": 1,
-            "total": 0,
-            "perPage": 24
+        "catalog": {
+            "state": "ready",
+            "data": {
+                "installed": [],
+                "bundled": [],
+                "available": {
+                    "items": [],
+                    "page": 1,
+                    "lastPage": 1,
+                    "total": 0,
+                    "perPage": 24
+                },
+                "categories": [],
+                "recommended": [],
+                "marketplaces": []
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
         },
-        "categories": [],
-        "recommended": [],
-        "marketplaces": [],
         "filters": {
             "search": "",
             "filter": "all",
@@ -145,9 +153,10 @@
         }
     },
     "url": "/skills",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

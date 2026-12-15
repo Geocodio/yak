@@ -73,6 +73,30 @@ function similarText(a: string, b: string): number {
     return sum;
 }
 
+const DETECT_POLL_MS = 1500;
+const DETECT_MAX_TRIES = 20;
+
+/**
+ * Asks which CI system a repository uses. The answer is read from GitHub in the background, so the
+ * endpoint answers `loading` first; this asks again until it is `ready`.
+ */
+function detectCiSystem(fullName: string, onDetected: (ciSystem: string) => void, attempt = 1): void {
+    const giveUp = () => toast.info('Could not detect the CI system for this repository. Pick it below.');
+
+    fetch(repos.githubDetect.url({ query: { full_name: fullName } }), { headers: { Accept: 'application/json' } })
+        .then((response) => response.json())
+        .then((data: { ciSystem: string; state: 'loading' | 'ready' }) => {
+            if (data.state === 'ready') {
+                onDetected(data.ciSystem);
+            } else if (attempt < DETECT_MAX_TRIES) {
+                setTimeout(() => detectCiSystem(fullName, onDetected, attempt + 1), DETECT_POLL_MS);
+            } else {
+                giveUp();
+            }
+        })
+        .catch(giveUp);
+}
+
 export function GitHubRepoPicker({
     selected,
     sentryProjects,
@@ -95,11 +119,10 @@ export function GitHubRepoPicker({
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
-        if (debounceRef.current) {
-            clearTimeout(debounceRef.current);
-        }
+        let isCancelled = false;
 
-        debounceRef.current = setTimeout(() => {
+        // The list of repositories is read by a job: while it has not answered yet, ask again shortly.
+        const search = () => {
             setSearching(true);
 
             fetch(repos.githubSearch.url({ query: { q: query } }), {
@@ -112,21 +135,37 @@ export function GitHubRepoPicker({
 
                     return response.json();
                 })
-                .then((data: { repos: GitHubSearchRepo[]; error: string | null }) => {
+                .then((data: { repos: GitHubSearchRepo[]; error: string | null; state?: string }) => {
+                    if (isCancelled) {
+                        return;
+                    }
+                    if (data.state === 'loading') {
+                        debounceRef.current = setTimeout(search, 1500);
+
+                        return;
+                    }
                     setResults(data.repos ?? []);
                     setSearchError(data.error ?? null);
+                    setSearching(false);
                 })
                 .catch(() => {
+                    if (isCancelled) {
+                        return;
+                    }
                     // Reporting a failed search as "no matches" reads as "that
                     // repository does not exist", which sends people looking in
                     // the wrong place. Say which one it is.
                     setResults([]);
                     setSearchError('Could not reach GitHub. Check the GitHub App credentials on the health page, then try again.');
-                })
-                .finally(() => setSearching(false));
-        }, 300);
+                    setSearching(false);
+                });
+        };
+
+        // Waits 300 ms after the last keystroke.
+        debounceRef.current = setTimeout(search, 300);
 
         return () => {
+            isCancelled = true;
             if (debounceRef.current) {
                 clearTimeout(debounceRef.current);
             }
@@ -196,17 +235,7 @@ export function GitHubRepoPicker({
                                         setOpen(false);
 
                                         if (onCiDetected) {
-                                            fetch(repos.githubDetect.url({ query: { full_name: repo.fullName } }), {
-                                                headers: { Accept: 'application/json' },
-                                            })
-                                                .then((response) => response.json())
-                                                .then((data: { ciSystem: string }) => onCiDetected(data.ciSystem))
-                                                .catch(() => {
-                                                    // Detection is a convenience, so this is not fatal --
-                                                    // but silently leaving the CI field on its default
-                                                    // looks like Yak inspected the repo and decided.
-                                                    toast.info('Could not detect the CI system for this repository. Pick it below.');
-                                                });
+                                            detectCiSystem(repo.fullName, onCiDetected);
                                         }
                                     }}
                                 >

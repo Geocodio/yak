@@ -61,8 +61,8 @@ export type ConversationItem = {
     isLive?: boolean;
     /** True while words stream right after a live `steps` item. */
     isWriting?: boolean;
-    /** How a reply the person has read is folded: to one line, or to its conclusion. */
-    fold?: 'line' | 'conclusion';
+    /** How a long reply the person has read is folded: to its conclusion. */
+    fold?: 'conclusion';
     /** True when the person opened a folded item. */
     isOpen?: boolean;
 };
