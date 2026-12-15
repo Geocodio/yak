@@ -17,6 +17,7 @@ use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Remote\ActionRuns;
+use App\Services\Repositories\InstallationRepositories;
 use App\Services\Repositories\RepositoryConnectLink;
 use App\Services\Repositories\RepositoryRemoteReads;
 use Illuminate\Http\RedirectResponse;
@@ -35,13 +36,20 @@ class RepositoryController extends Controller
         ]);
     }
 
-    public function create(Request $request, RepositoryConnectLink $link): Response
+    public function create(Request $request, InstallationRepositories $installation, RepositoryConnectLink $link): Response
     {
+        $installationId = (int) config('yak.channels.github.installation_id');
+
         return Inertia::render('Repositories/Create', [
             'options' => fn () => RepositorySettingsData::options(),
-            'sentryProjects' => fn (): array => RepositoryRemoteReads::sentryProjects(auth()->user()),
+            'sentryProjects' => fn (): array => RepositorySettingsData::withLinkedTo(RepositoryRemoteReads::sentryProjects(auth()->user())),
             'docsLinks' => RepositorySettingsData::docsLinks(),
             'prefill' => $link->prefill($request),
+            'currentUserId' => (string) $request->user()?->id,
+            'installationUrl' => $installationId ? "https://github.com/settings/installations/{$installationId}" : null,
+            // Slugs of the repositories a partly failed batch did create, flashed by the bulk store.
+            'added' => (array) $request->session()->get('added', []),
+            'catalog' => fn (): array => $installation->catalog($request->user()),
         ]);
     }
 

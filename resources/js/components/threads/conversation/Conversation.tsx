@@ -32,6 +32,8 @@ import { SendProgress } from './SendProgress';
 import { UnsentMessage } from './UnsentMessage';
 import { useStickToBottom } from './useStickToBottom';
 import { ask as askRepositoryAccess, check as checkRepositoryAccess } from '@/routes/threads/repository-access';
+import { useMissingRequests } from '@/threads/api-requests/useMissingRequests';
+import { ApiRequestsCard } from './ApiRequestsCard';
 import { RepositoryCard } from './RepositoryCard';
 import { ClaudeMessage } from './ClaudeMessage';
 import { ReviewCommentsContext } from './RunSummaryCard';
@@ -50,6 +52,7 @@ import { MilestoneRow } from './MilestoneRow';
 import { RunFooter } from './RunFooter';
 import { RunLogButton } from './RunLogButton';
 import { runOfReply } from './runOfReply';
+import { latestEntryKey } from './latestEntryKey';
 import { placeRunFooters } from './placeRunFooters';
 import { EnvironmentNoteCard } from './EnvironmentNoteCard';
 import { SideSwitchDivider } from './SideSwitchDivider';
@@ -87,7 +90,7 @@ type DecisionRows = {
 const isLiveLine = (entry: ConversationEntry): boolean => entry.type === 'event' && entry.item.isLive === true;
 const isStackRow = (entry: ConversationEntry | undefined): boolean => entry?.type === 'event' && (entry.item.kind === 'stackMessage' || entry.item.kind === 'childResult');
 
-function EventRow({ canAddDetails = true, isAnnounced = false, item, canDrive, isLast, threadId, modelLabels, onOpenChanges, requester = null, decisions = null, isStacked = false, showsModel = false, onToggle }: { canAddDetails?: boolean; isAnnounced?: boolean; isStacked?: boolean; showsModel?: boolean; onToggle?: () => void; decisions?: DecisionRows | null; requester?: PersonRef | null; onOpenChanges?: (path?: string) => void; modelLabels: Record<string, string>; item: ConversationItem; canDrive: boolean; isLast: boolean; threadId: string }) {
+function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = false, item, canDrive, isLast, threadId, modelLabels, onOpenChanges, requester = null, decisions = null, isStacked = false, showsModel = false, onToggle }: { missingRequests?: Set<string> | null; canAddDetails?: boolean; isAnnounced?: boolean; isStacked?: boolean; showsModel?: boolean; onToggle?: () => void; decisions?: DecisionRows | null; requester?: PersonRef | null; onOpenChanges?: (path?: string) => void; modelLabels: Record<string, string>; item: ConversationItem; canDrive: boolean; isLast: boolean; threadId: string }) {
     if (item.kind === 'child') {
         return <ChildCard item={item} canDrive={canDrive} />;
     }
@@ -124,6 +127,10 @@ function EventRow({ canAddDetails = true, isAnnounced = false, item, canDrive, i
 
     if (item.kind === 'stackMessage') {
         return <StackMessageRow item={item} isStacked={isStacked} />;
+    }
+
+    if (item.kind === 'apiRequests') {
+        return item.apiRequests ? <ApiRequestsCard card={item.apiRequests} threadId={threadId} missing={missingRequests} /> : null;
     }
 
     if (item.kind === 'repository') {
@@ -213,11 +220,12 @@ function CollapsingWaitingRow({ waiting: waitingRow }: { waiting: WaitingRowView
     );
 }
 
-export function Conversation({ canAddDetails = true, working = false, isQueued = false, modelLabels = {}, threadId, repo, branch, messages, walkthrough = null, earlierWalkthroughs = [], researchReport = null, sharedFiles = [], isTeamThread = false, canShareFiles = false, localTurns = [], notice, readonly, pullRequestCount = 0, lastActivityAt = null, title = null, environmentNote = null, environmentSwitches = [], lastReadSequence = null, runs = [], milestones = [], walkthroughStartAt = null, walkthroughStartNumber = null, onOpenRunLog, onLinkChange, onAgentsChange, onLiveStepsChange, onEditUnsent, onOpenChanges, footer = null, isWaitingForRepository = false, unread = null, onUnreadLineChange, serverMessages = messages, onNotesChange, onShowNotePin, onOpenSharedFile, notes = [], isLayerOn = false, onDecisionsChange, canAnswerDecisions = false, board = null, work = null, sandboxState = null }: { /** The sandbox's state as the page loaded it; the live one wins. */ sandboxState?: string | null; canAddDetails?: boolean; board?: { card: ReactNode; anchorSequence: number | null; threadIds: string[] } | null; work?: ReactNode; /** The newest event this person had read before this visit; null on a first visit, which shows everything. */ lastReadSequence?: number | null; onDecisionsChange?: (decisions: ThreadDecision[]) => void; canAnswerDecisions?: boolean; onOpenSharedFile?: (fileId: string) => void; onNotesChange?: (version: number) => void; onShowNotePin?: (number: number) => void; notes?: ThreadNote[]; isLayerOn?: boolean; unread?: { afterSequence: number; since: string } | null; onUnreadLineChange?: (isShown: boolean) => void; serverMessages?: { sendKey: string | null }[]; isWaitingForRepository?: boolean; footer?: ReactNode; runs?: ThreadRunSummary[]; milestones?: ThreadMilestone[]; walkthroughStartAt?: number | null; walkthroughStartNumber?: number | null; onOpenRunLog?: (runId: string) => void; working?: boolean; /** The request waits for a worker, such as right after a retry. */ isQueued?: boolean; onOpenChanges?: (path?: string) => void; modelLabels?: Record<string, string>; onLinkChange?: (kind: LinkState['kind']) => void; onAgentsChange?: (agents: Record<string, ThreadAgent>, children: ThreadEventState['children']) => void; onLiveStepsChange?: (steps: number) => void; onEditUnsent?: (text: string) => void; title?: string | null; environmentNote?: { text: string; from: string; to: string; at: string } | null; environmentSwitches?: { from: string; to: string; at: string }[]; threadId: string; repo: string; branch: string | null; messages: ThreadMessage[]; walkthrough?: ThreadWalkthrough | null; earlierWalkthroughs?: EarlierWalkthrough[]; researchReport?: ThreadResearchReport | null; sharedFiles?: SharedFile[]; isTeamThread?: boolean; canShareFiles?: boolean; localTurns?: LocalTurnsData[]; notice: ThreadNoticeData | null; readonly: boolean; pullRequestCount?: number; lastActivityAt?: string | null }) {
+export function Conversation({ canAddDetails = true, working = false, isQueued = false, modelLabels = {}, threadId, repo, branch, messages, walkthrough = null, earlierWalkthroughs = [], researchReport = null, sharedFiles = [], isTeamThread = false, canShareFiles = false, localTurns = [], notice, readonly, pullRequestCount = 0, lastActivityAt = null, title = null, environmentNote = null, environmentSwitches = [], lastReadSequence = null, runs = [], milestones = [], walkthroughStartAt = null, walkthroughStartNumber = null, onOpenRunLog, onLinkChange, onAgentsChange, onLiveStepsChange, onEditUnsent, onOpenChanges, footer = null, isWaitingForRepository = false, unread = null, onUnreadLineChange, serverMessages = messages, onNotesChange, onApiRequestsChange, onShowNotePin, onOpenSharedFile, notes = [], isLayerOn = false, onDecisionsChange, canAnswerDecisions = false, board = null, work = null, sandboxState = null }: { /** The sandbox's state as the page loaded it; the live one wins. */ sandboxState?: string | null; canAddDetails?: boolean; board?: { card: ReactNode; anchorSequence: number | null; threadIds: string[] } | null; work?: ReactNode; /** The newest event this person had read before this visit; null on a first visit, which shows everything. */ lastReadSequence?: number | null; onDecisionsChange?: (decisions: ThreadDecision[]) => void; canAnswerDecisions?: boolean; onOpenSharedFile?: (fileId: string) => void; onNotesChange?: (version: number) => void; onApiRequestsChange?: (version: number) => void; onShowNotePin?: (number: number) => void; notes?: ThreadNote[]; isLayerOn?: boolean; unread?: { afterSequence: number; since: string } | null; onUnreadLineChange?: (isShown: boolean) => void; serverMessages?: { sendKey: string | null }[]; isWaitingForRepository?: boolean; footer?: ReactNode; runs?: ThreadRunSummary[]; milestones?: ThreadMilestone[]; walkthroughStartAt?: number | null; walkthroughStartNumber?: number | null; onOpenRunLog?: (runId: string) => void; working?: boolean; /** The request waits for a worker, such as right after a retry. */ isQueued?: boolean; onOpenChanges?: (path?: string) => void; modelLabels?: Record<string, string>; onLinkChange?: (kind: LinkState['kind']) => void; onAgentsChange?: (agents: Record<string, ThreadAgent>, children: ThreadEventState['children']) => void; onLiveStepsChange?: (steps: number) => void; onEditUnsent?: (text: string) => void; title?: string | null; environmentNote?: { text: string; from: string; to: string; at: string } | null; environmentSwitches?: { from: string; to: string; at: string }[]; threadId: string; repo: string; branch: string | null; messages: ThreadMessage[]; walkthrough?: ThreadWalkthrough | null; earlierWalkthroughs?: EarlierWalkthrough[]; researchReport?: ThreadResearchReport | null; sharedFiles?: SharedFile[]; isTeamThread?: boolean; canShareFiles?: boolean; localTurns?: LocalTurnsData[]; notice: ThreadNoticeData | null; readonly: boolean; pullRequestCount?: number; lastActivityAt?: string | null }) {
     // The feed knows where the turn started; the run before the active one is the fallback.
-    const { entries: allEntries, liveSteps, lastSequence, connection, link, agents: liveAgents, children: liveChildren, notesVersion, decisions, setup: setupEvents, sandboxState: liveSandboxState } = useConversation(threadId, messages, runs.at(-2)?.afterSequence ?? 0);
+    const { entries: allEntries, liveSteps, lastSequence, connection, link, agents: liveAgents, children: liveChildren, notesVersion, apiRequestsVersion, decisions, setup: setupEvents, sandboxState: liveSandboxState } = useConversation(threadId, messages, runs.at(-2)?.afterSequence ?? 0);
     const agents = useAgents();
     // A limit card is announced to a screen reader only when it arrives after the history has loaded.
+    const missingRequests = useMissingRequests(threadId, [...new Set(allEntries.flatMap((entry) => (entry.type === 'event' ? (entry.item.apiRequests?.lines.map((line) => line.requestId) ?? []) : [])))], apiRequestsVersion);
     const limitKeys = allEntries.flatMap((entry) => (entry.type === 'event' && entry.item.kind === 'publicLimit' ? [entry.item.key] : []));
     const [baselineLimitKeys, setBaselineLimitKeys] = useState<Set<string> | null>(null);
     useEffect(() => {
@@ -235,8 +243,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     const webUnsent = visibleOutbox(useUnsentMessages(threadId), serverMessages);
     const embedUnsent = useEmbedUnsent(threadId, serverMessages);
     const unsent = embed === null ? webUnsent : embedUnsent;
-    const latest = entries.at(-1);
-    const latestKey = `${latest === undefined ? '' : latest.type === 'event' ? latest.item.key : (latest.message.uuid ?? latest.message.id)}:${unsent.length}`;
+    const latestKey = `${latestEntryKey(entries)}:${unsent.length}`;
     // Once text has streamed in a running turn the follow keeps its ease through the gaps between blocks, so a block ending never snaps the view.
     const isStreamingNow = entries.some((entry) => entry.type === 'event' && entry.item.streaming === true);
     const [latch, setLatch] = useState({ threadId, isOn: false });
@@ -251,6 +258,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     useEffect(() => onAgentsChange?.(liveAgents, liveChildren), [liveAgents, liveChildren, onAgentsChange]);
     useEffect(() => onLiveStepsChange?.(liveSteps), [liveSteps, onLiveStepsChange]);
     useEffect(() => onNotesChange?.(notesVersion), [notesVersion, onNotesChange]);
+    useEffect(() => onApiRequestsChange?.(apiRequestsVersion), [apiRequestsVersion, onApiRequestsChange]);
     useEffect(() => onDecisionsChange?.(decisions), [decisions, onDecisionsChange]);
     // The person's own message always comes into view, also after they scrolled up.
     useEffect(() => {
@@ -505,7 +513,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                                 {(continuedBefore.get(index) ?? []).map((group) => (
                                     <AgentContinuedRow key={`agent-continued-${group[0].id}`} agents={group} />
                                 ))}
-                                {entry.item.kind === 'steps' ? renderSteps(entry.item) : <EventRow canAddDetails={canAddDetails} isAnnounced={liveLimitKeys.has(entry.item.key)} decisions={decisionRows} requester={requesterAt.get(index) ?? null} modelLabels={modelLabels} key={entry.item.key} item={entry.item} canDrive={!readonly} isLast={index === entries.length - 1} threadId={threadId} onOpenChanges={onOpenChanges} isStacked={isStackRow(entry) && isStackRow(entries[index - 1]) && [boardAfter, reportAfter, footersAfter, filesAfter, updatesAfter, walkthroughsAfter].every((placed) => !placed.has(index - 1))} onToggle={() => toggle(entry.item.key)} showsModel={modelShownAt.has(index)} />}
+                                {entry.item.kind === 'steps' ? renderSteps(entry.item) : <EventRow missingRequests={missingRequests} canAddDetails={canAddDetails} isAnnounced={liveLimitKeys.has(entry.item.key)} decisions={decisionRows} requester={requesterAt.get(index) ?? null} modelLabels={modelLabels} key={entry.item.key} item={entry.item} canDrive={!readonly} isLast={index === entries.length - 1} threadId={threadId} onOpenChanges={onOpenChanges} isStacked={isStackRow(entry) && isStackRow(entries[index - 1]) && [boardAfter, reportAfter, footersAfter, filesAfter, updatesAfter, walkthroughsAfter].every((placed) => !placed.has(index - 1))} onToggle={() => toggle(entry.item.key)} showsModel={modelShownAt.has(index)} />}
                                 {(boardAfter.get(index) ?? []).map(({ card }) => (
                                     <Fragment key="board">{card}</Fragment>
                                 ))}

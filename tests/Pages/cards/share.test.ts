@@ -38,6 +38,18 @@ test.describe('a private thread of its owner', () => {
         await expect(page.getByTestId('share-people')).toContainText(teammate.name);
     });
 
+    test('mentions API responses in the share dialog only when the thread has any', async ({ yak, page }) => {
+        const saved = await yak.open('thread/cards/private-owner');
+        await page.getByTestId('share-button').click();
+        await expect(page.getByTestId('share-dialog')).toBeVisible();
+        await expect(page.getByTestId('share-api-responses')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+
+        saved.answers!['/threads/thread01/share'].hasApiResponses = true;
+        await page.getByTestId('share-button').click();
+        await expect(page.getByTestId('share-api-responses')).toContainText('This thread has API responses.');
+    });
+
     test('shares with the people picked, and the badge says so', async ({ yak, page }) => {
         const saved = await yak.open('thread/cards/private-owner');
         const teammates = saved.answers!['/threads/thread01/share'].people.filter((person: { role: string | null }) => person.role === null);

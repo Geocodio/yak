@@ -27,6 +27,7 @@ export function initialEventState(): ThreadEventState {
         limitCards: [],
         setup: [],
         repositories: {},
+        apiRequestCards: {},
         agents: {},
         notesVersion: 0,
         apiRequestsVersion: 0,
@@ -141,6 +142,16 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
             const data = event.data as ThreadEventEnvelope<'repository'>['data'];
 
             return { ...next, repositories: { ...state.repositories, [data.repo]: { sequence: state.repositories[data.repo]?.sequence ?? event.sequence, data } } };
+        }
+        case 'api_requests.card': {
+            const data = event.data as ThreadEventEnvelope<'api_requests.card'>['data'];
+
+            const key = String(data.turnId);
+
+            // A redraw only changes what the card says; it stays where the last send of its turn ended.
+            const sequence = data.isRedraw === true ? (state.apiRequestCards[key]?.sequence ?? event.sequence) : event.sequence;
+
+            return { ...next, apiRequestCards: { ...state.apiRequestCards, [key]: { sequence, data } } };
         }
         case 'agent.started':
         case 'agent.progress':

@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Controllers\Repositories\GitHubRepoSearchController;
-use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
@@ -20,6 +19,8 @@ it('keeps the add-repository form and its GitHub lookups from members', function
 })->with([
     ['GET', '/repos/create'],
     ['POST', '/repos'],
+    ['POST', '/repos/bulk'],
+    ['GET', '/repos/adding'],
     ['GET', '/repos/github-search'],
     ['GET', '/repos/github-detect?full_name=acme/docs'],
 ]);
@@ -35,27 +36,23 @@ it('tells the list page whether the viewer may add a repository', function (bool
     $this->actingAs($isAdmin ? $this->admin : $this->member)->get('/repos')->assertInertia(fn ($page) => $page->where('canAdd', $isAdmin));
 })->with([true, false]);
 
-it('preselects the GitHub repository named in the link and carries the thread along', function () {
-    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($keyPair, $privateKey);
-    config()->set('yak.channels.github.app_id', '999');
-    config()->set('yak.channels.github.private_key', $privateKey);
-    config()->set('yak.channels.github.installation_id', 42);
-    Http::fake([
-        'api.github.com/repos/acme/docs' => Http::response(['id' => 7, 'full_name' => 'acme/docs', 'name' => 'docs', 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/docs.git', 'private' => true]),
-        ...installationFakes(['contents' => 'read'], ['acme/docs'], withTokens: true),
-    ]);
+it('names the GitHub repository from the link and carries the thread along', function () {
+    Http::fake();
 
+    $this->actingAs($this->admin)->get('/repos/create?repo=acme/docs&thread=abc123')
+        ->assertInertia(fn ($page) => $page->where('prefill.repo', 'acme/docs')->where('prefill.thread', 'abc123'));
+    $this->actingAs($this->admin)->get('/repos/create?repo=../nope')
+        ->assertInertia(fn ($page) => $page->where('prefill.repo', null)->where('prefill.thread', null));
+});
+
+it('returns to the thread after a bulk add, however many repositories were added', function () {
     Queue::fake();
-    $url = '/repos/create?repo=acme/docs&thread=abc123';
+    $thread = Thread::factory()->create(['visibility' => 'team']);
+    $item = fn (string $name, int $id): array => ['selected_github_repo' => "acme/{$name}", 'selected_github_repo_id' => $id, 'name' => $name, 'default_branch' => 'main', 'ci_system' => 'none'];
 
-    $this->actingAs($this->admin)->get($url)->assertInertia(fn ($page) => $page->where('prefill.lookup.state', 'loading')->where('prefill.thread', 'abc123'));
-    Queue::pushed(RefreshRemoteReadJob::class)->each(fn (RefreshRemoteReadJob $job) => $job->handle());
-
-    $this->actingAs($this->admin)->get($url)->assertInertia(fn ($page) => $page
-        ->where('prefill.lookup.state', 'ready')
-        ->where('prefill.lookup.data.repo.fullName', 'acme/docs')
-        ->where('prefill.lookup.data.repo.defaultBranch', 'main'));
+    $this->actingAs($this->admin)->post('/repos/bulk', ['thread' => $thread->public_id, 'repositories' => [$item('one', 1), $item('two', 2)]])
+        ->assertRedirect(route('threads.show', $thread));
+    expect(Repository::query()->whereIn('slug', ['acme/one', 'acme/two'])->count())->toBe(2);
 });
 
 it('returns to the thread the link came from after saving, and to the settings without one', function () {

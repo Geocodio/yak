@@ -35,7 +35,7 @@ class SendApiRequestRequest extends FormRequest
 
         return [
             'clientKey' => ['required', 'uuid'],
-            'requestId' => ['nullable', 'string', Rule::exists('thread_api_requests', 'public_id')->where('thread_id', $thread instanceof Thread ? $thread->id : 0)],
+            'requestId' => ['nullable', 'string', Rule::exists('thread_api_requests', 'public_id')->where('thread_id', $thread instanceof Thread ? $thread->id : 0)->where('is_kept', true)],
             'app' => ['nullable', 'string', 'max:50', fn (string $attribute, mixed $value, Closure $fail) => $this->isKnownApp($thread, $value) ? null : $fail('This app is not in the preview settings of this branch.')],
             'method' => ['required', 'string'],
             'path' => ['required', 'string'],
@@ -47,8 +47,7 @@ class SendApiRequestRequest extends FormRequest
     }
 
     /**
-     * The request's own app, or an app of the manifest. While the manifest is not cached any plain app name passes,
-     * and the send itself ends with a sentence when the app is not there.
+     * The request's own app, or an app of the manifest.
      */
     private function isKnownApp(mixed $thread, mixed $app): bool
     {
@@ -56,13 +55,11 @@ class SendApiRequestRequest extends FormRequest
             return true;
         }
 
-        if (is_string($this->input('requestId')) && ThreadApiRequest::query()->where('thread_id', $thread->id)->where('public_id', $this->input('requestId'))->where('app', $app)->exists()) {
+        if (is_string($this->input('requestId')) && ThreadApiRequest::query()->where('thread_id', $thread->id)->where('public_id', $this->input('requestId'))->where('is_kept', true)->where('app', $app)->exists()) {
             return true;
         }
 
-        $manifest = app(ThreadPreviewDevServer::class)->cachedManifest($thread);
-
-        return $manifest === null ? preg_match('/\A[a-z0-9]+(-[a-z0-9]+)*\z/', $app) === 1 : $manifest->app($app) !== null;
+        return app(ThreadPreviewDevServer::class)->declaresApp($thread, $app);
     }
 
     /**

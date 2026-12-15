@@ -1,5 +1,5 @@
 import { usePullRequestToasts } from '@/threads/usePullRequestToasts';
-import { isAppNote, isCodeNote, isSharedFileNote } from '@/types/thread-notes';
+import { isApiResponseNote, isAppNote, isCodeNote, isSharedFileNote } from '@/types/thread-notes';
 import { Head, router, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -49,6 +49,7 @@ import { panelLayout } from '@/threads/dock/panelLayout';
 import { isPanelFrameUrl, subThreadIdOfPanel, subThreadPanelId } from '@/threads/dock/panelFrame';
 import { PanelFrameBridge } from '@/threads/dock/PanelFrameBridge';
 import { canOpenBesideParent, OpenSubThreadContext, SubThreadPanel } from '@/threads/dock/SubThreadPanel';
+import { OpenApiRequestContext } from '@/threads/panels/preview/requests/OpenApiRequestContext';
 import { useViewportWidth } from '@/threads/dock/useViewportWidth';
 import { dockPanelsFor, type Panel, type PanelProps } from '@/threads/panels';
 import { AgentsProvider } from '@/threads/panels/agents/AgentsContext';
@@ -363,6 +364,13 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         selectDock('preview');
         setPhoneTab('preview');
     };
+    /** Opens Preview on Requests with one request selected, as a card in the conversation does. */
+    const openApiRequest = (requestId: string, responseId?: string, threadId?: string, app?: string, compareWithId?: string) => {
+        previewRequestCounter.current += 1;
+        setPreviewRequest({ target: threadId === undefined || threadId === thread.id ? 'app' : `thread:${threadId}`, noteNumber: null, id: previewRequestCounter.current, apiRequestId: requestId, apiResponseId: responseId, apiCompareWithId: compareWithId, app: app ?? null });
+        selectDock('preview');
+        setPhoneTab('preview');
+    };
     /** Opens Preview on the running app at a page, on a note's pin. */
     const openRunningApp = (path: string, noteNumber: number, app: string | null = null) => {
         previewRequestCounter.current += 1;
@@ -450,6 +458,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
     const noteSwitch = [...teleport.environmentSwitches].reverse().find((entry) => entry.to === 'Yak');
 
     const [notesVersion, setNotesVersion] = useState(0);
+    const [apiRequestsVersion, setApiRequestsVersion] = useState(0);
     const notesWanted = !isEmbed && (activeDock !== null || messages.some((message) => message.noteSet));
     const notes = useThreadNotes(thread.id, notesWanted, notesVersion);
     const { isLayerOn } = useMultiplayer(thread);
@@ -464,6 +473,13 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         }
         if (note !== undefined && isAppNote(note)) {
             openRunningApp(note.anchor.path, number, note.anchor.app);
+
+            return;
+        }
+        if (note !== undefined && isApiResponseNote(note)) {
+            if (note.anchor.requestId !== null) {
+                openApiRequest(note.anchor.requestId, note.anchor.responseId, note.anchor.threadId ?? undefined, note.anchor.app ?? undefined);
+            }
 
             return;
         }
@@ -561,6 +577,8 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         onOpenChanges: openChanges,
         onOpenFile: openFile,
         previewRequest,
+        apiRequestsVersion,
+        onAskYak: showsComposer ? (text) => { setRestoredDraft({ text }); if (isPhone) { setPhoneTab('chat'); } } : undefined,
         appNotes: isEmbed ? null : (appNotes ?? null),
         onOpenSharedFile: isEmbed ? undefined : openSharedFile,
         onSelectView: (id) => selectDock(id),
@@ -619,6 +637,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
 
     return (
         <OpenSubThreadContext.Provider value={openSubThread}>
+        <OpenApiRequestContext.Provider value={openApiRequest}>
         <AgentsProvider threadId={thread.id} canDrive={canDrive} loaded={agents} live={liveAgents} liveChildren={liveChildren} selectedId={selectedAgentId} onSelect={setSelectedAgentId} openPanel={openAgentsPanel} openFullLog={openAgentLog}>
             <Head title={thread.title} />
             {isEmbed && <EmbedAgentsReporter />}
@@ -660,7 +679,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
                 >
                     {brief !== null && stackParent !== null && <ChildBriefCard key={thread.id} brief={brief} parentTitle={stackParent.title} modelLabel={brief.model === null ? null : (modelLabels[brief.model] ?? brief.model)} />}
                     <TeleportConversationNotices thread={thread} teleport={teleport} />
-                    {isLegacy ? <LegacyConversation messages={messages} answers={legacyAnswers} milestones={milestones} onOpenLog={(taskId) => setLogTarget({ kind: 'task', id: taskId, entryId: null, headline: thread.title })} /> : <Conversation canAddDetails={canAddDetails} sandboxState={thread.sandboxState} isWaitingForRepository={card === 'repository_question'} runs={runs} milestones={milestones} walkthroughStartAt={walkthroughStartAt} walkthroughStartNumber={walkthroughStartNumber} onOpenRunLog={(runId) => setLogTarget({ kind: 'run', id: runId, entryId: null, headline: thread.title })} working={composer.state === 'working'} isQueued={isQueued} modelLabels={modelLabels} threadId={thread.id} title={thread.title} repo={thread.repo} branch={thread.branch} messages={conversation} serverMessages={messages} lastReadSequence={lastReadSequence} walkthrough={walkthrough} earlierWalkthroughs={earlierWalkthroughs} researchReport={researchReport} sharedFiles={sharedFiles} isTeamThread={thread.visibility === 'team'} canShareFiles={canDrive && (thread.visibility === 'team' || thread.isOwner)} localTurns={localTurnStints} notice={notice} readonly={composer.state === 'readonly'} environmentNote={noteSwitch === undefined || teleport.environmentNote === null ? null : { text: teleport.environmentNote, ...noteSwitch }} environmentSwitches={teleport.environmentSwitches} pullRequestCount={thread.pullRequestCount} lastActivityAt={thread.lastActivityAt} onLinkChange={setLinkKind} onAgentsChange={(agents, children) => { setLiveAgents(agents); setLiveChildren(children); }} onLiveStepsChange={setLiveSteps} onEditUnsent={(text) => setRestoredDraft({ text })} onOpenChanges={openChanges} unread={latchedRecap !== null && latchedRecap.afterSequence !== null && latchedRecap.since !== null ? { afterSequence: latchedRecap.afterSequence, since: latchedRecap.since } : null} onUnreadLineChange={setIsUnreadLineShown} onNotesChange={setNotesVersion} onDecisionsChange={setDecisions} canAnswerDecisions={!isEmbed} board={boardInConversation} work={workCards} notes={notes.notes} isLayerOn={isLayerOn && !isEmbed} onShowNotePin={isEmbed ? undefined : showNotePin} onOpenSharedFile={isEmbed ? undefined : openSharedFile} footer={isPhone ? <>{recapCard !== null && <div className="mx-auto my-3 max-w-[760px]">{recapCard}</div>}<ThreadCards isInline={isPhone} connectionRequests={connectionRequests} page={{ thread, composer, question, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, existingWorkRun, automationCard }} onOpenChanges={() => openChanges()} onMove={() => setIsMoving(true)} onShowLog={latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title })} />{openQuestionCards}</> : null} />}
+                    {isLegacy ? <LegacyConversation messages={messages} answers={legacyAnswers} milestones={milestones} onOpenLog={(taskId) => setLogTarget({ kind: 'task', id: taskId, entryId: null, headline: thread.title })} /> : <Conversation canAddDetails={canAddDetails} sandboxState={thread.sandboxState} isWaitingForRepository={card === 'repository_question'} runs={runs} milestones={milestones} walkthroughStartAt={walkthroughStartAt} walkthroughStartNumber={walkthroughStartNumber} onOpenRunLog={(runId) => setLogTarget({ kind: 'run', id: runId, entryId: null, headline: thread.title })} working={composer.state === 'working'} isQueued={isQueued} modelLabels={modelLabels} threadId={thread.id} title={thread.title} repo={thread.repo} branch={thread.branch} messages={conversation} serverMessages={messages} lastReadSequence={lastReadSequence} walkthrough={walkthrough} earlierWalkthroughs={earlierWalkthroughs} researchReport={researchReport} sharedFiles={sharedFiles} isTeamThread={thread.visibility === 'team'} canShareFiles={canDrive && (thread.visibility === 'team' || thread.isOwner)} localTurns={localTurnStints} notice={notice} readonly={composer.state === 'readonly'} environmentNote={noteSwitch === undefined || teleport.environmentNote === null ? null : { text: teleport.environmentNote, ...noteSwitch }} environmentSwitches={teleport.environmentSwitches} pullRequestCount={thread.pullRequestCount} lastActivityAt={thread.lastActivityAt} onLinkChange={setLinkKind} onAgentsChange={(agents, children) => { setLiveAgents(agents); setLiveChildren(children); }} onLiveStepsChange={setLiveSteps} onEditUnsent={(text) => setRestoredDraft({ text })} onOpenChanges={openChanges} unread={latchedRecap !== null && latchedRecap.afterSequence !== null && latchedRecap.since !== null ? { afterSequence: latchedRecap.afterSequence, since: latchedRecap.since } : null} onUnreadLineChange={setIsUnreadLineShown} onNotesChange={setNotesVersion} onApiRequestsChange={setApiRequestsVersion} onDecisionsChange={setDecisions} canAnswerDecisions={!isEmbed} board={boardInConversation} work={workCards} notes={notes.notes} isLayerOn={isLayerOn && !isEmbed} onShowNotePin={isEmbed ? undefined : showNotePin} onOpenSharedFile={isEmbed ? undefined : openSharedFile} footer={isPhone ? <>{recapCard !== null && <div className="mx-auto my-3 max-w-[760px]">{recapCard}</div>}<ThreadCards isInline={isPhone} connectionRequests={connectionRequests} page={{ thread, composer, question, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, existingWorkRun, automationCard }} onOpenChanges={() => openChanges()} onMove={() => setIsMoving(true)} onShowLog={latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title })} />{openQuestionCards}</> : null} />}
                     {!isPhone && <ThreadCards connectionRequests={connectionRequests} page={{ thread, composer, question, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, existingWorkRun, automationCard }} onOpenChanges={() => openChanges()} onMove={() => setIsMoving(true)} onShowLog={latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title })} />}
                     {!isPhone && recapCard !== null && (
                         <div className="px-4 pb-2 sm:px-8">
@@ -714,6 +733,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
                 <TeleportToComputerDialog thread={thread} teleport={teleport} open={isTeleportOpen} onClose={() => setIsTeleportOpen(false)} />
             )}
         </AgentsProvider>
+        </OpenApiRequestContext.Provider>
         </OpenSubThreadContext.Provider>
     );
 }

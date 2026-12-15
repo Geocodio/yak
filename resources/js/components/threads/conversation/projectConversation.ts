@@ -4,7 +4,7 @@ import { renderStreamingMarkdown } from '../../../threads/streaming/streamingMar
 import type { ConversationItem } from './conversationItem';
 
 type ToolUse = Extract<AssistantBlock, { type: 'tool_use' }>;
-type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequence'> & Partial<Pick<ThreadEventState, 'children' | 'repositories' | 'childResults' | 'stackMessages' | 'actions' | 'comments' | 'decisions' | 'limitCards'>>;
+type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequence'> & Partial<Pick<ThreadEventState, 'children' | 'repositories' | 'apiRequestCards' | 'childResults' | 'stackMessages' | 'actions' | 'comments' | 'decisions' | 'limitCards'>>;
 
 const knownActionKinds = new Set(['turn.stopped', 'queue.removed', 'queue.steered', 'queue.queued', 'queue.resumed', 'queue.reordered', 'queue.started', 'queue.run_next', 'stack.stopped', 'stack.limit', 'stack.taken_over', 'stack.split', 'stack.dropped', 'stack.rerun']);
 
@@ -25,7 +25,7 @@ const toolVerbs: Record<string, [string, string, string]> = {
 const ownToolPrefix = 'mcp__yak__';
 
 /** Yak's own tools draw a card, a line or a row of the board instead of a step; only looking up other threads is a step. */
-const ownToolSteps: Record<string, string> = { find_threads: 'Looked for other threads', read_thread: 'Read another thread' };
+const ownToolSteps: Record<string, string> = { find_threads: 'Looked for other threads', read_thread: 'Read another thread', send_api_request: 'Sent an API request' };
 
 const isShownElsewhere = (name: string): boolean => name.startsWith(ownToolPrefix) && !(name.slice(ownToolPrefix.length) in ownToolSteps);
 
@@ -292,6 +292,10 @@ export function projectConversation(state: Source, entrySequences: number[], ent
 
     Object.values(state.repositories ?? {}).forEach(({ sequence, data }) => {
         items.push({ kind: 'repository', key: `repository:${data.repo}`, sequence, role: 'assistant', repository: data });
+    });
+
+    Object.entries(state.apiRequestCards ?? {}).forEach(([turnId, { sequence, data }]) => {
+        items.push({ kind: 'apiRequests', key: `api-requests:${turnId}`, sequence, role: 'assistant', apiRequests: data });
     });
 
     // A text block shows from its first visible words, already formatted; until then the waiting row stays.

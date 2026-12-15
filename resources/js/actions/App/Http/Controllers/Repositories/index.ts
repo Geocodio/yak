@@ -1,4 +1,5 @@
 import RepositoryController from './RepositoryController'
+import BulkRepositoryController from './BulkRepositoryController'
 import GitHubRepoSearchController from './GitHubRepoSearchController'
 import GitHubCiDetectController from './GitHubCiDetectController'
 import RepositoryDatasetController from './RepositoryDatasetController'
@@ -12,6 +13,7 @@ import RepositoryClaudeAccountController from './RepositoryClaudeAccountControll
 
 const Repositories = {
     RepositoryController: Object.assign(RepositoryController, RepositoryController),
+    BulkRepositoryController: Object.assign(BulkRepositoryController, BulkRepositoryController),
     GitHubRepoSearchController: Object.assign(GitHubRepoSearchController, GitHubRepoSearchController),
     GitHubCiDetectController: Object.assign(GitHubCiDetectController, GitHubCiDetectController),
     RepositoryDatasetController: Object.assign(RepositoryDatasetController, RepositoryDatasetController),

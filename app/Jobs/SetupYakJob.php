@@ -16,6 +16,7 @@ use App\Jobs\Concerns\ClaimsTask;
 use App\Jobs\Concerns\HandlesAgentJobFailure;
 use App\Jobs\Concerns\NotifiesSourceOfFailure;
 use App\Jobs\Middleware\ClaimsTaskAtomically;
+use App\Jobs\Middleware\LimitsConcurrentSetups;
 use App\Jobs\Middleware\PausesDuringDrain;
 use App\Models\DailyCost;
 use App\Models\Repository;
@@ -83,7 +84,8 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
      */
     public function retryUntil(): \DateTimeInterface
     {
-        return now()->addHours(6);
+        // A setup waits its turn behind LimitsConcurrentSetups for as long as the batch ahead of it takes, and the deadline is fixed when the job is dispatched.
+        return now()->addDays(3);
     }
 
     /**
@@ -121,6 +123,7 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
     {
         return [
             new PausesDuringDrain,
+            new LimitsConcurrentSetups,
             new ClaimsTaskAtomically,
         ];
     }
@@ -428,6 +431,8 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
     private function openConfigPullRequest(Repository $repository, array $manifest): void
     {
         try {
+            // The page may have left the CI system blank, and FinishAddingRepositoryJob corrects it while setup runs.
+            $repository->refresh();
             $snapshot = app(RepositoryConfig::class)->snapshot($repository);
 
             if ($snapshot->state !== 'read' || isset($snapshot->files['config.yml']) || isset($snapshot->files['preview.yml'])) {

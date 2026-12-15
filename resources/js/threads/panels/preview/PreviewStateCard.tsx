@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { Button } from '@geocodio/console-ui';
+import { Button, cn } from '@geocodio/console-ui';
 import { AlertTriangle, ChevronRight, FileQuestion, Monitor, Trash2, Lock } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CopyableAddress } from '@/components/CopyableAddress';
@@ -23,6 +23,10 @@ type Props = {
     /** The latest Ask Yak request for this thread's preview; null for a sub-thread target. */
     setup?: ThreadPreviewSetup | null;
     onShowConversation?: () => void;
+    /** A card that sits above other content, such as the requests of an API, instead of filling the panel. */
+    isCompact?: boolean;
+    /** Content for the top of the card: what the card means where it is shown. */
+    extra?: ReactNode;
 };
 
 const SAMPLE_MANIFEST = `port: 3000
@@ -38,9 +42,9 @@ const STEPS = [
     { current: 'Waiting for the app to answer', done: 'App answered' },
 ];
 
-export function PreviewCard({ icon, title, subtitle, children, testId }: { icon: ReactNode; title: string; subtitle?: string; children?: ReactNode; testId: string }) {
+export function PreviewCard({ icon, title, subtitle, children, testId, isCompact = false }: { icon: ReactNode; title: string; subtitle?: string; children?: ReactNode; testId: string; isCompact?: boolean }) {
     return (
-        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6" data-testid={testId}>
+        <div className={cn('flex items-center justify-center', isCompact ? 'shrink-0 p-3' : 'min-h-0 flex-1 overflow-auto p-6')} data-testid={testId}>
             <div className="flex w-full max-w-md flex-col gap-4 rounded-card border border-hair bg-panel p-5">
                 <div className="flex items-start gap-3">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-pill bg-panel-2 text-muted">{icon}</span>
@@ -105,7 +109,7 @@ function ActivityPanel({ state, command, lines }: { state: ThreadPreviewState; c
     );
 }
 
-export function PreviewStateCard({ state, threadId, preview, canDrive, canRestore, log, error, isRestoring, onRestore, onRetry, setup = null, onShowConversation }: Props) {
+export function PreviewStateCard({ state, threadId, preview, canDrive, canRestore, log, error, isRestoring, onRestore, onRetry, setup = null, onShowConversation, isCompact = false, extra }: Props) {
     const docsUrl = usePage<SharedProps>().props.docs.baseUrl;
     const [waitingSince] = useState(() => Date.now());
     const askClaude = (message: string, intent: 'add_preview_manifest' | 'fix_preview') => router.post(storeMessage.url(threadId), { message, intent }, { preserveScroll: true });
@@ -116,6 +120,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
         return (
             <PreviewCard
                 testId="preview-state-setup-running"
+                isCompact={isCompact}
                 icon={<span className="h-3.5 w-3.5 animate-spin rounded-pill border-2 border-hair border-t-info" aria-hidden="true" />}
                 title={isAdding ? 'Yak is setting up the preview' : 'Yak is fixing the preview'}
                 subtitle={isAdding ? 'Writing .yak/preview.yml, then starting the app to check that it answers.' : 'Looking at the dev server and checking that the app answers.'}
@@ -146,7 +151,8 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
             const current = isWaiting ? 'Waiting for a free sandbox' : (steps.find((step) => step.state === 'current')?.label ?? null);
 
             return (
-                <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4 sm:p-6" data-testid="preview-state-waking">
+                <div className={cn('flex flex-col gap-4 p-4 sm:p-6', isCompact ? 'shrink-0' : 'min-h-0 flex-1 overflow-auto')} data-testid="preview-state-waking">
+                    {extra}
                     <TerrainWait steps={steps} current={current} since={waitingSince} testId="preview-progress" />
                     <p className="text-[13px] text-muted">
                         {isWaiting
@@ -167,6 +173,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
             return (
                 <PreviewCard
                     testId="preview-state-failing"
+                    isCompact={isCompact}
                     icon={<AlertTriangle size={16} className="text-fail" />}
                     title={preview.port === null ? 'The app did not answer' : `The app did not answer on port ${preview.port}`}
                     subtitle={
@@ -203,6 +210,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                 return (
                     <PreviewCard
                         testId="preview-state-setup-ended"
+                        isCompact={isCompact}
                         icon={<AlertTriangle size={16} className="text-fail" />}
                         title="Yak did not finish the preview file"
                         subtitle="The turn ended and .yak/preview.yml is still missing."
@@ -229,6 +237,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
             return (
                 <PreviewCard
                     testId="preview-state-no-manifest"
+                    isCompact={isCompact}
                     icon={<FileQuestion size={16} />}
                     title="Tell Yak how to run this app"
                     subtitle="This repository has no .yak/preview.yml, so Yak does not know how to run the app."
@@ -253,6 +262,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
             return (
                 <PreviewCard
                     testId="preview-state-invalid-manifest"
+                    isCompact={isCompact}
                     icon={<AlertTriangle size={16} className="text-fail" />}
                     title="The preview file is not valid"
                     subtitle="Yak could not read .yak/preview.yml."
@@ -272,10 +282,12 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
             return (
                 <PreviewCard
                     testId="preview-state-destroyed"
+                    isCompact={isCompact}
                     icon={<Trash2 size={16} />}
                     title="The sandbox was removed"
                     subtitle="Sandboxes are removed after a long time without use. The thread history is kept."
                 >
+                    {extra}
                     {canRestore ? (
                         <div>
                             <Button variant="primary" pending={isRestoring} onClick={onRestore} data-testid="preview-restore">
@@ -293,11 +305,15 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
             );
 
         case 'closed':
-            return <PreviewCard testId="preview-state-closed" icon={<Lock size={16} />} title="This thread is closed" subtitle="Closed threads do not run a preview." />;
+            return (
+                <PreviewCard testId="preview-state-closed" isCompact={isCompact} icon={<Lock size={16} />} title="This thread is closed" subtitle="Closed threads do not run a preview.">
+                    {extra}
+                </PreviewCard>
+            );
 
         case 'local_machine':
             return (
-                <PreviewCard testId="preview-state-local" icon={<Monitor size={16} />} title="This thread runs on your computer">
+                <PreviewCard testId="preview-state-local" isCompact={isCompact} icon={<Monitor size={16} />} title="This thread runs on your computer">
                     <p className="text-[13px] text-muted">There is no sandbox to preview, because the work and the dev server live on your computer.</p>
                     <p className="text-[13px] text-muted">Run the app there, or bring the thread back to Yak to get a preview again.</p>
                     {preview.teleportCommand !== null && (

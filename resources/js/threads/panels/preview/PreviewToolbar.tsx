@@ -33,18 +33,35 @@ type Props = {
     noteToggle?: ReactNode;
     /** The pointer switch; null while nobody else is on the app. */
     pointerToggle?: ReactNode;
+    /** The Page and Requests switch; null for a shared file and while no page is shared. */
+    viewSwitch?: ReactNode;
+    /** The Requests view is shown: the bar keeps the pickers and the switch, and drops the address and the page widths. */
+    isRequestsShown?: boolean;
 };
 
-export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled, picker, apps = null, following = null, noteToggle = null, pointerToggle = null }: Props) {
+export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled, picker, apps = null, following = null, noteToggle = null, pointerToggle = null, viewSwitch = null, isRequestsShown = false }: Props) {
     const [draft, setDraft] = useState(path);
 
     useEffect(() => setDraft(path), [path]);
+
+    if (isRequestsShown) {
+        return (
+            <div className="@container flex shrink-0 items-center gap-2 border-b border-hair px-3 py-2" data-testid="preview-toolbar" data-follow-bar>
+                {picker}
+                {apps}
+                {following}
+                {viewSwitch}
+                <span className="min-w-0 truncate text-[12px] text-muted">Sends only to this thread&apos;s sandbox</span>
+            </div>
+        );
+    }
 
     return (
         <div className="@container flex shrink-0 items-center gap-2 border-b border-hair px-3 py-2" data-testid="preview-toolbar" data-follow-bar>
             {picker}
             {apps}
             {following}
+            {viewSwitch}
             <button
                 type="button"
                 onClick={onReload}
@@ -83,7 +100,7 @@ export function PreviewToolbar({ host, path, onPathChange, onReload, device, onD
                     disabled={!isEnabled}
                     aria-label="Path"
                     spellCheck={false}
-                    className="min-w-0 flex-1 bg-transparent font-mono text-[12px] text-body outline-none"
+                    className="min-w-8 flex-1 bg-transparent font-mono text-[12px] text-body outline-none"
                     data-testid="preview-path"
                 />
                 {openUrl !== null && <CopyButton text={openUrl} label="preview URL" className="size-6 @max-[36rem]:hidden" testId="preview-copy" />}

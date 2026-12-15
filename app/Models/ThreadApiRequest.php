@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property ApiRequestSender $created_by
  * @property int|null $created_by_user_id
  * @property int|null $source_request_id The request this one was changed from.
+ * @property bool $is_kept False for a request that Claude sent to explore: it is not listed and is deleted with its answer.
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at
  */
@@ -43,7 +44,14 @@ class ThreadApiRequest extends Model
     {
         return [
             'created_by' => ApiRequestSender::class,
+            'is_kept' => 'boolean',
         ];
+    }
+
+    /** A request that was not kept cannot be reached by its id. */
+    public function resolveRouteBindingQuery($query, $value, $field = null)
+    {
+        return parent::resolveRouteBindingQuery($query, $value, $field)->where('is_kept', true);
     }
 
     /**
@@ -83,7 +91,7 @@ class ThreadApiRequest extends Model
      */
     public function latestResponse(): HasOne
     {
-        return $this->hasOne(ThreadApiResponse::class)->latestOfMany();
+        return $this->hasOne(ThreadApiResponse::class)->ofMany(['id' => 'max'], fn ($query) => $query->notBaseBranch());
     }
 
     /**

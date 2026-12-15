@@ -141,7 +141,7 @@
             "id": 2,
             "slug": "acme/site",
             "name": "Site",
-            "githubUrl": "https://github.com/acme/et-quia",
+            "githubUrl": "https://github.com/acme/asperiores-labore-quo",
             "isPublic": false,
             "isVisibilityUnknown": false,
             "isActive": true,
@@ -201,8 +201,8 @@
             "name": "Site",
             "description": "From the database",
             "agentInstructions": "Database rules",
-            "gitUrl": "https://github.com/acme/et-quia.git",
-            "path": "/home/yak/repos/et-quia",
+            "gitUrl": "https://github.com/acme/asperiores-labore-quo.git",
+            "path": "/home/yak/repos/asperiores-labore-quo",
             "defaultBranch": "main",
             "publicSiteUrl": "https://db.example.test",
             "isActive": true,
@@ -219,7 +219,7 @@
             },
             "prReviewEnabled": false,
             "githubFullName": "acme/site",
-            "githubUrl": "https://github.com/acme/et-quia",
+            "githubUrl": "https://github.com/acme/asperiores-labore-quo",
             "githubNameDiverged": false
         },
         "sentryDefaults": {
@@ -305,10 +305,10 @@
                 "setupStatus": "ready",
                 "setupRunUrl": null,
                 "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "commitUrl": "https://github.com/acme/et-quia/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "commitUrl": "https://github.com/acme/asperiores-labore-quo/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "readAt": "2026-03-02T09:30:00+00:00",
                 "readError": null,
-                "directoryUrl": "https://github.com/acme/et-quia/tree/main/.yak",
+                "directoryUrl": "https://github.com/acme/asperiores-labore-quo/tree/main/.yak",
                 "configPullRequest": null,
                 "files": [
                     {
@@ -319,8 +319,8 @@
                         "errorCommitSha": null,
                         "errorCommitUrl": null,
                         "errorPullRequest": null,
-                        "blobUrl": "https://github.com/acme/et-quia/blob/main/.yak/config.yml",
-                        "editUrl": "https://github.com/acme/et-quia/edit/main/.yak/config.yml"
+                        "blobUrl": "https://github.com/acme/asperiores-labore-quo/blob/main/.yak/config.yml",
+                        "editUrl": "https://github.com/acme/asperiores-labore-quo/edit/main/.yak/config.yml"
                     },
                     {
                         "name": "AGENTS.md",
@@ -330,8 +330,8 @@
                         "errorCommitSha": null,
                         "errorCommitUrl": null,
                         "errorPullRequest": null,
-                        "blobUrl": "https://github.com/acme/et-quia/blob/main/.yak/AGENTS.md",
-                        "editUrl": "https://github.com/acme/et-quia/edit/main/.yak/AGENTS.md"
+                        "blobUrl": "https://github.com/acme/asperiores-labore-quo/blob/main/.yak/AGENTS.md",
+                        "editUrl": "https://github.com/acme/asperiores-labore-quo/edit/main/.yak/AGENTS.md"
                     }
                 ],
                 "values": {
@@ -354,7 +354,7 @@
         "actionRuns": []
     },
     "url": "/repos/acme/site/edit",
-    "version": "c194c8ad462afc414f30f945b8e8fbc8",
+    "version": "7b5dfc63b0a1a7d3d9d21d494a13ec4f",
     "sharedProps": [
         "errors",
         "userActionRuns",

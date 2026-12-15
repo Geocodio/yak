@@ -484,11 +484,14 @@ test('a step carries through step-only shots after a show, and not past a page s
 test('the example actions the recording prompt teaches lint clean', () => {
   const s = withShots([
     { do: [{ navigate: '/orders/42' }, { scroll_to: '#total' }], focus: '#total' },
-    { do: [{ run: 'curl -s -i $APP_URL/v1/orders/42', highlight: ['200 OK'] }] },
+    { do: [{ request: 'Order total', compare: true }] },
+    { do: [{ run: 'acme export --format csv orders.csv', highlight: ['orders.csv'] }] },
     { do: [{ code: 'app/Orders/Totals.php', lines: '12-24', diff: true }] },
     { do: [{ show: 'visuals/order-flow.svg' }] },
     { do: [{ step: 2 }] },
     { do: [{ step: 3 }] },
   ]);
   assert.deepStrictEqual(lintScriptStatic(s), []);
+  const known = new Set(['Order total']);
+  assert.deepStrictEqual(lintScriptStatic(s, { requestNames: known, comparable: known }).filter((e) => e.includes('request')), []);
 });

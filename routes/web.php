@@ -68,6 +68,7 @@ use App\Http\Controllers\PromptVersionController;
 use App\Http\Controllers\PrReviews\PrReviewFeedbackController;
 use App\Http\Controllers\PrReviews\PrReviewForPrController;
 use App\Http\Controllers\Repositories\ApprovalSettingsController;
+use App\Http\Controllers\Repositories\BulkRepositoryController;
 use App\Http\Controllers\Repositories\GitHubCiDetectController;
 use App\Http\Controllers\Repositories\GitHubRepoSearchController;
 use App\Http\Controllers\Repositories\ManifestController;
@@ -221,6 +222,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('repos', [RepositoryController::class, 'index'])->name('repos');
     Route::get('repos/create', [RepositoryController::class, 'create'])->middleware('can:manageRepositories')->name('repos.create');
     Route::post('repos', [RepositoryController::class, 'store'])->middleware('can:manageRepositories')->name('repos.store');
+    Route::post('repos/bulk', [BulkRepositoryController::class, 'store'])->middleware('can:manageRepositories')->name('repos.bulk-store');
+    Route::get('repos/adding', [BulkRepositoryController::class, 'adding'])->middleware('can:manageRepositories')->name('repos.adding');
     Route::get('repos/github-search', GitHubRepoSearchController::class)->middleware('can:manageRepositories')->name('repos.github-search');
     Route::get('repos/github-detect', GitHubCiDetectController::class)->middleware('can:manageRepositories')->name('repos.github-detect');
     Route::post('repos/{repository}/dataset/enable', [RepositoryDatasetController::class, 'enable'])
@@ -457,6 +460,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('threads/{thread}/api-responses/{apiResponse}/cancel', [ThreadApiResponseController::class, 'cancel'])->name('threads.api-requests.responses.cancel');
         });
         Route::get('threads/{thread}/api-requests', [ThreadApiRequestController::class, 'index'])->name('threads.api-requests.index');
+        Route::get('threads/{thread}/api-requests-missing', [ThreadApiRequestController::class, 'missing'])->name('threads.api-requests.missing');
         Route::post('threads/{thread}/api-requests', [ThreadApiRequestController::class, 'store'])->name('threads.api-requests.store');
         Route::get('threads/{thread}/api-endpoints', [ThreadApiRequestController::class, 'endpoints'])->name('threads.api-requests.endpoints');
         Route::post('threads/{thread}/api-test-keys/reset', [ThreadApiRequestController::class, 'resetKeys'])->name('threads.api-requests.keys.reset');

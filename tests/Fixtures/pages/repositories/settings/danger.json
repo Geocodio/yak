@@ -236,7 +236,7 @@
         "actionRuns": []
     },
     "url": "/repos/acme/site/settings/danger",
-    "version": "c194c8ad462afc414f30f945b8e8fbc8",
+    "version": "7b5dfc63b0a1a7d3d9d21d494a13ec4f",
     "sharedProps": [
         "errors",
         "userActionRuns",

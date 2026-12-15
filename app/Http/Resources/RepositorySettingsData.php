@@ -376,14 +376,16 @@ final class RepositorySettingsData
      * @param  FetchedData  $projects
      * @return FetchedData
      */
-    private static function withLinkedTo(array $projects, Repository $current): array
+    public static function withLinkedTo(array $projects, ?Repository $current = null): array
     {
         if (! is_array($projects['data'])) {
             return $projects;
         }
 
+        $currentId = $current?->id;
+
         $linkedTo = Repository::query()->whereNotNull('sentry_projects')
-            ->where('id', '!=', $current->id)
+            ->when($currentId !== null, fn ($query) => $query->where('id', '!=', $currentId))
             ->get(['name', 'sentry_projects'])
             ->flatMap(fn (Repository $other): array => array_fill_keys($other->sentry_projects ?? [], $other->name))
             ->all();
