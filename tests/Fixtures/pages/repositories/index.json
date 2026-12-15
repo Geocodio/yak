@@ -232,8 +232,16 @@
                         "avatarUrl": null,
                         "count": 4
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/widgets",
+                        "count": 4,
+                        "workingCount": 1
+                    }
                 ]
-            }
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 1,
@@ -419,8 +427,16 @@
                         "avatarUrl": null,
                         "count": 4
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/widgets",
+                        "count": 4,
+                        "workingCount": 1
+                    }
                 ]
             },
+            "views": [],
             "review": {
                 "needsGitHubLink": false,
                 "backToYou": [

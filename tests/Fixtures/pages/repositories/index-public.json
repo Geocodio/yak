@@ -30,8 +30,10 @@
             "hasAnyThreads": false,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -204,8 +206,10 @@
             "hasAnyThreads": false,
             "facets": {
                 "sources": [],
-                "starters": []
+                "starters": [],
+                "repos": []
             },
+            "views": [],
             "review": {
                 "needsGitHubLink": true,
                 "backToYou": [],

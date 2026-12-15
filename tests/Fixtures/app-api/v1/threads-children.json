@@ -1,5 +1,12 @@
 {
     "facets": {
+        "repos": [
+            {
+                "count": 1,
+                "key": "acme/widgets",
+                "workingCount": 0
+            }
+        ],
         "sources": [
             {
                 "count": 1,

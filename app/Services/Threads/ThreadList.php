@@ -17,6 +17,7 @@ use App\Enums\TurnState;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\ThreadOriginData;
 use App\Models\CoOwnerRequest;
+use App\Models\Repository;
 use App\Models\Scopes\VisibleThreadScope;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -71,10 +72,11 @@ class ThreadList
     /**
      * @param  list<string>  $sources
      * @param  list<string>  $starters
+     * @param  list<string>  $repos
      * @param  bool  $withReviewCount  false for callers that discard `reviewCount`, which skips its queries
-     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>}}
+     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}}
      */
-    public static function for(User $user, ThreadListFilter $filter = ThreadListFilter::Mine, ?string $search = null, array $sources = [], array $starters = [], bool $withReviewCount = true): array
+    public static function for(User $user, ThreadListFilter $filter = ThreadListFilter::Mine, ?string $search = null, array $sources = [], array $starters = [], bool $withReviewCount = true, array $repos = []): array
     {
         // The Review tab lists every open pull request, whatever the state of its thread.
         $status = match ($filter) {
@@ -97,11 +99,12 @@ class ThreadList
         $summaries = $filter === ThreadListFilter::Review ? self::reviewSummaries($roots, $user) : [];
 
         $needsYouCount = count(array_filter($rows, fn (array $row): bool => $row['needsYouReason'] !== null));
-        $facets = self::withPickedKeys(self::facets($rows, $user), $sources, $starters);
+        $facets = self::withPickedKeys(self::facets($rows, $user), $sources, $starters, $repos);
 
-        // ponytail: filters the whole tab in memory; move to whereSources / whereStarters in SQL once the list paginates.
+        // ponytail: filters the whole tab in memory; move to whereSources / whereStarters / whereRepos in SQL once the list paginates.
         $rows = array_filter($rows, fn (array $row): bool => ($sources === [] || in_array($row['source']['key'], $sources, true))
-            && ($starters === [] || in_array($row['starter']['key'], $starters, true)));
+            && ($starters === [] || in_array($row['starter']['key'], $starters, true))
+            && ($repos === [] || array_intersect(self::reposOf($row), $repos) !== []));
 
         $reviewCountFromSummaries = count(array_filter($summaries, fn (array $summary): bool => in_array($summary['state'], [ReviewState::BackToYou->value, ReviewState::NotReviewed->value], true)));
         $starred = [];
@@ -475,15 +478,17 @@ class ThreadList
     }
 
     /**
-     * Counts the tab's root rows by source and by starter for the filter menu.
+     * Counts the tab's root rows by source, by starter and by repository for the filter menu. A repository also
+     * counts the rows that are working now, so the menu can mark it.
      *
      * @param  list<array<string, mixed>>  $rows
-     * @return array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>}
+     * @return array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}
      */
     private static function facets(array $rows, User $viewer): array
     {
         $sources = [];
         $starters = [];
+        $repos = [];
 
         foreach ($rows as $row) {
             $source = $row['source'];
@@ -492,28 +497,54 @@ class ThreadList
             $sources[$source['key']]['count']++;
             $starters[$starter['key']] ??= ['key' => $starter['key'], 'name' => $starter['name'], 'avatarUrl' => $starter['avatarUrl'], 'count' => 0];
             $starters[$starter['key']]['count']++;
+
+            foreach (self::reposOf($row) as $repo) {
+                $repos[$repo] ??= ['key' => $repo, 'count' => 0, 'workingCount' => 0];
+                $repos[$repo]['count']++;
+                $repos[$repo]['workingCount'] += $row['status'] === ThreadListStatus::Running->value ? 1 : 0;
+            }
         }
 
         $viewerKey = 'user:' . $viewer->id;
         $sourceList = array_values($sources);
         $starterList = array_values($starters);
+        $repoList = array_values($repos);
+        usort($repoList, fn (array $a, array $b): int => [$b['count'], $a['key']] <=> [$a['count'], $b['key']]);
         usort($sourceList, fn (array $a, array $b): int => [$b['count'], $a['label']] <=> [$a['count'], $b['label']]);
         usort($starterList, fn (array $a, array $b): int => [$a['key'] === 'yak', $a['key'] !== $viewerKey, $b['count'], $a['name']]
             <=> [$b['key'] === 'yak', $b['key'] !== $viewerKey, $a['count'], $b['name']]);
 
-        return ['sources' => $sourceList, 'starters' => $starterList];
+        return ['sources' => $sourceList, 'starters' => $starterList, 'repos' => $repoList];
     }
 
     /**
-     * Appends each picked source and starter the tab has no rows for, with count 0, so the menu and chips can name it.
+     * The repositories a root row works in: its own and those of its sub-threads, without the workspace and unknown placeholders.
      *
-     * @param  array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>}  $facets
+     * @param  array<string, mixed>  $row
+     * @return list<string>
+     */
+    private static function reposOf(array $row): array
+    {
+        $repos = [$row['repo'], ...array_column($row['children'] ?? [], 'repo')];
+
+        return array_values(array_unique(array_filter($repos, fn (mixed $repo): bool => is_string($repo) && ! in_array($repo, ['', Repository::WORKSPACE_SLUG, Thread::UNKNOWN_REPOSITORY], true))));
+    }
+
+    /**
+     * Appends each picked source, starter and repository the tab has no rows for, with count 0, so the menu and chips can name it.
+     *
+     * @param  array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}  $facets
      * @param  list<string>  $sources
      * @param  list<string>  $starters
-     * @return array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>}
+     * @param  list<string>  $repos
+     * @return array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}
      */
-    private static function withPickedKeys(array $facets, array $sources, array $starters): array
+    private static function withPickedKeys(array $facets, array $sources, array $starters, array $repos): array
     {
+        foreach (array_unique(array_diff($repos, array_column($facets['repos'], 'key'))) as $key) {
+            $facets['repos'][] = ['key' => $key, 'count' => 0, 'workingCount' => 0];
+        }
+
         foreach (array_diff($sources, array_column($facets['sources'], 'key')) as $key) {
             $source = ThreadSource::tryFrom($key);
 

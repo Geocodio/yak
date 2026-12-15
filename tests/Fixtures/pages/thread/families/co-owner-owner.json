@@ -187,8 +187,26 @@
                         "avatarUrl": null,
                         "count": 1
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 1,
+                        "workingCount": 0
+                    },
+                    {
+                        "key": "acme/customer-notifications",
+                        "count": 1,
+                        "workingCount": 0
+                    },
+                    {
+                        "key": "acme/docs",
+                        "count": 1,
+                        "workingCount": 0
+                    }
                 ]
-            }
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 1,
