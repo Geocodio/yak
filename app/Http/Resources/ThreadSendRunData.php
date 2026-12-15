@@ -23,7 +23,7 @@ final class ThreadSendRunData
         $turn = ThreadTurns::activeTurn($thread);
         $run = $turn === null ? null : ActionRuns::latest($thread, PrepareThreadTurnJob::kindFor($turn->id));
 
-        if ($run === null || $turn === null || ! in_array($turn->getAttribute('turn_state'), ThreadTurns::WAITING_STATES, true)) {
+        if ($run === null || ! in_array($turn->getAttribute('turn_state'), ThreadTurns::WAITING_STATES, true)) {
             return null;
         }
 

@@ -153,6 +153,6 @@ export type AutomationCard = { id: string; name: string; isActive: true; url: st
     isActive: boolean;
     canTurnOn: boolean;
     /** Connection tools that change something, as `slug.tool`; the person may allow them when turning on. */
-    writeTools: { name: string; label: string; isAllowed: boolean }[];
+    writeTools: { name: string; label: string; connection: string; isAllowed: boolean }[];
     url: string;
 };

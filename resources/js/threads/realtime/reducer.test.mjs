@@ -262,6 +262,16 @@ test('counts notes.changed without storing an item', () => {
     assert.equal(initialEventState().notesVersion, 0);
 });
 
+test('counts api_requests.changed without storing an item', () => {
+    const state = apply(initialEventState(), { sequence: 1, type: 'api_requests.changed', createdAt: at, data: {} }, { sequence: 2, type: 'api_requests.changed', createdAt: at, data: {} });
+
+    assert.equal(state.apiRequestsVersion, 2);
+    assert.equal(state.notesVersion, 0);
+    assert.equal(state.lastSequence, 2);
+    assert.deepEqual(state.entries, []);
+    assert.equal(initialEventState().apiRequestsVersion, 0);
+});
+
 test('a turn that ended also counts as a notes change, since the live event is not stored', () => {
     const turn = (sequence, state) => ({ sequence, type: 'turn', createdAt: at, data: { turnId: 1, state } });
     const state = apply(initialEventState(), turn(1, 'running'), turn(2, 'completed'), turn(3, 'failed'));
@@ -299,4 +309,13 @@ test('keeps each stack.message line once, in order', () => {
     const state = apply(initialEventState(), line(1, 'brief'), line(2, 'question'));
 
     assert.deepEqual(state.stackMessages.map((entry) => entry.data.kind), ['brief', 'question']);
+});
+
+test('keeps every setup step with the time it began, and passes over a type it does not know', () => {
+    const setup = (sequence, step, createdAt, precise) => ({ sequence, type: 'setup', createdAt, data: { step, branch: null, ...(precise ? { at: precise } : {}) } });
+    const state = apply(initialEventState(), setup(1, 'sandbox', '2026-11-11T00:00:01Z'), { sequence: 2, type: 'later.kind', createdAt: at, data: {} }, setup(3, 'checkout', '2026-11-11T00:00:03Z', '2026-11-11T00:00:03.418Z'));
+
+    // The step's own millisecond time wins; an event without one keeps the envelope's.
+    assert.deepEqual(state.setup.map((event) => [event.data.step, event.at]), [['sandbox', '2026-11-11T00:00:01Z'], ['checkout', '2026-11-11T00:00:03.418Z']]);
+    assert.equal(state.lastSequence, 3);
 });

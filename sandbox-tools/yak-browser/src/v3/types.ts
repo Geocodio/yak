@@ -9,13 +9,22 @@ export type Action = {
   press?: string;
   wait?: string | number;
   hover?: string;
+  request?: string;
+  compare?: boolean;
+  run?: string;
+  highlight?: string[];
+  code?: string;
+  lines?: string;
+  diff?: boolean;
+  show?: string;
+  step?: number;
 };
 
 /** Action keys that count as "physical" for the at-least-one-action rule. */
-export const PHYSICAL_ACTION_KEYS = ['navigate', 'scroll_to', 'click', 'fill', 'type', 'press', 'hover'] as const;
+export const PHYSICAL_ACTION_KEYS = ['navigate', 'scroll_to', 'click', 'fill', 'type', 'press', 'hover', 'request', 'run', 'code', 'show', 'step'] as const;
 
 /** Every recognised action key, including `wait` and `fill`'s `value`. */
-export const ACTION_KEYS = [...PHYSICAL_ACTION_KEYS, 'wait', 'value'] as const;
+export const ACTION_KEYS = [...PHYSICAL_ACTION_KEYS, 'wait', 'value', 'compare', 'highlight', 'lines', 'diff'] as const;
 
 /** Action keys whose value is a Playwright selector. */
 export const SELECTOR_ACTION_KEYS = ['scroll_to', 'click', 'fill', 'hover'] as const;
@@ -27,6 +36,20 @@ export type Shot = {
   do: Action[];
   focus?: string;
 };
+
+export type ShotKind = 'page' | 'request' | 'terminal' | 'code' | 'visual';
+
+/** What a shot films, from its first action (a leading `wait` defers to the next). */
+export function shotKind(shot: Shot): ShotKind {
+  for (const action of Array.isArray(shot.do) ? shot.do : []) {
+    if (action.request !== undefined) return 'request';
+    if (action.run !== undefined) return 'terminal';
+    if (action.code !== undefined) return 'code';
+    if (action.show !== undefined || action.step !== undefined) return 'visual';
+    if (action.wait === undefined) return 'page';
+  }
+  return 'page';
+}
 
 export type ScreenshotSpec = {
   id: string;
@@ -55,6 +78,8 @@ export type ManifestShot = {
   rect: Rect | null;
   url: string;
   still: string;
+  kind: ShotKind;
+  title: string | null;
 };
 
 export type ManifestScreenshot = {

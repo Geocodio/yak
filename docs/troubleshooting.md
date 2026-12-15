@@ -292,7 +292,7 @@ Per-channel gotchas:
 
 - **Slack.** The `channels:history` scope is needed to match thread replies to tasks.
 - **Linear.** Subscribe the webhook to **Agent session events** and keep the OAuth connection active. If `linear_oauth_connections.installer_user_id` is null, re-authorize from Yak's settings. A non-admin install looks successful but delivers no agent session events.
-- **Sentry.** The issue must reach the webhook (an issue alert rule with the Yak integration as action, which needs **Alert Rule Action** on) and clear the filters (not a CSP violation, not a transient infra error). Each rejection is logged to the `yak` channel with its reason. If `YAK_SENTRY_REQUIRED_TAG` is set, the event needs that tag.
+- **Sentry.** The issue must reach the webhook (Yak creates the alert when you link the project; check the status on the repository's General page and press **Try again** on a failure, which usually means the token lacks **Alerts: Read & Write**, or `sentry_app_slug` is missing) and clear the filters (not a CSP violation, not a transient infra error). Each rejection is logged to the `yak` channel with its reason. If `YAK_SENTRY_REQUIRED_TAG` is set, the event needs that tag.
 - **GitHub.** The App must be installed on the org and subscribed to `check_suite.completed`, `workflow_job.completed` and `pull_request.closed`.
 
 ## Claude errors
@@ -305,7 +305,7 @@ There is no host-side `claude` login to fix. Each thread runs on a Claude accoun
 
 Connections: open **Settings > Connections**. A row that says **Needs attention** shows the last error, for example that the server answered with a page instead of data. Use **Check connection** after you fix the address or sign in again. A row that says **Sign in** needs the sign-in of the person who sees it. If a call is refused as a private address, add the host to `YAK_CONNECTIONS_PRIVATE_HOSTS`. See [Connections](connections.md).
 
-Servers outside connections: `docker exec yak cat /home/yak/mcp-config.json` shows what is configured. A missing server means its channel is not enabled. For a configured one that cannot connect, check container network access and the credential (`SENTRY_AUTH_TOKEN`).
+Servers outside connections: `docker exec yak cat /home/yak/mcp-config.json` shows what is configured. A missing server means its channel is not enabled. For a configured one that cannot connect, check container network access and the credential (`SENTRY_AUTH_TOKEN`, which is `sentry_sandbox_auth_token`).
 
 ## CI integration issues
 
@@ -332,7 +332,7 @@ Retries are capped (`YAK_MAX_ATTEMPTS`, default 2 attempts). After that the task
 
 Open `https://{your-domain}/costs` for daily totals, the per-source breakdown and the 30-day trend.
 
-- **Routing layer spikes.** The usual cause is a Sentry alert storm (tighten the alert rule), an over-mentioned Slack bot, or webhook retries. Duplicate tasks are blocked by `UNIQUE(external_id, repo)`, but not the routing analysis.
+- **Routing layer spikes.** The usual cause is a Sentry alert storm (lower the daily limit or raise the event count in the Sentry policy), an over-mentioned Slack bot, or webhook retries. Duplicate tasks are blocked by `UNIQUE(external_id, repo)`, but not the routing analysis.
 - **Implementation.** Thread turns run on Claude accounts, so Claude's own plan limits apply, not a per-task dollar budget. The page shows usage for monitoring.
 - **Daily budget.** `EnsureDailyBudget` fails new entry, setup and review jobs with "Daily budget of $X exceeded" once the day's total reaches `YAK_DAILY_BUDGET_USD` (default 50). Raise it:
 

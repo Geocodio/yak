@@ -122,7 +122,7 @@ install.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
-* @see routes/web.php:168
+* @see routes/web.php:173
 * @route '/letmein'
 */
 export const letmein = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -136,7 +136,7 @@ letmein.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:168
+* @see routes/web.php:173
 * @route '/letmein'
 */
 letmein.url = (options?: RouteQueryOptions) => {
@@ -144,7 +144,7 @@ letmein.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:168
+* @see routes/web.php:173
 * @route '/letmein'
 */
 letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -153,7 +153,7 @@ letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:168
+* @see routes/web.php:173
 * @route '/letmein'
 */
 letmein.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -294,6 +294,50 @@ costs.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
+* @see \App\Http\Controllers\UsageLimitsController::__invoke
+* @see app/Http/Controllers/UsageLimitsController.php:14
+* @route '/usage'
+*/
+export const usage = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: usage.url(options),
+    method: 'get',
+})
+
+usage.definition = {
+    methods: ["get","head"],
+    url: '/usage',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\UsageLimitsController::__invoke
+* @see app/Http/Controllers/UsageLimitsController.php:14
+* @route '/usage'
+*/
+usage.url = (options?: RouteQueryOptions) => {
+    return usage.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\UsageLimitsController::__invoke
+* @see app/Http/Controllers/UsageLimitsController.php:14
+* @route '/usage'
+*/
+usage.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: usage.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\UsageLimitsController::__invoke
+* @see app/Http/Controllers/UsageLimitsController.php:14
+* @route '/usage'
+*/
+usage.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: usage.url(options),
+    method: 'head',
+})
+
+/**
 * @see \App\Http\Controllers\AnalyticsController::__invoke
 * @see app/Http/Controllers/AnalyticsController.php:15
 * @route '/analytics'
@@ -339,7 +383,7 @@ analytics.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::repos
-* @see app/Http/Controllers/Repositories/RepositoryController.php:26
+* @see app/Http/Controllers/Repositories/RepositoryController.php:29
 * @route '/repos'
 */
 export const repos = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -354,7 +398,7 @@ repos.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::repos
-* @see app/Http/Controllers/Repositories/RepositoryController.php:26
+* @see app/Http/Controllers/Repositories/RepositoryController.php:29
 * @route '/repos'
 */
 repos.url = (options?: RouteQueryOptions) => {
@@ -363,7 +407,7 @@ repos.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::repos
-* @see app/Http/Controllers/Repositories/RepositoryController.php:26
+* @see app/Http/Controllers/Repositories/RepositoryController.php:29
 * @route '/repos'
 */
 repos.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -373,7 +417,7 @@ repos.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::repos
-* @see app/Http/Controllers/Repositories/RepositoryController.php:26
+* @see app/Http/Controllers/Repositories/RepositoryController.php:29
 * @route '/repos'
 */
 repos.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -383,7 +427,7 @@ repos.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\ObservationController::__invoke
-* @see app/Http/Controllers/ObservationController.php:22
+* @see app/Http/Controllers/ObservationController.php:23
 * @route '/observations'
 */
 export const observations = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -398,7 +442,7 @@ observations.definition = {
 
 /**
 * @see \App\Http\Controllers\ObservationController::__invoke
-* @see app/Http/Controllers/ObservationController.php:22
+* @see app/Http/Controllers/ObservationController.php:23
 * @route '/observations'
 */
 observations.url = (options?: RouteQueryOptions) => {
@@ -407,7 +451,7 @@ observations.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\ObservationController::__invoke
-* @see app/Http/Controllers/ObservationController.php:22
+* @see app/Http/Controllers/ObservationController.php:23
 * @route '/observations'
 */
 observations.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -417,7 +461,7 @@ observations.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\ObservationController::__invoke
-* @see app/Http/Controllers/ObservationController.php:22
+* @see app/Http/Controllers/ObservationController.php:23
 * @route '/observations'
 */
 observations.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

@@ -4,6 +4,13 @@ public enum ComposerAttachments {
         isImage.enumerated().map { index, isImage in "\(isImage ? "Image" : "File") #\(next + index)" }
     }
 
+    /// The number for the next attachment: one more than the highest "Image #N" or "File #N" in use, so a removed
+    /// attachment never makes two attachments share a number.
+    public static func nextNumber(after references: [String]) -> Int {
+        let numbers = references.compactMap { $0.split(separator: "#").last.flatMap { Int($0) } }
+        return (numbers.max() ?? 0) + 1
+    }
+
     /// Keeps A-Z a-z 0-9 . _ -, turns every other run into "-", cuts to 80 characters keeping the extension;
     /// "" becomes "file". Two or more dots in a row count as "other", so a name never climbs out of its folder.
     public static func safeFileName(_ name: String) -> String {

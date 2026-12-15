@@ -2,7 +2,6 @@
     "component": "Observations/Index",
     "props": {
         "errors": [],
-        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -46,14 +45,7 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
-            "observationsNew": 2,
-            "repositories": [
-                {
-                    "slug": "a-repository-with-a-deliberately-long-slug-name",
-                    "initials": "QI",
-                    "status": "Quiet"
-                }
-            ]
+            "observationsNew": 2
         },
         "setup": {
             "hasOwnAccount": false,
@@ -151,7 +143,7 @@
                     "id": 2,
                     "repo": "a-repository-with-a-deliberately-long-slug-name",
                     "source": "flaky-test",
-                    "sourceLabel": "CI",
+                    "sourceLabel": "GitHub Actions",
                     "kind": "flaky_test.task_created",
                     "kindLabel": "Opened a thread",
                     "outcome": "acted",
@@ -162,6 +154,8 @@
                     "createdAt": "2026-03-02T09:30:00+00:00",
                     "createdTooltip": "Mon, Mar 2, 2026 9:30 AM",
                     "sourceGroup": "ci",
+                    "ciSystem": "github_actions",
+                    "followUps": [],
                     "taskId": null,
                     "title": "SendMonthlyReportByEmailTest is failing",
                     "reason": "opened-a-thread",
@@ -209,7 +203,7 @@
                     "id": 1,
                     "repo": "a-repository-with-a-deliberately-long-slug-name",
                     "source": "flaky-test",
-                    "sourceLabel": "CI",
+                    "sourceLabel": "GitHub Actions",
                     "kind": "flaky_test.task_created",
                     "kindLabel": "Opened a thread",
                     "outcome": "acted",
@@ -220,6 +214,8 @@
                     "createdAt": "2026-03-02T09:30:00+00:00",
                     "createdTooltip": "Mon, Mar 2, 2026 9:30 AM",
                     "sourceGroup": "ci",
+                    "ciSystem": "github_actions",
+                    "followUps": [],
                     "taskId": null,
                     "title": "UserTest is failing",
                     "reason": "opened-a-thread",
@@ -334,10 +330,9 @@
         }
     },
     "url": "/observations",
-    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
+    "version": "2b3e3a6b91fec71eaa849040cfef2550",
     "sharedProps": [
         "errors",
-        "userActionRuns",
         "auth",
         "flash",
         "embed",

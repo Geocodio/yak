@@ -169,6 +169,9 @@ class ThreadStarter
             $this->recordPullRequest($thread, $existingWork);
         }
 
+        // The sandbox the starter warmed while typing becomes this thread's, also when the first turn waits for existing work.
+        app(WarmSandboxes::class)->claimFor($thread, $starter);
+
         if ($pendingExistingWork !== null) {
             return $thread;
         }
@@ -194,6 +197,7 @@ class ThreadStarter
             return;
         }
 
+        // The before-turn job prepares the branch in the thread's sandbox and writes the first turn.
         // The thread and task are committed. A queue failure must not fail the request (a repeat would
         // start a second thread). Stamping dispatched_at lets yak:reap-lost-pending re-dispatch the task.
         try {

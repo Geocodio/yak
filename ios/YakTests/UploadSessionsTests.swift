@@ -178,6 +178,7 @@ private struct StubSession: UploadSession {
         async throws(UploadStartProblem) -> Int
     { 1 }
     func liveTasks() async -> Set<UploadTaskDescription> { [] }
+    func cancel(item: UUID) async {}
 }
 
 @MainActor

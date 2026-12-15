@@ -30,6 +30,8 @@ public struct UploadRecord: Codable, Equatable, Sendable {
     public let bodyPath: String
     public var phase: UploadPhase
     public var attempts: Int
+    /// True once the session reported every byte of the body as sent; nil while that is not known.
+    public var bodySent: Bool?
     public var updatedAt: Date
 
     public init(

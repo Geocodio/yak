@@ -39,7 +39,7 @@ private final class NewThreadTransport: HTTPTransport, @unchecked Sendable {
 
     static let options = """
         {"repos":[{"slug":"example/api","name":"api","setupStatus":"ready","setupStep":null},
-        {"slug":"example/web","name":"web","setupStatus":"running","setupStep":"Installing dependencies"},
+        {"slug":"example/web","name":"web","setupStatus":"failed","setupStep":"Installing dependencies"},
         {"slug":"example/docs","name":"docs","setupStatus":"ready","setupStep":null}],
         "picker":{"accounts":[{"id":3,"name":"Test account","kind":"team","icon":"users","color":"slate",
         "isSystem":false,"isDefault":true,"defaultModel":"sonnet","usable":true,"status":"ok"}],
@@ -89,6 +89,30 @@ private final class NewThreadTransport: HTTPTransport, @unchecked Sendable {
     }
 }
 
+private final class RecordingWarmups: SandboxWarmupService, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recordedAsks: [String] = []
+    private var recordedReleases = 0
+    var asks: [String] { lock.withLock { recordedAsks } }
+    var releases: Int { lock.withLock { recordedReleases } }
+
+    func askForWarmSandbox(repo: String, holder: String) async -> SandboxWarmupAnswer {
+        lock.withLock { recordedAsks.append(repo) }
+        return .other
+    }
+
+    func releaseWarmSandbox(holder: String) async { lock.withLock { recordedReleases += 1 } }
+}
+
+/// Ends a short pause (the typing pause) at once and keeps a long one (the renewal) waiting until it is cancelled.
+private struct PauseOnlyClock: YakClock {
+    func now() -> Date { Date() }
+    func sleep(for duration: Duration) async throws {
+        if duration < .seconds(1) { return }
+        try await Task.sleep(for: .seconds(3600))
+    }
+}
+
 @MainActor private struct Fixture {
     let transport = NewThreadTransport()
     let session: InstanceSession
@@ -109,11 +133,14 @@ private final class NewThreadTransport: HTTPTransport, @unchecked Sendable {
         await session.start()
     }
 
+    let warmups = RecordingWarmups()
+
     func model(
         prefill: (repo: String?, text: String?)? = nil, item: UUID? = nil, slowAfter: Duration = .seconds(8)
     ) -> NewThreadModel {
         NewThreadModel(
-            session: session, scene: scene, prefill: prefill, item: item, defaults: defaults, slowAfter: slowAfter)
+            session: session, scene: scene, prefill: prefill, item: item, defaults: defaults, slowAfter: slowAfter,
+            warmSandboxService: warmups, warmSandboxClock: PauseOnlyClock())
     }
 
     func eventually(_ condition: () -> Bool) async -> Bool {
@@ -158,14 +185,14 @@ private final class NewThreadTransport: HTTPTransport, @unchecked Sendable {
     await fixture.session.stop()
 }
 
-@MainActor @Test func aRepositoryThatIsNotReadyBlocksTheSend() async throws {
+@MainActor @Test func aRepositoryWhoseSetupFailedBlocksTheSend() async throws {
     let fixture = try await Fixture()
     let model = fixture.model()
     await model.start()
     model.selectRepository("example/web")
     model.text = "Fix the importer"
     await model.send()
-    #expect(model.problem == .repositoryNotReady(slug: "example/web", step: "Installing dependencies"))
+    #expect(model.problem == .repositoryNotReady(slug: "example/web"))
     #expect(fixture.transport.requestCount("POST threads") == 0)
     await model.stop()
     await fixture.session.stop()
@@ -363,6 +390,19 @@ private final class NewThreadTransport: HTTPTransport, @unchecked Sendable {
     await fixture.session.stop()
 }
 
+@MainActor @Test func aRemovedAttachmentNeverMakesTwoShareANumber() async throws {
+    let fixture = try await Fixture()
+    let model = fixture.model()
+    await model.start()
+    await model.attach(Data("a".utf8), fileName: "a.log", contentType: "text/plain", isImage: false)
+    await model.attach(Data("b".utf8), fileName: "b.log", contentType: "text/plain", isImage: false)
+    await model.removeAttachment(model.attachments[0])
+    await model.attach(Data("c".utf8), fileName: "c.log", contentType: "text/plain", isImage: false)
+    #expect(model.attachments.map(\.reference) == ["File #2", "File #3"])
+    await model.stop()
+    await fixture.session.stop()
+}
+
 @MainActor @Test func attachmentsRespectTheInstanceLimits() async throws {
     let fixture = try await Fixture()
     let model = fixture.model()
@@ -434,6 +474,67 @@ private final class NewThreadTransport: HTTPTransport, @unchecked Sendable {
     await model.send()
     #expect(await fixture.eventually { if case .refused = model.pending?.state { true } else { false } })
     #expect(model.refusedSendCount == 1)
+    await model.stop()
+    await fixture.session.stop()
+}
+
+@MainActor @Test func typingAsksForAWarmSandboxOnceAndSendingKeepsIt() async throws {
+    let fixture = try await Fixture()
+    let model = fixture.model()
+    await model.start()
+    #expect(fixture.warmups.asks.isEmpty)
+    model.text = "Fix the importer"
+    #expect(await fixture.eventually { fixture.warmups.asks == ["example/api"] })
+    await model.send()
+    #expect(await fixture.eventually { fixture.scene.state.threadID == "k7m2q9rt" })
+    await model.stop()
+    #expect(fixture.transport.requestCount("POST threads") == 1)
+    #expect(fixture.warmups.asks == ["example/api"])
+    #expect(fixture.warmups.releases == 0)
+    await fixture.session.stop()
+}
+
+@MainActor @Test func leavingWithoutSendingReleasesTheWarmSandbox() async throws {
+    let fixture = try await Fixture()
+    let model = fixture.model()
+    await model.start()
+    model.text = "Fix the importer"
+    #expect(await fixture.eventually { fixture.warmups.asks.count == 1 })
+    await model.stop()
+    #expect(await fixture.eventually { fixture.warmups.releases == 1 })
+    await fixture.session.stop()
+}
+
+@MainActor @Test func aSendClaimsTheSandboxSoNoAskStartsWhileItRuns() async throws {
+    let fixture = try await Fixture { $0.accessDelay = .milliseconds(150) }
+    let model = fixture.model()
+    await model.start()
+    model.addExtraRepository("example/docs", role: "context")
+    model.text = "Fix the importer"
+    await model.send()
+    #expect(await fixture.eventually { fixture.scene.state.threadID == "k7m2q9rt" })
+    await model.stop()
+    #expect(fixture.warmups.asks.isEmpty)
+    #expect(fixture.warmups.releases == 0)
+    await fixture.session.stop()
+}
+
+@MainActor @Test func aRefusedItemTakenBackWarmsAgain() async throws {
+    let fixture = try await Fixture {
+        $0.startAnswer = (422, #"{"error":"validation_failed","message":"The description is too long."}"#)
+    }
+    let model = fixture.model()
+    await model.start()
+    model.text = "Fix the importer"
+    #expect(await fixture.eventually { fixture.warmups.asks.count == 1 })
+    await model.send()
+    #expect(
+        await fixture.eventually {
+            if case .refused = model.pending?.state { true } else { false }
+        })
+    await model.edit()
+    #expect(model.pending == nil)
+    #expect(await fixture.eventually { fixture.warmups.asks.count == 2 })
     await model.stop()
     await fixture.session.stop()
 }

@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildBlocks } from '../../src/lib/v3/blocks';
@@ -23,6 +25,33 @@ function run(args: string[]): { status: number; stdout: string; stderr: string }
 }
 
 describe('scripts/timeline.ts', () => {
+  it('renders a one-shot script with a request shot and lasts at least 10 s', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'timeline-'));
+    const oneShot = {
+      version: 3,
+      task: { id: 1, repo: 'acme/orders', pr: 7 },
+      title: 'Orders list',
+      intro: 'The orders list now answers with totals.',
+      summary: ['Totals added'],
+      outro: 'Ready for review.',
+      shots: [{ id: 'req', chapter: 'The request', say: 'Here is the answer for one order.' }],
+    };
+    const oneManifest = {
+      version: 3,
+      width: 1440,
+      height: 900,
+      shots: [
+        { id: 'req', kind: 'request', title: 'Orders', clip: 'shots/req.webm', start: 0, end: 1, rect: null, url: 'http://local/v1/orders' },
+      ],
+    };
+    writeFileSync(path.join(dir, 'script.json'), JSON.stringify(oneShot));
+    writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(oneManifest));
+
+    const result = run(['--script', `${dir}/script.json`, '--manifest', `${dir}/manifest.json`]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout).durationSeconds).toBeGreaterThanOrEqual(10);
+  }, 60_000);
+
   it('prints blocks, duration, chapters and caption overflow', () => {
     const result = run(['--script', `${fixtures}/script.json`, '--manifest', `${fixtures}/manifest.json`]);
     expect(result.status).toBe(0);

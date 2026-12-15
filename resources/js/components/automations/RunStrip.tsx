@@ -5,7 +5,7 @@ import { formatAgo } from '@/lib/format';
 
 export const KIND_CLASS: Record<MarkKind, string> = {
     quiet: 'bg-[color-mix(in_srgb,var(--idle)_38%,var(--panel))]',
-    found: 'bg-accent',
+    found: 'bg-ok',
     failed: 'bg-fail',
     skipped: 'bg-transparent shadow-[inset_0_0_0_1px_var(--border-strong)]',
     busy: 'bg-info animate-pulse motion-reduce:animate-none',

@@ -1,6 +1,7 @@
 <?php
 
 use App\Ai\Agents\ReviewFeedbackTriage;
+use App\Ai\Agents\YakRequestIntent;
 use App\Channels\GitHub\AppService;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\TriageReviewJob;
@@ -115,9 +116,10 @@ it('stores the review as structured data with links back to the pull request', f
     ]);
 });
 
-it('forces act when an inline comment carries the yak prefix', function () {
+it('skips the review triage and acts when an inline comment carries the yak prefix and asks for a change', function () {
     Queue::fake();
     ReviewFeedbackTriage::fake(['none']);
+    YakRequestIntent::fake(['change']);
     fakeReviewApi([
         ['id' => 1, 'body' => '/yak add a test for this', 'path' => 'a.php', 'line' => 3, 'diff_hunk' => null, 'user' => ['login' => 'alice']],
     ]);
@@ -125,7 +127,7 @@ it('forces act when an inline comment carries the yak prefix', function () {
     $task = yakReviewTask();
     runTriage($task, 'commented');
 
-    expect(YakTask::where('parent_task_id', $task->id)->exists())->toBeTrue();
+    expect(YakTask::where('parent_task_id', $task->id)->sole()->answer_only)->toBeFalse();
     ReviewFeedbackTriage::assertNeverPrompted();
 });
 

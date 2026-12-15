@@ -1,0 +1,51 @@
+name: YakQuick
+configFiles:
+  Debug: Config.xcconfig
+  Release: Config.xcconfig
+options:
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    DEVELOPMENT_TEAM: $(YAK_TEAM_ID)
+    CODE_SIGN_STYLE: Automatic
+    ARCHS: arm64
+    ONLY_ACTIVE_ARCH: NO
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  QuickCore:
+    path: .
+targets:
+  YakQuick:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+      - path: ../../ios/Shared/Uploads
+    dependencies:
+      - package: QuickCore
+        product: QuickCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(YAK_BUNDLE_ID)
+        PRODUCT_NAME: Yak Quick
+        PRODUCT_MODULE_NAME: YakQuick
+        ENABLE_HARDENED_RUNTIME: YES
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: $(YAK_DISPLAY_NAME)
+        INFOPLIST_KEY_LSUIElement: YES
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+      configs:
+        Debug:
+          # A debug build never shares files, defaults or tokens with a release build.
+          PRODUCT_BUNDLE_IDENTIFIER: $(YAK_BUNDLE_ID).debug
+schemes:
+  YakQuick:
+    build:
+      targets:
+        YakQuick: all

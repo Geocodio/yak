@@ -10,6 +10,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadRecovery;
+use App\Services\Threads\ThreadSandbox;
 
 /**
  * The one rule for opening a shell in a thread's sandbox, shared by the web and the app.
@@ -18,6 +19,7 @@ class TerminalSessions
 {
     public function __construct(
         private readonly SshAccess $access,
+        private readonly ThreadSandbox $sandbox,
         private readonly TerminalTokens $tokens,
         private readonly SandboxCapacity $capacity,
     ) {}
@@ -68,6 +70,8 @@ class TerminalSessions
             return TerminalSessionResult::waiting($isWaitingForSlot ? $this->capacity->needsEviction($thread)?->value : null, restoring: $needsRestore);
         }
 
+        // The terminal's first heartbeat comes after the socket connects; a cold start that settles before it must not pause the sandbox.
+        $this->sandbox->markSessionOpen($thread);
         $token = $this->tokens->issue($user, $thread, $origin);
 
         return TerminalSessionResult::ready(

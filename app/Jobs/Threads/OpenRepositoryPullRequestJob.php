@@ -4,12 +4,14 @@ namespace App\Jobs\Threads;
 
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\DataTransferObjects\AgentSummaryParts;
+use App\Exceptions\PullRequestHasNoChanges;
 use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\PullRequestDescription\PullRequestBodyBuilder;
+use App\Services\PullRequestTitle;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\Repos\JoinedRepositoryGate;
 use App\Services\Threads\ThreadPublishGuard;
@@ -55,22 +57,30 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
 
         $fullName = Repository::githubNameFor($row->repo);
         $installationId = (int) config('yak.channels.github.installation_id');
-        $summary = YakTask::query()->where('thread_id', $thread->id)->whereNotNull('result_summary')->latest('id')->value('result_summary');
-        $title = $this->title($thread, $summary, $row->repo);
+        $task = YakTask::query()->where('thread_id', $thread->id)->whereNotNull('result_summary')->latest('id')->first();
+        $summary = $task?->result_summary;
+        $pull = $github->findOpenPullRequestForBranch($installationId, $fullName, $branch);
 
-        $pull = $github->findOpenPullRequestForBranch($installationId, $fullName, $branch)
-            ?? $github->createPullRequest($installationId, $fullName, [
-                'title' => $title,
-                'head' => $branch,
-                'base' => $repository?->default_branch ?: 'main',
-                'body' => mb_convert_encoding(app(PullRequestBodyBuilder::class)->buildForThreadRepository(AgentSummaryParts::fromMarkdown($summary), $thread, $row), 'UTF-8', 'UTF-8'),
-            ]);
+        if ($pull === null) {
+            try {
+                $pull = $github->createPullRequest($installationId, $fullName, [
+                    'title' => $this->title($thread, $task, $row->repo),
+                    'head' => $branch,
+                    'base' => $repository?->default_branch ?: 'main',
+                    'body' => mb_convert_encoding(app(PullRequestBodyBuilder::class)->buildForThreadRepository(AgentSummaryParts::fromMarkdown($summary), $thread, $row), 'UTF-8', 'UTF-8'),
+                ]);
+            } catch (PullRequestHasNoChanges $exception) {
+                Log::channel('yak')->info('OpenRepositoryPullRequestJob: no pull request opened, the branch has no changes', ['thread_repository_id' => $row->id, 'branch' => $branch]);
+
+                return;
+            }
+        }
 
         if (! isset($pull['number'], $pull['html_url'])) {
             throw new \RuntimeException('GitHub PR creation failed: ' . ($pull['message'] ?? json_encode($pull)));
         }
 
-        $sync->recordOpened($row, (int) $pull['number'], (string) $pull['html_url'], (string) ($pull['title'] ?? $title), $pull);
+        $sync->recordOpened($row, (int) $pull['number'], (string) $pull['html_url'], (string) ($pull['title'] ?? ''), $pull);
 
         try {
             SyncPullRequestDescriptionJob::dispatch($row->repo, (int) $pull['number']);
@@ -86,9 +96,23 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
         return ! $this->isApprovedByCoOwner && $repository !== null && $gate->holds($thread, $row, $repository);
     }
 
-    private function title(Thread $thread, ?string $summary, string $repoSlug): string
+    /**
+     * The generated title when the writer gives one, else the first line of the summary that is not a heading
+     * (a summary starts with "## Summary"), else a neutral fallback.
+     */
+    private function title(Thread $thread, ?YakTask $task, string $repoSlug): string
     {
-        $firstLine = Str::of((string) $summary)->trim()->before("\n")->replaceMatches('/^[#>*\-\s]+/', '')->trim()->limit(100)->toString();
+        // The writer judges what may be public by the task's repository, so it titles only a pull request in that repository.
+        $generated = $task === null || $task->repo !== $repoSlug ? null : app(PullRequestTitle::class)->generate($task);
+
+        if ($generated !== null) {
+            return $generated;
+        }
+
+        $firstLine = (string) Str::of((string) $task?->result_summary)->explode("\n")
+            ->map(fn (string $line): string => trim($line))
+            ->first(fn (string $line): bool => $line !== '' && ! str_starts_with($line, '#'));
+        $firstLine = Str::of($firstLine)->replaceMatches('/^[>*\-\s]+/', '')->trim()->limit(100)->toString();
 
         if ($firstLine !== '') {
             return $firstLine;

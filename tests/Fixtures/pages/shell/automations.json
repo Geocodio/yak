@@ -2,7 +2,6 @@
     "component": "Automations/Index",
     "props": {
         "errors": [],
-        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -46,8 +45,7 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
-            "observationsNew": 0,
-            "repositories": []
+            "observationsNew": 0
         },
         "setup": {
             "hasOwnAccount": false,
@@ -156,7 +154,9 @@
                 "repositories": [],
                 "runs": [],
                 "lastResult": null,
-                "canEdit": false
+                "canEdit": false,
+                "sentryPolicy": null,
+                "sentryAlertSummary": null
             },
             {
                 "id": "flaky-test",
@@ -174,14 +174,16 @@
                 "repositories": [],
                 "runs": [],
                 "lastResult": null,
-                "canEdit": false
+                "canEdit": false,
+                "sentryPolicy": null,
+                "sentryAlertSummary": null
             },
             {
                 "id": "sentry",
                 "name": "Fix new Sentry issues",
-                "description": "Finds the cause of a new error and opens a PR with the fix. It skips errors that code cannot fix, such as a short network problem.",
+                "description": "Finds the cause of a Sentry issue and opens a PR with the fix: new issues as their alert fires, and existing ones within the daily limit. It skips errors that code cannot fix, such as a short network problem.",
                 "trigger": "call",
-                "triggerText": "When a Sentry alert reports an error",
+                "triggerText": "When a Sentry issue in a linked project passes the threshold",
                 "may": [
                     "Read the code and the Sentry issue",
                     "Open one PR for each issue",
@@ -192,7 +194,20 @@
                 "repositories": [],
                 "runs": [],
                 "lastResult": null,
-                "canEdit": false
+                "canEdit": false,
+                "sentryPolicy": {
+                    "minimumLevel": "error",
+                    "eventCount": 5,
+                    "window": "1d",
+                    "dailyLimit": 5,
+                    "includeBacklog": true
+                },
+                "sentryAlertSummary": {
+                    "activeCount": 0,
+                    "failedCount": 0,
+                    "repositoryCount": 0,
+                    "isConfigured": false
+                }
             },
             {
                 "id": "preview-repair",
@@ -210,7 +225,9 @@
                 "repositories": [],
                 "runs": [],
                 "lastResult": null,
-                "canEdit": false
+                "canEdit": false,
+                "sentryPolicy": null,
+                "sentryAlertSummary": null
             }
         ],
         "picker": {
@@ -298,10 +315,9 @@
         "callUrl": null
     },
     "url": "/automations",
-    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
+    "version": "8cacf2aabcd952767bc4a61817bc8a68",
     "sharedProps": [
         "errors",
-        "userActionRuns",
         "auth",
         "flash",
         "embed",

@@ -96,8 +96,7 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 1,
-            "observationsNew": 0,
-            "repositories": []
+            "observationsNew": 0
         },
         "setup": {
             "hasOwnAccount": false,

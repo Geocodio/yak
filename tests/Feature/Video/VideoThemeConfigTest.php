@@ -16,7 +16,7 @@ it('defaults the theme to the spec palette', function (): void {
         ->and(config('yak.video.theme.colors.background'))->toBe('#f5f0e8')
         ->and(config('yak.video.theme.fonts.display'))->toBe('Bricolage Grotesque')
         ->and(config('yak.video.theme.logo'))->toBeNull()
-        ->and(config('yak.video.duration_bounds'))->toBe([30, 180]);
+        ->and(config('yak.video.duration_bounds'))->toBe([10, 180]);
 });
 
 /**

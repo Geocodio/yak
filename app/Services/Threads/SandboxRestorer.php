@@ -112,6 +112,11 @@ class SandboxRestorer
 
     private function createSandbox(Thread $thread): bool
     {
+        // A sandbox its starter warmed while typing is copied and started already.
+        if (app(WarmSandboxes::class)->adopt($thread)) {
+            return $this->recordRunning($thread);
+        }
+
         $this->sandboxes->create($thread);
 
         // The sandbox is new: when it cannot start (for example its shared credentials could not be removed),
@@ -130,6 +135,11 @@ class SandboxRestorer
             throw $exception;
         }
 
+        return $this->recordRunning($thread);
+    }
+
+    private function recordRunning(Thread $thread): bool
+    {
         $values = ['sandbox_state' => ThreadSandboxState::Running->value, 'sandbox_state_changed_at' => now(), 'sandbox_deleted_unchecked_reason' => null];
 
         if ($thread->sandbox_container !== null) {

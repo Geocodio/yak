@@ -2,6 +2,7 @@
 
 namespace App\Channels\GitHub;
 
+use App\Exceptions\PullRequestHasNoChanges;
 use App\Models\GitHubInstallationToken;
 use App\Services\RepositoryConfigParser;
 use App\Support\ReviewWording;
@@ -324,6 +325,8 @@ class AppService
      */
     public function createPullRequest(int $installationId, string $repoSlug, array $prData): array
     {
+        $this->refuseEmptyPullRequest($installationId, $repoSlug, $prData);
+
         $token = $this->getInstallationToken($installationId);
 
         $response = Http::withToken($token)
@@ -343,11 +346,38 @@ class AppService
      */
     public function openPullRequest(int $installationId, string $repoSlug, array $prData): array
     {
+        $this->refuseEmptyPullRequest($installationId, $repoSlug, $prData);
+
         /** @var array<string, mixed> */
         return $this->installationClient($installationId)
             ->post("https://api.github.com/repos/{$repoSlug}/pulls", $prData)
             ->throw()
             ->json();
+    }
+
+    /**
+     * Throws when the head branch changes no file against the base, so no caller can open an empty pull request.
+     * A compare GitHub cannot answer is left to the pull request call itself.
+     *
+     * @param  array<string, mixed>  $prData
+     *
+     * @throws PullRequestHasNoChanges
+     */
+    private function refuseEmptyPullRequest(int $installationId, string $repoSlug, array $prData): void
+    {
+        $base = (string) ($prData['base'] ?? '');
+        $head = (string) ($prData['head'] ?? '');
+
+        if ($base === '' || $head === '') {
+            return;
+        }
+
+        $response = $this->installationClient($installationId)
+            ->get('https://api.github.com/repos/' . $repoSlug . '/compare/' . self::encodeRef($base) . '...' . self::encodeRef($head));
+
+        if ($response->successful() && $response->json('files') === []) {
+            throw PullRequestHasNoChanges::for($head, $base);
+        }
     }
 
     /**

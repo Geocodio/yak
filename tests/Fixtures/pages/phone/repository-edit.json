@@ -2,7 +2,6 @@
     "component": "Repositories/Settings/General",
     "props": {
         "errors": [],
-        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -46,14 +45,7 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
-            "observationsNew": 2,
-            "repositories": [
-                {
-                    "slug": "a-repository-with-a-deliberately-long-slug-name",
-                    "initials": "QI",
-                    "status": "Quiet"
-                }
-            ]
+            "observationsNew": 2
         },
         "setup": {
             "hasOwnAccount": false,
@@ -145,7 +137,6 @@
             "maxFileBytes": 10485760
         },
         "header": {
-            "id": 2,
             "slug": "a-repository-with-a-deliberately-long-slug-name",
             "name": "Quibusdam Itaque Ut",
             "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
@@ -215,11 +206,30 @@
             "isDefault": false,
             "defaultResponsibleUserId": null,
             "ciSystem": "github_actions",
-            "sentryProject": null,
+            "sentryProjects": [],
+            "sentryPolicy": {
+                "minimumLevel": null,
+                "eventCount": null,
+                "window": null,
+                "dailyLimit": null,
+                "includeBacklog": null
+            },
             "prReviewEnabled": false,
             "githubFullName": "acme/api",
             "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
             "githubNameDiverged": true
+        },
+        "sentryDefaults": {
+            "minimumLevel": "error",
+            "eventCount": 5,
+            "window": "1d",
+            "dailyLimit": 5,
+            "includeBacklog": true
+        },
+        "sentryAlerts": [],
+        "sentryToday": {
+            "started": 1,
+            "waiting": null
         },
         "options": {
             "ciSystems": [
@@ -236,6 +246,7 @@
                     "label": "Drone"
                 }
             ],
+            "sentryProjects": [],
             "users": [
                 {
                     "value": "1",
@@ -273,55 +284,37 @@
             "previews": "https://geocodio.github.io/yak/previews/"
         },
         "shadowDays": 0,
-        "concernsPullRequest": {
-            "state": "unreachable",
-            "data": null,
-            "updatedAt": null,
-            "error": "The read failed."
-        },
-        "sentryProjects": {
-            "state": "ready",
-            "data": [],
-            "updatedAt": "2026-03-02T09:30:00+00:00",
-            "error": null
-        },
+        "concernsPullRequest": null,
         "yakConfig": {
-            "state": "ready",
-            "data": {
-                "state": "unavailable",
-                "setupStatus": "ready",
-                "setupRunUrl": null,
-                "commitSha": null,
-                "commitUrl": null,
-                "readAt": null,
-                "readError": null,
-                "directoryUrl": "https://github.com/acme/quibusdam-itaque-ut/tree/main/.yak",
-                "configPullRequest": null,
-                "files": [],
-                "values": {
-                    "description": null,
-                    "agentInstructions": null,
-                    "publicSiteUrl": null,
-                    "ciSystem": null,
-                    "prReviewEnabled": null,
-                    "pathExcludes": null,
-                    "reviewPolicy": null,
-                    "reviewApproval": null,
-                    "previewManifest": null,
-                    "previewScript": false,
-                    "hasConcernsFile": false
-                }
-            },
-            "updatedAt": "2026-03-02T09:30:00+00:00",
-            "error": null
-        },
-        "actionRuns": []
+            "state": "unavailable",
+            "setupStatus": "ready",
+            "setupRunUrl": null,
+            "commitSha": null,
+            "commitUrl": null,
+            "readAt": null,
+            "readError": null,
+            "directoryUrl": "https://github.com/acme/quibusdam-itaque-ut/tree/main/.yak",
+            "configPullRequest": null,
+            "files": [],
+            "values": {
+                "description": null,
+                "agentInstructions": null,
+                "publicSiteUrl": null,
+                "ciSystem": null,
+                "prReviewEnabled": null,
+                "pathExcludes": null,
+                "reviewPolicy": null,
+                "reviewApproval": null,
+                "previewManifest": null,
+                "previewScript": false,
+                "hasConcernsFile": false
+            }
+        }
     },
     "url": "/repos/a-repository-with-a-deliberately-long-slug-name/edit",
-    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
+    "version": "8cacf2aabcd952767bc4a61817bc8a68",
     "sharedProps": [
         "errors",
-        "userActionRuns",
         "auth",
         "flash",
         "embed",

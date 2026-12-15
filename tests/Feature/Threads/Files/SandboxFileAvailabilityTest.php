@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\Files\SandboxFileAvailability;
+use App\Services\Threads\ThreadSandbox;
 
 beforeEach(function () {
     $this->sandboxes = new FakeSandboxManager;
@@ -156,4 +157,16 @@ it('keeps the web bodies', function () {
 
 it('always carries all four details keys', function () {
     expect(array_keys((new SandboxUnavailable('asleep'))->details()))->toBe(['state', 'canRestore', 'waitingForSlot', 'restoring']);
+});
+
+it('marks the session open as the wake succeeds so a settling cold start cannot pause the sandbox', function () {
+    $thread = availabilityThread(ThreadSandboxState::Paused, ['sandbox_container' => 'yak-thread-files-1']);
+
+    expect(checkAvailability($thread))->toBeNull();
+
+    $fresh = $thread->fresh();
+    app(ThreadSandbox::class)->pauseIfIdle($fresh);
+
+    expect(app(ThreadSandbox::class)->hasOpenSession($fresh))->toBeTrue()
+        ->and($fresh->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
 });

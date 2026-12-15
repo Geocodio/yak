@@ -3,6 +3,7 @@
 @import '@geocodio/console-ui/strict-palette.css';
 @import '@geocodio/console-ui/styles.css';
 @import './start.css';
+@import './terrain.css';
 @import './board.css';
 @plugin '@tailwindcss/typography';
 
@@ -35,7 +36,23 @@
     --merged-soft: light-dark(rgba(122, 82, 179, 0.11), rgba(178, 148, 224, 0.16));
 }
 
+/*
+ * Brand marks of the sources on the Observations page. Each fill clears 3:1
+ * against the app background with the ink that sits on it; GitHub's near-black
+ * turns white in dark mode, where the mark takes the dark ink instead.
+ */
+:root {
+    --brand-sentry: light-dark(#362d59, #6c5fc7);
+    --brand-sentry-ink: #ffffff;
+    --brand-github: light-dark(#181717, #ffffff);
+    --brand-github-ink: light-dark(#ffffff, #181717);
+}
+
 @theme inline {
+    --color-brand-sentry: var(--brand-sentry);
+    --color-brand-sentry-ink: var(--brand-sentry-ink);
+    --color-brand-github: var(--brand-github);
+    --color-brand-github-ink: var(--brand-github-ink);
     --color-merged: var(--merged);
     --color-merged-soft: var(--merged-soft);
     --color-public: var(--public);

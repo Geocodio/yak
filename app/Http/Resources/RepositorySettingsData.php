@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Channels\Sentry\SentryIssueIntake;
+use App\Channels\Sentry\SentryPolicy;
 use App\DataTransferObjects\PreviewManifest;
 use App\DataTransferObjects\RepositorySettings;
 use App\Enums\TaskMode;
@@ -9,8 +11,10 @@ use App\Jobs\Repositories\OpenConfigMigrationPullRequestJob;
 use App\Jobs\Repositories\ReviewOpenPullRequestsJob;
 use App\Models\PrReview;
 use App\Models\Repository;
+use App\Models\SentryAlert;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteRead;
 use App\Services\Repositories\RepositoryRemoteReads;
 use App\Services\RepositoryConfig;
 use App\Support\Docs;
@@ -24,14 +28,16 @@ use Illuminate\Support\Carbon;
  * (a `Fetched` {@see YakConfigData}), plus the props of its
  * own section:
  *
- * - general: `{repository: {slug, name, description, agentInstructions, gitUrl, path, defaultBranch, publicSiteUrl, isActive, isDefault, defaultResponsibleUserId, ciSystem, sentryProject, prReviewEnabled, githubFullName, githubUrl, githubNameDiverged}, options: {ciSystems, users, defaultPathExcludes}, sentryProjects: Fetched<list<{value, label}>>, publicLimits: ?{@see PublicRepoLimitsData::for()}, sandbox: {snapshot, baseVersion, latestBaseVersion}, docsLinks, shadowDays: int, concernsPullRequest: Fetched<{pullRequest: ?{number, url}}>}`
+ * - general: `{repository: {slug, name, description, agentInstructions, gitUrl, path, defaultBranch, publicSiteUrl, isActive, isDefault, defaultResponsibleUserId, ciSystem, sentryProjects: list<string>, sentryPolicy: {minimumLevel, eventCount, window, dailyLimit, includeBacklog} each null when it follows the default, prReviewEnabled, githubFullName, githubUrl, githubNameDiverged}, options: {ciSystems, users, defaultPathExcludes}, sentryProjects: Fetched<list<{value, label, linkedTo}>>, publicLimits: ?{@see PublicRepoLimitsData::for()}, sentryDefaults: {@see SentryPolicy::global()} values, sentryAlerts: list<{projectSlug, status: 'pending'|'active'|'failed'|'disabled', error: ?string}>, sentryToday: {started: int, waiting: null}, sandbox: {snapshot, baseVersion, latestBaseVersion}, docsLinks, shadowDays: int, concernsPullRequest: Fetched<{pullRequest: ?{number, url}}>}`
  * - review: `{repository: {slug, defaultBranch, prReviewEnabled, pathExcludes}, options, docsLinks, coOwnerGate: Fetched<CoOwnerGateStatus>, requiredChecks: Fetched<{present, names}>}`
  * - previews: `{repository: {slug, deploymentsEnabled, previewRepairEnabled, previewNotesPolicyRewriteEnabled?}, manifest: {port, healthProbePath, coldStart, checkoutRefresh, wakeTimeoutSeconds}, runningPreviews: int, docsLinks}`
  * - sandbox: `{repository: {slug}, sandbox: {snapshot, baseVersion, latestBaseVersion}, setupHistory: list<{status, id, url, startedAgo, duration}>, stats: {tasks, tasks7d, reviews30d}, docsLinks}`
  * - accounts: `{repository: {slug}, claudeAccounts: RepositoryClaudeAccountData}`
  * - danger: `{repository: {slug, name, isActive}, canDelete: bool, deleteBlockedReason: ?string}`
  *
- * `options.users` and `ciSystems` are `{value, label}` lists.
+ * `options.users` and `ciSystems` are `{value, label}` lists. Each `sentryProjects` entry adds `linkedTo`, the name of another repository that already links the project.
+ *
+ * @phpstan-import-type FetchedData from RemoteRead
  */
 final class RepositorySettingsData
 {
@@ -111,15 +117,18 @@ final class RepositorySettingsData
                 'repository' => fn () => self::repositoryData($repository, [
                     'slug', 'name', 'description', 'agentInstructions', 'gitUrl', 'path', 'defaultBranch',
                     'publicSiteUrl', 'isActive', 'isDefault', 'defaultResponsibleUserId', 'ciSystem',
-                    'sentryProject', 'prReviewEnabled', 'githubFullName', 'githubUrl', 'githubNameDiverged',
+                    'sentryProjects', 'sentryPolicy', 'prReviewEnabled', 'githubFullName', 'githubUrl', 'githubNameDiverged',
                 ]),
+                'sentryDefaults' => fn () => SentryPolicy::global()->values,
+                'sentryAlerts' => fn () => $repository->sentryAlerts()->orderBy('project_slug')->get()->map(fn (SentryAlert $alert): array => ['projectSlug' => $alert->project_slug, 'status' => $alert->status, 'error' => $alert->error])->all(),
+                'sentryToday' => fn () => ['started' => app(SentryIssueIntake::class)->startedToday($repository), 'waiting' => null],
                 'options' => fn () => self::options(),
                 'publicLimits' => fn (): ?array => $repository->isPublicOnGitHub() ? PublicRepoLimitsData::for($repository->slug, $user) : null,
                 'sandbox' => fn () => self::sandboxData($repository),
                 'docsLinks' => self::docsLinks(),
                 'shadowDays' => fn () => self::shadowDays($repository),
                 'concernsPullRequest' => fn (): array => RepositoryRemoteReads::concernsPullRequest($repository),
-                'sentryProjects' => fn (): array => RepositoryRemoteReads::sentryProjects($user),
+                'sentryProjects' => fn (): array => self::withLinkedTo(RepositoryRemoteReads::sentryProjects($user), $repository),
             ],
             'review' => [
                 'repository' => fn () => self::repositoryData($repository, [
@@ -215,7 +224,8 @@ final class RepositorySettingsData
             'isDefault' => fn () => $repository->is_default,
             'defaultResponsibleUserId' => fn () => $repository->default_responsible_user_id,
             'ciSystem' => fn () => $repository->ci_system,
-            'sentryProject' => fn () => $repository->sentry_project,
+            'sentryProjects' => fn () => $repository->sentry_projects ?? [],
+            'sentryPolicy' => fn () => SentryPolicy::overridesOf($repository),
             'prReviewEnabled' => fn () => (bool) $repository->pr_review_enabled,
             'deploymentsEnabled' => fn () => (bool) $repository->deployments_enabled,
             'previewRepairEnabled' => fn () => (bool) $repository->preview_repair_enabled,
@@ -356,5 +366,29 @@ final class RepositorySettingsData
         }
 
         return "{$minutes}m";
+    }
+
+    /**
+     * Adds to each Sentry project the name of another repository that already links it. Reads only the database, so
+     * the Sentry list itself stays a background read.
+     *
+     * @param  FetchedData  $projects
+     * @return FetchedData
+     */
+    private static function withLinkedTo(array $projects, Repository $current): array
+    {
+        if (! is_array($projects['data'])) {
+            return $projects;
+        }
+
+        $linkedTo = Repository::query()->whereNotNull('sentry_projects')
+            ->where('id', '!=', $current->id)
+            ->get(['name', 'sentry_projects'])
+            ->flatMap(fn (Repository $other): array => array_fill_keys($other->sentry_projects ?? [], $other->name))
+            ->all();
+
+        $projects['data'] = array_map(fn (array $project): array => [...$project, 'linkedTo' => $linkedTo[$project['value']] ?? null], $projects['data']);
+
+        return $projects;
     }
 }

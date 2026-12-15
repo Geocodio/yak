@@ -16,6 +16,7 @@ struct NewThreadScreen: View {
     let isCompactWidth: Bool
     let openWeb: (URL) -> Void
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var model: NewThreadModel?
     @State private var modelOpenCount = 0
     /// The stop of the model that went before, so the next one reads the draft it saved.
@@ -41,6 +42,7 @@ struct NewThreadScreen: View {
             }
         }
         .task(id: Opening(isSessionActive: isSessionActive, openCount: scene.newThreadOpenCount)) { await run() }
+        .onChange(of: scenePhase) { model?.setAppActive(scenePhase != .background) }
     }
 
     /// The prefill and the item of a link or of the drawer's "Not sent yet" row are read once, when the screen opens.
@@ -332,7 +334,9 @@ private struct NewThreadContent: View {
                     } label: {
                         if repository.slug == model.form.repo { Image(systemName: "checkmark") }
                         Text(repository.name)
-                        if repository.setupStatus != "ready" {
+                        if repository.setupStatus == "failed" {
+                            Text("newThread.setupFailed")
+                        } else if repository.setupStatus != "ready" {
                             Text(Self.setupText(repository.setupStep))
                         }
                     }
@@ -538,9 +542,7 @@ private struct NewThreadContent: View {
         case .noText: String(localized: "newThread.problem.noText")
         case .noRepository: String(localized: "newThread.problem.noRepository")
         case .optionsNotLoaded: String(localized: "newThread.problem.notLoaded")
-        case .repositoryNotReady(let slug, let step?):
-            String(localized: "newThread.problem.notReady \(slug) \(step)")
-        case .repositoryNotReady(let slug, nil): String(localized: "newThread.problem.notReadyNoStep \(slug)")
+        case .repositoryNotReady(let slug): String(localized: "newThread.problem.notReady \(slug)")
         case .accountUnusable(let name): String(localized: "newThread.problem.account \(name)")
         case .extraRepositoryRepeated(let slug): String(localized: "newThread.problem.repeated \(slug)")
         case .extraRepositoryRefused(let slug, let reason?):

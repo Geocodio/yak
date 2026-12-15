@@ -1,6 +1,7 @@
 <?php
 
 use App\DataTransferObjects\PreviewWakeOutcome;
+use App\Support\TerrainRings;
 
 function wakingHtml(PreviewWakeOutcome $outcome): string
 {
@@ -35,4 +36,23 @@ it('redacts secrets from the failed variant', function () {
         ->not->toContain('sk-ant-abcdefgh')
         ->not->toContain('abcdefghijklmnopqrstuvwxyz0123')
         ->not->toContain('__Host-yak_preview');
+});
+
+it('draws the terrain of the app on the server, one risen ring per step and the last step as the current one', function () {
+    $html = wakingHtml(PreviewWakeOutcome::waking(['Waking the sandbox', 'Starting the dev server']));
+
+    expect($html)->toContain('data-testid="preview-terrain"')
+        ->toContain('.terrain-breathe')
+        ->toContain('@keyframes terrain-rise')
+        ->toContain('prefers-reduced-motion')
+        ->toContain('d="' . TerrainRings::ringPath(52, 1.25, 0.8) . '"')
+        ->toMatch('/<li\s+class="is-current">\s*Starting the dev server<\/li>/')
+        ->toContain('location.reload()');
+    expect(substr_count($html, 'class="terrain-step"'))->toBe(2);
+    expect(substr_count($html, '<path d="M'))->toBe(26);
+});
+
+it('gives the rings the same paths as the app', function () {
+    // The first points of the innermost ring of resources/js/lib/contour.ts ringPath(52, 1.25, 0.8, 70).
+    expect(TerrainRings::ringPath(52, 1.25, 0.8))->toStartWith('M142.3 70.0L143.1 72.1L143.7 74.2');
 });

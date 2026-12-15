@@ -77,6 +77,7 @@ use App\Http\Controllers\Repositories\RepositoryController;
 use App\Http\Controllers\Repositories\RepositoryDatasetController;
 use App\Http\Controllers\Repositories\RepositoryRunController;
 use App\Http\Controllers\Repositories\RepositorySettingsController;
+use App\Http\Controllers\Repositories\SentryAlertController;
 use App\Http\Controllers\ReviewPillController;
 use App\Http\Controllers\Settings\ConnectionController;
 use App\Http\Controllers\Settings\ConnectionSignInController;
@@ -103,6 +104,7 @@ use App\Http\Controllers\Threads\RepositoryAccessController;
 use App\Http\Controllers\Threads\RepositorySetupStatusController;
 use App\Http\Controllers\Threads\RestoreRetryController;
 use App\Http\Controllers\Threads\RetryExistingWorkController;
+use App\Http\Controllers\Threads\SandboxWarmupController;
 use App\Http\Controllers\Threads\SkipExistingWorkController;
 use App\Http\Controllers\Threads\Stack\ChildDiffController;
 use App\Http\Controllers\Threads\Stack\ChildOverrideController;
@@ -115,6 +117,8 @@ use App\Http\Controllers\Threads\StoreThreadController;
 use App\Http\Controllers\Threads\TerminalSessionController;
 use App\Http\Controllers\Threads\ThreadAccessRequestController;
 use App\Http\Controllers\Threads\ThreadAgentController;
+use App\Http\Controllers\Threads\ThreadApiRequestController;
+use App\Http\Controllers\Threads\ThreadApiResponseController;
 use App\Http\Controllers\Threads\ThreadChecklistController;
 use App\Http\Controllers\Threads\ThreadCiRefreshController;
 use App\Http\Controllers\Threads\ThreadCiRerunController;
@@ -154,6 +158,7 @@ use App\Http\Controllers\Threads\ThreadTaskActionController;
 use App\Http\Controllers\Threads\ThreadTeleportRequestController;
 use App\Http\Controllers\Threads\ThreadTitleController;
 use App\Http\Controllers\Threads\WipRescueDismissController;
+use App\Http\Controllers\UsageLimitsController;
 use App\Http\Controllers\VideoThemeAssetController;
 use App\Http\Controllers\WalkthroughController;
 use App\Http\Middleware\ClientProtocol;
@@ -209,6 +214,7 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('signed')
         ->name('task-attachments.show');
     Route::get('costs', CostDashboardController::class)->name('costs');
+    Route::get('usage', UsageLimitsController::class)->name('usage');
     Route::get('analytics', AnalyticsController::class)->name('analytics');
 
     Route::get('repos', [RepositoryController::class, 'index'])->name('repos');
@@ -224,6 +230,9 @@ Route::middleware(['auth'])->group(function () {
         ->where('repository', '.+');
     Route::post('repos/{repository}/dataset/retry', [RepositoryDatasetController::class, 'retry'])
         ->name('repos.dataset.retry')
+        ->where('repository', '.+');
+    Route::post('repos/{repository}/sentry-alerts/retry', [SentryAlertController::class, 'retry'])
+        ->name('repos.sentry-alerts.retry')
         ->where('repository', '.+');
     Route::get('repos/{repository}/edit', [RepositoryController::class, 'edit'])
         ->name('repos.edit')
@@ -303,6 +312,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('automations', [AutomationController::class, 'index'])->name('automations.index');
     Route::post('automations', [AutomationController::class, 'store'])->name('automations.store');
     Route::patch('automations/built-in/{builtIn}', [BuiltInAutomationController::class, 'update'])->name('automations.built-in.update');
+    Route::put('automations/built-in/sentry/policy', [BuiltInAutomationController::class, 'updateSentryPolicy'])->name('automations.built-in.sentry-policy.update');
     Route::get('automations/built-in/{builtIn}/runs', [BuiltInAutomationController::class, 'runs'])->name('automations.built-in.runs');
     Route::patch('automations/{automation}', [AutomationController::class, 'update'])->name('automations.update');
     Route::delete('automations/{automation}', [AutomationController::class, 'destroy'])->name('automations.destroy');
@@ -422,7 +432,16 @@ Route::middleware(['auth'])->group(function () {
             Route::delete('threads/{thread}/notes/{note}', [ThreadNoteController::class, 'destroy'])->name('threads.notes.destroy');
             Route::post('threads/{thread}/agents/{agent:task_id}/stop', [ThreadAgentController::class, 'stop'])->name('threads.agents.stop');
             Route::post('threads/{thread}/agents/{agent:task_id}/messages', [ThreadAgentController::class, 'message'])->name('threads.agents.messages.store');
+            Route::get('threads/{thread}/api-requests/{apiRequest}', [ThreadApiRequestController::class, 'show'])->name('threads.api-requests.show');
+            Route::patch('threads/{thread}/api-requests/{apiRequest}', [ThreadApiRequestController::class, 'update'])->name('threads.api-requests.update');
+            Route::delete('threads/{thread}/api-requests/{apiRequest}', [ThreadApiRequestController::class, 'destroy'])->name('threads.api-requests.destroy');
+            Route::get('threads/{thread}/api-responses/{apiResponse}', [ThreadApiResponseController::class, 'show'])->name('threads.api-requests.responses.show');
+            Route::post('threads/{thread}/api-responses/{apiResponse}/cancel', [ThreadApiResponseController::class, 'cancel'])->name('threads.api-requests.responses.cancel');
         });
+        Route::get('threads/{thread}/api-requests', [ThreadApiRequestController::class, 'index'])->name('threads.api-requests.index');
+        Route::post('threads/{thread}/api-requests', [ThreadApiRequestController::class, 'store'])->name('threads.api-requests.store');
+        Route::get('threads/{thread}/api-endpoints', [ThreadApiRequestController::class, 'endpoints'])->name('threads.api-requests.endpoints');
+        Route::post('threads/{thread}/api-test-keys/reset', [ThreadApiRequestController::class, 'resetKeys'])->name('threads.api-requests.keys.reset');
         Route::post('threads/{thread}/plan/start', [ThreadPlanController::class, 'start'])->name('threads.plan.start');
         Route::post('threads/{thread}/public-text/{check}/send', [PublicTextCheckController::class, 'send'])->name('threads.public-text.send');
         Route::post('threads/{thread}/public-text/{check}/leave-out', [PublicTextCheckController::class, 'leaveOut'])->name('threads.public-text.leave-out');
@@ -465,6 +484,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('threads/log', ThreadLogController::class)->name('threads.log');
     Route::get('threads/new', NewThreadController::class)->name('threads.new');
     Route::post('threads', StoreThreadController::class)->name('threads.store');
+    Route::post('sandbox-warmups', [SandboxWarmupController::class, 'store'])->middleware('throttle:60,1')->name('sandbox-warmups.store');
+    Route::post('sandbox-warmups/release', [SandboxWarmupController::class, 'release'])->middleware('throttle:60,1')->name('sandbox-warmups.release');
     Route::get('threads/{thread}', [ThreadController::class, 'show'])
         ->name('threads.show');
 

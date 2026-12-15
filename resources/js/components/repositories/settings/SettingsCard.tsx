@@ -73,7 +73,7 @@ export function SettingRow({
                 {description && <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{description}</p>}
                 {below}
             </div>
-            {children !== undefined && <div className="shrink-0">{children}</div>}
+            {children !== undefined && <div className="max-w-full shrink-0">{children}</div>}
         </div>
     );
 }

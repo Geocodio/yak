@@ -204,3 +204,13 @@ it('refuses to move a task whose turn is still active after the stop', function 
         ->and($old->fresh()->isOpen())->toBeTrue()
         ->and(Thread::query()->count())->toBe(1);
 });
+
+it('keeps the title of the thread it continues', function () {
+    $task = slackTaskOn('web');
+    $old = Thread::query()->findOrFail($task->thread_id);
+    $old->forceFill(['title' => 'Route demo signups to marketing'])->save();
+
+    $new = app(ThreadFactory::class)->moved($old, $task, 'api');
+
+    expect($new->title)->toBe('Route demo signups to marketing');
+});

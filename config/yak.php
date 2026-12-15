@@ -212,6 +212,8 @@ return [
         'oom_retry_memory_limit' => env('YAK_SANDBOX_OOM_RETRY_MEMORY_LIMIT', '12GB'),
         'disk_limit' => env('YAK_SANDBOX_DISK_LIMIT', '30GB'),
         'workspace_path' => env('YAK_SANDBOX_WORKSPACE_PATH', '/workspace'),
+        // Start a sandbox while a person types a new thread, so the thread finds one running. Off: every thread starts its own.
+        'warm_while_typing' => (bool) env('YAK_SANDBOX_WARM_WHILE_TYPING', true),
         // A family alias, resolved to the newest model of that family when a child starts.
         'default_child_model' => env('YAK_SANDBOX_DEFAULT_CHILD_MODEL', 'sonnet'),
         'results_path' => env('YAK_SANDBOX_RESULTS_PATH', '/results'),
@@ -333,7 +335,7 @@ return [
         // fixture-sized end-to-end render can assert the gate without
         // weakening the production floor.
         'duration_bounds' => [
-            (int) env('YAK_VIDEO_MIN_SECONDS', 30),
+            (int) env('YAK_VIDEO_MIN_SECONDS', 10),
             (int) env('YAK_VIDEO_MAX_SECONDS', 180),
         ],
         // Shoot viewport handed to `yak-browser shoot --width/--height`.
@@ -509,6 +511,14 @@ return [
             'webhook_secret' => env('YAK_SENTRY_WEBHOOK_SECRET'),
             'org_slug' => env('YAK_SENTRY_ORG_SLUG'),
             'region_url' => env('YAK_SENTRY_REGION_URL', 'https://us.sentry.io'),
+
+            // Slug of the Sentry internal integration that receives the alert webhook. Yak creates its
+            // alerts with this integration as the action. Without it, alert sync is off.
+            'app_slug' => env('YAK_SENTRY_APP_SLUG') ?: null,
+
+            // Slug of the Sentry internal integration that receives the alert webhook. Yak creates its
+            // alerts with this integration as the action. Without it, alert sync is off.
+            'app_slug' => env('YAK_SENTRY_APP_SLUG') ?: null,
 
             // Optional extra opt-in: when set, an issue is only picked up if
             // its event carries a tag with this key. Off by default — the

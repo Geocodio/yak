@@ -25,10 +25,19 @@ public struct OutboxAttachment: Codable, Equatable, Sendable {
 public struct OutboxRefusal: Codable, Equatable, Sendable {
     public let code: String
     public let message: String
+    /// The first reason the server gave in `details.errors`, and the field it belongs to ("repo", "branch" ...).
+    public let reason: String?
+    public let field: String?
 
     public init(code: String, message: String) {
+        self.init(code: code, message: message, reason: nil, field: nil)
+    }
+
+    public init(code: String, message: String, reason: String?, field: String?) {
         self.code = code
         self.message = message
+        self.reason = reason
+        self.field = field
     }
 }
 
@@ -185,6 +194,8 @@ public enum OutboxPause: Equatable, Sendable {
 public enum OutboxTakeOutcome: Equatable, Sendable {
     case taken(OutboxItem)
     case unavailable
+    /// The request is out or the whole body is sent: the server may already have started the task.
+    case mayHaveStarted
     case notSaved
 }
 

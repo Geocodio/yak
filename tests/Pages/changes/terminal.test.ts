@@ -82,20 +82,20 @@ test.describe('on a desktop', () => {
 
         await expect(status(page)).toHaveAttribute('data-state', 'waiting');
         await expect(page.getByTestId('terminal-limit')).toContainText('You have reached your limit of');
-        await expect(page.getByTestId('terminal-waiting')).toContainText('waiting for a free slot');
+        await expect(page.getByTestId('terminal-waiting')).toContainText('Waiting for a free slot');
     });
 
     test('shows a restore as restoring, not as a wait for a slot, however long it takes', async ({ yak, page }) => {
         yak.answer('POST', '/threads/thread01/terminal-sessions', { status: 202, json: { state: 'waiting', limit: null, restoring: true } });
         await yak.open('thread/changes/terminal');
         await page.getByTestId('thread-dock-toggle-terminal').click();
-        await expect(page.getByTestId('terminal-waiting')).toContainText('being restored');
+        await expect(page.getByTestId('terminal-waiting')).toContainText('Restoring the sandbox');
 
         await page.clock.fastForward(130_000);
         await yak.waitForSent('POST', '/threads/thread01/terminal-sessions', 3);
 
         await expect(status(page)).toHaveAttribute('data-state', 'waiting');
-        await expect(page.getByTestId('terminal-waiting')).toContainText('being restored');
+        await expect(page.getByTestId('terminal-waiting')).toContainText('Restoring the sandbox');
         await expect(page.getByText('No sandbox slot became free')).toHaveCount(0);
     });
 

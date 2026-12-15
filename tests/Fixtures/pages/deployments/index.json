@@ -46,14 +46,7 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
-            "observationsNew": 2,
-            "repositories": [
-                {
-                    "slug": "a-repository-with-a-deliberately-long-slug-name",
-                    "initials": "QI",
-                    "status": "Quiet"
-                }
-            ]
+            "observationsNew": 2
         },
         "setup": {
             "hasOwnAccount": false,

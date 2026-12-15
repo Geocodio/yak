@@ -37,12 +37,17 @@ public struct SessionEnvironment: Sendable {
     /// for one instance every time. The background session's delegate must report to that same ledger. A new ledger
     /// per call would never hear completions or progress of the other.
     public let uploads: (@Sendable (UUID) -> UploadLink?)?
+    /// When true, a revoked sign-in keeps the instance's composer drafts and cached lists on disk, along with the outbox,
+    /// so the text a person wrote is still there after they sign in again. The phone app wipes them on purpose.
+    public let keepsLocalDataWhenSignedOut: Bool
 
     public init(
         http: any HTTPTransport, webSockets: any WebSocketConnector, files: any FileStore, clock: any YakClock,
         makeID: @escaping @Sendable () -> UUID, appVersion: String, systemDescription: String,
-        allowsInsecureRealtime: Bool, uploads: (@Sendable (UUID) -> UploadLink?)? = nil
+        allowsInsecureRealtime: Bool, uploads: (@Sendable (UUID) -> UploadLink?)? = nil,
+        keepsLocalDataWhenSignedOut: Bool = false
     ) {
+        self.keepsLocalDataWhenSignedOut = keepsLocalDataWhenSignedOut
         self.http = http
         self.webSockets = webSockets
         self.files = files
@@ -95,6 +100,7 @@ public actor InstanceSession {
     private var runID = 0
     private(set) var hasEnded = false
     private(set) var isUnpairing = false
+    private var runningUnpair: Task<Bool, any Error>?
     /// Awaited before each outbox update reaches a thread engine; a test holds an update here.
     private var forwardingGate: (@Sendable (OutboxUpdate) async -> Void)?
     private var nextToken = 0
@@ -110,6 +116,9 @@ public actor InstanceSession {
     private var overview: OverviewActions?
     private var lifecycle: ThreadLifecycle?
     private var currentOutbox: Outbox?
+    private var outboxRelay: Task<Void, Never>?
+    private var outboxUpdateReceivers: [Int: AsyncStream<OutboxUpdate>.Continuation] = [:]
+    private var nextOutboxUpdateReceiver = 0
     private var feed: ThreadListFeed?
     private var realtime: RealtimeClient?
     private var connectionForwarder: Task<Void, Never>?
@@ -136,6 +145,38 @@ public actor InstanceSession {
         return await cache?.threadFilters()
     }
     public func outbox() -> Outbox? { currentOutbox }
+
+    /// Every change of this session's outbox, whichever outbox it holds at the time, in the order it happened. The
+    /// outbox of a later start is covered too. A receiver hears the list an outbox holds when the session begins to
+    /// follow it, then every change; what happened before the receiver subscribed is not replayed.
+    public func outboxUpdates() -> AsyncStream<OutboxUpdate> {
+        let (stream, continuation) = AsyncStream.makeStream(of: OutboxUpdate.self)
+        nextOutboxUpdateReceiver += 1
+        let identifier = nextOutboxUpdateReceiver
+        outboxUpdateReceivers[identifier] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { await self?.dropOutboxUpdateReceiver(identifier) }
+        }
+        return stream
+    }
+
+    private func dropOutboxUpdateReceiver(_ identifier: Int) { outboxUpdateReceivers[identifier] = nil }
+
+    /// Forwards what `outbox` announces to the receivers of `outboxUpdates()`; the outbox it replaces is no longer
+    /// listened to.
+    private func relayUpdates(of outbox: Outbox) async {
+        let updates = await outbox.updates()
+        // A stop and start while the stream was being taken has put a newer outbox in place; that one is followed.
+        if let currentOutbox, currentOutbox !== outbox { return }
+        outboxRelay?.cancel()
+        outboxRelay = Task { [weak self] in
+            for await update in updates { await self?.relay(update) }
+        }
+    }
+
+    private func relay(_ update: OutboxUpdate) {
+        for receiver in outboxUpdateReceivers.values { receiver.yield(update) }
+    }
     public func connectionStates() -> AsyncStream<ConnectionState> { connectionBroadcast.stream() }
     /// The signed-in client for a feature's requests. Nil unless the session is active. Fetch it again for each
     /// request; a client kept past `stop()` or a revoke still carries the old token.
@@ -180,7 +221,7 @@ public actor InstanceSession {
         }
         statusBroadcast.send(.starting)
         let transport = SessionTransport(wrapping: environment.http) { [weak self] signal in
-            Task { await self?.handle(signal) }
+            Task { await self?.handle(signal, run: current, token: token) }
         }
         let clock = environment.clock
         client = makeClient(token: token, transport: transport) { try await clock.sleep(for: $0) }
@@ -197,13 +238,13 @@ public actor InstanceSession {
         } catch {
             guard runID == current, !hasEnded else { return }
             if let signal = Self.signal(for: error) {
-                await handle(signal)
+                await handle(signal, run: current, token: token)
                 return
             }
             logFailure("me failed at start: \(describe(error))")
             buildLocalParts()
             statusBroadcast.send(.active)
-            retryMe(run: current)
+            retryMe(run: current, token: token)
         }
     }
 
@@ -241,6 +282,8 @@ public actor InstanceSession {
         lifecycle = ThreadLifecycle(
             client: client, cache: newCache, feed: newFeed, offlineCopies: offlineCopies(), outbox: newOutbox)
         Task {
+            // The relay listens before the outbox loads, so no delivery of the run goes unheard.
+            await relayUpdates(of: newOutbox)
             await newCache.removeRemovedFeatureData()
             await newOutbox.load()
             await newOutbox.sweepAttachmentFolders(keeping: await newCache.composerAttachmentFolders())
@@ -295,7 +338,7 @@ public actor InstanceSession {
     }
 
     /// Asks `me` again by the outbox's schedule until it answers.
-    private func retryMe(run: Int) {
+    private func retryMe(run: Int, token: String) {
         let clock = environment.clock
         meRetryTask = Task {
             var attempt = 0
@@ -312,7 +355,7 @@ public actor InstanceSession {
                     return
                 } catch {
                     if let signal = Self.signal(for: error) {
-                        await self.handle(signal)
+                        await self.handle(signal, run: run, token: token)
                         return
                     }
                     logFailure("me retry failed: \(describe(error))")
@@ -339,6 +382,10 @@ public actor InstanceSession {
     /// held, until the next `start()` replaces it.
     private func releaseParts(keepingOutbox: Bool = false) async {
         await currentOutbox?.shutDown()
+        if !keepingOutbox {
+            outboxRelay?.cancel()
+            outboxRelay = nil
+        }
         cache = nil
         overview = nil
         lifecycle = nil
@@ -374,17 +421,29 @@ public actor InstanceSession {
     // MARK: Signals
 
     /// Each ending is handled once, whichever request reported it.
-    func handle(_ signal: SessionTransport.Signal) async {
+    /// A signal from a run that has since stopped, or sent with a token that is no longer the stored one, is the answer
+    /// to an old sign-in and must not end the new one.
+    func handle(_ signal: SessionTransport.Signal, run: Int? = nil, token: String? = nil) async {
+        if let run, run != runID { return }
         guard !hasEnded, !isUnpairing else { return }
         hasEnded = true
         switch signal {
         case .unauthorized(let code):
-            do { try await instances.markRevoked(instance.id) } catch {
+            do {
+                if let token {
+                    guard try await instances.markRevoked(instance.id, ifTokenIs: token) else {
+                        hasEnded = false
+                        return
+                    }
+                } else {
+                    try await instances.markRevoked(instance.id)
+                }
+            } catch {
                 logFailure("instance not marked revoked: \(type(of: error))")
             }
             await pauseOutboxForRevoke(code: code)
             await tearDown(closingThreads: true)
-            await eraseCache()
+            await eraseCache(keepingDrafts: environment.keepsLocalDataWhenSignedOut)
             await releaseParts(keepingOutbox: true)
             isStarted = false
             statusBroadcast.send(.needsPairing)
@@ -407,6 +466,7 @@ public actor InstanceSession {
                 instance: instance.id, client: client, files: environment.files, clock: environment.clock,
                 makeID: environment.makeID, uploads: environment.uploads?(instance.id))
             await held.pause(reason)
+            await relayUpdates(of: held)
             await held.load()
             currentOutbox = held
         }
@@ -419,10 +479,18 @@ public actor InstanceSession {
         for entry in threads.values { await entry.engine.setVisible(false) }
     }
 
-    private func eraseCache() async {
+    private func eraseCache(keepingDrafts: Bool = false) async {
         let target = cache ?? Cache(instance: instance.id, files: environment.files, clock: environment.clock)
-        await target.eraseAll()
+        if keepingDrafts { await target.eraseKeepingComposerDrafts() } else { await target.eraseAll() }
         await eraseOfflineCopies()
+    }
+
+    /// Stops the session, which closes the open threads and so saves them one last time, then erases the cached copies of
+    /// the instance the way a revoke does: all of them, or all but the composer drafts when the environment keeps local
+    /// data. For an app that learns of the revoke from the token and not from a request.
+    public func eraseCachedContent() async {
+        await stop()
+        await eraseCache(keepingDrafts: environment.keepsLocalDataWhenSignedOut)
     }
 
     /// The saved web archives of the instance's threads. One store serves every scene. After the copies were erased
@@ -579,6 +647,13 @@ public actor InstanceSession {
         }
     }
 
+    /// Cancel on a task that is being sent: it leaves the outbox with its files unless the answer came first.
+    public func cancelSendingOutboxItem(_ id: UUID) async -> OutboxTakeOutcome {
+        let outcome = await currentOutbox?.cancelSending(id) ?? .unavailable
+        if outcome == .notSaved { logFailure("outbox item not cancelled, list not saved") }
+        return outcome
+    }
+
     // MARK: Composer drafts and new threads
 
     /// Drafts and stored attachments are local files, so they work before the session is active and offline.
@@ -653,6 +728,11 @@ public actor InstanceSession {
         return try await client.send(.newThreadOptions())
     }
 
+    public func openWork(repo: String, search: String, number: Int?) async throws(APIFailure) -> OpenWorkList {
+        guard let client else { throw .network(.notConnectedToInternet) }
+        return try await client.send(.openWork(repo: repo, search: search, number: number))
+    }
+
     public func repositoryAccess(_ repo: String) async throws(APIFailure) -> RepositoryAccess {
         guard let client else { throw .network(.notConnectedToInternet) }
         return try await client.send(.repositoryAccess(repo: repo))
@@ -693,6 +773,61 @@ public actor InstanceSession {
         }
     }
 
+    /// Forgets the instance on this Mac first, so quitting during the server call leaves nothing behind, then tells the
+    /// server. Throws, with nothing else changed, when the stored sign-in cannot be removed.
+    public func unpairLocalFirst() async throws {
+        _ = try await unpairLocalFirstReportingServer()
+    }
+
+    /// Like `unpairLocalFirst`, and says whether Yak no longer lists this device: true when the server answered the
+    /// removal or no longer knows the sign-in, false when it could not be reached or the call was skipped.
+    public func unpairLocalFirstReportingServer() async throws -> Bool {
+        if let runningUnpair { return try await runningUnpair.value }
+        let task = Task { try await self.unpairLocalFirstOnce() }
+        runningUnpair = task
+        defer { runningUnpair = nil }
+        // Cancelling the caller that started the unpair cancels its server call; a caller that only waits does not.
+        return try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    private func unpairLocalFirstOnce() async throws -> Bool {
+        guard !isUnpairing else { return false }
+        isUnpairing = true
+        let deviceClient = client ?? oneOffClient()
+        do { try await instances.remove(instance.id) } catch {
+            isUnpairing = false
+            throw error
+        }
+        await eraseLocalCopies()
+        guard let deviceClient else { return false }
+        do {
+            _ = try await deviceClient.send(.unpair())
+            return true
+        } catch {
+            logFailure("device not removed on the server: \(describe(error))")
+            if case APIFailure.unauthorized = error { return true }
+            return false
+        }
+    }
+
+    private func eraseLocalCopies() async {
+        hasEnded = true
+        runID += 1
+        await tearDown(closingThreads: true)
+        await eraseCache()
+        await currentOutbox?.eraseAll()
+        do { try environment.files.remove(InstanceFolders.outbox(instance.id)) } catch {
+            logFailure("outbox not erased: \(type(of: error))")
+        }
+        await releaseParts()
+        isStarted = false
+        statusBroadcast.send(.needsPairing)
+    }
+
     /// Tells the server, then erases every copy this phone holds of the instance and forgets it.
     public func unpair() async {
         guard !isUnpairing else { return }
@@ -717,5 +852,26 @@ public actor InstanceSession {
         await releaseParts()
         isStarted = false
         statusBroadcast.send(.needsPairing)
+    }
+}
+
+extension InstanceSession: SandboxWarmupService {
+    public func askForWarmSandbox(repo: String, holder: String) async -> SandboxWarmupAnswer {
+        guard let client else { return .other }
+        do {
+            let answer = try await client.send(.askForWarmSandbox(repo: repo, holder: holder))
+            return answer.state == "off" ? .off : .other
+        } catch {
+            // A validation error will repeat for this repository; a busy server (429) and the rest may pass.
+            if case .server(let failure) = error, (400..<500).contains(failure.status), failure.status != 429 {
+                return .rejected
+            }
+            return .other
+        }
+    }
+
+    public func releaseWarmSandbox(holder: String) async {
+        guard let client else { return }
+        _ = try? await client.send(.releaseWarmSandbox(holder: holder))
     }
 }

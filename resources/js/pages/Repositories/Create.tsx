@@ -27,7 +27,7 @@ export default function Create({ options, docsLinks, sentryProjects }: Props) {
         git_url: '',
         default_branch: 'main',
         ci_system: 'github_actions',
-        sentry_project: '',
+        sentry_projects: [] as string[],
         pr_review_enabled: false,
         apply_to_open_prs: true,
         selected_github_repo: '',
@@ -43,7 +43,7 @@ export default function Create({ options, docsLinks, sentryProjects }: Props) {
             description: repo.description ?? '',
             git_url: repo.cloneUrl,
             default_branch: repo.defaultBranch,
-            sentry_project: data.sentry_project === '' ? (guessedSentryProject ?? '') : data.sentry_project,
+            sentry_projects: data.sentry_projects.length === 0 && guessedSentryProject !== null ? [guessedSentryProject] : data.sentry_projects,
         }));
     };
 

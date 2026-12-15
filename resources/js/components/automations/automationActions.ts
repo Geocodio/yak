@@ -2,6 +2,8 @@ import { router } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
 import { runNow, toggle, update } from '@/routes/automations';
 import { update as updateBuiltInRoute } from '@/routes/automations/built-in';
+import { updateSentryPolicy } from '@/actions/App/Http/Controllers/Automations/BuiltInAutomationController';
+import type { SentryPolicyValues } from '@/types/automations';
 import { homeZone } from './schedule';
 
 /** First message of a validation bag, or a general sentence. */
@@ -43,6 +45,16 @@ export function patchAutomation(id: string, data: Record<string, unknown>, done?
 /** Switches a built-in job, or saves the repositories it stays out of. */
 export function updateBuiltIn(id: string, data: { on?: boolean; excludedRepositories?: string[] }, callbacks: { onSuccess?: Done; onFinish?: Done } = {}): void {
     router.patch(updateBuiltInRoute.url(id), data, {
+        preserveScroll: true,
+        preserveState: true,
+        onError: (errors) => toast.error(firstError(errors)),
+        ...callbacks,
+    });
+}
+
+/** Saves the Sentry policy of the built-in job. All five fields go together. */
+export function saveSentryPolicy(values: SentryPolicyValues, callbacks: { onFinish?: Done } = {}): void {
+    router.put(updateSentryPolicy.url(), values, {
         preserveScroll: true,
         preserveState: true,
         onError: (errors) => toast.error(firstError(errors)),

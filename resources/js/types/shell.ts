@@ -93,5 +93,4 @@ export type OperationsPanelData = {
     deploymentsRunning: number;
     prReviewsOpen: number;
     observationsNew: number;
-    repositories: { slug: string; initials: string; status: string }[];
 };

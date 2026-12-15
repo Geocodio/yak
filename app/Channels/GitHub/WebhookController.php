@@ -49,6 +49,7 @@ use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\PullRequests\RoutedPullRequest;
 use App\Services\Threads\PullRequests\ThreadPullRequestRouter;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
+use App\Services\YakCommenterAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -715,7 +716,9 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'pr not open']);
         }
 
-        StartRepositoryTurnJob::dispatch($row->id, $prompt, $id ?: null, $login !== '' ? $login : null);
+        $prAuthorLogin = (string) ($request->input('issue.user.login') ?? $request->input('pull_request.user.login') ?? '');
+
+        StartRepositoryTurnJob::dispatch($row->id, $prompt, $id ?: null, $login !== '' ? $login : null, $prAuthorLogin !== '' ? $prAuthorLogin : null, $instructions);
 
         return response()->json(['ok' => true, 'dispatched' => true]);
     }
@@ -1085,7 +1088,14 @@ class WebhookController extends Controller
 
         $routed = $this->routeThreadRepository($request, [(int) $request->input('issue.number')]);
 
+        /** @var array<string, mixed> $commenter */
+        $commenter = (array) $request->input('comment.user', []);
+
         if ($routed !== null && ! $routed->isPrimary) {
+            if (app(YakCommenterAccess::class)->belongsOnGuestThread($commenter, $routed->thread)) {
+                return $this->dispatchCommentSummon($request, $github);
+            }
+
             return $this->handleSiblingFeedback($request, $github, $routed, (array) $request->input('comment', []), isReview: false, isReviewComment: false);
         }
 
@@ -1102,10 +1112,14 @@ class WebhookController extends Controller
         $root = $prUrl !== '' ? YakTask::followUpRootForPr($prUrl) : null;
 
         if ($root === null || $root->targets_external_pr) {
-            if ($routed !== null) {
+            if ($routed !== null && ! app(YakCommenterAccess::class)->belongsOnGuestThread($commenter, $routed->thread)) {
                 return $this->handleSiblingFeedback($request, $github, $routed, (array) $request->input('comment', []), isReview: false, isReviewComment: false);
             }
 
+            return $this->dispatchCommentSummon($request, $github);
+        }
+
+        if ($this->isHiddenFrom($commenter, $root)) {
             return $this->dispatchCommentSummon($request, $github);
         }
 
@@ -1161,6 +1175,11 @@ class WebhookController extends Controller
         }
 
         $prUrl = (string) $request->input('pull_request.html_url', '');
+        $root = $prUrl !== '' ? YakTask::followUpRootForPr($prUrl) : null;
+
+        if ($root !== null && $this->isHiddenFrom((array) $request->input('comment.user', []), $root)) {
+            return response()->json(['ok' => true, 'skipped' => 'private thread']);
+        }
 
         return $this->processFollowUpComment($request, $github, $prUrl, isReviewComment: true);
     }
@@ -1192,8 +1211,13 @@ class WebhookController extends Controller
         }
 
         $routed = $this->routeThreadRepository($request, [(int) $request->input('pull_request.number')]);
+        $access = app(YakCommenterAccess::class);
 
         if ($routed !== null && ! $routed->isPrimary) {
+            if ($access->belongsOnGuestThread($reviewer, $routed->thread)) {
+                return $this->dispatchReviewSummon($request, $review);
+            }
+
             return $this->handleSiblingFeedback($request, $github, $routed, $review, isReview: true, isReviewComment: false);
         }
 
@@ -1205,19 +1229,15 @@ class WebhookController extends Controller
         $task = $prUrl !== '' ? YakTask::followUpRootForPr($prUrl) : null;
 
         if ($task === null || $task->targets_external_pr) {
-            if ($routed !== null) {
+            if ($routed !== null && ! $access->belongsOnGuestThread($reviewer, $routed->thread)) {
                 return $this->handleSiblingFeedback($request, $github, $routed, $review, isReview: true, isReviewComment: false);
             }
 
-            HandlePullRequestSummonJob::dispatch(
-                repoFullName: (string) $request->input('repository.full_name', ''),
-                prNumber: (int) $request->input('pull_request.number'),
-                summonerLogin: $reviewerLogin,
-                reviewId: (int) ($review['id'] ?? 0),
-                reviewBody: (string) ($review['body'] ?? ''),
-            );
+            return $this->dispatchReviewSummon($request, $review);
+        }
 
-            return response()->json(['ok' => true, 'summon' => true]);
+        if ($this->isHiddenFrom($reviewer, $task)) {
+            return $this->dispatchReviewSummon($request, $review);
         }
 
         if (! $task->prIsOpen()) {
@@ -1242,6 +1262,44 @@ class WebhookController extends Controller
         );
 
         return response()->json(['ok' => true]);
+    }
+
+    /**
+     * A review on a PR Yak did not open, or whose own thread the reviewer cannot
+     * see: the summon job answers it on the PR's guest thread.
+     *
+     * @param  array<string, mixed>  $review  the `review` object
+     */
+    private function dispatchReviewSummon(Request $request, array $review): JsonResponse
+    {
+        /** @var array<string, mixed> $reviewer */
+        $reviewer = (array) ($review['user'] ?? []);
+
+        if (! $this->mayStartYak($request, $reviewer)) {
+            return response()->json(['ok' => true, 'skipped' => 'reviewer is not allowed to start yak']);
+        }
+
+        HandlePullRequestSummonJob::dispatch(
+            repoFullName: (string) $request->input('repository.full_name', ''),
+            prNumber: (int) $request->input('pull_request.number'),
+            summonerLogin: (string) ($reviewer['login'] ?? ''),
+            reviewId: (int) ($review['id'] ?? 0),
+            reviewBody: (string) ($review['body'] ?? ''),
+        );
+
+        return response()->json(['ok' => true, 'summon' => true]);
+    }
+
+    /**
+     * Whether the thread that owns this Yak PR is private and the commenter cannot see it.
+     *
+     * @param  array<string, mixed>  $commenter  the webhook `user` object
+     */
+    private function isHiddenFrom(array $commenter, YakTask $root): bool
+    {
+        $thread = $root->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($root->thread_id);
+
+        return $thread !== null && app(YakCommenterAccess::class)->belongsOnGuestThread($commenter, $thread);
     }
 
     private function processFollowUpComment(Request $request, AppService $github, string $prUrl, bool $isReviewComment): JsonResponse

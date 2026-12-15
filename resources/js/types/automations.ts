@@ -82,6 +82,16 @@ export type AutomationRow = {
 };
 
 /** A job that Yak starts by itself on every install. Mirrors the array shape of `App\Http\Resources\BuiltInAutomationData`. */
+export type SentryPolicyValues = {
+    minimumLevel: 'warning' | 'error' | 'fatal';
+    eventCount: number;
+    window: '1h' | '1d' | '1w' | '30d';
+    dailyLimit: number;
+    includeBacklog: boolean;
+};
+
+export type SentryAlertSummary = { activeCount: number; failedCount: number; repositoryCount: number; isConfigured: boolean };
+
 export type BuiltInAutomationRow = {
     id: string;
     name: string;
@@ -98,6 +108,9 @@ export type BuiltInAutomationRow = {
     runs: AutomationRunMark[];
     lastResult: AutomationRunMark | null;
     canEdit: boolean;
+    /** The global Sentry policy and the state of Yak's Sentry alerts; null on every other job. */
+    sentryPolicy: SentryPolicyValues | null;
+    sentryAlertSummary: SentryAlertSummary | null;
 };
 
 export type AutomationConnection = {

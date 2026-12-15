@@ -1,4 +1,5 @@
-import { Check, LoaderCircle } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { TerrainMark } from '@/components/terrain/TerrainWait';
 import { Fragment, useId, type ReactNode } from 'react';
 import { Prose } from '@/components/Prose';
 import { CurrentStep } from '@/components/activity/CurrentStep';
@@ -57,7 +58,7 @@ export function StepsLine({ item, prefix = '', onToggle, renderMember, children 
                 onToggle={onToggle}
                 bodyId={bodyId}
                 testId="thread-steps-toggle"
-                icon={isLive ? <LoaderCircle size={16} className="activity-spin mx-0.5 shrink-0 text-accent-text" aria-label="Working" /> : <Check size={16} className="mx-0.5 shrink-0 text-ok" aria-hidden />}
+                icon={isLive ? <span className="mx-0.5 grid size-4 shrink-0 place-items-center" role="img" aria-label="Working"><TerrainMark /></span> : <Check size={16} className="mx-0.5 shrink-0 text-ok" aria-hidden />}
                 meta={
                     <>
                         {stepCount > 0 && (

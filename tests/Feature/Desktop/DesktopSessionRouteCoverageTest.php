@@ -97,6 +97,11 @@ function desktopCoverageAllowed(): array
             'threads.agents.messages.store',
             'threads.agents.stop',
             'threads.agents.stop-all',
+            'threads.api-requests.destroy',
+            'threads.api-requests.keys.reset',
+            'threads.api-requests.responses.cancel',
+            'threads.api-requests.store',
+            'threads.api-requests.update',
             'threads.cancel',
             'threads.checklist.update',
             'threads.ci.rerun',
@@ -179,6 +184,10 @@ function desktopCoverageAllowed(): array
             'threads.title.update',
             'threads.wip-rescue.dismiss',
         ],
+        'Starts or ends a sandbox for a thread the person is typing; it holds no credential' => [
+            'sandbox-warmups.release',
+            'sandbox-warmups.store',
+        ],
         'Repository and deployment settings and actions; issues no credential' => [
             'deployments.destroy',
             'deployments.hibernation.update',
@@ -201,6 +210,7 @@ function desktopCoverageAllowed(): array
             'repos.rerun-setup',
             'repos.review-open-prs',
             'repos.runs.retry',
+            'repos.sentry-alerts.retry',
             'repos.store',
             'repos.toggle-active',
             'repos.unattended-claude-account.update',
@@ -208,6 +218,7 @@ function desktopCoverageAllowed(): array
         ],
         'Automations of the person; a call address is refused in the controller, the rest issues no credential' => [
             'automations.built-in.update',
+            'automations.built-in.sentry-policy.update',
             'automations.destroy',
             'automations.run-now',
             'automations.store',

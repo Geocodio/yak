@@ -47,7 +47,47 @@ struct NewThreadFormTests {
         form.selectRepository("example/web", options: options)
         #expect(
             form.problem(text: "Fix it", options: options, access: [:])
-                == .repositoryNotReady(slug: "example/web", step: "Installing dependencies"))
+                == .repositoryNotReady(slug: "example/web"))
+    }
+
+    @Test func aRepositoryInSetupCanBeStarted() throws {
+        let options = try options()
+        var form = try form()
+        form.selectRepository("example/cache", options: options)
+        #expect(form.problem(text: "Fix it", options: options, access: [:]) == nil)
+    }
+
+    @Test func anotherRepositoryDropsTheWork() throws {
+        let options = try options()
+        var form = try form()
+        form.selectWork(ContinuedWork(pullRequest: 412, branch: "try-new-hero", title: "New hero"))
+        #expect(form.draft?.pullRequest == 412 && form.draft?.branch == "try-new-hero")
+        form.selectRepository("example/api", options: options)
+        #expect(form.work != nil)
+        form.selectRepository("example/web", options: options)
+        #expect(form.work == nil && form.draft?.pullRequest == nil && form.draft?.branch == nil)
+    }
+
+    @Test func aSavedDraftKeepsTheWorkAndItsTitle() throws {
+        let saved = NewThreadDraft(
+            repo: "example/api", mode: "fix", pullRequest: 7, branch: "topic", workTitle: "New hero")
+        let restored = try form(saved: saved)
+        #expect(restored.work == ContinuedWork(pullRequest: 7, branch: "topic", title: "New hero"))
+        #expect(restored.draft?.workTitle == "New hero")
+    }
+
+    @Test func savedWorkIsDroppedWhenTheRepositoryIsAnotherOne() throws {
+        let saved = NewThreadDraft(repo: "example/api", mode: "fix", pullRequest: 7, branch: "topic")
+        let linked = try form(saved: saved, link: "example/web")
+        #expect(linked.repo == "example/web" && linked.work == nil && linked.draft?.branch == nil)
+        let gone = NewThreadDraft(repo: "example/gone", mode: "fix", pullRequest: 7, branch: "topic")
+        #expect(try form(saved: gone).work == nil)
+    }
+
+    @Test func aDraftFromBeforeTheseFieldsDecodes() throws {
+        let data = Data(#"{"repo":"example/api","mode":"fix","repositories":[]}"#.utf8)
+        let draft = try JSONDecoder().decode(NewThreadDraft.self, from: data)
+        #expect(draft.pullRequest == nil && draft.branch == nil)
     }
 
     @Test func anUnusableAccountStopsTheSend() throws {

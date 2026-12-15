@@ -35,6 +35,12 @@ class RepositoryConfigParser
 
     private const PATH_GLOB = '#^[A-Za-z0-9_./*?\-]+$#D';
 
+    /** The `api` block of preview.yml, shared by the top level and every app. */
+    private const API_KEYS = [
+        'openapi' => [], 'base_path' => [],
+        'test_keys' => ['*' => ['label' => [], 'command' => [], 'in' => [], 'name' => []]],
+    ];
+
     /**
      * Known keys per file as a nested tree: each key maps to the tree of its
      * children, `[]` marks a leaf, and `'*'` stands for every item of a list.
@@ -63,7 +69,8 @@ class RepositoryConfigParser
             'port' => [], 'health_probe_path' => [], 'cold_start' => [], 'checkout_refresh' => [],
             'wake_timeout_seconds' => [], 'cold_start_timeout_seconds' => [],
             'checkout_refresh_timeout_seconds' => [], 'health_probe_timeout_seconds' => [],
-            'apps' => ['*' => ['name' => [], 'default' => [], 'port' => [], 'path' => []]],
+            'api' => self::API_KEYS,
+            'apps' => ['*' => ['name' => [], 'default' => [], 'port' => [], 'path' => [], 'api' => self::API_KEYS]],
         ],
         'risk-profile.yml' => [
             'version' => [],
@@ -136,10 +143,18 @@ class RepositoryConfigParser
 
         $errors = $this->unknownKeys($data, self::KEYS[$file]);
 
-        $validator = Validator::make($data, $this->rules($file), $file === 'risk-profile.yml' ? [
-            'version.required' => 'The version must be 2.',
-            'version.in' => 'The version must be 2.',
-        ] : []);
+        $validator = Validator::make($data, $this->rules($file), match ($file) {
+            'risk-profile.yml' => [
+                'version.required' => 'The version must be 2.',
+                'version.in' => 'The version must be 2.',
+            ],
+            'preview.yml' => [
+                'api.missing_with' => 'put the api block under one of the apps',
+                ...$this->apiMessages('api'),
+                ...$this->apiMessages('apps.*.api'),
+            ],
+            default => [],
+        });
         foreach ($validator->errors()->messages() as $key => $messages) {
             foreach ($messages as $message) {
                 $errors[] = "{$key}: {$message}";
@@ -161,6 +176,35 @@ class RepositoryConfigParser
         }
 
         return ['data' => null, 'errors' => $errors];
+    }
+
+    /** @return array<string, string> */
+    private function apiMessages(string $prefix): array
+    {
+        return [
+            "{$prefix}.openapi.regex" => 'must be a path inside the repository',
+            "{$prefix}.base_path.starts_with" => 'must start with /',
+            "{$prefix}.test_keys.*.name.required_if" => 'is required when in is query or header',
+        ];
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    private function apiRules(string $prefix): array
+    {
+        return [
+            "{$prefix}.openapi" => ['sometimes', 'filled', 'string', 'max:500', 'regex:' . self::OBJECT_KEY],
+            "{$prefix}.base_path" => ['sometimes', 'filled', 'string', 'max:200', 'starts_with:/'],
+            "{$prefix}.test_keys" => ['sometimes', 'array', 'max:5'],
+            "{$prefix}.test_keys.*" => ['array'],
+            "{$prefix}.test_keys.*.label" => ['required', 'string', 'max:40', 'distinct', function (string $attribute, mixed $value, Closure $fail): void {
+                if (is_string($value) && strtolower(trim($value)) === 'none') {
+                    $fail('must not be none');
+                }
+            }],
+            "{$prefix}.test_keys.*.command" => ['required', 'string', 'max:2000'],
+            "{$prefix}.test_keys.*.in" => ['required', Rule::in(['query', 'header', 'bearer'])],
+            "{$prefix}.test_keys.*.name" => ["required_if:{$prefix}.test_keys.*.in,query,header", 'string', 'regex:/^[A-Za-z0-9_-]{1,64}$/D'],
+        ];
     }
 
     /** The mount path must be strictly inside one of the places that hold data. */
@@ -238,6 +282,10 @@ class RepositoryConfigParser
                 'apps.*.default' => ['sometimes', 'boolean'],
                 'apps.*.port' => ['sometimes', 'integer', 'min:1', 'max:65535'],
                 'apps.*.path' => ['sometimes', 'string', 'starts_with:/'],
+                'api' => ['sometimes', 'array', 'missing_with:apps'],
+                ...$this->apiRules('api'),
+                'apps.*.api' => ['sometimes', 'array'],
+                ...$this->apiRules('apps.*.api'),
             ],
             'risk-profile.yml' => [
                 'version' => ['required', 'integer', 'in:2'],

@@ -11,6 +11,13 @@ extension InstanceSession {
         return await link.ledger.summaries()
     }
 
+    /// True when the system may have sent the whole body of an item's upload, or when this run cannot tell: such a
+    /// task may have started, so it must not be taken back.
+    public func uploadMayHaveBeenSent(_ item: UUID) async -> Bool {
+        guard let link = environment.uploads?(instance.id) else { return false }
+        return await link.ledger.mayHaveBeenSent(item)
+    }
+
     /// Starts every item whose background upload failed or was lost.
     public func retryFailedUploads() async {
         await outbox()?.retryFailedUploads()
