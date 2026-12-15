@@ -49,9 +49,32 @@ it('measures the active session against each model window', function () {
 it('is working while a turn runs', function () {
     $thread = Thread::factory()->create();
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
-    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
+    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running, 'started_at' => '2026-12-15 12:54:21', 'agent_started_at' => null]);
 
-    expect(ThreadComposerData::for($thread, User::factory()->create())['state'])->toBe('working');
+    $composer = ThreadComposerData::for($thread, User::factory()->create());
+
+    expect($composer['state'])->toBe('working')
+        ->and($composer['turn']['startedAt'] ?? null)->toBe(Carbon\Carbon::parse('2026-12-15 12:54:21')->toIso8601String())
+        ->and($composer['turn']['isRunning'] ?? null)->toBeTrue();
+});
+
+it('starts the turn clock when the agent started, not when the turn was queued', function () {
+    $thread = Thread::factory()->create();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running, 'started_at' => '2026-12-15 12:40:00', 'agent_started_at' => '2026-12-15 12:55:00']);
+
+    expect(ThreadComposerData::for($thread, User::factory()->create())['turn']['startedAt'] ?? null)->toBe(Carbon\Carbon::parse('2026-12-15 12:55:00')->toIso8601String());
+});
+
+it('is working but not running while the turn waits for an account', function () {
+    $thread = Thread::factory()->create();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::WaitingForAccount]);
+
+    $composer = ThreadComposerData::for($thread, User::factory()->create());
+
+    expect($composer['state'])->toBe('working')
+        ->and($composer['turn']['isRunning'] ?? null)->toBeFalse();
 });
 
 it('maps thread conditions to composer states', function (array $attributes, string $expected) {
