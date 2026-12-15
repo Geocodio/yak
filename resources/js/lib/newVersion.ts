@@ -16,13 +16,41 @@ export const AUTO_RELOAD_WINDOW_MS = 60_000;
 /** A reload that has not left the page by then (offline, say) gives the person the pill back to try again. */
 export const RELOAD_STALL_MS = 10_000;
 
+export type TextFieldSnapshot = { tagName: string; type: string; value: string; text: string; isContentEditable: boolean; isInThreadComposer: boolean };
+
+const TEXT_INPUT_TYPES = ['text', 'search', 'email', 'url', 'number'];
+
+/**
+ * True when a field holds text that a reload would lose. The thread composer saves its draft on the server, so it does
+ * not count.
+ */
+export function holdsUnsavedText(field: TextFieldSnapshot): boolean {
+    if (field.isInThreadComposer) {
+        return false;
+    }
+
+    const tagName = field.tagName.toLowerCase();
+
+    if (tagName === 'textarea') {
+        return field.value.trim() !== '';
+    }
+
+    if (tagName === 'input') {
+        return TEXT_INPUT_TYPES.includes(field.type) && field.value.trim() !== '';
+    }
+
+    return field.isContentEditable && field.text.trim() !== '';
+}
+
 /**
  * A hidden tab has nobody to interrupt, so it reloads at once (after a save in flight), unless it already reloaded by
- * itself in the last minute: then it shows the card like a visible one. A visible one shows the card and reloads when
+ * itself in the last minute, or a field holds text a reload would lose: then it shows the card like a visible one. A visible one shows the card and reloads when
  * the person says so or leaves the tab.
  */
-export function nextNewVersionAction(input: { state: NewVersionState; event: NewVersionEvent; isHidden: boolean; hasMutationsInFlight: boolean; hasAutoReloadedRecently: boolean }): { state: NewVersionState; reload: 'now' | 'when-idle' | 'no' } {
-    const { state, event, isHidden, hasMutationsInFlight, hasAutoReloadedRecently } = input;
+export function nextNewVersionAction(input: { state: NewVersionState; event: NewVersionEvent; isHidden: boolean; hasMutationsInFlight: boolean; hasAutoReloadedRecently: boolean; hasUnsavedText?: boolean }): { state: NewVersionState; reload: 'now' | 'when-idle' | 'no' } {
+    const { state, event, isHidden, hasMutationsInFlight, hasUnsavedText = false } = input;
+    // A reload that would lose typed text is held back like one that already happened a minute ago.
+    const hasAutoReloadedRecently = input.hasAutoReloadedRecently || hasUnsavedText;
     const reloading = { state: 'reloading' as const, reload: hasMutationsInFlight ? ('when-idle' as const) : ('now' as const) };
     const unchanged = { state, reload: 'no' as const };
     const isShown = state === 'card' || state === 'pill';

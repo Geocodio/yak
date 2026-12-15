@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nextNewVersionAction } from './newVersion.ts';
+import { holdsUnsavedText, nextNewVersionAction } from './newVersion.ts';
 
-const act = (state, event, { isHidden = false, hasMutationsInFlight = false, hasAutoReloadedRecently = false } = {}) => nextNewVersionAction({ state, event, isHidden, hasMutationsInFlight, hasAutoReloadedRecently });
+const act = (state, event, { isHidden = false, hasMutationsInFlight = false, hasAutoReloadedRecently = false, hasUnsavedText = false } = {}) => nextNewVersionAction({ state, event, isHidden, hasMutationsInFlight, hasAutoReloadedRecently, hasUnsavedText });
 
 test('a new version in a hidden tab reloads at once, without the card', () => {
     assert.deepEqual(act('none', 'version-changed', { isHidden: true }), { state: 'reloading', reload: 'now' });
@@ -74,4 +74,22 @@ test('a reload that has not left the page gives the pill back', () => {
 
 test('a stalled reload means nothing outside reloading', () => {
     assert.deepEqual(act('card', 'reload-stalled'), { state: 'card', reload: 'no' });
+});
+
+test('a hidden tab with unsaved text shows the card instead of reloading', () => {
+    assert.deepEqual(act('none', 'version-changed', { isHidden: true, hasUnsavedText: true }), { state: 'card', reload: 'no' });
+    assert.deepEqual(act('card', 'hidden', { isHidden: true, hasUnsavedText: true }), { state: 'card', reload: 'no' });
+});
+
+const field = (overrides) => ({ tagName: 'INPUT', type: 'text', value: '', text: '', isContentEditable: false, isInThreadComposer: false, ...overrides });
+
+test('text in a field counts as unsaved, except in the thread composer', () => {
+    assert.equal(holdsUnsavedText(field({ value: 'hello' })), true);
+    assert.equal(holdsUnsavedText(field({ tagName: 'TEXTAREA', type: '', value: 'hello' })), true);
+    assert.equal(holdsUnsavedText(field({ tagName: 'DIV', type: '', isContentEditable: true, text: 'hello' })), true);
+    assert.equal(holdsUnsavedText(field({ type: 'search', value: 'hello' })), true);
+    assert.equal(holdsUnsavedText(field({ value: '   ' })), false);
+    assert.equal(holdsUnsavedText(field({ type: 'checkbox', value: 'on' })), false);
+    assert.equal(holdsUnsavedText(field({ type: 'password', value: 'secret' })), false);
+    assert.equal(holdsUnsavedText(field({ tagName: 'TEXTAREA', type: '', value: 'hello', isInThreadComposer: true })), false);
 });
