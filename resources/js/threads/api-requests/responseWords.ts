@@ -1,0 +1,76 @@
+import type { ApiRequestItem, ApiResponseItem } from '../../types/api-requests.ts';
+
+export type ResponseContext = {
+    threadFingerprint: string | null;
+    isTurnRunning: boolean;
+    isThreadClosed?: boolean;
+    isSandboxRemoved?: boolean;
+    /** True when the body equals the one from before the code change. */
+    isSameAsBefore?: boolean;
+    /** The current time in milliseconds, to show how long a send has been going. */
+    nowMs?: number;
+};
+
+/** The sentence under a response and whether the response is out of date. */
+export function stateWords(response: ApiResponseItem, request: ApiRequestItem, context: ResponseContext): { text: string; isStale: boolean } {
+    const plain = (text: string) => ({ text, isStale: false });
+
+    switch (response.state) {
+        case 'waiting':
+            return plain('Waking your preview. Your request is sent when the app answers.');
+        case 'queued':
+            return plain('Waiting for a free sandbox.');
+        case 'sending': {
+            const sentAtMs = response.sentAt === null ? Number.NaN : Date.parse(response.sentAt);
+
+            return plain(context.nowMs === undefined || Number.isNaN(sentAtMs) ? 'Sending' : `Sending, ${Math.max(0, Math.round((context.nowMs - sentAtMs) / 1000))} seconds`);
+        }
+        case 'canceled':
+            return plain('Canceled.');
+        case 'failed': {
+            if (context.isSandboxRemoved) {
+                return plain('Restoring starts with fresh data, so old ids may not work.');
+            }
+
+            const isRead = (request.method || response.method).toUpperCase() === 'GET';
+
+            return plain(isRead ? 'No answer after 5 minutes.' : 'No answer after 5 minutes. The app may still have done the work.');
+        }
+    }
+
+    if (context.isTurnRunning) {
+        return { text: 'Yak is changing the code. This response may come from unfinished work.', isStale: false };
+    }
+
+    if (response.codeFingerprint !== null && context.threadFingerprint !== null && response.codeFingerprint !== context.threadFingerprint) {
+        return { text: 'The code changed after this was sent. Send it again to check the current code.', isStale: true };
+    }
+
+    if (context.isSameAsBefore) {
+        return plain('Same response as before the code change. If you expected a difference, the app may have answered from a cache, or it may not have reloaded.');
+    }
+
+    if (response.isBodyCut) {
+        return plain(`Showing the first ${sizeWords(response.bodyBytes - response.cutBytes)} of ${sizeWords(response.bodyBytes)}.`);
+    }
+
+    return plain('');
+}
+
+/** 84 bytes, 12 KB, 6.4 MB. */
+export function sizeWords(bytes: number): string {
+    const trim = (value: number) => String(Math.round(value * 10) / 10);
+
+    if (bytes < 1024) {
+        return `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}`;
+    }
+
+    return bytes < 1024 * 1024 ? `${trim(bytes / 1024)} KB` : `${trim(bytes / 1024 / 1024)} MB`;
+}
+
+/** What a screen reader hears when a response arrives: "422, 84 milliseconds". */
+export function announce(response: ApiResponseItem): string {
+    const status = response.status === null ? 'No answer' : String(response.status);
+
+    return response.durationMs === null ? status : `${status}, ${response.durationMs} ${response.durationMs === 1 ? 'millisecond' : 'milliseconds'}`;
+}

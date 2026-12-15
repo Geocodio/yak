@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { test } from 'node:test';
+import { curlFor, parseCurl } from './curlCommand.ts';
+
+test('text that is not curl gives null', () => {
+    assert.equal(parseCurl('hello world'), null);
+    assert.equal(parseCurl('curl -s'), null);
+});
+
+test('a plain get keeps its host, path and parameters apart', () => {
+    const parsed = parseCurl("curl 'https://api.example.test/v2/geocode?q=1%20Main&limit=1'");
+    assert.equal(parsed.host, 'api.example.test');
+    assert.equal(parsed.draft.method, 'GET');
+    assert.equal(parsed.draft.path, '/v2/geocode');
+    assert.deepEqual(parsed.draft.parameters, [
+        { name: 'q', value: '1 Main', isOn: true },
+        { name: 'limit', value: '1', isOn: true },
+    ]);
+});
+
+test('flags, quotes and line continuations', () => {
+    const parsed = parseCurl(`curl -sS --request PUT \\
+  --url "https://api.example.test/v2/lists/4" \\
+  -H 'Content-Type: application/json' -H "X-Trace: a:b" \\
+  --data-raw '{"name":"it'\\''s"}' --compressed -o out.json`);
+    assert.equal(parsed.draft.method, 'PUT');
+    assert.equal(parsed.draft.path, '/v2/lists/4');
+    assert.deepEqual(parsed.draft.headers, [
+        { name: 'Content-Type', value: 'application/json', isOn: true },
+        { name: 'X-Trace', value: 'a:b', isOn: true },
+    ]);
+    assert.equal(parsed.draft.body, `{"name":"it's"}`);
+});
+
+test('data without a method means POST, -X wins, and every data flag is read', () => {
+    for (const flag of ['-d', '--data-raw', '--data-binary']) {
+        const parsed = parseCurl(`curl ${flag} 'a=1' /v2/parse`);
+        assert.equal(parsed.draft.method, 'POST');
+        assert.equal(parsed.draft.body, 'a=1');
+        assert.equal(parsed.host, null);
+        assert.equal(parsed.draft.path, '/v2/parse');
+    }
+    assert.equal(parseCurl("curl -X PATCH -d 'a=1' /v2/parse").draft.method, 'PATCH');
+    assert.equal(parseCurl('curl -XDELETE /v2/parse').draft.method, 'GET');
+});
+
+test('-u becomes a basic authorization header', () => {
+    const parsed = parseCurl('curl -u user:pass https://api.example.test/x');
+    assert.deepEqual(parsed.draft.headers, [{ name: 'Authorization', value: `Basic ${Buffer.from('user:pass').toString('base64')}`, isOn: true }]);
+});
+
+const draft = { method: 'POST', path: '/v2/geocode', parameters: [{ name: 'q', value: "it's", isOn: true }, { name: 'off', value: '1', isOn: false }], headers: [{ name: 'Content-Type', value: 'application/json', isOn: true }], body: `{"a":"it's"}`, keyLabel: 'test' };
+
+test('curlFor gives a body with a single quote back unchanged through a shell', () => {
+    const command = curlFor(draft, 3000, { label: 'test', placement: 'bearer', name: null });
+    const printed = execFileSync('sh', ['-c', command.replace(/^curl/, "printf '%s\\n'")]).toString().split('\n');
+    assert.equal(printed[printed.indexOf('--data-raw') + 1], draft.body);
+    assert.ok(printed.includes("http://localhost:3000/v2/geocode?q=it's"));
+});
+
+test('curlFor uses $API_KEY and never a key value', () => {
+    const run = (key, parameters = draft.parameters) => execFileSync('sh', ['-c', curlFor({ ...draft, parameters }, 3000, key).replace(/^curl/, "printf '%s\\n'")], { env: { API_KEY: 'SECRET' } }).toString();
+    assert.match(run({ label: 'test', placement: 'bearer', name: null }), /Authorization: Bearer SECRET/);
+    assert.match(run({ label: 'test', placement: 'header', name: 'X-Api-Key' }), /X-Api-Key: SECRET/);
+    assert.match(run({ label: 'test', placement: 'query', name: 'api_key' }), /&api_key=SECRET/);
+    assert.match(run({ label: 'test', placement: 'query', name: 'api_key' }, []), /\/v2\/geocode\?api_key=SECRET/);
+    assert.match(curlFor(draft, 3000, { label: 'test', placement: 'bearer', name: null }), /\$API_KEY/);
+    assert.doesNotMatch(run(null), /SECRET/);
+});
