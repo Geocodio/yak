@@ -143,6 +143,7 @@
             "isPublic": false,
             "isVisibilityUnknown": false,
             "isActive": true,
+            "canEdit": false,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,
             "approval": {
@@ -313,7 +314,7 @@
         }
     },
     "url": "/repos/acme/site/runs/rsrch001",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "8c092706725a15ff6cd4df611bc9b103",
     "sharedProps": [
         "errors",
         "auth",

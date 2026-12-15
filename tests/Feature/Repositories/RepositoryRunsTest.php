@@ -14,7 +14,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     Queue::fake();
-    $this->user = User::factory()->create(['name' => 'Alex Morgan']);
+    $this->user = User::factory()->create(['name' => 'Alex Morgan', 'is_admin' => true]);
     $this->actingAs($this->user);
     $this->repository = Repository::factory()->create(['slug' => 'acme/site', 'sandbox_snapshot' => 'acme-site-v1', 'sandbox_base_version' => 6, 'test_command' => 'make test', 'preview_manifest' => ['port' => 8000, 'cold_start' => 'make serve']]);
 });

@@ -119,11 +119,18 @@ class StackRules
             throw new StackRuleViolation('Only implement and research sub-threads take a repo.', personMessage: 'Only an implement or research sub-thread works in a repository of its own.', field: 'repo');
         }
 
-        $slug = Repository::selectable()->where(fn ($match) => $match->where('slug', $repo)->orWhere('github_full_name', $repo))->value('slug');
+        $lowered = mb_strtolower($repo);
+        $slug = Repository::selectable()->where(fn ($match) => $match->whereRaw('lower(slug) = ?', [$lowered])->orWhereRaw('lower(github_full_name) = ?', [$lowered]))->value('slug');
 
         if (! is_string($slug)) {
             if (preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', $repo) !== 1) {
                 throw new StackRuleViolation("{$repo} is not a repository. Give it as owner/name.", personMessage: "{$repo} is not a repository. Give it as owner/name.", field: 'repo');
+            }
+
+            $refusal = $this->publicRepoRefusal($parent, $repo);
+
+            if ($refusal !== null) {
+                throw new StackRuleViolation($refusal, personMessage: $refusal, field: 'repo');
             }
 
             $this->refuse($parent, $repo, app(RepositoryAccess::class)->check($repo), $showsAccessCard);

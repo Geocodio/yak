@@ -176,3 +176,24 @@ test('collapses a connected repository to one row', async ({ yak, page }) => {
     await expect(card).toContainText('Connected acme/docs');
     await expect(card.getByTestId('repository-connect')).toHaveCount(0);
 });
+
+const deniedCard = { id: null, role: 'changes', state: 'no_access', path: null, reason: null, cloneSeconds: null, setupSeconds: null, output: null, error: 'x', github: null, admins: [{ id: 1, name: 'Mia Admin' }], askedBy: null, askedAt: null };
+
+test('leads an admin to the settings of a switched-off repository to turn it back on', async ({ yak, page }) => {
+    await yak.open('thread/families/added-repositories', asAdmin);
+    yak.append('repository', { ...deniedCard, repo: 'acme/off', cause: 'inactive', repositorySlug: 'acme/off' });
+    const card = page.getByTestId('repository-card-acme/off');
+
+    await expect(card).toHaveAttribute('data-cause', 'inactive');
+    await expect(card.getByTestId('repository-turn-on')).toHaveAttribute('href', /\/repos\/acme\/off\/edit$/);
+    await expect(card.getByTestId('repository-connect')).toHaveCount(0);
+});
+
+test('tells a member plainly when no admin could get the notification', async ({ yak, page }) => {
+    await yak.open('thread/families/added-repositories');
+    yak.append('repository', { ...deniedCard, repo: 'acme/quiet', cause: 'not_in_yak', noAdminNotified: true });
+    const card = page.getByTestId('repository-card-acme/quiet');
+
+    await expect(card.getByTestId('repository-no-admin-notified')).toContainText('No admin can get a notification yet.');
+    await expect(card.getByTestId('repository-asked')).toHaveCount(0);
+});

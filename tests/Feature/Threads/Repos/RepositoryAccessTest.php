@@ -48,7 +48,7 @@ it('treats an inactive repository like one Yak does not know', function () {
 
     $result = app(RepositoryAccess::class)->check('acme/docs');
 
-    expect($result->allowed)->toBeFalse()->and($result->cause)->toBe('not_in_yak');
+    expect($result->allowed)->toBeFalse()->and($result->cause)->toBe('inactive');
 });
 
 it('says a repository the GitHub app cannot see is missing the app, whether or not Yak knows it', function (bool $isKnown) {

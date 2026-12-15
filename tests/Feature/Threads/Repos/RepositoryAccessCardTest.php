@@ -8,7 +8,11 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Push\PushPayloadFactory;
 use App\Services\Push\RepositoryRequestPush;
+use App\Services\Teleport\ThreadNotOwnedByYak;
+use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\Repos\RepositoryCardPublisher;
+use App\Services\Threads\Repos\RepositoryConnection;
+use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
@@ -63,8 +67,10 @@ it('lets a member ask the admins once: every admin is pushed, the card names the
     ($this->denied)();
     $sent = [];
     $this->mock(RepositoryRequestPush::class, function ($mock) use (&$sent): void {
-        $mock->shouldReceive('send')->andReturnUsing(function (User $admin, User $asker, string $repository, string $url) use (&$sent): void {
+        $mock->shouldReceive('send')->andReturnUsing(function (User $admin, User $asker, string $repository, string $url) use (&$sent): bool {
             $sent[] = [$admin->name, $asker->name, $repository, $url];
+
+            return true;
         });
     });
 
@@ -76,6 +82,7 @@ it('lets a member ask the admins once: every admin is pushed, the card names the
         ->and(($this->cards)())->toHaveCount(2)
         ->and(($this->cards)()[1]['askedBy'])->toBe(['id' => $this->priya->id, 'name' => 'Priya Nair'])
         ->and(($this->cards)()[1]['askedAt'])->not->toBeNull()
+        ->and(collect(($this->cards)()[1]['admins'])->pluck('name')->all())->toBe(['Ada Admin', 'Bo Admin'])
         ->and(($this->cards)()[1]['state'])->toBe('no_access');
 });
 
@@ -141,4 +148,123 @@ it('continues only the threads that waited for the repository when it becomes re
         ->and(collect(($this->cards)($unrelated))->last()['state'])->toBe('no_access')
         ->and($before($unrelated))->toBe($unrelatedTurns)
         ->and(PendingSteeringMessage::query()->where('text', 'like', '%acme/docs is now connected%')->count())->toBeLessThanOrEqual(1);
+});
+
+it('posts no ask and says so on the card when no admin could get a notification', function () {
+    ($this->visible)(['acme/docs']);
+    ($this->denied)();
+
+    $this->actingAs($this->priya)->post(route('threads.repository-access.ask', $this->thread), ['repo' => 'acme/docs'])->assertRedirect();
+
+    $card = collect(($this->cards)())->last();
+    expect($card['askedAt'])->toBeNull()
+        ->and($card['askedBy'])->toBeNull()
+        ->and($card['noAdminNotified'])->toBeTrue();
+});
+
+it('names only the admins that were notified', function () {
+    ($this->visible)(['acme/docs']);
+    ($this->denied)();
+    $this->mock(RepositoryRequestPush::class, fn ($mock) => $mock->shouldReceive('send')->andReturnUsing(fn (User $admin): bool => $admin->name === 'Bo Admin'));
+
+    $this->actingAs($this->priya)->post(route('threads.repository-access.ask', $this->thread), ['repo' => 'acme/docs'])->assertRedirect();
+
+    $card = collect(($this->cards)())->last();
+    expect(collect($card['admins'])->pluck('name')->all())->toBe(['Bo Admin'])->and($card['askedAt'])->not->toBeNull();
+});
+
+it('keeps who asked on a repeated denial, so the ask does not show again', function () {
+    ($this->denied)();
+    app(RepositoryCardPublisher::class)->publishDenied($this->thread->id, 'acme/docs', 'changes', null, new RepositoryAccessResult(false, 'x', 'not_in_yak'), ['id' => $this->priya->id, 'name' => 'Priya Nair'], now()->toIso8601String(), [['id' => $this->admin->id, 'name' => 'Ada Admin']]);
+
+    app(RepositoryCardPublisher::class)->publishDenied($this->thread->id, 'acme/docs', 'changes', null, new RepositoryAccessResult(false, 'x', 'not_in_yak'));
+
+    $card = collect(($this->cards)())->last();
+    expect($card['askedBy']['name'])->toBe('Priya Nair')
+        ->and($card['askedAt'])->not->toBeNull()
+        ->and(collect($card['admins'])->pluck('name')->all())->toBe(['Ada Admin']);
+});
+
+it('continues a thread once however often it is asked to, with one text and one turn', function () {
+    Repository::factory()->create(['slug' => 'acme/docs']);
+    ($this->denied)();
+    $turns = TaskRun::query()->where('thread_id', $this->thread->id)->count();
+
+    app(RepositoryConnection::class)->continueThread($this->thread, 'acme/docs');
+    app(RepositoryConnection::class)->continueThread($this->thread, 'ACME/docs');
+
+    $connected = collect(($this->cards)())->where('state', 'connected');
+    expect($connected)->toHaveCount(1)
+        ->and(TaskRun::query()->where('thread_id', $this->thread->id)->count())->toBe($turns + 1)
+        ->and(PendingSteeringMessage::query()->where('text', 'like', '%acme/docs is now connected%')->count())->toBe(0);
+});
+
+it('sends the continuing text under a key that names the card it answers', function () {
+    Repository::factory()->create(['slug' => 'acme/docs']);
+    ($this->denied)();
+    $eventId = DB::table('thread_events')->where('thread_id', $this->thread->id)->where('type', 'repository')->value('id');
+
+    app(RepositoryConnection::class)->continueThread($this->thread, 'acme/docs');
+
+    expect(DB::table('thread_turn_messages')->where('send_key', 'repository-connected-' . $eventId)->count())->toBe(1);
+});
+
+it('leaves the card waiting when the thread is not Yak\'s to continue', function () {
+    Repository::factory()->create(['slug' => 'acme/docs']);
+    ($this->denied)();
+    $this->partialMock(ThreadTurns::class, fn ($mock) => $mock->shouldReceive('steer')->andThrow(new ThreadNotOwnedByYak));
+
+    app(RepositoryConnection::class)->continueThread($this->thread, 'acme/docs');
+
+    expect(collect(($this->cards)())->last()['state'])->toBe('no_access');
+});
+
+it('finds a waiting thread whatever the case of the name on its card', function () {
+    app(RepositoryCardPublisher::class)->publishDenied($this->thread->id, 'ACME/Docs', 'changes', null, new RepositoryAccessResult(false, 'x', 'not_in_yak'));
+    $repository = Repository::factory()->create(['slug' => 'acme/docs', 'setup_status' => 'running']);
+
+    $repository->update(['setup_status' => 'ready']);
+
+    expect(collect(($this->cards)())->last()['state'])->toBe('connected');
+});
+
+it('reports a switched-off repository as its own cause and leads an admin to its settings', function () {
+    Repository::factory()->create(['slug' => 'acme/docs', 'is_active' => false]);
+    ($this->visible)(['acme/docs']);
+
+    $result = app(RepositoryAccess::class)->check('acme/docs');
+
+    expect($result->allowed)->toBeFalse()
+        ->and($result->cause)->toBe('inactive')
+        ->and($result->repositorySlug)->toBe('acme/docs');
+
+    $sent = [];
+    ($this->denied)('inactive');
+    $this->mock(RepositoryRequestPush::class, function ($mock) use (&$sent): void {
+        $mock->shouldReceive('send')->andReturnUsing(function (User $admin, User $asker, string $repository, string $url) use (&$sent): bool {
+            $sent[] = $url;
+
+            return true;
+        });
+    });
+    $this->actingAs($this->priya)->post(route('threads.repository-access.ask', $this->thread), ['repo' => 'acme/docs'])->assertRedirect();
+
+    expect($sent)->toBe([route('repos.edit', 'acme/docs', absolute: false), route('repos.edit', 'acme/docs', absolute: false)])
+        ->and(collect(($this->cards)())->last()['cause'])->toBe('inactive');
+});
+
+it('continues the waiting thread when a switched-off repository is switched back on', function () {
+    $repository = Repository::factory()->create(['slug' => 'acme/docs', 'is_active' => false, 'setup_status' => 'ready']);
+    ($this->denied)('inactive');
+
+    $repository->update(['is_active' => true]);
+
+    expect(collect(($this->cards)())->last()['state'])->toBe('connected');
+});
+
+it('matches a repository without regard to case when it checks access', function () {
+    Repository::factory()->create(['slug' => 'Acme/Docs']);
+    ($this->visible)(['acme/docs']);
+
+    expect(app(RepositoryAccess::class)->check('acme/docs')->allowed)->toBeTrue();
 });

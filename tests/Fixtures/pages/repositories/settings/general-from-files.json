@@ -143,6 +143,7 @@
             "isPublic": false,
             "isVisibilityUnknown": false,
             "isActive": true,
+            "canEdit": false,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,
             "approval": {
@@ -335,7 +336,7 @@
         }
     },
     "url": "/repos/acme/site/edit",
-    "version": "8cacf2aabcd952767bc4a61817bc8a68",
+    "version": "8c092706725a15ff6cd4df611bc9b103",
     "sharedProps": [
         "errors",
         "auth",

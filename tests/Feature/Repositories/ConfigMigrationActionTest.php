@@ -43,7 +43,7 @@ it('flashes the opened pull request', function () {
     $this->mock(OpenConfigMigrationPullRequest::class)->shouldReceive('handle')->once()
         ->andReturn(['number' => 12, 'url' => 'https://github.com/acme/api/pull/12', 'created' => true]);
 
-    $this->actingAs(User::factory()->create())->post(route('repos.config.migrate', $repository))
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->post(route('repos.config.migrate', $repository))
         ->assertRedirect()
         ->assertSessionHas('success', 'Opened #12 https://github.com/acme/api/pull/12');
 });
@@ -52,7 +52,7 @@ it('flashes an error when the action throws', function () {
     $repository = Repository::factory()->create();
     $this->mock(OpenConfigMigrationPullRequest::class)->shouldReceive('handle')->once()->andThrow(new RuntimeException('GitHub App is not configured'));
 
-    $this->actingAs(User::factory()->create())->post(route('repos.config.migrate', $repository))
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->post(route('repos.config.migrate', $repository))
         ->assertRedirect()
         ->assertSessionHas('error', 'GitHub App is not configured');
 });

@@ -176,8 +176,16 @@ public enum PushDestination: Equatable, Sendable {
     /// which instance sent it; a path outside this list is never opened.
     public static let knownWebPaths: Set<String> = ["/settings/claude-accounts", "/settings/notifications"]
 
+    /// The add-repository form, with the repository and thread it prefills in the query, and the settings page of
+    /// one repository (`/repos/<slug>/edit`, the slug being one segment or `owner/name`).
+    private static func isRepositoryPath(_ path: String) -> Bool {
+        guard path.count <= 300 else { return false }
+        return path.range(of: #"^/repos/create(\?[A-Za-z0-9%._=&-]*)?$"#, options: .regularExpression) != nil
+            || path.range(of: #"^/repos/[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?/edit$"#, options: .regularExpression) != nil
+    }
+
     private static func safeURL(path: String, on instance: Instance) -> URL? {
-        guard knownWebPaths.contains(path),
+        guard knownWebPaths.contains(path) || isRepositoryPath(path),
             let url = URL(string: instance.url.absoluteString + path),
             url.scheme == instance.url.scheme, url.host == instance.url.host, url.port == instance.url.port
         else { return nil }

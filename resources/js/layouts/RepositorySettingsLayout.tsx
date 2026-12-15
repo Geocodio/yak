@@ -64,7 +64,20 @@ export function RepositorySettingsLayout({ header, yakConfig, active, dirtySecti
                     )}
                     <div className="flex flex-col gap-6 lg:flex-row">
                         <SectionNav header={header} active={active} dirtySections={dirtySections} />
-                        <main className="min-w-0 flex-1" data-testid="settings-main">{children}</main>
+                        <main className="min-w-0 flex-1" data-testid="settings-main">
+                            {header.canEdit || active === 'runs' ? (
+                                children
+                            ) : (
+                                <>
+                                    <p className="mb-4 text-[13px] text-muted" data-testid="settings-read-only">
+                                        Only Yak admins change repository settings. You can read them here.
+                                    </p>
+                                    <fieldset disabled className="min-w-0 border-0 p-0">
+                                        {children}
+                                    </fieldset>
+                                </>
+                            )}
+                        </main>
                     </div>
                 </div>
             </div>

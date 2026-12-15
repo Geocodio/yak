@@ -52,7 +52,7 @@ final class RepositorySettingsData
     ];
 
     /**
-     * @return array{slug: string, name: string, githubUrl: ?string, isPublic: bool, isVisibilityUnknown: bool, isActive: bool, prReviewEnabled: bool, deploymentsEnabled: bool, approval: array{level: int, mode: 'off'|'shadow'|'enforce'}, configDocsUrl: string, sections: array<int, array{slug: string, label: string, url: string}>}
+     * @return array{slug: string, name: string, githubUrl: ?string, isPublic: bool, isVisibilityUnknown: bool, isActive: bool, canEdit: bool, prReviewEnabled: bool, deploymentsEnabled: bool, approval: array{level: int, mode: 'off'|'shadow'|'enforce'}, configDocsUrl: string, sections: array<int, array{slug: string, label: string, url: string}>}
      */
     public static function header(Repository $repository): array
     {
@@ -63,6 +63,7 @@ final class RepositorySettingsData
             'isPublic' => $repository->isPublicOnGitHub(),
             'isVisibilityUnknown' => $repository->isVisibilityUnknown(),
             'isActive' => (bool) $repository->is_active,
+            'canEdit' => auth()->user()?->isAdmin() === true,
             'prReviewEnabled' => (new RepositorySettings($repository, app(RepositoryConfig::class)->fromStorage($repository)))->reviewEnabled(),
             'deploymentsEnabled' => (bool) $repository->deployments_enabled,
             'approval' => [

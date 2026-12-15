@@ -6,7 +6,7 @@ use App\Services\RepositoryConfig;
 use Illuminate\Support\Facades\Cache;
 
 beforeEach(function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->create(['is_admin' => true]));
 });
 
 test('refresh config clears the config head cache', function () {

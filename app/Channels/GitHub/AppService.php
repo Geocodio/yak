@@ -212,7 +212,7 @@ class AppService
     /**
      * Fetch a single repository's metadata (description, topics, etc.) from GitHub.
      *
-     * @return array{description: ?string, topics: array<int, string>, private: bool, language: ?string, default_branch: ?string, pushed_at: ?string}|null
+     * @return array{id: ?int, full_name: ?string, name: ?string, clone_url: ?string, description: ?string, topics: array<int, string>, private: bool, language: ?string, default_branch: ?string, pushed_at: ?string}|null
      */
     public function getRepository(int $installationId, string $repoSlug, bool $isTimeBounded = false): ?array
     {
@@ -228,6 +228,10 @@ class AppService
         }
 
         return [
+            'id' => $response->json('id'),
+            'full_name' => $response->json('full_name'),
+            'name' => $response->json('name'),
+            'clone_url' => $response->json('clone_url'),
             'description' => $response->json('description'),
             'topics' => $response->json('topics', []),
             'private' => (bool) $response->json('private', false),

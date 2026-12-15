@@ -18,7 +18,9 @@ class RepositoryAccess
 
     public function check(string $slug): RepositoryAccessResult
     {
-        $isInYak = Repository::selectable()->where('slug', $slug)->where('is_active', true)->exists();
+        $lowered = mb_strtolower($slug);
+        $known = Repository::selectable()->where(fn ($match) => $match->whereRaw('lower(slug) = ?', [$lowered])->orWhereRaw('lower(github_full_name) = ?', [$lowered]))->orderByDesc('is_active')->first(['slug', 'is_active']);
+        $isInYak = (bool) $known?->is_active;
 
         try {
             $facts = $this->github->getRepository((int) config('yak.channels.github.installation_id'), $slug, isTimeBounded: true);
@@ -36,13 +38,15 @@ class RepositoryAccess
 
         // Anyone who can see the thread sees the card, and may have no access to a private repository on GitHub.
         $isPrivate = (bool) $facts['private'];
+        $isInactive = $known !== null;
+        $reason = $isInactive ? "{$slug} is switched off in Yak. An admin can turn it back on." : "{$slug} is not connected to Yak yet. An admin can connect it.";
 
-        return new RepositoryAccessResult(false, "{$slug} is not connected to Yak yet. An admin can connect it.", RepositoryAccessResult::NOT_IN_YAK, [
+        return new RepositoryAccessResult(false, $reason, $isInactive ? RepositoryAccessResult::INACTIVE : RepositoryAccessResult::NOT_IN_YAK, [
             'description' => $isPrivate ? null : $facts['description'],
             'isPrivate' => $isPrivate,
             'language' => $isPrivate ? null : $facts['language'],
             'defaultBranch' => $isPrivate ? null : $facts['default_branch'],
             'pushedAt' => $isPrivate ? null : $facts['pushed_at'],
-        ]);
+        ], $known?->slug);
     }
 }

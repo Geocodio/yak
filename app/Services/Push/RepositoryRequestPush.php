@@ -13,16 +13,23 @@ class RepositoryRequestPush
 {
     public function __construct(private readonly PushPayloadFactory $payloads) {}
 
-    public function send(User $admin, User $asker, string $repository, string $url): void
+    /**
+     * Whether the admin got a notification: false for an admin without a device, or when sending failed.
+     */
+    public function send(User $admin, User $asker, string $repository, string $url): bool
     {
         if ($admin->routeNotificationForWebPush()->isEmpty() && $admin->routeNotificationForApns()->isEmpty()) {
-            return;
+            return false;
         }
 
         try {
             $admin->notify(new ThreadPushNotification($this->payloads->forRepositoryRequest($asker->name, $repository, $url)));
+
+            return true;
         } catch (Throwable $exception) {
             report($exception);
+
+            return false;
         }
     }
 }

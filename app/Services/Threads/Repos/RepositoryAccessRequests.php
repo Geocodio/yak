@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads\Repos;
 
+use App\DataTransferObjects\RepositoryAccessResult;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Push\RepositoryRequestPush;
@@ -23,7 +24,7 @@ class RepositoryAccessRequests
     ) {}
 
     /**
-     * Notifies every admin once and puts the asker on the card. A repeat ask within the hour changes nothing.
+     * Notifies every admin once and puts the asker, and the admins who got a notification, on the card. A repeat ask within the hour changes nothing.
      */
     public function ask(Thread $thread, User $asker, string $slug): void
     {
@@ -47,11 +48,24 @@ class RepositoryAccessRequests
             return;
         }
 
-        $this->cards->publishDenied($thread->id, (string) $card['repo'], (string) $card['role'], $card['reason'], $result, ['id' => $asker->id, 'name' => $asker->name], now()->toIso8601String());
+        $url = $result->cause === RepositoryAccessResult::INACTIVE && $result->repositorySlug !== null
+            ? route('repos.edit', $result->repositorySlug, absolute: false)
+            : route('repos.create', ['repo' => $card['repo'], 'thread' => $thread->public_id], absolute: false);
 
-        $url = route('repos.create', ['repo' => $card['repo'], 'thread' => $thread->public_id], absolute: false);
+        $notified = array_values(User::query()->admins()->whereKeyNot($asker->id)->orderBy('name')->get()
+            ->filter(fn (User $admin): bool => $this->push->send($admin, $asker, (string) $card['repo'], $url))
+            ->map(fn (User $admin): array => ['id' => $admin->id, 'name' => $admin->name])
+            ->all());
 
-        User::query()->admins()->whereKeyNot($asker->id)->each(fn (User $admin) => $this->push->send($admin, $asker, (string) $card['repo'], $url));
+        if ($notified === []) {
+            if (! ($card['noAdminNotified'] ?? false)) {
+                $this->cards->publishDenied($thread->id, (string) $card['repo'], (string) $card['role'], $card['reason'], $result, noAdminNotified: true);
+            }
+
+            return;
+        }
+
+        $this->cards->publishDenied($thread->id, (string) $card['repo'], (string) $card['role'], $card['reason'], $result, ['id' => $asker->id, 'name' => $asker->name], now()->toIso8601String(), $notified);
     }
 
     /**
@@ -73,6 +87,6 @@ class RepositoryAccessRequests
             return;
         }
 
-        $this->cards->publishDenied($thread->id, (string) $card['repo'], (string) $card['role'], $card['reason'], $result, $card['askedBy'] ?? null, $card['askedAt'] ?? null);
+        $this->cards->publishDenied($thread->id, (string) $card['repo'], (string) $card['role'], $card['reason'], $result);
     }
 }

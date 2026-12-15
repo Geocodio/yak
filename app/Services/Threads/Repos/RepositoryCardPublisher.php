@@ -46,13 +46,28 @@ class RepositoryCardPublisher
     }
 
     /**
-     * The card for a repository Yak cannot reach. `cause` is `not_in_yak` or `app_missing`; `github` carries the facts
-     * the GitHub app can see; `admins` are the people who can connect it; `askedBy` and `askedAt` say a member asked them.
+     * The card for a repository Yak cannot reach. `cause` is `not_in_yak`, `inactive` or `app_missing`; `github` carries
+     * the facts the GitHub app can see; `repositorySlug` is the stored repository when it is switched off; `admins` are
+     * the people who can connect it, or the ones a member asked; `askedBy` and `askedAt` say a member asked them;
+     * `noAdminNotified` says an ask reached nobody.
+     *
+     * A denial that carries no ask of its own keeps the ask of the newest card for the repository, so a repeated denial
+     * neither shows the ask button again nor asks the admins again.
      *
      * @param  array{id: int, name: string}|null  $askedBy
+     * @param  list<array{id: int, name: string}>|null  $admins
      */
-    public function publishDenied(int $threadId, string $slug, string $role, ?string $reason, RepositoryAccessResult $result, ?array $askedBy = null, ?string $askedAt = null): void
+    public function publishDenied(int $threadId, string $slug, string $role, ?string $reason, RepositoryAccessResult $result, ?array $askedBy = null, ?string $askedAt = null, ?array $admins = null, bool $noAdminNotified = false): void
     {
+        $previous = $askedBy === null && $askedAt === null && ! $noAdminNotified ? $this->latest($threadId, $slug) : null;
+
+        if ($previous !== null && ($previous['state'] ?? null) === 'no_access') {
+            $askedBy = $previous['askedBy'] ?? null;
+            $askedAt = $previous['askedAt'] ?? null;
+            $admins ??= $askedAt !== null ? ($previous['admins'] ?? null) : null;
+            $noAdminNotified = (bool) ($previous['noAdminNotified'] ?? false);
+        }
+
         $this->append($threadId, [
             'id' => null,
             'repo' => $slug,
@@ -66,10 +81,12 @@ class RepositoryCardPublisher
             'error' => $result->reason,
             'cause' => $result->cause,
             'github' => $result->github,
-            'admins' => User::query()->admins()->orderBy('name')->get(['id', 'name'])->map(fn (User $admin): array => ['id' => $admin->id, 'name' => $admin->name])->all(),
+            'repositorySlug' => $result->repositorySlug,
+            'admins' => $admins ?? User::query()->admins()->orderBy('name')->get(['id', 'name'])->map(fn (User $admin): array => ['id' => $admin->id, 'name' => $admin->name])->all(),
             'installUrl' => $result->cause === RepositoryAccessResult::APP_MISSING ? $this->installUrl() : null,
             'askedBy' => $askedBy,
             'askedAt' => $askedAt,
+            'noAdminNotified' => $noAdminNotified,
         ]);
     }
 
@@ -102,10 +119,13 @@ class RepositoryCardPublisher
      */
     public function latest(int $threadId, string $slug): ?array
     {
-        $events = ThreadEvent::query()->where('thread_id', $threadId)->where('type', 'repository')->orderByDesc('sequence')->get();
-        $event = $events->first(fn (ThreadEvent $event): bool => mb_strtolower((string) ($event->payload['repo'] ?? '')) === mb_strtolower($slug));
+        return $this->latestEvent($threadId, $slug)?->payload;
+    }
 
-        return $event?->payload;
+    public function latestEvent(int $threadId, string $slug): ?ThreadEvent
+    {
+        return ThreadEvent::query()->where('thread_id', $threadId)->where('type', 'repository')->orderByDesc('sequence')->get()
+            ->first(fn (ThreadEvent $event): bool => mb_strtolower((string) ($event->payload['repo'] ?? '')) === mb_strtolower($slug));
     }
 
     /**

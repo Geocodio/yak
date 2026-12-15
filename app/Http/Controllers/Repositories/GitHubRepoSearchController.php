@@ -35,15 +35,26 @@ class GitHubRepoSearchController extends Controller
      */
     public function addable(string $fullName): ?array
     {
-        [$repos] = $this->installationRepos();
+        $installationId = (int) config('yak.channels.github.installation_id');
 
-        foreach ($this->filteredRepos($repos, Str::after($fullName, '/')) as $repo) {
-            if (strcasecmp($repo['fullName'], $fullName) === 0) {
-                return $repo;
-            }
+        try {
+            $facts = $installationId === 0 ? null : app(GitHubAppService::class)->getRepository($installationId, $fullName, isTimeBounded: true);
+        } catch (\Throwable) {
+            $facts = null;
         }
 
-        return null;
+        if ($facts === null || ! is_string($facts['full_name'] ?? null)) {
+            return null;
+        }
+
+        $repos = [[
+            'id' => $facts['id'], 'full_name' => $facts['full_name'], 'name' => $facts['name'] ?? Str::after($facts['full_name'], '/'),
+            'description' => $facts['description'], 'default_branch' => $facts['default_branch'] ?? 'main',
+            'clone_url' => $facts['clone_url'] ?? "https://github.com/{$facts['full_name']}.git",
+            'private' => $facts['private'], 'language' => $facts['language'], 'pushed_at' => $facts['pushed_at'],
+        ]];
+
+        return $this->filteredRepos($repos, '')[0] ?? null;
     }
 
     /**
@@ -85,14 +96,14 @@ class GitHubRepoSearchController extends Controller
     {
         // Match on both keys: a repository renamed on GitHub is still
         // tracked under its original slug, and must not look addable.
-        $alreadyAdded = array_flip(array_merge(
+        $alreadyAdded = array_flip(array_map(strtolower(...), array_merge(
             Repository::pluck('slug')->all(),
             Repository::whereNotNull('github_full_name')->pluck('github_full_name')->all(),
-        ));
+        )));
 
         $available = array_filter(
             $repos,
-            fn (array $repo): bool => ! isset($alreadyAdded[$repo['full_name']]),
+            fn (array $repo): bool => ! isset($alreadyAdded[strtolower($repo['full_name'])]),
         );
 
         if ($query !== '') {

@@ -153,13 +153,14 @@ export function RepositoryAccessCard({
     }
 
     const isAppMissing = card.cause === 'app_missing';
+    const isInactive = card.cause === 'inactive';
     const admins = card.admins ?? [];
     const isAsked = card.askedAt != null;
     const canAsk = !isAdmin && onAsk !== undefined && !isAsked;
-    const lead = isAppMissing ? 'The GitHub app needs access first' : isAdmin ? 'One step left before Yak can work here' : 'One step left, and an admin takes it';
+    const lead = isAppMissing ? 'The GitHub app needs access first' : isInactive ? (isAdmin ? 'Switched off in Yak' : 'Switched off, and an admin turns it on') : isAdmin ? 'One step left before Yak can work here' : 'One step left, and an admin takes it';
 
     return (
-        <div className="ml-9 overflow-hidden rounded-card border border-hair bg-panel text-[13px]" data-testid={`repository-card-${card.repo}`} data-state="no_access" data-cause={isAppMissing ? 'app_missing' : 'not_in_yak'}>
+        <div className="ml-9 overflow-hidden rounded-card border border-hair bg-panel text-[13px]" data-testid={`repository-card-${card.repo}`} data-state="no_access" data-cause={isAppMissing ? 'app_missing' : isInactive ? 'inactive' : 'not_in_yak'}>
             <RepositoryObject card={card} />
             <div className="px-3.5 pb-3.5 pt-3">
                 <p className="mb-2.5 font-semibold" data-testid="repository-lead">
@@ -171,7 +172,7 @@ export function RepositoryAccessCard({
                         testId="repository-check-yak"
                         status={isAppMissing ? 'waiting' : 'todo'}
                         label="Set up in Yak"
-                        detail={isAppMissing ? 'After the app' : isAdmin ? 'Not connected yet' : isAsked ? `Asked ${namesOf(admins)}` : 'Needs an admin'}
+                        detail={isAppMissing ? 'After the app' : isInactive ? 'Switched off' : isAdmin ? 'Not connected yet' : isAsked ? `Asked ${namesOf(admins)}` : 'Needs an admin'}
                     />
                 </ul>
 
@@ -188,24 +189,36 @@ export function RepositoryAccessCard({
                             Check again
                         </Button>
                     )}
-                    {!isAppMissing && isAdmin && (
+                    {!isAppMissing && !isInactive && isAdmin && (
                         <Link href={repos.create.url({ query: { repo: card.repo, thread: threadId } })} data-testid="repository-connect">
                             <Button variant="primary" tabIndex={-1} icon={<Link2 size={14} />}>
                                 Connect <span className="font-mono text-[12.5px]">{name(card.repo)}</span>
                             </Button>
                         </Link>
                     )}
+                    {isInactive && isAdmin && card.repositorySlug && (
+                        <Link href={repos.edit.url(card.repositorySlug)} data-testid="repository-turn-on">
+                            <Button variant="primary" tabIndex={-1} icon={<Link2 size={14} />}>
+                                Turn it back on
+                            </Button>
+                        </Link>
+                    )}
                     {canAsk && (
                         <>
                             <Button variant={isAppMissing ? 'secondary' : 'primary'} icon={<Send size={13} />} onClick={() => onAsk(card.repo)} data-testid="repository-ask-admin">
-                                Ask an admin to connect it
+                                {isInactive ? 'Ask an admin to turn it on' : 'Ask an admin to connect it'}
                             </Button>
                             {admins.length > 0 && <Avatars admins={admins} />}
                         </>
                     )}
                 </div>
 
-                {!isAppMissing && isAdmin && <p className="mt-1.5 text-[12px] text-faint">Yak continues this request once it&apos;s connected.</p>}
+                {!isAppMissing && isAdmin && <p className="mt-1.5 text-[12px] text-faint">{isInactive ? "Yak continues this request once it's switched on and set up." : "Yak continues this request once it's connected."}</p>}
+                {!isAdmin && card.noAdminNotified && !isAsked && (
+                    <p className="mt-2 text-[12.5px] text-muted" data-testid="repository-no-admin-notified">
+                        No admin can get a notification yet. Send them this thread&apos;s link.
+                    </p>
+                )}
                 {!isAppMissing && !isAdmin && !isAsked && <p className="mt-1.5 text-[12px] text-faint">They get a notification with a connect button. Your request waits here.</p>}
                 {!isAdmin && isAsked && (
                     <p className="mt-3 flex items-center gap-2 text-[12.5px] text-muted" data-testid="repository-asked">

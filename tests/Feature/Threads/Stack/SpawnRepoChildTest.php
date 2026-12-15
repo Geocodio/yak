@@ -16,6 +16,7 @@ use App\Models\YakTask;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Stacks\StackToolRouter;
 use App\Services\Threads\Repos\RepositoryAccess;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
 function allowRepositoryAccess(bool $allowed = true, string $reason = 'Install the Yak GitHub app on this repository, or ask an admin.'): void
@@ -85,6 +86,30 @@ it('returns an error result and creates nothing for an unreachable repo', functi
     Queue::assertNotPushed(StartChildThreadJob::class);
     $card = DB::table('thread_events')->where('thread_id', $parent->id)->where('type', 'repository')->first();
     expect(json_decode($card->payload, true))->toMatchArray(['repo' => 'acme/unknown', 'state' => 'no_access']);
+});
+
+it('refuses a limited thread\'s sub-thread in another repo before any card or GitHub call', function () {
+    Queue::fake();
+    Http::fake();
+    $parent = repoFanOutParent();
+    DB::table('threads')->where('id', $parent->id)->update(['has_public_repo_limits' => true]);
+    $parent->refresh();
+    app()->forgetInstance(RepositoryAccess::class);
+
+    $result = app(StackToolRouter::class)->handle($parent, new YakToolCall('c1', 'spawn_thread', ['name' => 'x', 'kind' => 'implement', 'brief' => 'Go.', 'repo' => 'acme/secret']));
+
+    expect($result->isError)->toBeTrue();
+    expect(DB::table('thread_events')->where('thread_id', $parent->id)->where('type', 'repository')->exists())->toBeFalse();
+    Http::assertNothingSent();
+});
+
+it('finds a repository without regard to the case it was typed in', function () {
+    $parent = repoFanOutParent();
+    Repository::factory()->create(['slug' => 'Acme/Docs']);
+
+    $child = app(ChildSpawner::class)->spawn($parent, 'docs', 'Go.', ThreadKind::Implement, null, null, 'acme/docs');
+
+    expect($child->repo)->toBe('Acme/Docs');
 });
 
 it('refuses a person\'s own sub-thread in an unreachable repo without a card', function () {

@@ -38,7 +38,7 @@ it('shows the approval settings page', function () {
     fakeYakFiles([]);
     fakeBranchProtection(true);
 
-    $this->actingAs(User::factory()->create())->get(route('repos.approvals.show', $repository))
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->get(route('repos.approvals.show', $repository))
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('Repositories/Approvals')
             ->where('approval.level', 1)
@@ -57,7 +57,7 @@ it('reports unknown required checks when GitHub fails', function () {
     fakeBranchProtectionFailure();
     Exceptions::fake();
 
-    $this->actingAs(User::factory()->create())->get(route('repos.approvals.show', $repository))
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->get(route('repos.approvals.show', $repository))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->loadDeferredProps('approvals-github', fn (AssertableInertia $reload) => $reload
@@ -68,7 +68,7 @@ it('lists version 2 concerns', function () {
     $repository = Repository::factory()->create();
     fakeYakFiles(['risk-profile.yml' => concernsYaml()]);
 
-    $this->actingAs(User::factory()->create())->get(route('repos.approvals.show', $repository))
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->get(route('repos.approvals.show', $repository))
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('concerns.state', 'ready')
             ->where('concerns.items.0.name', 'Customer charges and Stripe writes'));
@@ -78,7 +78,7 @@ it('reports a missing concerns file', function () {
     $repository = Repository::factory()->create();
     fakeYakFiles([]);
 
-    $this->actingAs(User::factory()->create())->get(route('repos.approvals.show', $repository))
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->get(route('repos.approvals.show', $repository))
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('concerns.state', 'missing')
             ->where('concerns.items', []));
@@ -86,7 +86,7 @@ it('reports a missing concerns file', function () {
 
 it('saves a level and records who changed it', function () {
     $repository = Repository::factory()->create();
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_admin' => true]);
 
     $this->actingAs($user)->put(route('repos.approvals.update', $repository), ['level' => 3, 'mode' => 'shadow'])
         ->assertSessionHasNoErrors();
@@ -102,7 +102,7 @@ it('arms when the branch has required checks', function () {
     $repository = Repository::factory()->create();
     fakeBranchProtection(true);
 
-    $this->actingAs(User::factory()->create())->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
         ->assertSessionHasNoErrors();
 
     expect($repository->refresh()->approval_mode)->toBe('enforce')
@@ -113,7 +113,7 @@ it('refuses to arm without required checks', function () {
     $repository = Repository::factory()->create();
     fakeBranchProtection(false);
 
-    $this->actingAs(User::factory()->create())->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
         ->assertSessionHasErrors('mode');
 
     expect($repository->refresh()->approval_level)->toBe(1)
@@ -124,7 +124,7 @@ it('arms without requiring stale approval dismissal', function () {
     $repository = Repository::factory()->create();
     fakeBranchProtection(true);
 
-    $this->actingAs(User::factory()->create())->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
         ->assertSessionHasNoErrors();
 
     expect($repository->refresh()->approval_level)->toBe(2);
@@ -144,7 +144,7 @@ it('refuses to arm when GitHub fails', function () {
     fakeBranchProtectionFailure();
     Exceptions::fake();
 
-    $this->actingAs(User::factory()->create())->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
         ->assertSessionHasErrors('mode');
 
     expect($repository->refresh()->approval_level)->toBe(1);
@@ -154,7 +154,7 @@ it('stores level 1 as shadow', function () {
     $repository = Repository::factory()->create();
     $repository->setApproval(4, 'enforce', null);
 
-    $this->actingAs(User::factory()->create())->put(route('repos.approvals.update', $repository), ['level' => 1, 'mode' => 'enforce'])
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->put(route('repos.approvals.update', $repository), ['level' => 1, 'mode' => 'enforce'])
         ->assertSessionHasNoErrors();
 
     $repository->refresh();
@@ -172,7 +172,7 @@ it('counts shadow decisions at the live level', function () {
     settingsShadowReview($repository, ['mode' => 'off', 'level' => 2, 'candidate' => 'APPROVE']);
     settingsShadowReview($repository, ['mode' => 'shadow', 'level' => 4, 'candidate' => 'APPROVE']);
 
-    $this->actingAs(User::factory()->create())->get(route('repos.approvals.show', $repository))
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->get(route('repos.approvals.show', $repository))
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('shadow.reviews', 3)
             ->where('shadow.wouldApprove', 2)
@@ -186,7 +186,7 @@ it('lets an armed repository tighten while GitHub is down', function () {
     fakeBranchProtectionFailure();
     Exceptions::fake();
 
-    $this->actingAs(User::factory()->create())->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
         ->assertSessionHasNoErrors();
 
     $repository->refresh();
@@ -199,7 +199,7 @@ it('still refuses to arm while GitHub is down', function () {
     fakeBranchProtectionFailure();
     Exceptions::fake();
 
-    $this->actingAs(User::factory()->create())->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
         ->assertSessionHasErrors('mode');
 
     expect($repository->fresh()->approval_mode)->toBe('shadow');
@@ -208,11 +208,11 @@ it('still refuses to arm while GitHub is down', function () {
 it('shows the command line as the changer when the user was deleted', function () {
     $repository = Repository::factory()->create();
     fakeYakFiles([]);
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_admin' => true]);
     $repository->setApproval(3, 'shadow', $user);
     $user->delete();
 
-    $this->actingAs(User::factory()->create())->get(route('repos.approvals.show', $repository))
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->get(route('repos.approvals.show', $repository))
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('approval.changedBy', null)
             ->whereNot('approval.changedAt', null));
