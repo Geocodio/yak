@@ -6,9 +6,11 @@ use App\Models\CoOwnerRequest;
 use App\Models\Device;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadAccessRequest;
 use App\Models\ThreadShare;
 use App\Models\ThreadView;
 use App\Models\YakTask;
+use App\Observers\NeedsYouNudgeObserver;
 use App\Observers\ThreadBlockedPushObserver;
 use App\Observers\ThreadLiveActivityObserver;
 use App\Observers\WidgetReloadObserver;
@@ -26,6 +28,10 @@ class PushServiceProvider extends ServiceProvider
 
         foreach ([Thread::class, TaskRun::class, ThreadView::class, ThreadShare::class, YakTask::class, CoOwnerRequest::class] as $model) {
             $model::observe(WidgetReloadObserver::class);
+        }
+
+        foreach ([Thread::class, TaskRun::class, ThreadShare::class, YakTask::class, CoOwnerRequest::class, ThreadAccessRequest::class] as $model) {
+            $model::observe(NeedsYouNudgeObserver::class);
         }
 
         RateLimiter::for('app-push-test', function (Request $request): Limit {
