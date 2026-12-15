@@ -22,8 +22,9 @@ trait ResolvesLinearAccessToken
         try {
             return $connection->freshAccessToken(app(OAuthService::class));
         } catch (LinearOAuthRefreshFailedException $e) {
-            Log::warning(class_basename(static::class) . ' skipped: refresh failed', [
-                'message' => $e->getMessage(),
+            $channel = $this->refreshFailureLogChannel();
+            ($channel === null ? Log::driver() : Log::channel($channel))->warning($this->refreshFailureLogMessage(), [
+                $this->refreshFailureContextKey() => $e->getMessage(),
             ]);
 
             return null;
@@ -36,6 +37,11 @@ trait ResolvesLinearAccessToken
     protected function refreshFailureLogChannel(): ?string
     {
         return null;
+    }
+
+    protected function refreshFailureContextKey(): string
+    {
+        return 'message';
     }
 
     protected function refreshFailureLogMessage(): string

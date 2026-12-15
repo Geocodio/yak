@@ -1,11 +1,14 @@
 <?php
 
+use App\Channels\Linear\IssueFetcher;
 use App\Channels\Linear\LinearIssueClient;
+use App\Channels\Linear\NotificationDriver;
 use App\Channels\Linear\WorkflowStateResolver;
 use App\Models\LinearOauthConnection;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 function linearIssueNode(array $overrides = []): array
 {
@@ -144,4 +147,30 @@ it('resolves the done state of the ticket team', function () {
     ]]]]]])]);
 
     expect(app(WorkflowStateResolver::class)->doneForIssue('issue-uuid-001'))->toBe('state-done');
+});
+
+function expireLinearConnectionWithoutRefreshToken(): void
+{
+    LinearOauthConnection::query()->delete();
+    LinearOauthConnection::factory()->create(['refresh_token' => null, 'expires_at' => now()->subMinute()]);
+}
+
+it('logs a failed token refresh from the notification driver to the default channel', function () {
+    expireLinearConnectionWithoutRefreshToken();
+    Log::shouldReceive('driver')->once()->andReturnSelf();
+    Log::shouldReceive('warning')->once()->with('LinearNotificationDriver skipped: refresh failed', Mockery::on(
+        fn (array $context): bool => array_keys($context) === ['message'],
+    ));
+
+    app(NotificationDriver::class)->postAgentActivity('session-1', 'thought', 'hello');
+});
+
+it('logs a failed token refresh from the issue fetcher to the yak channel', function () {
+    expireLinearConnectionWithoutRefreshToken();
+    Log::shouldReceive('channel')->with('yak')->once()->andReturnSelf();
+    Log::shouldReceive('warning')->once()->with('LinearIssueFetcher: OAuth refresh failed', Mockery::on(
+        fn (array $context): bool => array_keys($context) === ['error'],
+    ));
+
+    app(IssueFetcher::class)->labelNames('ENG-1');
 });

@@ -227,6 +227,11 @@ class IssueFetcher
         return 'yak';
     }
 
+    protected function refreshFailureContextKey(): string
+    {
+        return 'error';
+    }
+
     protected function refreshFailureLogMessage(): string
     {
         return 'LinearIssueFetcher: OAuth refresh failed';
