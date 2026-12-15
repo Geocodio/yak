@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Api\App\Threads\PullRequestController::store
-* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:27
+* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:28
 * @route '/api/app/v1/threads/{thread}/pull-request'
 */
 export const store = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\PullRequestController::store
-* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:27
+* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:28
 * @route '/api/app/v1/threads/{thread}/pull-request'
 */
 store.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ store.url = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\PullRequestController::store
-* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:27
+* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:28
 * @route '/api/app/v1/threads/{thread}/pull-request'
 */
 store.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -59,7 +59,7 @@ store.post = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\PullRequestController::index
-* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:51
+* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:48
 * @route '/api/app/v1/threads/{thread}/pull-requests'
 */
 export const index = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -74,7 +74,7 @@ index.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\PullRequestController::index
-* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:51
+* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:48
 * @route '/api/app/v1/threads/{thread}/pull-requests'
 */
 index.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -107,7 +107,7 @@ index.url = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\PullRequestController::index
-* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:51
+* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:48
 * @route '/api/app/v1/threads/{thread}/pull-requests'
 */
 index.get = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -117,7 +117,7 @@ index.get = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\PullRequestController::index
-* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:51
+* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:48
 * @route '/api/app/v1/threads/{thread}/pull-requests'
 */
 index.head = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -127,7 +127,7 @@ index.head = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\PullRequestController::order
-* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:62
+* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:59
 * @route '/api/app/v1/threads/{thread}/pull-requests/order'
 */
 export const order = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -142,7 +142,7 @@ order.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\PullRequestController::order
-* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:62
+* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:59
 * @route '/api/app/v1/threads/{thread}/pull-requests/order'
 */
 order.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -175,7 +175,7 @@ order.url = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\PullRequestController::order
-* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:62
+* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:59
 * @route '/api/app/v1/threads/{thread}/pull-requests/order'
 */
 order.put = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -185,7 +185,7 @@ order.put = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\PullRequestController::fix
-* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:74
+* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:71
 * @route '/api/app/v1/threads/{thread}/pull-requests/{repository}/fix'
 */
 export const fix = (args: { thread: string | { public_id: string }, repository: string | number } | [thread: string | { public_id: string }, repository: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -200,7 +200,7 @@ fix.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\PullRequestController::fix
-* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:74
+* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:71
 * @route '/api/app/v1/threads/{thread}/pull-requests/{repository}/fix'
 */
 fix.url = (args: { thread: string | { public_id: string }, repository: string | number } | [thread: string | { public_id: string }, repository: string | number ], options?: RouteQueryOptions) => {
@@ -228,7 +228,7 @@ fix.url = (args: { thread: string | { public_id: string }, repository: string | 
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\PullRequestController::fix
-* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:74
+* @see app/Http/Controllers/Api/App/Threads/PullRequestController.php:71
 * @route '/api/app/v1/threads/{thread}/pull-requests/{repository}/fix'
 */
 fix.post = (args: { thread: string | { public_id: string }, repository: string | number } | [thread: string | { public_id: string }, repository: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
