@@ -9,6 +9,8 @@ it('warns on pull requests without an entry and keeps the body out of the script
     $trigger = $workflow['on'] ?? $workflow[true];
     expect($trigger['pull_request']['types'])->toContain('edited');
 
+    expect($workflow['jobs']['changelog']['if'])->toBe("github.event.pull_request.user.login != 'dependabot[bot]'");
+
     $step = collect($workflow['jobs']['changelog']['steps'])->firstWhere('id', 'entries');
     expect($step['env']['PULL_REQUEST_BODY'])->toBe('${{ github.event.pull_request.body }}')
         ->and($step['run'])->not->toContain('github.event.pull_request.body')
@@ -36,4 +38,9 @@ it('tells agents how to write a changelog entry', function () {
     $agents = file_get_contents(base_path('AGENTS.md'));
 
     expect($agents)->toContain('No changelog:')->toContain('changelog/');
+});
+
+it('uses the first parent when it dates entries from git', function () {
+    expect(file_get_contents(base_path('scripts/changelog-released.sh')))->toContain('--first-parent')
+        ->and(file_get_contents(base_path('app/Support/Changelog/ChangelogReleaseDates.php')))->toContain("'--first-parent'");
 });

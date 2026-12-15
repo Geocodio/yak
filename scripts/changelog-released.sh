@@ -7,7 +7,7 @@ separator=""
 body=""
 for file in changelog/*.md; do
     [ "$(basename "$file")" = "README.md" ] && continue
-    released=$(git log --diff-filter=A --format=%cI --reverse -- "$file" | head -1)
+    released=$(git log --first-parent --diff-filter=A --format=%cI --reverse -- "$file" | head -1)
     [ -z "$released" ] && continue
     body+=$(printf '%s"%s": "%s"' "$separator" "$(basename "$file" .md)" "$released")
     separator=", "

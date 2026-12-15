@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Support\Changelog\Changelog;
 use Illuminate\Support\Facades\File;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -57,7 +58,35 @@ it('passes the previous visit and records this one', function (): void {
     $this->actingAs($user)->get(route('changelog'))
         ->assertInertia(fn (Assert $page) => $page->where('lastSeenAt', fn (string $value) => str_starts_with($value, '2026-12-11T09:00:00')));
 
+    expect($user->refresh()->changelog_seen_at->toDateTimeString())->toBe(Changelog::entries()->first()->releasedAt->setTimezone(config('app.timezone'))->toDateTimeString());
+});
+
+it('records now when there are no entries', function (): void {
+    config(['yak.changelog.path' => base_path('tests/Fixtures/changelog/empty')]);
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->get(route('changelog'))->assertOk();
+
     expect($user->refresh()->changelog_seen_at->toDateTimeString())->toBe('2026-12-12 15:00:00');
+});
+
+it('does not record a visit that Inertia answers with a version conflict', function (): void {
+    $user = User::factory()->create(['changelog_seen_at' => '2026-12-01 00:00:00']);
+
+    $this->actingAs($user)
+        ->get(route('changelog'), ['X-Inertia' => 'true', 'X-Inertia-Version' => 'an-older-build'])
+        ->assertStatus(409);
+
+    expect($user->refresh()->changelog_seen_at->toDateTimeString())->toBe('2026-12-01 00:00:00');
+});
+
+it('skips the unread check on a partial reload', function (): void {
+    $this->actingAs(User::factory()->create(['changelog_seen_at' => '2026-12-01 00:00:00']));
+    $version = $this->get(route('observations'))->viewData('page')['version'];
+
+    $this->get(route('observations'), ['X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Inertia-Partial-Component' => 'Observations/Index', 'X-Inertia-Partial-Data' => 'nav'])
+        ->assertOk()
+        ->assertJsonMissingPath('props.changelogUnread');
 });
 
 it('has no last visit for a first visit', function (): void {
