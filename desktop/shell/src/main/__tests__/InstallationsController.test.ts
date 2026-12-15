@@ -126,4 +126,14 @@ describe('InstallationsController', () => {
         expect(await controller.load()).toBe('unavailable');
         expect(calls).toEqual(['show']);
     });
+
+    it('aRepeatedEmptyAnswerOpensConnectOnlyOnce', async () => {
+        const { controller, calls } = setup([
+            { installations: [], defaultInstallation: null },
+            { installations: [], defaultInstallation: null },
+        ]);
+        await controller.load();
+        await controller.refresh();
+        expect(calls.filter((call) => call === 'connect')).toHaveLength(1);
+    });
 });

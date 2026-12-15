@@ -23,6 +23,8 @@ export type NoticeDependencies = {
     hasTab(tabId: number): boolean;
     installationIdOfTab(tabId: number): string | null;
     activeTabId(): number | null;
+    /** True while the tab's page is in HTML fullscreen: its notice stays out of sight until that ends. */
+    isHeldHidden(tabId: number): boolean;
     /** Gives the keyboard back to the tab's page once its notice is gone. */
     focusTab(tabId: number): void;
     /** A `yak-notice:` link in a notice page was followed. */
@@ -68,8 +70,9 @@ export class Notices {
         this.kinds.set(tabId, page);
         dependencies.addToWindow(notice);
         dependencies.layout();
-        notice.setVisible(tabId === dependencies.activeTabId());
-        if (tabId === dependencies.activeTabId()) notice.webContents.focus();
+        const isShown = tabId === dependencies.activeTabId() && !dependencies.isHeldHidden(tabId);
+        notice.setVisible(isShown);
+        if (isShown) notice.webContents.focus();
         notice.webContents.on('will-navigate', (event, url) => {
             if (!url.startsWith('yak-notice:')) return;
             event.preventDefault();

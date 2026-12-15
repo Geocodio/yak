@@ -67,13 +67,15 @@ export class InstallationsController {
 
     /** The window shows with an installation, and stays hidden behind Yak Quick's connect window without one. */
     private applyWindowVisibility(count: number): void {
-        const wasEmpty = this.lastCount === 0;
+        const previousCount = this.lastCount;
+        const wasEmpty = previousCount === 0;
         const isFirstOrChanged = this.lastCount === null || wasEmpty || count === 0;
         this.lastCount = count;
         const decision = decideWindowVisibility({ installationsState: this.state, count });
         if (decision === 'hidden-connect') {
             this.dependencies.hideWindow();
-            this.dependencies.openConnect();
+            // Only the change into an empty list opens it; a repeated empty answer leaves an open or closed connect window as it is.
+            if (!wasEmpty) this.dependencies.openConnect();
         } else if (decision === 'show' && isFirstOrChanged) {
             this.dependencies.showWindow({ steal: wasEmpty });
         }

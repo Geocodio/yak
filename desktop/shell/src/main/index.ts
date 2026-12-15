@@ -27,10 +27,13 @@ app.on('open-url', (event, url) => {
 });
 
 /** Shows the main window, or Yak Quick's connect window with no installation; one that was destroyed (a close after Restart to update did not quit) ends the app. */
-function showMainWindow(): void {
-    if (shell === null) return;
-    if (decideShowWindow(shell.window.isDestroyed()) === 'quit') app.quit();
-    else shell.showOrConnect();
+function showMainWindow(): 'show' | 'connect' | 'wait' | 'quit' | 'none' {
+    if (shell === null) return 'none';
+    if (decideShowWindow(shell.window.isDestroyed()) === 'quit') {
+        app.quit();
+        return 'quit';
+    }
+    return shell.showOrConnect();
 }
 
 function startQuick(): Promise<void> {
@@ -51,8 +54,8 @@ if (!app.requestSingleInstanceLock()) {
     app.quit();
 } else {
     app.on('second-instance', () => {
-        showMainWindow();
-        app.focus({ steal: true });
+        // Focus is taken only when the window actually came up; the connect window brings itself forward.
+        if (showMainWindow() === 'show') app.focus({ steal: true });
     });
 
     app.whenReady().then(() => {
@@ -71,7 +74,7 @@ if (!app.requestSingleInstanceLock()) {
     });
 }
 
-app.on('activate', showMainWindow);
+app.on('activate', () => void showMainWindow());
 
 app.on('will-quit', () => quickLink.close());
 

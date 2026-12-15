@@ -25,7 +25,7 @@ export class FakeView {
 }
 
 /** The notices of a fake window, as the shell wires them. */
-export function fakeNoticeDependencies(overrides: { activeTabId?: number | null; tabIds?: number[] } = {}): {
+export function fakeNoticeDependencies(overrides: { activeTabId?: number | null; tabIds?: number[]; heldHiddenTabIds?: number[] } = {}): {
     dependencies: ConstructorParameters<typeof import('../notices/Notices').Notices>[0];
     created: FakeView[];
     actions: [number, string][];
@@ -49,6 +49,7 @@ export function fakeNoticeDependencies(overrides: { activeTabId?: number | null;
             hasTab: (tabId) => tabIds.includes(tabId),
             installationIdOfTab: () => 'installation-a',
             activeTabId: () => overrides.activeTabId ?? 1,
+            isHeldHidden: (tabId) => overrides.heldHiddenTabIds?.includes(tabId) ?? false,
             focusTab: () => undefined,
             onAction: (tabId, action) => actions.push([tabId, action]),
         },

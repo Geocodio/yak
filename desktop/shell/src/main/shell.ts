@@ -4,6 +4,7 @@ import { acceptTabStatus, isBridgeSender, isTrustedSender, withTabStatuses, type
 import { resolveAppUrl } from './config';
 import { InstallationSet } from './installations/InstallationSet';
 import { InstallationsController } from './installations/InstallationsController';
+import { HtmlFullscreen } from './htmlFullscreen';
 import { decideFullscreenLayout } from './fullscreenLayout';
 import { decideShowWindow, decideWindowVisibility, QuitGuard, restartToUpdate } from './windowClose';
 import { LoadWatcher } from './connection/LoadWatcher';
@@ -37,7 +38,7 @@ export type Shell = {
     /** A new tab on the active installation's home page. */
     newTab(): void;
     /** Dock click or a second start: shows the window with an installation, opens Yak Quick's connect window without one. */
-    showOrConnect(): void;
+    showOrConnect(): 'show' | 'connect' | 'wait';
     /** Opens a `yak-desktop://open` address; anything the policy refuses is dropped. */
     openDeepLink(url: string): Promise<void>;
     reloadActiveTab(): void;
@@ -114,6 +115,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         hasTab: (tabId) => tabs.state.tabs.some((tab) => tab.id === tabId),
         installationIdOfTab: (tabId) => tabs.state.tabs.find((tab) => tab.id === tabId)?.installationId ?? null,
         activeTabId: () => activeTabId,
+        isHeldHidden: (tabId) => htmlFullscreen.tabId === tabId,
         focusTab: (tabId) => views.get(tabId)?.webContents.focus(),
         onAction: (tabId, action) =>
             handleNoticeAction(
@@ -202,45 +204,24 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         tabStrip.setBounds({ x: 0, y: 0, width, height: TAB_STRIP_HEIGHT });
         const below = decideFullscreenLayout({ content: { width, height }, isHtmlFullscreen: false, stripHeight: TAB_STRIP_HEIGHT }).page;
         for (const view of [...views.values(), ...notices.views.values()]) view.setBounds(below);
-        if (htmlFullscreen === null) return;
+        if (htmlFullscreen.tabId === null) return;
         const fullscreen = decideFullscreenLayout({ content: { width, height }, isHtmlFullscreen: true, stripHeight: TAB_STRIP_HEIGHT });
         views.get(htmlFullscreen.tabId)?.setBounds(fullscreen.page);
     }
 
-    /** The tab whose page is in HTML fullscreen, and whether the window was in full screen before. */
-    let htmlFullscreen: { tabId: number; wasWindowFullScreen: boolean } | null = null;
-
-    function exitPageFullscreen(view: WebContentsView): void {
-        void view.webContents.executeJavaScript('document.fullscreenElement && document.exitFullscreen()').catch(() => undefined);
-    }
-
-    function enterHtmlFullscreen(tabId: number): void {
-        const view = views.get(tabId);
-        if (view === undefined) return;
-        // Only the active tab fills the window; another tab's page is told to leave fullscreen again.
-        if (tabId !== activeTabId || htmlFullscreen !== null) {
-            exitPageFullscreen(view);
-            return;
-        }
-        htmlFullscreen = { tabId, wasWindowFullScreen: window.isFullScreen() };
-        tabStrip.setVisible(false);
-        notices.views.get(tabId)?.setVisible(false);
-        window.setFullScreen(true);
-        layout();
-    }
-
-    /** Puts the strip, the layout and the window's earlier full-screen state back. */
-    function leaveHtmlFullscreen(): void {
-        const state = htmlFullscreen;
-        if (state === null) return;
-        htmlFullscreen = null;
-        tabStrip.setVisible(true);
-        notices.views.get(state.tabId)?.setVisible(state.tabId === activeTabId);
-        if (!window.isDestroyed()) {
-            window.setFullScreen(state.wasWindowFullScreen);
-            layout();
-        }
-    }
+    const htmlFullscreen = new HtmlFullscreen({
+        activeTabId: () => activeTabId,
+        isWindowFullScreen: () => window.isFullScreen(),
+        isWindowAlive: () => !window.isDestroyed(),
+        setWindowFullScreen: (isFullScreen) => window.setFullScreen(isFullScreen),
+        setStripVisible: (isVisible) => tabStrip.setVisible(isVisible),
+        setNoticeVisible: (tabId, isVisible) => notices.views.get(tabId)?.setVisible(isVisible),
+        exitPage: (tabId) => {
+            void views.get(tabId)?.webContents.executeJavaScript('document.fullscreenElement && document.exitFullscreen()').catch(() => undefined);
+        },
+        layout: () => layout(),
+    });
+    window.on('leave-full-screen', () => htmlFullscreen.windowLeftFullScreen());
 
     function activeView(): WebContentsView | undefined {
         return activeTabId === null ? undefined : views.get(activeTabId);
@@ -296,6 +277,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     window.on('close', (event) => {
         if (quitGuard.closeDecision(process.platform) === 'hide') {
             event.preventDefault();
+            htmlFullscreen.beforeHide();
             window.hide();
         }
     });
@@ -342,9 +324,18 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             routeLink(kind, trigger, url, { origin: current().url, previewHostSuffix: current().previewHostSuffix });
 
         // A preview page runs branch code: it never takes over the window.
-        view.webContents.on('enter-html-full-screen', () => (isPreview ? exitPageFullscreen(view) : enterHtmlFullscreen(tab.id)));
-        view.webContents.on('leave-html-full-screen', () => {
-            if (htmlFullscreen?.tabId === tab.id) leaveHtmlFullscreen();
+        view.webContents.on('enter-html-full-screen', () => {
+            if (!isPreview) {
+                htmlFullscreen.enter(tab.id);
+                return;
+            }
+            void view.webContents.executeJavaScript('document.fullscreenElement && document.exitFullscreen()').catch(() => undefined);
+        });
+        view.webContents.on('leave-html-full-screen', () => htmlFullscreen.pageLeft(tab.id));
+        view.webContents.on('render-process-gone', () => htmlFullscreen.pageGone(tab.id));
+        view.webContents.on('destroyed', () => htmlFullscreen.pageGone(tab.id));
+        view.webContents.on('did-start-navigation', (details) => {
+            if (details.isMainFrame && !details.isSameDocument) htmlFullscreen.pageGone(tab.id);
         });
         view.webContents.on('page-title-updated', (_event, title) => tabs.setTitle(tab.id, title));
         view.webContents.on('did-navigate', (_event, url) => {
@@ -411,7 +402,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         },
 
         onTabRemoved(id) {
-            if (htmlFullscreen?.tabId === id) leaveHtmlFullscreen();
+            htmlFullscreen.pageGone(id);
             loadWatcher.clear(id);
             notices.remove(id);
             signIn.dropFlight(id);
@@ -425,11 +416,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         },
 
         onActiveChanged(id) {
-            if (htmlFullscreen !== null && htmlFullscreen.tabId !== id) {
-                const fullscreenView = views.get(htmlFullscreen.tabId);
-                if (fullscreenView !== undefined) exitPageFullscreen(fullscreenView);
-                leaveHtmlFullscreen();
-            }
+            htmlFullscreen.activeChanged(id);
             activeTabId = id;
             for (const [tabId, view] of [...views, ...notices.views]) {
                 view.setVisible(tabId === id);
@@ -582,10 +569,15 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     }
 
     /** Dock click or a second start: the window shows once there is an installation; without one Yak Quick's connect window opens. */
-    function showOrConnect(): void {
+    function showOrConnect(): 'show' | 'connect' | 'wait' {
         const decision = decideWindowVisibility({ installationsState: installations.state, count: installationSet.all.length });
-        if (decision === 'show') window.show();
-        else if (decision === 'hidden-connect') void quickLink.openConnect().catch(() => undefined);
+        if (decision === 'show') {
+            window.show();
+            return 'show';
+        }
+        if (decision === 'wait') return 'wait';
+        void quickLink.openConnect().catch(() => undefined);
+        return 'connect';
     }
 
     return {
