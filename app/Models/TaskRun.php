@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $agent_finished_at
  * @property CarbonImmutable|null $finished_at
  * @property array<string, int>|null $stages
+ * @property bool $warm_sandbox_adopted
  * @property array<string, array<string, int|float>>|null $model_usage
  * @property string|null $effort
  * @property array<string, array{calls: int, errors: int, ms: int}>|null $tool_breakdown
@@ -70,6 +71,7 @@ class TaskRun extends Model
             'child_outcome_recorded_at' => 'datetime',
             'resumed' => 'boolean',
             'stale_session_retry' => 'boolean',
+            'warm_sandbox_adopted' => 'boolean',
             'synthesized_result' => 'boolean',
             'dispatched_at' => 'datetime',
             'started_at' => 'datetime',

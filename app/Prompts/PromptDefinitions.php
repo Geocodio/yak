@@ -263,6 +263,14 @@ class PromptDefinitions
                 'type' => 'agent',
                 'variables' => [],
             ],
+            'agents-yak-request-intent' => [
+                'view' => 'prompts.agents.yak-request-intent',
+                'label' => 'Yak Request Intent',
+                'description' => 'Instructions for the YakRequestIntent agent, which decides whether a `/yak` message from someone who does not own the pull request clearly asks for a code change (`change`) or should only be answered (`answer`). Anything unclear is answered.',
+                'category' => 'advanced',
+                'type' => 'agent',
+                'variables' => [],
+            ],
             'agents-description-summary' => [
                 'view' => 'prompts.agents.description-summary',
                 'label' => 'Description Summarizer',

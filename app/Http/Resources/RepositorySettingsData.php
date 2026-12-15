@@ -2,12 +2,15 @@
 
 namespace App\Http\Resources;
 
+use App\Channels\Sentry\SentryIssueIntake;
+use App\Channels\Sentry\SentryPolicy;
 use App\Channels\Sentry\Service as SentryService;
 use App\DataTransferObjects\PreviewManifest;
 use App\DataTransferObjects\RepositorySettings;
 use App\Enums\TaskMode;
 use App\Models\PrReview;
 use App\Models\Repository;
+use App\Models\SentryAlert;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\CoOwnerGateStatus;
@@ -25,14 +28,14 @@ use Inertia\Inertia;
  * `yakConfig` ({@see YakConfigData}, group `yak-config`), plus the props of its
  * own section:
  *
- * - general: `{repository: {slug, name, description, agentInstructions, gitUrl, path, defaultBranch, publicSiteUrl, isActive, isDefault, defaultResponsibleUserId, ciSystem, sentryProject, prReviewEnabled, githubFullName, githubUrl, githubNameDiverged}, options: {ciSystems, sentryProjects, users, defaultPathExcludes}, publicLimits: ?{@see PublicRepoLimitsData::for()}, sandbox: {snapshot, baseVersion, latestBaseVersion}, docsLinks, shadowDays: int, concernsPullRequest (deferred, group concerns-pull-request): ?{number, url}}`
+ * - general: `{repository: {slug, name, description, agentInstructions, gitUrl, path, defaultBranch, publicSiteUrl, isActive, isDefault, defaultResponsibleUserId, ciSystem, sentryProjects: list<string>, sentryPolicy: {minimumLevel, eventCount, window, dailyLimit, includeBacklog} each null when it follows the default, prReviewEnabled, githubFullName, githubUrl, githubNameDiverged}, options: {ciSystems, sentryProjects, users, defaultPathExcludes}, publicLimits: ?{@see PublicRepoLimitsData::for()}, sentryDefaults: {@see SentryPolicy::global()} values, sentryAlerts: list<{projectSlug, status: 'pending'|'active'|'failed'|'disabled', error: ?string}>, sentryToday: {started: int, waiting: null}, sandbox: {snapshot, baseVersion, latestBaseVersion}, docsLinks, shadowDays: int, concernsPullRequest (deferred, group concerns-pull-request): ?{number, url}}`
  * - review: `{repository: {slug, defaultBranch, prReviewEnabled, pathExcludes}, options, docsLinks, coOwnerGate (deferred, group co-owner-gate)}`
  * - previews: `{repository: {slug, deploymentsEnabled, previewRepairEnabled, previewNotesPolicyRewriteEnabled?}, manifest: {port, healthProbePath, coldStart, checkoutRefresh, wakeTimeoutSeconds}, runningPreviews: int, docsLinks}`
  * - sandbox: `{repository: {slug}, sandbox: {snapshot, baseVersion, latestBaseVersion}, setupHistory: list<{status, id, url, startedAgo, duration}>, stats: {tasks, tasks7d, reviews30d}, docsLinks}`
  * - accounts: `{repository: {slug}, claudeAccounts: RepositoryClaudeAccountData}`
  * - danger: `{repository: {slug, name, isActive}, canDelete: bool, deleteBlockedReason: ?string}`
  *
- * `options.users`, `ciSystems` and `sentryProjects` are `{value, label}` lists.
+ * `options.users` and `ciSystems` are `{value, label}` lists; `options.sentryProjects` adds `linkedTo`, the name of another repository that already links the project.
  */
 final class RepositorySettingsData
 {
@@ -115,9 +118,12 @@ final class RepositorySettingsData
                 'repository' => fn () => self::repositoryData($repository, [
                     'slug', 'name', 'description', 'agentInstructions', 'gitUrl', 'path', 'defaultBranch',
                     'publicSiteUrl', 'isActive', 'isDefault', 'defaultResponsibleUserId', 'ciSystem',
-                    'sentryProject', 'prReviewEnabled', 'githubFullName', 'githubUrl', 'githubNameDiverged',
+                    'sentryProjects', 'sentryPolicy', 'prReviewEnabled', 'githubFullName', 'githubUrl', 'githubNameDiverged',
                 ]),
-                'options' => fn () => self::options(),
+                'sentryDefaults' => fn () => SentryPolicy::global()->values,
+                'sentryAlerts' => fn () => $repository->sentryAlerts()->orderBy('project_slug')->get()->map(fn (SentryAlert $alert): array => ['projectSlug' => $alert->project_slug, 'status' => $alert->status, 'error' => $alert->error])->all(),
+                'sentryToday' => fn () => ['started' => app(SentryIssueIntake::class)->startedToday($repository), 'waiting' => null],
+                'options' => fn () => self::options(null, $repository),
                 'publicLimits' => fn (): ?array => $repository->isPublicOnGitHub() ? PublicRepoLimitsData::for($repository->slug, $user) : null,
                 'sandbox' => fn () => self::sandboxData($repository),
                 'docsLinks' => self::docsLinks(),
@@ -217,7 +223,8 @@ final class RepositorySettingsData
             'isDefault' => fn () => $repository->is_default,
             'defaultResponsibleUserId' => fn () => $repository->default_responsible_user_id,
             'ciSystem' => fn () => $repository->ci_system,
-            'sentryProject' => fn () => $repository->sentry_project,
+            'sentryProjects' => fn () => $repository->sentry_projects ?? [],
+            'sentryPolicy' => fn () => SentryPolicy::overridesOf($repository),
             'prReviewEnabled' => fn () => (bool) $repository->pr_review_enabled,
             'deploymentsEnabled' => fn () => (bool) $repository->deployments_enabled,
             'previewRepairEnabled' => fn () => (bool) $repository->preview_repair_enabled,
@@ -233,9 +240,9 @@ final class RepositorySettingsData
 
     /**
      * @param  array<int, string>|null  $only  Option groups to build, all when null.
-     * @return array{ciSystems?: array<int, array{value: string, label: string}>, sentryProjects?: array<int, array{value: string, label: string}>, defaultPathExcludes?: array<int, string>, users?: array<int, array{value: string, label: string}>}
+     * @return array{ciSystems?: array<int, array{value: string, label: string}>, sentryProjects?: array<int, array{value: string, label: string, linkedTo: string|null}>, defaultPathExcludes?: array<int, string>, users?: array<int, array{value: string, label: string}>}
      */
-    public static function options(?array $only = null): array
+    public static function options(?array $only = null, ?Repository $current = null): array
     {
         $options = [
             'ciSystems' => fn () => [
@@ -243,10 +250,7 @@ final class RepositorySettingsData
                 ['value' => 'github_actions', 'label' => 'GitHub Actions'],
                 ['value' => 'drone', 'label' => 'Drone'],
             ],
-            'sentryProjects' => fn () => collect(self::loadSentryProjects())
-                ->map(fn (array $project): array => ['value' => $project['slug'], 'label' => $project['name']])
-                ->values()
-                ->all(),
+            'sentryProjects' => fn () => self::sentryProjectOptions($current),
             'users' => fn () => User::query()->orderBy('name')->get(['id', 'name'])
                 ->map(fn (User $user): array => ['value' => (string) $user->id, 'label' => $user->name])
                 ->all(),
@@ -362,6 +366,25 @@ final class RepositorySettingsData
         }
 
         return "{$minutes}m";
+    }
+
+    /**
+     * Each project Sentry lists, with the name of the other repository that already links it.
+     *
+     * @return array<int, array{value: string, label: string, linkedTo: string|null}>
+     */
+    private static function sentryProjectOptions(?Repository $current): array
+    {
+        $linkedTo = Repository::query()->whereNotNull('sentry_projects')
+            ->when($current !== null, fn ($query) => $query->where('id', '!=', $current?->id))
+            ->get(['name', 'sentry_projects'])
+            ->flatMap(fn (Repository $other): array => array_fill_keys($other->sentry_projects ?? [], $other->name))
+            ->all();
+
+        return collect(self::loadSentryProjects())
+            ->map(fn (array $project): array => ['value' => $project['slug'], 'label' => $project['name'], 'linkedTo' => $linkedTo[$project['slug']] ?? null])
+            ->values()
+            ->all();
     }
 
     /**

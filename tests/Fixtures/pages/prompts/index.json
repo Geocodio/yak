@@ -332,6 +332,13 @@
                         "customized": false
                     },
                     {
+                        "slug": "agents-yak-request-intent",
+                        "label": "Yak Request Intent",
+                        "type": "agent",
+                        "description": "Instructions for the YakRequestIntent agent, which decides whether a `/yak` message from someone who does not own the pull request clearly asks for a code change (`change`) or should only be answered (`answer`). Anything unclear is answered.",
+                        "customized": false
+                    },
+                    {
                         "slug": "agents-description-summary",
                         "label": "Description Summarizer",
                         "type": "agent",

@@ -36,7 +36,7 @@ To work on something that is already open on GitHub, select **New branch** next 
 - For a teammate's private thread the form names the owner and nothing else. You can request access or start your own.
 - Pull requests from forks are listed, but Yak cannot push to a fork.
 
-A `/yak` comment on a pull request is different: it asks for one thing, and the pull request stays with its author.
+A `/yak` comment on a pull request is different: it asks for one thing, and the pull request stays with its author. Yak answers by default. It changes the pull request only for its author, for the thread's owner, or when the text clearly asks for a change. A comment from someone who cannot see a private thread goes to a separate guest thread for the pull request.
 
 ## Threads without a repository
 

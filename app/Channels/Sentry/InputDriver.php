@@ -30,7 +30,7 @@ class InputDriver implements InputDriverContract
 
         $stacktrace = $this->formatStacktrace($this->extractStacktrace($request));
 
-        $repository = Repository::where('sentry_project', $projectSlug)
+        $repository = Repository::forSentryProject($projectSlug)
             ->where('is_active', true)
             ->first();
 
@@ -49,6 +49,41 @@ class InputDriver implements InputDriverContract
                 'culprit' => $culprit,
                 'stacktrace' => $stacktrace,
                 'context' => $webUrl !== '' ? "Sentry event: {$webUrl}" : '',
+            ],
+        );
+    }
+
+    /**
+     * Describe an issue that the issues API listed, with its latest event, as the alert webhook would.
+     *
+     * @param  array<string, mixed>  $issue
+     * @param  array<string, mixed>  $latestEvent
+     */
+    public function fromIssue(array $issue, array $latestEvent, string $projectSlug): TaskDescription
+    {
+        $issueId = (string) ($issue['id'] ?? '');
+        $title = (string) ($issue['title'] ?? '');
+        $culprit = (string) ($issue['culprit'] ?? '');
+        $permalink = (string) ($issue['permalink'] ?? '');
+        $stacktrace = $this->formatStacktrace($this->framesFromEntries(array_values((array) ($latestEvent['entries'] ?? []))));
+
+        $repository = Repository::forSentryProject($projectSlug)->where('is_active', true)->first();
+
+        return new TaskDescription(
+            title: Str::limit($title, 100),
+            body: $this->buildBody($title, $culprit, $permalink, $stacktrace),
+            channel: 'sentry',
+            externalId: $issueId,
+            repository: $repository?->slug,
+            metadata: [
+                'mode' => TaskMode::Fix->value,
+                'sentry_issue_id' => $issueId,
+                'sentry_issue_url' => $permalink,
+                'sentry_project' => $projectSlug,
+                'error' => $title,
+                'culprit' => $culprit,
+                'stacktrace' => $stacktrace,
+                'context' => $permalink !== '' ? "Sentry issue: {$permalink}" : '',
             ],
         );
     }
@@ -86,6 +121,31 @@ class InputDriver implements InputDriverContract
             if ($frames !== []) {
                 // Most recent frame is last in Sentry's ordering
                 return array_slice($frames, -10);
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * The last 10 frames of the first exception that has any, from the `entries` of an event fetched through the API.
+     *
+     * @param  list<array{type?: string, data?: array{values?: list<array{stacktrace?: array{frames?: list<array{filename?: string|null, function?: string|null, lineno?: int|null}>}}>}}>  $entries
+     * @return list<array{filename?: string|null, function?: string|null, lineno?: int|null}>
+     */
+    private function framesFromEntries(array $entries): array
+    {
+        foreach ($entries as $entry) {
+            if (($entry['type'] ?? null) !== 'exception') {
+                continue;
+            }
+
+            foreach ($entry['data']['values'] ?? [] as $value) {
+                $frames = $value['stacktrace']['frames'] ?? [];
+
+                if ($frames !== []) {
+                    return array_slice($frames, -10);
+                }
             }
         }
 

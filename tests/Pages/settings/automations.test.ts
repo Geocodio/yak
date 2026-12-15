@@ -63,6 +63,34 @@ test.describe('the automations of a team', () => {
         await expect(page.getByTestId('automation-draft')).toBeVisible();
     });
 
+    test('a draft allows changes from a picker that searches and filters by connection', async ({ yak, page }) => {
+        await yak.open('settings/automations', (props) => {
+            props.connections = [
+                { id: 1, name: 'Linear', slug: 'linear', tools: [{ name: 'save_comment', description: '', isRead: false }, { name: 'delete_comment', description: '', isRead: false }, { name: 'save_issue', description: '', isRead: false }] },
+                { id: 2, name: 'Slack (Mathias)', slug: 'slack', tools: [{ name: 'slack_send_message', description: '', isRead: false }] },
+            ];
+        });
+        const draft = rowNamed(yak, 'Weekly report');
+        yak.answer('POST', `/automations/${draft.id}/toggle`, () => {});
+        const picker = page.getByTestId('automation-draft').getByTestId('write-picker');
+
+        await expect(picker.getByTestId('write-picker-summary')).toHaveText('Changes nothing');
+        await picker.getByTestId('write-picker-toggle').click();
+        await picker.getByTestId('write-picker-search').fill('comment');
+        await expect(picker.getByTestId('write-picker-tool')).toHaveText(['Delete commentRemoves', 'Save comment']);
+        await picker.getByTestId('write-picker-all').click();
+        await picker.getByTestId('write-picker-search').fill('');
+        await picker.getByTestId('write-picker-filter-Slack (Mathias)').click();
+        await picker.getByRole('checkbox', { name: 'Send message' }).click();
+        await picker.getByTestId('write-picker-filter-allowed').click();
+        await expect(picker.getByTestId('write-picker-tool')).toHaveCount(3);
+        await picker.getByTestId('write-picker-toggle').click();
+        await expect(picker.getByTestId('write-picker-summary')).toHaveText('May change things: Linear 2, Slack 1');
+
+        await page.getByTestId('draft-turn-on').click();
+        expect((await yak.waitForSent('POST', `/automations/${draft.id}/toggle`)).body.allowedWrites.sort()).toEqual(['linear.delete_comment', 'linear.save_comment', 'slack.slack_send_message']);
+    });
+
     test('shows the notice in place of the switch of a call automation that is off, in a Mac session', async ({ yak, page }) => {
         await yak.open('settings/automations', (props) => {
             props.isDesktopSession = true;
@@ -334,6 +362,92 @@ test.describe('the jobs that Yak starts by itself', () => {
             await expect(toggle).toBeDisabled();
         }
         await expect(page.getByRole('link', { name: 'Set up Fix new Sentry issues on the Channels page' })).toBeVisible();
+    });
+
+    test.describe('the Sentry defaults', () => {
+        type Summary = { activeCount: number; failedCount: number; repositoryCount: number; isConfigured: boolean };
+        const openSentry = async (yak: { open: (name: string, change?: (props: any) => void) => Promise<unknown> }, change: (row: any) => void = () => {}) => {
+            await yak.open('settings/automations', (props) => {
+                const row = props.builtIns.find((item: { id: string }) => item.id === 'sentry');
+                row.sentryAlertSummary = { activeCount: 4, failedCount: 0, repositoryCount: 2, isConfigured: true };
+                change(row);
+            });
+        };
+        const card = (page: Page) => page.getByTestId('built-in-row').filter({ hasText: 'Fix new Sentry issues' });
+        const policy = { minimumLevel: 'error', eventCount: 5, window: '1d', dailyLimit: 5, includeBacklog: true };
+
+        test('saves each default at once with all five fields', async ({ yak, page }) => {
+            await openSentry(yak);
+            await card(page).getByRole('button', { name: /Fix new Sentry issues/ }).first().click();
+            const defaults = page.getByTestId('sentry-defaults');
+
+            await defaults.getByRole('combobox', { name: 'Lowest level' }).click();
+            await page.getByRole('option', { name: 'Fatal' }).click();
+            expect((await yak.waitForSent('PUT', '/automations/built-in/sentry/policy')).body).toEqual({ ...policy, minimumLevel: 'fatal' });
+
+            const events = defaults.getByLabel('Events before a thread starts');
+            await events.fill('12');
+            await events.press('Enter');
+            expect((await yak.waitForSent('PUT', '/automations/built-in/sentry/policy', 2)).body).toEqual({ ...policy, minimumLevel: 'fatal', eventCount: 12 });
+
+            await defaults.getByRole('combobox', { name: 'Window' }).click();
+            await page.getByRole('option', { name: '1 week' }).click();
+            expect((await yak.waitForSent('PUT', '/automations/built-in/sentry/policy', 3)).body).toMatchObject({ window: '1w' });
+
+            const limit = defaults.getByLabel('Threads per repository per day');
+            await limit.fill('0');
+            await limit.press('Enter');
+            await expect(limit).toHaveValue('5');
+            await limit.fill('8');
+            await limit.blur();
+            expect((await yak.waitForSent('PUT', '/automations/built-in/sentry/policy', 4)).body).toMatchObject({ dailyLimit: 8 });
+
+            await defaults.getByRole('checkbox', { name: /Work through unresolved issues/ }).click();
+            expect((await yak.waitForSent('PUT', '/automations/built-in/sentry/policy', 5)).body).toMatchObject({ includeBacklog: false });
+        });
+
+        test('shows the defaults disabled to a teammate who is no admin', async ({ yak, page }) => {
+            await openSentry(yak, (row) => {
+                row.canEdit = false;
+            });
+            await card(page).getByRole('button', { name: /Fix new Sentry issues/ }).first().click();
+            const defaults = page.getByTestId('sentry-defaults');
+
+            await expect(defaults.getByRole('combobox', { name: 'Lowest level' })).toBeDisabled();
+            await expect(defaults.getByLabel('Threads per repository per day')).toBeDisabled();
+            await expect(defaults.getByRole('checkbox', { name: /Work through unresolved issues/ })).toHaveAttribute('aria-disabled', 'true');
+        });
+
+        const statusOf = async (yak: Parameters<typeof openSentry>[0], page: Page, summary: Summary) => {
+            await openSentry(yak, (row) => {
+                row.sentryAlertSummary = summary;
+            });
+            await card(page).getByRole('button', { name: /Fix new Sentry issues/ }).first().click();
+
+            return page.getByTestId('sentry-alert-status');
+        };
+
+        test('says when the alerts are in sync', async ({ yak, page }) => {
+            await expect(await statusOf(yak, page, { activeCount: 4, failedCount: 0, repositoryCount: 2, isConfigured: true })).toContainText('Alerts in sync in 4 Sentry projects, across 2 repositories');
+        });
+
+        test('says how many alerts failed', async ({ yak, page }) => {
+            await expect(await statusOf(yak, page, { activeCount: 3, failedCount: 1, repositoryCount: 2, isConfigured: true })).toContainText('1 alert could not be set up: see the repository settings');
+        });
+
+        test('asks for the integration slug when Yak has none', async ({ yak, page }) => {
+            const status = await statusOf(yak, page, { activeCount: 0, failedCount: 0, repositoryCount: 0, isConfigured: false });
+
+            await expect(status).toContainText('sentry_app_slug');
+            await expect(status.getByRole('link', { name: 'Sentry setup guide' })).toHaveAttribute('href', /channels\/#sentry-optional$/);
+        });
+
+        test('leaves the other built-in jobs without defaults', async ({ yak, page }) => {
+            await openSentry(yak);
+            await page.getByTestId('built-in-row').filter({ hasText: 'Fix CI failures' }).getByRole('button').first().click();
+
+            await expect(page.getByTestId('sentry-defaults')).toHaveCount(0);
+        });
     });
 
     test('an example writes the whole request, and the Linear one needs Linear', async ({ yak, page }) => {

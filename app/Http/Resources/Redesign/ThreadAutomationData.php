@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 /**
  * The automation that this thread proposed. The array shape is the source of truth for `AutomationCard` in `resources/js/types/redesign.ts`.
  *
- * @phpstan-type AutomationCard array{id: string, revision: string, name: string, trigger: string, triggerText: string|null, schedule: array<string, mixed>|null, timezone: string|null, what: string, isDraft: bool, isPrivate: bool, hasTeamAccount: bool, tellsOthers: list<string>, isActive: bool, canTurnOn: bool, writeTools: list<array{name: string, label: string, isAllowed: bool}>, url: string}|array{id: string, name: string, isActive: true, url: string}
+ * @phpstan-type AutomationCard array{id: string, revision: string, name: string, trigger: string, triggerText: string|null, schedule: array<string, mixed>|null, timezone: string|null, what: string, isDraft: bool, isPrivate: bool, hasTeamAccount: bool, tellsOthers: list<string>, isActive: bool, canTurnOn: bool, writeTools: list<array{name: string, label: string, connection: string, isAllowed: bool}>, url: string}|array{id: string, name: string, isActive: true, url: string}
  */
 final class ThreadAutomationData
 {
@@ -71,7 +71,7 @@ final class ThreadAutomationData
     /**
      * The tools of the connections the viewer may use that change something, so the card can let the person allow them by name.
      *
-     * @return list<array{name: string, label: string, isAllowed: bool}>
+     * @return list<array{name: string, label: string, connection: string, isAllowed: bool}>
      */
     private static function writeTools(Automation $automation, User $viewer): array
     {
@@ -90,7 +90,7 @@ final class ThreadAutomationData
                 }
 
                 $name = ConnectionToolKind::writeName($connection, $tool['name']);
-                $tools[] = ['name' => $name, 'label' => Str::ucfirst(Str::lower(Str::headline($tool['name']))) . " in {$connection->name}", 'isAllowed' => in_array($name, $automation->allowed_writes, true)];
+                $tools[] = ['name' => $name, 'label' => Str::ucfirst(Str::lower(Str::headline($tool['name']))), 'connection' => $connection->name, 'isAllowed' => in_array($name, $automation->allowed_writes, true)];
             }
         }
 

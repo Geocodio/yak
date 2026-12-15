@@ -117,7 +117,7 @@ export type RepositoryCardData = {
     error: string | null;
 };
 
-export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'decision' | 'public_limit';
+export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'decision' | 'public_limit' | 'setup';
 
 /** One brief, message, question, answer, result or failure between this thread and a sub-thread. */
 export type StackMessageData = {
@@ -162,7 +162,11 @@ export type ThreadEventDataMap = {
     public_limit: { source: string; needed: string };
     /** A decision, whole: each update of it republishes the record and the client replaces it by id. */
     decision: ThreadDecision;
+    /** A step of a thread's first setup began: the sandbox, the checkout of `branch` (the base), or Claude reading the request on `branch` (the thread's own). `at` is when, to the millisecond; older events have only the envelope's time. */
+    setup: { step: SetupStep; branch: string | null; at?: string };
 };
+
+export type SetupStep = 'sandbox' | 'checkout' | 'agent';
 
 export type ThreadEventEnvelope<T extends ThreadEventType = ThreadEventType> = {
     sequence: number;
@@ -197,6 +201,8 @@ export type ThreadEventState = {
     decisions: { sequence: number; at: string; data: ThreadDecision; variantsSequence: number | null; pickSequence: number | null }[];
     /** Every limit card of a public repo thread, in the order it arrived. */
     limitCards: { sequence: number; at: string; data: ThreadEventDataMap['public_limit'] }[];
+    /** Every step of the first setup that began, in order, with the time it began. */
+    setup: { at: string; data: ThreadEventDataMap['setup'] }[];
     /** Latest event per added repository, keyed by slug, with the sequence of its first event. */
     repositories: Record<string, { sequence: number; data: RepositoryCardData }>;
     /** Latest state of each agent or workflow by task id, from the `agent.*` events. */

@@ -40,7 +40,7 @@ it('lists the tools that change things on the card so a person can allow them by
     $card = ThreadAutomationData::for($thread, $this->person);
 
     expect($card['trigger'])->toBe('time')
-        ->and($card['writeTools'])->toBe([['name' => 'analytics.archive_report', 'label' => 'Archive report in Analytics', 'isAllowed' => false]])
+        ->and($card['writeTools'])->toBe([['name' => 'analytics.archive_report', 'label' => 'Archive report', 'connection' => 'Analytics', 'isAllowed' => false]])
         ->and($connection->exists)->toBeTrue();
 });
 

@@ -215,7 +215,7 @@ class VisibilityRoutes
             'repos', 'repos.create', 'repos.store', 'repos.github-search', 'repos.github-detect', 'repos.edit', 'repos.runs.index',
             'repos.update', 'repos.destroy', 'repos.toggle-active', 'repos.rerun-setup', 'repos.config.refresh',
             'repos.config.migrate', 'repos.review-open-prs', 'repos.concerns.draft', 'repos.risk-profile.show',
-            'repos.rebuild-deployments', 'repos.manifest.update', 'repos.dataset.enable', 'repos.dataset.disable', 'repos.dataset.retry',
+            'repos.rebuild-deployments', 'repos.manifest.update', 'repos.dataset.enable', 'repos.dataset.disable', 'repos.dataset.retry', 'repos.sentry-alerts.retry',
             'repos.claude-account.update', 'repos.unattended-claude-account.update', 'repos.approvals.show', 'repos.approvals.update', 'repos.approvals.check', 'repos.approvals.review', 'repos.settings.show',
             'skills', 'skills.install', 'skills.update', 'skills.upgrade', 'skills.destroy',
             'marketplaces.store', 'marketplaces.refresh', 'marketplaces.destroy',
@@ -227,6 +227,8 @@ class VisibilityRoutes
             'settings.linear', 'settings.linear.update', 'settings.linear.disconnect',
             'settings.video', 'settings.video.update', 'settings.video.logo.destroy', 'settings.video.reset', 'settings.video.sample',
             'settings.limits', 'settings.limits.update', 'settings.limits.reset',
+            // Account usage readings, no thread data; UsageLimitsPageTest covers that a person sees only their own and the shared accounts.
+            'usage',
             'profile.edit', 'profile.update', 'profile.direct-messages.update', 'profile.email-addresses.store',
             'profile.email-addresses.destroy', 'profile.email-addresses.resend', 'verification.resend', 'account.destroy',
             'email-addresses.confirm.show', 'email-addresses.confirm',
