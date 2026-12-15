@@ -6,6 +6,7 @@ use App\Channels\Contracts\NotificationDriver as NotificationDriverContract;
 use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
 use App\Models\YakTask;
+use App\Services\Linear\LinearIssueSync;
 use App\Support\TaskPageUrl;
 use Illuminate\Support\Facades\Http;
 
@@ -15,25 +16,29 @@ class NotificationDriver implements NotificationDriverContract
 
     private const GRAPHQL_ENDPOINT = 'https://api.linear.app/graphql';
 
+    /**
+     * Every ticket linked to the task's thread family hears about the notification.
+     */
     public function send(YakTask $task, NotificationType $type, string $message): void
     {
+        app(LinearIssueSync::class)->notify($task, $type, $message);
+    }
+
+    /**
+     * Post the notification to one agent session as an activity, followed by the session plan for the task's stage.
+     */
+    public function sendToSession(string $sessionId, YakTask $task, NotificationType $type, string $message): void
+    {
         $accessToken = $this->resolveAccessToken();
-        if ($accessToken === null) {
+        if ($accessToken === null || $sessionId === '') {
             return;
         }
 
-        $sessionId = (string) $task->linear_agent_session_id;
-        if ($sessionId !== '') {
-            $this->sendAgentActivity($accessToken, $sessionId, $this->activityTypeForTask($task, $type), $message);
+        $this->sendAgentActivity($accessToken, $sessionId, $this->activityTypeForTask($task, $type), $message);
 
-            $stage = SessionPlanStage::forTask($task, $type);
-            if ($stage !== null) {
-                $this->sendSessionPlan($accessToken, $task, $stage);
-            }
-        }
-
-        if ($type === NotificationType::Result) {
-            $this->updateIssueState($accessToken, $task);
+        $stage = SessionPlanStage::forTask($task, $type);
+        if ($stage !== null) {
+            $this->sendSessionPlan($accessToken, $sessionId, $task, $stage);
         }
     }
 
@@ -119,7 +124,7 @@ class NotificationDriver implements NotificationDriverContract
      * Replace the agent session plan with the checklist for the given
      * stage, derived from the task's status when no stage is given.
      */
-    public function syncSessionPlan(YakTask $task, ?SessionPlanStage $stage = null): void
+    public function syncSessionPlan(YakTask $task, ?SessionPlanStage $stage = null, ?string $sessionId = null): void
     {
         $stage ??= SessionPlanStage::forTask($task);
         $accessToken = $this->resolveAccessToken();
@@ -127,7 +132,7 @@ class NotificationDriver implements NotificationDriverContract
             return;
         }
 
-        $this->sendSessionPlan($accessToken, $task, $stage);
+        $this->sendSessionPlan($accessToken, $sessionId ?? (string) $task->linear_agent_session_id, $task, $stage);
     }
 
     /**
@@ -214,9 +219,8 @@ class NotificationDriver implements NotificationDriverContract
         return $this->activityTypeFor($type);
     }
 
-    private function sendSessionPlan(string $accessToken, YakTask $task, SessionPlanStage $stage): void
+    private function sendSessionPlan(string $accessToken, string $sessionId, YakTask $task, SessionPlanStage $stage): void
     {
-        $sessionId = (string) $task->linear_agent_session_id;
         $plan = SessionPlan::build($task, $stage);
         if ($sessionId === '' || $plan === null) {
             return;
@@ -263,27 +267,6 @@ class NotificationDriver implements NotificationDriverContract
                     ],
                 ],
             ]);
-    }
-
-    private function updateIssueState(string $accessToken, YakTask $task): void
-    {
-        // A task with a pull request stays in review until a human merges
-        // it, so a Result notice must not move it to Done.
-        if ($task->pr_url !== null) {
-            return;
-        }
-
-        $stateId = (string) config('yak.channels.linear.done_state_id');
-        if ($stateId === '') {
-            return;
-        }
-
-        $issueId = $this->resolveLinearIssueId($task);
-        if ($issueId === '') {
-            return;
-        }
-
-        $this->postIssueState($accessToken, $issueId, $stateId);
     }
 
     private function postIssueState(string $accessToken, string $issueId, string $stateId): void

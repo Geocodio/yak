@@ -28,6 +28,7 @@ use App\Services\ClarificationMessage;
 use App\Services\CoOwner\CoOwnerDecisionException;
 use App\Services\CoOwner\CoOwnerDecisions;
 use App\Services\FollowUpTaskFactory;
+use App\Services\Linear\LinearIssueSync;
 use App\Services\Linear\ThreadLinearIssues;
 use App\Services\RepoClarificationResolver;
 use App\Services\RepoDetector;
@@ -313,10 +314,10 @@ class WebhookController extends Controller
             timeoutSeconds: 2,
         );
         app(NotificationDriver::class)
-            ->send($task, NotificationType::Acknowledgment, PublicRepoSentence::appendTo($ackMessage, PublicRepoSentence::for($task)));
+            ->sendToSession((string) $task->linear_agent_session_id, $task, NotificationType::Acknowledgment, PublicRepoSentence::appendTo($ackMessage, PublicRepoSentence::for($task)));
         app(NotificationDriver::class)->setSessionDashboardUrl($task);
 
-        $this->moveIssueToStartedState($task, (string) ($description->metadata['linear_issue_id'] ?? ''));
+        app(LinearIssueSync::class)->workStarted($task);
 
         $this->dispatchAgentJob($task);
         SendEarlyWarningJob::dispatch($task);
@@ -421,31 +422,6 @@ class WebhookController extends Controller
             : null;
 
         SendNotificationJob::dispatch($task, NotificationType::Cancelled, $message, actingUser: $actingUser, directMessagesOnly: true);
-    }
-
-    /**
-     * Move the freshly picked-up issue to a "started" workflow state.
-     * `YAK_LINEAR_STARTED_STATE_ID` acts as an explicit override; without
-     * it the state is auto-discovered from the issue's team when the
-     * connection's toggle is on. Never blocks pickup — a missing state
-     * or failed lookup simply skips the move.
-     */
-    private function moveIssueToStartedState(YakTask $task, string $issueId): void
-    {
-        $stateId = (string) config('yak.channels.linear.started_state_id');
-
-        if ($stateId === '') {
-            $connection = LinearOauthConnection::active();
-            if ($connection === null || ! $connection->move_issues_to_started_state) {
-                return;
-            }
-
-            $stateId = (string) app(WorkflowStateResolver::class)->forIssue($issueId);
-        }
-
-        if ($stateId !== '') {
-            app(NotificationDriver::class)->setIssueState($task, $stateId);
-        }
     }
 
     /**

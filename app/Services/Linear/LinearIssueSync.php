@@ -1,0 +1,294 @@
+<?php
+
+namespace App\Services\Linear;
+
+use App\Channels\Linear\LinearIssueClient;
+use App\Channels\Linear\NotificationDriver;
+use App\Channels\Linear\SessionPlanStage;
+use App\Channels\Linear\WorkflowStateResolver;
+use App\Enums\NotificationType;
+use App\Models\LinearOauthConnection;
+use App\Models\Thread;
+use App\Models\ThreadLinearIssue;
+use App\Models\ThreadRepository;
+use App\Models\YakTask;
+use App\Services\ResponsiblePersonResolver;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Keeps every Linear ticket of a thread family in step with the family's work: status moves, the assignee, the thread
+ * link, and progress in the ticket's agent session. A failed call is logged and never stops the work.
+ */
+class LinearIssueSync
+{
+    private const CONFIGURED_STATE_KEYS = [
+        'started' => 'started_state_id',
+        'review' => 'in_review_state_id',
+        'done' => 'done_state_id',
+    ];
+
+    public function __construct(
+        private readonly ThreadLinearIssues $issues,
+        private readonly LinearIssueClient $client,
+        private readonly WorkflowStateResolver $states,
+        private readonly NotificationDriver $driver,
+        private readonly LinearIssueCheck $check,
+    ) {}
+
+    /**
+     * Adds the thread link to a newly linked ticket, then runs the check. A ticket that passes gets an assignee
+     * when it has none; one that looks off is held and nothing moves.
+     */
+    public function linked(ThreadLinearIssue $row): void
+    {
+        $this->each([$row], function (ThreadLinearIssue $row): void {
+            $thread = $row->thread;
+
+            if ($row->attachment_id === null) {
+                $attachmentId = $this->client->addThreadAttachment($row->linear_issue_id, 'Yak thread: ' . $thread->shortName(), route('threads.show', ['thread' => $thread->public_id]));
+                $row->update(['attachment_id' => $attachmentId]);
+            }
+
+            $this->refresh($row);
+
+            if ($this->check->looksOff($row, $thread)) {
+                $row->update(['check_state' => 'asking']);
+
+                return;
+            }
+
+            $this->assignWhenEmpty($row, $thread);
+        });
+    }
+
+    /**
+     * Brings a ticket whose hold was released to where the family's work is: in review while a pull request is open,
+     * else started once the thread has begun work.
+     */
+    public function catchUp(ThreadLinearIssue $row): void
+    {
+        $this->each([$row], function (ThreadLinearIssue $row): void {
+            $thread = $row->thread;
+            $hasOpenPullRequest = ThreadRepository::query()
+                ->whereIn('thread_id', $this->familyIds($thread))
+                ->where('role', '!=', 'context')
+                ->where('pull_request_state', 'open')
+                ->exists();
+
+            if ($hasOpenPullRequest) {
+                $this->moveState($row, 'review');
+            } elseif ($thread->hasStartedWork()) {
+                $this->moveState($row, 'started');
+            }
+
+            $this->assignWhenEmpty($row, $thread);
+        });
+    }
+
+    public function workStarted(YakTask $task): void
+    {
+        $this->each($this->issues->forTask($task), fn (ThreadLinearIssue $row) => $this->moveState($row, 'started'));
+    }
+
+    /**
+     * The pull request goes to each ticket's agent session unless the thread is private, and each ticket moves to
+     * its team's in-review state.
+     */
+    public function pullRequestOpened(YakTask $task, string $pullRequestUrl): void
+    {
+        $isPrivate = $this->isPrivate($task);
+        $isFollowUp = $task->parent_task_id !== null;
+
+        $this->each($this->issues->forTask($task), function (ThreadLinearIssue $row) use ($task, $pullRequestUrl, $isPrivate, $isFollowUp): void {
+            $sessionId = $isPrivate ? null : $this->sessionFor($row);
+
+            if ($sessionId !== null) {
+                if ($pullRequestUrl !== '') {
+                    $this->driver->postAction($sessionId, $isFollowUp ? 'Pushed changes' : 'Opened pull request', $pullRequestUrl);
+
+                    if (! $isFollowUp) {
+                        $this->driver->addSessionExternalUrl($sessionId, 'Pull request', $pullRequestUrl);
+                    }
+                }
+
+                $this->driver->syncSessionPlan($task, SessionPlanStage::PullRequestOpened, $sessionId);
+            }
+
+            $this->moveState($row, 'review');
+        });
+    }
+
+    /**
+     * Progress text and the session plan go to each ticket's agent session unless the thread is private. The first
+     * progress opens a session for a ticket that has none. A research answer without a pull request moves a ticket
+     * that started the thread to the configured done state, as a Linear-started task always has.
+     */
+    public function notify(YakTask $task, NotificationType $type, string $message): void
+    {
+        $isPrivate = $this->isPrivate($task);
+
+        $this->each($this->issues->forTask($task), function (ThreadLinearIssue $row) use ($task, $type, $message, $isPrivate): void {
+            $sessionId = $isPrivate ? null : $this->sessionFor($row);
+
+            if ($sessionId !== null) {
+                $this->driver->sendToSession($sessionId, $task, $type, $message);
+            }
+
+            $doneStateId = (string) config('yak.channels.linear.done_state_id');
+
+            if ($type === NotificationType::Result && $task->pr_url === null && $row->origin === 'started_thread' && $doneStateId !== '' && ! $this->isHeld($row)) {
+                $this->client->setState($row->linear_issue_id, $doneStateId);
+            }
+        });
+    }
+
+    /**
+     * Every ticket of the family moves to its team's done state, except a ticket that another family still has open
+     * work on, which stays in review.
+     */
+    public function familyMerged(Thread $root): void
+    {
+        $this->each($this->issues->forThread($root), function (ThreadLinearIssue $row): void {
+            if ($row->state_type !== 'completed' && ! $this->isSharedWithOpenFamily($row)) {
+                $this->moveState($row, 'done');
+            }
+        });
+    }
+
+    /**
+     * @param  iterable<ThreadLinearIssue>  $rows
+     * @param  callable(ThreadLinearIssue): mixed  $work
+     */
+    private function each(iterable $rows, callable $work): void
+    {
+        foreach ($rows as $row) {
+            try {
+                $work($row);
+            } catch (\Throwable $exception) {
+                Log::warning('LinearIssueSync: could not update a Linear ticket', [
+                    'linear_issue_id' => $row->linear_issue_id,
+                    'error' => $exception->getMessage(),
+                ]);
+            }
+        }
+    }
+
+    private function isPrivate(YakTask $task): bool
+    {
+        return $task->thread?->isPrivate() === true;
+    }
+
+    private function isHeld(ThreadLinearIssue $row): bool
+    {
+        return in_array($row->check_state, ['asking', 'left'], true);
+    }
+
+    private function isSharedWithOpenFamily(ThreadLinearIssue $row): bool
+    {
+        return ThreadLinearIssue::query()
+            ->where('linear_issue_id', $row->linear_issue_id)
+            ->where('thread_id', '!=', $row->thread_id)
+            ->get()
+            ->contains(fn (ThreadLinearIssue $other): bool => $other->thread->isOpen());
+    }
+
+    /**
+     * The ticket's agent session, opened on first use. Null when Linear refuses to open one.
+     */
+    private function sessionFor(ThreadLinearIssue $row): ?string
+    {
+        if ($row->agent_session_id === null) {
+            $row->update(['agent_session_id' => $this->client->openAgentSession($row->linear_issue_id)]);
+        }
+
+        return $row->agent_session_id;
+    }
+
+    /**
+     * Webhook rows carry no state until the ticket is read.
+     */
+    private function refresh(ThreadLinearIssue $row): void
+    {
+        if ($row->state_type !== null) {
+            return;
+        }
+
+        $snapshot = $this->client->find($row->linear_issue_id);
+
+        if ($snapshot === null) {
+            return;
+        }
+
+        $row->update([
+            'title' => $snapshot->title,
+            'team_id' => $snapshot->teamId,
+            'state_name' => $snapshot->stateName,
+            'state_type' => $snapshot->stateType,
+            'assignee_name' => $snapshot->assigneeName,
+            'assignee_email' => $snapshot->assigneeEmail,
+            'refreshed_at' => now(),
+        ]);
+    }
+
+    private function assignWhenEmpty(ThreadLinearIssue $row, Thread $thread): void
+    {
+        if ($row->assignee_email !== null || $this->isHeld($row)) {
+            return;
+        }
+
+        $person = app(ResponsiblePersonResolver::class)->resolveUser(null, $row->linkedBy ?? $thread->creator, (string) $thread->repo);
+
+        if ($person?->email !== null && $this->client->setAssignee($row->linear_issue_id, $person->email)) {
+            $row->update(['assignee_name' => $person->name, 'assignee_email' => $person->email]);
+        }
+    }
+
+    /**
+     * @param  'started'|'review'|'done'  $kind
+     */
+    private function moveState(ThreadLinearIssue $row, string $kind): void
+    {
+        $stateId = $this->isHeld($row) ? null : $this->stateIdFor($row, $kind);
+
+        if ($stateId !== null && $stateId !== '') {
+            $this->client->setState($row->linear_issue_id, $stateId);
+        }
+    }
+
+    /**
+     * A ticket that started the thread uses the configured state when there is one. Every other state comes from the
+     * ticket's own team, and only when the connection lets Yak move tickets.
+     *
+     * @param  'started'|'review'|'done'  $kind
+     */
+    private function stateIdFor(ThreadLinearIssue $row, string $kind): ?string
+    {
+        if ($row->origin === 'started_thread') {
+            $configured = (string) config('yak.channels.linear.' . self::CONFIGURED_STATE_KEYS[$kind]);
+
+            if ($configured !== '') {
+                return $configured;
+            }
+        }
+
+        if (LinearOauthConnection::active()?->move_issues_to_started_state !== true) {
+            return null;
+        }
+
+        return match ($kind) {
+            'started' => $this->states->forIssue($row->linear_issue_id),
+            'review' => $this->states->inReviewForIssue($row->linear_issue_id),
+            'done' => $this->states->doneForIssue($row->linear_issue_id),
+        };
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function familyIds(Thread $root): array
+    {
+        return Thread::query()->withoutGlobalScopes()
+            ->where(fn ($members) => $members->whereKey($root->id)->orWhere('root_thread_id', $root->id))
+            ->pluck('id')->map(intval(...))->all();
+    }
+}

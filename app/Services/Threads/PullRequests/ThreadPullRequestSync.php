@@ -10,6 +10,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\Linear\LinearIssueSync;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Carbon\CarbonInterface;
@@ -141,6 +142,8 @@ class ThreadPullRequestSync
         if ($states->contains('open') || ! $states->contains('merged')) {
             return;
         }
+
+        app(LinearIssueSync::class)->familyMerged($thread->rootThread());
 
         $this->closer->close($thread, 'pr_merged');
 

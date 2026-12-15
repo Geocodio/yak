@@ -58,6 +58,7 @@ function openLinearPullRequest(): YakTask
         'linear_agent_session_id' => 'session-review',
         'attempts' => 1,
     ]);
+    linkLinearIssue($task);
 
     (new ProcessCIResultJob($task, true))->handle();
 
@@ -144,6 +145,7 @@ it('does not move a task with a pull request to done on a result notice', functi
         'linear_agent_session_id' => 'session-pr',
         'pr_url' => 'https://github.com/org/my-repo/pull/9',
     ]);
+    linkLinearIssue($task);
 
     (new LinearNotificationDriver)->send($task, NotificationType::Result, 'All good');
 
@@ -161,6 +163,7 @@ it('still moves a task without a pull request to done on a result notice', funct
         'linear_agent_session_id' => 'session-answered',
         'pr_url' => null,
     ]);
+    linkLinearIssue($task);
 
     (new LinearNotificationDriver)->send($task, NotificationType::Result, 'Answered');
 
