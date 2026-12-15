@@ -86,3 +86,58 @@ test('log entries are stamped with the task\'s current attempt number', function
     expect($firstRun->attempt_number)->toBe(1)  // floored to 1 when attempts=0
         ->and($secondRun->attempt_number)->toBe(2);
 });
+
+test('a logged error carries its reason into the yak channel so Sentry groups by cause', function () {
+    Log::shouldReceive('channel')
+        ->with('yak')
+        ->andReturn($channel = Mockery::mock());
+
+    $channel->shouldReceive('error')
+        ->once()
+        ->withArgs(function (string $message, array $context) {
+            return $message === 'Task failed: Agent exited with code 137'
+                && $context['fingerprint'] === ['Task failed', 'agent exited with code <n>']
+                && $context['tags'] === ['task_source' => 'slack']
+                && $context['error'] === "Agent exited with code 137\nstack line";
+        });
+
+    $task = YakTask::factory()->create(['source' => 'slack']);
+    $log = TaskLogger::error($task, 'Task failed', ['error' => "Agent exited with code 137\nstack line"]);
+
+    expect($log->message)->toBe('Task failed');
+});
+
+test('failures that differ only by ids, hashes or urls share a fingerprint', function () {
+    $fingerprints = [];
+
+    Log::shouldReceive('channel')
+        ->with('yak')
+        ->andReturn($channel = Mockery::mock());
+
+    $channel->shouldReceive('error')
+        ->twice()
+        ->withArgs(function (string $message, array $context) use (&$fingerprints) {
+            $fingerprints[] = $context['fingerprint'];
+
+            return true;
+        });
+
+    $task = YakTask::factory()->create();
+    TaskLogger::error($task, 'Task failed', ['error' => 'Push of a1b2c3d4e5 to https://github.com/acme/one failed after 3 tries']);
+    TaskLogger::error($task, 'Task failed', ['error' => 'Push of 9f8e7d6c5b to https://github.com/acme/two failed after 5 tries']);
+
+    expect($fingerprints[0])->toBe($fingerprints[1])
+        ->and($fingerprints[0])->toBe(['Task failed', 'push of <hash> to <url> failed after <n> tries']);
+});
+
+test('a log line without an error reason keeps its message and no fingerprint', function () {
+    Log::shouldReceive('channel')
+        ->with('yak')
+        ->andReturn($channel = Mockery::mock());
+
+    $channel->shouldReceive('error')
+        ->once()
+        ->withArgs(fn (string $message, array $context) => $message === 'Task failed' && ! isset($context['fingerprint']));
+
+    TaskLogger::error(YakTask::factory()->create(), 'Task failed');
+});
