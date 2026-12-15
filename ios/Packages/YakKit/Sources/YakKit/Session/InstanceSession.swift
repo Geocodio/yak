@@ -854,3 +854,17 @@ public actor InstanceSession {
         statusBroadcast.send(.needsPairing)
     }
 }
+
+extension InstanceSession: SandboxWarmupService {
+    public func askForWarmSandbox(repo: String, holder: String) async -> SandboxWarmupAnswer {
+        guard let client, let answer = try? await client.send(.askForWarmSandbox(repo: repo, holder: holder)) else {
+            return .other
+        }
+        return answer.state == "off" ? .off : .other
+    }
+
+    public func releaseWarmSandbox(holder: String) async {
+        guard let client else { return }
+        _ = try? await client.send(.releaseWarmSandbox(holder: holder))
+    }
+}

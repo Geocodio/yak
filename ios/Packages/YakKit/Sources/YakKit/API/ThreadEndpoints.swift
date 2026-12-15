@@ -322,3 +322,30 @@ extension Endpoint where Response == CoOwnerCandidates {
         Endpoint(method: .get, path: "threads/\(segment(id))/co-owner/candidates")
     }
 }
+
+/// The answer to a request for a warm sandbox: `off` tells the composer to stop asking.
+public struct SandboxWarmupState: Decodable, Sendable, Equatable {
+    public let state: String
+}
+
+private struct SandboxWarmupBody: Encodable, Sendable {
+    let repo: String?
+    let holder: String
+}
+
+extension Endpoint where Response == SandboxWarmupState {
+    /// Starts or renews the warm sandbox of a composer that is typing a new thread for `repo`.
+    public static func askForWarmSandbox(repo: String, holder: String) -> Endpoint<SandboxWarmupState> {
+        Endpoint(
+            method: .post, path: "sandbox-warmups", body: SandboxWarmupBody(repo: repo, holder: holder),
+            retriesTransientFailures: false)
+    }
+}
+
+extension Endpoint where Response == EmptyResponse {
+    public static func releaseWarmSandbox(holder: String) -> Endpoint<EmptyResponse> {
+        Endpoint(
+            method: .post, path: "sandbox-warmups/release", body: SandboxWarmupBody(repo: nil, holder: holder),
+            retriesTransientFailures: false)
+    }
+}
