@@ -222,7 +222,7 @@ BASH;
                 $changeKey = strtoupper($method) . ' ' . $path;
                 $current = $baseHashes === null ? null : $this->operationHash($document, $pathParameters, $operation, $budget);
 
-                [$parameters, $isParametersCut] = $this->parameters($document, $pathParameters, is_array($operation['parameters'] ?? null) ? array_values($operation['parameters']) : [], $answerOptions, $base === null ? null : ($base['parameters'][$changeKey] ?? []));
+                [$parameters, $isParametersCut] = $this->parameters($document, $pathParameters, is_array($operation['parameters'] ?? null) ? array_values($operation['parameters']) : [], $answerOptions, $base === null ? null : ($base['parameters'][$changeKey] ?? []), $budget);
 
                 $endpoint = [
                     'method' => strtoupper($method),
@@ -290,7 +290,12 @@ BASH;
                     $parameterHashes[$key] = [];
 
                     foreach ($this->mergedParameters($document, $pathParameters, is_array($item[$method]['parameters'] ?? null) ? array_values($item[$method]['parameters']) : []) as $id => $parameter) {
-                        $parameterHashes[$key][$id] = $this->parameterHash($document, $parameter);
+                        // Only the first 200 parameters of an operation are ever compared.
+                        if (count($parameterHashes[$key]) >= self::MAXIMUM_PARAMETERS) {
+                            break;
+                        }
+
+                        $parameterHashes[$key][$id] = $this->parameterHash($document, $parameter, $budget);
                     }
                 }
             }
@@ -368,7 +373,7 @@ BASH;
      * @param  array<string, ?string>|null  $baseHashes  the parameter hashes of this operation at the merge base; null when there is no base file
      * @return array{0: list<ApiEndpointParameter>, 1: bool} the parameters (at most 200) and whether some were left out
      */
-    private function parameters(array $document, array $pathLevel, array $operationLevel, int &$answerOptions, ?array $baseHashes): array
+    private function parameters(array $document, array $pathLevel, array $operationLevel, int &$answerOptions, ?array $baseHashes, int &$budget): array
     {
         $merged = $this->mergedParameters($document, $pathLevel, $operationLevel);
 
@@ -405,7 +410,7 @@ BASH;
                 'isChanged' => match (true) {
                     $baseHashes === null => false,
                     ! array_key_exists($id, $baseHashes) => true,
-                    default => ($current = $this->parameterHash($document, $parameter)) === null || $baseHashes[$id] === null ? null : $baseHashes[$id] !== $current,
+                    default => ($current = $this->parameterHash($document, $parameter, $budget)) === null || $baseHashes[$id] === null ? null : $baseHashes[$id] !== $current,
                 },
             ];
         }
@@ -442,12 +447,14 @@ BASH;
      * @param  array<array-key, mixed>  $document
      * @param  array<array-key, mixed>  $parameter
      */
-    private function parameterHash(array $document, array $parameter): ?string
+    private function parameterHash(array $document, array $parameter, int &$budget): ?string
     {
-        $budget = self::OPERATION_BUDGET;
-        $resolved = $this->resolved($document, $parameter, [], $budget);
+        $local = min(self::OPERATION_BUDGET, $budget);
+        $before = $local;
+        $resolved = $this->resolved($document, $parameter, [], $local);
+        $budget -= $before - max($local, 0);
 
-        return $budget < 0 ? null : md5((string) json_encode($resolved, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR));
+        return $local < 0 ? null : md5((string) json_encode($resolved, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR));
     }
 
     /**

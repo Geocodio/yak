@@ -160,3 +160,25 @@ test('a note on a sub-thread response opens that sub-thread, and a deleted reque
     await page.getByRole('button', { name: 'Open the response of note 2' }).click();
     await expect(page.getByTestId('api-request-missing')).toHaveText('This request was deleted.');
 });
+
+test('a note on the response of another app opens that app\'s Requests', async ({ yak, page }) => {
+    const note = noteOn(1, 'store001', 'store001r', 'Check the storefront total.');
+    note.anchor.app = 'storefront';
+    answerNotes(yak, [note]);
+    await yak.open('thread/api-requests', (props) => {
+        const second = { name: 'storefront', url: 'https://t-acmeapp01.yak.example.com/', path: '/', isDefault: false };
+        props.thread.preview.apps.push(second);
+        props.thread.preview.targets[0].apps.push(second);
+    }, previewTab);
+    const storefront = { ...structuredClone(yak.answers[list].requests[0]), id: 'store001', app: 'storefront', name: 'Lists storefront orders' };
+    storefront.responses = storefront.responses.map((response: Json) => ({ ...response, id: 'store001r', requestId: 'store001' }));
+    yak.answers['/threads/thread01/api-requests/store001'] = { ...structuredClone(yak.answers['/threads/thread01/api-requests/apireq01']), id: 'store001' };
+    yak.answers['/threads/thread01/api-responses/store001r'] = structuredClone(yak.answers['/threads/thread01/api-responses/apireq01r']);
+    yak.answer('GET', list, ({ query }) => ({ json: query.app === 'storefront' ? { ...yak.answers[list], requests: [storefront] } : yak.answers[list] }));
+    await expect(page.getByTestId('notes-tray')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Open the response of note 1' }).click();
+    await expect(page.getByTestId('api-requests-view')).toBeVisible();
+    await expect(item(page, 'store001')).toHaveAttribute('aria-current', 'true');
+    await expect(page.getByTestId('api-request-missing')).toHaveCount(0);
+});

@@ -204,6 +204,24 @@ test('two keys are listed with No key, and Make new keys sends nothing', async (
     expect(yak.sentTo('POST', list)).toHaveLength(0);
 });
 
+test('a query string typed key by key becomes parameter rows when the field loses focus, and a pasted one too', async ({ yak, page }) => {
+    await openRequests(yak, page);
+    await page.getByTestId('api-new-request').click();
+    const path = page.getByLabel('Path', { exact: true });
+    await path.pressSequentially('/v1/orders?status=open');
+    await expect(path).toHaveValue('/v1/orders?status=open');
+
+    await page.getByLabel('Method', { exact: true }).focus();
+    await expect(path).toHaveValue('/v1/orders');
+    await expect(page.getByLabel('status value', { exact: true })).toHaveValue('open');
+
+    // A pasted text arrives whole, as fill does.
+    await path.fill('/v1/orders?limit=2');
+    await page.getByLabel('Method', { exact: true }).focus();
+    await expect(path).toHaveValue('/v1/orders');
+    await expect(value(page, 'limit')).toHaveValue('2');
+});
+
 test('a pasted curl command fills the request and names the host it dropped', async ({ yak, page }) => {
     await openRequests(yak, page);
     await page.getByTestId('api-new-request').click();

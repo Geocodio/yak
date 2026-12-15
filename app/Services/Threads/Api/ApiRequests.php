@@ -590,7 +590,7 @@ class ApiRequests
     /** What the person sends equals what the request was sent with in any of its kept responses, so that an earlier response can be sent again. */
     private function isUnchanged(ThreadApiRequest $request, ApiRequestInput $input): bool
     {
-        return $request->responses->contains(fn (ThreadApiResponse $kept): bool => $kept->method === $input->method
+        return $request->responses()->select(['id', 'thread_api_request_id', 'method', 'path', 'parameters', 'headers', 'body', 'key_label'])->get()->contains(fn (ThreadApiResponse $kept): bool => $kept->method === $input->method
             && $kept->path === $input->path
             && $kept->parameters == $input->parameters
             && $kept->headers == $input->headers

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { cn } from '@geocodio/console-ui';
 import type { ApiDraft } from '@/threads/api-requests/draft';
 import { endpointFor } from '@/threads/api-requests/endpointMatch';
-import { pathParameters, splitPath } from '@/threads/api-requests/requestPath';
+import { pathParameters, withSplitPath } from '@/threads/api-requests/requestPath';
 import type { ApiEndpoint, ApiEndpointsResponse, ApiRequestItem, ApiRow, ApiTestKeyItem } from '@/types/api-requests';
 import { AddressBar } from './AddressBar';
 import { BodyEditor, withBodyType } from './BodyEditor';
@@ -79,12 +79,9 @@ export function RequestEditor(props: Props) {
         // Only a change of endpoint starts a body, never an edit of the body.
     }, [endpoint?.method, endpoint?.path, draft.method]);
 
-    const setPath = (typed: string) =>
-        onEdit((current) => {
-            const { path, parameters } = splitPath(typed);
-
-            return { ...current, path, parameters: [...current.parameters, ...parameters] };
-        });
+    // The typed text stays the path while it is typed; its query string becomes parameter rows on blur and on send.
+    const setPath = (typed: string) => onEdit((current) => ({ ...current, path: typed }));
+    const splitTypedPath = () => onEdit(withSplitPath);
     const pick = (chosen: ApiEndpoint) => {
         onEdit((current) => ({
             ...current,
@@ -158,6 +155,7 @@ export function RequestEditor(props: Props) {
                     isDisabled={isClosed}
                     onMethod={(method) => onEdit((current) => ({ ...current, method }))}
                     onPath={setPath}
+                    onPathBlur={splitTypedPath}
                     onPaste={props.onPasteCurl}
                 />
                 {curlHost !== null && <p className="px-3 pt-1.5 text-[12.5px] text-muted">Sent to this thread&apos;s app instead of {curlHost}.</p>}

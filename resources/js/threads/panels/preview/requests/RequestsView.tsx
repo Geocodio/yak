@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { draftOf, isChanged, readDrafts, writeDrafts, type ApiDraft } from '@/threads/api-requests/draft';
 import { announce, isKeyFailure, stateWords } from '@/threads/api-requests/responseWords';
 import { curlFor, parseCurl } from '@/threads/api-requests/curlCommand';
-import { fillPath, pathParameters } from '@/threads/api-requests/requestPath';
+import { fillPath, pathParameters, withSplitPath } from '@/threads/api-requests/requestPath';
 import type { PanelProps } from '@/threads/panels';
 import type { SharedProps } from '@/types/shared';
 import type { ThreadData } from '@/types/threads';
@@ -192,8 +192,11 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
             return;
         }
 
-        const sendDraft = again ?? draft;
-        const blocked = again === null ? blockedBecause(draft, pathValues, api.meta?.keys ?? null) : null;
+        const sendDraft = again ?? withSplitPath(draft);
+        if (again === null && sendDraft !== draft) {
+            edit(withSplitPath);
+        }
+        const blocked = again === null ? blockedBecause(sendDraft, pathValues, api.meta?.keys ?? null) : null;
 
         if (blocked !== null) {
             setProblem(blocked);

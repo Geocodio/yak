@@ -129,7 +129,7 @@ final class ThreadNotesData
      * response's public id: one query for the whole answer. A response that was deleted has no entry.
      *
      * @param  array<int, ThreadNote>  $notes
-     * @return array<string, array{requestId: string, threadId: string}>
+     * @return array<string, array{requestId: string, threadId: string, app: string}>
      */
     private static function requestIds(array $notes): array
     {
@@ -139,25 +139,25 @@ final class ThreadNotesData
             return [];
         }
 
-        return ThreadApiResponse::query()->with(['request:id,public_id', 'thread' => fn ($query) => $query->withoutGlobalScopes()->select(['id', 'public_id'])])->whereIn('public_id', $responseIds)->get(['public_id', 'thread_id', 'thread_api_request_id'])
+        return ThreadApiResponse::query()->with(['request:id,public_id,app', 'thread' => fn ($query) => $query->withoutGlobalScopes()->select(['id', 'public_id'])])->whereIn('public_id', $responseIds)->get(['public_id', 'thread_id', 'thread_api_request_id'])
             ->filter(fn (ThreadApiResponse $response): bool => $response->request !== null && $response->thread !== null)
-            ->mapWithKeys(fn (ThreadApiResponse $response): array => [$response->public_id => ['requestId' => (string) $response->request?->public_id, 'threadId' => (string) $response->thread?->public_id]])->all();
+            ->mapWithKeys(fn (ThreadApiResponse $response): array => [$response->public_id => ['requestId' => (string) $response->request?->public_id, 'threadId' => (string) $response->thread?->public_id, 'app' => (string) $response->request?->app]])->all();
     }
 
     /**
-     * @param  array<string, array{requestId: string, threadId: string}>  $requestIds
-     * @return array{responseId: string, requestId: ?string, threadId: ?string, requestName: string, method: string, path: string, status: ?int}
+     * @param  array<string, array{requestId: string, threadId: string, app: string}>  $requestIds
+     * @return array{responseId: string, requestId: ?string, threadId: ?string, app: ?string, requestName: string, method: string, path: string, status: ?int}
      */
     private static function apiResponseAnchor(ThreadNote $note, array $requestIds): array
     {
         $anchor = $note->apiResponseAnchor();
 
-        return ['responseId' => $anchor['responseId'], 'requestId' => $requestIds[$anchor['responseId']]['requestId'] ?? null, 'threadId' => $requestIds[$anchor['responseId']]['threadId'] ?? null, 'requestName' => $anchor['requestName'], 'method' => $anchor['method'], 'path' => $anchor['path'], 'status' => $anchor['status']];
+        return ['responseId' => $anchor['responseId'], 'requestId' => $requestIds[$anchor['responseId']]['requestId'] ?? null, 'threadId' => $requestIds[$anchor['responseId']]['threadId'] ?? null, 'app' => $requestIds[$anchor['responseId']]['app'] ?? null, 'requestName' => $anchor['requestName'], 'method' => $anchor['method'], 'path' => $anchor['path'], 'status' => $anchor['status']];
     }
 
     /**
      * @param  Closure(ThreadNote): ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}  $author
-     * @param  array<string, array{requestId: string, threadId: string}>  $requestIds
+     * @param  array<string, array{requestId: string, threadId: string, app: string}>  $requestIds
      * @return ThreadNoteItem
      */
     private static function item(ThreadNote $note, User $viewer, Closure $author, array $requestIds): array
