@@ -41,7 +41,6 @@ class AnswerQuestion extends YakTool
 
         $raw = ['answers' => $request->get('answers'), 'note' => $request->get('note')];
         Validator::make($raw, ['answers' => ['required', 'array', 'max:10'], ...StoreClarificationAnswersRequest::answerRules()])->validate();
-        ThreadTarget::carryFromCaller($caller, $target);
 
         $answers = collect((array) $request->get('answers', []))
             ->filter(fn (mixed $answer): bool => is_array($answer))
@@ -58,7 +57,23 @@ class AnswerQuestion extends YakTool
         $note = $request->get('note');
         $answers = $answers->filter(fn (array $answer): bool => $answer['choices'] !== [] || $answer['other'] !== null)->all();
 
-        if (! app(ClarificationAnswerSubmitter::class)->submit($head, $answers, is_string($note) && trim($note) !== '' ? mb_substr(trim($note), 0, 2000) : null, $person->name, 'mcp', $person)) {
+        $note = is_string($note) && trim($note) !== '' ? mb_substr(trim($note), 0, 2000) : null;
+        $freeText = collect($answers)->map(fn (array $answer): ?string => $answer['other'])->push($note)->filter()->implode("\n");
+
+        // Chosen options are fixed labels; only the person's own words wait for a check.
+        $waiting = null;
+
+        if ($freeText === '') {
+            ThreadTarget::carryFromCaller($caller, $target);
+        } else {
+            $waiting = ThreadTarget::carryTextFromCaller($caller, $target, $freeText);
+        }
+
+        if ($waiting !== null) {
+            return Response::text($waiting);
+        }
+
+        if (! app(ClarificationAnswerSubmitter::class)->submit($head, $answers, $note, $person->name, 'mcp', $person)) {
             throw new ToolRefused(StoreThreadClarificationAnswersRequest::CLOSED_SENTENCE);
         }
 

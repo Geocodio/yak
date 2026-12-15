@@ -5,7 +5,6 @@ namespace App\Mcp\Tools;
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\EffortLevel;
 use App\Enums\MessageDelivery;
-use App\Enums\PublicTextCheckKind;
 use App\Enums\StackThreadMessageKind;
 use App\Exceptions\StackRuleViolation;
 use App\Mcp\ThreadTarget;
@@ -66,8 +65,6 @@ class SendMessage extends YakTool
             throw $notInStack ?? $refusal;
         }
 
-        ThreadTarget::carryFromCaller($caller, $target);
-
         if ($caller->thread?->hasPublicRepoLimits()) {
             throw new ToolRefused('This thread may message only the threads of its own stack.');
         }
@@ -80,11 +77,10 @@ class SendMessage extends YakTool
             'effort' => ['nullable', Rule::enum(EffortLevel::class)],
         ])->validate();
 
-        // Text from a thread without limits to a public thread waits for a person, as in a stack.
-        if ($caller->thread !== null && app(PublicTextChecks::class)->isNeeded($caller->thread, $target)) {
-            app(PublicTextChecks::class)->ask($caller->thread, $target, PublicTextCheckKind::Message, $text);
+        $waiting = ThreadTarget::carryTextFromCaller($caller, $target, $text);
 
-            return Response::text(PublicTextChecks::waitingSentence($target->repo));
+        if ($waiting !== null) {
+            return Response::text($waiting);
         }
 
         $result = app(ThreadMessageSender::class)->send($target, $person, new ThreadMessageInput($text, $model, null, null, MessageDelivery::Steer, null, effort: $effort));

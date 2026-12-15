@@ -231,3 +231,32 @@ it('answers alike for an unknown thread and one the person may not see', functio
     expect($unknown[0])->toBeTrue()->and($hidden[0])->toBeTrue()
         ->and(preg_replace('/"[^"]*"/', '""', $hidden[1]))->toBe(preg_replace('/"[^"]*"/', '""', $unknown[1]));
 });
+
+it('changes nothing in the target when the call is refused before delivery', function (string $tool, array $arguments) {
+    $guard = Mockery::mock(ConnectionSensitivity::class);
+    $guard->shouldNotReceive('carryInto');
+    $this->instance(ConnectionSensitivity::class, $guard);
+    YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
+
+    [$error] = steer($tool, ['thread' => $this->target->public_id, 'to' => $this->target->public_id, ...$arguments], $this->ana, $this->caller);
+
+    expect($error)->toBeTrue();
+})->with([
+    'send_message invalid effort' => [SendMessage::class, ['text' => 'Hello', 'effort' => 'extreme']],
+    'answer_question invalid choice' => [AnswerQuestion::class, ['answers' => ['scope' => ['choices' => ['Huge']]]]],
+    'answer_decision missing decision' => [AnswerDecision::class, ['decision' => 999999, 'choice' => 'first']],
+]);
+
+it('holds free text of an answer into a public thread, and not a fixed choice', function () {
+    Thread::query()->whereKey($this->target->id)->update(['has_public_repo_limits' => true]);
+    YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
+
+    [$choiceError, $choiceText] = steer(AnswerQuestion::class, ['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => ['Small']]]], $this->ana, $this->caller);
+    expect($choiceError)->toBeFalse()->and($choiceText)->toBe('Sent to Yak.');
+
+    YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
+    [$error, $text] = steer(AnswerQuestion::class, ['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => [], 'other' => 'Use the staging bucket.']]], $this->ana, $this->caller);
+
+    expect($error)->toBeFalse()->and($text)->toBe(PublicTextChecks::waitingSentence('acme/widgets'))
+        ->and(PublicTextCheck::query()->where('to_thread_id', $this->target->id)->sole()->text)->toBe('Use the staging bucket.');
+});

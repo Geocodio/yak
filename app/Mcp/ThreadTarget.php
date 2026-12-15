@@ -2,8 +2,10 @@
 
 namespace App\Mcp;
 
+use App\Enums\PublicTextCheckKind;
 use App\Models\Thread;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Stacks\PublicTextChecks;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -80,5 +82,27 @@ class ThreadTarget
         if ($caller->thread !== null && ! $caller->thread->is($target) && ! app(ConnectionSensitivity::class)->carryInto($target, $caller->thread, $caller->person)) {
             throw new ToolRefused('This thread read a sensitive connection, so its text may not go into that thread. Ask a person to do this from the thread page.');
         }
+    }
+
+    /**
+     * The last step before free text of the calling thread reaches `$target`, after every other refusal: the sensitive
+     * connections bind the target, then text from a thread without limits to a public thread waits for a person, as in
+     * a stack. Returns the sentence to answer when the text waits, null when the caller delivers it.
+     *
+     * @throws ToolRefused
+     */
+    public static function carryTextFromCaller(ToolCaller $caller, Thread $target, string $text): ?string
+    {
+        self::carryFromCaller($caller, $target);
+
+        $checks = app(PublicTextChecks::class);
+
+        if ($caller->thread === null || ! $checks->isNeeded($caller->thread, $target)) {
+            return null;
+        }
+
+        $checks->ask($caller->thread, $target, PublicTextCheckKind::Message, $text);
+
+        return PublicTextChecks::waitingSentence($target->repo);
     }
 }
