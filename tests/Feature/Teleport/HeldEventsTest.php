@@ -93,7 +93,8 @@ it('holds review comments and summons', function () {
         'base' => ['repo' => ['full_name' => 'acme/web']],
     ])]);
     [$task] = deviceOwnedTask();
-    $task->update(['status' => 'success']);
+    // A summon reaches the job only for the PR's guest thread, so the held thread is one.
+    $task->update(['status' => 'success', 'targets_external_pr' => true]);
 
     (new TriageReviewJob($task->id, 500, 9, 'changes_requested', 'please fix', 'alice'))->handle(app(AppService::class));
     (new HandlePullRequestSummonJob('acme/web', 9, 'michael', issueCommentId: 42, issueCommentBody: '/yak add a test'))
