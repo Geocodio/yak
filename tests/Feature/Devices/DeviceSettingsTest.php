@@ -131,3 +131,10 @@ it('sends the Mac download address of the install, or null when it has none', fu
     $this->get(route('settings.devices'))
         ->assertInertia(fn (AssertableInertia $page) => $page->where('macDownloadUrl', 'https://downloads.example.test/Yak.dmg'));
 });
+
+it('sends no Mac download address that is not https', function (string $address) {
+    config(['yak.mac_download_url' => $address]);
+
+    $this->actingAs($this->user)->get(route('settings.devices'))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('macDownloadUrl', null));
+})->with(['javascript:alert(1)', 'http://downloads.example.test/Yak.dmg']);

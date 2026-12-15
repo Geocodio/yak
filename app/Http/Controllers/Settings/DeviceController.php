@@ -17,6 +17,7 @@ class DeviceController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
+        $macDownloadUrl = config('yak.mac_download_url');
         $setup = $user === null ? null : SetupData::for($user);
 
         return Inertia::render('Settings/Devices', [
@@ -31,7 +32,7 @@ class DeviceController extends Controller
                 ->all(), 'devices'),
             'installCommand' => $setup['installCommand'] ?? '',
             'loginCommand' => $setup['loginCommand'] ?? '',
-            'macDownloadUrl' => config('yak.mac_download_url'),
+            'macDownloadUrl' => is_string($macDownloadUrl) && str_starts_with($macDownloadUrl, 'https://') ? $macDownloadUrl : null,
         ]);
     }
 
