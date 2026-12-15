@@ -431,9 +431,9 @@
             {
                 "id": "sentry",
                 "name": "Fix new Sentry issues",
-                "description": "Finds the cause of a new error and opens a PR with the fix. It skips errors that code cannot fix, such as a short network problem.",
+                "description": "Finds the cause of a Sentry issue and opens a PR with the fix: new issues as their alert fires, and existing ones within the daily limit. It skips errors that code cannot fix, such as a short network problem.",
                 "trigger": "call",
-                "triggerText": "When a Sentry alert reports an error",
+                "triggerText": "When a Sentry issue in a linked project passes the threshold",
                 "may": [
                     "Read the code and the Sentry issue",
                     "Open one PR for each issue",
