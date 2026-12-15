@@ -1,7 +1,8 @@
+import { Button } from '@geocodio/console-ui';
 import { JobFailure } from '@/components/async/JobFailure';
 import { PendingAction } from '@/components/async/PendingAction';
 import { useRouterAction } from '@/lib/useRouterAction';
-import { retry } from '@/routes/threads/continue-work';
+import { retry, skip } from '@/routes/threads/continue-work';
 import type { ActionRun } from '@/types/async';
 
 const STEPS_ON_PULL_REQUEST = ['Checking the pull request on GitHub', 'Starting the thread'];
@@ -13,7 +14,11 @@ export function ExistingWorkCard({ threadId, run }: { threadId: string; run: Act
 
     if (run.status === 'failed') {
         return (
-            <JobFailure title="Could not continue the pull request or branch" message={run.message} onRetry={() => action.run('continue-work', 'post', retry.url(threadId))} isRetrying={action.isPending('continue-work')} />
+            <JobFailure title="Could not continue the pull request or branch" message={run.message} onRetry={() => action.run('continue-work', 'post', retry.url(threadId))} isRetrying={action.isPending('continue-work')}>
+                <Button variant="secondary" onClick={() => action.run('continue-work-skip', 'post', skip.url(threadId))} pending={action.isPending('continue-work-skip')}>
+                    Start on a new branch instead
+                </Button>
+            </JobFailure>
         );
     }
 
