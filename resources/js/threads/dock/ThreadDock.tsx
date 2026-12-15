@@ -3,6 +3,7 @@ import { AppWindow, Bot, ChevronRight, Files, Terminal, type LucideIcon } from '
 import { useEffect, useRef, useState } from 'react';
 import type { Panel, PanelProps } from '@/threads/panels';
 import { NotesTray } from '@/threads/notes/NotesTray';
+import { DockSettledContext } from '@/threads/dock/dockMotion';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { FollowChip } from '@/threads/panels/preview/FollowChip';
 import { REST_MILLISECONDS, warmsOnRest, warmThread } from '@/threads/dock/warmOnRest';
@@ -81,12 +82,13 @@ export function ThreadDockToggles({ thread, panels, active, diff, onSelect }: To
 const DOCK_MOTION_MILLISECONDS = 280;
 
 /**
- * The view the dock shows and whether it stands open. A closing view stays mounted while it slides shut; an opening view mounts shut and opens
- * two frames later, so its width has a start to move from.
+ * The view the dock shows, whether it stands open, and whether it has finished opening. A closing view stays mounted while it slides shut; an
+ * opening view mounts shut and opens two frames later, so its width has a start to move from, and settles once its width stops moving.
  */
-function useDockMotion(active: Panel | null): { shown: Panel | null; isOpen: boolean } {
+function useDockMotion(active: Panel | null): { shown: Panel | null; isOpen: boolean; isSettled: boolean } {
     const [lastShown, setLastShown] = useState(active);
     const [isOpen, setIsOpen] = useState(active !== null);
+    const [isSettled, setIsSettled] = useState(active !== null);
 
     useEffect(() => {
         if (active !== null) {
@@ -104,7 +106,19 @@ function useDockMotion(active: Panel | null): { shown: Panel | null; isOpen: boo
         return () => clearTimeout(timer);
     }, [active]);
 
-    return { shown: active ?? lastShown, isOpen: active !== null && isOpen };
+    useEffect(() => {
+        if (!isOpen) {
+            setIsSettled(false);
+
+            return;
+        }
+
+        const timer = setTimeout(() => setIsSettled(true), DOCK_MOTION_MILLISECONDS);
+
+        return () => clearTimeout(timer);
+    }, [isOpen]);
+
+    return { shown: active ?? lastShown, isOpen: active !== null && isOpen, isSettled: active !== null && isOpen && isSettled };
 }
 
 /** The open view, to the right of the conversation, with the handle on its divider that gives the conversation its full width back. While it is open the page sets `data-thread-docked` on the body so the shell steps back to its icon rail. */
@@ -122,7 +136,7 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose }:
     }, [active]);
 
     const { isLayerOn } = useMultiplayer(panelProps.thread);
-    const { shown, isOpen } = useDockMotion(active);
+    const { shown, isOpen, isSettled } = useDockMotion(active);
     const notes = panelProps.notes;
     const follow = panelProps.follow ?? null;
 
@@ -170,7 +184,9 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose }:
                         <FollowChip person={follow.person} onStop={follow.onStop} />
                     </div>
                 )}
-                <shown.component {...panelProps} />
+                <DockSettledContext.Provider value={isSettled}>
+                    <shown.component {...panelProps} />
+                </DockSettledContext.Provider>
                 {hasTray && <NotesTray threadId={panelProps.thread.id} notes={notes.notes} waitingSendKeys={notes.waitingSendKeys} runningSendKey={runningSendKey} isLayerOn={isLayerOn} onSend={notes.send} />}
             </section>
         </>

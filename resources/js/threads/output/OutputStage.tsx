@@ -11,6 +11,7 @@ import { pagePosition, type FrameAnchor, type FrameRect } from './frameMessages'
 import { liveLayer, useLiveSpot } from '@/threads/presence/useLiveLayer';
 import type { Spot } from '@/threads/presence/liveLayer';
 import type { ThreadData } from '@/types/threads';
+import { useIsDockSettled } from '@/threads/dock/dockMotion';
 import { LiveCursors } from './LiveCursors';
 import { useOutputFrame } from './useOutputFrame';
 
@@ -221,7 +222,9 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
         return () => window.clearTimeout(timer);
     }, [shownNotes]);
 
-    // Show pin: scroll to the note's element and open its bubble once its rectangle is known.
+    // Show pin: scroll to the note's element and open its bubble once its rectangle is known, and not before the dock has finished opening:
+    // the rectangle of a frame that is still widening places the element somewhere else than where it ends up.
+    const isDockSettled = useIsDockSettled();
     const focusedNote = focusNoteNumber === null ? undefined : shownNotes.find((note) => note.number === focusNoteNumber);
     const focusedRect = focusedNote === undefined ? null : (output.rects[String(focusedNote.id)] ?? null);
 
@@ -234,14 +237,14 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
 
         const key = `${focusNoteNumber}:${focusToken}`;
 
-        if (focusedNote === undefined || focusedRect === null || handledFocus.current === key) {
+        if (!isDockSettled || focusedNote === undefined || focusedRect === null || handledFocus.current === key) {
             return;
         }
 
         handledFocus.current = key;
         scrollTo(focusedRect.x, Math.max(0, focusedRect.y - SCROLL_MARGIN));
         setOpenNumber(focusedNote.number);
-    }, [focusNoteNumber, focusToken, focusedNote, focusedRect, scrollTo]);
+    }, [isDockSettled, focusNoteNumber, focusToken, focusedNote, focusedRect, scrollTo]);
 
     const width = overlay?.clientWidth ?? 0;
     const height = overlay?.clientHeight ?? 0;
