@@ -49,6 +49,6 @@ public struct DesktopSessionCode: Decodable, Sendable, Equatable, CustomStringCo
 extension Endpoint where Response == DesktopSessionCode {
     /// `path` is the web page the code is bound to, such as `/threads/abc12345`.
     public static func desktopSession(path: String) -> Endpoint<DesktopSessionCode> {
-        Endpoint(method: .post, path: "desktop-session", body: DesktopSessionBody(path: path))
+        Endpoint(method: .post, path: "desktop-session", body: DesktopSessionBody(path: path), timeout: .seconds(10))
     }
 }

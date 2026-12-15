@@ -33,6 +33,8 @@ targets:
       path: App/Resources/Info.plist
       properties:
         # The main window app a release build answers on the desktop socket, from the build settings.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         YakTeamIdentifier: $(YAK_TEAM_ID)
         YakShellBundleIdentifier: $(YAK_SHELL_BUNDLE_ID)
     settings:

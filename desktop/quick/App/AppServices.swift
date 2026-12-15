@@ -61,9 +61,10 @@ struct AppServices {
         return ConnectModel(
             pairing: pairing, device: { DeviceDescription.thisMac(appVersion: version) },
             allowsLocalHTTP: allowsLocalHTTP, openURL: { NSWorkspace.shared.open($0) },
-            connected: {
-                await sessions.add($0)
-                didConnect($0)
+            connected: { instance in
+                await sessions.add(instance)
+                // `add` ignores a sign-in that a newer one replaced; the main window opens only for one that stays.
+                if sessions.installations.contains(where: { $0.id == instance.id }) { didConnect(instance) }
             })
     }
 }

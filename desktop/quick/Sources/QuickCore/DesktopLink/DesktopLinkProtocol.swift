@@ -124,6 +124,8 @@ public enum DesktopLinkAnswer: Sendable {
     /// error line so a connection never gets silence.
     public var line: Data {
         let encoder = JSONEncoder()
+        // The same value always gives the same bytes: a snapshot of the list is compared byte for byte.
+        encoder.outputFormatting = [.sortedKeys]
         let body: Data?
         switch self {
         case .installations(let id, let rows, let defaultInstallation):
@@ -156,12 +158,15 @@ public struct DesktopLinkLineReader: Sendable {
         guard !isClosed else { return [] }
         buffer.append(chunk)
         var outputs: [Output] = []
-        while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
-            let line = buffer[buffer.startIndex..<newline]
+        var start = buffer.startIndex
+        while let newline = buffer[start...].firstIndex(of: UInt8(ascii: "\n")) {
+            let line = buffer[start..<newline]
             guard line.count <= DesktopLinkLimits.maxLineBytes else { return close(with: &outputs) }
             if !line.isEmpty { outputs.append(.line(Data(line))) }
-            buffer = Data(buffer[buffer.index(after: newline)...])
+            start = buffer.index(after: newline)
         }
+        // The consumed lines are dropped once per call, so a chunk of many lines is cut in one pass.
+        buffer = Data(buffer[start...])
         if buffer.count > DesktopLinkLimits.maxLineBytes { return close(with: &outputs) }
         return outputs
     }

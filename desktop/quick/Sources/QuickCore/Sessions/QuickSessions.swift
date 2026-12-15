@@ -85,15 +85,18 @@ public final class QuickSessions {
 
     public func setDefault(_ id: UUID) {
         guard installations.contains(where: { $0.id == id }) else { return }
+        let changed = defaultID != id
         defaultID = id
         defaults.set(Data(id.uuidString.utf8), forKey: Self.defaultKey)
+        if changed { announceChange(id) }
     }
 
     /// A request to this installation answered, or did not. Only a request the person made counts.
     public func noteRequest(_ id: UUID, failed: Bool) {
         if failed {
-            failedRequests.insert(id)
+            if failedRequests.insert(id).inserted { announceChange(id) }
         } else if failedRequests.remove(id) != nil {
+            announceChange(id)
             // The installation answers again: the uploads that failed meanwhile start again.
             let session = sessions[id]
             Task { await session?.retryFailedUploads() }
@@ -253,8 +256,10 @@ public final class QuickSessions {
     }
 
     private func setNetwork(_ isOnline: Bool) {
+        let changed = hasNetwork != isOnline || (isOnline && !failedRequests.isEmpty)
         hasNetwork = isOnline
         if isOnline { failedRequests.removeAll() }
+        if changed { for instance in installations { announceChange(instance.id) } }
     }
 
     private func reactToNetwork(_ isOnline: Bool) async {
@@ -370,6 +375,8 @@ public final class QuickSessions {
     private func refreshNames() async {
         let stored = await instances.all()
         installations = Self.ordered(installations.map { current in stored.first { $0.id == current.id } ?? current })
+        // A name, a count or the preview host may have changed with `me`; a reader compares what it shows.
+        for instance in installations { announceChange(instance.id) }
     }
 
     private func endSession(_ id: UUID) async {

@@ -12,6 +12,7 @@ private final class DesktopLinkConnection: @unchecked Sendable {
     private var source: (any DispatchSourceRead)?
     private var reader = DesktopLinkLineReader()
     private var isClosed = false
+    private var isSuspended = false
     private let lines: AsyncStream<DesktopLinkLineReader.Output>
     private let continuation: AsyncStream<DesktopLinkLineReader.Output>.Continuation
     private let pending = OSAllocatedUnfairLock(initialState: 0)
@@ -73,7 +74,14 @@ private final class DesktopLinkConnection: @unchecked Sendable {
         let count = Darwin.read(descriptor, &buffer, buffer.count)
         guard count > 0 else {
             if count < 0 && (errno == EINTR || errno == EAGAIN) { return }
-            closeNow()
+            if count < 0 {
+                closeNow()
+            } else {
+                // The peer finished writing: stop reading, let the answers still being made go out, then close.
+                source?.suspend()
+                isSuspended = true
+                continuation.finish()
+            }
             return
         }
         for output in reader.append(Data(buffer[0..<count])) {
@@ -94,6 +102,7 @@ private final class DesktopLinkConnection: @unchecked Sendable {
         guard !isClosed else { return }
         isClosed = true
         continuation.finish()
+        if isSuspended { source?.resume() }
         source?.cancel()
         source = nil
         onClose(identifier)
@@ -252,6 +261,8 @@ final class DesktopLinkServer {
                     connection.close()
                 }
             }
+            // The requests ended (the peer closed its side): every answer is queued, so close after them.
+            connection.close()
         }
     }
 }
