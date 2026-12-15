@@ -43,17 +43,17 @@ test('an older response shows its body and what was sent then, and the menu wait
     await yak.open('thread/api-requests', undefined, previewTab);
     addResponse(yak, 'apireq01', 'apireq01old', { status: 200, createdAt: '2026-03-02T09:00:00+00:00' }, '{"results":[],"from":"older"}');
     yak.answer('GET', `${list}/apireq01`, ({ query }) => ({
-        json: { id: 'apireq01', response: { id: query.response ?? 'apireq01r', method: 'GET', path: '/v2/geocode', parameters: [{ name: 'q', value: 'Main St', isOn: true }, { name: 'min_accuracy', value: query.response === 'apireq01old' ? '0.3' : '0.8', isOn: true }], headers: [], body: '', keyLabel: 'Geocoding key' } },
+        json: { id: 'apireq01', response: { id: query.response ?? 'apireq01r', method: 'GET', path: '/v1/orders', parameters: [{ name: 'q', value: 'widget', isOn: true }, { name: 'min_total', value: query.response === 'apireq01old' ? '0.3' : '0.8', isOn: true }], headers: [], body: '', keyLabel: 'Test key' } },
     }));
     await page.getByTestId('preview-view-requests').click();
     await page.getByTestId('api-request-item-apireq01').click();
-    await expect(value(page, 'min_accuracy')).toHaveValue('0.8');
+    await expect(value(page, 'min_total')).toHaveValue('0.8');
 
     await page.getByLabel('Response shown').selectOption('apireq01old');
     await expect(page.getByTestId('api-response-body')).toContainText('older');
-    await expect(value(page, 'min_accuracy')).toHaveValue('0.3');
+    await expect(value(page, 'min_total')).toHaveValue('0.3');
 
-    await value(page, 'min_accuracy').fill('0.9');
+    await value(page, 'min_total').fill('0.9');
     await expect(page.getByLabel('Response shown')).toBeDisabled();
 });
 
@@ -62,7 +62,7 @@ test('after an edit the response fades and says why', async ({ yak, page }) => {
     await expect(note(page).getByText(sentences.edited)).toHaveCount(0);
     await expect(page.getByTestId('api-response-body')).toHaveCSS('opacity', '1');
 
-    await value(page, 'min_accuracy').fill('0.5');
+    await value(page, 'min_total').fill('0.5');
     await expect(note(page).getByText(sentences.edited)).toBeVisible();
     await expect(page.getByTestId('api-response-body')).toHaveCSS('opacity', '0.5');
 });
@@ -109,7 +109,7 @@ test('a response equal to the one before a code change says so', async ({ yak, p
     await page.reload();
     await page.getByTestId('preview-view-requests').click();
     await page.getByTestId('api-request-item-apireq01').click();
-    await expect(page.getByTestId('api-response-body')).toContainText('formatted_address');
+    await expect(page.getByTestId('api-response-body')).toContainText('order_number');
     await expect(page.getByText(sentences.same)).toHaveCount(0);
 });
 
@@ -209,7 +209,7 @@ test('the menu copies, downloads, copies as curl and deletes after a confirmatio
 
     await menu();
     await page.getByRole('menuitem', { name: 'Copy response' }).click();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('formatted_address');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('order_number');
 
     await menu();
     const download = page.waitForEvent('download');
@@ -220,7 +220,7 @@ test('the menu copies, downloads, copies as curl and deletes after a confirmatio
     await page.getByRole('menuitem', { name: 'Copy as curl' }).click();
     await expect(page.getByText("Copied. Run it in this thread's Terminal.")).toBeVisible();
     const curl = await page.evaluate(() => navigator.clipboard.readText());
-    expect(curl).toContain('http://localhost:3000/v2/geocode');
+    expect(curl).toContain('http://localhost:3000/v1/orders');
     expect(curl).toContain('"$API_KEY"');
     expect(curl).not.toMatch(/api_key=[^'"$]/);
 
@@ -244,12 +244,12 @@ test('a result that a send brings is announced, and picking another response is 
 
     yak.answer('POST', list, ({ body }) => {
         addResponse(yak, 'apireq01', 'apireq01sent', { status: 201, createdAt: '2026-03-02T10:00:00+00:00' }, '{"results":[]}', [], true);
-        yak.answers[`${list}/apireq01`] = { id: 'apireq01', response: { id: 'apireq01sent', method: 'GET', path: '/v2/geocode', parameters: body.parameters, headers: [], body: '', keyLabel: body.keyLabel } };
+        yak.answers[`${list}/apireq01`] = { id: 'apireq01', response: { id: 'apireq01sent', method: 'GET', path: '/v1/orders', parameters: body.parameters, headers: [], body: '', keyLabel: body.keyLabel } };
         const request = (yak.answers[list].requests as Json[]).find((candidate) => candidate.id === 'apireq01');
 
         return { status: 201, json: request.responses[0] };
     });
-    await value(page, 'min_accuracy').fill('0.5');
+    await value(page, 'min_total').fill('0.5');
     await page.getByTestId('api-send').click();
     await expect(region).toHaveText('201, 84 milliseconds');
 
@@ -263,12 +263,12 @@ test('a response that is still sending is announced when the refresh brings its 
     const region = page.getByTestId('api-response-announce');
     yak.answer('POST', list, ({ body }) => {
         addResponse(yak, 'apireq01', 'apireq01sent', { state: 'sending', status: null, durationMs: null, finishedAt: null, hasBody: false, createdAt: '2026-03-02T10:00:00+00:00' }, null, [], true);
-        yak.answers[`${list}/apireq01`] = { id: 'apireq01', response: { id: 'apireq01sent', method: 'GET', path: '/v2/geocode', parameters: body.parameters, headers: [], body: '', keyLabel: body.keyLabel } };
+        yak.answers[`${list}/apireq01`] = { id: 'apireq01', response: { id: 'apireq01sent', method: 'GET', path: '/v1/orders', parameters: body.parameters, headers: [], body: '', keyLabel: body.keyLabel } };
         const request = (yak.answers[list].requests as Json[]).find((candidate) => candidate.id === 'apireq01');
 
         return { status: 201, json: request.responses[0] };
     });
-    await value(page, 'min_accuracy').fill('0.5');
+    await value(page, 'min_total').fill('0.5');
     await page.getByTestId('api-send').click();
     await expect(page.getByTestId('api-response-status')).toContainText('sending');
     await expect(region).toHaveText('');
@@ -324,7 +324,7 @@ test('a response with a cut body is never called the same as before', async ({ y
     addResponse(yak, 'apireq01', 'apireq01old', { codeFingerprint: 'tree-a' }, yak.answers[bodyOf('apireq01r')].body);
     await page.getByTestId('preview-view-requests').click();
     await page.getByTestId('api-request-item-apireq01').click();
-    await expect(page.getByTestId('api-response-body')).toContainText('formatted_address');
+    await expect(page.getByTestId('api-response-body')).toContainText('order_number');
     await expect(page.getByText(sentences.same)).toHaveCount(0);
 });
 

@@ -46,11 +46,11 @@ async function openRequests(yak: Yak, page: Page, change?: (props: Json) => void
 const item = (page: Page, id: string) => page.getByTestId(`api-request-item-${id}`);
 const value = (page: Page, name: string) => page.getByLabel(`${name} value`, { exact: true });
 
-/** Opens "Keeps only accurate matches" and sets min_accuracy to 0.5. */
-async function changeMinimumAccuracy(page: Page): Promise<void> {
+/** Opens "Lists large orders" and sets min_total to 0.5. */
+async function changeMinimumTotal(page: Page): Promise<void> {
     await item(page, 'apireq01').click();
-    await expect(value(page, 'min_accuracy')).toHaveValue('0.8');
-    await value(page, 'min_accuracy').fill('0.5');
+    await expect(value(page, 'min_total')).toHaveValue('0.8');
+    await value(page, 'min_total').fill('0.5');
 }
 
 test('the switch opens Requests, a reload keeps it, and the sandbox is not woken', async ({ yak, page }) => {
@@ -73,33 +73,33 @@ test('the switch opens Requests, a reload keeps it, and the sandbox is not woken
 test('an edit marks the request, a copy is made when it is sent, and Discard restores', async ({ yak, page }) => {
     answerSends(yak);
     await openRequests(yak, page);
-    await changeMinimumAccuracy(page);
+    await changeMinimumTotal(page);
 
     await expect(item(page, 'apireq01').getByRole('img', { name: 'Changed, not sent' })).toBeVisible();
     await expect(page.getByText("Sending this makes your own copy. Yak's request stays as it was.")).toBeVisible();
 
     await page.getByRole('button', { name: 'Discard changes' }).click();
-    await expect(value(page, 'min_accuracy')).toHaveValue('0.8');
+    await expect(value(page, 'min_total')).toHaveValue('0.8');
     await expect(item(page, 'apireq01').getByRole('img', { name: 'Changed, not sent' })).toHaveCount(0);
 
-    await value(page, 'min_accuracy').fill('0.5');
+    await value(page, 'min_total').fill('0.5');
     await page.getByTestId('api-send').dblclick();
 
     await expect.poll(() => yak.sentTo('POST', list).length).toBe(1);
     const sent = yak.sentTo('POST', list)[0].body;
-    expect(sent).toMatchObject({ requestId: 'apireq01', app: 'default', method: 'GET', path: '/v2/geocode', keyLabel: 'Geocoding key' });
+    expect(sent).toMatchObject({ requestId: 'apireq01', app: 'default', method: 'GET', path: '/v1/orders', keyLabel: 'Test key' });
     expect(sent.clientKey).toMatch(/^[0-9a-f-]{36}$/);
-    expect(sent.parameters).toEqual([{ name: 'q', value: '1600 Pennsylvania Ave, Washington DC', isOn: true }, { name: 'min_accuracy', value: '0.5', isOn: true }]);
+    expect(sent.parameters).toEqual([{ name: 'q', value: 'blue widget', isOn: true }, { name: 'min_total', value: '0.5', isOn: true }]);
 
-    const copy = page.getByTestId('api-request-group-you').getByRole('button', { name: /min_accuracy 0\.5/ });
+    const copy = page.getByTestId('api-request-group-you').getByRole('button', { name: /min_total 0\.5/ });
     await expect(copy).toBeVisible();
     await expect(page.getByTestId('api-request-origin')).toContainText('Changed from');
-    await expect(page.getByTestId('api-source-link')).toHaveText('Keeps only accurate matches');
+    await expect(page.getByTestId('api-source-link')).toHaveText('Lists large orders');
     await expect(page.getByTestId('api-response-status')).toContainText('200');
     await expect(page.getByTestId('api-response-body')).toContainText('results');
 
     await page.getByTestId('api-source-link').click();
-    await expect(value(page, 'min_accuracy')).toHaveValue('0.8');
+    await expect(value(page, 'min_total')).toHaveValue('0.8');
     expect(yak.sentTo('POST', list)).toHaveLength(1);
 });
 
@@ -109,15 +109,15 @@ test('a new request starts on the path, offers changed endpoints first and fills
 
     await expect(page.getByLabel('Path', { exact: true })).toBeFocused();
     const suggestions = page.getByTestId('api-endpoint-suggestions').getByRole('button');
-    await expect(suggestions.first()).toContainText('GET /v2/geocode');
-    await expect(suggestions.nth(1)).toContainText('POST /v2/geocode');
+    await expect(suggestions.first()).toContainText('GET /v1/orders');
+    await expect(suggestions.nth(1)).toContainText('POST /v1/orders');
     await expect(suggestions.first()).toContainText('Changed in this thread');
 
     await suggestions.first().click();
-    await expect(page.getByLabel('Path', { exact: true })).toHaveValue('/v2/geocode');
+    await expect(page.getByLabel('Path', { exact: true })).toHaveValue('/v1/orders');
     // The required parameter and the one that this thread changed are rows already; the others are behind Add parameter.
     await expect(value(page, 'q')).toBeVisible();
-    await expect(value(page, 'min_accuracy')).toBeVisible();
+    await expect(value(page, 'min_total')).toBeVisible();
     await expect(value(page, 'limit')).toHaveCount(0);
 
     await page.getByTestId('api-add-parameter').click();
@@ -170,25 +170,26 @@ test('a list parameter is a multi-select with search that the keyboard can drive
 test('a body offers its named examples, an upload-only endpoint says so, and older versions use the hints of the file', async ({ yak, page }) => {
     await openRequests(yak, page);
     await page.getByTestId('api-new-request').click();
-    await page.getByLabel('Path', { exact: true }).fill('/v2/geocode');
+    await page.getByLabel('Path', { exact: true }).fill('/v1/orders');
     await page.getByLabel('Method', { exact: true }).selectOption('POST');
     await page.getByTestId('api-tab-body').click();
 
     const examples = page.getByLabel('Example', { exact: true });
-    await expect(examples.locator('option')).toHaveText(['Two addresses', 'One address']);
+    await expect(examples.locator('option')).toHaveText(['Two orders', 'One order']);
     const body = page.getByRole('textbox', { name: 'Body', exact: true });
-    await expect(body).toContainText('Springfield');
-    await examples.selectOption('One address');
-    await expect(body).toContainText('Pennsylvania');
-    await expect(body).not.toContainText('Springfield');
+    await expect(body).toContainText('red widget');
+    await examples.selectOption('One order');
+    await expect(body).toContainText('blue widget');
+    await expect(body).not.toContainText('red widget');
+    await expect(body).not.toContainText('red widget');
 
-    await page.getByLabel('Path', { exact: true }).fill('/v2/lists/upload');
+    await page.getByLabel('Path', { exact: true }).fill('/v1/orders/upload');
     await page.getByLabel('Method', { exact: true }).selectOption('POST');
     await expect(page.getByTestId('api-upload-only')).toBeVisible();
 
-    await page.getByLabel('Path', { exact: true }).fill('/v1.9/parse');
+    await page.getByLabel('Path', { exact: true }).fill('/v1.1/search');
     await page.getByLabel('Method', { exact: true }).selectOption('GET');
-    await expect(page.getByText('Hints are from v2.2.')).toBeVisible();
+    await expect(page.getByText('Hints are from v1.2.')).toBeVisible();
 });
 
 test('two keys are listed with No key, and Make new keys sends nothing', async ({ yak, page }) => {
@@ -197,7 +198,7 @@ test('two keys are listed with No key, and Make new keys sends nothing', async (
     await page.getByTestId('api-tab-headers').click();
 
     const key = page.getByLabel('API key', { exact: true });
-    await expect(key.locator('option')).toHaveText(['Geocoding key', 'Lists key', 'No key']);
+    await expect(key.locator('option')).toHaveText(['Test key', 'Admin key', 'No key']);
     await page.getByRole('button', { name: 'Make new keys' }).click();
     await yak.waitForSent('POST', '/threads/thread01/api-test-keys/reset');
     expect(yak.sentTo('POST', list)).toHaveLength(0);
@@ -210,12 +211,12 @@ test('a pasted curl command fills the request and names the host it dropped', as
     await path.focus();
     await path.evaluate((input) => {
         const data = new DataTransfer();
-        data.setData('text/plain', "curl 'https://api.acme.example/v2/geocode?q=Main+St&limit=2' -H 'Accept: application/json'");
+        data.setData('text/plain', "curl 'https://api.acme.example/v1/orders?q=Main+St&limit=2' -H 'Accept: application/json'");
         input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
     });
 
-    await expect(path).toHaveValue('/v2/geocode');
-    await expect(value(page, 'q')).toHaveValue('Main St');
+    await expect(path).toHaveValue('/v1/orders');
+    await expect(value(page, 'q')).toHaveValue('widget');
     await expect(value(page, 'limit')).toHaveValue('2');
     await expect(page.getByText("Sent to this thread's app instead of api.acme.example.")).toBeVisible();
 });
@@ -224,12 +225,12 @@ test('Enter in a field sends, and so does Cmd+Enter in the body', async ({ yak, 
     answerSends(yak);
     await openRequests(yak, page);
     await item(page, 'apireq01').click();
-    await value(page, 'min_accuracy').fill('0.6');
-    await value(page, 'min_accuracy').press('Enter');
+    await value(page, 'min_total').fill('0.6');
+    await value(page, 'min_total').press('Enter');
     await expect.poll(() => yak.sentTo('POST', list).length).toBe(1);
 
     await page.getByTestId('api-new-request').click();
-    await page.getByLabel('Path', { exact: true }).fill('/v2/geocode');
+    await page.getByLabel('Path', { exact: true }).fill('/v1/orders');
     await page.getByLabel('Method', { exact: true }).selectOption('POST');
     await page.getByTestId('api-tab-body').click();
     await page.getByRole('textbox', { name: 'Body', exact: true }).fill('["a"]');
@@ -242,7 +243,7 @@ test('invalid JSON warns and still sends, and an empty path parameter blocks the
     answerSends(yak);
     await openRequests(yak, page);
     await page.getByTestId('api-new-request').click();
-    await page.getByLabel('Path', { exact: true }).fill('/v2/geocode');
+    await page.getByLabel('Path', { exact: true }).fill('/v1/orders');
     await page.getByLabel('Method', { exact: true }).selectOption('POST');
     await page.getByTestId('api-tab-body').click();
     await page.getByRole('textbox', { name: 'Body', exact: true }).fill('{"a":');
@@ -251,7 +252,7 @@ test('invalid JSON warns and still sends, and an empty path parameter blocks the
     await expect.poll(() => yak.sentTo('POST', list).length).toBe(1);
 
     await page.getByTestId('api-new-request').click();
-    await page.getByLabel('Path', { exact: true }).fill('/v2/lists/{id}');
+    await page.getByLabel('Path', { exact: true }).fill('/v1/customers/{id}');
     await page.getByTestId('api-send').click();
     await expect(page.getByText('Fill in id.')).toBeVisible();
     expect(yak.sentTo('POST', list)).toHaveLength(1);
@@ -259,13 +260,13 @@ test('invalid JSON warns and still sends, and an empty path parameter blocks the
     await value(page, 'id').fill('42');
     await page.getByTestId('api-send').click();
     await expect.poll(() => yak.sentTo('POST', list).length).toBe(2);
-    expect(yak.sentTo('POST', list)[1].body.path).toBe('/v2/lists/42');
+    expect(yak.sentTo('POST', list)[1].body.path).toBe('/v1/customers/42');
 });
 
 test('a live change keeps what is typed, the focus and the selection, and shows the new row', async ({ yak, page }) => {
     await openRequests(yak, page);
     await item(page, 'apireq01').click();
-    const field = value(page, 'min_accuracy');
+    const field = value(page, 'min_total');
     await field.fill('0.55');
     await field.evaluate((input: HTMLInputElement) => input.setSelectionRange(1, 3));
 
@@ -322,27 +323,27 @@ test('the Requests view has no serious accessibility fault, with every tab open,
 test('a new request takes the body of its endpoint only when the method is the endpoint\'s', async ({ yak, page }) => {
     await openRequests(yak, page);
     await page.getByTestId('api-new-request').click();
-    await page.getByLabel('Path', { exact: true }).fill('/v2/lists/import');
+    await page.getByLabel('Path', { exact: true }).fill('/v1/orders/import');
     await page.getByTestId('api-tab-body').click();
-    await expect(page.getByRole('textbox', { name: 'Body', exact: true })).not.toContainText('Main St');
+    await expect(page.getByRole('textbox', { name: 'Body', exact: true })).not.toContainText('widget');
 
     await page.getByLabel('Method', { exact: true }).selectOption('POST');
-    await expect(page.getByRole('textbox', { name: 'Body', exact: true })).toContainText('Main St');
+    await expect(page.getByRole('textbox', { name: 'Body', exact: true })).toContainText('widget');
 });
 
 test('Enter in the name of a request renames it and sends nothing', async ({ yak, page }) => {
     answerSends(yak);
     await openRequests(yak, page);
-    await changeMinimumAccuracy(page);
+    await changeMinimumTotal(page);
     await page.getByTestId('api-send').click();
     const name = page.getByLabel('Request name', { exact: true });
     await expect(name).toBeVisible();
 
-    await name.fill('Half accuracy');
+    await name.fill('Half total');
     await name.press('Enter');
 
     const renamed = await yak.waitForSent('PATCH', /\/threads\/thread01\/api-requests\/apireq05$/);
-    expect(renamed.body).toEqual({ name: 'Half accuracy' });
+    expect(renamed.body).toEqual({ name: 'Half total' });
     expect(yak.sentTo('POST', list)).toHaveLength(1);
 });
 
@@ -368,12 +369,12 @@ test('the parts of a request are tabs that the arrow keys move between', async (
 test('a row keeps its field when a row above it is removed', async ({ yak, page }) => {
     await openRequests(yak, page);
     await item(page, 'apireq01').click();
-    const field = await value(page, 'min_accuracy').elementHandle();
+    const field = await value(page, 'min_total').elementHandle();
 
     await page.getByRole('button', { name: 'Remove q' }).click();
     await expect(value(page, 'q')).toHaveCount(0);
     expect(await field?.evaluate((element) => element.isConnected)).toBe(true);
-    await expect(value(page, 'min_accuracy')).toHaveValue('0.8');
+    await expect(value(page, 'min_total')).toHaveValue('0.8');
 });
 
 test('a request cannot be edited before the request it was sent with has loaded', async ({ yak, page }) => {

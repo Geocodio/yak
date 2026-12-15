@@ -26,7 +26,7 @@
             "threads": [
                 {
                     "id": "thread01",
-                    "title": "Add min_accuracy to the geocode endpoint",
+                    "title": "Add min_total to the orders endpoint",
                     "repo": "acme/app",
                     "step": null,
                     "status": "stopped",
@@ -179,7 +179,7 @@
         "thread": {
             "id": "thread01",
             "name": "quibusdam-itaque-ut-quia",
-            "title": "Add min_accuracy to the geocode endpoint",
+            "title": "Add min_total to the orders endpoint",
             "repo": "acme/app",
             "kind": "general",
             "status": "open",
@@ -216,7 +216,7 @@
                 "targets": [
                     {
                         "threadId": "thread01",
-                        "title": "Add min_accuracy to the geocode endpoint",
+                        "title": "Add min_total to the orders endpoint",
                         "kind": "general",
                         "url": "https://t-acmeapp01.yak.example.com/",
                         "state": "ready",
@@ -483,7 +483,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "67884b5cf8f4ef74d1106d6705dc299c",
+    "version": "1c5af100200bda3ca16dee28623dcd9d",
     "sharedProps": [
         "errors",
         "auth",
@@ -643,12 +643,12 @@
             "isTurnRunning": false,
             "keys": [
                 {
-                    "label": "Geocoding key",
+                    "label": "Test key",
                     "placement": "query",
                     "name": "api_key"
                 },
                 {
-                    "label": "Lists key",
+                    "label": "Admin key",
                     "placement": "query",
                     "name": "api_key"
                 }
@@ -661,7 +661,7 @@
                     "app": "default",
                     "name": "Works in a batch",
                     "method": "POST",
-                    "path": "/v2/geocode",
+                    "path": "/v1/orders",
                     "createdBy": "yak",
                     "createdByUser": null,
                     "sourceRequestId": null,
@@ -675,8 +675,8 @@
                             "sentBy": "yak",
                             "sentByUser": null,
                             "method": "POST",
-                            "path": "/v2/geocode",
-                            "keyLabel": "Geocoding key",
+                            "path": "/v1/orders",
+                            "keyLabel": "Test key",
                             "expectedStatus": 200,
                             "status": 200,
                             "contentType": "application/json",
@@ -697,9 +697,9 @@
                 {
                     "id": "apireq03",
                     "app": "default",
-                    "name": "Refuses a value above 1",
+                    "name": "Refuses a bad total",
                     "method": "GET",
-                    "path": "/v2/geocode",
+                    "path": "/v1/orders",
                     "createdBy": "yak",
                     "createdByUser": null,
                     "sourceRequestId": null,
@@ -713,13 +713,13 @@
                             "sentBy": "yak",
                             "sentByUser": null,
                             "method": "GET",
-                            "path": "/v2/geocode",
-                            "keyLabel": "Geocoding key",
+                            "path": "/v1/orders",
+                            "keyLabel": "Test key",
                             "expectedStatus": 422,
                             "status": 422,
                             "contentType": "application/json",
                             "durationMs": 84,
-                            "bodyBytes": 54,
+                            "bodyBytes": 45,
                             "cutBytes": 0,
                             "isBodyCut": false,
                             "hasBody": true,
@@ -737,7 +737,7 @@
                     "app": "default",
                     "name": "Unchanged without the parameter",
                     "method": "GET",
-                    "path": "/v2/geocode",
+                    "path": "/v1/orders",
                     "createdBy": "yak",
                     "createdByUser": null,
                     "sourceRequestId": null,
@@ -751,8 +751,8 @@
                             "sentBy": "yak",
                             "sentByUser": null,
                             "method": "GET",
-                            "path": "/v2/geocode",
-                            "keyLabel": "Geocoding key",
+                            "path": "/v1/orders",
+                            "keyLabel": "Test key",
                             "expectedStatus": 200,
                             "status": 200,
                             "contentType": "application/json",
@@ -773,9 +773,9 @@
                 {
                     "id": "apireq01",
                     "app": "default",
-                    "name": "Keeps only accurate matches",
+                    "name": "Lists large orders",
                     "method": "GET",
-                    "path": "/v2/geocode",
+                    "path": "/v1/orders",
                     "createdBy": "yak",
                     "createdByUser": null,
                     "sourceRequestId": null,
@@ -789,13 +789,13 @@
                             "sentBy": "yak",
                             "sentByUser": null,
                             "method": "GET",
-                            "path": "/v2/geocode",
-                            "keyLabel": "Geocoding key",
+                            "path": "/v1/orders",
+                            "keyLabel": "Test key",
                             "expectedStatus": 200,
                             "status": 200,
                             "contentType": "application/json",
                             "durationMs": 84,
-                            "bodyBytes": 97,
+                            "bodyBytes": 50,
                             "cutBytes": 0,
                             "isBodyCut": false,
                             "hasBody": true,
@@ -818,8 +818,8 @@
             "endpoints": [
                 {
                     "method": "GET",
-                    "path": "/v2/geocode",
-                    "summary": "Geocode one address",
+                    "path": "/v1/orders",
+                    "summary": "List orders",
                     "isCut": false,
                     "isChanged": true,
                     "parameters": [
@@ -836,10 +836,10 @@
                             "isChanged": false
                         },
                         {
-                            "name": "min_accuracy",
+                            "name": "min_total",
                             "in": "query",
                             "isRequired": false,
-                            "description": "Drop matches below this accuracy.",
+                            "description": "Drop orders below this total.",
                             "options": [],
                             "isOptionsCut": false,
                             "isList": false,
@@ -993,8 +993,8 @@
                 },
                 {
                     "method": "POST",
-                    "path": "/v2/geocode",
-                    "summary": "Geocode a batch of addresses",
+                    "path": "/v1/orders",
+                    "summary": "Create orders in a batch",
                     "isCut": false,
                     "isChanged": true,
                     "parameters": [],
@@ -1004,20 +1004,20 @@
                     "isUploadOnly": false,
                     "bodyExamples": [
                         {
-                            "name": "Two addresses",
-                            "value": "[\n  \"1600 Pennsylvania Ave, Washington DC\",\n  \"1 Main St, Springfield\"\n]",
+                            "name": "Two orders",
+                            "value": "[\n  \"blue widget\",\n  \"red widget\"\n]",
                             "isCut": false
                         },
                         {
-                            "name": "One address",
-                            "value": "[\n  \"1600 Pennsylvania Ave, Washington DC\"\n]",
+                            "name": "One order",
+                            "value": "[\n  \"blue widget\"\n]",
                             "isCut": false
                         }
                     ]
                 },
                 {
                     "method": "GET",
-                    "path": "/v2/lists/{id}",
+                    "path": "/v1/customers/{id}",
                     "summary": "Show one list",
                     "isCut": false,
                     "isChanged": false,
@@ -1041,7 +1041,7 @@
                 },
                 {
                     "method": "GET",
-                    "path": "/v2/reverse",
+                    "path": "/v1/refunds",
                     "summary": "Find the address at a coordinate",
                     "isCut": false,
                     "isChanged": false,
@@ -1052,7 +1052,7 @@
                 },
                 {
                     "method": "POST",
-                    "path": "/v2/lists/upload",
+                    "path": "/v1/orders/upload",
                     "summary": "Upload a spreadsheet",
                     "isCut": false,
                     "isChanged": false,
@@ -1063,7 +1063,7 @@
                 },
                 {
                     "method": "POST",
-                    "path": "/v2/lists/import",
+                    "path": "/v1/orders/import",
                     "summary": "Import a list",
                     "isCut": false,
                     "isChanged": false,
@@ -1075,14 +1075,14 @@
                     "bodyExamples": [
                         {
                             "name": "One row",
-                            "value": "[\n  \"1 Main St\"\n]",
+                            "value": "[\n  \"1 widget\"\n]",
                             "isCut": false
                         }
                     ]
                 },
                 {
                     "method": "GET",
-                    "path": "/v2.2/parse",
+                    "path": "/v1.2/search",
                     "summary": "Split an address into parts",
                     "isCut": false,
                     "isChanged": false,
@@ -1098,27 +1098,27 @@
             "response": {
                 "id": "apireq01r",
                 "method": "GET",
-                "path": "/v2/geocode",
+                "path": "/v1/orders",
                 "parameters": [
                     {
                         "isOn": true,
                         "name": "q",
-                        "value": "1600 Pennsylvania Ave, Washington DC"
+                        "value": "blue widget"
                     },
                     {
                         "isOn": true,
-                        "name": "min_accuracy",
+                        "name": "min_total",
                         "value": "0.8"
                     }
                 ],
                 "headers": [],
                 "body": "",
-                "keyLabel": "Geocoding key"
+                "keyLabel": "Test key"
             }
         },
         "/threads/thread01/api-responses/apireq01r": {
             "id": "apireq01r",
-            "body": "{\"results\":[{\"formatted_address\":\"1600 Pennsylvania Ave NW, Washington, DC 20500\",\"accuracy\":1}]}",
+            "body": "{\"results\":[{\"order_number\":\"A-1041\",\"total\":42}]}",
             "headers": [
                 {
                     "name": "Content-Type",
@@ -1126,7 +1126,7 @@
                 }
             ],
             "contentType": "application/json",
-            "bodyBytes": 97,
+            "bodyBytes": 50,
             "cutBytes": 0,
             "isBodyCut": false
         },
@@ -1135,17 +1135,17 @@
             "response": {
                 "id": "apireq02r",
                 "method": "GET",
-                "path": "/v2/geocode",
+                "path": "/v1/orders",
                 "parameters": [
                     {
                         "isOn": true,
                         "name": "q",
-                        "value": "1600 Pennsylvania Ave, Washington DC"
+                        "value": "blue widget"
                     }
                 ],
                 "headers": [],
                 "body": "",
-                "keyLabel": "Geocoding key"
+                "keyLabel": "Test key"
             }
         },
         "/threads/thread01/api-responses/apireq02r": {
@@ -1167,27 +1167,27 @@
             "response": {
                 "id": "apireq03r",
                 "method": "GET",
-                "path": "/v2/geocode",
+                "path": "/v1/orders",
                 "parameters": [
                     {
                         "isOn": true,
                         "name": "q",
-                        "value": "1600 Pennsylvania Ave, Washington DC"
+                        "value": "blue widget"
                     },
                     {
                         "isOn": true,
-                        "name": "min_accuracy",
+                        "name": "min_total",
                         "value": "1.5"
                     }
                 ],
                 "headers": [],
                 "body": "",
-                "keyLabel": "Geocoding key"
+                "keyLabel": "Test key"
             }
         },
         "/threads/thread01/api-responses/apireq03r": {
             "id": "apireq03r",
-            "body": "{\"error\":\"min_accuracy must be a number from 0 to 1.\"}",
+            "body": "{\"error\":\"min_total must be a whole number.\"}",
             "headers": [
                 {
                     "name": "Content-Type",
@@ -1195,7 +1195,7 @@
                 }
             ],
             "contentType": "application/json",
-            "bodyBytes": 54,
+            "bodyBytes": 45,
             "cutBytes": 0,
             "isBodyCut": false
         },
@@ -1204,17 +1204,17 @@
             "response": {
                 "id": "apireq04r",
                 "method": "POST",
-                "path": "/v2/geocode",
+                "path": "/v1/orders",
                 "parameters": [
                     {
                         "isOn": true,
-                        "name": "min_accuracy",
+                        "name": "min_total",
                         "value": "0.8"
                     }
                 ],
                 "headers": [],
-                "body": "[\n  \"1600 Pennsylvania Ave, Washington DC\"\n]",
-                "keyLabel": "Geocoding key"
+                "body": "[\n  \"blue widget\"\n]",
+                "keyLabel": "Test key"
             }
         },
         "/threads/thread01/api-responses/apireq04r": {

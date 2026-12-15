@@ -9,17 +9,6 @@ const bodyOf = (id: string) => `/threads/thread01/api-responses/${id}`;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
 
-/** The saved page describes a different API than the examples of these tests: its names are swapped for a made-up orders API. */
-const names: [string, string][] = [
-    ['/v2/geocode', '/v1/orders'], ['Geocoding key', 'Test key'], ['Lists key', 'Other key'], ['Keeps only accurate matches', 'Lists recent orders'], ['Refuses a value above 1', 'Refuses a bad status'],
-    ['min_accuracy', 'status'], ['1600 Pennsylvania Ave, Washington DC', '1 Main St'],
-];
-function useOrdersExample(yak: Yak): void {
-    for (const [path, answer] of Object.entries(yak.answers)) {
-        yak.answers[path] = JSON.parse(names.reduce((text, [from, to]) => text.replaceAll(from, to), JSON.stringify(answer)));
-    }
-}
-
 const requestOf = (yak: Yak, id: string): Json => (yak.answers[list].requests as Json[]).find((candidate) => candidate.id === id);
 
 /** Changes the newest response of a request; `older` keeps the saved answer as an earlier response that can still be opened. */
@@ -34,7 +23,6 @@ function change(yak: Yak, requestId: string, response: Json, older = true): void
 
 async function open(yak: Yak, page: Page, requestId = 'apireq01', prepare?: (yak: Yak) => void, props?: (props: Json) => void): Promise<void> {
     await yak.open('thread/api-requests', props, previewTab);
-    useOrdersExample(yak);
     prepare?.(yak);
     await page.getByTestId('preview-view-requests').click();
     await page.getByTestId(`api-request-item-${requestId}`).click();
@@ -132,9 +120,9 @@ test('no answer on a changing request: Ask Yak why comes first, and the app may 
 });
 
 test('a 403 names the key that was used and offers no new key', async ({ yak, page }) => {
-    await open(yak, page, 'apireq01', () => change(yak, 'apireq01', { status: 403, durationMs: 40, keyLabel: 'Other key' }), undefined);
+    await open(yak, page, 'apireq01', () => change(yak, 'apireq01', { status: 403, durationMs: 40, keyLabel: 'Admin key' }), undefined);
     await expect(page.getByTestId('api-response-status')).toContainText('403');
-    await expect(page.getByTestId('api-key-used')).toHaveText('The API answered 403 for the key Other key.');
+    await expect(page.getByTestId('api-key-used')).toHaveText('The API answered 403 for the key Admin key.');
 
     await page.getByTestId('api-tab-headers').click();
     await expect(page.getByRole('button', { name: 'Make new keys' })).toHaveCount(0);
@@ -241,7 +229,7 @@ test('a cut body says how much is shown, and a body that is not text shows type 
 
 const author = { id: 1, name: 'Jane Cooper', firstName: 'Jane', initials: 'JC', avatarUrl: null, colour: 1 };
 const noteOnThirdRequest = {
-    id: 11, number: 1, state: 'ready', surface: 'api_response', anchor: { responseId: 'apireq03r', requestId: 'apireq03', threadId: 'thread02', requestName: 'Refuses a bad status', method: 'GET', path: '/v1/orders', status: 422 },
+    id: 11, number: 1, state: 'ready', surface: 'api_response', anchor: { responseId: 'apireq03r', requestId: 'apireq03', threadId: 'thread02', requestName: 'Refuses a bad total', method: 'GET', path: '/v1/orders', status: 422 },
     body: 'Look at the second take.', isMine: true, canEdit: true, author, sendKey: null, sentAt: null, answeredAt: null, outcome: null, outcomeSummary: null, createdAt: '2026-03-02T09:30:00+00:00',
 };
 
@@ -253,7 +241,6 @@ test('a request that something opens is not called deleted while the list of its
         const own = props.thread.preview.targets[0];
         props.thread.preview.targets.push({ ...structuredClone(own), threadId: 'thread02', title: 'Try a second take', kind: 'implement' });
     }, previewTab);
-    useOrdersExample(yak);
     for (const path of Object.keys(yak.answers).filter((key) => key.startsWith('/threads/thread01/api-'))) {
         yak.answers[path.replace('/threads/thread01/', '/threads/thread02/')] = structuredClone(yak.answers[path]);
     }
@@ -291,7 +278,7 @@ test('a result that the refresh brought before the send resolved is still announ
 
         return { status: 201, json: sent };
     });
-    await page.getByLabel('status value', { exact: true }).fill('0.5');
+    await page.getByLabel('min_total value', { exact: true }).fill('0.5');
     await page.getByTestId('api-send').click();
     await expect(page.getByLabel('Response shown').locator('option')).toHaveCount(2);
     await expect(region).toHaveText('');
@@ -304,8 +291,7 @@ test.describe('on a phone', () => {
 
     test('one request at a time behind a menu, every control reachable, targets of 44 px, no sideways scroll', async ({ yak, page }) => {
         await yak.open('thread/api-requests', undefined, previewTab);
-        useOrdersExample(yak);
-        await page.getByTestId('preview-view-requests').click();
+            await page.getByTestId('preview-view-requests').click();
         await expect(page.getByTestId('api-requests-view')).toBeVisible();
 
         const menu = page.getByTestId('api-request-menu');
@@ -317,7 +303,7 @@ test.describe('on a phone', () => {
         await expectTouchTarget(page.getByTestId('api-request-list').getByRole('button'));
         await page.getByTestId('api-request-item-apireq01').click();
         await expect(page.getByTestId('api-request-list')).toBeHidden();
-        await expect(menu).toContainText('Lists recent orders');
+        await expect(menu).toContainText('Lists large orders');
 
         const view = page.getByTestId('api-requests-view');
         await expect(page.getByTestId('api-response-status')).toBeVisible();

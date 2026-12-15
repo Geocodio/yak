@@ -197,7 +197,7 @@ final class NoteSetText
     }
 
     /**
-     * The response in words: `GET /v2/geocode, 200`.
+     * The response in words: `GET /v1/orders, 200`.
      *
      * @param  NoteSetApiResponseNote  $note
      */

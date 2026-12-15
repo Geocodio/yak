@@ -13,7 +13,7 @@ const author = { id: 1, name: 'Jane Cooper', firstName: 'Jane', initials: 'JC', 
 /** A stored note on a response, as the notes route lists it. */
 const noteOn = (number: number, requestId: string, responseId: string, body: string, state = 'ready', threadId = 'thread01'): Json => ({
     id: number + 10, number, state, surface: 'api_response',
-    anchor: { responseId, requestId, threadId, requestName: 'Refuses a value above 1', method: 'GET', path: '/v2/geocode', status: 200 },
+    anchor: { responseId, requestId, threadId, requestName: 'Refuses a bad total', method: 'GET', path: '/v1/orders', status: 200 },
     body, isMine: true, canEdit: true, author, sendKey: null, sentAt: null, answeredAt: null, outcome: null, outcomeSummary: null, createdAt: '2026-03-02T09:30:00+00:00',
 });
 
@@ -21,7 +21,7 @@ const noteOn = (number: number, requestId: string, responseId: string, body: str
 function answerNotes(yak: Yak, stored: Json[] = []): Json[] {
     yak.answer('GET', notesPath, () => ({ json: { notes: stored, waitingSendKeys: [] } }));
     yak.answer('POST', notesPath, ({ body }) => {
-        const note = { ...noteOn(stored.length + 1, 'apireq01', body.anchor.responseId, body.body), anchor: { ...noteOn(1, 'apireq01', body.anchor.responseId, '').anchor, requestName: 'Keeps only accurate matches' } };
+        const note = { ...noteOn(stored.length + 1, 'apireq01', body.anchor.responseId, body.body), anchor: { ...noteOn(1, 'apireq01', body.anchor.responseId, '').anchor, requestName: 'Lists large orders' } };
         stored.push(note);
 
         return { status: 201, json: { note } };
@@ -46,13 +46,13 @@ test('Add note opens the editor for the shown response, and Add to list puts it 
     await expect(page.getByTestId('api-response-status')).toBeVisible();
 
     await page.getByTestId('api-response-add-note').click();
-    await expect(page.getByTestId('note-editor')).toContainText('New note · GET /v2/geocode, 200 OK');
+    await expect(page.getByTestId('note-editor')).toContainText('New note · GET /v1/orders, 200 OK');
     await expect(page.getByTestId('api-response-note')).toContainText('Yak gets the request and this response with your note.');
-    await page.getByTestId('note-editor-body').fill('Why is accuracy this low?');
+    await page.getByTestId('note-editor-body').fill('Why is the total this low?');
     await page.getByTestId('note-editor-save').click();
 
     const sent = await yak.waitForSent('POST', notesPath);
-    expect(sent.body).toEqual({ surface: 'api_response', body: 'Why is accuracy this low?', anchor: { responseId: 'apireq01r' } });
+    expect(sent.body).toEqual({ surface: 'api_response', body: 'Why is the total this low?', anchor: { responseId: 'apireq01r' } });
     await expect(page.getByTestId('note-editor')).toHaveCount(0);
     await expect(page.getByTestId('notes-tray')).toContainText('1 note for Yak');
 });
@@ -94,7 +94,7 @@ test('a note that opens its response while Requests is shown selects it', async 
 
     await page.getByRole('button', { name: 'Open the response of note 1' }).click();
     await expect(item(page, 'apireq03')).toHaveAttribute('aria-current', 'true');
-    await expect(value(page, 'min_accuracy')).toHaveValue('1.5');
+    await expect(value(page, 'min_total')).toHaveValue('1.5');
 
     await page.getByRole('button', { name: 'Open the response of note 2' }).click();
     await expect(item(page, 'apireq01')).toHaveAttribute('aria-current', 'true');
@@ -104,9 +104,9 @@ test('a note that opens its response while Requests is shown selects it', async 
 test('a note in the conversation opens its response in Requests', async ({ yak, page }) => {
     answerNotes(yak, [noteOn(1, 'apireq03', 'apireq03r', 'Check the limit.')]);
     const message = structuredClone(savedPage('thread/files/note-set').props.messages.find((candidate: Json) => candidate.noteSet));
-    message.noteSet = { notes: [{ id: 11, number: 1, surface: 'api_response', path: '/v2/geocode', side: 'file', startLine: 0, endLine: 0, where: 'GET /v2/geocode, 200', quote: '', body: 'Check the limit.', author }] };
+    message.noteSet = { notes: [{ id: 11, number: 1, surface: 'api_response', path: '/v1/orders', side: 'file', startLine: 0, endLine: 0, where: 'GET /v1/orders, 200', quote: '', body: 'Check the limit.', author }] };
     await yak.open('thread/api-requests', (props) => void props.messages.push(message), previewTab);
-    await expect(page.getByTestId('note-set-card')).toContainText('GET /v2/geocode, 200');
+    await expect(page.getByTestId('note-set-card')).toContainText('GET /v1/orders, 200');
 
     await page.getByTestId('note-set-card').hover();
     await page.getByTestId('note-set-show-pin').click();
@@ -155,7 +155,7 @@ test('a note on a sub-thread response opens that sub-thread, and a deleted reque
     await page.getByRole('button', { name: 'Open the response of note 1' }).click();
     await expect(page.getByTestId('preview-target-picker')).toContainText('Try a second take');
     await expect(item(page, 'apireq03')).toHaveAttribute('aria-current', 'true');
-    await expect(value(page, 'min_accuracy')).toHaveValue('1.5');
+    await expect(value(page, 'min_total')).toHaveValue('1.5');
 
     await page.getByRole('button', { name: 'Open the response of note 2' }).click();
     await expect(page.getByTestId('api-request-missing')).toHaveText('This request was deleted.');

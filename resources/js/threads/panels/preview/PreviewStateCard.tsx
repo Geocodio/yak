@@ -243,7 +243,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                 return (
                     <PreviewCard
                         testId="preview-state-setup-ended"
-                    isCompact={isCompact}
+                        isCompact={isCompact}
                         icon={<AlertTriangle size={16} className="text-fail" />}
                         title="Yak did not finish the preview file"
                         subtitle="The turn ended and .yak/preview.yml is still missing."

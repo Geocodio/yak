@@ -5,9 +5,9 @@ import { draftOf, isChanged, readDrafts, writeDrafts } from './draft.ts';
 const sent = {
     id: 'r1',
     method: 'GET',
-    path: '/v2/geocode',
+    path: '/v1/orders',
     parameters: [
-        { name: 'q', value: '1 Main St', isOn: true },
+        { name: 'q', value: '1 widget', isOn: true },
         { name: 'limit', value: '1', isOn: true },
     ],
     headers: [],
