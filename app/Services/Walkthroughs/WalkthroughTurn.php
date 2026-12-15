@@ -15,6 +15,7 @@ use App\Models\ThreadTurnMessage;
 use App\Services\PullRequestBodyUpdater;
 use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\Stacks\StackProgress;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadTurns;
@@ -80,6 +81,7 @@ class WalkthroughTurn
             return;
         }
 
+        app(SandboxManager::class)->pushRecorder($thread);
         app(WalkthroughExport::class)->write($thread);
 
         try {
