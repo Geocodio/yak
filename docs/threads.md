@@ -335,6 +335,10 @@ Files holds source and diffs. A shared HTML file shown there links to its render
 - **The frame.** The file runs in a sandboxed frame with an opaque origin. It cannot reach Yak, its cookies or its API; it only talks to the page through messages that the page checks.
 - **Alone and with others.** Alone, pins are numbered and neutral. Once a second person takes part, pins and the bar show who wrote each note and who asked for the version.
 
+## API requests in the conversation
+
+In a repository with an API app, Claude proves an API change by sending requests to the running app and the conversation shows them as one card per turn. A line is a request with its status against the expected one; a click opens it in Preview on Requests, where you can change it, send it, compare responses and leave a note for Claude. See [Requests](previews.md#requests).
+
 ## Notes on the running app
 
 When the install allows it, the running app in Preview takes notes like a shared file. Yak's preview proxy adds one script tag to the app's HTML pages; the script lets you pin notes to elements of the app. With the install setting off (the default), nothing about this shows anywhere.
