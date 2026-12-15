@@ -3,10 +3,10 @@ import { test } from 'node:test';
 import { appPlaceKey, groupByPlace, pinnedTo, placeOf } from './notePlaces.ts';
 
 const app = (number, path, extra = {}) => ({ id: number, number, surface: 'app', anchor: { app: null, path, tag: 'button', text: 'Save' }, ...extra });
-const code = (number, path, startLine = 3, endLine = 3, side = 'new') => ({ id: number, number, surface: 'code', anchor: { path, side, startLine, endLine } });
+const code = (number, path, startLine = 3, endLine = 3, side = 'new') => ({ id: number, number, surface: 'code', anchor: { repo: 'acme/widgets', path, side, startLine, endLine } });
 
 test('names each kind of place', () => {
-    assert.deepEqual(placeOf(code(1, 'app/Models/Deal.php')), { key: 'code:app/Models/Deal.php', heading: 'Deal.php', phrase: 'Deal.php', label: 'Deal.php', hereLabel: 'This file' });
+    assert.deepEqual(placeOf(code(1, 'app/Models/Deal.php')), { key: 'code:acme/widgets:app/Models/Deal.php', heading: 'Deal.php', phrase: 'Deal.php', label: 'Deal.php', hereLabel: 'This file' });
     assert.deepEqual([placeOf(app(1, '/billing')).heading, placeOf(app(1, '/billing')).phrase], ['Page /billing', 'page /billing']);
     assert.equal(placeOf(app(1, '/billing', { anchor: { app: 'admin', path: '/billing' } })).heading, 'Admin page /billing');
     assert.equal(placeOf({ surface: 'shared_file', anchor: { artifactId: 'a1', fileName: 'plan.html' } }).key, 'file:a1');
@@ -34,4 +34,10 @@ test('says what a note points at', () => {
     assert.equal(pinnedTo(app(1, '/')), '“Save”');
     assert.equal(pinnedTo(app(1, '/', { anchor: { app: null, path: '/', tag: 'img', text: ' ' } })), 'img element');
     assert.equal(pinnedTo({ surface: 'api_response', anchor: { requestName: 'List deals', status: 200 } }), 'List deals · 200');
+});
+
+test('tells the same file of two repositories apart', () => {
+    const readme = (number, repo) => ({ id: number, number, surface: 'code', anchor: { repo, path: 'README.md', side: 'new', startLine: 1, endLine: 1 } });
+
+    assert.equal(groupByPlace([readme(1, 'acme/widgets'), readme(2, 'acme/api')], 'code:acme/widgets:README.md').length, 2);
 });

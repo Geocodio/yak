@@ -15,7 +15,7 @@ export function placeOf(note: NoteParts): NotePlace {
     if (isCodeNote(note)) {
         const name = note.anchor.path.split('/').pop() ?? note.anchor.path;
 
-        return { key: codePlaceKey(note.anchor.path), heading: name, phrase: name, label: name, hereLabel: 'This file' };
+        return { key: codePlaceKey(note.anchor.repo, note.anchor.path), heading: name, phrase: name, label: name, hereLabel: 'This file' };
     }
 
     if (isApiResponseNote(note)) {
@@ -42,8 +42,8 @@ export function sharedFilePlaceKey(artifactId: string): string {
     return `file:${artifactId}`;
 }
 
-export function codePlaceKey(path: string): string {
-    return `code:${path}`;
+export function codePlaceKey(repo: string, path: string): string {
+    return `code:${repo}:${path}`;
 }
 
 /** The notes by place: the place on screen first, then the others in the order of their first note. */

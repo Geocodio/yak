@@ -15,6 +15,7 @@ test.describe('the list of the notes on the tray', () => {
         notesOf(yak).push({ ...first, id: 2, number: 2, body: 'Rename this to formatShortDate.', anchor: { ...first.anchor, path: 'app/Format.php', startLine: 5, endLine: 5, lines: ['function short()'] } });
         yak.answer('PATCH', '/threads/thread01/notes/*', ({ body }) => ({ json: { note: { ...notesOf(yak)[1], body: body.body } } }));
         yak.answer('DELETE', '/threads/thread01/notes/*', () => ({ status: 204 }));
+        yak.answer('POST', '/threads/thread01/notes/*/restore', () => ({ status: 201, json: { note: notesOf(yak)[1] } }));
         await openDiff(page);
     });
 
@@ -77,15 +78,17 @@ test.describe('the list of the notes on the tray', () => {
         await expect(row(page, 2).getByTestId('note-editor')).toHaveCount(0);
     });
 
-    test('removes a note with an undo, and deletes it once the undo time is over', async ({ yak, page }) => {
+    test('removes a note at once, with an Undo that puts it back until the undo time is over', async ({ yak, page }) => {
         await page.getByTestId('notes-tray-toggle').click();
         await row(page, 2).getByTestId('notes-list-remove').click();
 
         await expect(row(page, 2)).toHaveCount(0);
+        await yak.waitForSent('DELETE', '/threads/thread01/notes/2');
         await expect(page.getByTestId('notes-list-undo')).toContainText('Note 2 removed');
         await expect(page.getByTestId('notes-tray')).toContainText('1 note for Yak');
 
         await page.getByTestId('notes-undo').click();
+        await yak.waitForSent('POST', '/threads/thread01/notes/2/restore');
         await expect(row(page, 2)).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(list(page)).toHaveCount(0);
@@ -95,9 +98,23 @@ test.describe('the list of the notes on the tray', () => {
         await row(page, 2).getByTestId('notes-list-remove').click();
         await expect(row(page, 2)).toHaveCount(0);
         await page.clock.runFor(6_500);
-        await yak.waitForSent('DELETE', '/threads/thread01/notes/2');
         await expect(page.getByTestId('notes-list-undo')).toHaveCount(0);
-        expect(yak.sentTo('DELETE', '/threads/thread01/notes/2')).toHaveLength(1);
+        expect(yak.sentTo('DELETE', '/threads/thread01/notes/2')).toHaveLength(2);
+        expect(yak.sentTo('POST', '/threads/thread01/notes/2/restore')).toHaveLength(1);
+    });
+
+    test('an emptied tray forgets its open list, so a note that comes back does not open it', async ({ page }) => {
+        await page.getByTestId('notes-tray-toggle').click();
+        await row(page, 1).getByTestId('notes-list-remove').click();
+        await expect(row(page, 1)).toHaveCount(0);
+        await row(page, 2).getByTestId('notes-list-remove').click();
+        await expect(page.getByTestId('notes-tray')).toHaveAttribute('data-tray-state', 'removed');
+
+        await page.getByTestId('notes-undo').click();
+
+        await expect(page.getByTestId('notes-tray')).toContainText('1 note for Yak');
+        await expect(page.getByTestId('notes-tray-toggle')).toHaveAttribute('aria-expanded', 'false');
+        await expect(list(page)).toHaveCount(0);
     });
 
     test('shows a note where it was left and closes the list', async ({ page }) => {
@@ -106,6 +123,14 @@ test.describe('the list of the notes on the tray', () => {
 
         await expect(list(page)).toHaveCount(0);
         await expect(page.getByTestId('notes-tray')).toContainText('1 on this file');
+    });
+
+    test('names the file on screen as this file, and not a file on the hidden side of Files', async ({ page }) => {
+        await page.getByTestId('changes-file-resources/js/board/DealCard.tsx').locator('button').first().click();
+        await expect(page.getByTestId('notes-tray')).toContainText('1 on this file, 1 on Format.php');
+
+        await page.getByTestId('files-mode-everything').click();
+        await expect(page.getByTestId('notes-tray')).toContainText('1 on DealCard.tsx, 1 on Format.php');
     });
 });
 

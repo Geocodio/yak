@@ -62,6 +62,17 @@ test.describe('with the app ready and two notes', () => {
         await expect(page.getByTestId('notes-tray')).toContainText('1 on this page');
     });
 
+    test('Show from the list leaves the Requests view for the page of the note', async ({ page }) => {
+        await page.getByTestId('preview-view-requests').click();
+        await expect(page.getByTestId('app-preview-view')).toHaveCount(0);
+
+        await page.getByTestId('notes-tray-toggle').click();
+        await page.getByTestId('notes-list').locator('[data-testid="notes-list-row"][data-note-number="2"]').getByTestId('notes-list-show').click();
+
+        await expect(page.getByTestId('preview-view-page')).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByTestId('note-pin-bubble')).toContainText('Add the call date here.');
+    });
+
     test('counts the open notes of the running app in the picker, apart from the file\'s', async ({ page }) => {
         await page.getByTestId('preview-target-picker').click();
 

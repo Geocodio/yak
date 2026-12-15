@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { notesCountLabel, trayState, trayWhere } from './trayState.ts';
 
-const note = (number, state, sendKey = null, path = 'resources/js/DealCard.tsx') => ({ id: number, number, state, sendKey, surface: 'code', anchor: { path } });
+const note = (number, state, sendKey = null, path = 'resources/js/DealCard.tsx') => ({ id: number, number, state, sendKey, surface: 'code', anchor: { repo: 'acme/widgets', path } });
 
 test('shows nothing without notes', () => {
     assert.equal(trayState([], [], null).state, 'none');
@@ -69,5 +69,9 @@ test('names a page of the running app as a page with its path, and the place on 
     assert.equal(trayWhere([app(1)]), 'on page /contacts');
     assert.equal(trayWhere([app(1), app(2), app(3, '/dashboard')]), '2 on page /contacts, 1 on page /dashboard');
     assert.equal(trayWhere([app(1), app(2), app(3, '/dashboard')], 'app::/contacts'), '2 on this page, 1 on page /dashboard');
-    assert.equal(trayWhere([app(1), note(2, 'ready')], 'code:resources/js/DealCard.tsx'), '1 on page /contacts, 1 on this file');
+    assert.equal(trayWhere([app(1), note(2, 'ready')], 'code:acme/widgets:resources/js/DealCard.tsx'), '1 on page /contacts, 1 on this file');
+});
+
+test('says places that read the same once, with their notes counted together', () => {
+    assert.equal(trayWhere([note(1, 'ready', null, 'a/index.ts'), note(2, 'ready', null, 'b/index.ts'), note(3, 'ready')]), '2 on index.ts, 1 on DealCard.tsx');
 });

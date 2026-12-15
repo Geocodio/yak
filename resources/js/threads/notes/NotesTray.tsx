@@ -183,6 +183,17 @@ export function NotesTray({ threadId, notes, runningSendKey, isLayerOn, onShowNo
         };
     });
 
+    // An empty tray forgets that its list was open, so the next note does not open it by itself.
+    const isEmpty = tray.notes.length === 0;
+    useEffect(() => {
+        if (isEmpty) {
+            clearTimeout(closeTimer.current);
+            setIsOpen(false);
+            setIsClosing(false);
+            setEditingId(null);
+        }
+    }, [isEmpty]);
+
     const isUndoOnly = tray.state !== 'notes' && lastRemoved !== null;
 
     if (tray.state === 'none' && !isUndoOnly) {
@@ -212,7 +223,7 @@ export function NotesTray({ threadId, notes, runningSendKey, isLayerOn, onShowNo
         setFoldingId(note.id);
         later(() => {
             setFoldingId(null);
-            notes.removeLater(note.id);
+            notes.removeWithUndo(note.id);
         }, FOLD_MILLISECONDS);
     };
 

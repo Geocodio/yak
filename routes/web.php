@@ -446,6 +446,7 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('threads/{thread}/open-questions', [OpenQuestionsController::class, 'dismiss'])->name('threads.open-questions.dismiss');
         Route::post('threads/{thread}/decisions', [ThreadDecisionController::class, 'store'])->name('threads.decisions.store');
         Route::post('threads/{thread}/notes/send', [ThreadNoteController::class, 'send'])->name('threads.notes.send');
+        Route::post('threads/{thread}/notes/{noteId}/restore', [ThreadNoteController::class, 'restore'])->whereNumber('noteId')->name('threads.notes.restore');
         Route::post('threads/{thread}/step-limit', ThreadStepLimitController::class)->name('threads.step-limit.store');
         Route::post('threads/{thread}/agents/stop', [ThreadAgentController::class, 'stopAll'])->name('threads.agents.stop-all');
         Route::scopeBindings()->group(function (): void {

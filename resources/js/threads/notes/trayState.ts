@@ -54,13 +54,15 @@ export function trayState(notes: ThreadNote[], waitingSendKeys: string[], runnin
  * at most. The place on screen is `this page` or `this file`; a page of the running app is `page /contacts`.
  */
 export function trayWhere(notes: NoteParts[], hereKey: string | null = null): string {
+    // Counted by name, so places that read the same (two responses of one request) are said once.
     const counts = new Map<string, { name: string; count: number }>();
 
     for (const note of notes) {
         const place = placeOf(note);
-        const entry = counts.get(place.key) ?? { name: place.key === hereKey ? place.hereLabel.toLowerCase() : place.phrase, count: 0 };
+        const name = place.key === hereKey ? place.hereLabel.toLowerCase() : place.phrase;
+        const entry = counts.get(name) ?? { name, count: 0 };
         entry.count += 1;
-        counts.set(place.key, entry);
+        counts.set(name, entry);
     }
 
     const entries = [...counts.values()];

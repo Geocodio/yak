@@ -57,7 +57,7 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
         setLoadCount(0);
         setHasTimedOut(false);
         setLocation(null);
-    }, [address, reloadKey, frameLoad]);
+    }, [address, reloadKey]);
 
     // Show pin for a note on another page than the frame is on. When the address already names the note's page, as it
     // does after a person clicks through the app, only a fresh load takes the frame back there.
@@ -118,7 +118,8 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
             <div className={cn('flex min-h-0 flex-1 justify-center overflow-auto', device !== 'desktop' && 'bg-panel-2 p-4')} data-testid="preview-frame-wrap">
                 <div style={{ width: widthFor(device) }} className={cn('flex h-full max-w-full flex-col overflow-hidden', device !== 'desktop' && 'rounded-card border border-hair')}>
                     <OutputStage
-                        key={`${reloadKey}:${frameLoad}`}
+                        key={reloadKey}
+                        loadCount={frameLoad}
                         src={address}
                         title={title}
                         target={{ kind: 'app', path, app }}

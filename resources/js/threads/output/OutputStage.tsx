@@ -51,6 +51,8 @@ type Props = {
     /** The origin the framed page must have; null for a shared file, which has none to check. */
     origin?: string | null;
     onFrameLoad?: () => void;
+    /** Changes when the frame must load `src` again, as for a page the person clicked away from. Waits for an open draft. */
+    loadCount?: number;
     /** Told when the frame's notes script becomes ready, and when a new page loads in the frame. */
     onReadyChange?: (isReady: boolean) => void;
     /** Told the page the frame is on, as its notes script reports it; null before the first report. */
@@ -85,12 +87,12 @@ function boxStyle(rect: FrameRect, scroll: { x: number; y: number }): React.CSSP
  * pointer, a pin at each noted element, and the editor for a new note. The frame keeps showing the version it had
  * while an editor is open, and comes back to the same scroll position when it switches to a newer one.
  */
-export function OutputStage({ src, title, target, sandbox = 'allow-scripts', referrerPolicy = 'same-origin', origin = null, onFrameLoad, onReadyChange, onLocationChange, isNoteMode, notes, shownNotes, focusNoteNumber = null, focusToken = 0, isLayerOn, onKey, onNoteSaved, keepScrollOnReload = true, thread, spot, followScrollY = null }: Props) {
+export function OutputStage({ src, title, target, sandbox = 'allow-scripts', referrerPolicy = 'same-origin', origin = null, onFrameLoad, loadCount = 0, onReadyChange, onLocationChange, isNoteMode, notes, shownNotes, focusNoteNumber = null, focusToken = 0, isLayerOn, onKey, onNoteSaved, keepScrollOnReload = true, thread, spot, followScrollY = null }: Props) {
     const version = target.kind === 'shared_file' ? target.version : 0;
     const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
     const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
-    const [shown, setShown] = useState({ src, version });
+    const [shown, setShown] = useState({ src, version, loadCount });
     const [openNumber, setOpenNumber] = useState<number | null>(null);
     const [justDone, setJustDone] = useState<Set<number>>(new Set());
     const [draftSlot, setDraftSlot] = useState<HTMLElement | null>(null);
@@ -112,13 +114,13 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
 
     // The frame stays on the version it had while a draft is open.
     useEffect(() => {
-        if (draft === null && (shown.src !== src || shown.version !== version)) {
-            if (keepScrollOnReload) {
+        if (draft === null && (shown.src !== src || shown.version !== version || shown.loadCount !== loadCount)) {
+            if (keepScrollOnReload && shown.loadCount === loadCount) {
                 restoreScroll.current = scrollRef.current;
             }
-            setShown({ src, version });
+            setShown({ src, version, loadCount });
         }
-    }, [src, version, draft, shown.src, shown.version, keepScrollOnReload]);
+    }, [src, version, loadCount, draft, shown.src, shown.version, shown.loadCount, keepScrollOnReload]);
 
     const { scrollTo, setMode, track, setPointerReports, onPointer } = output;
 
@@ -274,7 +276,7 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
 
     return (
         <div className="relative min-h-0 flex-1 bg-white" data-testid="output-stage">
-            <iframe ref={setFrame} src={shown.src} title={title} sandbox={sandbox} referrerPolicy={referrerPolicy} onLoad={onFrameLoad} className="absolute inset-0 size-full border-0 bg-white" data-testid="output-frame" />
+            <iframe key={shown.loadCount} ref={setFrame} src={shown.src} title={title} sandbox={sandbox} referrerPolicy={referrerPolicy} onLoad={onFrameLoad} className="absolute inset-0 size-full border-0 bg-white" data-testid="output-frame" />
             <div ref={setOverlay} className="pointer-events-none absolute inset-0 overflow-hidden" data-testid="output-overlay">
                 {isNoteMode && output.hover !== null && <div className="output-hover" style={boxStyle(output.hover, output.scroll)} data-testid="output-hover" />}
 

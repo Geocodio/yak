@@ -184,6 +184,59 @@ send.post = (args: { thread: string | { public_id: string } } | [thread: string 
 })
 
 /**
+* @see \App\Http\Controllers\Threads\ThreadNoteController::restore
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:53
+* @route '/threads/{thread}/notes/{noteId}/restore'
+*/
+export const restore = (args: { thread: string | { public_id: string }, noteId: string | number } | [thread: string | { public_id: string }, noteId: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: restore.url(args, options),
+    method: 'post',
+})
+
+restore.definition = {
+    methods: ["post"],
+    url: '/threads/{thread}/notes/{noteId}/restore',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadNoteController::restore
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:53
+* @route '/threads/{thread}/notes/{noteId}/restore'
+*/
+restore.url = (args: { thread: string | { public_id: string }, noteId: string | number } | [thread: string | { public_id: string }, noteId: string | number ], options?: RouteQueryOptions) => {
+    if (Array.isArray(args)) {
+        args = {
+            thread: args[0],
+            noteId: args[1],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        thread: typeof args.thread === 'object'
+        ? args.thread.public_id
+        : args.thread,
+        noteId: args.noteId,
+    }
+
+    return restore.definition.url
+            .replace('{thread}', parsedArgs.thread.toString())
+            .replace('{noteId}', parsedArgs.noteId.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadNoteController::restore
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:53
+* @route '/threads/{thread}/notes/{noteId}/restore'
+*/
+restore.post = (args: { thread: string | { public_id: string }, noteId: string | number } | [thread: string | { public_id: string }, noteId: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: restore.url(args, options),
+    method: 'post',
+})
+
+/**
 * @see \App\Http\Controllers\Threads\ThreadNoteController::sendNow
 * @see app/Http/Controllers/Threads/ThreadNoteController.php:39
 * @route '/threads/{thread}/notes/{note}/send-now'
@@ -295,7 +348,7 @@ update.patch = (args: { thread: string | { public_id: string }, note: number | {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadNoteController::destroy
-* @see app/Http/Controllers/Threads/ThreadNoteController.php:53
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:60
 * @route '/threads/{thread}/notes/{note}'
 */
 export const destroy = (args: { thread: string | { public_id: string }, note: number | { id: number } } | [thread: string | { public_id: string }, note: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -310,7 +363,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadNoteController::destroy
-* @see app/Http/Controllers/Threads/ThreadNoteController.php:53
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:60
 * @route '/threads/{thread}/notes/{note}'
 */
 destroy.url = (args: { thread: string | { public_id: string }, note: number | { id: number } } | [thread: string | { public_id: string }, note: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -340,7 +393,7 @@ destroy.url = (args: { thread: string | { public_id: string }, note: number | { 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadNoteController::destroy
-* @see app/Http/Controllers/Threads/ThreadNoteController.php:53
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:60
 * @route '/threads/{thread}/notes/{note}'
 */
 destroy.delete = (args: { thread: string | { public_id: string }, note: number | { id: number } } | [thread: string | { public_id: string }, note: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -352,6 +405,7 @@ const notes = {
     index: Object.assign(index, index),
     store: Object.assign(store, store),
     send: Object.assign(send, send),
+    restore: Object.assign(restore, restore),
     sendNow: Object.assign(sendNow, sendNow),
     update: Object.assign(update, update),
     destroy: Object.assign(destroy, destroy),

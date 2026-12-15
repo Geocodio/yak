@@ -13,16 +13,18 @@ export type NotesFetcher = {
     add(threadId: string, input: NewNoteInput): Promise<ThreadNote>;
     update(threadId: string, id: number, body: string): Promise<ThreadNote>;
     remove(threadId: string, id: number): Promise<void>;
+    /** Puts a note its author removed moments ago back, with its id and number. */
+    restore(threadId: string, id: number): Promise<ThreadNote>;
     send(threadId: string, sendKey: string): Promise<void>;
     sendNow(threadId: string, id: number, sendKey: string): Promise<void>;
 };
 
-/** `removed` holds the notes taken off the list that Undo can still bring back, newest last. */
+/** `removed` holds the notes removed from the list that Undo can still bring back, newest last. */
 export type NotesSnapshot = { threadId: string | null; notes: ThreadNote[]; waitingSendKeys: string[]; isLoading: boolean; error: string | null; removed: ThreadNote[] };
 
 const EMPTY: NotesSnapshot = { threadId: null, notes: [], waitingSendKeys: [], isLoading: false, error: null, removed: [] };
 
-/** How long Undo can bring back a removed note before the server deletes it. */
+/** How long the list offers Undo for a removed note; the server keeps it a little longer, for a slow request. */
 export const UNDO_MILLISECONDS = 6000;
 
 export type NotesTimers = { setTimeout: (callback: () => void, milliseconds: number) => unknown; clearTimeout: (handle: unknown) => void };
@@ -39,9 +41,13 @@ export function createNotesStore(fetcher: NotesFetcher, timers: NotesTimers = gl
     let snapshot: NotesSnapshot = EMPTY;
     let latestLoad = 0;
     const listeners = new Set<() => void>();
-    /** Removed notes waiting out the undo time, by id: the thread, the note and the timer that deletes it. */
-    const pending = new Map<number, { threadId: string; note: ThreadNote; timer: unknown }>();
-    const isPending = (note: ThreadNote): boolean => pending.has(note.id);
+    /** The timers that end the undo time of each removed note, by id. */
+    const undoTimers = new Map<number, unknown>();
+    const forgetRemoved = (id: number): void => {
+        timers.clearTimeout(undoTimers.get(id));
+        undoTimers.delete(id);
+        publish({ removed: snapshot.removed.filter((known) => known.id !== id) });
+    };
 
     const publish = (next: Partial<NotesSnapshot>): void => {
         snapshot = { ...snapshot, ...next };
@@ -70,7 +76,8 @@ export function createNotesStore(fetcher: NotesFetcher, timers: NotesTimers = gl
             const requestId = ++latestLoad;
 
             if (snapshot.threadId !== threadId) {
-                void this.flushRemovals();
+                undoTimers.forEach((timer) => timers.clearTimeout(timer));
+                undoTimers.clear();
                 publish({ ...EMPTY, threadId, isLoading: true });
             } else {
                 publish({ isLoading: true });
@@ -80,7 +87,7 @@ export function createNotesStore(fetcher: NotesFetcher, timers: NotesTimers = gl
                 const response = await fetcher.list(threadId);
 
                 if (requestId === latestLoad && snapshot.threadId === threadId) {
-                    publish({ notes: byNumber(response.notes.filter((note) => !isPending(note))), waitingSendKeys: response.waitingSendKeys, isLoading: false, error: null });
+                    publish({ notes: byNumber(response.notes), waitingSendKeys: response.waitingSendKeys, isLoading: false, error: null });
                 }
             } catch (failure) {
                 if (requestId === latestLoad && snapshot.threadId === threadId) {
@@ -109,68 +116,38 @@ export function createNotesStore(fetcher: NotesFetcher, timers: NotesTimers = gl
         },
 
         /**
-         * Takes a note off the list at once and deletes it on the server once the undo time is over. `onFailure` hears
-         * when that delete fails; the note is back on the list then.
+         * Removes a note: it leaves the list at once and the server deletes it, so no send includes it from then on. For
+         * the undo time `removed` holds it, and `undoRemove` puts it back. When the delete fails the note returns.
          */
-        removeLater(threadId: string, id: number, onFailure: (message: string) => void = () => {}): void {
+        async removeWithUndo(threadId: string, id: number): Promise<void> {
             const note = snapshot.threadId === threadId ? snapshot.notes.find((known) => known.id === id) : undefined;
 
-            if (note === undefined || pending.has(id)) {
+            if (note === undefined) {
                 return;
             }
 
-            const timer = timers.setTimeout(() => void this.finishRemoval(id).catch((failure: unknown) => onFailure(failure instanceof Error ? failure.message : 'The note was not removed.')), UNDO_MILLISECONDS);
-            pending.set(id, { threadId, note, timer });
-            publish({ notes: snapshot.notes.filter((known) => known.id !== id), removed: [...snapshot.removed, note] });
-        },
-
-        /** Puts a removed note back while the undo time lasts. */
-        undoRemove(id: number): void {
-            const entry = pending.get(id);
-
-            if (entry === undefined) {
-                return;
-            }
-
-            timers.clearTimeout(entry.timer);
-            pending.delete(id);
-            ifShown(entry.threadId, () => ({ notes: byNumber([...snapshot.notes, entry.note]), removed: snapshot.removed.filter((known) => known.id !== id) }));
-        },
-
-        /** Deletes one removed note on the server now; it comes back on the list when that fails. */
-        async finishRemoval(id: number): Promise<void> {
-            const entry = pending.get(id);
-
-            if (entry === undefined) {
-                return;
-            }
-
-            timers.clearTimeout(entry.timer);
-            pending.delete(id);
-            ifShown(entry.threadId, () => ({ removed: snapshot.removed.filter((known) => known.id !== id) }));
+            publish({ notes: snapshot.notes.filter((known) => known.id !== id) });
 
             try {
-                await fetcher.remove(entry.threadId, id);
+                await fetcher.remove(threadId, id);
             } catch (failure) {
-                ifShown(entry.threadId, () => ({ notes: byNumber([...snapshot.notes, entry.note]) }));
+                ifShown(threadId, () => ({ notes: byNumber([...snapshot.notes.filter((known) => known.id !== id), note]) }));
 
                 throw failure;
             }
+
+            ifShown(threadId, () => ({ removed: [...snapshot.removed.filter((known) => known.id !== id), note] }));
+            undoTimers.set(id, timers.setTimeout(() => forgetRemoved(id), UNDO_MILLISECONDS));
         },
 
-        /** Deletes every removed note on the server now, as a send or another thread needs; false when a delete failed. */
-        async flushRemovals(): Promise<boolean> {
-            const results = await Promise.allSettled([...pending.keys()].map((id) => this.finishRemoval(id)));
-
-            return results.every((result) => result.status === 'fulfilled');
+        /** Puts a removed note back as the server stored it. */
+        async undoRemove(threadId: string, id: number): Promise<void> {
+            forgetRemoved(id);
+            const note = await fetcher.restore(threadId, id);
+            ifShown(threadId, () => ({ notes: byNumber([...snapshot.notes.filter((known) => known.id !== id), note]) }));
         },
 
         async send(threadId: string, sendKey: string): Promise<void> {
-            // The server sends every note on the list, so a removed note that is still stored would go out with them.
-            if (!(await this.flushRemovals())) {
-                throw new Error('A removed note could not be deleted, so nothing was sent. It is back on the list. Try again.');
-            }
-
             await fetcher.send(threadId, sendKey);
             await this.load(threadId);
         },

@@ -32,7 +32,7 @@ const SCOPES: { id: FileScope; label: string }[] = [
  * The Everything side of the Files view: the repository and sandbox tree beside the editor, with a tab for each repository
  * of the thread. Another repository is read only, and open files belong to the repository they were opened in.
  */
-export default function FilesPanel(props: PanelProps) {
+export default function FilesPanel(props: PanelProps & { isShown?: boolean }) {
     const { thread, focusRequest = null } = props;
     const [repo, setRepo] = useState<string | null>(null);
 
@@ -52,7 +52,7 @@ export default function FilesPanel(props: PanelProps) {
     );
 }
 
-function FilesPanelBody({ thread, canDrive, diff = null, focusRequest = null, modeSwitch, onOpenChanges, notes, sharedFiles, onOpenSharedFile, onPersonNavigate, repo, repositoryTabs }: PanelProps & { repo: string | null; repositoryTabs: ReactNode }) {
+function FilesPanelBody({ thread, canDrive, diff = null, focusRequest = null, modeSwitch, onOpenChanges, notes, sharedFiles, onOpenSharedFile, onPersonNavigate, repo, repositoryTabs, isShown = true }: PanelProps & { repo: string | null; repositoryTabs: ReactNode; isShown?: boolean }) {
     const { isLayerOn } = useMultiplayer(thread);
     const [scope, setScope] = useState<FileScope>('repo');
     const tree = useFileTree(thread.id, scope, repo);
@@ -60,7 +60,7 @@ function FilesPanelBody({ thread, canDrive, diff = null, focusRequest = null, mo
     const repoName = repo ?? thread.repo;
     const active = files.openFiles.find((file) => file.path === files.activePath) ?? null;
     useReportSpot(scope === 'repo' && repo === null && files.activePath !== null ? { target: `code:${files.activePath}`, path: null } : null);
-    useReportNotesHere(scope === 'repo' && repo === null && files.activePath !== null ? codePlaceKey(files.activePath) : null);
+    useReportNotesHere(isShown && scope === 'repo' && repo === null && files.activePath !== null ? codePlaceKey(thread.repo, files.activePath) : null);
     const [drafts, setDrafts] = useState<Record<string, string>>({});
     const [conflicts, setConflicts] = useState<Record<string, FileContentData>>({});
     const [comparing, setComparing] = useState<Record<string, boolean>>({});
