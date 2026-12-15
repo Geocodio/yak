@@ -111,7 +111,9 @@ class PublicTextChecks
         ThreadPageRevision::bump($rootId);
 
         // A revised brief is the same wait, so only a new text tells the person.
-        $isNew && DB::afterCommit(fn () => $this->tellDecider($check, $to));
+        if ($isNew) {
+            DB::afterCommit(fn () => $this->tellDecider($check, $to));
+        }
 
         return $check;
     }
