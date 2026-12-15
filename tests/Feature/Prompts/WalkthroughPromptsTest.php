@@ -73,7 +73,7 @@ it('the recording turn teaches page, terminal, code and diagram shots as the lin
         ->toContain('only if the repository\'s own tests already use it')
         ->toContain('Say so in the `say` of that shot')
         ->toContain('theme variables only, type at least 22 px, about 8 boxes at most, labelled axes; no Mermaid or chart library')
-        ->toContain('A visual always sits next to the code, request or terminal shot that proves it')
+        ->toContain('A visual always sits next to the code or terminal shot that proves it')
         ->toContain('more than a third')
         ->not->toContain('3–12 shots')
         ->not->toContain('"request":');
