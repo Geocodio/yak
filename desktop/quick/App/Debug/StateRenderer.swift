@@ -23,7 +23,7 @@
             UserDefaults.standard.string(forKey: "renderStates").map { URL(fileURLWithPath: $0, isDirectory: true) }
         }
 
-        static var all: [DebugScene] { ConnectScenes.all + StateGallery.scenes + MessageScenes.all }
+        static var all: [DebugScene] { ConnectScenes.all + StateGallery.scenes + MessageScenes.all + MenuScenes.all }
 
         static func render(into folder: URL) {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -48,6 +48,10 @@ enum Theme {
     static let quickWarningFill = nsColor(light: 0xFBEADB, dark: 0xE8985A, darkAlpha: 0.14)
     static let quickFailureFill = nsColor(light: 0xF9E3E2, dark: 0xE0655F, darkAlpha: 0.14)
 
+    /// The dots of the rows in the menu bar menu: a task that failed, and one that finished and was not seen yet.
+    static let quickDotFailure = nsColor(light: 0xB53430, dark: 0xEC837D)
+    static let quickDotInfo = nsColor(light: 0x3D7CB8, dark: 0x3D7CB8)
+
     private static func color(light: UInt32, dark: UInt32) -> Color {
         Color(nsColor: nsColor(light: light, dark: dark))
     }

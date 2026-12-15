@@ -9,14 +9,12 @@ struct QuickApp: App {
     @NSApplicationDelegateAdaptor(QuickAppDelegate.self) private var delegate
 
     var body: some Scene {
-        MenuBarExtra("Yak Quick", systemImage: "bubble.left") {
-            Button("Quit Yak") { NSApplication.shared.terminate(nil) }
-                .keyboardShortcut("q")
-        }
-        .commands {
-            // Command-? would show a system alert and close the hotkey window.
-            CommandGroup(replacing: .help) {}
-        }
+        // The menu bar item is an AppKit status item (`MenuBarController`); a scene is still needed.
+        Settings { EmptyView() }
+            .commands {
+                // Command-? would show a system alert and close the hotkey window.
+                CommandGroup(replacing: .help) {}
+            }
     }
 }
 
@@ -28,6 +26,8 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
     private var panel: TaskPanel?
     private var taskMessages: TaskMessages?
     private var messagePanel: MessagePanel?
+    private var menuTasks: MenuTasksModel?
+    private var menuBar: MenuBarController?
     private let threadOpening: any ThreadOpening = BrowserThreadOpening()
     private let hotkeyCenter = HotkeyCenter()
     private var galleryWindow: NSWindow?
@@ -73,17 +73,24 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
         hotkeyCenter.onPress = { [weak self] in self?.hotkeyPressed() }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { _ in
-            Task { @MainActor in await sessions.wake() }
+        ) { [weak self] _ in
+            Task { @MainActor in
+                await sessions.wake()
+                self?.menuTasks?.refreshNow()
+            }
         }
         let messages = TaskMessages(sessions: sessions, files: services.files)
         taskMessages = messages
         messagePanel = MessagePanel(messages: messages, perform: { [weak self] in self?.perform($0) })
+        let tasks = MenuTasksModel(sessions: sessions)
+        menuTasks = tasks
+        menuBar = MenuBarController(model: tasks, actions: menuActions(tasks: tasks))
         Task {
             // The stored installations are known after a read from disk, so the hotkey works while the Yaks answer.
             await sessions.loadInstallations()
             // The messages listen before the sessions start, so a task that goes out at launch is heard.
             messages.start()
+            tasks.start()
             makePanelIfNeeded()
             registerHotkey()
             if sessions.installations.isEmpty { showConnect() }
@@ -105,6 +112,74 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
         let model = TaskPanelModel(sessions: services.sessions, files: services.files, installation: installation)
         panel = TaskPanel(source: model, openConnect: { [weak self] in self?.showConnect(for: $0) })
         taskMessages?.restorer = model
+    }
+
+    private func menuActions(tasks: MenuTasksModel) -> MenuBarController.Actions {
+        MenuBarController.Actions(
+            newTask: { [weak self] in self?.openNewTask() },
+            openYak: { [weak self] in self?.openYak() },
+            openSettings: nil,
+            open: { [weak self] row in self?.open(row) },
+            solve: { [weak self] problem in self?.solve(problem, tasks: tasks) },
+            showAll: { [weak self] in self?.openHome(of: $0) },
+            hotkeyLabel: { QuickSettings().hotkey.label },
+            isDefaultHotkey: { QuickSettings().hotkey == .default })
+    }
+
+    /// Shows the window for a new task, or the Connect window when there is no installation yet.
+    private func openNewTask() {
+        guard let services else { return }
+        makePanelIfNeeded()
+        if services.sessions.installations.isEmpty {
+            showConnect()
+        } else {
+            panel?.show()
+        }
+    }
+
+    private func openYak() {
+        guard let installation = services?.sessions.defaultInstallation else {
+            showConnect()
+            return
+        }
+        threadOpening.open(path: "/", in: installation)
+    }
+
+    private func openHome(of id: UUID) {
+        guard let installation = services?.sessions.installations.first(where: { $0.id == id }) else { return }
+        threadOpening.open(path: "/", in: installation)
+    }
+
+    /// What a click on a row of the menu does: a page of Yak, or the task back in the window.
+    private func open(_ row: ActiveTaskRow) {
+        guard let opening = row.opening else { return }
+        switch opening {
+        case .page(let path):
+            guard let installation = services?.sessions.installations.first(where: { $0.id == row.installation })
+            else { return }
+            threadOpening.open(path: path, in: installation)
+        case .edit(let item):
+            perform(TaskMessageAction(kind: .edit, title: "", installation: row.installation, item: item))
+        case .fix(let item):
+            perform(TaskMessageAction(kind: .fixAndRetry, title: "", installation: row.installation, item: item))
+        }
+    }
+
+    private func solve(_ problem: InstallationProblem, tasks: MenuTasksModel) {
+        switch problem.kind {
+        case .signedOut:
+            guard let installation = services?.sessions.installations.first(where: { $0.id == problem.installation })
+            else { return }
+            showConnect(for: installation)
+        case .offline: tasks.refreshNow()
+        case .notAnswering:
+            let sessions = services?.sessions
+            Task { @MainActor in
+                await sessions?.recheck(problem.installation)
+                tasks.refreshNow(problem.installation)
+            }
+        case .appTooOld, .serverTooOld: break
+        }
     }
 
     /// What the button of a message does.
@@ -157,6 +232,7 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         hotkeyCenter.unregister()
+        menuBar?.remove()
     }
 
     /// What the hotkey does: closes the open window; otherwise opens the Connect window when there is no installation
