@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\DeleteAccountRequest;
+use App\Models\ThreadListView;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
@@ -22,6 +23,8 @@ class AccountController extends Controller
         Session::invalidate();
         Session::regenerateToken();
 
+        // Personal views go with the account; shared ones stay for the team.
+        ThreadListView::query()->where('user_id', $user->id)->where('is_shared', false)->delete();
         $user->delete();
 
         return redirect('/');

@@ -136,6 +136,7 @@ use App\Http\Controllers\Threads\ThreadEnvironmentController;
 use App\Http\Controllers\Threads\ThreadEventController;
 use App\Http\Controllers\Threads\ThreadFileController;
 use App\Http\Controllers\Threads\ThreadListController;
+use App\Http\Controllers\Threads\ThreadListViewController;
 use App\Http\Controllers\Threads\ThreadLogController;
 use App\Http\Controllers\Threads\ThreadMessageController;
 use App\Http\Controllers\Threads\ThreadNoteController;
@@ -499,6 +500,10 @@ Route::middleware(['auth'])->group(function () {
 
     // Shell and thread list.
     Route::get('threads/list', ThreadListController::class)->name('threads.list');
+    Route::post('threads/views', [ThreadListViewController::class, 'store'])->name('threads.views.store');
+    Route::patch('threads/views/{view}', [ThreadListViewController::class, 'update'])->name('threads.views.update');
+    Route::delete('threads/views/{view}', [ThreadListViewController::class, 'destroy'])->name('threads.views.destroy');
+    Route::post('threads/views/{view}/hidden', [ThreadListViewController::class, 'toggleHidden'])->name('threads.views.hidden');
     Route::post('threads/{thread}/seen', ThreadSeenController::class)
         ->name('threads.seen');
     Route::post('threads/{thread}/star', ThreadStarController::class)

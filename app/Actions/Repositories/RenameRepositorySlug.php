@@ -4,6 +4,7 @@ namespace App\Actions\Repositories;
 
 use App\Models\Repository;
 use App\Models\RepositorySlugAlias;
+use App\Models\ThreadListView;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -60,6 +61,8 @@ class RenameRepositorySlug
             foreach (self::REPO_TABLES as $table) {
                 DB::table($table)->where('repo', $oldSlug)->update(['repo' => $newSlug]);
             }
+
+            ThreadListView::renameRepo($oldSlug, $newSlug);
 
             $locked->update(['slug' => $newSlug]);
 
