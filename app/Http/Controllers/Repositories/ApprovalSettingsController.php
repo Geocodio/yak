@@ -51,11 +51,9 @@ class ApprovalSettingsController extends Controller
         if ($mode === 'enforce' && $repository->approvalMode() !== 'enforce') {
             $run = ActionRuns::start($repository, ArmApprovalsJob::KIND, $request->user());
 
-            if (! $run->wasRecentlyCreated) {
-                return back()->with('error', 'Yak is already checking branch protection.');
+            if ($run->wasRecentlyCreated) {
+                ArmApprovalsJob::dispatch($run->id, $level);
             }
-
-            ArmApprovalsJob::dispatch($run->id, $level);
 
             return back();
         }

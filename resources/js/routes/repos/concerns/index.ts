@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryActionController::draft
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:18
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:19
 * @route '/repos/{repository}/concerns/draft'
 */
 export const draft = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ draft.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryActionController::draft
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:18
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:19
 * @route '/repos/{repository}/concerns/draft'
 */
 draft.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ draft.url = (args: { repository: string | number | { slug: string | number } } |
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryActionController::draft
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:18
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:19
 * @route '/repos/{repository}/concerns/draft'
 */
 draft.post = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
