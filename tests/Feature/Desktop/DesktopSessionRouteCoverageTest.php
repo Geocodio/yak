@@ -186,6 +186,13 @@ function desktopCoverageAllowed(): array
             'threads.title.update',
             'threads.wip-rescue.dismiss',
         ],
+        'Saves how the person views the thread list or hides the changelog notice; issues no credential' => [
+            'changelog.dismiss',
+            'threads.views.destroy',
+            'threads.views.hidden',
+            'threads.views.store',
+            'threads.views.update',
+        ],
         'Starts or ends a sandbox for a thread the person is typing; it holds no credential' => [
             'sandbox-warmups.release',
             'sandbox-warmups.store',

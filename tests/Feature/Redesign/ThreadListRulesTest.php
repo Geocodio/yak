@@ -205,7 +205,7 @@ it('a thread that waits for its turn says so and needs nobody', function (Thread
     expect($row['isQueued'])->toBeTrue()->and($row['needsYouReason'])->toBeNull();
 })->with([ThreadBlockReason::WaitingForSandbox, ThreadBlockReason::WaitingForAccount]);
 
-function runningThread(array $attributes): Thread
+function runningListedThread(array $attributes): Thread
 {
     $thread = Thread::factory()->create($attributes);
     TaskRun::factory()->create(['yak_task_id' => YakTask::factory()->create(['thread_id' => $thread->id])->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
@@ -224,8 +224,8 @@ function repoFacets(array $list): array
 it('marks a repository as working only where a running thread works', function () {
     $viewer = User::factory()->create();
     $idleRoot = Thread::factory()->create(['created_by_user_id' => $viewer->id, 'repo' => 'acme/app']);
-    runningThread(['parent_thread_id' => $idleRoot->id, 'created_by_user_id' => $viewer->id, 'repo' => 'acme/docs']);
-    $runningRoot = runningThread(['created_by_user_id' => $viewer->id, 'repo' => 'acme/web']);
+    runningListedThread(['parent_thread_id' => $idleRoot->id, 'created_by_user_id' => $viewer->id, 'repo' => 'acme/docs']);
+    $runningRoot = runningListedThread(['created_by_user_id' => $viewer->id, 'repo' => 'acme/web']);
     Thread::factory()->child($runningRoot)->create(['created_by_user_id' => $viewer->id, 'repo' => 'acme/site']);
 
     expect(repoFacets(ThreadList::for($viewer)))->toBe([
