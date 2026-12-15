@@ -19,6 +19,9 @@ use App\Models\YakTask;
 use App\Services\Automations\BuiltInAutomations;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Devices\DeviceFlow;
+use App\Services\LegacyMcpServers;
+use App\Services\Remote\RemoteRead;
+use App\Services\SkillsCatalog;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -172,12 +175,16 @@ it('saves the connections of an admin', function (): void {
     Connection::factory()->create(['name' => 'Analytics', 'slug' => 'analytics', 'tools' => $tools, 'allowed_tools' => ['run_query'], 'tools_checked_at' => now()]);
     Connection::factory()->create(['name' => 'A connection with a long name that goes on and on', 'slug' => 'long', 'access' => ConnectionAccess::Chosen]);
 
+    RemoteRead::put(LegacyMcpServers::CACHE_KEY, app(LegacyMcpServers::class)->read());
+
     SavedPage::matches('settings/connections', $this->get(route('connections.index')));
 });
 
 it('saves the connections of a member', function (): void {
     Connection::factory()->create(['name' => 'Analytics', 'slug' => 'analytics']);
     $this->actingAs($this->priya);
+
+    RemoteRead::put(LegacyMcpServers::CACHE_KEY, app(LegacyMcpServers::class)->read());
 
     SavedPage::matches('settings/connections-member', $this->get(route('connections.index')));
 });
@@ -314,6 +321,8 @@ it('saves the skills page', function (): void {
     config()->set('yak.plugins_dir', $directory);
     config()->set('yak.skills_dir', $directory . '/bundled');
     Process::fake(['*' => Process::result(output: 'ok', exitCode: 0)]);
+
+    SkillsCatalog::refreshStored();
 
     SavedPage::matches('settings/skills', $this->get(route('skills')));
     File::deleteDirectory($directory);
