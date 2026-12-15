@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runCommand, runOrReplay, savedRun } from '../../src/v3/terminalRuns.ts';
+import { runCommand, runOrReplay, savedRun, scrubSecrets } from '../../src/v3/terminalRuns.ts';
 import { terminalViewHtml, ansiToHtml } from '../../src/v3/views/terminal.ts';
 import { DEFAULT_THEME } from '../../src/v3/views/frame.ts';
 import { runAction } from '../../src/v3/actions.ts';
@@ -96,7 +96,7 @@ test('run types the command into the prompt and reveals the output', { skip: ski
   const page = await (await browser.newContext()).newPage();
   try {
     const transcript: any[] = [];
-    const ctx = { artifactsDir: dir, shotId: 's', projectRoot: dir, data: { requests: [], theme: DEFAULT_THEME }, transcript, rerun: false };
+    const ctx = { artifactsDir: dir, shotId: 's', projectRoot: dir, data: { requests: [], theme: DEFAULT_THEME }, transcript, runIndex: 0, rerun: false };
     await runAction(page, { run: 'echo "$HOME" hi', highlight: ['hi'] }, 'http://x', ctx);
     assert.match(await page.locator('[data-term-input]').innerText(), /^echo "\$HOME" hi$/);
     assert.ok(await page.locator('[data-term-highlight]').isVisible());
@@ -104,4 +104,39 @@ test('run types the command into the prompt and reveals the output', { skip: ski
   } finally {
     await browser.close();
   }
+});
+
+test('a shot replays its saved run from index 0 even when the transcript holds earlier shots', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'term-'));
+  const log = join(dir, 'log');
+  const cmd = `echo hit >> ${log}; echo hi`;
+  const ctx = { artifactsDir: dir, shotId: 'b', projectRoot: dir, rerun: false };
+  await runOrReplay(ctx, 0, cmd);
+  const page = { setContent: async () => {}, locator: () => ({ focus: async () => {}, evaluate: async () => {} }), keyboard: { type: async () => {} } };
+  const full = { ...ctx, data: { requests: [], theme: DEFAULT_THEME }, transcript: [entry('a'), entry('b')] as any[], runIndex: 0 };
+  await runAction(page as any, { run: cmd }, 'http://x', full);
+  assert.strictEqual(readFileSync(log, 'utf8'), 'hit\n');
+  assert.strictEqual(full.runIndex, 1);
+});
+
+test('secret-looking environment values are redacted in saved runs and the view', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'term-'));
+  process.env.FAKE_TOKEN = 'abcdef123456secret';
+  try {
+    const run = await runOrReplay({ artifactsDir: dir, shotId: 's', projectRoot: dir, rerun: false }, 0, 'echo $FAKE_TOKEN');
+    const saved = readFileSync(join(dir, 'terminal', 's.json'), 'utf8');
+    const html = view([entry(run.output)]);
+    for (const text of [saved, html]) {
+      assert.ok(!text.includes('abcdef123456secret'));
+      assert.ok(text.includes('[redacted]'));
+    }
+    assert.strictEqual(scrubSecrets('x', { SHORT_KEY: 'abc' }), 'x');
+  } finally {
+    delete process.env.FAKE_TOKEN;
+  }
+});
+
+test('extended SGR colours are skipped, not read as colours', () => {
+  const html = ansiToHtml('\x1b[38;5;2mx\x1b[0m\x1b[38;2;0;1;2my', DEFAULT_THEME);
+  assert.ok(!html.includes('style'));
 });

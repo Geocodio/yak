@@ -37,8 +37,11 @@ export function ansiToHtml(text: string, theme: Theme): string {
   for (const m of clean.matchAll(/\x1b\[([0-9;]*)m/g)) {
     emit(clean.slice(last, m.index));
     last = m.index! + m[0].length;
-    for (const code of (m[1] || '0').split(';').map(Number)) {
-      if (code === 0) { color = null; bold = false; }
+    const codes = (m[1] || '0').split(';').map(Number);
+    for (let i = 0; i < codes.length; i++) {
+      const code = codes[i];
+      if (code === 38 || code === 48) i += codes[i + 1] === 5 ? 1 : codes[i + 1] === 2 ? 3 : 0;
+      else if (code === 0) { color = null; bold = false; }
       else if (code === 1) bold = true;
       else if (code === 22) bold = false;
       else if (code === 39) color = null;

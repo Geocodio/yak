@@ -4,6 +4,17 @@ import { join } from 'node:path';
 
 export const RUN_TIMEOUT_MS = 20_000;
 
+const SECRET_NAME = /TOKEN|SECRET|KEY|PASSWORD|PASSWD|CREDENTIAL|AUTH|PRIVATE|COOKIE|SESSION/i;
+
+/** Replaces the value of every secret-looking parent environment variable (6+ characters) with [redacted]. */
+export function scrubSecrets(text: string, env: NodeJS.ProcessEnv = process.env): string {
+  let out = text;
+  for (const [name, value] of Object.entries(env)) {
+    if (value && value.length >= 6 && SECRET_NAME.test(name)) out = out.split(value).join('[redacted]');
+  }
+  return out;
+}
+
 export type RunResult = { output: string; exitCode: number; timedOut: boolean };
 
 /** Runs a command with `bash -lc`, stdout and stderr merged. On timeout the whole process group is killed. */
@@ -62,11 +73,11 @@ export async function runOrReplay(
   command: string,
 ): Promise<SavedRun> {
   const saved = ctx.rerun ? null : savedRun(ctx.artifactsDir, ctx.shotId, index, command);
-  if (saved) return saved;
+  if (saved) return { ...saved, output: scrubSecrets(saved.output) };
   const timeoutMs = ctx.timeoutMs ?? RUN_TIMEOUT_MS;
   const result = await runCommand(command, { cwd: ctx.projectRoot, env: process.env, timeoutMs });
   if (result.timedOut) throw new Error(`run timed out after ${timeoutMs / 1000} s: ${command}`);
-  const run = { command, output: result.output, exitCode: result.exitCode };
+  const run = { command, output: scrubSecrets(result.output), exitCode: result.exitCode };
   saveRun(ctx.artifactsDir, ctx.shotId, index, run);
   return run;
 }

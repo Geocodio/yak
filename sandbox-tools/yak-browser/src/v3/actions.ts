@@ -5,13 +5,14 @@ import { runOrReplay } from './terminalRuns.ts';
 import { terminalViewHtml, type TerminalEntry } from './views/terminal.ts';
 import { ensureCursor, moveCursorTo, smoothScrollTo, clickPulse } from './cursor.ts';
 
-/** What request, terminal and code actions need; page actions ignore it. `transcript` holds the shot's earlier runs. */
+/** What request, terminal and code actions need; page actions ignore it. `transcript` is the terminal's history across shots; `runIndex` counts the runs of the current shot (the shoot loop resets it per shot). */
 export type ActionContext = {
   artifactsDir: string;
   shotId: string;
   projectRoot: string;
   data: WalkthroughData;
   transcript: TerminalEntry[];
+  runIndex: number;
   rerun: boolean;
 };
 
@@ -41,7 +42,7 @@ async function requireVisible(page: Page, selector: string): Promise<void> {
 export async function runAction(page: Page, action: Action, base: string, ctx?: ActionContext): Promise<void> {
   if (action.run !== undefined) {
     if (!ctx) throw new Error('run needs a shoot context');
-    const run = await runOrReplay(ctx, ctx.transcript.length, action.run);
+    const run = await runOrReplay(ctx, ctx.runIndex++, action.run);
     const entry = { ...run, highlight: action.highlight ?? [] };
     const earlier = ctx.transcript.map((e) => ({ ...e, typed: false }));
     await page.setContent(terminalViewHtml([...earlier, { ...entry, typed: true }], ctx.data.theme));
