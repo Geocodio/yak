@@ -79,16 +79,112 @@
             "type": "string",
             "pattern": "^/",
             "description": "The path the panel opens first for this app. Defaults to /."
+          },
+          "api": {
+            "$ref": "#/$defs/api"
           }
         },
         "required": [
           "name"
         ]
       }
+    },
+    "api": {
+      "$ref": "#/$defs/api",
+      "description": "The API this preview serves. Without apps it belongs to the one implicit app; with apps, put it under one of the apps."
     }
   },
   "required": [
     "port",
     "health_probe_path"
-  ]
+  ],
+  "$defs": {
+    "api": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Describes the HTTP API this app serves, for the request client in the Preview panel. Claude can read the test keys it makes.",
+      "properties": {
+        "openapi": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9_./-]+$",
+          "description": "Path of the OpenAPI file inside the repository. Without it Yak looks for openapi.yml, openapi.yaml and openapi.json in the root, docs/ and resources/."
+        },
+        "base_path": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^/",
+          "description": "Put before the paths from the OpenAPI file. Starts with a slash. Defaults to the path of the first servers entry in the OpenAPI file."
+        },
+        "test_keys": {
+          "type": "array",
+          "maxItems": 5,
+          "description": "Test keys made in the sandbox, up to 5. The first one is the default. Labels are unique.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string",
+                "maxLength": 40,
+                "not": {
+                  "pattern": "^\\s*[Nn][Oo][Nn][Ee]\\s*$"
+                },
+                "description": "What a person sees. Unique, and not none.",
+                "pattern": "\\S"
+              },
+              "command": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "Runs in the sandbox and prints the key, nothing else.",
+                "pattern": "\\S"
+              },
+              "in": {
+                "enum": [
+                  "query",
+                  "header",
+                  "bearer"
+                ],
+                "description": "Where the key goes in a request."
+              },
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "description": "The query or header name. Required for query and header, not used for bearer."
+              }
+            },
+            "required": [
+              "label",
+              "command",
+              "in"
+            ],
+            "if": {
+              "properties": {
+                "in": {
+                  "enum": [
+                    "query",
+                    "header"
+                  ]
+                }
+              },
+              "required": [
+                "in"
+              ]
+            },
+            "then": {
+              "required": [
+                "name"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "not": {
+    "required": [
+      "api",
+      "apps"
+    ]
+  }
 }

@@ -100,7 +100,7 @@ class WholeJobSandboxes extends FakeSandboxManager
         $this->mostAwake = max($this->mostAwake, Thread::query()->withoutGlobalScopes()->whereIn('sandbox_state', [ThreadSandboxState::Starting->value, ThreadSandboxState::Running->value, ThreadSandboxState::Paused->value])->whereNotNull('sandbox_container')->distinct()->count('sandbox_container'));
     }
 
-    public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
+    public function exec(Thread $thread, array $command, #[\SensitiveParameter] ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
     {
         parent::exec($thread, $command, $stdin, $env, $timeout);
 

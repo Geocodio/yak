@@ -227,7 +227,9 @@ class ThreadFactory
         $starter = $root->started_by_user_id === null ? null : User::query()->find($root->started_by_user_id);
         $resolved = $this->resolver->forNewThread($starter, $repo, null, null);
         $headline = AttachmentReferences::stripFromText($root->headline());
-        $title = Str::limit($headline !== '' ? $headline : $repo, 120, '');
+        // A thread that goes on from another keeps its title, so the conversation reads as the same one.
+        $earlierTitle = $continuedFromThreadId === null ? null : Thread::query()->withoutGlobalScopes()->whereKey($continuedFromThreadId)->value('title');
+        $title = filled($earlierTitle) ? (string) $earlierTitle : Str::limit($headline !== '' ? $headline : $repo, 120, '');
 
         $thread = Thread::query()->create([
             'name' => Str::limit(Str::slug($title), 40, '') . '-' . Str::lower(Str::random(6)),

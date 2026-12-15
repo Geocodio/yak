@@ -9,6 +9,7 @@ use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\BranchDeployment;
+use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -19,7 +20,9 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\PullRequests\ThreadRepositoryPullRequests;
 use App\Services\Threads\ThreadPublishGuard;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 
@@ -269,4 +272,34 @@ it('starts the body of a thread repository pull request with the header of the t
 
     expect(app(PullRequestBodyBuilder::class)->buildForThreadRepository(AgentSummaryParts::fromMarkdown('Renamed it.'), $thread, $web->refresh()))
         ->toContain('The [Web Preview](https://web-rename.yak.test) serves this branch.');
+});
+
+it('titles the pull request with the first line of the summary that is not a heading', function () {
+    Queue::fake();
+    [$thread, , $web] = publishFixture();
+    YakTask::query()->where('thread_id', $thread->id)->update(['result_summary' => "## Summary\n\nRenamed the widget everywhere.\n\n## Changes\n- **API.** Renamed it."]);
+    $web->forceFill(['branch' => 'yak/rename', 'ci_status' => 'passing'])->save();
+    mockGitHub(null, 1);
+
+    (new OpenRepositoryPullRequestJob($web->id))->handle(app(GitHubAppService::class), app(ThreadPullRequestSync::class));
+
+    expect($web->refresh()->pull_request_number)->toBe(9);
+});
+
+it('opens no pull request for a branch that changes nothing', function () {
+    Queue::fake();
+    config()->set('yak.channels.github.installation_id', 99999);
+    GitHubInstallationToken::factory()->create(['installation_id' => 99999, 'token' => 'ghs_test', 'expires_at' => now()->addHour()]);
+    [, , $web] = publishFixture();
+    $web->forceFill(['branch' => 'yak/rename', 'ci_status' => 'passing'])->save();
+    Http::fake([
+        '*pulls?*' => Http::response([]),
+        '*compare/main...yak%2Frename' => Http::response(['status' => 'ahead', 'ahead_by' => 2, 'files' => []]),
+        '*/pulls' => Http::response(['number' => 9, 'html_url' => 'https://github.com/acme/web/pull/9'], 201),
+    ]);
+
+    (new OpenRepositoryPullRequestJob($web->id))->handle(app(GitHubAppService::class), app(ThreadPullRequestSync::class));
+
+    expect($web->refresh()->pull_request_number)->toBeNull();
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls'));
 });

@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Geocodio/yak/main/schemas/config.schema.json
+version: 1
+description: 'A coding agent for your team. Yak takes work from Slack, Linear, Sentry, GitHub and email, works through issues, fixes and features end to end, and opens pull requests for review. It also reviews PRs and serves branch previews.'
+ci: github_actions
+review:
+  enabled: true
