@@ -37,7 +37,6 @@ public protocol NotificationPosting {
 /// Turns what the server pushed into what the Mac shows.
 public enum DesktopNotifier {
     static let needsYouEvent = "needs_you"
-    static let accountKind = "account"
 
     public static func content(
         for notification: DesktopNotification, installation: Instance, connectedCount: Int
@@ -53,13 +52,11 @@ public enum DesktopNotifier {
             ])
     }
 
-    /// An account notification opens the installation's root; any other opens the pushed path when it is a plain one.
+    /// The pushed path when it is a plain one (an account notification carries the page of its accounts), else the
+    /// installation's root.
     static func path(for notification: DesktopNotification) -> String {
-        guard notification.kind != accountKind else { return "/" }
-        let url = notification.url
-        let hasControlCharacter = url.unicodeScalars.contains { $0.value <= 0x1f || (0x7f...0x9f).contains($0.value) }
-        guard url.hasPrefix("/"), !url.hasPrefix("//"), !url.contains("\\"), !hasControlCharacter, url.count <= 512
-        else { return "/" }
-        return url
+        PlainPath.isAcceptable(notification.url, maximumLength: maximumPathLength) ? notification.url : "/"
     }
+
+    private static let maximumPathLength = 512
 }

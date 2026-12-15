@@ -54,11 +54,12 @@ struct DesktopNotifierTests {
         #expect(content.userInfo[NotificationContent.installationKey] == instance.id.uuidString)
     }
 
-    @Test func anAccountNotificationOpensTheRootAndGroupsByKind() async throws {
+    @Test func anAccountNotificationOpensThePushedPathAndGroupsByKind() async throws {
         let (instance, _) = try await instance()
         let content = DesktopNotifier.content(
-            for: notification(kind: "account", id: nil, url: "/settings"), installation: instance, connectedCount: 1)
-        #expect(content.userInfo[NotificationContent.pathKey] == "/")
+            for: notification(kind: "account", id: nil, url: "/settings/claude-accounts"), installation: instance,
+            connectedCount: 1)
+        #expect(content.userInfo[NotificationContent.pathKey] == "/settings/claude-accounts")
         #expect(content.threadIdentifier == "\(instance.id.uuidString):account")
     }
 

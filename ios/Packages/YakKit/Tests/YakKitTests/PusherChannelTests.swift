@@ -221,7 +221,10 @@ private func serverFailure(_ status: Int) -> APIFailure {
         )
         _ = try await messages.next { $0 == .subscriptionFailed(nil) }
         await clock.advance(by: .seconds(5))
-        for _ in 0..<50 { await Task.yield() }
+        // The answer to a later ping proves the loop ran past any retry that was due.
+        await connection.serverSends(Frames.ping)
+        await connection.waitForSent(2)
+        #expect(await connection.sent.compactMap(PusherFrame.decode).contains { $0.event == "pusher:pong" })
         #expect(await calls.values.count == 1)
         await realtime.stop()
     }
