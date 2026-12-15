@@ -49,10 +49,10 @@ function yakRequest(string $publicId, string $name, string $method, string $path
     return $request;
 }
 
-/** The endpoints of the OpenAPI file: two changed in this thread, one with a list of 114 values, one that takes only an upload. */
+/** The endpoints of the OpenAPI file: two changed in this thread, one with a list of 100 values, one that takes only an upload. */
 function sampleEndpoints(): array
 {
-    $fields = ['cd', 'census', 'census2020', 'census2024', 'school', 'timezone', 'zip4', ...array_map(fn (int $number): string => sprintf('field_%03d', $number), range(1, 107))];
+    $fields = ['color', 'color_code', 'color_family', 'size', 'material', 'warehouse', 'supplier', ...array_map(fn (int $number): string => sprintf('field_%03d', $number), range(1, 93))];
     $parameter = fn (string $name, array $extra = []): array => ['name' => $name, 'in' => 'query', 'isRequired' => false, 'description' => '', 'options' => [], 'isOptionsCut' => false, 'isList' => false, 'isRepeated' => false, 'hint' => '', 'isChanged' => false, ...$extra];
     $endpoint = fn (string $method, string $path, string $summary, array $extra = []): array => ['method' => $method, 'path' => $path, 'summary' => $summary, 'isCut' => false, 'isChanged' => false, 'parameters' => [], 'bodyTypes' => [], 'isUploadOnly' => false, 'bodyExamples' => [], ...$extra];
 
@@ -60,7 +60,7 @@ function sampleEndpoints(): array
         'state' => 'ready', 'file' => 'resources/openapi.yml', 'error' => null, 'isCut' => false,
         'endpoints' => [
             $endpoint('GET', '/v1/orders', 'List orders', ['isChanged' => true, 'parameters' => [
-                $parameter('q', ['isRequired' => true, 'description' => 'The address to look up.']),
+                $parameter('q', ['isRequired' => true, 'description' => 'The text to search for.']),
                 $parameter('min_total', ['description' => 'Drop orders below this total.', 'hint' => '0 to 1', 'isChanged' => true]),
                 $parameter('limit', ['description' => 'How many results to return.']),
                 $parameter('fields', ['description' => 'Extra data to append.', 'options' => $fields, 'isList' => true]),
@@ -69,11 +69,11 @@ function sampleEndpoints(): array
                 ['name' => 'Two orders', 'value' => "[\n  \"blue widget\",\n  \"red widget\"\n]", 'isCut' => false],
                 ['name' => 'One order', 'value' => "[\n  \"blue widget\"\n]", 'isCut' => false],
             ]]),
-            $endpoint('GET', '/v1/customers/{id}', 'Show one list', ['parameters' => [$parameter('id', ['in' => 'path', 'isRequired' => true])]]),
-            $endpoint('GET', '/v1/refunds', 'Find the address at a coordinate'),
+            $endpoint('GET', '/v1/customers/{id}', 'Show one customer', ['parameters' => [$parameter('id', ['in' => 'path', 'isRequired' => true])]]),
+            $endpoint('GET', '/v1/refunds', 'List refunds'),
             $endpoint('POST', '/v1/orders/upload', 'Upload a spreadsheet', ['isUploadOnly' => true]),
             $endpoint('POST', '/v1/orders/import', 'Import a list', ['bodyTypes' => ['application/json'], 'bodyExamples' => [['name' => 'One row', 'value' => "[\n  \"1 widget\"\n]", 'isCut' => false]]]),
-            $endpoint('GET', '/v1.2/search', 'Split an address into parts'),
+            $endpoint('GET', '/v1.2/search', 'Search orders'),
         ],
     ];
 }

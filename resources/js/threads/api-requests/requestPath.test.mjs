@@ -3,10 +3,10 @@ import { test } from 'node:test';
 import { fillPath, pathParameters, splitPath } from './requestPath.ts';
 
 test('a typed query string moves into parameter rows', () => {
-    assert.deepEqual(splitPath('/v1/orders?q=1%20Main+St&flag&q=b#top'), {
+    assert.deepEqual(splitPath('/v1/orders?q=1%20widget&flag&q=b#top'), {
         path: '/v1/orders',
         parameters: [
-            { name: 'q', value: '1 Main St', isOn: true },
+            { name: 'q', value: '1 widget', isOn: true },
             { name: 'flag', value: '', isOn: true },
             { name: 'q', value: 'b', isOn: true },
         ],
