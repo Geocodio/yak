@@ -133,6 +133,13 @@ class SendApiRequestJob implements ShouldQueue
     /** The sandbox went to sleep between the queue and the claim: the row waits for it like a new one, or ends with a sentence. */
     private function waitForSandbox(ApiRequests $requests, Thread $thread, ThreadApiResponse $response): void
     {
+        if ($response->base_branch_port !== null) {
+            $this->failQuietly($requests, $response, 'The sandbox was not running, so the default branch could not be reached.');
+            $requests->publishQuietly($thread);
+
+            return;
+        }
+
         try {
             if ($requests->returnToWaiting($response)) {
                 $requests->advance($thread);

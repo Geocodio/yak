@@ -140,7 +140,7 @@ class ApiRequests
     {
         $isChanged = false;
 
-        foreach (ThreadApiResponse::query()->where('thread_id', $thread->id)->where('state', ApiResponseState::Waiting->value)->orderBy('id')->get() as $response) {
+        foreach (ThreadApiResponse::query()->whereNull('base_branch_port')->where('thread_id', $thread->id)->where('state', ApiResponseState::Waiting->value)->orderBy('id')->get() as $response) {
             if ($response->method !== 'GET' && $response->created_at->lt(now()->subSeconds(self::CHANGING_WAIT_SECONDS))) {
                 $isChanged = $this->conclude($response, ApiResponseState::Waiting, ApiResponseState::Failed, ['error' => 'The app is ready now. Send this request again if you still want it.']) || $isChanged;
 
@@ -167,6 +167,7 @@ class ApiRequests
     public function failWaiting(Thread $thread, string $sentence): void
     {
         $waiting = ThreadApiResponse::query()
+            ->whereNull('base_branch_port')
             ->where('thread_id', $thread->id)
             ->whereIn('state', [ApiResponseState::Waiting->value, ApiResponseState::Queued->value]);
         $yakTurns = (clone $waiting)->where('sent_by', ApiRequestSender::Yak->value)->pluck('task_run_id', 'id');
@@ -449,7 +450,7 @@ class ApiRequests
             });
         }
 
-        $waiting = ThreadApiResponse::query()->where('state', ApiResponseState::Waiting->value)->distinct()->pluck('thread_id');
+        $waiting = ThreadApiResponse::query()->whereNull('base_branch_port')->where('state', ApiResponseState::Waiting->value)->distinct()->pluck('thread_id');
         $queued = ThreadApiResponse::query()->where('state', ApiResponseState::Queued->value)->distinct()->pluck('thread_id');
 
         foreach (Thread::withoutGlobalScopes()->whereIn('id', $waiting)->get() as $thread) {

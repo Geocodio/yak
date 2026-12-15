@@ -5,6 +5,7 @@ use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
 use App\Enums\ApiResponseState;
 use App\Enums\RepositoryRole;
+use App\Enums\ThreadSandboxState;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Http\Resources\ThreadApiRequestsData;
@@ -22,6 +23,7 @@ use App\Services\Threads\Api\ApiTestKey;
 use App\Services\Threads\Api\CodeFingerprint;
 use App\Services\Threads\Api\SandboxCurl;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Preview\ThreadPreviewWaker;
 use App\Services\Threads\YakToolRouter;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Facades\DB;
@@ -186,4 +188,19 @@ it('queues a base send at once without waking the preview', function () {
 
     expect(ThreadApiResponse::query()->latest('id')->firstOrFail()->state)->toBe(ApiResponseState::Queued);
     Queue::assertPushed(SendApiRequestJob::class);
+});
+
+it('fails a base row claimed while the sandbox is stopped, and never wakes the preview', function () {
+    recordingTurn($this->run);
+    sendNormalAndAnswer();
+    app(SandboxManager::class)->queueExecResult(Process::result(BASE_SHA . "\n"));
+    routeBase();
+    $row = ThreadApiResponse::query()->latest('id')->firstOrFail();
+    $this->thread->update(['sandbox_state' => ThreadSandboxState::Stopped]);
+    test()->mock(ThreadPreviewWaker::class)->shouldNotReceive('wake');
+
+    (new SendApiRequestJob($row->id))->handle(app(ApiRequests::class));
+
+    expect($row->fresh()->state)->toBe(ApiResponseState::Failed)
+        ->and($row->fresh()->error)->toBe('The sandbox was not running, so the default branch could not be reached.');
 });
