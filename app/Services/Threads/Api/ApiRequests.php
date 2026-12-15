@@ -93,10 +93,12 @@ class ApiRequests
      * changed. A new kept request over `$keptPerTurn` in the turn is refused, counted under the thread's row lock.
      *
      * @param  list<string>  $shownPaths  The paths into the JSON answer that the card shows.
+     * @param  int|null  $port  Sends to this port on 127.0.0.1 (the default branch in a recording) in place of the app's.
+     * @param  string|null  $fingerprintOverride  Stored as the code fingerprint, and never replaced by the job.
      *
      * @throws ApiRequestRefused
      */
-    public function sendForYak(Thread $thread, ApiRequestInput $input, string $name, int $expectedStatus, ?int $taskRunId, string $clientKey, ?string $app = null, bool $isKept = true, array $shownPaths = [], int $keptPerTurn = self::KEPT_PER_TURN): ThreadApiResponse
+    public function sendForYak(Thread $thread, ApiRequestInput $input, string $name, int $expectedStatus, ?int $taskRunId, string $clientKey, ?string $app = null, bool $isKept = true, array $shownPaths = [], int $keptPerTurn = self::KEPT_PER_TURN, ?int $port = null, ?string $fingerprintOverride = null): ThreadApiResponse
     {
         $app = $this->appNamed($thread, $app);
 
@@ -105,6 +107,8 @@ class ApiRequests
             'task_run_id' => $taskRunId,
             'expected_status' => $expectedStatus,
             'shown_paths' => $shownPaths === [] ? null : $shownPaths,
+            'base_branch_port' => $port,
+            'code_fingerprint' => $fingerprintOverride,
         ], function () use ($thread, $name, $taskRunId, $app, $isKept, $keptPerTurn): ThreadApiRequest {
             $existing = $isKept ? ThreadApiRequest::query()
                 ->where(['thread_id' => $thread->id, 'app' => $app, 'created_by' => ApiRequestSender::Yak->value, 'name' => $name, 'is_kept' => true])

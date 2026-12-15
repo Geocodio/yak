@@ -258,3 +258,34 @@ it('the real answer path rewrites the export during a recording', function (): v
 
     expect(writtenFile(app(SandboxManager::class), 'requests.json'))->toHaveCount(1);
 });
+
+it('uses the default branch response as previous, also when it was sent after the new one', function (): void {
+    $request = keptRequest($this->thread);
+    answeredResponse($request, ['code_fingerprint' => 'old-code', 'response_body' => 'older']);
+    $new = answeredResponse($request, ['code_fingerprint' => 'new-code', 'response_body' => 'new']);
+    answeredResponse($request, ['code_fingerprint' => 'base:0123456789abcdef0123456789abcdef01234567', 'response_body' => 'base']);
+
+    $exported = app(WalkthroughExport::class)->requests($this->thread)[0];
+
+    expect($exported['newest']['body'])->toBe('new')
+        ->and($exported['newest']['codeFingerprint'])->toBe($new->code_fingerprint)
+        ->and($exported['previous']['body'])->toBe('base')
+        ->and($exported['previous']['codeLabel'])->toBe('default branch 0123456');
+});
+
+it('uses the default branch response as previous when it was sent before the new one', function (): void {
+    $request = keptRequest($this->thread);
+    answeredResponse($request, ['code_fingerprint' => 'base:0123456789abcdef0123456789abcdef01234567', 'response_body' => 'base']);
+    answeredResponse($request, ['code_fingerprint' => 'new-code', 'response_body' => 'new']);
+
+    $exported = app(WalkthroughExport::class)->requests($this->thread)[0];
+
+    expect($exported['newest']['body'])->toBe('new')
+        ->and($exported['previous']['body'])->toBe('base');
+});
+
+it('a request with only a default branch response is not exported', function (): void {
+    answeredResponse(keptRequest($this->thread), ['code_fingerprint' => 'base:0123456789abcdef0123456789abcdef01234567']);
+
+    expect(app(WalkthroughExport::class)->requests($this->thread))->toBe([]);
+});

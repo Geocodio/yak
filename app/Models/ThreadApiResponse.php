@@ -41,6 +41,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $duration_ms
  * @property string|null $error
  * @property string|null $code_fingerprint
+ * @property int|null $base_branch_port Set when the send goes to the default branch on this port of 127.0.0.1.
  * @property list<string>|null $shown_paths
  * @property CarbonImmutable|null $sent_at
  * @property CarbonImmutable|null $finished_at

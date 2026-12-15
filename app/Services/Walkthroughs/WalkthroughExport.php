@@ -17,8 +17,10 @@ use Throwable;
  * Hands the requests Yak kept and the video theme to the sandbox, where the recorder films them as request shots.
  *
  * Only requests that Yak made (`created_by = yak`) and kept, in the thread's default app, are exported. Each carries
- * its newest answered response, and `previous` is the newest earlier answered response made with other code (a
- * different fingerprint), so a shot can show before and after. Everything comes from the stored columns, which are
+ * its newest answered response that was not sent to the default branch (`newest`), and `previous` is the newest
+ * answered response from the default branch (a `base:` fingerprint, even when it was sent after `newest`) or, when
+ * there is none, the newest earlier answered response made with other code (a different fingerprint), so a shot can
+ * show before and after. Everything comes from the stored columns, which are
  * already redacted; on top of that the cookie and authorization headers are dropped and the value of a query
  * parameter that looks like a secret becomes `[redacted]`. `shownPaths` are the dotted key paths the response row
  * stored in `shown_paths` (such as `data.0.status`); a path marks its children too.
@@ -92,13 +94,14 @@ class WalkthroughExport
                 ->orderByDesc('id')
                 ->get();
 
-            $newest = $answered->first();
+            $isBase = fn (ThreadApiResponse $response): bool => str_starts_with((string) $response->code_fingerprint, 'base:');
+            $newest = $answered->first(fn (ThreadApiResponse $response): bool => ! $isBase($response));
 
             if ($newest === null) {
                 continue;
             }
 
-            $previous = $answered->first(fn (ThreadApiResponse $response): bool => $response->code_fingerprint !== $newest->code_fingerprint);
+            $previous = $answered->first($isBase) ?? $answered->first(fn (ThreadApiResponse $response): bool => $response->id < $newest->id && $response->code_fingerprint !== $newest->code_fingerprint);
 
             $exported[] = [
                 'name' => $request->name,

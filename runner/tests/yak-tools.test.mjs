@@ -209,6 +209,15 @@ test('send_api_request defaults to GET and keep, and limits its lists', () => {
   assert.match(byName('send_api_request').description, /behavior/);
 });
 
+test('send_api_request takes an optional base_branch_port between 1024 and 65535', () => {
+  const { schema, description } = (() => { const { byName } = setup(); return byName('send_api_request'); })();
+  const base = { name: 'n', expected_status: 200, path: '/v1/orders' };
+  assert.equal(schema.parse(base).base_branch_port, undefined);
+  assert.equal(schema.parse({ ...base, base_branch_port: 3100 }).base_branch_port, 3100);
+  for (const port of [1023, 65536, 3100.5, '3100']) assert.throws(() => schema.parse({ ...base, base_branch_port: port }));
+  assert.match(description, /base_branch_port/);
+});
+
 test('send_api_request sends a call_id that is a real UUID by default', () => {
   const written = [];
   const yak = createYakTools({ write: (object) => written.push(object), tool: fakeTool, createSdkMcpServer: fakeCreateSdkMcpServer });
