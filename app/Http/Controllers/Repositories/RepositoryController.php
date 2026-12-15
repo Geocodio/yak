@@ -13,6 +13,7 @@ use App\Jobs\SweepSentryBacklogJob;
 use App\Jobs\SyncSentryAlertsJob;
 use App\Models\PrReview;
 use App\Models\Repository;
+use App\Services\Repositories\InstallationRepositories;
 use App\Services\Repositories\RepositoryVisibility;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,11 +30,22 @@ class RepositoryController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request, InstallationRepositories $installation): Response
     {
+        $installationId = (int) config('yak.channels.github.installation_id');
+
         return Inertia::render('Repositories/Create', [
             'options' => fn () => RepositorySettingsData::options(),
             'docsLinks' => RepositorySettingsData::docsLinks(),
+            'currentUserId' => (string) $request->user()?->id,
+            'installationUrl' => $installationId ? "https://github.com/settings/installations/{$installationId}" : null,
+            // Slugs of the repositories a partly failed batch did create, flashed by the bulk store.
+            'added' => (array) $request->session()->get('added', []),
+            'catalog' => Inertia::defer(function () use ($installation): array {
+                [$repos, $error] = $installation->fetch();
+
+                return ['repositories' => $installation->addable($repos), 'error' => $error, 'onYakCount' => $installation->onYakCount()];
+            }),
         ]);
     }
 

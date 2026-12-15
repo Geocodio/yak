@@ -23,224 +23,22 @@
         "threadList": {
             "starred": [],
             "needsYou": [],
-            "threads": [
-                {
-                    "id": "revq0004",
-                    "title": "Approved thread",
-                    "repo": "acme/widgets",
-                    "step": null,
-                    "status": "stopped",
-                    "isQueued": false,
-                    "needsYouReason": null,
-                    "needsYouLabel": null,
-                    "needsYouDetail": null,
-                    "isFailed": false,
-                    "failureCount": 1,
-                    "pullRequests": [
-                        {
-                            "number": 10,
-                            "url": "https://github.com/acme/site/pull/10",
-                            "state": "open",
-                            "ciStatus": "none",
-                            "repo": "acme/site",
-                            "additions": null,
-                            "deletions": null,
-                            "changedFiles": null
-                        }
-                    ],
-                    "isPrivate": false,
-                    "isShared": false,
-                    "isPublic": false,
-                    "isUnattended": false,
-                    "isStarred": false,
-                    "canDelete": true,
-                    "isUnread": false,
-                    "ownerInitials": null,
-                    "source": {
-                        "key": "dashboard",
-                        "label": "Dashboard",
-                        "reference": null,
-                        "url": null
-                    },
-                    "starter": {
-                        "key": "user:1",
-                        "name": "Jane Cooper",
-                        "avatarUrl": null
-                    },
-                    "lastActivityAt": null,
-                    "group": "today",
-                    "children": []
-                },
-                {
-                    "id": "revq0003",
-                    "title": "With Yak thread",
-                    "repo": "acme/widgets",
-                    "step": null,
-                    "status": "running",
-                    "isQueued": false,
-                    "needsYouReason": null,
-                    "needsYouLabel": null,
-                    "needsYouDetail": null,
-                    "isFailed": false,
-                    "failureCount": 1,
-                    "pullRequests": [
-                        {
-                            "number": 9,
-                            "url": "https://github.com/acme/site/pull/9",
-                            "state": "open",
-                            "ciStatus": "none",
-                            "repo": "acme/site",
-                            "additions": null,
-                            "deletions": null,
-                            "changedFiles": null
-                        }
-                    ],
-                    "isPrivate": false,
-                    "isShared": false,
-                    "isPublic": false,
-                    "isUnattended": false,
-                    "isStarred": false,
-                    "canDelete": true,
-                    "isUnread": false,
-                    "ownerInitials": null,
-                    "source": {
-                        "key": "dashboard",
-                        "label": "Dashboard",
-                        "reference": null,
-                        "url": null
-                    },
-                    "starter": {
-                        "key": "user:1",
-                        "name": "Jane Cooper",
-                        "avatarUrl": null
-                    },
-                    "lastActivityAt": null,
-                    "group": "today",
-                    "children": []
-                },
-                {
-                    "id": "revq0002",
-                    "title": "Not reviewed thread",
-                    "repo": "acme/widgets",
-                    "step": null,
-                    "status": "stopped",
-                    "isQueued": false,
-                    "needsYouReason": null,
-                    "needsYouLabel": null,
-                    "needsYouDetail": null,
-                    "isFailed": false,
-                    "failureCount": 1,
-                    "pullRequests": [
-                        {
-                            "number": 8,
-                            "url": "https://github.com/acme/site/pull/8",
-                            "state": "open",
-                            "ciStatus": "none",
-                            "repo": "acme/site",
-                            "additions": null,
-                            "deletions": null,
-                            "changedFiles": null
-                        }
-                    ],
-                    "isPrivate": false,
-                    "isShared": false,
-                    "isPublic": false,
-                    "isUnattended": false,
-                    "isStarred": false,
-                    "canDelete": true,
-                    "isUnread": false,
-                    "ownerInitials": null,
-                    "source": {
-                        "key": "dashboard",
-                        "label": "Dashboard",
-                        "reference": null,
-                        "url": null
-                    },
-                    "starter": {
-                        "key": "user:1",
-                        "name": "Jane Cooper",
-                        "avatarUrl": null
-                    },
-                    "lastActivityAt": null,
-                    "group": "today",
-                    "children": []
-                },
-                {
-                    "id": "revq0001",
-                    "title": "Back to you thread",
-                    "repo": "acme/widgets",
-                    "step": null,
-                    "status": "stopped",
-                    "isQueued": false,
-                    "needsYouReason": null,
-                    "needsYouLabel": null,
-                    "needsYouDetail": null,
-                    "isFailed": false,
-                    "failureCount": 1,
-                    "pullRequests": [
-                        {
-                            "number": 7,
-                            "url": "https://github.com/acme/site/pull/7",
-                            "state": "open",
-                            "ciStatus": "none",
-                            "repo": "acme/site",
-                            "additions": null,
-                            "deletions": null,
-                            "changedFiles": null
-                        }
-                    ],
-                    "isPrivate": false,
-                    "isShared": false,
-                    "isPublic": false,
-                    "isUnattended": false,
-                    "isStarred": false,
-                    "canDelete": true,
-                    "isUnread": false,
-                    "ownerInitials": null,
-                    "source": {
-                        "key": "dashboard",
-                        "label": "Dashboard",
-                        "reference": null,
-                        "url": null
-                    },
-                    "starter": {
-                        "key": "user:1",
-                        "name": "Jane Cooper",
-                        "avatarUrl": null
-                    },
-                    "lastActivityAt": null,
-                    "group": "today",
-                    "children": []
-                }
-            ],
+            "threads": [],
             "needsYouCount": 0,
-            "reviewCount": 2,
-            "hasAnyThreads": true,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
             "facets": {
-                "sources": [
-                    {
-                        "key": "dashboard",
-                        "label": "Dashboard",
-                        "count": 4
-                    }
-                ],
-                "starters": [
-                    {
-                        "key": "user:1",
-                        "name": "Jane Cooper",
-                        "avatarUrl": null,
-                        "count": 4
-                    }
-                ]
+                "sources": [],
+                "starters": []
             }
         },
         "nav": {
-            "activeTaskCount": 1,
+            "activeTaskCount": 0,
             "needsYouCount": 0
         },
         "operationsPanel": {
             "counts": {
-                "repositories": 2,
+                "repositories": 1,
                 "deployments": 0,
                 "prReviews": 0,
                 "observations": 0
@@ -383,10 +181,79 @@
             "refresh": "https://geocodio.github.io/yak/repositories/#repo-refresh",
             "rerunSetup": "https://geocodio.github.io/yak/repositories/#re-running-setup",
             "previews": "https://geocodio.github.io/yak/previews/"
+        },
+        "currentUserId": "1",
+        "installationUrl": "https://github.com/settings/installations/42",
+        "added": [],
+        "catalog": {
+            "repositories": [
+                {
+                    "id": 11,
+                    "fullName": "acme/widgets",
+                    "name": "widgets",
+                    "description": "The widgets service",
+                    "defaultBranch": "main",
+                    "cloneUrl": "https://github.com/acme/widgets.git",
+                    "private": true,
+                    "language": "PHP",
+                    "pushedAt": "2026-02-27T10:00:00Z",
+                    "archived": false
+                },
+                {
+                    "id": 12,
+                    "fullName": "acme/gadgets",
+                    "name": "gadgets",
+                    "description": "The gadgets service",
+                    "defaultBranch": "main",
+                    "cloneUrl": "https://github.com/acme/gadgets.git",
+                    "private": false,
+                    "language": "TypeScript",
+                    "pushedAt": "2026-02-20T10:00:00Z",
+                    "archived": false
+                },
+                {
+                    "id": 13,
+                    "fullName": "acme/sprockets",
+                    "name": "sprockets",
+                    "description": "The sprockets service",
+                    "defaultBranch": "main",
+                    "cloneUrl": "https://github.com/acme/sprockets.git",
+                    "private": true,
+                    "language": "PHP",
+                    "pushedAt": "2026-01-05T10:00:00Z",
+                    "archived": false
+                },
+                {
+                    "id": 14,
+                    "fullName": "acme/legacy-tools",
+                    "name": "legacy-tools",
+                    "description": "The legacy-tools service",
+                    "defaultBranch": "main",
+                    "cloneUrl": "https://github.com/acme/legacy-tools.git",
+                    "private": true,
+                    "language": "Ruby",
+                    "pushedAt": "2024-03-05T10:00:00Z",
+                    "archived": false
+                },
+                {
+                    "id": 15,
+                    "fullName": "acme/frozen-docs",
+                    "name": "frozen-docs",
+                    "description": "The frozen-docs service",
+                    "defaultBranch": "main",
+                    "cloneUrl": "https://github.com/acme/frozen-docs.git",
+                    "private": true,
+                    "language": "PHP",
+                    "pushedAt": "2025-12-01T10:00:00Z",
+                    "archived": true
+                }
+            ],
+            "error": null,
+            "onYakCount": 1
         }
     },
     "url": "/repos/create",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "445495c57b803153d9c47625b57e3613",
     "sharedProps": [
         "errors",
         "auth",

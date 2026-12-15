@@ -120,7 +120,7 @@ class AppService
     }
 
     /**
-     * @return array<int, array{id: int, full_name: string, name: string, description: ?string, default_branch: string, clone_url: string, pushed_at: ?string, private: bool, language: ?string}>
+     * @return array<int, array{id: int, full_name: string, name: string, description: ?string, default_branch: string, clone_url: string, pushed_at: ?string, private: bool, language: ?string, archived: bool}>
      */
     public function listInstallationRepositories(int $installationId): array
     {
@@ -152,6 +152,7 @@ class AppService
                     'pushed_at' => $repo['pushed_at'] ?? null,
                     'private' => (bool) ($repo['private'] ?? false),
                     'language' => $repo['language'] ?? null,
+                    'archived' => (bool) ($repo['archived'] ?? false),
                 ];
             }
 

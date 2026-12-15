@@ -19,6 +19,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ConfigPullRequests;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\SavedPage;
 
@@ -62,7 +63,38 @@ it('saves the repository list and the add repository page', function (): void {
     }
 
     SavedPage::matches('repositories/index', $this->get(route('repos')), ['/threads/list' => route('threads.list', ['filter' => 'review'])]);
+});
+
+it('saves the add repositories page and the setup progress page', function (): void {
+    config(['yak.channels.github.installation_id' => 42]);
+    $repo = fn (int $id, string $name, ?string $pushedAt, array $extra = []): array => ['id' => $id, 'full_name' => "acme/{$name}", 'name' => $name, 'description' => "The {$name} service", 'default_branch' => 'main', 'clone_url' => "https://github.com/acme/{$name}.git", 'pushed_at' => $pushedAt, 'private' => true, 'language' => 'PHP', 'archived' => false, ...$extra];
+    Cache::put('github-installation-repos', [
+        $repo(11, 'widgets', '2026-02-27T10:00:00Z'),
+        $repo(12, 'gadgets', '2026-02-20T10:00:00Z', ['language' => 'TypeScript', 'private' => false]),
+        $repo(13, 'sprockets', '2026-01-05T10:00:00Z'),
+        $repo(14, 'legacy-tools', '2024-03-05T10:00:00Z', ['language' => 'Ruby']),
+        $repo(15, 'frozen-docs', '2025-12-01T10:00:00Z', ['archived' => true]),
+        $repo(1, 'site', '2026-02-27T10:00:00Z'),
+    ], 300);
+    $this->repository->update(['github_full_name' => 'acme/site']);
+
     SavedPage::matches('repositories/create', $this->get(route('repos.create')));
+
+    Cache::forget('github-installation-repos');
+    config(['yak.channels.github.installation_id' => 0]);
+    SavedPage::matches('repositories/create-unreachable', $this->get(route('repos.create')));
+
+    $running = Repository::factory()->create(['slug' => 'acme/widgets', 'name' => 'widgets', 'setup_status' => 'running', 'pr_review_enabled' => true]);
+    $runningTask = YakTask::factory()->create(['repo' => 'acme/widgets', 'mode' => TaskMode::Setup, 'status' => TaskStatus::Running, 'external_id' => 'setup-widgets']);
+    TaskLog::create(['yak_task_id' => $runningTask->id, 'level' => 'info', 'message' => 'Installing composer packages']);
+    $running->update(['setup_task_id' => $runningTask->id]);
+    Repository::factory()->create(['slug' => 'acme/gadgets', 'name' => 'gadgets', 'setup_status' => 'ready', 'pr_review_enabled' => false]);
+    Repository::factory()->create(['slug' => 'acme/sprockets', 'name' => 'sprockets', 'setup_status' => 'pending', 'pr_review_enabled' => true]);
+    $failed = Repository::factory()->create(['slug' => 'acme/legacy-tools', 'name' => 'legacy-tools', 'setup_status' => 'failed']);
+    $failedTask = YakTask::factory()->create(['repo' => 'acme/legacy-tools', 'mode' => TaskMode::Setup, 'status' => TaskStatus::Failed, 'external_id' => 'setup-legacy', 'error_log' => 'The clone failed: repository not found']);
+    $failed->update(['setup_task_id' => $failedTask->id]);
+
+    SavedPage::matches('repositories/adding', $this->get(route('repos.adding', ['ids' => ['acme/widgets', 'acme/gadgets', 'acme/sprockets', 'acme/legacy-tools']])));
 });
 
 it('saves the auto-approval page', function (): void {

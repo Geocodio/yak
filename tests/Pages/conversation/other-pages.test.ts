@@ -13,14 +13,3 @@ test('a shadow approval is displayed as a comment with its risk assessment', asy
     await expect(page.getByText('/100')).toHaveCount(0);
     await expect(page.getByText('GitHub review: Approved')).toHaveCount(0);
 });
-
-test('the repo picker distinguishes an unreachable GitHub from no matches', async ({ yak, page }) => {
-    await yak.open('repositories/create');
-    yak.answer('GET', '/repos/github-search', { json: { repos: [], error: 'The GitHub App is not connected yet. Check the GitHub check on the health page.' } });
-
-    await page.getByTestId('github-repo-search').fill('widgets');
-    await page.clock.fastForward(400);
-
-    await expect(page.getByText('The GitHub App is not connected yet')).toBeVisible();
-    await expect(page.getByText('No repositories match')).toHaveCount(0);
-});

@@ -16,6 +16,7 @@ use App\Jobs\Concerns\ClaimsTask;
 use App\Jobs\Concerns\HandlesAgentJobFailure;
 use App\Jobs\Concerns\NotifiesSourceOfFailure;
 use App\Jobs\Middleware\ClaimsTaskAtomically;
+use App\Jobs\Middleware\LimitsConcurrentSetups;
 use App\Jobs\Middleware\PausesDuringDrain;
 use App\Models\DailyCost;
 use App\Models\Repository;
@@ -121,6 +122,7 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
     {
         return [
             new PausesDuringDrain,
+            new LimitsConcurrentSetups,
             new ClaimsTaskAtomically,
         ];
     }

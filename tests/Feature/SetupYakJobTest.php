@@ -6,6 +6,7 @@ use App\Enums\NotificationType;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Jobs\Middleware\ClaimsTaskAtomically;
+use App\Jobs\Middleware\LimitsConcurrentSetups;
 use App\Jobs\Middleware\PausesDuringDrain;
 use App\Jobs\RunYakReviewJob;
 use App\Jobs\SendNotificationJob;
@@ -487,7 +488,7 @@ test('SetupYakJob dispatches to yak-claude queue', function () {
 |--------------------------------------------------------------------------
 */
 
-test('SetupYakJob has PausesDuringDrain and ClaimsTaskAtomically middleware', function () {
+test('SetupYakJob has PausesDuringDrain, LimitsConcurrentSetups and ClaimsTaskAtomically middleware', function () {
     Process::fake();
 
     $repository = Repository::factory()->create(['slug' => 'mw-repo', 'path' => '/home/yak/repos/mw-repo']);
@@ -496,9 +497,10 @@ test('SetupYakJob has PausesDuringDrain and ClaimsTaskAtomically middleware', fu
     $job = new SetupYakJob($task);
     $middleware = $job->middleware();
 
-    expect($middleware)->toHaveCount(2)
+    expect($middleware)->toHaveCount(3)
         ->and($middleware[0])->toBeInstanceOf(PausesDuringDrain::class)
-        ->and($middleware[1])->toBeInstanceOf(ClaimsTaskAtomically::class);
+        ->and($middleware[1])->toBeInstanceOf(LimitsConcurrentSetups::class)
+        ->and($middleware[2])->toBeInstanceOf(ClaimsTaskAtomically::class);
 });
 
 /*
