@@ -4,7 +4,7 @@ import { acceptTabStatus, isBridgeSender, isTrustedSender, withTabStatuses, type
 import { resolveAppUrl } from './config';
 import { InstallationSet } from './installations/InstallationSet';
 import { InstallationsController } from './installations/InstallationsController';
-import { decideWindowClose } from './windowClose';
+import { QuitGuard, restartToUpdate } from './windowClose';
 import { LoadWatcher } from './connection/LoadWatcher';
 import { decideCrash } from './connection/retrySchedule';
 import { handleNoticeAction, Notices } from './notices/Notices';
@@ -248,15 +248,13 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     }
 
     // Closing the window hides it and keeps the tabs, unless the app is quitting; quitting writes the last change at once.
-    let isQuitting = false;
-    function prepareToQuit(): void {
-        isQuitting = true;
+    const quitGuard = new QuitGuard(() => {
         clearTimeout(saveTimer);
         saveNow();
-    }
-    app.on('before-quit', prepareToQuit);
+    });
+    app.on('before-quit', () => quitGuard.prepareToQuit());
     window.on('close', (event) => {
-        if (decideWindowClose(isQuitting, process.platform) === 'hide') {
+        if (quitGuard.closeDecision(process.platform) === 'hide') {
             event.preventDefault();
             window.hide();
         }
@@ -441,10 +439,11 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     });
     ipcMain.handle('desktop:update-version', (event) => (isBridgeSender(senderOf(event)) ? updateReadyVersion : null));
     ipcMain.on('desktop:restart-to-update', (event) => {
-        if (!isBridgeSender(senderOf(event)) || updateReadyVersion === null) return;
-        // The installer closes every window before before-quit fires; a close with isQuitting still false would only hide the window.
-        prepareToQuit();
-        options.restartToUpdate();
+        restartToUpdate({
+            isAllowed: isBridgeSender(senderOf(event)) && updateReadyVersion !== null,
+            guard: quitGuard,
+            restart: options.restartToUpdate,
+        });
     });
 
     function announceUpdateReady(version: string): void {

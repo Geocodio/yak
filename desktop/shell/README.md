@@ -17,7 +17,8 @@ npm run build
 
 ## Layout
 
-- `src/main/shell.ts`: window, tab views, layout, IPC, notices, sign-in and update wiring
+- `src/main/shell.ts`: composition of the window, tab views, layout and IPC from the parts below
+- `src/main/notices/`, `src/main/signIn/SignInController.ts`, `src/main/installations/InstallationsController.ts`, `src/main/connection/LoadWatcher.ts`: the parts, each with an explicit dependency object and tests with fake views
 - `src/main/TabManager.ts`: pure tab semantics, no Electron imports, unit tested
 - `src/main/menu.ts`: app menu and keyboard accelerators
 - `src/main/persistence.ts`: tab restore, filtered to the known installations

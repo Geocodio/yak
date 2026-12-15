@@ -2,3 +2,27 @@
 export function decideWindowClose(isQuitting: boolean, platform: string): 'hide' | 'close' {
     return platform === 'darwin' && !isQuitting ? 'hide' : 'close';
 }
+
+/** Remembers that the app is quitting, so closing the window then closes it for real. */
+export class QuitGuard {
+    private isQuitting = false;
+
+    /** `flush` writes the last change of the window; it runs once the flag is set. */
+    constructor(private readonly flush: () => void) {}
+
+    prepareToQuit(): void {
+        this.isQuitting = true;
+        this.flush();
+    }
+
+    closeDecision(platform: string): 'hide' | 'close' {
+        return decideWindowClose(this.isQuitting, platform);
+    }
+}
+
+/** The installer closes every window before before-quit fires, so the app is marked as quitting before it runs. */
+export function restartToUpdate(options: { isAllowed: boolean; guard: QuitGuard; restart: () => void }): void {
+    if (!options.isAllowed) return;
+    options.guard.prepareToQuit();
+    options.restart();
+}
