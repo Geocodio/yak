@@ -157,6 +157,7 @@ function installationFakes(array $permissions, array $privateRepositories = ['ac
 
     return [
         ...$tokens,
+        'api.github.com/repos/*/installation' => Http::response(['id' => $installationId]),
         "api.github.com/app/installations/{$installationId}" => Http::response(['account' => ['login' => 'acme'], 'permissions' => $permissions]),
         'api.github.com/installation/repositories*' => Http::response([
             'total_count' => count($privateRepositories),

@@ -88,6 +88,10 @@ it('carries a three repo thread from start to close with one retry on the change
             return Http::response([]);
         }
 
+        if (preg_match('#repos/[^/]+/[^/]+/installation$#', $url)) {
+            return Http::response(['id' => 42]);
+        }
+
         if (preg_match('#app/installations/42$#', $url)) {
             return Http::response(['permissions' => ['contents' => 'write', 'metadata' => 'read']]);
         }
