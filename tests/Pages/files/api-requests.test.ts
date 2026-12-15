@@ -352,7 +352,7 @@ test('the parts of a request are tabs that the arrow keys move between', async (
     const tabs = page.getByRole('tablist', { name: 'Request parts' }).getByRole('tab');
     await expect(tabs).toHaveText(['Parameters', 'Headers and key', 'Body']);
     await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('tabpanel')).toBeVisible();
+    await expect(page.getByRole('tabpanel', { name: 'Parameters' })).toBeVisible();
 
     await tabs.first().focus();
     await page.keyboard.press('ArrowRight');

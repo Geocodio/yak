@@ -2,15 +2,15 @@ import { usePage } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { draftOf, isChanged, readDrafts, writeDrafts, type ApiDraft } from '@/threads/api-requests/draft';
-import { parseCurl } from '@/threads/api-requests/curlCommand';
+import { curlFor, parseCurl } from '@/threads/api-requests/curlCommand';
 import { fillPath, pathParameters } from '@/threads/api-requests/requestPath';
 import type { PanelProps } from '@/threads/panels';
 import type { SharedProps } from '@/types/shared';
 import type { ThreadData } from '@/types/threads';
-import type { ApiExactRequest, ApiRequestItem } from '@/types/api-requests';
+import type { ApiExactRequest, ApiRequestItem, ApiResponseBody } from '@/types/api-requests';
 import { NEW_REQUEST, RequestList } from './RequestList';
 import { RequestEditor } from './RequestEditor';
-import { ResponsePlaceholder } from './ResponsePlaceholder';
+import { ResponseView } from './ResponseView';
 import { useApiRequests } from './useApiRequests';
 
 type Props = {
@@ -74,6 +74,7 @@ export function RequestsView({ thread, targetThreadId, canDrive, openRequestId =
     const lastExact = useRef<Record<string, ApiExactRequest>>({});
     const isInFlight = useRef(false);
     const sendKey = useRef<{ signature: string; key: string } | null>(null);
+    const bodies = useRef(new Map<string, Promise<ApiResponseBody>>());
 
     // Yak's requests come first, as in the list.
     const firstRequest = requests.find((request) => request.createdBy === 'yak') ?? requests[0];
@@ -212,6 +213,27 @@ export function RequestsView({ thread, targetThreadId, canDrive, openRequestId =
             .resetKey()
             .then(() => toast.success('The test keys were deleted. New ones are made when a request is sent.'))
             .catch((failure: unknown) => setProblem(failure instanceof Error ? failure.message : 'Yak could not delete the keys.'));
+    // A finished response does not change, so its body is read once and kept by id.
+    const loadBody = (responseId: string): Promise<ApiResponseBody> => {
+        const kept = bodies.current.get(responseId);
+
+        if (kept !== undefined) {
+            return kept;
+        }
+
+        const reading = api.loadBody(responseId);
+        bodies.current.set(responseId, reading);
+        reading.catch(() => bodies.current.delete(responseId));
+
+        return reading;
+    };
+    const removeSelected = async () => {
+        await api.remove(selectedId);
+        setDrafts((current) => without(current, selectedId));
+        setChosenId(null);
+        setChosenResponseId(null);
+    };
+    const curlKey = api.meta?.keys?.find((key) => key.label === baseDraft?.keyLabel) ?? null;
     const askYak = () => onAskYak?.(askYakToAddOpenApi);
 
     if (api.isLoading) {
@@ -270,15 +292,17 @@ export function RequestsView({ thread, targetThreadId, canDrive, openRequestId =
                     onAskYak={askYak}
                     onPasteCurl={pasteCurl}
                 />
-                {/* The response view goes here: the response of the selected request, its Compare view and its notes. */}
                 {selected !== null && shown !== null ? (
-                    <ResponsePlaceholder
+                    <ResponseView
                         request={selected}
+                        requests={requests}
                         response={shown}
                         context={{ threadFingerprint: api.meta?.threadFingerprint ?? null, isTurnRunning: api.meta?.isTurnRunning ?? false, isSandboxRemoved: thread.preview.state === 'destroyed' }}
                         isChanged={hasChanges}
-                        loadBody={api.loadBody}
+                        curl={baseDraft !== null && api.meta?.port != null ? curlFor(baseDraft, api.meta.port, curlKey) : null}
+                        loadBody={loadBody}
                         onPick={setChosenResponseId}
+                        onDelete={removeSelected}
                     />
                 ) : (
                     <p className="p-3 text-[12.5px] text-muted">Send the request to see the response here.</p>

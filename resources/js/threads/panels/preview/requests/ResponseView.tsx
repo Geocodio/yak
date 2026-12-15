@@ -1,0 +1,234 @@
+import { ConfirmDialog, cn, toast } from '@geocodio/console-ui';
+import { useEffect, useState } from 'react';
+import { CodeViewer } from '@/components/editor/CodeViewer';
+import { baselineFor, comparableBody } from '@/threads/api-requests/compareResponses';
+import { isTextType, responseExtension } from '@/threads/api-requests/responseFile';
+import { announce, sizeWords, stateWords, type ResponseContext } from '@/threads/api-requests/responseWords';
+import type { ApiRequestItem, ApiResponseBody, ApiResponseItem } from '@/types/api-requests';
+import { CompareView } from './CompareView';
+import { ResponseMenu } from './ResponseMenu';
+
+type Props = {
+    request: ApiRequestItem;
+    /** Every request of the thread, to find the original of a changed copy. */
+    requests: ApiRequestItem[];
+    response: ApiResponseItem;
+    context: ResponseContext;
+    isChanged: boolean;
+    /** The command for the shown response, or null while the request it was sent with is not known. */
+    curl: string | null;
+    loadBody: (responseId: string) => Promise<ApiResponseBody>;
+    onPick: (responseId: string) => void;
+    onDelete: () => Promise<void>;
+};
+
+type Part = 'body' | 'headers';
+const parts: { id: Part; label: string }[] = [
+    { id: 'body', label: 'Body' },
+    { id: 'headers', label: 'Headers' },
+];
+
+/** The body and headers of one response, read when it is shown. */
+function useBody(loadBody: Props['loadBody'], responseId: string | null): ApiResponseBody | null {
+    const [loaded, setLoaded] = useState<ApiResponseBody | null>(null);
+
+    useEffect(() => {
+        if (responseId === null) {
+            return;
+        }
+
+        let isCurrent = true;
+        loadBody(responseId)
+            .then((body) => isCurrent && setLoaded(body))
+            .catch(() => undefined);
+
+        return () => {
+            isCurrent = false;
+        };
+        // A body is read again only for another response.
+    }, [responseId]);
+
+    return loaded !== null && loaded.id === responseId ? loaded : null;
+}
+
+const hasAnswered = (response: ApiResponseItem) => response.state === 'answered';
+
+/** The shown response: status, a menu of earlier sends, the body and headers, Compare and the actions menu. */
+export function ResponseView({ request, requests, response, context, isChanged, curl, loadBody, onPick, onDelete }: Props) {
+    const [part, setPart] = useState<Part>('body');
+    const [isComparing, setIsComparing] = useState(false);
+    const [compareId, setCompareId] = useState<string | null>(null);
+    const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
+
+    const isFinished = response.state === 'answered' || response.state === 'failed';
+    const body = useBody(loadBody, isFinished ? response.id : null);
+
+    const baseline = hasAnswered(response) ? baselineFor(request, response, requests) : null;
+    const choices = [...request.responses.filter((candidate) => hasAnswered(candidate) && candidate.id !== response.id), ...(baseline !== null && !request.responses.some((candidate) => candidate.id === baseline.id) ? [baseline] : [])];
+    const other = choices.find((candidate) => candidate.id === compareId) ?? baseline;
+    const canCompare = other !== null && !isChanged;
+    const otherBody = useBody(loadBody, isComparing && canCompare ? other.id : null);
+
+    // The response before this one, when the code changed between them: the body is read to tell whether the answer did too.
+    const before = request.responses.slice(request.responses.findIndex((candidate) => candidate.id === response.id) + 1).find(hasAnswered) ?? null;
+    const isAfterCodeChange = hasAnswered(response) && before !== null && response.codeFingerprint !== null && before.codeFingerprint !== null && response.codeFingerprint !== before.codeFingerprint;
+    const beforeBody = useBody(loadBody, isAfterCodeChange ? before.id : null);
+    const isSameAsBefore = isAfterCodeChange && body !== null && beforeBody !== null && body.body !== null && before.status === response.status && comparableBody(body.body, body.contentType) === comparableBody(beforeBody.body ?? '', beforeBody.contentType);
+
+    useEffect(() => {
+        setIsComparing(false);
+        setCompareId(null);
+    }, [response.id]);
+
+    const words = stateWords(response, request, { ...context, isSameAsBefore });
+    const isText = isTextType(response.contentType);
+    const isFaded = isChanged || words.isStale;
+    const extension = responseExtension(response.contentType);
+    const hasText = body !== null && body.body !== null;
+
+    const copy = (text: string, message: string) =>
+        (navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('No clipboard'))).then(
+            () => toast.success(message),
+            () => toast.error('Could not copy.'),
+        );
+    const download = () => {
+        const link = document.createElement('a');
+        const address = URL.createObjectURL(new Blob([body?.body ?? ''], { type: response.contentType ?? 'text/plain' }));
+        link.href = address;
+        link.download = `response.${extension}`;
+        link.click();
+        URL.revokeObjectURL(address);
+    };
+
+    return (
+        <div className="flex min-h-0 flex-1 flex-col gap-2 p-3" data-testid="api-response">
+            <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+                <span className="font-mono font-medium text-body" data-testid="api-response-status">
+                    {response.state === 'answered' ? `${announce(response)}, ${sizeWords(response.bodyBytes)}` : response.state}
+                </span>
+                <span className="sr-only" aria-live="polite" data-testid="api-response-announce">
+                    {response.state === 'answered' ? announce(response) : ''}
+                </span>
+                <span className="ml-auto flex items-center gap-1.5">
+                    <select
+                        aria-label="Response shown"
+                        value={response.id}
+                        disabled={isChanged}
+                        onChange={(event) => onPick(event.target.value)}
+                        className="rounded-control border border-hair bg-app px-1.5 py-0.5 text-[12px] text-body disabled:opacity-50"
+                    >
+                        {request.responses.map((candidate) => (
+                            <option key={candidate.id} value={candidate.id}>
+                                {candidate.sentBy === 'yak' ? 'Yak' : (candidate.sentByUser?.name ?? 'You')} · {candidate.status ?? candidate.state}
+                            </option>
+                        ))}
+                    </select>
+                    {canCompare && (
+                        <button
+                            type="button"
+                            aria-pressed={isComparing}
+                            onClick={() => setIsComparing((current) => !current)}
+                            className={cn('cursor-pointer rounded-control border border-hair px-2.5 py-0.5 text-[12px] text-body', isComparing && 'bg-panel-2')}
+                        >
+                            Compare
+                        </button>
+                    )}
+                    <ResponseMenu
+                        isBodyReady={hasText}
+                        canCopyAsCurl={curl !== null}
+                        canDelete
+                        onCopy={() => void copy(body?.body ?? '', 'Copied the response.')}
+                        onDownload={download}
+                        onCopyAsCurl={() => curl !== null && void copy(curl, "Copied. Run it in this thread's Terminal.")}
+                        onDelete={() => setIsConfirmingDelete(true)}
+                    />
+                </span>
+            </div>
+            {isChanged && (
+                <p role="status" className="text-[12.5px] text-muted">
+                    This response is from before your changes. Send the request to update it.
+                </p>
+            )}
+            {words.text !== '' && <p className="text-[12.5px] text-muted">{words.text}</p>}
+
+            {isComparing && canCompare ? (
+                <CompareView shown={response} shownBody={body} other={other} otherBody={otherBody} choices={choices} onChoose={setCompareId} />
+            ) : (
+                isFinished && (
+                    <>
+                        <div
+                            role="tablist"
+                            aria-label="Response parts"
+                            className="flex gap-1 border-b border-hair"
+                            onKeyDown={(event) => {
+                                const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+
+                                if (step !== 0) {
+                                    event.preventDefault();
+                                    const next = parts[(parts.findIndex((candidate) => candidate.id === part) + step + parts.length) % parts.length].id;
+                                    setPart(next);
+                                    document.getElementById(`api-response-tab-${next}`)?.focus();
+                                }
+                            }}
+                        >
+                            {parts.map(({ id, label }) => (
+                                <button
+                                    key={id}
+                                    id={`api-response-tab-${id}`}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={part === id}
+                                    aria-controls="api-response-tabpanel"
+                                    tabIndex={part === id ? 0 : -1}
+                                    onClick={() => setPart(id)}
+                                    className={cn('-mb-px cursor-pointer border-b-2 px-2 py-1.5 text-[12.5px]', part === id ? 'border-accent text-body' : 'border-transparent text-muted hover:text-body')}
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                        <div role="tabpanel" id="api-response-tabpanel" aria-labelledby={`api-response-tab-${part}`} className="min-h-0">
+                            {part === 'headers' ? (
+                                <dl className={cn('flex flex-col gap-0.5 font-mono text-[12px]', isFaded && 'opacity-50')} data-testid="api-response-headers">
+                                    {(body?.headers ?? []).map((header, index) => (
+                                        <div key={`${header.name}${index}`} className="flex gap-2">
+                                            <dt className="shrink-0 text-body">{header.name}</dt>
+                                            <dd className="min-w-0 break-words text-muted">{header.value}</dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                            ) : !isText ? (
+                                <p className={cn('text-[12.5px] text-muted', isFaded && 'opacity-50')} data-testid="api-response-not-text">
+                                    {response.contentType}, {sizeWords(response.bodyBytes)}. This is not text, so it is not shown.
+                                </p>
+                            ) : (
+                                response.hasBody && (
+                                    <div className={cn('h-80 overflow-hidden rounded-chip border border-hair bg-app', isFaded && 'opacity-50')} data-testid="api-response-body">
+                                        <CodeViewer value={body?.body ?? ''} fileName={`response.${extension === 'html' ? 'txt' : extension}`} hasFolding hasSearch />
+                                    </div>
+                                )
+                            )}
+                        </div>
+                    </>
+                )
+            )}
+
+            <ConfirmDialog
+                open={isConfirmingDelete}
+                onOpenChange={setIsConfirmingDelete}
+                title="Delete this request?"
+                body={`${request.name} and its ${request.responses.length === 1 ? 'response are' : `${request.responses.length} responses are`} removed for everyone in this thread.`}
+                confirmLabel="Delete request"
+                busy={isDeleting}
+                onConfirm={() => {
+                    setIsDeleting(true);
+                    onDelete()
+                        .then(() => setIsConfirmingDelete(false))
+                        .catch((failure: unknown) => toast.error(failure instanceof Error ? failure.message : 'Yak could not delete the request.'))
+                        .finally(() => setIsDeleting(false));
+                }}
+            />
+        </div>
+    );
+}
