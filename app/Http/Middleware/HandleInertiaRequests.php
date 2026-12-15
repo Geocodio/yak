@@ -113,7 +113,7 @@ class HandleInertiaRequests extends Middleware
             'setup' => fn () => ! $isEmbed && $user instanceof User ? SetupData::for($user) : null,
             'version' => fn (): ?array => ! $isEmbed && $user instanceof User ? VersionData::current() : null,
             // Present, and true, only while the newest changelog entry is one this person has not seen.
-            ...(! $isEmbed && $user instanceof User && self::hasUnreadChangelog($user) ? ['changelogUnread' => true] : []),
+            ...(! $isEmbed && $user instanceof User && ! $request->hasHeader('X-Inertia-Partial-Data') && self::hasUnreadChangelog($user) ? ['changelogUnread' => true] : []),
             'docs' => ['baseUrl' => (string) config('docs.base_url')],
             // The address to forward email to, shown wherever tasks start; null while the email channel is off.
             'emailToYakAddress' => fn () => app(ChannelRegistry::class)->for('email')?->enabled() === true
@@ -128,7 +128,8 @@ class HandleInertiaRequests extends Middleware
 
     private static function hasUnreadChangelog(User $user): bool
     {
-        $newest = Changelog::entries()->first()?->releasedAt;
+        // A changelog failure must never take down the shell.
+        $newest = rescue(fn () => Changelog::entries()->first()?->releasedAt, null, true);
 
         if ($newest === null) {
             return false;

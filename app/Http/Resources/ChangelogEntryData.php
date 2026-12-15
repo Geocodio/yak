@@ -19,7 +19,7 @@ final class ChangelogEntryData
             'title' => $entry->title,
             'kind' => $entry->kind->value,
             'icon' => $entry->icon,
-            'imageUrl' => $entry->imageUrl,
+            'imageUrl' => $entry->imageUrl(),
             'bulletsHtml' => $entry->bulletsHtml,
             'releasedAt' => $entry->releasedAt->toIso8601String(),
         ];

@@ -37,10 +37,10 @@ final class ChangelogReleaseDates
         }
 
         $result = Process::path(base_path())->run(
-            ['git', 'log', '--diff-filter=A', '--format=%cI', '--reverse', '--', $path],
+            ['git', 'log', '--first-parent', '--diff-filter=A', '--format=%cI', '--reverse', '--', $path],
         );
         $firstLine = trim(strtok($result->output(), "\n") ?: '');
 
-        return $result->successful() && $firstLine !== '' ? CarbonImmutable::parse($firstLine) : null;
+        return $result->successful() && $firstLine !== '' ? CarbonImmutable::parse($firstLine)->setTimezone(config('app.timezone')) : null;
     }
 }

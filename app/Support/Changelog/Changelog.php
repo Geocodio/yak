@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use InvalidArgumentException;
+use Throwable;
 
 final class Changelog
 {
@@ -26,15 +27,36 @@ final class Changelog
             ? $deployCommit
             : (string) max([0, ...array_map('filemtime', $files), is_file($releasedJson) ? filemtime($releasedJson) : 0]);
 
-        return Cache::remember(
+        $cached = Cache::remember(
             'changelog:' . md5($directory) . ':' . $version,
             3600,
-            fn (): Collection => collect($files)
+            fn (): array => collect($files)
                 ->map(fn (string $file): ?ChangelogEntry => self::load($file))
                 ->filter()
                 ->sortBy([['releasedAt', 'desc'], ['slug', 'asc']])
-                ->values(),
+                ->map(fn (ChangelogEntry $entry): array => [
+                    'slug' => $entry->slug,
+                    'title' => $entry->title,
+                    'kind' => $entry->kind->value,
+                    'icon' => $entry->icon,
+                    'image' => $entry->image,
+                    'bulletsHtml' => $entry->bulletsHtml,
+                    'releasedAt' => $entry->releasedAt->toIso8601String(),
+                ])
+                ->values()
+                ->all(),
         );
+
+        // The cache holds plain arrays: a serializing store cannot bring objects back.
+        return collect($cached)->map(fn (array $row): ChangelogEntry => new ChangelogEntry(
+            slug: $row['slug'],
+            title: $row['title'],
+            kind: ChangelogKind::from($row['kind']),
+            icon: $row['icon'],
+            image: $row['image'],
+            bulletsHtml: $row['bulletsHtml'],
+            releasedAt: CarbonImmutable::parse($row['releasedAt']),
+        ));
     }
 
     public static function latestFeature(): ?ChangelogEntry
@@ -67,7 +89,7 @@ final class Changelog
                 : ChangelogReleaseDates::for($slug, $file);
 
             return ChangelogEntryParser::parse($file, $releasedAt);
-        } catch (InvalidArgumentException $exception) {
+        } catch (Throwable $exception) {
             report($exception);
 
             return null;

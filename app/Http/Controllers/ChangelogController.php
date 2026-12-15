@@ -35,7 +35,12 @@ class ChangelogController extends Controller
             'earlierUrl' => $days->count() > self::DAYS_PER_PAGE ? route('changelog', ['before' => $shown->keys()->last()]) : null,
         ];
 
-        $user->forceFill(['changelog_seen_at' => now()])->save();
+        // A reload that Inertia answers with a 409 is not a visit: the browser repeats it on the new version.
+        $isStaleInertiaVisit = $request->header('X-Inertia') !== null && $request->header('X-Inertia-Version', Inertia::getVersion()) !== Inertia::getVersion();
+
+        if (! $isStaleInertiaVisit) {
+            $user->forceFill(['changelog_seen_at' => Changelog::entries()->first()?->releasedAt ?? now()])->save();
+        }
 
         return Inertia::render('Changelog/Index', $props);
     }

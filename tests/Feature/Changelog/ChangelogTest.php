@@ -1,8 +1,10 @@
 <?php
 
+use App\DataTransferObjects\ChangelogEntry;
 use App\Support\Changelog\Changelog;
 use App\Support\Changelog\ChangelogEntryParser;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Exceptions;
 
 beforeEach(function (): void {
@@ -26,7 +28,7 @@ it('renders bullets to html', function (): void {
 });
 
 it('builds the image url', function (): void {
-    expect(Changelog::entries()->firstWhere('slug', 'alpha')->imageUrl)->toBe(asset('images/changelog/alpha.webp'));
+    expect(Changelog::entries()->firstWhere('slug', 'alpha')->imageUrl())->toBe(asset('images/changelog/alpha.webp'));
 });
 
 it('finds the latest feature', function (): void {
@@ -68,7 +70,7 @@ it('takes the release date from front matter, then released.json, then the file 
 });
 
 it('validates the real changelog', function (): void {
-    config(['yak.changelog.images_path' => public_path('images/changelog')]);
+    config(['yak.changelog.path' => base_path('changelog'), 'yak.changelog.images_path' => public_path('images/changelog')]);
 
     $problems = collect(Changelog::files(base_path('changelog')))
         ->mapWithKeys(fn (string $file): array => [basename($file) => ChangelogEntryParser::validate($file)])
@@ -87,4 +89,46 @@ it('passes the check command on the real changelog', function (): void {
     config(['yak.changelog.path' => base_path('changelog'), 'yak.changelog.images_path' => public_path('images/changelog')]);
 
     $this->artisan('changelog:check')->assertExitCode(0);
+});
+
+it('survives a cache store that serializes', function (): void {
+    config(['cache.default' => 'file']);
+    Cache::store('file')->flush();
+
+    try {
+        $first = Changelog::entries();
+        $second = Changelog::entries();
+
+        expect($first->pluck('slug')->all())->toBe(['beta', 'gamma', 'alpha'])
+            ->and($second->pluck('slug')->all())->toBe(['beta', 'gamma', 'alpha'])
+            ->and($second->first())->toBeInstanceOf(ChangelogEntry::class)
+            ->and($second->firstWhere('slug', 'alpha')->imageUrl())->toBe(asset('images/changelog/alpha.webp'));
+    } finally {
+        Cache::store('file')->flush();
+    }
+});
+
+it('reports a non-date released value as a problem, not a warning', function (): void {
+    $directory = sys_get_temp_dir() . '/changelog-list-' . uniqid();
+    mkdir($directory);
+    file_put_contents("{$directory}/listed.md", "---\ntitle: Example\nkind: fix\nreleased: [a, b]\n---\n");
+
+    expect(ChangelogEntryParser::validate("{$directory}/listed.md"))->toContain('The released date must be a Y-m-d date.');
+
+    unlink("{$directory}/listed.md");
+    rmdir($directory);
+});
+
+it('skips an entry that throws anything while loading', function (): void {
+    Exceptions::fake();
+    $directory = sys_get_temp_dir() . '/changelog-throw-' . uniqid();
+    mkdir($directory);
+    file_put_contents("{$directory}/ok.md", "---\ntitle: Fine\nkind: fix\nreleased: 2026-12-01\n---\n");
+    file_put_contents("{$directory}/odd.md", "---\ntitle: Odd\nkind: fix\nreleased: 2026-13-45\n---\n");
+    config(['yak.changelog.path' => $directory]);
+
+    expect(Changelog::entries()->pluck('slug')->all())->toBe(['ok']);
+
+    array_map('unlink', glob("{$directory}/*"));
+    rmdir($directory);
 });

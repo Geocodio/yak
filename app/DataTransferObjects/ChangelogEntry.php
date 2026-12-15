@@ -15,8 +15,13 @@ final readonly class ChangelogEntry
         public string $title,
         public ChangelogKind $kind,
         public ?string $icon,
-        public ?string $imageUrl,
+        public ?string $image,
         public array $bulletsHtml,
         public CarbonImmutable $releasedAt,
     ) {}
+
+    public function imageUrl(): ?string
+    {
+        return $this->image === null ? null : asset('images/changelog/' . $this->image);
+    }
 }

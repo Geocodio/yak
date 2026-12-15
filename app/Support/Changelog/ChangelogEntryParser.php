@@ -35,7 +35,7 @@ final class ChangelogEntryParser
             title: $meta['title'],
             kind: ChangelogKind::from($meta['kind']),
             icon: $meta['icon'] ?? null,
-            imageUrl: is_string($image) ? asset('images/changelog/' . $image) : null,
+            image: is_string($image) ? $image : null,
             bulletsHtml: array_map(
                 fn (string $bullet): string => trim(preg_replace('#^<p>(.*)</p>$#s', '$1', trim(Markdown::toHtml($bullet)))),
                 $bullets,
@@ -72,7 +72,7 @@ final class ChangelogEntryParser
         preg_match_all('/^- (.+)$/m', $matches[2], $bulletMatches);
         $bullets = $bulletMatches[1];
 
-        return ['problems' => self::problems($meta, $bullets), 'meta' => $meta, 'bullets' => $bullets];
+        return ['problems' => self::problems($path, $meta, $bullets), 'meta' => $meta, 'bullets' => $bullets];
     }
 
     /**
@@ -80,11 +80,15 @@ final class ChangelogEntryParser
      * @param  list<string>  $bullets
      * @return list<string>
      */
-    private static function problems(array $meta, array $bullets): array
+    private static function problems(string $path, array $meta, array $bullets): array
     {
         $problems = [];
         $title = $meta['title'] ?? null;
         $kind = is_string($meta['kind'] ?? null) ? ChangelogKind::tryFrom($meta['kind']) : null;
+
+        if (preg_match('/^[a-z0-9-]+$/', basename($path, '.md')) !== 1) {
+            $problems[] = 'The file name must use only lowercase letters, digits and hyphens.';
+        }
 
         if (! is_string($title) || trim($title) === '') {
             $problems[] = 'The title is missing.';
@@ -150,6 +154,10 @@ final class ChangelogEntryParser
      */
     public static function dateText(mixed $value): string
     {
-        return is_int($value) ? gmdate('Y-m-d', $value) : (string) $value;
+        return match (true) {
+            is_int($value) => gmdate('Y-m-d', $value),
+            is_scalar($value) => (string) $value,
+            default => '',
+        };
     }
 }
