@@ -1,4 +1,4 @@
-import { router, usePoll } from '@inertiajs/react';
+import { router, usePage, usePoll } from '@inertiajs/react';
 import { ArrowDown } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MediaLightbox } from '@/components/tasks/MediaLightbox';
@@ -177,7 +177,10 @@ function waitingRow(entries: ConversationEntry[], working: boolean, isQueued: bo
 /**
  * Keeps the waiting row mounted while it collapses (280 ms, none under reduced motion), then unmounts it.
  */
-function CollapsingWaitingRow({ waiting }: { waiting: { queued: boolean; since: string | null } | null }) {
+function CollapsingWaitingRow({ waiting: waitingRow }: { waiting: { queued: boolean; since: string | null } | null }) {
+    // A message Yak could not prepare shows "Not sent to Yak" with Retry; "Queued" beside it would contradict that.
+    const isSendFailed = usePage<{ sendRun?: { status: string } | null }>().props.sendRun?.status === 'failed';
+    const waiting = isSendFailed && waitingRow?.queued ? null : waitingRow;
     const [shown, setShown] = useState(waiting);
     const lastWaiting = useRef(waiting);
 

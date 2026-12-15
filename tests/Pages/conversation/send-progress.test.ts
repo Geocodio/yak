@@ -51,6 +51,7 @@ test.describe('a message that was not sent', () => {
 
         await expect(page.getByTestId('send-failure')).toContainText('Not sent to Yak');
         await expect(page.getByTestId('send-failure')).toContainText('Yak could not wake the sandbox for this thread.');
+        await expect(page.getByTestId('thread-queued')).toHaveCount(0);
 
         await page.getByTestId('send-failure').getByRole('button', { name: 'Retry' }).click();
 
