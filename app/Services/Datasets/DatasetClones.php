@@ -20,7 +20,11 @@ use Throwable;
  */
 class DatasetClones
 {
-    /** A data step starts no slow command that would end after this many seconds. */
+    /**
+     * A data step starts no slow command that would end after this many seconds. The quick commands after the last
+     * slow one (detach and attach, 30 s each) and the clean-up delete of a failed swap or clone (120 s) are not
+     * checked, so a step ends within about 300 + 60 + 120 = 480 s.
+     */
     public const DATA_STEP_SECONDS = 300;
 
     /** The limit of a slow Incus command (clone, delete, snapshot). */
@@ -36,7 +40,8 @@ class DatasetClones
 
     /**
      * For a NEW container (a restore or a new preview): it has no `data` disk. A live row of an earlier container
-     * is closed, its volumes are deleted, and the container gets a fresh clone.
+     * is closed first, because the new container never holds the copy it names; then its volumes are deleted and
+     * the container gets a fresh clone. Volumes that cannot be deleted are left to the sweep.
      */
     public function attach(Thread|BranchDeployment $owner, Repository $repository, string $container): ?DatasetClone
     {
@@ -56,20 +61,21 @@ class DatasetClones
     {
         $dataset = Dataset::where('repository_id', $repository->id)->first();
 
-        if ($dataset === null || $dataset->current_version_id === null || ! $this->ownsDataset($owner, $repository) || $dataset->isWithheld() || ! $this->hasAllowedPath($owner, $dataset)) {
+        if ($dataset === null || $dataset->current_version_id === null || ! $this->ownsDataset($owner, $repository) || $dataset->isWithheld() || ! $this->hasAllowedPath($owner, $dataset->mount_path)) {
             return null;
         }
 
         $existing = $this->rowFor($owner);
 
         if ($existing !== null && $existing->destroyed_at === null) {
+            $existing->update(['destroyed_at' => now()]);
+
             try {
                 $this->detachQuietly($existing->container_name);
                 $this->volumes->detach($container);
                 $this->deleteBothNames($owner);
-                $existing->update(['destroyed_at' => now()]);
             } catch (Throwable $failure) {
-                $this->logFailure('Could not clear the old dataset copy; the sandbox starts without the dataset', $owner, $failure);
+                $this->logFailure('Could not delete the old dataset copy; the sweep deletes it and the sandbox starts without the dataset', $owner, $failure);
 
                 return null;
             }
@@ -82,8 +88,8 @@ class DatasetClones
 
     /**
      * Brings the data of a stopped sandbox up to date before its start: gives it a copy, swaps an older copy
-     * for one of the current version, or takes a copy away that its repository may not hold. The caller holds
-     * the lock that nobody starts the sandbox with. The status is read here before a disk changes. A live
+     * for one of the current version, or takes a copy away that its repository may not hold or whose mount path no
+     * longer passes the rule. The caller holds the lock that nobody starts the sandbox with. The status is read here before a disk changes. A live
      * current copy and a repository without data cost no Incus command. A failure is logged and the sandbox
      * starts as it is, except that a copy which may not be held and cannot be removed throws: the start must
      * fail then. With `$mayChangeData` false only that removal happens.
@@ -111,23 +117,23 @@ class DatasetClones
             return $hasCopy ? DatasetRefresh::Kept : DatasetRefresh::None;
         }
 
-        $isWithheld = $dataset->isWithheld();
+        $mustGo = $dataset->isWithheld() || ($hasCopy && ! $this->hasAllowedPath($owner, $row->mount_path ?? $dataset->mount_path));
 
-        if (! $hasCopy && ! $isWithheld && $dataset->current_version_id === null) {
+        if (! $hasCopy && ! $mustGo && $dataset->current_version_id === null) {
             return DatasetRefresh::None;
         }
 
-        if ($hasCopy && ! $isWithheld && (! $mayChangeData || $this->copyIsCurrent($row, $dataset, $container))) {
+        if ($hasCopy && ! $mustGo && (! $mayChangeData || $this->copyIsCurrent($row, $dataset, $container))) {
             return DatasetRefresh::Kept;
         }
 
-        if (! $isWithheld && ! $mayChangeData) {
+        if (! $mustGo && ! $mayChangeData) {
             return DatasetRefresh::None;
         }
 
         $status = $this->volumes->instanceStatus($container);
 
-        if ($isWithheld && ! in_array($status, ['STOPPED', 'RUNNING', 'FROZEN'], true)) {
+        if ($mustGo && ! in_array($status, ['STOPPED', 'RUNNING', 'FROZEN'], true)) {
             throw DatasetCommandFailed::for('check container status', 0, "The state of {$container} is not known, so a copy that may not be held is not removed.");
         }
 
@@ -135,13 +141,13 @@ class DatasetClones
             return $hasCopy ? DatasetRefresh::Kept : DatasetRefresh::None;
         }
 
-        if ($isWithheld) {
+        if ($mustGo) {
             $hasCopy ? $this->removeCopy($row) : $this->volumes->detach($container);
 
             return DatasetRefresh::None;
         }
 
-        if (! $this->hasAllowedPath($owner, $dataset)) {
+        if (! $this->hasAllowedPath($owner, $dataset->mount_path)) {
             return $hasCopy ? DatasetRefresh::Kept : DatasetRefresh::None;
         }
 
@@ -213,7 +219,7 @@ class DatasetClones
         $dataset = $repository === null ? null : Dataset::where('repository_id', $repository->id)->first();
         $source = $this->rowFor($parent);
 
-        if ($dataset === null || $source === null || $source->destroyed_at !== null || ! $this->ownsDataset($child, $repository) || $dataset->isWithheld()) {
+        if ($dataset === null || $source === null || $source->destroyed_at !== null || ! $this->ownsDataset($child, $repository) || $dataset->isWithheld() || ! $this->hasAllowedPath($child, $dataset->mount_path)) {
             return;
         }
 
@@ -226,7 +232,7 @@ class DatasetClones
     /**
      * After a start: the sandbox user owns the mount folder (the folder only, never the files below), and a mount
      * inside the workspace stays out of git. Runs after every start until it worked once; a failure is logged and
-     * never fails the start.
+     * never fails the start. A path that no longer passes the rule is never touched.
      */
     public function settleStarted(Thread|BranchDeployment $owner, string $container): bool
     {
@@ -236,7 +242,11 @@ class DatasetClones
             return $row !== null && $row->destroyed_at === null;
         }
 
-        $mountPath = rtrim($row->mount_path ?? $row->version->dataset->mount_path, '/');
+        $mountPath = $row->mount_path ?? $row->version->dataset->mount_path;
+
+        if (! $this->hasAllowedPath($owner, $mountPath)) {
+            return false;
+        }
 
         try {
             $this->volumes->claimMountForSandboxUser($container, $mountPath);
@@ -422,14 +432,14 @@ class DatasetClones
             && ($row->mount_path === null || $row->mount_path === $dataset->mount_path);
     }
 
-    /** A mount path that no longer passes the rule gets no copy; the reason is logged. */
-    private function hasAllowedPath(Thread|BranchDeployment $owner, Dataset $dataset): bool
+    /** A mount path that no longer passes the rule gets no copy and no change inside the sandbox; the reason is logged. */
+    private function hasAllowedPath(Thread|BranchDeployment $owner, string $mountPath): bool
     {
-        if (DatasetConfig::isAllowedMountPath($dataset->mount_path)) {
+        if (DatasetConfig::isAllowedMountPath($mountPath)) {
             return true;
         }
 
-        Log::warning('The mount path of a dataset is not allowed; the sandbox starts without the dataset', ['owner' => $owner->getMorphClass() . ':' . $owner->getKey(), 'dataset' => $dataset->id, 'mount_path' => $dataset->mount_path]);
+        Log::warning('The mount path of a dataset is not allowed; the sandbox gets no dataset there', ['owner' => $owner->getMorphClass() . ':' . $owner->getKey(), 'mount_path' => $mountPath]);
 
         return false;
     }

@@ -840,5 +840,5 @@ it('neither downloads nor publishes for a public repository whose volume once he
 
     expect($this->sandbox->calls)->toBe([])
         ->and($this->dataset->updates()->count())->toBe(0)
-        ->and($this->dataset->fresh()->pause_reason)->toBe('The data was downloaded with a login, so a public repository cannot use it. Make the repository private to use it again.');
+        ->and($this->dataset->fresh()->pause_reason)->toBe('This repository is public and its data was downloaded with a login, so sandboxes get none of it. Yak keeps the data; make the repository private to use it again.');
 });

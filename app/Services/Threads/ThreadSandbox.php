@@ -35,8 +35,9 @@ class ThreadSandbox
     private const TOUCH_THROTTLE_SECONDS = 30;
 
     /**
-     * Longer than the sum of the limits of the commands inside: the data step (300 s deadline, 360 s with the quick
-     * commands after it), the settle step (60 s) and the start. A killed worker blocks wakes of that thread until the lock expires.
+     * Longer than the sum of the limits of the commands inside: the data step (300 s deadline, about 480 s with the
+     * quick commands and the clean-up delete after it), the settle step (60 s) and the start. A killed worker blocks
+     * wakes of that thread until the lock expires.
      */
     private const LOCK_SECONDS = 1500;
 
@@ -655,10 +656,10 @@ class ThreadSandbox
 
             return true;
         } catch (DatasetCommandFailed $failure) {
-            Log::warning('A thread sandbox is destroyed without saving its work, because its data copy could not leave', ['thread' => $thread->id, 'error' => $failure->getMessage()]);
+            Log::warning('A thread sandbox is destroyed without a check for unsaved work, because its data copy could not leave', ['thread' => $thread->id, 'error' => $failure->getMessage()]);
 
             // The thread's notice shows it to a person.
-            $note = 'The sandbox was deleted without saving its work, because a copy of private data in it could not be removed first.';
+            $note = 'The sandbox was deleted and could not be checked for unsaved work first, because a copy of private data in it could not be removed.';
             Thread::withoutGlobalScopes()->whereKey($thread->id)->update(['unpushed_commits_error' => $note]);
 
             return false;

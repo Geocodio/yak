@@ -36,12 +36,17 @@ class DatasetSweep
         DatasetClone::whereNull('destroyed_at')->with('owner')->get()->each(function (DatasetClone $clone) use (&$reclaimed): void {
             try {
                 $owner = $clone->owner;
+                $state = $this->volumes->instanceState($clone->container_name);
 
                 // A row whose owner is gone is released with its container, never before.
-                if ($this->volumes->instanceState($clone->container_name) === DatasetVolumes::GONE) {
+                if ($state === DatasetVolumes::GONE) {
                     $this->clones->releaseRow($clone);
                     $reclaimed++;
-                } elseif ($owner !== null && ($owner instanceof Thread ? $this->threads->releaseStaleData($owner) : $this->previews->releaseStaleData($owner))) {
+                } elseif ($owner === null) {
+                    if ($state !== null) {
+                        Log::warning('A dataset copy whose owner is gone stays while its container lives; it pins its snapshot', ['clone' => $clone->id, 'volume' => $clone->volume_name, 'container' => $clone->container_name]);
+                    }
+                } elseif ($owner instanceof Thread ? $this->threads->releaseStaleData($owner) : $this->previews->releaseStaleData($owner)) {
                     $reclaimed++;
                 }
             } catch (Throwable $failure) {

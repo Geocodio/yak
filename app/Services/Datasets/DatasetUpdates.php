@@ -56,7 +56,7 @@ class DatasetUpdates
 {
     private const PUBLIC_LOGIN = 'A public repository cannot use a login for its data.';
 
-    private const PUBLIC_HAD_LOGIN = 'The data was downloaded with a login, so a public repository cannot use it. Make the repository private to use it again.';
+    private const PUBLIC_HAD_LOGIN = 'This repository is public and its data was downloaded with a login, so sandboxes get none of it. Yak keeps the data; make the repository private to use it again.';
 
     private const LOCK_SECONDS = 1200;
 

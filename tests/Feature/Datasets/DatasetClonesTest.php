@@ -691,15 +691,21 @@ it('adds a newline before the pattern when the exclude file has no final newline
     expect(implode("\n", $incus->commands))->toContain('tail -c1');
 });
 
-it('keeps the row live and the disk attached when the old volumes of a new container cannot be deleted', function () {
+it('closes the row when the old volumes of a new container cannot be deleted, so the next start of the same name gives a copy', function () {
     $name = 'yak-clone-thread-' . $this->thread->id;
     $first = $this->clones->attach($this->thread, $this->repository, 'c');
     $incus = simulateIncus([$name], $name);
     $incus->failOn = ['volume delete'];
 
-    expect($this->clones->attach($this->thread, $this->repository, 'c2'))->toBeNull()
-        ->and($first->fresh()->destroyed_at)->toBeNull()
+    expect($this->clones->attach($this->thread, $this->repository, 'c'))->toBeNull()
+        ->and($first->fresh()->destroyed_at)->not->toBeNull()
         ->and($incus->disk)->toBeNull();
+
+    $incus->failOn = [];
+
+    expect($this->clones->refresh($this->thread, $this->repository, 'c'))->toBe(DatasetRefresh::Attached)
+        ->and($incus->disk)->toBe($name)
+        ->and($first->fresh()->destroyed_at)->toBeNull();
 });
 
 it('stops a swap before the clone when the deadline would pass, and keeps the old copy with its disk', function () {
@@ -782,4 +788,45 @@ it('says whether a copy was settled, and leaves settled_at empty until one works
         ->and(DatasetClone::first()->settled_at)->toBeNull()
         ->and($this->clones->settleStarted($this->thread, 'c'))->toBeTrue()
         ->and(DatasetClone::first()->settled_at)->not->toBeNull();
+});
+
+it('gives a copied sub-thread no copy when the stored mount path no longer passes the rule', function () {
+    $this->clones->attach($this->thread, $this->repository, 'yak-thread-parent');
+    $this->dataset->update(['mount_path' => '/etc/yak']);
+    $child = Thread::factory()->create(['repo' => 'demo']);
+    $incus = simulateIncus(disk: 'parent-volume');
+
+    $this->clones->giveOwnCopy($this->thread, $child, 'yak-thread-child');
+
+    expect($incus->disk)->toBeNull()
+        ->and(countRan('volume copy'))->toBe(0)
+        ->and(DatasetClone::where('owner_id', $child->id)->exists())->toBeFalse();
+});
+
+it('takes a copy off a stopped container when the path of the copy no longer passes the rule, and leaves a running one alone', function (string $status, DatasetRefresh $result, bool $isRemoved) {
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'c');
+    DatasetClone::query()->update(['mount_path' => '/etc/yak']);
+    $name = 'yak-clone-thread-' . $this->thread->id;
+    $incus = simulateIncus([$name], $name, $status);
+
+    expect($this->clones->refresh($this->thread, $this->repository, 'c'))->toBe($result)
+        ->and($incus->disk === null)->toBe($isRemoved)
+        ->and(DatasetClone::first()->destroyed_at !== null)->toBe($isRemoved)
+        ->and(countRan('volume copy'))->toBe(0);
+})->with([
+    'stopped' => ['STOPPED', DatasetRefresh::None, true],
+    'running' => ['RUNNING', DatasetRefresh::Kept, false],
+]);
+
+it('never settles a copy on a path that no longer passes the rule', function () {
+    $this->dataset->update(['mount_path' => '/workspace/data']);
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'c');
+    DatasetClone::query()->update(['mount_path' => '/etc']);
+    $incus = simulateIncus();
+
+    expect($this->clones->settleStarted($this->thread, 'c'))->toBeFalse()
+        ->and($incus->commands)->toBe([])
+        ->and(DatasetClone::first()->settled_at)->toBeNull();
 });

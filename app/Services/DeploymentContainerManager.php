@@ -30,7 +30,7 @@ class DeploymentContainerManager
     private const LIFECYCLE_TIMEOUT = 300;
 
     /**
-     * Longer than the work inside the lock: the lock wait and data step (360 s at most, one deadline), `incus start`
+     * Longer than the work inside the lock: the lock wait and data step (about 480 s at most, one deadline), `incus start`
      * (300 s) and the settle step (60 s). A killed worker blocks starts of the preview until it expires.
      * The watchdog treats a preview that has been Starting longer than this as stuck.
      */

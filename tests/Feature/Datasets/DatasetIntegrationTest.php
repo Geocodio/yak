@@ -24,6 +24,7 @@ use Illuminate\Process\Factory as ProcessFactory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 use Tests\Support\LocalGitSandboxManager;
@@ -585,7 +586,7 @@ it('leaves settled_at empty when both tries failed', function () {
     expect(DatasetClone::first()->settled_at)->toBeNull();
 });
 
-it('destroys a thread whose withheld copy cannot leave, without saving its work, and deletes both volume names', function () {
+it('destroys a thread whose withheld copy cannot leave, says it could not be checked for unsaved work, and deletes both volume names', function () {
     $directory = sys_get_temp_dir() . '/yak-dataset-' . uniqid();
     mkdir($directory, 0777, true);
     $git = LocalGitSandboxManager::withRepository($directory);
@@ -606,7 +607,7 @@ it('destroys a thread whose withheld copy cannot leave, without saving its work,
         ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
         ->and(DatasetClone::first()->destroyed_at)->not->toBeNull()
         ->and($incus->volumes)->toBe([])
-        ->and($thread->fresh()->unpushed_commits_error)->toContain('deleted without saving its work');
+        ->and($thread->fresh()->unpushed_commits_error)->toBe('The sandbox was deleted and could not be checked for unsaved work first, because a copy of private data in it could not be removed.');
     File::deleteDirectory($directory);
 });
 
@@ -628,6 +629,20 @@ it('treats a container as gone only on a not found answer, and never detaches on
     'empty' => ['', false],
     'database busy' => ['Error: connection refused', false],
 ]);
+
+it('logs once per sweep the volume of a copy whose owner is gone while its container lives', function () {
+    withReadyDataset($this->repository);
+    $thread = stoppedThreadWithCopy($this->repository);
+    Thread::withoutGlobalScopes()->whereKey($thread->id)->delete();
+    Process::swap(new ProcessFactory);
+    Process::fake(fn ($process) => str_starts_with(implode(' ', (array) $process->command), 'incus info') ? Process::result("Status: RUNNING\n") : Process::result());
+    Log::spy();
+
+    app(DatasetSweep::class)->run();
+
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => str_contains($message, 'owner is gone') && $context['volume'] === 'yak-clone-thread-' . $thread->id);
+    expect(DatasetClone::first()->destroyed_at)->toBeNull();
+});
 
 it('releases a row whose owner is gone only when its container is gone too', function (string $error, bool $isReleased) {
     withReadyDataset($this->repository);

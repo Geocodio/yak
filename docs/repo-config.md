@@ -139,6 +139,8 @@ data:
 
 Only `name`, `mount_path` and `command` are required. Without `version_file` there is one version.
 
+`mount_path` is a folder strictly inside `/workspace`, `/data`, `/mnt` or `/srv`. A mount inside the checkout covers the files at that path in the sandbox, and Yak's diff then shows them as deleted. Choose a folder the repository does not track, such as `/workspace/data` or `/data/<name>`.
+
 The S3 form (`prefix` and `version_key`) fetches from the S3-compatible store that an admin configures on the host (see [Operations](operations.md)). Yak fetches the version named in `version_key` when it changes. It takes `check_every_hours` and `size_gb` too.
 
 #### The contract of the command
