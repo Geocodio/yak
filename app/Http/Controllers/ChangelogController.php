@@ -21,7 +21,8 @@ class ChangelogController extends Controller
         $user = $request->user();
         abort_unless($user instanceof User, 403);
 
-        $before = $request->date('before')?->toDateString();
+        $requested = $request->query('before');
+        $before = is_string($requested) && CarbonImmutable::hasFormat($requested, 'Y-m-d') ? $requested : null;
         $days = Changelog::entries()
             ->when($before !== null, fn ($entries) => $entries->filter(fn (ChangelogEntry $entry): bool => $entry->releasedAt->toDateString() < $before))
             ->groupBy(fn (ChangelogEntry $entry): string => $entry->releasedAt->toDateString());

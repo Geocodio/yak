@@ -38,14 +38,17 @@ it('shows the 60 newest days and links to earlier ones', function (): void {
     }
     config(['yak.changelog.path' => $directory]);
 
-    $user = User::factory()->create();
-    $response = $this->actingAs($user)->get(route('changelog'))
-        ->assertInertia(fn (Assert $page) => $page->has('days', 60)->where('earlierUrl', route('changelog', ['before' => now()->subDays(59)->toDateString()])));
+    try {
+        $user = User::factory()->create();
+        $response = $this->actingAs($user)->get(route('changelog'))
+            ->assertInertia(fn (Assert $page) => $page->has('days', 60)->where('earlierUrl', route('changelog', ['before' => now()->subDays(59)->toDateString()])));
 
-    $this->actingAs($user)->get($response->viewData('page')['props']['earlierUrl'])
-        ->assertInertia(fn (Assert $page) => $page->has('days', 1)->where('days.0.fixes.0.slug', 'day-60')->where('earlierUrl', null));
+        $this->actingAs($user)->get($response->viewData('page')['props']['earlierUrl'])
+            ->assertInertia(fn (Assert $page) => $page->has('days', 1)->where('days.0.fixes.0.slug', 'day-60')->where('earlierUrl', null));
 
-    File::deleteDirectory($directory);
+    } finally {
+        File::deleteDirectory($directory);
+    }
 });
 
 it('passes the previous visit and records this one', function (): void {
@@ -86,4 +89,10 @@ it('answers the latest feature', function (): void {
 
 it('needs a login', function (): void {
     $this->get('/changelog')->assertRedirect(route('login'));
+});
+
+it('ignores a before value that is not a date', function (): void {
+    $this->actingAs(User::factory()->create())->get(route('changelog', ['before' => 'abc']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('days.0.date', '2026-12-12'));
 });
