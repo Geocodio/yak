@@ -22,6 +22,9 @@ class DatasetVolumes
     /** Commands that delete or snapshot data, or change the size of a volume. */
     private const SLOW_TIMEOUT = 120;
 
+    /** The state of a container that Incus does not know. */
+    public const GONE = 'GONE';
+
     private const TIMED_OUT = 124;
 
     /**
@@ -89,9 +92,23 @@ class DatasetVolumes
     /** The instance status in upper case (`STOPPED`, `RUNNING`), or null when Incus gives no answer. */
     public function instanceStatus(string $container): ?string
     {
-        $result = $this->process(['incus', 'info', $container], 30);
+        $state = $this->instanceState($container);
 
-        return $result->successful() && preg_match('/^Status:\s*(\w+)/mi', $result->output(), $match) ? strtoupper($match[1]) : null;
+        return $state === self::GONE ? null : $state;
+    }
+
+    /** The status like instanceStatus, GONE on the measured "not found" answer, and null on any other failure. */
+    public function instanceState(string $container): ?string
+    {
+        $result = $this->process(['incus', 'info', $container], self::TIMEOUT);
+
+        if (! $result->successful()) {
+            $error = $result->errorOutput();
+
+            return str_contains($error, 'Failed to fetch instance') && str_contains($error, 'Instance not found') ? self::GONE : null;
+        }
+
+        return preg_match('/^Status:\s*(\w+)/mi', $result->output(), $match) ? strtoupper($match[1]) : null;
     }
 
     /**

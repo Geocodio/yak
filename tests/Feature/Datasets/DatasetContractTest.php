@@ -45,7 +45,7 @@ function contractWorld(string $script, array $source): void
     $test->local = new LocalDatasetSandbox(base_path("tests/Fixtures/datasets/{$script}.sh"));
     contractSource($source);
     $url = 'file://' . $test->local->sourcePath();
-    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: sample\n  mount_path: /data\n  command: \"SOURCE_URL={$url} .yak/data.sh\"\n"]);
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: sample\n  mount_path: /data/geo\n  command: \"SOURCE_URL={$url} .yak/data.sh\"\n"]);
 
     $test->repository = Repository::factory()->create(['slug' => 'sample']);
     app()->instance(DatasetSandbox::class, $test->local);

@@ -25,7 +25,7 @@ beforeEach(function () {
     ]);
     $this->repository = Repository::factory()->create(['slug' => 'acme-app', 'sandbox_snapshot' => 'yak-tpl-acme-app/ready-v1']);
     $this->dataset = Dataset::factory()->command()->create(['repository_id' => $this->repository->id, 'volume_name' => 'yak-data-acme-app', 'size_cap_gb' => 50]);
-    $this->config = DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data', 'command' => 'make download', 'secrets' => ['DATA_TOKEN']]);
+    $this->config = DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data/geo', 'command' => 'make download', 'secrets' => ['DATA_TOKEN']]);
     $this->sandbox = app(DatasetSandbox::class);
 });
 
@@ -162,7 +162,7 @@ it('writes the command and environment through stdin and starts the unit', funct
     putenv('YAK_DATASET_SECRET_DATA_TOKEN=pa$$"w\\ord`x');
     fakeLostUnit();
     $command = "echo \$HOME \$\$ \"quoted\" 'single'\nmake download \\\n  --verbose %n\n";
-    $config = DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data', 'command' => $command, 'secrets' => ['DATA_TOKEN']]);
+    $config = DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data/geo', 'command' => $command, 'secrets' => ['DATA_TOKEN']]);
 
     $this->sandbox->start($this->dataset, $config, ['1436', '1442']);
 
@@ -183,7 +183,7 @@ it('writes the command and environment through stdin and starts the unit', funct
 
 it('sends the S3 script through stdin with the store settings and no secret in an argument', function () {
     fakeLostUnit();
-    $s3 = DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data', 'prefix' => 'data/acme', 'version_key' => 'data/acme/CURRENT']);
+    $s3 = DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data/geo', 'prefix' => 'data/acme', 'version_key' => 'data/acme/CURRENT']);
 
     $this->sandbox->start($this->dataset, $s3, []);
 
@@ -461,7 +461,7 @@ it('runs the S3 form in the trusted base template with no checkout, no git crede
         str_contains(sandboxCommand($process), 'is-system-running') => Process::result("running\n"),
         default => Process::result(),
     });
-    $s3 = DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data', 'prefix' => 'data/acme', 'version_key' => 'data/acme/CURRENT']);
+    $s3 = DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data/geo', 'prefix' => 'data/acme', 'version_key' => 'data/acme/CURRENT']);
 
     $commit = $this->sandbox->create($this->dataset, $this->repository, $s3);
 
@@ -483,7 +483,7 @@ it('falls back to the base template itself when it has no snapshot of that name'
         str_contains(sandboxCommand($process), 'is-system-running') => Process::result("running\n"),
         default => Process::result(),
     });
-    $s3 = DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data', 'prefix' => 'data/acme', 'version_key' => 'data/acme/CURRENT']);
+    $s3 = DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data/geo', 'prefix' => 'data/acme', 'version_key' => 'data/acme/CURRENT']);
 
     $this->sandbox->create($this->dataset, $this->repository, $s3);
 

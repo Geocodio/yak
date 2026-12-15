@@ -9,7 +9,6 @@ use App\Models\Thread;
 use App\Services\DeploymentContainerManager;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Process;
 use Throwable;
 
 /**
@@ -38,10 +37,11 @@ class DatasetSweep
             try {
                 $owner = $clone->owner;
 
-                if ($owner === null || $this->containerIsGone($clone->container_name)) {
+                // A row whose owner is gone is released with its container, never before.
+                if ($this->volumes->instanceState($clone->container_name) === DatasetVolumes::GONE) {
                     $this->clones->releaseRow($clone);
                     $reclaimed++;
-                } elseif ($owner instanceof Thread ? $this->threads->releaseStaleData($owner) : $this->previews->releaseStaleData($owner)) {
+                } elseif ($owner !== null && ($owner instanceof Thread ? $this->threads->releaseStaleData($owner) : $this->previews->releaseStaleData($owner))) {
                     $reclaimed++;
                 }
             } catch (Throwable $failure) {
@@ -94,15 +94,5 @@ class DatasetSweep
         }
 
         return $deleted;
-    }
-
-    /** A container is gone only on the measured "not found" answer; any other failure is unclear and leaves the copy alone. */
-    private function containerIsGone(string $container): bool
-    {
-        $result = Process::timeout(30)->run(['incus', 'info', $container]);
-
-        return ! $result->successful()
-            && str_contains($result->errorOutput(), 'Failed to fetch instance')
-            && str_contains($result->errorOutput(), 'Instance not found');
     }
 }

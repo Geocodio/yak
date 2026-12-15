@@ -71,4 +71,32 @@ final readonly class DatasetConfig
             sizeGb: isset($data['size_gb']) ? (int) $data['size_gb'] : null,
         );
     }
+
+    /** The places a mount path may be strictly inside of. */
+    public const MOUNT_ROOTS = ['/workspace', '/data', '/mnt', '/srv'];
+
+    /**
+     * True for a path strictly inside one of the mount roots whose every folder name starts with a letter, digit,
+     * underscore or hyphen: no dot folders such as .git, no trailing slash, at most 200 characters.
+     */
+    public static function isAllowedMountPath(string $path): bool
+    {
+        if (strlen($path) > 200 || ! preg_match('#^/[A-Za-z0-9_-][A-Za-z0-9_./-]*$#D', $path)) {
+            return false;
+        }
+
+        $segments = explode('/', substr($path, 1));
+
+        if (count($segments) < 2 || ! in_array('/' . $segments[0], self::MOUNT_ROOTS, true)) {
+            return false;
+        }
+
+        foreach ($segments as $segment) {
+            if (! preg_match('/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/D', $segment)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

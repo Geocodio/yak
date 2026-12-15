@@ -11,7 +11,7 @@ function dataYaml(array $overrides = []): string
         'name' => 'acme',
         'prefix' => 'data/acme',
         'version_key' => 'data/acme/CURRENT',
-        'mount_path' => '/data',
+        'mount_path' => '/data/geo',
         'size_gb' => 700,
     ], $overrides);
 
@@ -37,7 +37,7 @@ it('parses a valid data section', function () {
     expect($config->name)->toBe('acme')
         ->and($config->prefix)->toBe('data/acme')
         ->and($config->versionKey)->toBe('data/acme/CURRENT')
-        ->and($config->mountPath)->toBe('/data')
+        ->and($config->mountPath)->toBe('/data/geo')
         ->and($config->sizeGb)->toBe(700)
         ->and($config->isCommand())->toBeFalse()
         ->and($config->command)->toBeNull()
@@ -108,7 +108,7 @@ it('rejects a malformed command form', function (array $override) {
     'secret YAK prefix' => [['secrets' => ['YAK_ANYTHING']]],
     'secret trailing newline' => [['secrets' => ["ABC\n"]]],
     'name trailing newline' => [['name' => "acme\n"]],
-    'mount path trailing newline' => [['mount_path' => "/data\n"]],
+    'mount path trailing newline' => [['mount_path' => "/data/geo\n"]],
 ]);
 
 it('rejects an invalid S3 form', function (array $override) {
@@ -131,7 +131,7 @@ it('accepts a schedule on the S3 form', function () {
 });
 
 it('accepts a data section without a size hint', function () {
-    $yaml = "version: 1\ndata:\n  name: a\n  prefix: p\n  version_key: p/CURRENT\n  mount_path: /data\n";
+    $yaml = "version: 1\ndata:\n  name: a\n  prefix: p\n  version_key: p/CURRENT\n  mount_path: /data/geo\n";
     $result = (new RepositoryConfigParser)->parse('config.yml', $yaml);
 
     expect($result['errors'])->toBe([])
@@ -169,26 +169,40 @@ it('returns null from a repository without a data section', function () {
 it('reads the data section of a repository config', function () {
     fakeYakFiles(['config.yml' => dataYaml()]);
 
-    expect(DatasetConfig::fromRepository(Repository::factory()->create())?->mountPath)->toBe('/data');
+    expect(DatasetConfig::fromRepository(Repository::factory()->create())?->mountPath)->toBe('/data/geo');
 });
 
-it('refuses a mount path that can cover the checkout or a system folder, and names the field and the rule', function (string $path, string $rule) {
+it('accepts only mount paths strictly inside /workspace, /data, /mnt or /srv', function (string $path, bool $isAccepted) {
     $errors = (new RepositoryConfigParser)->parse('config.yml', dataYaml(['mount_path' => $path]))['errors'];
 
-    expect($errors)->not->toBe([])
-        ->and(implode("\n", $errors))->toContain("data.mount_path: The mount path {$rule}");
-})->with([
-    'trailing slash' => ['/data/', 'must not end in a slash'],
-    'workspace with a slash' => ['/workspace/', 'must not end in a slash'],
-    'results' => ['/results', 'must not be /, /workspace, /results or a folder that holds one of them'],
-    'root' => ['/', 'must not be /, /workspace, /results or a folder that holds one of them'],
-    'bin' => ['/bin/data', 'must not start in a system folder'],
-    'etc' => ['/etc/data', 'must not start in a system folder'],
-    'home' => ['/home/yak/data', 'must not start in a system folder'],
-    'tmp' => ['/tmp', 'must not start in a system folder'],
-    'var' => ['/var/lib/data', 'must not start in a system folder'],
-]);
+    expect($errors === [])->toBe($isAccepted);
 
-it('accepts mount paths outside the system folders', function (string $path) {
-    expect((new RepositoryConfigParser)->parse('config.yml', dataYaml(['mount_path' => $path]))['errors'])->toBe([]);
-})->with(['/data', '/mnt/geo', '/workspace/data', '/opt/data']);
+    if (! $isAccepted) {
+        expect(implode("\n", $errors))->toContain('data.mount_path')->toContain('/workspace, /data, /mnt or /srv')->toContain('/data/geo');
+    }
+})->with([
+    'data folder' => ['/data/geo', true],
+    'mnt folder' => ['/mnt/geo-1/x_y', true],
+    'srv folder' => ['/srv/a', true],
+    'workspace folder' => ['/workspace/data', true],
+    'inner dot in a segment' => ['/data/v1.2', true],
+    'the place itself' => ['/data', false],
+    'workspace itself' => ['/workspace', false],
+    'trailing slash' => ['/data/geo/', false],
+    'workspace trailing slash' => ['/workspace/', false],
+    'root' => ['/', false],
+    'results' => ['/results', false],
+    'opt' => ['/opt/yak-runner', false],
+    'etc' => ['/etc/data', false],
+    'home' => ['/home/yak/data', false],
+    'tmp' => ['/tmp/x', false],
+    'git folder' => ['/workspace/.git', false],
+    'hidden folder' => ['/data/.yak', false],
+    'nested hidden' => ['/data/a/.hidden', false],
+    'similar prefix' => ['/database/x', false],
+    'relative' => ['data/x', false],
+    'dot dot' => ['/data/../etc', false],
+    'double slash' => ['/data//x', false],
+    'too long' => ['/data/' . str_repeat('a', 200), false],
+    'space' => ['/data/a b', false],
+]);

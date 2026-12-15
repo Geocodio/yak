@@ -62,7 +62,7 @@ it('turns a dataset on for an operator and starts an update', function () {
     Queue::fake();
     putenv('YAK_DATASET_SECRET_STORE_USERNAME=u');
     putenv('YAK_DATASET_SECRET_STORE_PASSWORD=p');
-    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data\n  command: .yak/data.sh\n  secrets: [STORE_USERNAME, STORE_PASSWORD]\n  size_gb: 900\n"]);
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  command: .yak/data.sh\n  secrets: [STORE_USERNAME, STORE_PASSWORD]\n  size_gb: 900\n"]);
 
     $this->artisan('yak:dataset-fetch acme/app')
         ->expectsOutputToContain('Turned on for acme/app with the logins STORE_USERNAME, STORE_PASSWORD and 900 GB.')

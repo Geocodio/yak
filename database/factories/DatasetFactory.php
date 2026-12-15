@@ -26,7 +26,7 @@ class DatasetFactory extends Factory
             'name' => $name,
             'source_prefix' => 'data/' . $name,
             'version_key' => 'data/' . $name . '/CURRENT',
-            'mount_path' => '/data',
+            'mount_path' => '/data/geo',
             'volume_name' => 'yak-data-' . $name,
         ];
     }

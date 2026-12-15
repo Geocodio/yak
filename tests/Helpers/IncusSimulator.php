@@ -9,11 +9,15 @@ use Illuminate\Support\Facades\Process;
  */
 function simulateIncus(array $volumes = [], ?string $disk = null, string $status = 'STOPPED'): stdClass
 {
-    $incus = (object) ['volumes' => array_fill_keys($volumes, '2026-12-14T08:00:00Z'), 'disk' => $disk, 'path' => null, 'status' => $status, 'failFrom' => null, 'failOn' => [], 'failOnce' => [], 'commands' => [], 'listFails' => false];
+    $incus = (object) ['volumes' => array_fill_keys($volumes, '2026-12-14T08:00:00Z'), 'disk' => $disk, 'path' => null, 'status' => $status, 'failFrom' => null, 'failOn' => [], 'failOnce' => [], 'commands' => [], 'listFails' => false, 'secondsPerCommand' => 0];
     Process::swap(new ProcessFactory);
     Process::fake(function ($process) use ($incus) {
         $command = is_array($process->command) ? implode(' ', $process->command) : (string) $process->command;
         $incus->commands[] = $command;
+
+        if ($incus->secondsPerCommand > 0) {
+            Carbon\Carbon::setTestNow(now()->addSeconds($incus->secondsPerCommand));
+        }
 
         if ($incus->failFrom !== null && count($incus->commands) >= $incus->failFrom) {
             return Process::result(errorOutput: 'Error: killed', exitCode: 1);

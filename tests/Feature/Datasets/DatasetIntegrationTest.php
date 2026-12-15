@@ -36,7 +36,7 @@ beforeEach(function () {
 
 function withReadyDataset(Repository $repository): Dataset
 {
-    $dataset = Dataset::factory()->create(['repository_id' => $repository->id, 'volume_name' => 'yak-data-acme-app', 'mount_path' => '/data']);
+    $dataset = Dataset::factory()->create(['repository_id' => $repository->id, 'volume_name' => 'yak-data-acme-app', 'mount_path' => '/data/geo']);
     $version = DatasetVersion::factory()->create(['dataset_id' => $dataset->id, 'version' => 'v1', 'status' => DatasetVersionStatus::Ready]);
     $dataset->update(['current_version_id' => $version->id]);
 
@@ -66,7 +66,7 @@ it('clones the dataset into a restored thread sandbox', function () {
     expect(app(SandboxRestorer::class)->restore($thread))->toBeTrue();
 
     expect(datasetCommandCount("storage volume copy tank/yak-data-acme-app/v1 tank/yak-clone-thread-{$thread->id}"))->toBe(1)
-        ->and(datasetCommandCount("source=yak-clone-thread-{$thread->id} path=/data"))->toBe(1)
+        ->and(datasetCommandCount("source=yak-clone-thread-{$thread->id} path=/data/geo"))->toBe(1)
         ->and(DatasetClone::count())->toBe(1);
 });
 
@@ -126,7 +126,7 @@ it('attaches a clone to a preview and deletes it after the container', function 
     $manager = app(DeploymentContainerManager::class);
 
     $manager->createFromTemplate($deployment);
-    expect(datasetCommandCount("source=yak-clone-preview-{$deployment->id} path=/data"))->toBe(1);
+    expect(datasetCommandCount("source=yak-clone-preview-{$deployment->id} path=/data/geo"))->toBe(1);
 
     $manager->destroy($deployment);
     $manager->destroy($deployment);
@@ -427,14 +427,17 @@ it('never starts a preview without its container lock: it runs on when the conta
 it('waits for the container lock a few times and then fails with a sentence, never at the first try', function () {
     withReadyDataset($this->repository);
     $deployment = previewWithOldCopy($this->repository, DeploymentStatus::Starting);
-    config(['yak.deployments.container_lock_wait_seconds' => 1, 'yak.deployments.container_lock_attempts' => 3]);
+    config(['yak.deployments.container_lock_wait_seconds' => 15, 'yak.deployments.container_lock_budget_seconds' => 120]);
+    $this->travelTo(now());
+    $startedAt = now();
     Sleep::fake(syncWithCarbon: true);
     fakePreviewIncus('STOPPED');
     Cache::lock("deployment-container:{$deployment->id}", 600)->get();
 
-    expect(fn () => app(DeploymentContainerManager::class)->start($deployment))->toThrow(RuntimeException::class, 'after 3 tries');
+    expect(fn () => app(DeploymentContainerManager::class)->start($deployment))->toThrow(RuntimeException::class, 'within 120 seconds');
     expect(datasetCommandCount('incus start'))->toBe(0)
-        ->and(datasetCommandCount('incus info'))->toBe(3);
+        ->and(now()->diffInSeconds($startedAt, true))->toBeLessThanOrEqual(120)
+        ->and(datasetCommandCount('incus info'))->toBeGreaterThan(2);
 });
 
 it('settles the folder of a new preview copy at its first start', function () {
@@ -521,26 +524,65 @@ it('deletes no left-over volume when the volume list cannot be read', function (
     expect($incus->volumes)->toHaveKey('yak-clone-thread-501');
 });
 
-it('settles a preview after its health probe, not right after the start', function () {
-    withReadyDataset($this->repository);
-    $deployment = BranchDeployment::factory()->create(['repository_id' => $this->repository->id, 'container_name' => 'deploy-9', 'status' => DeploymentStatus::Starting]);
+function previewStartedWithSettleFailures(int $failures): array
+{
+    $deployment = BranchDeployment::factory()->create(['repository_id' => test()->repository->id, 'container_name' => 'deploy-9', 'status' => DeploymentStatus::Starting]);
     Process::fake();
     app(DeploymentContainerManager::class)->createFromTemplate($deployment);
     $resolver = Mockery::mock(PreviewManifestResolver::class);
     $resolver->shouldReceive('manifestFor')->andReturn([]);
     app()->instance(PreviewManifestResolver::class, $resolver);
-    $settledAtProbe = null;
-    Http::fake(function () use (&$settledAtProbe) {
-        $settledAtProbe = datasetCommandCount('stat -c %U');
+    $seen = ['settledAtProbe' => null];
+    Http::fake(function () use (&$seen) {
+        $seen['settledAtProbe'] = datasetCommandCount('stat -c %U');
 
         return Http::response('ok');
     });
-    fakePreviewIncus('STOPPED');
+    Process::swap(new ProcessFactory);
+    $remaining = $failures;
+    Process::fake(function ($process) use (&$remaining) {
+        $command = is_array($process->command) ? implode(' ', $process->command) : $process->command;
+
+        return match (true) {
+            str_contains($command, 'stat -c %U') && $remaining-- > 0 => Process::result(errorOutput: 'Error: Instance is not running', exitCode: 1),
+            str_starts_with($command, 'incus info') => Process::result("Status: STOPPED\n"),
+            str_starts_with($command, 'incus list') => Process::result('deploy-9,10.0.0.5 (eth0)'),
+            str_contains($command, 'volume show') => Process::result(exitCode: 1),
+            default => Process::result(),
+        };
+    });
 
     app(DeploymentContainerManager::class)->start($deployment);
 
-    expect($settledAtProbe)->toBe(0)
-        ->and(datasetCommandCount('stat -c %U'))->toBe(1);
+    return $seen;
+}
+
+it('settles a preview right after the start, before the cold start', function () {
+    withReadyDataset($this->repository);
+
+    $seen = previewStartedWithSettleFailures(0);
+
+    expect($seen['settledAtProbe'])->toBe(1)
+        ->and(datasetCommandCount('stat -c %U'))->toBe(1)
+        ->and(DatasetClone::first()->settled_at)->not->toBeNull();
+});
+
+it('settles a preview once more after the health probe when the first try failed', function () {
+    withReadyDataset($this->repository);
+
+    $seen = previewStartedWithSettleFailures(1);
+
+    expect($seen['settledAtProbe'])->toBe(1)
+        ->and(datasetCommandCount('stat -c %U'))->toBe(2)
+        ->and(DatasetClone::first()->settled_at)->not->toBeNull();
+});
+
+it('leaves settled_at empty when both tries failed', function () {
+    withReadyDataset($this->repository);
+
+    previewStartedWithSettleFailures(2);
+
+    expect(DatasetClone::first()->settled_at)->toBeNull();
 });
 
 it('destroys a thread whose withheld copy cannot leave, without saving its work, and deletes both volume names', function () {
@@ -563,7 +605,8 @@ it('destroys a thread whose withheld copy cannot leave, without saving its work,
     expect($operations)->toContain('destroy')->not->toContain('start')
         ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
         ->and(DatasetClone::first()->destroyed_at)->not->toBeNull()
-        ->and($incus->volumes)->toBe([]);
+        ->and($incus->volumes)->toBe([])
+        ->and($thread->fresh()->unpushed_commits_error)->toContain('deleted without saving its work');
     File::deleteDirectory($directory);
 });
 
@@ -584,4 +627,22 @@ it('treats a container as gone only on a not found answer, and never detaches on
     'timeout' => ['The command timed out.', false],
     'empty' => ['', false],
     'database busy' => ['Error: connection refused', false],
+]);
+
+it('releases a row whose owner is gone only when its container is gone too', function (string $error, bool $isReleased) {
+    withReadyDataset($this->repository);
+    $thread = stoppedThreadWithCopy($this->repository);
+    Thread::withoutGlobalScopes()->whereKey($thread->id)->delete();
+    Process::swap(new ProcessFactory);
+    Process::fake(fn ($process) => str_starts_with(implode(' ', (array) $process->command), 'incus info')
+        ? ($error === '' ? Process::result("Status: STOPPED\n") : Process::result(errorOutput: $error, exitCode: 1))
+        : Process::result());
+
+    app(DatasetSweep::class)->run();
+
+    expect(DatasetClone::first()->destroyed_at !== null)->toBe($isReleased);
+})->with([
+    'container exists' => ['', false],
+    'container gone' => ['Error: Failed to fetch instance "yak-thread-88" in project "default": Instance not found', true],
+    'unclear' => ['Error: connection refused', false],
 ]);

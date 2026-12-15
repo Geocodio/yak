@@ -36,7 +36,7 @@ beforeEach(function () {
     ]);
     putenv('YAK_DATASET_SECRET_STORE_USERNAME=store-user');
     putenv('YAK_DATASET_SECRET_STORE_PASSWORD=store-pass-9');
-    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data\n  command: .yak/data.sh\n  secrets: [STORE_USERNAME, STORE_PASSWORD]\n  size_gb: 900\n"]);
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  command: .yak/data.sh\n  secrets: [STORE_USERNAME, STORE_PASSWORD]\n  size_gb: 900\n"]);
 
     $this->repository = Repository::factory()->create(['slug' => 'acme-app', 'github_full_name' => 'acme/app']);
     $this->dataset = Dataset::factory()->command()->enabled()->create([
@@ -113,7 +113,7 @@ it('writes the login names on every sync, also for the S3 form', function () {
     ($this->updates)()->sync($this->repository);
     expect($this->dataset->fresh()->secret_names)->toBe(['STORE_USERNAME', 'STORE_PASSWORD']);
 
-    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data\n  prefix: data/acme\n  version_key: data/acme/CURRENT\n"]);
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  prefix: data/acme\n  version_key: data/acme/CURRENT\n"]);
     $dataset = ($this->updates)()->sync($this->repository);
 
     expect($dataset->secret_names)->toBe(['S3 store (data/acme)'])
@@ -416,7 +416,7 @@ it('stores a sentence instead of starting', function (Closure $arrange, string $
     'public repository with a login' => [fn ($test) => $test->repository->update(['github_visibility' => GitHubVisibility::Public]), 'A public repository cannot use a login for its data.'],
     'login missing here' => [fn () => putenv('YAK_DATASET_SECRET_STORE_PASSWORD'), 'This server has no value for STORE_PASSWORD.'],
     'S3 form without a store' => [function ($test) {
-        fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data\n  prefix: data/acme\n  version_key: data/acme/CURRENT\n"]);
+        fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  prefix: data/acme\n  version_key: data/acme/CURRENT\n"]);
         $test->dataset->update(['approved_secret_names' => ['S3 store (data/acme)'], 'size_cap_gb' => null]);
         config(['yak.datasets.s3' => ['endpoint' => '', 'region' => 'us-east-1', 'bucket' => '', 'access_key' => '', 'secret' => '', 'use_path_style_endpoint' => true]]);
     }, 'This server has no value for YAK_DATASETS_S3_ENDPOINT, YAK_DATASETS_S3_BUCKET, YAK_DATASETS_S3_ACCESS_KEY, YAK_DATASETS_S3_SECRET.'],
@@ -435,8 +435,8 @@ it('stops an active update and starts nothing when the block needs a new yes', f
     ($this->advance)();
     expect($this->sandbox->calls)->toBe([]);
 })->with([
-    'a login was added' => [fn () => fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data\n  command: .yak/data.sh\n  secrets: [STORE_USERNAME, STORE_PASSWORD, EXTRA]\n  size_gb: 900\n"])],
-    'the size grew' => [fn () => fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data\n  command: .yak/data.sh\n  secrets: [STORE_USERNAME, STORE_PASSWORD]\n  size_gb: 1200\n"])],
+    'a login was added' => [fn () => fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  command: .yak/data.sh\n  secrets: [STORE_USERNAME, STORE_PASSWORD, EXTRA]\n  size_gb: 900\n"])],
+    'the size grew' => [fn () => fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  command: .yak/data.sh\n  secrets: [STORE_USERNAME, STORE_PASSWORD]\n  size_gb: 1200\n"])],
     'the block is gone' => [fn () => fakeYakFiles(['config.yml' => "version: 1\n"])],
     'the repository became public' => [fn ($test) => $test->repository->update(['github_visibility' => GitHubVisibility::Public])],
 ]);
@@ -810,7 +810,7 @@ it('waits for the next call when too little time is left for the next phase', fu
 ]);
 
 it('starts the S3 form without a commit', function () {
-    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data\n  prefix: data/acme\n  version_key: data/acme/CURRENT\n"]);
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  prefix: data/acme\n  version_key: data/acme/CURRENT\n"]);
     config(['yak.datasets.s3' => ['endpoint' => 'https://s.test', 'region' => 'us-east-1', 'bucket' => 'b', 'access_key' => 'k', 'secret' => 's', 'use_path_style_endpoint' => true]]);
     $this->dataset->update(['approved_secret_names' => ['S3 store (data/acme)'], 'size_cap_gb' => null]);
 
@@ -834,11 +834,11 @@ it('marks the dataset as one that was fetched with a login before the login star
 it('neither downloads nor publishes for a public repository whose volume once held login data', function () {
     $this->dataset->update(['used_login_at' => now(), 'secret_names' => [], 'approved_secret_names' => []]);
     $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
-    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data\n  command: .yak/data.sh\n  size_gb: 900\n"]);
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  command: .yak/data.sh\n  size_gb: 900\n"]);
 
     ($this->advance)();
 
     expect($this->sandbox->calls)->toBe([])
         ->and($this->dataset->updates()->count())->toBe(0)
-        ->and($this->dataset->fresh()->pause_reason)->toBe('The data was downloaded with a login, so a public repository cannot use it. To start over, an admin removes the dataset, and the volume goes with it.');
+        ->and($this->dataset->fresh()->pause_reason)->toBe('The data was downloaded with a login, so a public repository cannot use it. Make the repository private to use it again.');
 });

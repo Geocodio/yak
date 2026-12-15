@@ -123,7 +123,7 @@ function parentWithData(Thread $parent): void
 {
     config(['yak.sandbox.incus_pool' => 'tank']);
     $repository = Repository::factory()->create(['slug' => $parent->repo]);
-    $dataset = Dataset::factory()->create(['repository_id' => $repository->id, 'volume_name' => 'yak-data-widgets', 'mount_path' => '/data']);
+    $dataset = Dataset::factory()->create(['repository_id' => $repository->id, 'volume_name' => 'yak-data-widgets', 'mount_path' => '/data/geo']);
     $version = DatasetVersion::factory()->create(['dataset_id' => $dataset->id, 'version' => 'v1', 'status' => DatasetVersionStatus::Ready]);
     $dataset->update(['current_version_id' => $version->id]);
     Process::fake();

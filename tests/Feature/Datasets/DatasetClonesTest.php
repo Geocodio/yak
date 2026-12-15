@@ -23,7 +23,7 @@ beforeEach(function () {
     $this->dataset = Dataset::factory()->create([
         'repository_id' => $this->repository->id,
         'volume_name' => 'yak-data-demo',
-        'mount_path' => '/data',
+        'mount_path' => '/data/geo',
     ]);
     $this->v1 = DatasetVersion::factory()->create(['dataset_id' => $this->dataset->id, 'version' => 'v1', 'status' => DatasetVersionStatus::Ready]);
     $this->dataset->update(['current_version_id' => $this->v1->id]);
@@ -48,7 +48,7 @@ it('clones the current version and attaches it writable', function () {
     $id = $this->thread->id;
     expect($commands)->toBe([
         "incus storage volume copy tank/yak-data-demo/v1 tank/yak-clone-thread-{$id}",
-        "incus config device add yak-thread-1 data disk pool=tank source=yak-clone-thread-{$id} path=/data",
+        "incus config device add yak-thread-1 data disk pool=tank source=yak-clone-thread-{$id} path=/data/geo",
     ])
         ->and($clone->dataset_version_id)->toBe($this->v1->id)
         ->and($clone->destroyed_at)->toBeNull();
@@ -199,7 +199,7 @@ it('swaps an older copy for the current one: new clone first, then the disk, the
             "incus storage volume delete tank yak-clone-thread-{$id}-next",
             "incus storage volume copy tank/yak-data-demo/v2 tank/yak-clone-thread-{$id}-next",
             'incus config device remove c data',
-            "incus config device add c data disk pool=tank source=yak-clone-thread-{$id}-next path=/data",
+            "incus config device add c data disk pool=tank source=yak-clone-thread-{$id}-next path=/data/geo",
             "incus storage volume delete tank yak-clone-thread-{$id}",
             'incus storage volume snapshot delete tank yak-data-demo v1',
         ])
@@ -264,7 +264,7 @@ it('gives a sandbox that started without data the current copy', function () {
             "incus storage volume delete tank yak-clone-thread-{$id}",
             "incus storage volume delete tank yak-clone-thread-{$id}-next",
             "incus storage volume copy tank/yak-data-demo/v1 tank/yak-clone-thread-{$id}",
-            "incus config device add c data disk pool=tank source=yak-clone-thread-{$id} path=/data",
+            "incus config device add c data disk pool=tank source=yak-clone-thread-{$id} path=/data/geo",
         ])
         ->and(DatasetClone::count())->toBe(1);
 });
@@ -416,7 +416,7 @@ it('gives a copied sub-thread its own clone of the parent snapshot after the par
         'incus config device remove yak-thread-child data',
         "incus storage volume delete tank yak-clone-thread-{$child->id}",
         "incus storage volume copy tank/yak-data-demo/v1 tank/yak-clone-thread-{$child->id}",
-        "incus config device add yak-thread-child data disk pool=tank source=yak-clone-thread-{$child->id} path=/data",
+        "incus config device add yak-thread-child data disk pool=tank source=yak-clone-thread-{$child->id} path=/data/geo",
     ])
         ->and(DatasetClone::where('owner_id', $child->id)->first()->dataset_version_id)->toBe($this->v1->id);
 });
@@ -450,16 +450,16 @@ it('gives a sub-thread no data when the parent has none, but still removes the d
     expect(ranCommands())->toBe(['incus config device remove yak-thread-child data']);
 });
 
-it('makes the sandbox user own the mount folder only, and writes an escaped pattern once', function () {
-    $this->dataset->update(['mount_path' => '/workspace/data [v1]*/']);
+it('makes the sandbox user own the mount folder only, and writes the pattern once', function () {
+    $this->dataset->update(['mount_path' => '/workspace/data-v1']);
     $this->clones->attach($this->thread, $this->repository, 'c');
     fakeIncus();
 
     $this->clones->settleStarted($this->thread, 'c');
 
     $commands = ranCommands();
-    expect($commands[0])->toContain('stat -c %U')->not->toContain('-R')->toEndWith('sh /workspace/data [v1]*')
-        ->and($commands[1])->toContain('--cwd /workspace')->toContain('grep -qxF')->toEndWith(' sh /data \\[v1\\]\\*');
+    expect($commands[0])->toContain('stat -c %U')->not->toContain('-R')->toEndWith('sh /workspace/data-v1')
+        ->and($commands[1])->toContain('--cwd /workspace')->toContain('grep -qxF')->toEndWith(' sh /data-v1');
 });
 
 it('writes nothing to git for a mount outside the workspace, or for a preview', function () {
@@ -642,20 +642,20 @@ it('keeps giving the last data after the repository dropped its data block', fun
 it('replaces a copy whose mount path is not the one of the dataset now, and settles with the path of the row', function () {
     simulateIncus();
     $this->clones->attach($this->thread, $this->repository, 'c');
-    expect(DatasetClone::first()->mount_path)->toBe('/data');
-    $this->dataset->update(['mount_path' => '/other']);
+    expect(DatasetClone::first()->mount_path)->toBe('/data/geo');
+    $this->dataset->update(['mount_path' => '/mnt/other']);
     $incus = simulateIncus(['yak-clone-thread-' . $this->thread->id], 'yak-clone-thread-' . $this->thread->id);
 
     expect($this->clones->refresh($this->thread, $this->repository, 'c'))->toBe(DatasetRefresh::Replaced)
-        ->and($incus->path)->toBe('/other')
-        ->and(DatasetClone::first()->mount_path)->toBe('/other');
+        ->and($incus->path)->toBe('/mnt/other')
+        ->and(DatasetClone::first()->mount_path)->toBe('/mnt/other');
 });
 
 it('treats a row without a mount path as the same path', function () {
     simulateIncus();
     $this->clones->attach($this->thread, $this->repository, 'c');
     DatasetClone::query()->update(['mount_path' => null]);
-    $this->dataset->update(['mount_path' => '/other']);
+    $this->dataset->update(['mount_path' => '/mnt/other']);
     simulateIncus();
 
     expect($this->clones->refresh($this->thread, $this->repository, 'c'))->toBe(DatasetRefresh::Kept);
@@ -700,4 +700,86 @@ it('keeps the row live and the disk attached when the old volumes of a new conta
     expect($this->clones->attach($this->thread, $this->repository, 'c2'))->toBeNull()
         ->and($first->fresh()->destroyed_at)->toBeNull()
         ->and($incus->disk)->toBeNull();
+});
+
+it('stops a swap before the clone when the deadline would pass, and keeps the old copy with its disk', function () {
+    $this->travelTo(now());
+    $name = 'yak-clone-thread-' . $this->thread->id;
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'c');
+    secondVersion();
+    $incus = simulateIncus([$name], $name);
+    $incus->secondsPerCommand = 100;
+
+    expect($this->clones->refresh($this->thread, $this->repository, 'c'))->toBe(DatasetRefresh::Kept)
+        ->and(countRan('volume copy'))->toBe(0)
+        ->and($incus->disk)->toBe($name)
+        ->and(DatasetClone::first()->destroyed_at)->toBeNull();
+    $this->travelBack();
+});
+
+it('gives no copy to a fresh sandbox when the deadline would pass before the volumes are cleared', function () {
+    $this->travelTo(now());
+    $incus = simulateIncus();
+    $incus->secondsPerCommand = 200;
+
+    expect($this->clones->refresh($this->thread, $this->repository, 'c'))->toBe(DatasetRefresh::None)
+        ->and(countRan('volume copy'))->toBe(0)
+        ->and(DatasetClone::count())->toBe(0);
+    $this->travelBack();
+});
+
+it('gives the deadline of the caller to the data step', function () {
+    $this->travelTo(now());
+    $incus = simulateIncus();
+    $incus->secondsPerCommand = 10;
+
+    $this->clones->refresh($this->thread, $this->repository, 'c', deadline: now()->addSeconds(5)->timestamp);
+
+    expect(countRan('volume copy'))->toBe(0);
+    $this->travelBack();
+});
+
+it('treats a row that names another container as not current and clears it before the new copy', function () {
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'old');
+    $name = 'yak-clone-thread-' . $this->thread->id;
+    $incus = simulateIncus([$name]);
+
+    expect($this->clones->refresh($this->thread, $this->repository, 'new'))->toBe(DatasetRefresh::Replaced)
+        ->and(DatasetClone::first()->container_name)->toBe('new')
+        ->and($incus->disk)->toBe($name);
+});
+
+it('gives no copy for a stored mount path that no longer passes the rule', function (string $path) {
+    $this->dataset->update(['mount_path' => $path]);
+    $incus = simulateIncus();
+
+    expect($this->clones->attach($this->thread, $this->repository, 'c'))->toBeNull()
+        ->and($this->clones->refresh($this->thread, $this->repository, 'c'))->toBe(DatasetRefresh::None)
+        ->and(countRan('volume copy'))->toBe(0)
+        ->and($incus->disk)->toBeNull();
+})->with(['/etc/yak', '/data/', '/opt/yak-runner', '/data/.git']);
+
+it('replaces nothing when the stored mount path of the dataset no longer passes the rule', function () {
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'c');
+    $name = 'yak-clone-thread-' . $this->thread->id;
+    $this->dataset->update(['mount_path' => '/etc/yak']);
+    $incus = simulateIncus([$name], $name);
+
+    expect($this->clones->refresh($this->thread, $this->repository, 'c'))->toBe(DatasetRefresh::Kept)
+        ->and(countRan('volume copy'))->toBe(0);
+});
+
+it('says whether a copy was settled, and leaves settled_at empty until one works', function () {
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'c');
+    $incus = simulateIncus();
+    $incus->failOnce = ['stat -c %U'];
+
+    expect($this->clones->settleStarted($this->thread, 'c'))->toBeFalse()
+        ->and(DatasetClone::first()->settled_at)->toBeNull()
+        ->and($this->clones->settleStarted($this->thread, 'c'))->toBeTrue()
+        ->and(DatasetClone::first()->settled_at)->not->toBeNull();
 });

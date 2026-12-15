@@ -27,12 +27,12 @@ afterEach(function () {
 
 function commandConfig(array $secrets = ['STORE_PASSWORD']): DatasetConfig
 {
-    return DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data', 'command' => '.yak/data.sh', 'secrets' => $secrets]);
+    return DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data/geo', 'command' => '.yak/data.sh', 'secrets' => $secrets]);
 }
 
 function s3Config(): DatasetConfig
 {
-    return DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data', 'prefix' => 'data/acme', 'version_key' => 'data/acme/CURRENT']);
+    return DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data/geo', 'prefix' => 'data/acme', 'version_key' => 'data/acme/CURRENT']);
 }
 
 it('reads logins from the environment, and the config never holds them', function () {

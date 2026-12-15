@@ -19,7 +19,7 @@ beforeEach(function () {
     Queue::fake();
     config(['yak.sandbox.incus_pool' => 'tank', 'yak.threads.pool_watermark_percent' => 80]);
     putenv('YAK_DATASET_SECRET_DATA_TOKEN=token-value-1');
-    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: demo\n  mount_path: /data\n  command: .yak/data.sh\n  secrets: [DATA_TOKEN]\n"]);
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: demo\n  mount_path: /data/geo\n  command: .yak/data.sh\n  secrets: [DATA_TOKEN]\n"]);
     $this->repository = Repository::factory()->create(['slug' => 'demo']);
     $this->sandbox = new FakeDatasetSandbox;
     app()->instance(DatasetSandbox::class, $this->sandbox);

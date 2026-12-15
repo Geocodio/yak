@@ -42,7 +42,7 @@ it('exposes the s3 config keys with a path style default of true', function () {
 function datasetConfig(array $overrides = []): DatasetConfig
 {
     return DatasetConfig::fromArray($overrides + [
-        'name' => 'acme', 'mount_path' => '/data', 'command' => 'make download',
+        'name' => 'acme', 'mount_path' => '/data/geo', 'command' => 'make download',
         'version_file' => 'VERSION', 'secrets' => ['DATA_TOKEN', 'OTHER'], 'size_gb' => 10,
     ]);
 }
@@ -54,7 +54,7 @@ it('applies the migration twice without enabling an unapproved dataset', functio
     $repositoryId = Repository::factory()->create()->id;
     DB::table('datasets')->insert([
         'repository_id' => $repositoryId, 'name' => 'acme', 'source_prefix' => 'data/acme', 'version_key' => 'data/acme/CURRENT',
-        'mount_path' => '/data', 'declared_size_gb' => 7, 'volume_name' => 'yak-data-acme', 'created_at' => '2026-01-02 03:04:05', 'updated_at' => now(),
+        'mount_path' => '/data/geo', 'declared_size_gb' => 7, 'volume_name' => 'yak-data-acme', 'created_at' => '2026-01-02 03:04:05', 'updated_at' => now(),
     ]);
 
     $migration->up();
@@ -151,7 +151,7 @@ it('adds the sticky login mark and the settle columns, marks only rows fetched w
     $migration->down();
     $migration->down();
     $row = fn (array $attributes) => DB::table('datasets')->insertGetId($attributes + [
-        'repository_id' => Repository::factory()->create()->id, 'name' => 'acme', 'mount_path' => '/data',
+        'repository_id' => Repository::factory()->create()->id, 'name' => 'acme', 'mount_path' => '/data/geo',
         'volume_name' => 'yak-data-' . uniqid(), 'created_at' => now(), 'updated_at' => now(),
     ]);
     $s3 = $row(['source_prefix' => 'data/acme', 'version_key' => 'data/acme/CURRENT']);

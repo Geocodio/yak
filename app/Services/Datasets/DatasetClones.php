@@ -20,6 +20,15 @@ use Throwable;
  */
 class DatasetClones
 {
+    /** A data step starts no slow command that would end after this many seconds. */
+    public const DATA_STEP_SECONDS = 300;
+
+    /** The limit of a slow Incus command (clone, delete, snapshot). */
+    private const SLOW_SECONDS = 120;
+
+    /** The time the running data step must end by, as a timestamp. */
+    private ?int $deadline = null;
+
     public function __construct(
         private readonly DatasetVolumes $volumes,
         private readonly DatasetVersions $versions,
@@ -31,9 +40,23 @@ class DatasetClones
      */
     public function attach(Thread|BranchDeployment $owner, Repository $repository, string $container): ?DatasetClone
     {
+        $ownsDeadline = $this->deadline === null;
+        $this->deadline ??= now()->getTimestamp() + self::DATA_STEP_SECONDS;
+
+        try {
+            return $this->attachWithinDeadline($owner, $repository, $container);
+        } finally {
+            if ($ownsDeadline) {
+                $this->deadline = null;
+            }
+        }
+    }
+
+    private function attachWithinDeadline(Thread|BranchDeployment $owner, Repository $repository, string $container): ?DatasetClone
+    {
         $dataset = Dataset::where('repository_id', $repository->id)->first();
 
-        if ($dataset === null || $dataset->current_version_id === null || ! $this->ownsDataset($owner, $repository) || $dataset->isWithheld()) {
+        if ($dataset === null || $dataset->current_version_id === null || ! $this->ownsDataset($owner, $repository) || $dataset->isWithheld() || ! $this->hasAllowedPath($owner, $dataset)) {
             return null;
         }
 
@@ -41,6 +64,7 @@ class DatasetClones
 
         if ($existing !== null && $existing->destroyed_at === null) {
             try {
+                $this->detachQuietly($existing->container_name);
                 $this->volumes->detach($container);
                 $this->deleteBothNames($owner);
                 $existing->update(['destroyed_at' => now()]);
@@ -66,7 +90,18 @@ class DatasetClones
      *
      * @throws DatasetCommandFailed
      */
-    public function refresh(Thread|BranchDeployment $owner, Repository $repository, string $container, bool $mayChangeData = true): DatasetRefresh
+    public function refresh(Thread|BranchDeployment $owner, Repository $repository, string $container, bool $mayChangeData = true, ?int $deadline = null): DatasetRefresh
+    {
+        $this->deadline = $deadline ?? now()->getTimestamp() + self::DATA_STEP_SECONDS;
+
+        try {
+            return $this->refreshWithinDeadline($owner, $repository, $container, $mayChangeData);
+        } finally {
+            $this->deadline = null;
+        }
+    }
+
+    private function refreshWithinDeadline(Thread|BranchDeployment $owner, Repository $repository, string $container, bool $mayChangeData): DatasetRefresh
     {
         $dataset = Dataset::where('repository_id', $repository->id)->first();
         $row = $this->rowFor($owner);
@@ -82,7 +117,7 @@ class DatasetClones
             return DatasetRefresh::None;
         }
 
-        if ($hasCopy && ! $isWithheld && (! $mayChangeData || $this->copyIsCurrent($row, $dataset))) {
+        if ($hasCopy && ! $isWithheld && (! $mayChangeData || $this->copyIsCurrent($row, $dataset, $container))) {
             return DatasetRefresh::Kept;
         }
 
@@ -106,7 +141,15 @@ class DatasetClones
             return DatasetRefresh::None;
         }
 
+        if (! $this->hasAllowedPath($owner, $dataset)) {
+            return $hasCopy ? DatasetRefresh::Kept : DatasetRefresh::None;
+        }
+
         try {
+            if ($hasCopy && $row->container_name !== $container) {
+                return $this->attach($owner, $repository, $container) === null ? DatasetRefresh::None : DatasetRefresh::Replaced;
+            }
+
             return $hasCopy ? $this->replace($owner, $row, $dataset, $container) : $this->attachFresh($owner, $dataset, $container);
         } catch (Throwable $failure) {
             $this->logFailure('Dataset refresh failed; the sandbox starts as it is', $owner, $failure);
@@ -129,7 +172,7 @@ class DatasetClones
 
         $dataset = $row->version->dataset;
 
-        if (! $dataset->isWithheld() && $this->copyIsCurrent($row, $dataset)) {
+        if (! $dataset->isWithheld() && $this->copyIsCurrent($row, $dataset, $row->container_name)) {
             return false;
         }
 
@@ -185,12 +228,12 @@ class DatasetClones
      * inside the workspace stays out of git. Runs after every start until it worked once; a failure is logged and
      * never fails the start.
      */
-    public function settleStarted(Thread|BranchDeployment $owner, string $container): void
+    public function settleStarted(Thread|BranchDeployment $owner, string $container): bool
     {
         $row = $this->rowFor($owner);
 
         if ($row === null || $row->destroyed_at !== null || $row->settled_at !== null) {
-            return;
+            return $row !== null && $row->destroyed_at === null;
         }
 
         $mountPath = rtrim($row->mount_path ?? $row->version->dataset->mount_path, '/');
@@ -205,8 +248,12 @@ class DatasetClones
             }
 
             $row->update(['settled_at' => now()]);
+
+            return true;
         } catch (Throwable $failure) {
             $this->logFailure('Could not settle the data copy after the start', $owner, $failure);
+
+            return false;
         }
     }
 
@@ -244,6 +291,7 @@ class DatasetClones
     private function giveCopy(Thread|BranchDeployment $owner, Dataset $dataset, DatasetVersion $version, string $container, string $cloneVolume): ?DatasetClone
     {
         try {
+            $this->mustHaveTime(self::SLOW_SECONDS);
             $this->volumes->clone($dataset->volume_name, $version->version, $cloneVolume);
             $this->volumes->attach($container, $cloneVolume, $dataset->mount_path);
 
@@ -296,6 +344,8 @@ class DatasetClones
         $oldVersion = $row->version;
         $newVersion = $dataset->currentVersion()->firstOrFail();
 
+        $this->mustHaveTime(self::SLOW_SECONDS);
+
         // A volume of that name is left from a run that stopped. When it is in use it is the disk of this container.
         if (! $this->volumes->deleteVolumeUnlessInUse($next)) {
             $this->volumes->detach($container);
@@ -304,6 +354,7 @@ class DatasetClones
         }
 
         try {
+            $this->mustHaveTime(self::SLOW_SECONDS);
             $this->volumes->clone($dataset->volume_name, $newVersion->version, $next);
             $this->volumes->detach($container);
         } catch (Throwable $failure) {
@@ -346,6 +397,7 @@ class DatasetClones
     {
         try {
             $owner === null ? $this->volumes->deleteVolume($volume) : $this->deleteBothNames($owner);
+            $this->mustHaveTime(self::SLOW_SECONDS);
             $this->versions->releaseVersion($version);
         } catch (Throwable $failure) {
             Log::warning('Could not delete an old dataset copy; the sweep tries again', ['volume' => $volume, 'error' => $this->volumes->scrub($failure->getMessage())]);
@@ -356,15 +408,53 @@ class DatasetClones
     {
         $plain = DatasetClone::volumeNameFor($owner);
 
+        $this->mustHaveTime(self::SLOW_SECONDS);
         $this->volumes->deleteVolume($plain);
+        $this->mustHaveTime(self::SLOW_SECONDS);
         $this->volumes->deleteVolume($plain . DatasetClone::NEXT_SUFFIX);
     }
 
-    /** The version is the current one (or the dataset has none yet) and the mount path is the one that was attached. */
-    private function copyIsCurrent(DatasetClone $row, Dataset $dataset): bool
+    /** The version is the current one (or the dataset has none yet), the mount path is the one that was attached and the row names this container. */
+    private function copyIsCurrent(DatasetClone $row, Dataset $dataset, string $container): bool
     {
-        return ($dataset->current_version_id === null || $row->dataset_version_id === $dataset->current_version_id)
+        return $row->container_name === $container
+            && ($dataset->current_version_id === null || $row->dataset_version_id === $dataset->current_version_id)
             && ($row->mount_path === null || $row->mount_path === $dataset->mount_path);
+    }
+
+    /** A mount path that no longer passes the rule gets no copy; the reason is logged. */
+    private function hasAllowedPath(Thread|BranchDeployment $owner, Dataset $dataset): bool
+    {
+        if (DatasetConfig::isAllowedMountPath($dataset->mount_path)) {
+            return true;
+        }
+
+        Log::warning('The mount path of a dataset is not allowed; the sandbox starts without the dataset', ['owner' => $owner->getMorphClass() . ':' . $owner->getKey(), 'dataset' => $dataset->id, 'mount_path' => $dataset->mount_path]);
+
+        return false;
+    }
+
+    private function detachQuietly(string $container): void
+    {
+        try {
+            $this->volumes->detach($container);
+        } catch (DatasetCommandFailed) {
+            // The container is gone or has no such disk; deleting the volume tells whether it is still in use.
+        }
+    }
+
+    /** Whether a slow command of `$seconds` still fits before the deadline of the data step. Without a deadline it always does. */
+    private function hasTime(int $seconds): bool
+    {
+        return $this->deadline === null || now()->getTimestamp() + $seconds <= $this->deadline;
+    }
+
+    /** @throws DatasetCommandFailed */
+    private function mustHaveTime(int $seconds): void
+    {
+        if (! $this->hasTime($seconds)) {
+            throw DatasetCommandFailed::for('data step deadline', 0, 'The data step ran out of time; the next start tries again.');
+        }
     }
 
     private function hasLiveCopy(Thread|BranchDeployment $owner): bool

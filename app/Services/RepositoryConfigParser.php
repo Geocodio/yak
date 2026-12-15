@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Services\Datasets\DatasetConfig;
 use Closure;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -162,32 +163,12 @@ class RepositoryConfigParser
         return ['data' => null, 'errors' => $errors];
     }
 
-    private const SYSTEM_FOLDERS = ['bin', 'boot', 'dev', 'etc', 'home', 'lib', 'lib32', 'lib64', 'libx32', 'proc', 'root', 'run', 'sbin', 'sys', 'tmp', 'usr', 'var'];
-
-    /** The mount path must not cover the checkout, the results folder or a system folder. */
+    /** The mount path must be strictly inside one of the places that hold data. */
     private function mountPathRule(): Closure
     {
         return function (string $attribute, mixed $value, Closure $fail): void {
-            if (! is_string($value)) {
-                return;
-            }
-
-            if (str_ends_with($value, '/') && $value !== '/') {
-                $fail('The mount path must not end in a slash.');
-
-                return;
-            }
-
-            foreach (['/', '/workspace', '/results'] as $reserved) {
-                if ($value === $reserved || ($value !== '/' && str_starts_with($reserved . '/', $value . '/'))) {
-                    $fail('The mount path must not be /, /workspace, /results or a folder that holds one of them.');
-
-                    return;
-                }
-            }
-
-            if (in_array(explode('/', $value)[1] ?? '', self::SYSTEM_FOLDERS, true)) {
-                $fail('The mount path must not start in a system folder (' . implode(', ', self::SYSTEM_FOLDERS) . ').');
+            if (is_string($value) && ! DatasetConfig::isAllowedMountPath($value)) {
+                $fail('The mount path must be a folder inside /workspace, /data, /mnt or /srv (never one of them itself), with plain folder names that do not start with a dot, no trailing slash and at most 200 characters, for example /data/geo.');
             }
         };
     }
@@ -209,7 +190,7 @@ class RepositoryConfigParser
                 'co_owner_gate.mode' => ['sometimes', Rule::in(['off', 'enforce'])],
                 'data' => ['sometimes', 'array'],
                 'data.name' => ['required_with:data', 'string', 'max:40', 'regex:/^[A-Za-z0-9][A-Za-z0-9 _-]*$/D'],
-                'data.mount_path' => ['required_with:data', 'string', 'max:200', 'regex:#^/(?!.*\.\.)(?!.*//)(?!.*/\.(/|$))[A-Za-z0-9_./-]+$#D', $this->mountPathRule()],
+                'data.mount_path' => ['required_with:data', 'string', $this->mountPathRule()],
                 'data.command' => ['exclude_without:data', 'required_without:data.prefix', 'prohibits:data.prefix,data.version_key', 'string', 'max:500'],
                 'data.prefix' => ['exclude_without:data', 'required_without:data.command', 'prohibits:data.version_file,data.secrets', 'string', 'max:500', 'regex:' . self::OBJECT_KEY],
                 'data.version_key' => ['required_with:data.prefix', 'string', 'max:500', 'regex:' . self::OBJECT_KEY],

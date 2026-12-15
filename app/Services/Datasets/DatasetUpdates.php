@@ -56,7 +56,7 @@ class DatasetUpdates
 {
     private const PUBLIC_LOGIN = 'A public repository cannot use a login for its data.';
 
-    private const PUBLIC_HAD_LOGIN = 'The data was downloaded with a login, so a public repository cannot use it. To start over, an admin removes the dataset, and the volume goes with it.';
+    private const PUBLIC_HAD_LOGIN = 'The data was downloaded with a login, so a public repository cannot use it. Make the repository private to use it again.';
 
     private const LOCK_SECONDS = 1200;
 

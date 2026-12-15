@@ -29,8 +29,12 @@ class DeploymentContainerManager
     /** Ceiling for `incus start` and for `incus delete`, which unwinds ZFS datasets. */
     private const LIFECYCLE_TIMEOUT = 300;
 
-    /** Longer than the commands inside: the data step (840 s at most) and `incus start` (300 s). A killed worker blocks starts of the preview until it expires. */
-    private const LOCK_SECONDS = 1500;
+    /**
+     * Longer than the work inside the lock: the lock wait and data step (360 s at most, one deadline), `incus start`
+     * (300 s) and the settle step (60 s). A killed worker blocks starts of the preview until it expires.
+     * The watchdog treats a preview that has been Starting longer than this as stuck.
+     */
+    public const LOCK_SECONDS = 1500;
 
     /** Ceiling for cheap metadata reads and config pokes. */
     private const QUERY_TIMEOUT = 30;
@@ -118,27 +122,29 @@ class DeploymentContainerManager
         $this->removePrivateAccessOfPublicRepo($deployment);
 
         // The container lock covers every start of a preview, so the data swap and the start cannot interleave. A held
-        // lock is a passing state: the start waits for it a few times, and goes on without it only when the container
-        // runs already. When the tries are used up it fails with a sentence.
+        // lock is a passing state: the start waits for it, status checks included, for at most the lock budget, and goes
+        // on without it only when the container runs already. Then it fails with a sentence.
+        $startedAt = now()->getTimestamp();
         $lock = Cache::lock($this->containerLockName($deployment), self::LOCK_SECONDS);
         $holdsLock = false;
         $result = null;
-        $attempts = max(1, (int) config('yak.deployments.container_lock_attempts', 4));
-
         $isRunning = false;
+        $block = (int) config('yak.deployments.container_lock_wait_seconds', 15);
+        $budget = (int) config('yak.deployments.container_lock_budget_seconds', 120);
 
-        for ($attempt = 1; $attempt <= $attempts && ! $holdsLock && ! $isRunning; $attempt++) {
+        do {
             $holdsLock = $this->holds($lock);
             $isRunning = ! $holdsLock && $this->datasetClones->isRunning($deployment->container_name);
-        }
+        } while (! $holdsLock && ! $isRunning && now()->getTimestamp() - $startedAt + $block + self::QUERY_TIMEOUT <= $budget);
 
         if (! $holdsLock && ! $isRunning) {
-            throw new RuntimeException("The container {$deployment->container_name} is busy with another change; it did not become free after {$attempts} tries.");
+            throw new RuntimeException("The container {$deployment->container_name} is busy with another change; it did not become free within {$budget} seconds.");
         }
 
         try {
             if ($holdsLock) {
-                $this->datasetClones->refresh($deployment, $deployment->repository, $deployment->container_name);
+                // The lock wait and the data step share one deadline, so both stay inside the job's time.
+                $this->datasetClones->refresh($deployment, $deployment->repository, $deployment->container_name, deadline: $startedAt + DatasetClones::DATA_STEP_SECONDS);
                 $result = Process::timeout(self::LIFECYCLE_TIMEOUT)->run("incus start {$deployment->container_name}");
             }
         } finally {
@@ -155,6 +161,9 @@ class DeploymentContainerManager
         ) {
             throw new RuntimeException("Failed to start container: {$result->errorOutput()}");
         }
+
+        // Right after the start; a container that is not ready for commands yet is tried again after the probe.
+        $isSettled = $this->datasetClones->settleStarted($deployment, $deployment->container_name);
 
         if ($manifest->coldStart !== '') {
             $this->exec($deployment, 'cold_start', $manifest->coldStart, $manifest->coldStartTimeoutSeconds);
@@ -173,8 +182,9 @@ class DeploymentContainerManager
             $manifest->healthProbeTimeoutSeconds,
         );
 
-        // The probe waited until the container answers, which an exec needs too.
-        $this->datasetClones->settleStarted($deployment, $deployment->container_name);
+        if (! $isSettled) {
+            $this->datasetClones->settleStarted($deployment, $deployment->container_name);
+        }
 
         return $ip;
     }
@@ -182,7 +192,7 @@ class DeploymentContainerManager
     private function holds(Lock $lock): bool
     {
         try {
-            return (bool) $lock->block((int) config('yak.deployments.container_lock_wait_seconds', 30));
+            return (bool) $lock->block((int) config('yak.deployments.container_lock_wait_seconds', 15));
         } catch (LockTimeoutException) {
             return false;
         }

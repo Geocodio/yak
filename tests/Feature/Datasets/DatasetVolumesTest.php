@@ -23,8 +23,8 @@ it('builds the exact argv for each operation', function (string $method, array $
     'delete snapshot' => ['deleteSnapshot', ['yak-data-a', 'v1'], 'incus storage volume snapshot delete tank yak-data-a v1'],
     'delete volume' => ['deleteVolume', ['yak-data-a'], 'incus storage volume delete tank yak-data-a'],
     'clone' => ['clone', ['yak-data-a', 'v1', 'yak-clone-thread-3'], 'incus storage volume copy tank/yak-data-a/v1 tank/yak-clone-thread-3'],
-    'attach' => ['attach', ['c1', 'vol', '/data'], 'incus config device add c1 data disk pool=tank source=vol path=/data'],
-    'attach read only' => ['attach', ['c1', 'vol', '/data', true], 'incus config device add c1 data disk pool=tank source=vol path=/data readonly=true'],
+    'attach' => ['attach', ['c1', 'vol', '/data/geo'], 'incus config device add c1 data disk pool=tank source=vol path=/data/geo'],
+    'attach read only' => ['attach', ['c1', 'vol', '/data/geo', true], 'incus config device add c1 data disk pool=tank source=vol path=/data/geo readonly=true'],
     'detach' => ['detach', ['c1'], 'incus config device remove c1 data'],
 ]);
 
@@ -138,7 +138,7 @@ it('gives quick commands 30 seconds and slow ones 120 seconds', function () {
 
     $volumes->instanceStatus('c');
     $volumes->detach('c');
-    $volumes->attach('c', 'v', '/data');
+    $volumes->attach('c', 'v', '/data/geo');
     $volumes->volumeExists('v');
     $volumes->deleteVolume('v');
     $volumes->deleteVolumeUnlessInUse('v');
@@ -149,7 +149,7 @@ it('gives quick commands 30 seconds and slow ones 120 seconds', function () {
     expect($limits)->toBe([
         'incus info c' => 30,
         'incus config device remove c data' => 30,
-        'incus config device add c data disk pool=tank source=v path=/data' => 30,
+        'incus config device add c data disk pool=tank source=v path=/data/geo' => 30,
         'incus storage volume show tank v' => 30,
         'incus storage volume delete tank v' => 120,
         'incus storage volume snapshot delete tank v s' => 120,
