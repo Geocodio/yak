@@ -1,7 +1,7 @@
-import { BarChart3, Code2, DollarSign, Eye, Heart, ListChecks, MessageSquare, Rocket, Zap } from 'lucide-react';
+import { BarChart3, Code2, DollarSign, Eye, Gauge, Heart, ListChecks, MessageSquare, Rocket, Zap } from 'lucide-react';
 import type { NavItem } from '@/components/Sidebar';
 import { SETTINGS_SECTIONS } from '@/components/shell/settingsSections';
-import { analytics, costs, deployments, health, observations, prReviews, repos } from '@/routes';
+import { analytics, costs, deployments, health, observations, prReviews, repos, usageLimits } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
 import { log as threadLog } from '@/routes/threads';
 
@@ -21,6 +21,7 @@ export const OPERATIONS_ITEMS: NavItem[] = [
 export const INSIGHTS_ITEMS: NavItem[] = [
     { label: 'Analytics', icon: BarChart3, url: analytics.url() },
     { label: 'Costs', icon: DollarSign, url: costs.url() },
+    { label: 'Usage limits', icon: Gauge, url: usageLimits.url() },
     { label: 'Health', icon: Heart, url: health.url() },
 ];
 
@@ -63,6 +64,6 @@ type SectionCopy = { title: string; description: string; items?: NavItem[]; grou
 
 export const SECTION_COPY: Record<Exclude<RailSection, 'threads'>, SectionCopy> = {
     operations: { title: 'Operations', description: 'The repositories, previews and reviews Yak works across.', items: OPERATIONS_ITEMS },
-    insights: { title: 'Insights', description: 'How Yak is performing, what it costs and whether it is healthy.', items: INSIGHTS_ITEMS },
+    insights: { title: 'Insights', description: 'How Yak is performing, what it costs, how close it is to its limits and whether it is healthy.', items: INSIGHTS_ITEMS },
     settings: { title: 'Settings', description: '', groups: SETTINGS_PANEL_GROUPS },
 };

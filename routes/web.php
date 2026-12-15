@@ -152,6 +152,7 @@ use App\Http\Controllers\Threads\ThreadTaskActionController;
 use App\Http\Controllers\Threads\ThreadTeleportRequestController;
 use App\Http\Controllers\Threads\ThreadTitleController;
 use App\Http\Controllers\Threads\WipRescueDismissController;
+use App\Http\Controllers\UsageLimitsController;
 use App\Http\Controllers\VideoThemeAssetController;
 use App\Http\Controllers\WalkthroughController;
 use App\Http\Middleware\ClientProtocol;
@@ -207,6 +208,7 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('signed')
         ->name('task-attachments.show');
     Route::get('costs', CostDashboardController::class)->name('costs');
+    Route::get('usage-limits', UsageLimitsController::class)->name('usage-limits');
     Route::get('analytics', AnalyticsController::class)->name('analytics');
 
     Route::get('repos', [RepositoryController::class, 'index'])->name('repos');
