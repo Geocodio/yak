@@ -129,7 +129,7 @@ test('--review prints the script and the three-question checklist', async () => 
 
 test('--review prints a code-heavy warning and still exits 0', async () => {
   const script = validScript();
-  script.shots = script.shots.map((shot: any) => ({ ...shot, do: [{ code: 'app/X.php' }] }));
+  script.shots = script.shots.map((shot: any) => ({ ...shot, do: [{ code: 'app/X.php', lines: '1-5' }] }));
   const path = writeScript(script);
   const out = captureStdout();
   try {
