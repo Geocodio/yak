@@ -40,7 +40,7 @@ final class ThreadApiRequestsData
     {
         $manifest = app(ThreadPreviewDevServer::class)->cachedManifest($thread);
         $app = $manifest?->app($appName);
-        $requests = ThreadApiRequest::query()->where('thread_id', $thread->id)->where('is_kept', true)->with(['responses' => fn ($query) => $query->select(self::LIST_COLUMNS)->selectRaw('response_body IS NOT NULL AS has_body'), 'source:id,public_id,name'])->orderByDesc('id')->get();
+        $requests = ThreadApiRequest::query()->where('thread_id', $thread->id)->where('is_kept', true)->with(['responses' => fn ($query) => $query->notBaseBranch()->select(self::LIST_COLUMNS)->selectRaw('response_body IS NOT NULL AS has_body'), 'source:id,public_id,name'])->orderByDesc('id')->get();
         $people = self::people($requests->flatMap(fn (ThreadApiRequest $request): array => [$request->created_by_user_id, ...$request->responses->pluck('sent_by_user_id')->all()])->all());
 
         return [
@@ -70,7 +70,7 @@ final class ThreadApiRequestsData
      */
     public static function requestFor(ThreadApiRequest $request, ?string $responseId = null): array
     {
-        $query = $request->responses()->select(['id', 'public_id', 'method', 'path', 'parameters', 'headers', 'body', 'key_label']);
+        $query = $request->responses()->notBaseBranch()->select(['id', 'public_id', 'method', 'path', 'parameters', 'headers', 'body', 'key_label']);
         $response = $responseId === null ? $query->first() : $query->where('public_id', $responseId)->firstOrFail();
 
         return [

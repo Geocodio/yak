@@ -5,11 +5,14 @@ namespace App\Services\Threads\Api;
 use App\DataTransferObjects\ApiRequestInput;
 use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
+use App\Enums\ApiRequestSender;
+use App\Enums\ApiResponseState;
 use App\Enums\ThreadOwnerSide;
 use App\Exceptions\ApiRequestRefused;
 use App\Jobs\Threads\ExpireApiRequestToolCallJob;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadApiRequest;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\ThreadTurns;
@@ -90,6 +93,10 @@ class ApiRequestToolRouter implements YakToolRouter
                     throw new ApiRequestRefused('The default branch only gets GET requests in a recording.');
                 }
 
+                if (! $this->hasAnsweredSend($thread, $name, $app)) {
+                    throw new ApiRequestRefused('Send this request to this branch first, then to the default branch.');
+                }
+
                 $baseFingerprint = 'base:' . $this->defaultBranchSha($thread);
             }
 
@@ -103,8 +110,18 @@ class ApiRequestToolRouter implements YakToolRouter
         return YakToolResult::pending();
     }
 
+    /** A base send adds to a kept request of this branch that has an answer; it never makes a request. */
+    private function hasAnsweredSend(Thread $thread, string $name, ?string $app): bool
+    {
+        return ThreadApiRequest::query()
+            ->where(['thread_id' => $thread->id, 'app' => app(ApiRequests::class)->appNamed($thread, $app), 'created_by' => ApiRequestSender::Yak->value, 'name' => $name, 'is_kept' => true])
+            ->whereHas('responses', fn ($query) => $query->notBaseBranch()->where('state', ApiResponseState::Answered->value))
+            ->exists();
+    }
+
     /**
-     * The commit of the default branch in the primary checkout, as the sandbox last fetched it.
+     * The commit of the default branch in the primary checkout, as the sandbox last fetched it. It is the fetched
+     * `origin/<default>` ref, so it may differ from what the app on the second port runs if the sandbox fetched in between.
      *
      * @throws ApiRequestRefused when it cannot be read: nothing is guessed
      */

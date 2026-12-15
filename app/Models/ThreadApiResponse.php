@@ -7,6 +7,7 @@ use App\Enums\ApiResponseState;
 use App\Models\Concerns\HasPublicId;
 use Carbon\CarbonImmutable;
 use Database\Factories\ThreadApiResponseFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -61,6 +62,17 @@ class ThreadApiResponse extends Model
         static::creating(function (self $response): void {
             $response->thread_id = ThreadApiRequest::query()->whereKey($response->thread_api_request_id)->value('thread_id');
         });
+    }
+
+    /**
+     * Responses sent to the default branch for a walkthrough recording (`base:<sha>`) are for the export only: the
+     * panel, the cards, the notes and the comparisons never show them.
+     *
+     * @param  Builder<ThreadApiResponse>  $query
+     */
+    public function scopeNotBaseBranch(Builder $query): void
+    {
+        $query->where(fn (Builder $inner) => $inner->whereNull($query->qualifyColumn('code_fingerprint'))->orWhere($query->qualifyColumn('code_fingerprint'), 'not like', 'base:%'));
     }
 
     /**

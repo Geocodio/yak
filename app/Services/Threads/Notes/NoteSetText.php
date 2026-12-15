@@ -146,7 +146,7 @@ final class NoteSetText
             }
         }
 
-        $responses = $responseIds === [] ? collect() : ThreadApiResponse::query()->whereIn('public_id', $responseIds)->get()->keyBy('public_id');
+        $responses = $responseIds === [] ? collect() : ThreadApiResponse::query()->notBaseBranch()->whereIn('public_id', $responseIds)->get()->keyBy('public_id');
 
         foreach ($card['notes'] as $note) {
             if ($note['surface'] === 'api_response') {

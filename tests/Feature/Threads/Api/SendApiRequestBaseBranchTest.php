@@ -7,12 +7,15 @@ use App\Enums\ApiResponseState;
 use App\Enums\RepositoryRole;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
+use App\Http\Resources\ThreadApiRequestsData;
 use App\Jobs\Threads\SendApiRequestJob;
 use App\Models\Repository;
 use App\Models\TaskRun;
+use App\Models\ThreadApiRequest;
 use App\Models\ThreadApiResponse;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
+use App\Services\Threads\Api\ApiRequestCards;
 use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Api\ApiRequestToolRouter;
 use App\Services\Threads\Api\ApiTestKey;
@@ -56,13 +59,13 @@ function routeBase(array $input = []): YakToolResult
 
 it('stores a base send on the same request with the default branch sha', function () {
     recordingTurn($this->run);
+    sendNormalAndAnswer();
     app(SandboxManager::class)->queueExecResult(Process::result(BASE_SHA . "\n"));
 
-    routeBase(['base_branch_port' => 3100]);
-    $normal = routeBase(['base_branch_port' => null]);
+    $normal = routeBase(['base_branch_port' => 3100]);
 
-    $rows = ThreadApiResponse::query()->orderBy('id')->get();
-    $exec = collect(app(SandboxManager::class)->calls)->firstWhere('operation', 'exec');
+    $rows = ThreadApiResponse::query()->orderByDesc('id')->get();
+    $exec = collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->last();
 
     expect($normal->isError)->toBeFalse()
         ->and($rows)->toHaveCount(2)
@@ -112,9 +115,10 @@ it('refuses when the default branch sha cannot be found', function () {
 
 it('the job sends a base row to 127.0.0.1 on its port and keeps its fingerprint', function () {
     recordingTurn($this->run);
+    sendNormalAndAnswer();
     app(SandboxManager::class)->queueExecResult(Process::result(BASE_SHA . "\n"));
     routeBase(['base_branch_port' => 3100]);
-    $row = ThreadApiResponse::query()->firstOrFail();
+    $row = ThreadApiResponse::query()->latest('id')->firstOrFail();
     $row->update(['state' => ApiResponseState::Queued]);
 
     $seen = [];
@@ -135,4 +139,51 @@ it('the job sends a base row to 127.0.0.1 on its port and keeps its fingerprint'
     expect($seen)->toBe(['port' => 3100, 'host' => null])
         ->and($row->fresh()->code_fingerprint)->toBe('base:' . BASE_SHA)
         ->and($row->fresh()->state)->toBe(ApiResponseState::Answered);
+});
+
+function sendNormalAndAnswer(): ThreadApiResponse
+{
+    routeBase(['base_branch_port' => null]);
+    $row = ThreadApiResponse::query()->latest('id')->firstOrFail();
+    app(ApiRequests::class)->conclude($row, $row->state, ApiResponseState::Answered, ['status' => 200, 'response_body' => '{}', 'body_bytes' => 2, 'code_fingerprint' => 'new-code']);
+
+    return $row->fresh();
+}
+
+it('refuses a base send under a name with no answered send on this branch', function () {
+    recordingTurn($this->run);
+    app(SandboxManager::class)->queueExecResult(Process::result(BASE_SHA . "\n"));
+
+    $result = routeBase();
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->content)->toBe('Send this request to this branch first, then to the default branch.')
+        ->and(ThreadApiRequest::query()->count())->toBe(0);
+});
+
+it('keeps the base response out of the card, the panel and the notes', function () {
+    recordingTurn($this->run);
+    $normal = sendNormalAndAnswer();
+    app(SandboxManager::class)->queueExecResult(Process::result(BASE_SHA . "\n"));
+    routeBase();
+    $base = ThreadApiResponse::query()->latest('id')->firstOrFail();
+    app(ApiRequests::class)->conclude($base, $base->state, ApiResponseState::Answered, ['status' => 500, 'response_body' => '{}', 'body_bytes' => 2]);
+
+    $lines = app(ApiRequestCards::class)->cardFor($this->thread, $this->run->id);
+    $panel = ThreadApiRequestsData::for($this->thread);
+
+    expect(json_encode($lines))->not->toContain($base->public_id)->not->toContain('"isStale":true')->toContain('"status":200')
+        ->and(json_encode($panel))->toContain($normal->public_id)->not->toContain($base->public_id)
+        ->and(ThreadApiResponse::query()->notBaseBranch()->count())->toBe(1)
+        ->and(ThreadApiResponse::query()->count())->toBe(2);
+});
+
+it('queues a base send at once without waking the preview', function () {
+    recordingTurn($this->run);
+    sendNormalAndAnswer();
+    app(SandboxManager::class)->queueExecResult(Process::result(BASE_SHA . "\n"));
+    routeBase();
+
+    expect(ThreadApiResponse::query()->latest('id')->firstOrFail()->state)->toBe(ApiResponseState::Queued);
+    Queue::assertPushed(SendApiRequestJob::class);
 });

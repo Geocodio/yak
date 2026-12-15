@@ -552,7 +552,13 @@ class ApiRequests
 
         if ($isNew) {
             $this->publish($thread);
-            $this->advance($thread);
+
+            if ($response->base_branch_port === null) {
+                $this->advance($thread);
+            } elseif ($this->move($response, ApiResponseState::Waiting, ApiResponseState::Queued)) {
+                // The default branch runs on its own port: the preview of this branch is neither woken nor waited for.
+                $this->startNext($thread);
+            }
         }
 
         return $response->fresh() ?? $response;
