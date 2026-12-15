@@ -1,4 +1,3 @@
-import type { ActionRun } from '@/types/async';
 import type { StepView } from '@/components/activity/types';
 import type { ModelFamily, PickerAccount } from '@/types/claudeAccounts';
 import type { AttachmentData, QuestionData } from '@/types/tasks';

@@ -5,6 +5,7 @@ import { DESKTOP_SESSION_NOTICE } from "@/lib/desktopSession";
 import { useRouterAction } from "@/lib/useRouterAction";
 import { connect, disconnect } from "@/routes/settings/github";
 import type { ProfileData } from "@/types/settings";
+import type { SharedProps } from "@/types/shared";
 
 function GitHubMark() {
     return (
@@ -75,7 +76,7 @@ export function GitHubAccountCard({
 }) {
     const action = useRouterAction();
     const errors = usePage().props.errors as Errors;
-    const taken = usePage().props.userActionRuns?.["github.connect"];
+    const taken = (usePage<SharedProps>().props.userActionRuns ?? {})["github.connect"];
     const takenResult =
         taken?.status === "failed"
             ? (taken.result?.taken as { name: string; login: string } | undefined)

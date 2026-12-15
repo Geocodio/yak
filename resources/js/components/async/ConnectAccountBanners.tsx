@@ -92,7 +92,8 @@ function Banner({ provider, run }: { provider: Provider; run: ActionRun }) {
  * code, so every page can show "Connecting…", the result, or the reason with Try again.
  */
 export function ConnectAccountBanners() {
-    const { userActionRuns: runs, auth } = usePage<SharedProps>().props;
+    const { userActionRuns, auth } = usePage<SharedProps>().props;
+    const runs = userActionRuns ?? undefined;
     const hasConnectRun = runs !== undefined && PROVIDERS.some((provider) => runs[provider.kind] !== undefined);
 
     // Only a page that just came back from a provider listens; every other page stays off the channel.
