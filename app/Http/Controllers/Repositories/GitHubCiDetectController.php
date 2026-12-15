@@ -20,7 +20,7 @@ class GitHubCiDetectController extends Controller
     {
         $fullName = $request->string('full_name')->toString();
 
-        if (preg_match('#^[\w.-]+/[\w.-]+$#', $fullName) !== 1 || (int) config('yak.channels.github.installation_id') === 0) {
+        if (preg_match('#^[A-Za-z0-9-]+/[\w.-]+$#', $fullName) !== 1 || (int) config('yak.channels.github.installation_id') === 0) {
             return response()->json(['ciSystem' => 'none', 'state' => 'ready']);
         }
 
