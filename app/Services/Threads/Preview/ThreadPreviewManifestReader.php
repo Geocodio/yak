@@ -6,6 +6,7 @@ use App\DataTransferObjects\PreviewManifest;
 use App\DataTransferObjects\ThreadPreviewManifestResult;
 use App\Models\Thread;
 use App\Services\RepositoryConfigParser;
+use App\Services\Threads\Api\TimeLimit;
 use App\Services\Threads\Contracts\SandboxManager;
 
 /**
@@ -19,9 +20,15 @@ class ThreadPreviewManifestReader
         private RepositoryConfigParser $parser,
     ) {}
 
-    public function read(Thread $thread): ThreadPreviewManifestResult
+    /**
+     * @param  int|null  $limitSeconds  ends the read at this limit inside the sandbox (TimeLimit) when set
+     */
+    public function read(Thread $thread, ?int $limitSeconds = null): ThreadPreviewManifestResult
     {
-        $result = $this->sandboxes->exec($thread, ['cat', $this->workspacePath($thread) . '/.yak/preview.yml']);
+        $command = ['cat', $this->workspacePath($thread) . '/.yak/preview.yml'];
+        $result = $limitSeconds === null
+            ? $this->sandboxes->exec($thread, $command)
+            : $this->sandboxes->exec($thread, TimeLimit::command($limitSeconds, $command), null, [], TimeLimit::hostSeconds($limitSeconds));
 
         if ($result->failed()) {
             return ThreadPreviewManifestResult::missing();

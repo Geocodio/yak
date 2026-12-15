@@ -4,6 +4,9 @@ namespace App\Http\Requests\Threads;
 
 use App\Http\Requests\Concerns\AuthorizesThreadDriving;
 use App\Models\Thread;
+use App\Models\ThreadApiRequest;
+use App\Services\Threads\Preview\ThreadPreviewDevServer;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -25,7 +28,7 @@ class SendApiRequestRequest extends FormRequest
         return [
             'clientKey' => ['required', 'uuid'],
             'requestId' => ['nullable', 'string', Rule::exists('thread_api_requests', 'public_id')->where('thread_id', $thread instanceof Thread ? $thread->id : 0)],
-            'app' => ['nullable', 'string', 'max:50'],
+            'app' => ['nullable', 'string', 'max:50', fn (string $attribute, mixed $value, Closure $fail) => $this->isKnownApp($thread, $value) ? null : $fail('This app is not in the preview settings of this branch.')],
             'method' => ['required', 'string'],
             'path' => ['required', 'string'],
             'parameters' => ['nullable', 'array'],
@@ -33,6 +36,25 @@ class SendApiRequestRequest extends FormRequest
             'body' => ['nullable', 'string'],
             'keyLabel' => ['nullable', 'string'],
         ];
+    }
+
+    /**
+     * The request's own app, or an app of the manifest. While the manifest is not cached any plain app name passes,
+     * and the send itself ends with a sentence when the app is not there.
+     */
+    private function isKnownApp(mixed $thread, mixed $app): bool
+    {
+        if (! $thread instanceof Thread || ! is_string($app)) {
+            return true;
+        }
+
+        if (is_string($this->input('requestId')) && ThreadApiRequest::query()->where('thread_id', $thread->id)->where('public_id', $this->input('requestId'))->where('app', $app)->exists()) {
+            return true;
+        }
+
+        $manifest = app(ThreadPreviewDevServer::class)->cachedManifest($thread);
+
+        return $manifest === null ? preg_match('/\A[a-z0-9]+(-[a-z0-9]+)*\z/', $app) === 1 : $manifest->app($app) !== null;
     }
 
     /**

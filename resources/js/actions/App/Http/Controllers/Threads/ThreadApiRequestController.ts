@@ -1,7 +1,72 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
+* @see \App\Http\Controllers\Threads\ThreadApiRequestController::show
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:56
+* @route '/threads/{thread}/api-requests/{apiRequest}'
+*/
+export const show = (args: { thread: string | { public_id: string }, apiRequest: string | { public_id: string } } | [thread: string | { public_id: string }, apiRequest: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: show.url(args, options),
+    method: 'get',
+})
+
+show.definition = {
+    methods: ["get","head"],
+    url: '/threads/{thread}/api-requests/{apiRequest}',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadApiRequestController::show
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:56
+* @route '/threads/{thread}/api-requests/{apiRequest}'
+*/
+show.url = (args: { thread: string | { public_id: string }, apiRequest: string | { public_id: string } } | [thread: string | { public_id: string }, apiRequest: string | { public_id: string } ], options?: RouteQueryOptions) => {
+    if (Array.isArray(args)) {
+        args = {
+            thread: args[0],
+            apiRequest: args[1],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        thread: typeof args.thread === 'object'
+        ? args.thread.public_id
+        : args.thread,
+        apiRequest: typeof args.apiRequest === 'object'
+        ? args.apiRequest.public_id
+        : args.apiRequest,
+    }
+
+    return show.definition.url
+            .replace('{thread}', parsedArgs.thread.toString())
+            .replace('{apiRequest}', parsedArgs.apiRequest.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadApiRequestController::show
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:56
+* @route '/threads/{thread}/api-requests/{apiRequest}'
+*/
+show.get = (args: { thread: string | { public_id: string }, apiRequest: string | { public_id: string } } | [thread: string | { public_id: string }, apiRequest: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: show.url(args, options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadApiRequestController::show
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:56
+* @route '/threads/{thread}/api-requests/{apiRequest}'
+*/
+show.head = (args: { thread: string | { public_id: string }, apiRequest: string | { public_id: string } } | [thread: string | { public_id: string }, apiRequest: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: show.url(args, options),
+    method: 'head',
+})
+
+/**
 * @see \App\Http\Controllers\Threads\ThreadApiRequestController::update
-* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:55
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:61
 * @route '/threads/{thread}/api-requests/{apiRequest}'
 */
 export const update = (args: { thread: string | { public_id: string }, apiRequest: string | { public_id: string } } | [thread: string | { public_id: string }, apiRequest: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -16,7 +81,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadApiRequestController::update
-* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:55
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:61
 * @route '/threads/{thread}/api-requests/{apiRequest}'
 */
 update.url = (args: { thread: string | { public_id: string }, apiRequest: string | { public_id: string } } | [thread: string | { public_id: string }, apiRequest: string | { public_id: string } ], options?: RouteQueryOptions) => {
@@ -46,7 +111,7 @@ update.url = (args: { thread: string | { public_id: string }, apiRequest: string
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadApiRequestController::update
-* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:55
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:61
 * @route '/threads/{thread}/api-requests/{apiRequest}'
 */
 update.patch = (args: { thread: string | { public_id: string }, apiRequest: string | { public_id: string } } | [thread: string | { public_id: string }, apiRequest: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -56,7 +121,7 @@ update.patch = (args: { thread: string | { public_id: string }, apiRequest: stri
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadApiRequestController::destroy
-* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:64
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:70
 * @route '/threads/{thread}/api-requests/{apiRequest}'
 */
 export const destroy = (args: { thread: string | { public_id: string }, apiRequest: string | { public_id: string } } | [thread: string | { public_id: string }, apiRequest: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -71,7 +136,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadApiRequestController::destroy
-* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:64
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:70
 * @route '/threads/{thread}/api-requests/{apiRequest}'
 */
 destroy.url = (args: { thread: string | { public_id: string }, apiRequest: string | { public_id: string } } | [thread: string | { public_id: string }, apiRequest: string | { public_id: string } ], options?: RouteQueryOptions) => {
@@ -101,7 +166,7 @@ destroy.url = (args: { thread: string | { public_id: string }, apiRequest: strin
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadApiRequestController::destroy
-* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:64
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:70
 * @route '/threads/{thread}/api-requests/{apiRequest}'
 */
 destroy.delete = (args: { thread: string | { public_id: string }, apiRequest: string | { public_id: string } } | [thread: string | { public_id: string }, apiRequest: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -237,7 +302,7 @@ store.post = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadApiRequestController::endpoints
-* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:72
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:78
 * @route '/threads/{thread}/api-endpoints'
 */
 export const endpoints = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -252,7 +317,7 @@ endpoints.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadApiRequestController::endpoints
-* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:72
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:78
 * @route '/threads/{thread}/api-endpoints'
 */
 endpoints.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -285,7 +350,7 @@ endpoints.url = (args: { thread: string | { public_id: string } } | [thread: str
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadApiRequestController::endpoints
-* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:72
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:78
 * @route '/threads/{thread}/api-endpoints'
 */
 endpoints.get = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -295,7 +360,7 @@ endpoints.get = (args: { thread: string | { public_id: string } } | [thread: str
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadApiRequestController::endpoints
-* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:72
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:78
 * @route '/threads/{thread}/api-endpoints'
 */
 endpoints.head = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -305,7 +370,7 @@ endpoints.head = (args: { thread: string | { public_id: string } } | [thread: st
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadApiRequestController::resetKeys
-* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:78
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:84
 * @route '/threads/{thread}/api-test-keys/reset'
 */
 export const resetKeys = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -320,7 +385,7 @@ resetKeys.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadApiRequestController::resetKeys
-* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:78
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:84
 * @route '/threads/{thread}/api-test-keys/reset'
 */
 resetKeys.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -353,7 +418,7 @@ resetKeys.url = (args: { thread: string | { public_id: string } } | [thread: str
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadApiRequestController::resetKeys
-* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:78
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:84
 * @route '/threads/{thread}/api-test-keys/reset'
 */
 resetKeys.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -361,6 +426,6 @@ resetKeys.post = (args: { thread: string | { public_id: string } } | [thread: st
     method: 'post',
 })
 
-const ThreadApiRequestController = { update, destroy, index, store, endpoints, resetKeys }
+const ThreadApiRequestController = { show, update, destroy, index, store, endpoints, resetKeys }
 
 export default ThreadApiRequestController

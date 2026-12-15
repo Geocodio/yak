@@ -23,12 +23,18 @@ use Throwable;
  * at a time limit inside the sandbox (TimeLimit). A file over 5 MB, one that does not parse and one without paths
  * answer `invalid` with a sentence; sending requests never depends on this.
  *
+ * A hostile file is bounded: a document budget for comparing with the merge base (an operation that does not fit has
+ * `isChanged` null, unknown), 20,000 nodes and 100 KB for each example, 5,000 options for a parameter, 2,000 endpoints
+ * and 2 MB for the whole answer; what is left out sets `isCut`. The file must be a plain file whose real path is
+ * under the checkout.
+ *
  * Only local `$ref` pointers are followed, each at most 20 hops, and a reference that points back at itself ends. The
  * parsed result is cached by the git blob hashes of the file in the working tree and at the merge base.
  *
- * @phpstan-type ApiEndpointParameter array{name: string, in: 'query'|'path'|'header', isRequired: bool, description: string, options: list<string>, isList: bool, isRepeated: bool, hint: string}
- * @phpstan-type ApiEndpoint array{method: string, path: string, summary: string, isChanged: bool, parameters: list<ApiEndpointParameter>, bodyTypes: list<string>, isUploadOnly: bool, bodyExamples: list<array{name: string, value: string}>}
- * @phpstan-type ApiEndpointsAnswer array{state: 'ready'|'none'|'invalid'|'asleep', file: ?string, error: ?string, endpoints: list<ApiEndpoint>}
+ * @phpstan-type ApiEndpointParameter array{name: string, in: 'query'|'path'|'header', isRequired: bool, description: string, options: list<string>, isOptionsCut: bool, isList: bool, isRepeated: bool, hint: string}
+ * @phpstan-type ApiBodyExample array{name: string, value: string, isCut: bool}
+ * @phpstan-type ApiEndpoint array{method: string, path: string, summary: string, isChanged: ?bool, parameters: list<ApiEndpointParameter>, bodyTypes: list<string>, isUploadOnly: bool, bodyExamples: list<ApiBodyExample>}
+ * @phpstan-type ApiEndpointsAnswer array{state: 'ready'|'none'|'invalid'|'asleep', file: ?string, error: ?string, isCut: bool, endpoints: list<ApiEndpoint>}
  */
 class OpenApiEndpoints
 {
@@ -47,17 +53,38 @@ class OpenApiEndpoints
 
     private const MAXIMUM_HOPS = 20;
 
-    /** The most nodes one operation is resolved to when it is compared with the merge base. */
-    private const NODE_BUDGET = 50000;
+    /** The most nodes all operations of one document are resolved to when they are compared with the merge base. */
+    private const DOCUMENT_BUDGET = 500000;
+
+    /** The most nodes one operation is resolved to; an operation over it is unknown, the others go on. */
+    private const OPERATION_BUDGET = 50000;
+
+    private const VALUE_NODES = 20000;
+
+    private const VALUE_BYTES = 102400;
+
+    private const MAXIMUM_OPTIONS = 5000;
+
+    private const MAXIMUM_ENDPOINTS = 2000;
+
+    private const MAXIMUM_ANSWER_BYTES = 2097152;
+
+    private const MAXIMUM_EXAMPLES = 50;
+
+    private const CACHE_VERSION = '1';
 
     private const SKELETON_LEVELS = 3;
 
     /** Arguments: the checkout, then the paths to try. Prints the path, the size and, when it fits, the file. */
     private const FIND_SCRIPT = <<<'BASH'
 cd "$1" || exit 125
+root=$(pwd -P) || exit 125
 shift
 for file in "$@"; do
+  [ -L "$file" ] && exit 4
   if [ -f "$file" ]; then
+    folder=$(cd "$(dirname "$file")" && pwd -P) || exit 4
+    case "$folder/" in "$root"/*) ;; *) exit 4 ;; esac
     size=$(wc -c < "$file") || exit 1
     printf '%s\n%s\n' "$file" "$size"
     [ "$size" -gt 5242880 ] || cat -- "$file" || exit 1
@@ -121,6 +148,10 @@ BASH;
             return $this->answer('none', null, $configured === null ? null : "The preview settings name {$configured}, but this branch has no such file.");
         }
 
+        if ($result->exitCode() === 4) {
+            return $this->answer('invalid', null, 'The OpenAPI file must be inside the repository, not a link to somewhere else.');
+        }
+
         if ($result->exitCode() === TimeLimit::TIMED_OUT) {
             return $this->answer('invalid', null, 'Reading the OpenAPI file took too long.');
         }
@@ -137,7 +168,7 @@ BASH;
         }
 
         $base = $this->baseFile($thread, $directory, $file);
-        $key = 'openapi-endpoints:' . sha1((string) json_encode([$file, $this->blobId($content), $base === null ? null : $this->blobId($base), $api?->basePath]));
+        $key = 'openapi-endpoints:' . self::CACHE_VERSION . ':' . sha1((string) json_encode([$file, $this->blobId($content), $base === null ? null : $this->blobId($base), $api?->basePath]));
 
         return Cache::remember($key, self::CACHE_SECONDS, fn (): array => $this->build($file, $content, $base, $api?->basePath));
     }
@@ -147,23 +178,28 @@ BASH;
      */
     private function build(string $file, string $content, ?string $baseContent, ?string $configuredBasePath): array
     {
+        // The merge base is read and let go of first, so only one parsed document is held at a time.
+        $baseHashes = $this->documentHashes($file, $baseContent);
+
         try {
             $document = $this->parse($file, $content);
         } catch (ParseException $exception) {
             $line = $exception->getParsedLine();
 
             return $this->answer('invalid', $file, 'The OpenAPI file is not valid YAML' . ($line > 0 ? " on line {$line}." : '.'));
-        } catch (JsonException) {
-            return $this->answer('invalid', $file, 'The OpenAPI file is not valid JSON.');
+        } catch (JsonException $exception) {
+            return $this->answer('invalid', $file, $this->jsonSentence($exception));
         }
 
         if (! is_array($document) || ! is_array($document['paths'] ?? null)) {
             return $this->answer('invalid', $file, 'The OpenAPI file has no paths.');
         }
 
-        $baseHashes = $this->baseHashes($file, $baseContent);
+        $budget = self::DOCUMENT_BUDGET;
         $basePath = $this->normalizedBasePath($configuredBasePath ?? $this->serverPath($document));
         $endpoints = [];
+        $bytes = 0;
+        $isCut = false;
 
         foreach ($document['paths'] as $path => $rawItem) {
             $item = $this->dereference($document, $rawItem);
@@ -176,32 +212,50 @@ BASH;
 
                 $operation = $item[$method];
                 $changeKey = strtoupper($method) . ' ' . $path;
+                $current = $baseHashes === null ? null : $this->operationHash($document, $pathParameters, $operation, $budget);
 
-                $endpoints[] = [
+                $endpoint = [
                     'method' => strtoupper($method),
-                    'path' => $basePath . '/' . ltrim((string) $path, '/'),
-                    'summary' => is_string($operation['summary'] ?? null) ? $operation['summary'] : '',
-                    'isChanged' => $baseHashes !== null && ($baseHashes[$changeKey] ?? null) !== $this->operationHash($document, $pathParameters, $operation),
+                    'path' => $this->clean($basePath . '/' . ltrim((string) $path, '/'), 2048),
+                    'summary' => is_string($operation['summary'] ?? null) ? $this->clean($operation['summary'], 300) : '',
+                    'isChanged' => match (true) {
+                        $baseHashes === null => false,
+                        ! array_key_exists($changeKey, $baseHashes) => true,
+                        $current === null || $baseHashes[$changeKey] === null => null,
+                        default => $baseHashes[$changeKey] !== $current,
+                    },
                     'parameters' => $this->parameters($document, $pathParameters, is_array($operation['parameters'] ?? null) ? array_values($operation['parameters']) : []),
                     ...$this->body($document, $operation),
                 ];
+                $bytes += strlen((string) json_encode($endpoint, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR));
+
+                if (count($endpoints) >= self::MAXIMUM_ENDPOINTS || $bytes > self::MAXIMUM_ANSWER_BYTES) {
+                    $isCut = true;
+
+                    break 2;
+                }
+
+                $endpoints[] = $endpoint;
             }
         }
 
-        return $this->answer('ready', $file, null, $endpoints);
+        return $this->answer('ready', $file, null, $endpoints, $isCut);
     }
 
     /**
-     * @return array<string, string>|null operation key => hash, or null when the merge base has no usable file
+     * The hash of each operation of a document, or null when the merge base has no usable file. An operation that
+     * does not fit the budget of the document has a null hash.
+     *
+     * @return array<string, ?string>|null
      */
-    private function baseHashes(string $file, ?string $baseContent): ?array
+    private function documentHashes(string $file, ?string $content): ?array
     {
-        if ($baseContent === null) {
+        if ($content === null) {
             return null;
         }
 
         try {
-            $document = $this->parse($file, $baseContent);
+            $document = $this->parse($file, $content);
         } catch (ParseException|JsonException) {
             return null;
         }
@@ -210,6 +264,7 @@ BASH;
             return null;
         }
 
+        $budget = self::DOCUMENT_BUDGET;
         $hashes = [];
 
         foreach ($document['paths'] as $path => $rawItem) {
@@ -218,7 +273,7 @@ BASH;
 
             foreach (self::METHODS as $method) {
                 if (is_array($item[$method] ?? null)) {
-                    $hashes[strtoupper($method) . ' ' . $path] = $this->operationHash($document, $pathParameters, $item[$method]);
+                    $hashes[strtoupper($method) . ' ' . $path] = $this->operationHash($document, $pathParameters, $item[$method], $budget);
                 }
             }
         }
@@ -231,16 +286,19 @@ BASH;
      * @param  list<mixed>  $pathParameters
      * @param  array<array-key, mixed>  $operation
      */
-    private function operationHash(array $document, array $pathParameters, array $operation): string
+    private function operationHash(array $document, array $pathParameters, array $operation, int &$budget): ?string
     {
-        $budget = self::NODE_BUDGET;
-        $resolved = $this->resolved($document, ['parameters' => $pathParameters, 'operation' => $operation], [], $budget);
+        $local = min(self::OPERATION_BUDGET, $budget);
+        $before = $local;
+        $resolved = $this->resolved($document, ['parameters' => $pathParameters, 'operation' => $operation], [], $local);
+        $budget -= $before - max($local, 0);
 
-        return md5((string) json_encode($resolved, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR));
+        return $local < 0 ? null : md5((string) json_encode($resolved, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR));
     }
 
     /**
-     * Every reference replaced by what it points to. A reference that is on the way to itself stays as it is.
+     * Every reference replaced by what it points to. A reference that is on the way to itself stays as it is. The
+     * budget counts the nodes; once it is below zero the caller must not trust the result.
      *
      * @param  array<array-key, mixed>  $document
      * @param  list<string>  $stack
@@ -258,7 +316,22 @@ BASH;
             return $target === null ? ['$ref' => $reference] : $this->resolved($document, $target, [...$stack, $reference], $budget);
         }
 
-        return array_map(fn (mixed $child): mixed => $this->resolved($document, $child, $stack, $budget), $node);
+        $copy = [];
+
+        foreach ($node as $key => $child) {
+            if ($budget < 0) {
+                break;
+            }
+
+            $copy[$key] = $this->resolved($document, $child, $stack, $budget);
+        }
+
+        return $copy;
+    }
+
+    private function jsonSentence(JsonException $exception): string
+    {
+        return $exception->getCode() === JSON_ERROR_DEPTH ? 'The OpenAPI file is nested deeper than 512 levels.' : 'The OpenAPI file is not valid JSON.';
     }
 
     private function parse(string $file, string $content): mixed
@@ -297,12 +370,15 @@ BASH;
             $isArray = ($schema['type'] ?? null) === 'array';
             $valueSchema = $isArray ? $this->dereference($document, $schema['items'] ?? []) : $schema;
 
+            [$options, $isOptionsCut] = $this->options($valueSchema);
+
             $parameters[] = [
-                'name' => $parameter['name'],
+                'name' => $this->clean($parameter['name'], 200),
                 'in' => $parameter['in'],
                 'isRequired' => $parameter['in'] === 'path' || ($parameter['required'] ?? false) === true,
-                'description' => is_string($parameter['description'] ?? null) ? $parameter['description'] : '',
-                'options' => $this->options($valueSchema),
+                'description' => is_string($parameter['description'] ?? null) ? $this->clean($parameter['description'], 1000) : '',
+                'options' => $options,
+                'isOptionsCut' => $isOptionsCut,
                 'isList' => $isArray && ($parameter['explode'] ?? null) === false,
                 'isRepeated' => $isArray && ($parameter['explode'] ?? null) !== false,
                 'hint' => $this->hint($schema, $valueSchema, $isArray),
@@ -313,20 +389,28 @@ BASH;
     }
 
     /**
+     * The allowed values, at most 5,000 of them.
+     *
      * @param  array<array-key, mixed>  $schema
-     * @return list<string>
+     * @return array{0: list<string>, 1: bool}
      */
     private function options(array $schema): array
     {
         $options = [];
 
         foreach (is_array($schema['enum'] ?? null) ? $schema['enum'] : [] as $value) {
-            if (is_scalar($value)) {
-                $options[] = is_bool($value) ? ($value ? 'true' : 'false') : (string) $value;
+            if (! is_scalar($value)) {
+                continue;
             }
+
+            if (count($options) >= self::MAXIMUM_OPTIONS) {
+                return [$options, true];
+            }
+
+            $options[] = $this->clean(is_bool($value) ? ($value ? 'true' : 'false') : (string) $value, 200);
         }
 
-        return $options;
+        return [$options, false];
     }
 
     /**
@@ -340,14 +424,14 @@ BASH;
         $parts = [];
 
         if (is_string($type) && $type !== '') {
-            $parts[] = ($isArray ? 'list of ' : '') . $type . (is_string($valueSchema['format'] ?? null) ? " ({$valueSchema['format']})" : '');
+            $parts[] = $this->clean(($isArray ? 'list of ' : '') . $type . (is_string($valueSchema['format'] ?? null) ? " ({$valueSchema['format']})" : ''), 100);
         }
 
         foreach (['default' => 'default', 'minimum' => 'minimum', 'maximum' => 'maximum', 'minLength' => 'shortest', 'maxLength' => 'longest', 'example' => 'example'] as $property => $label) {
             $value = $schema[$property] ?? $valueSchema[$property] ?? null;
 
             if (is_scalar($value)) {
-                $parts[] = "{$label} " . (is_bool($value) ? ($value ? 'true' : 'false') : $value);
+                $parts[] = "{$label} " . $this->clean(is_bool($value) ? ($value ? 'true' : 'false') : (string) $value, 100);
             }
         }
 
@@ -357,7 +441,7 @@ BASH;
     /**
      * @param  array<array-key, mixed>  $document
      * @param  array<array-key, mixed>  $operation
-     * @return array{bodyTypes: list<string>, isUploadOnly: bool, bodyExamples: list<array{name: string, value: string}>}
+     * @return array{bodyTypes: list<string>, isUploadOnly: bool, bodyExamples: list<ApiBodyExample>}
      */
     private function body(array $document, array $operation): array
     {
@@ -367,7 +451,7 @@ BASH;
 
         foreach (array_keys($content) as $type) {
             if (strtolower(trim(explode(';', (string) $type)[0])) !== 'multipart/form-data') {
-                $types[] = (string) $type;
+                $types[] = $this->clean((string) $type, 200);
             }
         }
 
@@ -379,11 +463,12 @@ BASH;
     }
 
     /**
-     * Every named example in file order; else the single example; else a skeleton of the schema for a JSON type.
+     * Every named example in file order (at most 50); else the single example; else a skeleton of the schema for a
+     * JSON type. Each value is bounded in nodes and bytes.
      *
      * @param  array<array-key, mixed>  $document
      * @param  array<array-key, mixed>  $media
-     * @return list<array{name: string, value: string}>
+     * @return list<ApiBodyExample>
      */
     private function examples(array $document, array $media, string $type): array
     {
@@ -392,74 +477,162 @@ BASH;
         foreach (is_array($media['examples'] ?? null) ? $media['examples'] : [] as $name => $raw) {
             $example = $this->dereference($document, $raw);
 
-            if (array_key_exists('value', $example)) {
-                $examples[] = ['name' => (string) $name, 'value' => $this->text($example['value'])];
+            if (array_key_exists('value', $example) && count($examples) < self::MAXIMUM_EXAMPLES) {
+                $budget = self::VALUE_NODES;
+                $examples[] = $this->example((string) $name, $this->capped($example['value'], $budget), $budget < 0);
             }
         }
 
         if ($examples === [] && array_key_exists('example', $media)) {
-            $examples[] = ['name' => 'Example', 'value' => $this->text($media['example'])];
+            $budget = self::VALUE_NODES;
+            $examples[] = $this->example('Example', $this->capped($media['example'], $budget), $budget < 0);
         }
 
         if ($examples === [] && str_contains(strtolower($type), 'json') && ($schema = $this->dereference($document, $media['schema'] ?? [])) !== []) {
-            $examples[] = ['name' => 'From the schema', 'value' => $this->text($this->skeleton($document, $schema, 1, 0))];
+            $budget = self::VALUE_NODES;
+            $examples[] = $this->example('From the schema', $this->skeleton($document, $schema, 1, 0, $budget), $budget < 0);
         }
 
         return $examples;
     }
 
     /**
+     * @return ApiBodyExample
+     */
+    private function example(string $name, mixed $value, bool $isCut): array
+    {
+        $text = $this->text($value);
+
+        if (strlen($text) > self::VALUE_BYTES) {
+            $text = mb_strcut($text, 0, self::VALUE_BYTES);
+            $isCut = true;
+        }
+
+        return ['name' => $this->clean($name, 200), 'value' => $text, 'isCut' => $isCut];
+    }
+
+    /**
      * A body that has every property of the schema with an example, a default, the first allowed value or an empty
-     * value, down to three levels of objects and lists; what is deeper is empty.
+     * value, down to three levels of objects and lists; what is deeper is empty. Every call spends one node of the
+     * budget; once it is below zero the rest is left out.
      *
      * @param  array<array-key, mixed>  $document
      */
-    private function skeleton(array $document, mixed $schema, int $level, int $steps): mixed
+    private function skeleton(array $document, mixed $schema, int $level, int $steps, int &$budget): mixed
     {
+        if (--$budget < 0) {
+            return null;
+        }
+
         $schema = $this->dereference($document, $schema);
 
         foreach (['example', 'default'] as $property) {
             if (array_key_exists($property, $schema)) {
-                return $schema[$property];
+                return $this->capped($schema[$property], $budget);
             }
         }
 
         if (is_array($schema['enum'] ?? null) && $schema['enum'] !== []) {
-            return $schema['enum'][array_key_first($schema['enum'])];
+            return $this->capped($schema['enum'][array_key_first($schema['enum'])], $budget);
         }
 
         if ($steps < self::MAXIMUM_HOPS) {
             foreach (['oneOf', 'anyOf'] as $property) {
                 if (is_array($schema[$property] ?? null) && $schema[$property] !== []) {
-                    return $this->skeleton($document, $schema[$property][array_key_first($schema[$property])], $level, $steps + 1);
+                    return $this->skeleton($document, $schema[$property][array_key_first($schema[$property])], $level, $steps + 1, $budget);
                 }
             }
 
-            foreach (is_array($schema['allOf'] ?? null) ? $schema['allOf'] : [] as $part) {
+            $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
+
+            foreach (array_slice(is_array($schema['allOf'] ?? null) ? $schema['allOf'] : [], 0, 50) as $part) {
                 $part = $this->dereference($document, $part);
-                $schema['properties'] = [...(is_array($schema['properties'] ?? null) ? $schema['properties'] : []), ...(is_array($part['properties'] ?? null) ? $part['properties'] : [])];
+                $properties = array_merge($properties, is_array($part['properties'] ?? null) ? $part['properties'] : []);
                 $schema['type'] ??= $part['type'] ?? null;
+            }
+
+            if ($properties !== []) {
+                $schema['properties'] = $properties;
             }
         }
 
         $type = $schema['type'] ?? (isset($schema['properties']) ? 'object' : null);
         $type = is_array($type) ? (array_values(array_filter($type, fn (mixed $each): bool => $each !== 'null'))[0] ?? null) : $type;
 
-        return match ($type) {
-            'object' => $level > self::SKELETON_LEVELS || ! is_array($schema['properties'] ?? null) || $schema['properties'] === []
-                ? (object) []
-                : array_map(fn (mixed $property): mixed => $this->skeleton($document, $property, $level + 1, 0), $schema['properties']),
-            'array' => $level > self::SKELETON_LEVELS ? [] : [$this->skeleton($document, $schema['items'] ?? [], $level + 1, 0)],
-            'integer', 'number' => 0,
-            'boolean' => false,
-            'string' => '',
-            default => null,
-        };
+        switch ($type) {
+            case 'object':
+                if ($level > self::SKELETON_LEVELS || ! is_array($schema['properties'] ?? null) || $schema['properties'] === []) {
+                    return (object) [];
+                }
+
+                $object = [];
+
+                foreach ($schema['properties'] as $name => $property) {
+                    if ($budget < 0) {
+                        break;
+                    }
+
+                    $object[$name] = $this->skeleton($document, $property, $level + 1, 0, $budget);
+                }
+
+                return $object;
+            case 'array':
+                return $level > self::SKELETON_LEVELS ? [] : [$this->skeleton($document, $schema['items'] ?? [], $level + 1, 0, $budget)];
+            case 'integer':
+            case 'number':
+                return 0;
+            case 'boolean':
+                return false;
+            case 'string':
+                return '';
+            default:
+                return null;
+        }
+    }
+
+    /**
+     * A copy of a value with at most the budget's nodes; what does not fit is left out and the budget goes below zero.
+     */
+    private function capped(mixed $value, int &$budget): mixed
+    {
+        if (--$budget < 0) {
+            return null;
+        }
+
+        if (is_string($value)) {
+            if (strlen($value) > self::VALUE_BYTES) {
+                $budget = -1;
+            }
+
+            return $this->clean($value, self::VALUE_BYTES);
+        }
+
+        if (! is_array($value)) {
+            return $value;
+        }
+
+        $copy = [];
+
+        foreach ($value as $key => $child) {
+            if ($budget < 0) {
+                break;
+            }
+
+            $copy[$key] = $this->capped($child, $budget);
+        }
+
+        return $copy;
     }
 
     private function text(mixed $value): string
     {
         return is_string($value) ? $value : (string) json_encode($value, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR);
+    }
+
+    /** Text that is valid UTF-8 and at most `$characters` long. */
+    private function clean(string $text, int $characters): string
+    {
+        return mb_substr(mb_convert_encoding($text, 'UTF-8', 'UTF-8'), 0, $characters);
     }
 
     /**
@@ -508,14 +681,20 @@ BASH;
      */
     private function serverPath(array $document): string
     {
-        $server = is_array($document['servers'][0] ?? null) ? $document['servers'][0] : [];
+        $servers = is_array($document['servers'] ?? null) ? $document['servers'] : [];
+        $server = is_array($servers[0] ?? null) ? $servers[0] : [];
+        $variables = is_array($server['variables'] ?? null) ? $server['variables'] : [];
         $url = $server['url'] ?? $document['basePath'] ?? '';
 
         if (! is_string($url)) {
             return '';
         }
 
-        $url = (string) preg_replace_callback('/\{([^}]+)\}/', fn (array $match): string => (string) ($server['variables'][$match[1]]['default'] ?? ''), $url);
+        $url = (string) preg_replace_callback('/\{([^}]+)\}/', function (array $match) use ($variables): string {
+            $default = is_array($variables[$match[1]] ?? null) ? ($variables[$match[1]]['default'] ?? '') : '';
+
+            return is_scalar($default) ? (string) $default : '';
+        }, $url);
 
         return (string) parse_url($url, PHP_URL_PATH);
     }
@@ -576,7 +755,7 @@ BASH;
     private function manifest(Thread $thread): ?PreviewManifest
     {
         try {
-            return $this->devServer->cachedManifest($thread) ?? $this->reader->read($thread)->manifest;
+            return $this->devServer->cachedManifest($thread) ?? $this->reader->read($thread, self::READ_SECONDS)->manifest;
         } catch (Throwable) {
             return null;
         }
@@ -601,8 +780,8 @@ BASH;
      * @param  list<ApiEndpoint>  $endpoints
      * @return ApiEndpointsAnswer
      */
-    private function answer(string $state, ?string $file = null, ?string $error = null, array $endpoints = []): array
+    private function answer(string $state, ?string $file = null, ?string $error = null, array $endpoints = [], bool $isCut = false): array
     {
-        return ['state' => $state, 'file' => $file, 'error' => $error, 'endpoints' => $endpoints];
+        return ['state' => $state, 'file' => $file, 'error' => $error, 'isCut' => $isCut, 'endpoints' => $endpoints];
     }
 }

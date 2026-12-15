@@ -401,6 +401,7 @@ Route::middleware(['auth'])->group(function () {
             Route::delete('threads/{thread}/notes/{note}', [ThreadNoteController::class, 'destroy'])->name('threads.notes.destroy');
             Route::post('threads/{thread}/agents/{agent:task_id}/stop', [ThreadAgentController::class, 'stop'])->name('threads.agents.stop');
             Route::post('threads/{thread}/agents/{agent:task_id}/messages', [ThreadAgentController::class, 'message'])->name('threads.agents.messages.store');
+            Route::get('threads/{thread}/api-requests/{apiRequest}', [ThreadApiRequestController::class, 'show'])->name('threads.api-requests.show');
             Route::patch('threads/{thread}/api-requests/{apiRequest}', [ThreadApiRequestController::class, 'update'])->name('threads.api-requests.update');
             Route::delete('threads/{thread}/api-requests/{apiRequest}', [ThreadApiRequestController::class, 'destroy'])->name('threads.api-requests.destroy');
             Route::get('threads/{thread}/api-responses/{apiResponse}', [ThreadApiResponseController::class, 'show'])->name('threads.api-requests.responses.show');

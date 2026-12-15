@@ -278,7 +278,7 @@ it('looks in the root, then docs, then resources, and yml before yaml before jso
 });
 
 it('answers none without a file and says so when the settings name a missing one', function () {
-    expect(($this->endpoints)())->toBe(['state' => 'none', 'file' => null, 'error' => null, 'endpoints' => []]);
+    expect(($this->endpoints)())->toBe(['state' => 'none', 'file' => null, 'error' => null, 'isCut' => false, 'endpoints' => []]);
 
     ($this->manifest)(['api' => ['openapi' => 'api/spec.yml']]);
 
@@ -386,7 +386,7 @@ it('never wakes a sandbox that is not running', function (ThreadSandboxState $st
     $this->git->calls = [];
     ($this->write)('openapi.yml', geocodeSpec());
 
-    expect(($this->endpoints)())->toBe(['state' => 'asleep', 'file' => null, 'error' => null, 'endpoints' => []])
+    expect(($this->endpoints)())->toBe(['state' => 'asleep', 'file' => null, 'error' => null, 'isCut' => false, 'endpoints' => []])
         ->and($this->git->calls)->toBe([]);
 })->with([ThreadSandboxState::Stopped, ThreadSandboxState::Paused, ThreadSandboxState::Destroyed]);
 
@@ -420,4 +420,200 @@ it('answers the same for the same files again', function () {
     ($this->write)('openapi.yml', geocodeSpec());
 
     expect(($this->endpoints)())->toBe(($this->endpoints)());
+});
+
+it('refuses a file that is a link, inside the repository or out of it', function (string $kind) {
+    $outside = "{$this->tempDir}/outside";
+    mkdir($outside, 0777, true);
+    file_put_contents("{$outside}/openapi.yml", "paths:\n  /leak: {get: {}}\n");
+    file_put_contents("{$this->git->workspace}/real.yml", "paths:\n  /real: {get: {}}\n");
+
+    match ($kind) {
+        'a link out' => symlink("{$outside}/openapi.yml", "{$this->git->workspace}/openapi.yml"),
+        'a link in' => symlink("{$this->git->workspace}/real.yml", "{$this->git->workspace}/openapi.yml"),
+        'a folder out' => symlink($outside, "{$this->git->workspace}/docs"),
+        'a dangling link' => symlink("{$outside}/missing.yml", "{$this->git->workspace}/openapi.yml"),
+    };
+
+    expect(($this->endpoints)())->toMatchArray(['state' => 'invalid', 'error' => 'The OpenAPI file must be inside the repository, not a link to somewhere else.', 'endpoints' => []]);
+})->with(['a link out', 'a link in', 'a folder out', 'a dangling link']);
+
+it('refuses a configured file behind a linked folder and still reads a folder inside the repository', function () {
+    $outside = "{$this->tempDir}/outside";
+    mkdir($outside, 0777, true);
+    file_put_contents("{$outside}/api.yml", "paths:\n  /leak: {get: {}}\n");
+    symlink($outside, "{$this->git->workspace}/specs");
+    ($this->manifest)(['api' => ['openapi' => 'specs/api.yml']]);
+
+    expect(($this->endpoints)()['state'])->toBe('invalid');
+
+    ($this->manifest)(['api' => ['openapi' => 'real/api.yml']]);
+    ($this->write)('real/api.yml', "paths:\n  /fine: {get: {}}\n");
+
+    expect(($this->endpoints)()['endpoints'][0]['path'])->toBe('/fine');
+});
+
+it('ends an alias bomb with a cut example and no hang', function () {
+    $lines = ['x-bomb:', '  a0: &a0 [lol, lol, lol, lol, lol, lol, lol, lol, lol, lol]'];
+
+    for ($level = 1; $level <= 9; $level++) {
+        $previous = $level - 1;
+        $lines[] = "  a{$level}: &a{$level} [" . implode(', ', array_fill(0, 10, "*a{$previous}")) . ']';
+    }
+
+    ($this->write)('openapi.yml', implode("\n", $lines) . "\npaths:\n  /bomb:\n    post:\n      requestBody:\n        content:\n          application/json:\n            example: *a9\n            schema: {type: object, default: *a9}\n");
+
+    $started = microtime(true);
+    $answer = ($this->endpoints)();
+    $example = $answer['endpoints'][0]['bodyExamples'][0];
+
+    expect(microtime(true) - $started)->toBeLessThan(10)
+        ->and($example['isCut'])->toBeTrue()
+        ->and(strlen($example['value']))->toBeLessThanOrEqual(102400);
+});
+
+it('lists at most 5000 options of a parameter and says it was cut', function () {
+    $values = implode(', ', range(1, 500000));
+    ($this->write)('openapi.yml', "paths:\n  /big:\n    get:\n      parameters:\n        - name: n\n          in: query\n          schema: {type: integer, enum: [{$values}]}\n        - name: small\n          in: query\n          schema: {type: integer, enum: [1, 2]}\n");
+
+    $parameters = collect(($this->endpoints)()['endpoints'][0]['parameters'])->keyBy('name');
+
+    expect($parameters['n']['options'])->toHaveCount(5000)
+        ->and($parameters['n']['isOptionsCut'])->toBeTrue()
+        ->and($parameters['small']['isOptionsCut'])->toBeFalse()
+        ->and($parameters['small']['options'])->toBe(['1', '2']);
+});
+
+it('cuts a skeleton that is wide through shared references', function () {
+    $properties = implode("\n", array_map(fn (int $number): string => "        p{$number}: {\$ref: '#/components/schemas/Wide'}", range(1, 300)));
+    ($this->write)('openapi.yml', "paths:\n  /wide:\n    post:\n      requestBody:\n        content:\n          application/json:\n            schema: {\$ref: '#/components/schemas/Wide'}\ncomponents:\n  schemas:\n    Wide:\n      type: object\n      properties:\n{$properties}\n");
+
+    $started = microtime(true);
+    $example = ($this->endpoints)()['endpoints'][0]['bodyExamples'][0];
+
+    expect(microtime(true) - $started)->toBeLessThan(10)
+        ->and($example['isCut'])->toBeTrue()
+        ->and(strlen($example['value']))->toBeLessThanOrEqual(102400);
+});
+
+it('cuts a value over 100 KB and marks it', function () {
+    ($this->write)('openapi.yml', "paths:\n  /text:\n    post:\n      requestBody:\n        content:\n          text/plain:\n            example: '" . str_repeat('a', 300000) . "'\n");
+
+    $example = ($this->endpoints)()['endpoints'][0]['bodyExamples'][0];
+
+    expect(strlen($example['value']))->toBe(102400)->and($example['isCut'])->toBeTrue();
+});
+
+it('lists at most 2000 endpoints and says it was cut', function () {
+    $paths = implode("\n", array_map(fn (int $number): string => "  /p{$number}: {get: {}}", range(1, 2500)));
+    ($this->write)('openapi.yml', "paths:\n{$paths}\n");
+
+    $answer = ($this->endpoints)();
+
+    expect($answer['state'])->toBe('ready')->and($answer['endpoints'])->toHaveCount(2000)->and($answer['isCut'])->toBeTrue();
+});
+
+it('cuts the whole answer at 2 MB', function () {
+    $values = implode(', ', range(100000, 104999));
+    $paths = implode("\n", array_map(fn (int $number): string => "  /p{$number}: {get: {parameters: [{\$ref: '#/components/parameters/Many'}]}}", range(1, 400)));
+    ($this->write)('openapi.yml', "paths:\n{$paths}\ncomponents:\n  parameters:\n    Many: {name: many, in: query, schema: {type: integer, enum: [{$values}]}}\n");
+
+    $answer = ($this->endpoints)();
+
+    expect($answer['isCut'])->toBeTrue()
+        ->and(count($answer['endpoints']))->toBeLessThan(400)
+        ->and(strlen((string) json_encode($answer)))->toBeLessThan(2.2 * 1024 * 1024);
+});
+
+it('says unknown instead of unchanged when an operation does not fit the budget', function () {
+    $lines = ['components:', '  schemas:', '    L0: {type: string}'];
+
+    for ($level = 1; $level <= 24; $level++) {
+        $previous = $level - 1;
+        $lines[] = "    L{$level}: {allOf: [{\$ref: '#/components/schemas/L{$previous}'}, {\$ref: '#/components/schemas/L{$previous}'}]}";
+    }
+
+    $spec = "paths:\n  /deep: {post: {requestBody: {content: {application/json: {schema: {\$ref: '#/components/schemas/L24'}}}}}}\n  /plain: {get: {}}\n" . implode("\n", $lines) . "\n";
+    ($this->write)('openapi.yml', $spec);
+    ($this->mergeBase)(($this->commit)());
+
+    $flags = collect(($this->endpoints)()['endpoints'])->pluck('isChanged', 'path')->all();
+
+    expect($flags)->toBe(['/deep' => null, '/plain' => false]);
+});
+
+it('reads a 5 MB file of maps within a memory bound', function () {
+    $lines = ["paths:\n  /m: {get: {}}\ncomponents:\n  schemas:"];
+    $line = 0;
+
+    while (strlen(implode("\n", array_slice($lines, -1))) >= 0 && $line < 34000) {
+        $lines[] = "    S{$line}: {type: object, properties: {a: {type: string, description: 'abcdefghijklmnopqrstuvwxyz'}, b: {type: integer}, c: {type: boolean}}}";
+        $line++;
+    }
+
+    ($this->write)('openapi.yml', implode("\n", $lines) . "\n");
+    $size = filesize("{$this->git->workspace}/openapi.yml");
+    ($this->mergeBase)(($this->commit)());
+    ($this->write)('openapi.yml', file_get_contents("{$this->git->workspace}/openapi.yml") . "# touched\n");
+    memory_reset_peak_usage();
+
+    $answer = ($this->endpoints)();
+    $peak = memory_get_peak_usage(true);
+    fwrite(STDERR, "\nOPENAPI_PEAK_MB size=" . round($size / 1048576, 2) . ' peak=' . round($peak / 1048576) . "\n");
+
+    expect($size)->toBeGreaterThan(4 * 1024 * 1024)->and($answer['state'])->toBe('ready')->and($peak)->toBeLessThan(400 * 1024 * 1024);
+});
+
+it('gives the same answer for the same files in two threads and another for another merge base', function () {
+    ($this->write)('openapi.yml', geocodeSpec());
+    $first = ($this->commit)();
+    ($this->mergeBase)($first);
+    $answer = ($this->endpoints)();
+    $other = Thread::factory()->create(['branch' => $this->git->branch, 'sandbox_state' => ThreadSandboxState::Running]);
+    ThreadDiff::factory()->create(['thread_id' => $other->id, 'base_sha' => $first]);
+
+    expect(app(OpenApiEndpoints::class)->for($other))->toBe($answer);
+
+    ($this->write)('openapi.yml', str_replace('summary: Geocode an address', 'summary: Geocode', geocodeSpec()));
+    $second = ($this->commit)();
+    ThreadDiff::query()->where('thread_id', $this->thread->id)->update(['base_sha' => $second]);
+
+    expect(collect(($this->endpoints)()['endpoints'])->pluck('isChanged')->unique()->all())->toBe([false])
+        ->and(collect(app(OpenApiEndpoints::class)->for($other)['endpoints'])->pluck('isChanged', 'path')['/v2/geocode'])->toBeTrue();
+});
+
+it('reads servers and variables that are not what they should be', function (mixed $servers) {
+    ($this->write)('openapi.yml', (string) json_encode(['servers' => $servers, 'paths' => ['/a' => ['get' => new stdClass]]]));
+    ($this->write)('openapi.json', (string) json_encode(['servers' => $servers, 'paths' => ['/a' => ['get' => new stdClass]]]));
+    unlink("{$this->git->workspace}/openapi.yml");
+
+    expect(($this->endpoints)())->toMatchArray(['state' => 'ready']);
+})->with([
+    'a string' => ['https://example.com/v1'],
+    'a list of strings' => [['https://example.com/v1']],
+    'a url that is a number' => [[['url' => 5]]],
+    'variables that are not a map' => [[['url' => '/{x}/v1', 'variables' => 'x']]],
+    'a variable that is a string' => [[['url' => '/{x}/v1', 'variables' => ['x' => 'y']]]],
+]);
+
+it('says what is wrong when JSON is nested too deep', function () {
+    ($this->write)('openapi.json', str_repeat('[', 600) . str_repeat(']', 600));
+
+    expect(($this->endpoints)())->toMatchArray(['state' => 'invalid', 'error' => 'The OpenAPI file is nested deeper than 512 levels.']);
+});
+
+it('reads the preview settings under a time limit when they are not cached', function () {
+    ($this->write)('openapi.yml', "paths:\n  /a: {get: {}}\n");
+    $this->git->calls = [];
+
+    ($this->endpoints)();
+    $execs = array_values(array_filter($this->git->calls, fn (array $call): bool => $call['operation'] === 'exec'));
+
+    expect($execs)->toHaveCount(2)
+        ->and($execs[0]['arguments']['command'][5])->toBe('cat');
+
+    foreach ($execs as $call) {
+        expect($call['arguments']['command'][2])->toBe(TimeLimit::SCRIPT)
+            ->and($call['arguments']['timeout'])->toBe(TimeLimit::hostSeconds(20));
+    }
 });

@@ -52,6 +52,12 @@ class ThreadApiRequestController extends Controller
         return response()->json(ThreadApiRequestsData::responseFor($response), 201);
     }
 
+    /** One request with the exact parameters, headers and body of each of its sends, for the editor. */
+    public function show(Thread $thread, ThreadApiRequest $apiRequest): JsonResponse
+    {
+        return response()->json(ThreadApiRequestsData::requestFor($apiRequest));
+    }
+
     public function update(Request $request, Thread $thread, ThreadApiRequest $apiRequest, ApiRequests $requests): JsonResponse
     {
         $name = $request->validate(['name' => ['required', 'string', 'max:200']])['name'];

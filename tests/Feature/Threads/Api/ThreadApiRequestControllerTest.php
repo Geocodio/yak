@@ -3,6 +3,7 @@
 use App\DataTransferObjects\PreviewWakeOutcome;
 use App\Enums\ApiResponseState;
 use App\Enums\DatasetStatus;
+use App\Enums\GitHubVisibility;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Jobs\Threads\SendApiRequestJob;
@@ -14,6 +15,8 @@ use App\Models\ThreadApiResponse;
 use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewWaker;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -25,6 +28,7 @@ const KEY_COMMAND = 'docker compose exec -T app php artisan app:make-secret-key'
 
 beforeEach(function (): void {
     Queue::fake();
+    $this->bodyMarker = 'body-' . Str::uuid();
     $this->owner = User::factory()->create();
     $this->stranger = User::factory()->create();
     $this->thread = apiThread(['api' => ['test_keys' => [['label' => 'Main', 'command' => KEY_COMMAND, 'in' => 'query', 'name' => 'api_key'], ['label' => 'Lists', 'command' => KEY_COMMAND . ' --lists', 'in' => 'bearer']]]]);
@@ -49,6 +53,7 @@ it('hides every route of a private thread from a stranger', function () {
         ['get', route('threads.api-requests.index', $this->thread)],
         ['post', route('threads.api-requests.store', $this->thread), ($this->payload)()],
         ['get', route('threads.api-requests.endpoints', $this->thread)],
+        ['get', route('threads.api-requests.show', [$this->thread, $request])],
         ['post', route('threads.api-requests.keys.reset', $this->thread)],
         ['patch', route('threads.api-requests.update', [$this->thread, $request]), ['name' => 'x']],
         ['delete', route('threads.api-requests.destroy', [$this->thread, $request])],
@@ -78,7 +83,7 @@ it('gives 404 for a response or a request of another thread', function () {
 });
 
 it('lists requests and responses without a response body and never a key or its command', function () {
-    $answered = apiRow($this->thread, ApiResponseState::Answered, ['response_body' => '{"secret":"body"}', 'key_label' => 'Main', 'sent_by_user_id' => $this->owner->id, 'code_fingerprint' => str_repeat('b', 64)]);
+    $answered = apiRow($this->thread, ApiResponseState::Answered, ['response_body' => '{"marker":"' . $this->bodyMarker . '"}', 'key_label' => 'Main', 'sent_by_user_id' => $this->owner->id, 'code_fingerprint' => str_repeat('b', 64)]);
     apiRow($this->thread, ApiResponseState::Failed, ['code_fingerprint' => null, 'error' => 'No answer after 5 minutes.']);
     $this->thread->forceFill(['code_fingerprint' => str_repeat('a', 64)])->save();
 
@@ -99,7 +104,31 @@ it('lists requests and responses without a response body and never a key or its 
         ->and($responses[0]['codeFingerprint'])->toBeNull()
         ->and($responses[0]['error'])->toBe('No answer after 5 minutes.')
         ->and($responses[1])->not->toHaveKey('response_body')
-        ->and($json->getContent())->not->toContain('secret')->not->toContain('make-secret-key')->not->toContain('command');
+        ->and($json->getContent())->not->toContain($this->bodyMarker)->not->toContain(KEY_COMMAND)->not->toContain('make-secret-key')->not->toContain('"command"');
+});
+
+it('lists no exact request: not the body, the parameters or the headers of a response', function () {
+    $bigBody = str_repeat('x', 1048576);
+    $row = apiRow($this->thread, ApiResponseState::Answered, ['method' => 'POST', 'body' => $bigBody, 'parameters' => [['name' => 'p', 'value' => 'v', 'isOn' => true]], 'headers' => [['name' => 'X-A', 'value' => 'a', 'isOn' => true]], 'response_body' => $bigBody, 'response_headers' => '[{"name":"X-Out","value":"1"}]']);
+    DB::enableQueryLog();
+
+    $json = $this->actingAs($this->owner)->getJson(route('threads.api-requests.index', $this->thread))->assertOk();
+    $queries = collect(DB::getQueryLog())->pluck('query')->implode("\n");
+    $item = $json->json('requests.0.responses.0');
+
+    expect(strlen($json->getContent()))->toBeLessThan(10000)
+        ->and($item)->not->toHaveKeys(['parameters', 'headers', 'body', 'response_body', 'response_headers'])
+        ->and($item['hasBody'])->toBeTrue()
+        ->and($json->json('requests.0.method'))->toBe('POST')
+        ->and($json->json('requests.0.path'))->toBe('/api/widgets')
+        ->and(preg_match('/[`"](body|headers|parameters|response_headers)[`"]/', $queries))->toBe(0)
+        ->and(preg_match('/[`"]response_body[`"](?! IS NOT NULL)/', $queries))->toBe(0)
+        ->and(collect(DB::getQueryLog())->pluck('query')->filter(fn (string $query): bool => str_contains($query, 'thread_api_responses'))->implode("\n"))->not->toContain('*');
+
+    $this->actingAs($this->owner)->getJson(route('threads.api-requests.show', [$this->thread, $row->request]))->assertOk()->assertJson([
+        'id' => $row->request->public_id,
+        'responses' => [['id' => $row->public_id, 'method' => 'POST', 'path' => '/api/widgets', 'body' => $bigBody, 'parameters' => [['name' => 'p', 'value' => 'v', 'isOn' => true]], 'headers' => [['name' => 'X-A', 'value' => 'a', 'isOn' => true]], 'keyLabel' => null]],
+    ]);
 });
 
 it('leaves the fingerprint of a thread without one null and tells when a turn runs', function () {
@@ -108,6 +137,14 @@ it('leaves the fingerprint of a thread without one null and tells when a turn ru
     $data = $this->actingAs($this->owner)->getJson(route('threads.api-requests.index', $this->thread))->json();
 
     expect($data['threadFingerprint'])->toBeNull()->and($data['isTurnRunning'])->toBeTrue()->and($data['requests'])->toBe([]);
+});
+
+it('gives no keys and no port while the preview settings are not cached', function () {
+    Cache::forget("thread-preview:manifest:{$this->thread->id}");
+
+    $data = $this->actingAs($this->owner)->getJson(route('threads.api-requests.index', $this->thread))->assertOk()->json();
+
+    expect($data['keys'])->toBeNull()->and($data['port'])->toBeNull();
 });
 
 it('names the keys and the port of the app that is asked for', function () {
@@ -142,7 +179,7 @@ it('never wakes a sandbox when it lists or reads the endpoints', function () {
     apiRow($this->thread, ApiResponseState::Answered);
 
     $this->actingAs($this->owner)->getJson(route('threads.api-requests.index', $this->thread))->assertOk()->assertJsonCount(1, 'requests');
-    $this->actingAs($this->owner)->getJson(route('threads.api-requests.endpoints', $this->thread))->assertOk()->assertExactJson(['state' => 'asleep', 'file' => null, 'error' => null, 'endpoints' => []]);
+    $this->actingAs($this->owner)->getJson(route('threads.api-requests.endpoints', $this->thread))->assertOk()->assertExactJson(['state' => 'asleep', 'file' => null, 'error' => null, 'isCut' => false, 'endpoints' => []]);
 
     expect(count($sandbox->calls))->toBe($before)->and($this->thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
 });
@@ -317,4 +354,53 @@ it('shows the same list to everyone who can see a team thread', function () {
     apiRow($this->thread, ApiResponseState::Answered);
 
     $this->actingAs($this->stranger)->getJson(route('threads.api-requests.index', $this->thread))->assertOk()->assertJsonCount(1, 'requests');
+});
+
+it('stores the request as typed: edge spaces, line breaks and an empty header value', function () {
+    wakerAnswers(PreviewWakeOutcome::waking());
+    $body = "  {\n  \"a\": 1\n}\n\n  ";
+
+    $json = $this->actingAs($this->owner)->postJson(route('threads.api-requests.store', $this->thread), ($this->payload)([
+        'method' => 'POST',
+        'body' => $body,
+        'headers' => [['name' => 'X-Empty', 'value' => '', 'isOn' => true], ['name' => 'X-Spaced', 'value' => '  a b  ', 'isOn' => true]],
+        'parameters' => [['name' => 'q', 'value' => " line\nbreak ", 'isOn' => true], ['name' => 'blank', 'value' => '', 'isOn' => true]],
+        'keyLabel' => null,
+    ]))->assertCreated()->json();
+
+    $row = ThreadApiResponse::query()->where('public_id', $json['id'])->firstOrFail();
+
+    expect($row->body)->toBe($body)
+        ->and($row->headers)->toBe([['name' => 'X-Empty', 'value' => '', 'isOn' => true], ['name' => 'X-Spaced', 'value' => '  a b  ', 'isOn' => true]])
+        ->and($row->parameters)->toBe([['name' => 'q', 'value' => " line\nbreak ", 'isOn' => true], ['name' => 'blank', 'value' => '', 'isOn' => true]]);
+});
+
+it('refuses an app that is not in the preview settings and takes the own app of a request', function () {
+    wakerAnswers(PreviewWakeOutcome::waking());
+    $first = $this->actingAs($this->owner)->postJson(route('threads.api-requests.store', $this->thread), ($this->payload)())->assertCreated()->json();
+
+    $this->actingAs($this->owner)->postJson(route('threads.api-requests.store', $this->thread), ($this->payload)(['app' => 'nope']))
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.app.0', 'This app is not in the preview settings of this branch.');
+    $this->actingAs($this->owner)->postJson(route('threads.api-requests.store', $this->thread), ($this->payload)(['app' => 'nope', 'requestId' => $first['requestId']]))->assertUnprocessable();
+    $this->actingAs($this->owner)->postJson(route('threads.api-requests.store', $this->thread), ($this->payload)(['app' => 'default', 'requestId' => $first['requestId']]))->assertCreated();
+
+    expect(ThreadApiRequest::count())->toBe(1);
+});
+
+it('lets a thread of a public repository use the client like any other, under the drive rule', function () {
+    wakerAnswers(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    Repository::factory()->create(['slug' => $this->thread->repo, 'github_visibility' => GitHubVisibility::Public]);
+    $this->thread->forceFill(['visibility' => 'team'])->save();
+
+    expect(Repository::isPublicByName($this->thread->repo))->toBeTrue();
+
+    $this->actingAs($this->stranger)->getJson(route('threads.api-requests.index', $this->thread))->assertOk();
+    $this->actingAs($this->stranger)->postJson(route('threads.api-requests.store', $this->thread), ($this->payload)())->assertCreated();
+
+    $this->thread->forceFill(['visibility' => 'private', 'owner_user_id' => $this->owner->id])->save();
+
+    $this->actingAs($this->stranger)->getJson(route('threads.api-requests.index', $this->thread))->assertNotFound();
+    $this->actingAs($this->stranger)->postJson(route('threads.api-requests.store', $this->thread), ($this->payload)())->assertNotFound();
+    expect(ThreadApiResponse::count())->toBe(1);
 });
