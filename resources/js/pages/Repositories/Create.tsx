@@ -114,6 +114,7 @@ export default function Create({ options, docsLinks, currentUserId, installation
     // Detection of the CI system runs three at a time, so selecting every row does not flood the server.
     const detectionQueue = useRef<string[]>([]);
     const activeDetections = useRef(0);
+    const detectionControllers = useRef(new Set<AbortController>());
 
     const runDetections = () => {
         while (activeDetections.current < 3 && detectionQueue.current.length > 0) {
@@ -121,11 +122,15 @@ export default function Create({ options, docsLinks, currentUserId, installation
 
             activeDetections.current++;
 
-            fetch(repos.githubDetect.url({ query: { full_name: fullName } }), { headers: { Accept: 'application/json' } })
+            const controller = new AbortController();
+            detectionControllers.current.add(controller);
+
+            fetch(repos.githubDetect.url({ query: { full_name: fullName } }), { headers: { Accept: 'application/json' }, signal: controller.signal })
                 .then((response) => response.json())
                 .then((data: { ciSystem: string }) => change(fullName, (choice) => (choice.isDetectingCi ? { ciSystem: data.ciSystem, isDetectingCi: false } : {})))
-                .catch(() => change(fullName, (choice) => (choice.isDetectingCi ? { ciSystem: 'none', isDetectingCi: false } : {})))
+                .catch((error: unknown) => (change(fullName, (choice) => (choice.isDetectingCi ? { ciSystem: error instanceof DOMException && error.name === 'AbortError' ? '' : 'none', isDetectingCi: false } : {}))))
                 .finally(() => {
+                    detectionControllers.current.delete(controller);
                     activeDetections.current--;
                     runDetections();
                 });
@@ -188,6 +193,10 @@ export default function Create({ options, docsLinks, currentUserId, installation
     };
 
     const submit = () => {
+        // A detection that lands between the post and its redirect would use up the flashed result; the finishing job detects the blank ones.
+        detectionQueue.current = [];
+        detectionControllers.current.forEach((controller) => controller.abort());
+
         submittedOrder.current = selectedRepositories.map((repository) => repository.fullName);
 
         form.transform((): BulkPayload => ({
