@@ -1,5 +1,8 @@
 import type { AddableRepository, SetupProgressRow } from '@/types/repositories';
 
+/** The most repositories one batch can add; the server rejects a larger batch. */
+export const MAX_BATCH_SIZE = 100;
+
 export type RepositoryFilter = 'active' | 'all' | 'selected';
 
 const ACTIVE_WINDOW_MS = 365 * 24 * 60 * 60 * 1000;
@@ -67,6 +70,10 @@ export function addButtonLabel(count: number): string {
 }
 
 export function selectionSummary(selectedCount: number, reviewOnCount: number): string {
+    if (selectedCount >= MAX_BATCH_SIZE) {
+        return `${selectedCount} selected, the most one batch can add. Add these first, then pick the rest.`;
+    }
+
     const noun = selectedCount === 1 ? 'repository' : 'repositories';
 
     return `${selectedCount} ${noun} selected · PR review on ${reviewOnCount} of ${selectedCount}`;

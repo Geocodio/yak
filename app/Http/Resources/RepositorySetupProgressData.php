@@ -20,7 +20,7 @@ final class RepositorySetupProgressData
     public static function rows(array $slugs): array
     {
         $waiting = Repository::query()->where('setup_status', 'pending')
-            ->whereDoesntHave('setupTask', fn ($query) => $query->where('status', TaskStatus::Running))
+            ->whereDoesntHave('setupTask', fn ($query) => $query->whereIn('status', [TaskStatus::Running, TaskStatus::Cancelled, TaskStatus::Failed, TaskStatus::Expired]))
             ->orderBy('setup_task_id')->pluck('slug')->values()->all();
 
         return Repository::query()->with('setupTask')->whereIn('slug', $slugs)->orderBy('name')->get()
@@ -29,7 +29,7 @@ final class RepositorySetupProgressData
                 $state = match (true) {
                     $isRunning => 'running',
                     $repository->setup_status === 'ready' => 'ready',
-                    $repository->setup_status === 'failed' => 'failed',
+                    $repository->setup_status === 'failed', $repository->setupTask?->status === TaskStatus::Cancelled => 'failed',
                     default => 'waiting',
                 };
                 $position = $state === 'waiting' ? ((int) array_search($repository->slug, $waiting, true)) + 1 : null;
@@ -57,7 +57,7 @@ final class RepositorySetupProgressData
         return match ($state) {
             'ready' => "Setup finished. {$review}.",
             'running' => ($task === null ? null : TaskLog::query()->where('yak_task_id', $task->id)->latest('id')->value('message')) ?? 'Setup is starting.',
-            'failed' => $task !== null && $task->status === TaskStatus::Failed && filled($task->error_log) ? (string) $task->error_log : 'Setup did not finish.',
+            'failed' => $task?->status === TaskStatus::Cancelled ? 'Setup was cancelled.' : ($task !== null && $task->status === TaskStatus::Failed && filled($task->error_log) ? (string) $task->error_log : 'Setup did not finish.'),
             default => "Waiting for a free setup slot, number {$position} in line. {$review}.",
         };
     }

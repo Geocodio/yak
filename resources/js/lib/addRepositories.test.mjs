@@ -34,6 +34,7 @@ test('selection toggles one row and all shown rows', () => {
 test('the summaries read as sentences', () => {
     assert.equal(selectionSummary(3, 2), '3 repositories selected · PR review on 2 of 3');
     assert.equal(selectionSummary(1, 1), '1 repository selected · PR review on 1 of 1');
+    assert.match(selectionSummary(100, 100), /the most one batch can add/);
     assert.equal(addButtonLabel(1), 'Add 1 repository');
     assert.equal(addButtonLabel(4), 'Add 4 repositories');
     assert.equal(addedTitle(5), '5 repositories added');

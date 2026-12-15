@@ -209,3 +209,22 @@ test('the queue position leaves out a re-run that is already running', function 
     $this->get(route('repos.adding', ['ids' => ['acme/rerun', 'acme/waiting']]))
         ->assertInertia(fn (Assert $page) => $page->where('repositories.1.position', 1));
 });
+
+test('a setup cancelled while it waits shows as failed and leaves the line', function () {
+    $cancelled = Repository::factory()->create(['slug' => 'acme/stale', 'name' => 'stale', 'setup_status' => 'pending']);
+    $cancelledTask = YakTask::factory()->create(['repo' => 'acme/stale', 'mode' => TaskMode::Setup, 'status' => TaskStatus::Cancelled]);
+    $cancelled->update(['setup_task_id' => $cancelledTask->id]);
+    $waiting = Repository::factory()->create(['slug' => 'acme/fresh', 'name' => 'fresh', 'setup_status' => 'pending']);
+    $waitingTask = YakTask::factory()->create(['repo' => 'acme/fresh', 'mode' => TaskMode::Setup, 'status' => TaskStatus::Pending]);
+    $waiting->update(['setup_task_id' => $waitingTask->id]);
+
+    $this->get(route('repos.adding', ['ids' => ['acme/stale', 'acme/fresh']]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('repositories.1.state', 'failed')
+            ->where('repositories.1.detail', 'Setup was cancelled.')
+            ->where('repositories.0.position', 1));
+});
+
+test('the finishing job has room for a long review of open pull requests', function () {
+    expect((new FinishAddingRepositoryJob(1, false, true))->timeout)->toBeGreaterThan(30);
+});

@@ -4,7 +4,7 @@ import { AlertTriangle, CircleCheck, Info, Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AddRepositoryRow, ROW_GRID, type RowChoice } from '@/components/repositories/add/AddRepositoryRow';
 import { AppLayout } from '@/layouts/AppLayout';
-import { addButtonLabel, filterCounts, filterRepositories, selectionSummary, toggleAll, type RepositoryFilter } from '@/lib/addRepositories';
+import { MAX_BATCH_SIZE, addButtonLabel, filterCounts, filterRepositories, selectionSummary, toggleAll, type RepositoryFilter } from '@/lib/addRepositories';
 import { guessSentryProject } from '@/lib/sentryProjectGuess';
 import { unclaimedErrors } from '@/lib/unclaimedErrors';
 import { health } from '@/routes';
@@ -118,6 +118,7 @@ export default function Create({ options, docsLinks, currentUserId, installation
     const runDetections = () => {
         while (activeDetections.current < 3 && detectionQueue.current.length > 0) {
             const fullName = detectionQueue.current.shift() as string;
+
             activeDetections.current++;
 
             fetch(repos.githubDetect.url({ query: { full_name: fullName } }), { headers: { Accept: 'application/json' } })
@@ -132,7 +133,9 @@ export default function Create({ options, docsLinks, currentUserId, installation
     };
 
     /** Selects the given rows in one step, so each Sentry guess sees the projects the earlier rows of the same step took. */
-    const selectMany = (toSelect: AddableRepository[]) => {
+    const selectMany = (requested: AddableRepository[]) => {
+        const toSelect = requested.filter((repository) => !selected.has(repository.fullName)).slice(0, Math.max(0, MAX_BATCH_SIZE - selected.size));
+
         setChoices((current) => {
             const next = { ...current };
             const taken = new Set(Object.values(next).flatMap((choice) => choice.sentryProjects));
@@ -154,15 +157,21 @@ export default function Create({ options, docsLinks, currentUserId, installation
             return next;
         });
 
-        detectionQueue.current.push(...toSelect.filter((repository) => !selected.has(repository.fullName)).map((repository) => repository.fullName));
+        detectionQueue.current.push(...toSelect.map((repository) => repository.fullName));
         runDetections();
     };
 
     const change = (fullName: string, patch: Partial<RowChoice> | ((choice: RowChoice) => Partial<RowChoice>)) =>
         setChoices((current) => (current[fullName] === undefined ? current : { ...current, [fullName]: { ...current[fullName], ...(typeof patch === 'function' ? patch(current[fullName]) : patch) } }));
 
+    /** A row deselected while it waits in the queue costs no GitHub call. */
+    const dropFromDetectionQueue = (isDropped: (fullName: string) => boolean) => {
+        detectionQueue.current = detectionQueue.current.filter((fullName) => !isDropped(fullName));
+    };
+
     const toggle = (repository: AddableRepository) => {
         if (selected.has(repository.fullName)) {
+            dropFromDetectionQueue((fullName) => fullName === repository.fullName);
             setChoices((current) => Object.fromEntries(Object.entries(current).filter(([fullName]) => fullName !== repository.fullName)));
         } else {
             selectMany([repository]);
@@ -171,6 +180,8 @@ export default function Create({ options, docsLinks, currentUserId, installation
 
     const toggleEveryShown = () => {
         const next = toggleAll(selected, shown);
+
+        dropFromDetectionQueue((fullName) => !next.has(fullName) && shown.some((repository) => repository.fullName === fullName));
 
         selectMany(shown.filter((repository) => next.has(repository.fullName)));
         setChoices((current) => Object.fromEntries(Object.entries(current).filter(([fullName]) => next.has(fullName) || !shown.some((repository) => repository.fullName === fullName))));
