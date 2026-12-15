@@ -78,6 +78,8 @@ export type ManifestShot = {
   rect: Rect | null;
   url: string;
   still: string;
+  kind: ShotKind;
+  title: string | null;
 };
 
 export type ManifestScreenshot = {

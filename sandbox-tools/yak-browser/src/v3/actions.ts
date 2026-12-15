@@ -6,6 +6,7 @@ import { runOrReplay } from './terminalRuns.ts';
 import { terminalViewHtml, type TerminalEntry } from './views/terminal.ts';
 import { codeViewHtml } from './views/code.ts';
 import { visualViewHtml } from './views/visual.ts';
+import { requestViewHtml } from './views/request.ts';
 import { ensureCursor, moveCursorTo, smoothScrollTo, clickPulse } from './cursor.ts';
 
 /** What request, terminal and code actions need; page actions ignore it. `transcript` is the terminal's history across shots; `runIndex` counts the runs of the current shot (the shoot loop resets it per shot). */
@@ -44,6 +45,14 @@ async function requireVisible(page: Page, selector: string): Promise<void> {
  * navigation. Throws an Error naming the selector when a target is missing.
  */
 export async function runAction(page: Page, action: Action, base: string, ctx?: ActionContext): Promise<void> {
+  if (action.request !== undefined) {
+    if (!ctx) throw new Error('request needs a shoot context');
+    const request = ctx.data.requests.find((r) => r.name === action.request);
+    if (!request) throw new Error(`request "${action.request}" is not in requests.json`);
+    await page.setContent(requestViewHtml(request, { compare: action.compare === true, theme: ctx.data.theme }));
+    await sleep(SETTLE_MS);
+    return;
+  }
   if (action.run !== undefined) {
     if (!ctx) throw new Error('run needs a shoot context');
     const run = await runOrReplay(ctx, ctx.runIndex++, action.run);

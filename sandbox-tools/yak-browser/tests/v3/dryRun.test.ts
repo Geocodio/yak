@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { startStaticServer } from '../support/server.ts';
 import { skipWithoutChromium } from '../support/browser.ts';
@@ -66,4 +66,14 @@ test('a focus selector missing on the shot final page is reported', { skip: skip
   } finally {
     await server.close();
   }
+});
+
+test('a run action is never executed in a dry run', { skip: skipWithoutChromium }, async () => {
+  const marker = join(mkdtempSync(join(tmpdir(), 'dry-')), 'ran');
+  const s = script();
+  s.shots = [{ id: 'term', chapter: 'One', say: 'The terminal shows the command.', do: [{ run: `touch ${marker}` }] }];
+  s.screenshots = [];
+  const result = await dryRunSelectors(s, undefined, emptyProjectRoot());
+  assert.deepStrictEqual(result.selectorErrors, []);
+  assert.strictEqual(existsSync(marker), false);
 });

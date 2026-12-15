@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { lintScriptStatic, lintScriptWarnings } from '../v3/lint.ts';
-import { dryRunSelectors } from '../v3/dryRun.ts';
+import { buildLintContext, dryRunSelectors } from '../v3/dryRun.ts';
 import type { Script } from '../v3/types.ts';
 
 const REVIEW_CHECKLIST = `
@@ -15,6 +15,7 @@ export type ScriptCommandOptions = {
   base?: string;
   review?: boolean;
   projectRoot?: string;
+  artifactsDir?: string;
 };
 
 /**
@@ -38,14 +39,15 @@ export async function runScript(opts: ScriptCommandOptions): Promise<number> {
     return 2;
   }
 
-  const errors = lintScriptStatic(parsed);
+  const { ctx, warnings: contextWarnings } = buildLintContext(parsed, { projectRoot: opts.projectRoot, artifactsDir: opts.artifactsDir });
+  const errors = lintScriptStatic(parsed, ctx);
   if (errors.length > 0) {
     for (const error of errors) process.stderr.write(`${error}\n`);
     return 2;
   }
 
   if (opts.review) {
-    for (const warning of lintScriptWarnings(parsed)) process.stdout.write(`warning: ${warning}\n`);
+    for (const warning of [...contextWarnings, ...lintScriptWarnings(parsed)]) process.stdout.write(`warning: ${warning}\n`);
     process.stdout.write(`${JSON.stringify(parsed, null, 2)}\n`);
     process.stdout.write(REVIEW_CHECKLIST);
     return 0;

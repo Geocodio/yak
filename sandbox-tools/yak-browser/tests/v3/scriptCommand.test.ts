@@ -133,10 +133,11 @@ test('--review prints a code-heavy warning and still exits 0', async () => {
   const path = writeScript(script);
   const out = captureStdout();
   try {
-    assert.strictEqual(await runScript({ scriptPath: path, review: true }), 0);
+    assert.strictEqual(await runScript({ scriptPath: path, review: true, projectRoot: mkdtempSync(join(tmpdir(), 'no-git-')) }), 0);
   } finally {
     out.restore();
   }
+  assert.match(out.lines(), /warning: could not read the diff/);
   assert.match(out.lines(), /warning: most shots are code/);
 });
 
@@ -242,4 +243,20 @@ test('a script with a missing/non-array summary exits 2, not throws', async () =
   assert.strictEqual(threw, undefined, `runScript threw: ${String(threw)}`);
   assert.strictEqual(code, 2);
   assert.match(err.lines(), /summary/);
+});
+
+test('lints a request name against requests.json from YAK_WALKTHROUGH_DIR', async () => {
+  process.env.YAK_WALKTHROUGH_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'walkthrough');
+  const script = validScript();
+  script.shots[0].do = [{ request: 'No such request' }];
+  const err = captureStderr();
+  let code: number;
+  try {
+    code = await runScript({ scriptPath: writeScript(script) });
+  } finally {
+    err.restore();
+    delete process.env.YAK_WALKTHROUGH_DIR;
+  }
+  assert.strictEqual(code, 2);
+  assert.match(err.lines(), /request "No such request" is not in requests.json/);
 });
