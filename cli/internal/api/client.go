@@ -82,7 +82,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 		}
 		payload = b
 	}
-	data, _, err := c.send(ctx, method, path, nil, payload)
+	data, _, err := c.send(ctx, method, path, nil, payload, nil)
 	if err != nil {
 		return err
 	}
@@ -94,7 +94,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 
 // Raw returns the response body untouched, for octet-stream reads.
 func (c *Client) Raw(ctx context.Context, method, path string, query url.Values) ([]byte, http.Header, error) {
-	return c.send(ctx, method, path, query, nil)
+	return c.send(ctx, method, path, query, nil, nil)
 }
 
 // replaySafe says a POST or PUT to path can be sent again after a lost answer: the server treats a repeated
@@ -120,7 +120,13 @@ func retryable(method string, err error) bool {
 	return e.Status >= 500 && (method == http.MethodGet || method == http.MethodDelete)
 }
 
-func (c *Client) send(ctx context.Context, method, path string, query url.Values, payload []byte) ([]byte, http.Header, error) {
+// PostRaw posts payload as is and returns the response body and headers; extra headers replace the defaults.
+// The call is never repeated, so the caller decides what a lost answer means.
+func (c *Client) PostRaw(ctx context.Context, path string, payload []byte, extra http.Header) ([]byte, http.Header, error) {
+	return c.send(ctx, http.MethodPost, path, nil, payload, extra)
+}
+
+func (c *Client) send(ctx context.Context, method, path string, query url.Values, payload []byte, extra http.Header) ([]byte, http.Header, error) {
 	timeout := c.TimeoutFor(path, len(payload))
 	attempts := 1
 	if replaySafe(method, path) {
@@ -133,7 +139,7 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 				return nil, nil, err
 			}
 		}
-		data, header, err := c.once(ctx, method, path, query, payload, timeout)
+		data, header, err := c.once(ctx, method, path, query, payload, extra, timeout)
 		if err == nil {
 			return data, header, nil
 		}
@@ -148,7 +154,7 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 	return nil, nil, lastErr
 }
 
-func (c *Client) once(ctx context.Context, method, path string, query url.Values, payload []byte, timeout time.Duration) ([]byte, http.Header, error) {
+func (c *Client) once(ctx context.Context, method, path string, query url.Values, payload []byte, extra http.Header, timeout time.Duration) ([]byte, http.Header, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	u := c.BaseURL + basePath + path
@@ -171,6 +177,9 @@ func (c *Client) once(ctx context.Context, method, path string, query url.Values
 	}
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
+	}
+	for name, values := range extra {
+		req.Header[http.CanonicalHeaderKey(name)] = values
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {

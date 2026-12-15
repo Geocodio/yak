@@ -2,15 +2,30 @@ package mcpserver
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/geocodio/yak/cli/internal/api"
+	"github.com/geocodio/yak/cli/internal/fakeyak"
 )
 
-func run(t *testing.T, input string) []map[string]any {
+func rig(t *testing.T) (*fakeyak.Server, *api.Client) {
+	t.Helper()
+	srv := fakeyak.New(t)
+	token := srv.AddDevice("laptop").Token
+	client := api.New(srv.URL(), token, nil, "yak-cli/test")
+	client.Backoff = func(context.Context, int) error { return nil }
+	return srv, client
+}
+
+func relay(t *testing.T, client *api.Client, input ...string) []map[string]any {
 	t.Helper()
 	var out bytes.Buffer
-	if err := Serve(strings.NewReader(input), &out); err != nil {
+	if err := Relay(context.Background(), client, strings.NewReader(strings.Join(input, "\n")+"\n"), &out); err != nil {
 		t.Fatal(err)
 	}
 	var replies []map[string]any
@@ -27,68 +42,138 @@ func run(t *testing.T, input string) []map[string]any {
 	return replies
 }
 
-func TestInitializeHandshake(t *testing.T) {
-	r := run(t, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}`+"\n"+
-		`{"jsonrpc":"2.0","method":"notifications/initialized"}`+"\n"+`{"jsonrpc":"2.0","id":2,"method":"ping"}`+"\n")
-	if len(r) != 2 {
-		t.Fatalf("%d replies", len(r))
+const (
+	initializeLine = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}`
+	listLine       = `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`
+	callLine       = `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_threads"}}`
+	notifyLine     = `{"jsonrpc":"2.0","method":"notifications/initialized"}`
+)
+
+func localText(t *testing.T, reply map[string]any) string {
+	t.Helper()
+	result := reply["result"].(map[string]any)
+	if tools, ok := result["tools"].([]any); ok {
+		return tools[0].(map[string]any)["description"].(string)
 	}
-	res := r[0]["result"].(map[string]any)
-	if res["protocolVersion"] != "2025-03-26" || res["serverInfo"].(map[string]any)["name"] != "yak" {
-		t.Fatal(res)
+	if result["isError"] != true {
+		t.Fatalf("not a tool error: %v", reply)
 	}
-	if _, ok := res["capabilities"].(map[string]any)["tools"]; !ok {
-		t.Fatal("no tools capability")
-	}
+	return result["content"].([]any)[0].(map[string]any)["text"].(string)
 }
 
-func TestToolsListIsExactlySpawnThread(t *testing.T) {
-	r := run(t, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`+"\n")
+func TestRelaysToolsList(t *testing.T) {
+	_, client := rig(t)
+	r := relay(t, client, listLine)
 	tools := r[0]["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 1 || tools[0].(map[string]any)["name"] != "spawn_thread" {
-		t.Fatal(tools)
-	}
-}
-
-func TestSendMessageAndListThreadsAbsent(t *testing.T) {
-	r := run(t, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`+"\n")
-	b, _ := json.Marshal(r[0])
-	for _, bad := range []string{"send_message", "list_threads"} {
-		if strings.Contains(string(b), bad) {
-			t.Fatal(bad)
-		}
-	}
-}
-
-func TestSpawnThreadRefusal(t *testing.T) {
-	r := run(t, `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"spawn_thread","arguments":{"title":"x","prompt":"y","kind":"research"}}}`+"\n")
-	res := r[0]["result"].(map[string]any)
-	text := res["content"].([]any)[0].(map[string]any)["text"]
-	if res["isError"] != true || text != "Teleport this session to Yak first. Sub-threads run on Yak. Run /yak:yak teleport, then ask again." {
-		t.Fatal(res)
-	}
-}
-
-func TestOtherToolIsMethodNotFound(t *testing.T) {
-	r := run(t, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"send_message"}}`+"\n"+`{"jsonrpc":"2.0","id":2,"method":"nope"}`+"\n")
-	for _, m := range r {
-		if m["error"].(map[string]any)["code"] != float64(-32601) {
-			t.Fatal(m)
-		}
-	}
-}
-
-func TestMalformedJSONReturnsParseError(t *testing.T) {
-	r := run(t, "{not json\n"+`{"jsonrpc":"2.0","id":1,"method":"ping"}`+"\n")
-	if len(r) != 2 || r[0]["error"].(map[string]any)["code"] != float64(-32700) || r[1]["result"] == nil {
+	if len(r) != 1 || tools[0].(map[string]any)["name"] != "list_threads" {
 		t.Fatal(r)
 	}
 }
 
-func TestOversizedLineDoesNotCrash(t *testing.T) {
-	big := `{"jsonrpc":"2.0","id":1,"method":"ping","params":"` + strings.Repeat("a", MaxLineBytes+100) + `"}` + "\n"
-	r := run(t, big+`{"jsonrpc":"2.0","id":2,"method":"ping"}`+"\n")
-	if len(r) != 2 || r[0]["error"] == nil || r[1]["id"] != float64(2) || r[1]["result"] == nil {
-		t.Fatalf("%v", r)
+func TestSessionIDIsSentBack(t *testing.T) {
+	srv, client := rig(t)
+	relay(t, client, initializeLine, notifyLine, listLine)
+	var seen []string
+	for _, l := range srv.Requests() {
+		seen = append(seen, l.Header.Get("Mcp-Session-Id"))
+	}
+	if len(seen) != 3 || seen[0] != "" || seen[1] != fakeyak.MCPSessionID || seen[2] != fakeyak.MCPSessionID {
+		t.Fatalf("%q", seen)
+	}
+}
+
+func TestNotificationGetsNoReply(t *testing.T) {
+	_, client := rig(t)
+	if r := relay(t, client, notifyLine); len(r) != 0 {
+		t.Fatal(r)
+	}
+}
+
+func TestNotificationGetsNoReplyWhenCallFails(t *testing.T) {
+	srv, client := rig(t)
+	srv.MCPMissing = true
+	if r := relay(t, client, notifyLine); len(r) != 0 {
+		t.Fatal(r)
+	}
+	if r := relay(t, nil, notifyLine); len(r) != 0 {
+		t.Fatal(r)
+	}
+}
+
+func TestEventStreamAnswerIsUnwrapped(t *testing.T) {
+	srv, client := rig(t)
+	srv.MCPStream = true
+	r := relay(t, client, listLine)
+	if len(r) != 1 || r[0]["id"].(float64) != 2 {
+		t.Fatal(r)
+	}
+}
+
+func TestJSONRPCErrorBodyIsRelayedNotReplaced(t *testing.T) {
+	// The Laravel transport answers an unknown method with HTTP 404 and a JSON-RPC error body.
+	hc := &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 404, Header: http.Header{}, Body: bodyOf(`{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method not found"}}`)}, nil
+	})}
+	client := api.New("http://yak.test", "tok", hc, "yak-cli/test")
+	r := relay(t, client, listLine)
+	if r[0]["error"].(map[string]any)["message"] != "Method not found" {
+		t.Fatal(r)
+	}
+}
+
+func TestNotSignedIn(t *testing.T) {
+	r := relay(t, nil, initializeLine, listLine, callLine)
+	if len(r) != 3 || r[0]["result"] == nil {
+		t.Fatal(r)
+	}
+	if localText(t, r[1]) != NotSignedInText || localText(t, r[2]) != NotSignedInText {
+		t.Fatal(r)
+	}
+}
+
+func TestProtocolTooOldGivesUpdateSentence(t *testing.T) {
+	srv, client := rig(t)
+	srv.MinProtocol = 2
+	r := relay(t, client, listLine, callLine)
+	if localText(t, r[0]) != api.ErrProtocolTooOld.Message || localText(t, r[1]) != api.ErrProtocolTooOld.Message {
+		t.Fatal(r)
+	}
+}
+
+func TestMissingEndpointGivesNotOfferedSentence(t *testing.T) {
+	srv, client := rig(t)
+	srv.MCPMissing = true
+	r := relay(t, client, listLine, callLine)
+	if localText(t, r[0]) != NotOfferedText || localText(t, r[1]) != NotOfferedText {
+		t.Fatal(r)
+	}
+}
+
+func TestDroppedConnectionGivesUnreachableSentence(t *testing.T) {
+	srv, client := rig(t)
+	srv.InjectFault(fakeyak.Fault{Match: "/mcp", Kind: fakeyak.FaultDrop, Times: 10})
+	r := relay(t, client, callLine)
+	if localText(t, r[0]) != UnreachableText {
+		t.Fatal(r)
+	}
+}
+
+func TestCallThatTimesOutIsSentOnce(t *testing.T) {
+	srv, client := rig(t)
+	client.TimeoutFor = func(string, int) time.Duration { return 100 * time.Millisecond }
+	attempts := 0
+	srv.OnRequest = func(*http.Request) { attempts++ }
+	srv.InjectFault(fakeyak.Fault{Match: "/mcp", Kind: fakeyak.FaultStall, Times: 10})
+	r := relay(t, client, callLine)
+	if attempts != 1 || localText(t, r[0]) != UnreachableText {
+		t.Fatalf("%d attempts, %v", attempts, r)
+	}
+}
+
+func TestParseErrorAndLongLine(t *testing.T) {
+	_, client := rig(t)
+	r := relay(t, client, `not json`, strings.Repeat("a", MaxLineBytes+10))
+	if len(r) != 2 || r[0]["error"].(map[string]any)["code"].(float64) != -32700 || r[1]["error"].(map[string]any)["code"].(float64) != -32600 {
+		t.Fatal(r)
 	}
 }

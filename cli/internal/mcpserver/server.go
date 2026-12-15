@@ -1,19 +1,32 @@
-// Package mcpserver is the local MCP server of the plugin. It exposes one tool, spawn_thread, which only
-// refuses: sub-threads run on Yak, so a session on this computer has to be teleported first.
+// Package mcpserver is the local MCP server of the plugin: a stdio relay that forwards each JSON-RPC line to
+// Yak's MCP endpoint and writes Yak's answer back. When Yak cannot answer, it answers locally with one tool
+// whose description says what to do next.
 package mcpserver
 
 import (
 	"bufio"
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
+	"strings"
+
+	"github.com/geocodio/yak/cli/internal/api"
+)
+
+const mcpPath = "/mcp"
+
+// Sentences a person sees when Yak cannot answer.
+const (
+	NotSignedInText = "Sign in to Yak first: run /yak:yak login."
+	NotOfferedText  = "This Yak does not offer these tools yet. Ask your Yak admin to update it."
+	UnreachableText = "Yak is unreachable. Check your connection and try again."
 )
 
 // MaxLineBytes is the longest request line the server reads; longer lines are dropped.
 const MaxLineBytes = 1 << 20
-
-// RefusalText is what spawn_thread answers.
-const RefusalText = "Teleport this session to Yak first. Sub-threads run on Yak. Run /yak:yak teleport, then ask again."
 
 type request struct {
 	ID     json.RawMessage `json:"id"`
@@ -31,41 +44,6 @@ type response struct {
 	ID      json.RawMessage `json:"id"`
 	Result  any             `json:"result,omitempty"`
 	Error   *rpcError       `json:"error,omitempty"`
-}
-
-var spawnThreadTool = map[string]any{
-	"name":        "spawn_thread",
-	"description": "Start a sub-thread on Yak. Sub-threads only run on Yak, so this session must be teleported first.",
-	"inputSchema": map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"title":  map[string]any{"type": "string"},
-			"prompt": map[string]any{"type": "string"},
-			"kind":   map[string]any{"type": "string"},
-		},
-	},
-}
-
-// Serve reads newline-delimited JSON-RPC 2.0 from in and writes replies to out until in ends.
-func Serve(in io.Reader, out io.Writer) error {
-	r := bufio.NewReaderSize(in, 64*1024)
-	enc := json.NewEncoder(out)
-	for {
-		line, tooLong, err := readLine(r)
-		if len(line) > 0 || tooLong {
-			if reply := handle(line, tooLong); reply != nil {
-				if werr := enc.Encode(reply); werr != nil {
-					return werr
-				}
-			}
-		}
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
-			return err
-		}
-	}
 }
 
 // readLine returns one line without its newline. A line over MaxLineBytes is consumed and reported as tooLong.
@@ -96,20 +74,130 @@ func fail(id json.RawMessage, code int, message string) *response {
 	return &response{JSONRPC: "2.0", ID: id, Error: &rpcError{code, message}}
 }
 
-func handle(line []byte, tooLong bool) *response {
-	if tooLong {
-		return fail(nil, -32600, "Request is too long.")
-	}
-	var req request
-	if json.Unmarshal(line, &req) != nil {
-		return fail(nil, -32700, "Parse error.")
-	}
-	isNotification := len(req.ID) == 0
-	ok := func(result any) *response {
-		if isNotification {
+// Relay reads newline-delimited JSON-RPC from in and posts each line to Yak's MCP endpoint, writing the answers
+// to out until in ends. A nil client means nobody is signed in. A request is posted once, never repeated.
+func Relay(ctx context.Context, client *api.Client, in io.Reader, out io.Writer) error {
+	r := bufio.NewReaderSize(in, 64*1024)
+	enc := json.NewEncoder(out)
+	sessionID := ""
+	emit := func(line []byte) error {
+		var compact bytes.Buffer
+		if json.Compact(&compact, line) != nil {
 			return nil
 		}
-		return &response{JSONRPC: "2.0", ID: req.ID, Result: result}
+		compact.WriteByte('\n')
+		_, err := out.Write(compact.Bytes())
+		return err
+	}
+	for {
+		line, tooLong, err := readLine(r)
+		if len(line) > 0 || tooLong {
+			var werr error
+			switch {
+			case tooLong:
+				werr = enc.Encode(fail(nil, -32600, "Request is too long."))
+			default:
+				werr = relayLine(ctx, client, line, &sessionID, emit, enc)
+			}
+			if werr != nil {
+				return werr
+			}
+		}
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+func relayLine(ctx context.Context, client *api.Client, line []byte, sessionID *string, emit func([]byte) error, enc *json.Encoder) error {
+	var req request
+	if json.Unmarshal(line, &req) != nil {
+		return enc.Encode(fail(nil, -32700, "Parse error."))
+	}
+	if client == nil {
+		return answerLocally(enc, req, NotSignedInText)
+	}
+	headers := http.Header{"Accept": {"application/json, text/event-stream"}}
+	if *sessionID != "" {
+		headers.Set("Mcp-Session-Id", *sessionID)
+	}
+	data, header, err := client.PostRaw(ctx, mcpPath, line, headers)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if e, ok := api.AsError(err); ok && e.Body["jsonrpc"] != nil {
+			raw, _ := json.Marshal(e.Body)
+			return emit(raw)
+		}
+		return answerLocally(enc, req, sentenceFor(err))
+	}
+	if id := header.Get("Mcp-Session-Id"); id != "" {
+		*sessionID = id
+	}
+	if strings.HasPrefix(header.Get("Content-Type"), "text/event-stream") {
+		for _, message := range sseMessages(data) {
+			if err := emit(message); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil
+	}
+	return emit(data)
+}
+
+// sseMessages returns the data payload of each event in an event stream body.
+func sseMessages(body []byte) [][]byte {
+	var messages [][]byte
+	var current []string
+	flush := func() {
+		if len(current) > 0 {
+			messages = append(messages, []byte(strings.Join(current, "\n")))
+			current = nil
+		}
+	}
+	for _, l := range strings.Split(string(body), "\n") {
+		l = strings.TrimRight(l, "\r")
+		if l == "" {
+			flush()
+		} else if data, ok := strings.CutPrefix(l, "data:"); ok {
+			current = append(current, strings.TrimPrefix(data, " "))
+		}
+	}
+	flush()
+	return messages
+}
+
+func sentenceFor(err error) string {
+	if e, ok := api.AsError(err); ok {
+		switch {
+		case errors.Is(err, api.ErrProtocolTooOld):
+			return api.ErrProtocolTooOld.Message
+		case e.Status == http.StatusNotFound:
+			return NotOfferedText
+		case e.Status == http.StatusUnauthorized:
+			return NotSignedInText
+		case e.Message != "":
+			return e.Message
+		}
+	}
+	return UnreachableText
+}
+
+// answerLocally answers one request with sentence as the only tool: the tool's description for tools/list, a tool
+// error for tools/call. A notification gets no reply.
+func answerLocally(enc *json.Encoder, req request, sentence string) error {
+	if len(req.ID) == 0 {
+		return nil
+	}
+	ok := func(result any) error {
+		return enc.Encode(&response{JSONRPC: "2.0", ID: req.ID, Result: result})
 	}
 	switch req.Method {
 	case "initialize":
@@ -122,27 +210,14 @@ func handle(line []byte, tooLong bool) *response {
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "yak", "version": "1"},
 		})
-	case "notifications/initialized":
-		return nil
 	case "ping":
 		return ok(map[string]any{})
 	case "tools/list":
-		return ok(map[string]any{"tools": []any{spawnThreadTool}})
+		return ok(map[string]any{"tools": []any{map[string]any{
+			"name": "yak", "description": sentence, "inputSchema": map[string]any{"type": "object"},
+		}}})
 	case "tools/call":
-		var p struct {
-			Name string `json:"name"`
-		}
-		_ = json.Unmarshal(req.Params, &p)
-		if p.Name != "spawn_thread" {
-			return fail(req.ID, -32601, "Unknown tool.")
-		}
-		return ok(map[string]any{
-			"content": []any{map[string]any{"type": "text", "text": RefusalText}},
-			"isError": true,
-		})
+		return ok(map[string]any{"content": []any{map[string]any{"type": "text", "text": sentence}}, "isError": true})
 	}
-	if isNotification {
-		return nil
-	}
-	return fail(req.ID, -32601, "Method not found.")
+	return enc.Encode(fail(req.ID, -32603, sentence))
 }
