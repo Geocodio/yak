@@ -34,12 +34,15 @@ class RepositoryAccess
             return new RepositoryAccessResult(true);
         }
 
+        // Anyone who can see the thread sees the card, and may have no access to a private repository on GitHub.
+        $isPrivate = (bool) $facts['private'];
+
         return new RepositoryAccessResult(false, "{$slug} is not connected to Yak yet. An admin can connect it.", RepositoryAccessResult::NOT_IN_YAK, [
-            'description' => $facts['description'],
-            'isPrivate' => $facts['private'],
-            'language' => $facts['language'],
-            'defaultBranch' => $facts['default_branch'],
-            'pushedAt' => $facts['pushed_at'],
+            'description' => $isPrivate ? null : $facts['description'],
+            'isPrivate' => $isPrivate,
+            'language' => $isPrivate ? null : $facts['language'],
+            'defaultBranch' => $isPrivate ? null : $facts['default_branch'],
+            'pushedAt' => $isPrivate ? null : $facts['pushed_at'],
         ]);
     }
 }

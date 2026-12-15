@@ -23,14 +23,23 @@ function fakeVisibleRepository(string $slug, array $facts = []): void
     ]);
 }
 
-it('says a repository the GitHub app can see but Yak does not know is not in Yak, with its facts', function () {
-    fakeVisibleRepository('acme/docs');
+it('says a public repository the GitHub app can see but Yak does not know is not in Yak, with its facts', function () {
+    fakeVisibleRepository('acme/docs', ['private' => false]);
 
     $result = app(RepositoryAccess::class)->check('acme/docs');
 
     expect($result->allowed)->toBeFalse()
         ->and($result->cause)->toBe('not_in_yak')
-        ->and($result->github)->toBe(['description' => 'Docs', 'isPrivate' => true, 'language' => 'Python', 'defaultBranch' => 'main', 'pushedAt' => '2026-12-10T10:00:00Z']);
+        ->and($result->github)->toBe(['description' => 'Docs', 'isPrivate' => false, 'language' => 'Python', 'defaultBranch' => 'main', 'pushedAt' => '2026-12-10T10:00:00Z']);
+});
+
+it('keeps the facts of a private repository off the card, because a person in the thread may not see it on GitHub', function () {
+    fakeVisibleRepository('acme/docs');
+
+    $result = app(RepositoryAccess::class)->check('acme/docs');
+
+    expect($result->cause)->toBe('not_in_yak')
+        ->and($result->github)->toBe(['description' => null, 'isPrivate' => true, 'language' => null, 'defaultBranch' => null, 'pushedAt' => null]);
 });
 
 it('treats an inactive repository like one Yak does not know', function () {
