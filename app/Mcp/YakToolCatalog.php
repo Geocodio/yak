@@ -9,6 +9,7 @@ use App\Mcp\Tools\ApprovePlan;
 use App\Mcp\Tools\CloseThread;
 use App\Mcp\Tools\FindThreads;
 use App\Mcp\Tools\FinishRun;
+use App\Mcp\Tools\FixCi;
 use App\Mcp\Tools\InterruptThread;
 use App\Mcp\Tools\ListDecisions;
 use App\Mcp\Tools\ListThreads;
@@ -21,7 +22,9 @@ use App\Mcp\Tools\ReportJointTest;
 use App\Mcp\Tools\ReportNoteOutcome;
 use App\Mcp\Tools\RequestAccess;
 use App\Mcp\Tools\RequestDetails;
+use App\Mcp\Tools\RequestPreview;
 use App\Mcp\Tools\RequestRefresh;
+use App\Mcp\Tools\RequestReview;
 use App\Mcp\Tools\RequestWalkthrough;
 use App\Mcp\Tools\SendMessage;
 use App\Mcp\Tools\SetChecklist;
@@ -51,6 +54,7 @@ class YakToolCatalog
         ReportNoteOutcome::class, UpdateSteps::class, RequestWalkthrough::class, OfferChoice::class,
         ThreadStatus::class, ThreadPullRequest::class, ListDecisions::class,
         AnswerQuestion::class, ApprovePlan::class, InterruptThread::class, CloseThread::class, AnswerDecision::class, RequestAccess::class,
+        RequestReview::class, FixCi::class, RequestPreview::class,
     ];
 
     /** @var list<class-string<YakTool>>|null */

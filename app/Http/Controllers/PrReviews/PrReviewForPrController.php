@@ -2,18 +2,17 @@
 
 namespace App\Http\Controllers\PrReviews;
 
+use App\Actions\RequestPullRequestReview;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ActionRunData;
 use App\Http\Resources\PrReviewRunData;
 use App\Http\Resources\ThreadRunLogData;
 use App\Jobs\Repositories\RerunPullRequestReviewJob;
-use App\Models\ActionRun;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
-use App\Services\Remote\ActionRuns;
 use App\Services\Tasks\TaskActions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -73,7 +72,7 @@ class PrReviewForPrController extends Controller
         return $outcome->sentence === '' ? $back : $back->with('success', $outcome->sentence);
     }
 
-    public function rerun(Request $request, string $repoSlug, int $prNumber): RedirectResponse
+    public function rerun(Request $request, string $repoSlug, int $prNumber, RequestPullRequestReview $requestReview): RedirectResponse
     {
         $repository = Repository::where('slug', $repoSlug)->first();
 
@@ -82,7 +81,7 @@ class PrReviewForPrController extends Controller
                 ->with('error', 'Repository not found.');
         }
 
-        $run = ActionRuns::startAndDispatch($repository, RerunPullRequestReviewJob::kind($prNumber), $request->user(), fn (ActionRun $run) => RerunPullRequestReviewJob::dispatch($run->id, $prNumber));
+        $requestReview($repository, $prNumber, $request->user());
 
         return redirect()->route('pr-reviews.for-pr', [$repoSlug, $prNumber]);
     }

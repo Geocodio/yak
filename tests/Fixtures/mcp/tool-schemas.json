@@ -134,12 +134,15 @@
     }
   },
   "request_refresh": {
-    "description": "Ask Yak to refresh this sandbox environment.",
+    "description": "Ask Yak to refresh this sandbox environment, or the sandbox of another thread you name.",
     "alwaysLoad": false,
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
       "properties": {
+        "thread": {
+          "type": "string"
+        },
         "reason": {
           "type": "string"
         }
@@ -393,12 +396,15 @@
     }
   },
   "request_walkthrough": {
-    "description": "Ask Yak to record a video walkthrough after the pull request opens. Call it once, after you commit a change that is visible in a browser. A separate turn records and the video goes into the description, so do not record one yourself. Do not call it for changes nobody can see.",
+    "description": "Ask Yak to record a video walkthrough after the pull request opens, or name another thread to record its walkthrough now. Call it once, after you commit a change that is visible in a browser. A separate turn records and the video goes into the description, so do not record one yourself. Do not call it for changes nobody can see.",
     "alwaysLoad": true,
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
       "properties": {
+        "thread": {
+          "type": "string"
+        },
         "reason": {
           "type": "string"
         }
