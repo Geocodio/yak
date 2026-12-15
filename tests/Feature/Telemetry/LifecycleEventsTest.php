@@ -150,7 +150,7 @@ test('opening a PR stamps pr_opened_at and records pr.opened with request-to-PR 
         'api.github.com/repos/*/pulls?*' => Http::response([]),
         'api.github.com/repos/*/pulls' => Http::response(['number' => 7, 'html_url' => 'https://github.com/acme/widgets/pull/7']),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets']);

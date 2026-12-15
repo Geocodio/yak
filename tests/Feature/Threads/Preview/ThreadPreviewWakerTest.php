@@ -43,6 +43,17 @@ it('resumes a paused sandbox within the hold', function () {
     expect($outcome->state)->toBe('ready')->and(wakeOperations())->toContain('resume');
 });
 
+it('resumes a paused sandbox without rerunning cold_start when the dev server still answers', function () {
+    Queue::fake();
+    $thread = Thread::factory()->paused()->create();
+    queueHealthyPreview();
+
+    $outcome = app(ThreadPreviewWaker::class)->wake($thread, 10);
+
+    expect($outcome->state)->toBe('ready');
+    Queue::assertNotPushed(StartThreadPreviewJob::class);
+});
+
 it('starts a stopped sandbox once for five concurrent calls', function () {
     $thread = Thread::factory()->stopped()->create();
     queueHealthyPreview(6);

@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Geocodio/yak/main/schemas/preview.schema.json
+port: 8000
+health_probe_path: /up
+cold_start: 'cd /workspace && until docker info >/dev/null 2>&1; do sleep 1; done && docker compose up -d && (sudo -n systemctl start yak-dev 2>/dev/null || systemctl start yak-dev)'
+checkout_refresh: 'cd /workspace && composer install --no-interaction --no-progress && npm ci --no-audit --no-fund && npm run build && php artisan migrate --force --no-interaction && (sudo -n systemctl restart yak-dev 2>/dev/null || systemctl restart yak-dev)'

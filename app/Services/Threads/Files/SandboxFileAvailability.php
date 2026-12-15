@@ -60,6 +60,11 @@ class SandboxFileAvailability
 
                 $wake = $this->sandbox->ensureAwake($thread);
 
+                // The session is marked as the wake succeeds, so a preview cold start that settles before the file read cannot pause the sandbox under it.
+                if ($wake->ready) {
+                    $this->sandbox->markSessionOpen($thread);
+                }
+
                 return $wake->ready
                     ? null
                     : new SandboxUnavailable(SandboxUnavailable::WAKING, waitingForSlot: $wake->waitingForSlot, restoring: $wake->restoring);

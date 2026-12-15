@@ -110,7 +110,7 @@ class ThreadSandbox
         try {
             $thread->refresh();
 
-            if ($thread->sandbox_state !== ThreadSandboxState::Running || Cache::has($this->holdKey($thread)) || $thread->isSandboxBusy() || app(ThreadPreviewActivity::class)->isActive($thread) || $this->hasOpenSession($thread)) {
+            if ($thread->sandbox_state !== ThreadSandboxState::Running || Cache::has($this->holdKey($thread)) || $thread->isSandboxBusy() || app(ThreadPreviewActivity::class)->isActive($thread) || $this->hasOpenSession($thread) || $this->previewServer->isStarting($thread)) {
                 return;
             }
 

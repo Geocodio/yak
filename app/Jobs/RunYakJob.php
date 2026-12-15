@@ -222,22 +222,22 @@ class RunYakJob implements ShouldBeUnique, ShouldQueue
         $defaultBranch = $repository->default_branch;
 
         $this->configureGitAccess($shell, '', $repository);
-        $shell->run('', "cd {$workspacePath} && git fetch origin {$defaultBranch}", timeout: 60);
+        // One round trip: the default branch and every remote branch that starts with this task's name come in a
+        // single fetch, and the names already taken are then read from the local remote-tracking refs.
+        $baseRefs = escapeshellarg("+refs/heads/{$baseBranchName}*:refs/remotes/origin/{$baseBranchName}*");
+        $localRefs = escapeshellarg("refs/remotes/origin/{$baseBranchName}*");
+        $lookup = $shell->run('', "cd {$workspacePath} && git fetch origin {$defaultBranch} {$baseRefs} && git for-each-ref --format='%(refname:lstrip=3)' {$localRefs}", timeout: 60);
 
-        // Avoid colliding with branches from previous attempts that may
-        // already be pushed to the remote.
+        // A failed fetch lists nothing; treating that as "free" would reuse a branch this task already pushed.
+        if ($lookup->exitCode() !== 0) {
+            throw new \RuntimeException("Could not check whether branch '{$baseBranchName}' exists on the remote: {$lookup->errorOutput()}");
+        }
+
+        $takenBranches = array_filter(array_map('trim', explode("\n", $lookup->output())));
+
         $branchName = GitOperations::resolveAvailableBranchName(
             $baseBranchName,
-            function (string $candidate) use ($shell, $workspacePath): bool {
-                $result = $shell->run('', "cd {$workspacePath} && git ls-remote --heads origin " . escapeshellarg($candidate), timeout: 30);
-
-                // A failed lookup prints nothing; treating that as "free" would reuse a branch this task already pushed.
-                if ($result->exitCode() !== 0) {
-                    throw new \RuntimeException("Could not check whether branch '{$candidate}' exists on the remote: {$result->errorOutput()}");
-                }
-
-                return trim($result->output()) !== '';
-            },
+            fn (string $candidate): bool => in_array($candidate, $takenBranches, true),
         );
 
         // -B so a retry before the first turn ran can take the branch over again.

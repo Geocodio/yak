@@ -4,6 +4,7 @@ namespace App\Jobs\Threads;
 
 use App\Models\Thread;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
+use App\Services\Threads\ThreadSandbox;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -19,8 +20,13 @@ class StartThreadPreviewJob implements ShouldQueue
         $this->onQueue('yak-deployments');
     }
 
-    public function handle(ThreadPreviewDevServer $devServer): void
+    public function handle(ThreadPreviewDevServer $devServer, ThreadSandbox $sandbox): void
     {
-        $devServer->runColdStart($this->thread);
+        try {
+            $devServer->runColdStart($this->thread);
+        } finally {
+            // The frozen container keeps the dev server, so a pause after the probe is enough; an open preview or session keeps it awake.
+            $sandbox->pauseIfIdle($this->thread->refresh());
+        }
     }
 }

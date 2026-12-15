@@ -48,7 +48,7 @@ class SshWake
         }
 
         $this->authorizedKeys->sync($thread);
-        $this->sandbox->touch($thread);
+        $this->sandbox->markSessionOpen($thread);
         StartQueuedRequestsAfterWakeJob::dispatch($thread->id);
 
         return new SshWakeResult('ready', $thread->sandbox_container);

@@ -10,10 +10,12 @@ use App\Models\Thread;
 use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Api\ApiTestKey;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\ThreadChangeTotals;
 use App\Support\SecretRedactor;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Sleep;
+use Throwable;
 
 /**
  * Starts and watches a thread's dev server from its `.yak/preview.yml`. The
@@ -81,6 +83,27 @@ class ThreadPreviewDevServer
         }
 
         return $this->state($thread);
+    }
+
+    /** True while a cold start is queued or running; the sandbox is not paused under it. */
+    public function isStarting(Thread $thread): bool
+    {
+        return Cache::has($this->key('starting', $thread));
+    }
+
+    /**
+     * Starts the dev server in the background after a turn left changes in the tree, so the first
+     * Preview open finds it running. Never throws: a failure here must not touch the turn's finish.
+     */
+    public function warmAfterTurn(Thread $thread): void
+    {
+        try {
+            if (ThreadChangeTotals::forThread($thread)['changedFiles'] > 0) {
+                $this->ensureStarted($thread);
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     /**

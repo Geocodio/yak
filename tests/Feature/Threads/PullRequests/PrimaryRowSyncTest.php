@@ -27,7 +27,7 @@ it('fills the primary row when a thread task opens its pull request', function (
         'api.github.com/repos/*/pulls?*' => Http::response([]),
         'api.github.com/repos/*/pulls' => Http::response(['number' => 42, 'html_url' => 'https://github.com/org/my-repo/pull/42']),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
     Process::fake(['*' => Process::result('src/A.php')]);
 
