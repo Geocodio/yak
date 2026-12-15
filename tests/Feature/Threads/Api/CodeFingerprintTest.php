@@ -445,38 +445,39 @@ it('ends a slow git at the limit inside the sandbox and leaves no directory and 
         ->and(posix_kill((int) trim((string) file_get_contents("{$this->tempDir}/slow.pid")), 0))->toBeFalse();
 });
 
-it('gives null when git does not take settings from the environment', function () {
+it('gives null when git does not take settings from the environment, even when the repository already holds the same values', function () {
     $bin = "{$this->tempDir}/bin";
+    $marker = "{$this->tempDir}/marker";
     mkdir($bin);
     $realGit = trim(Process::run(['bash', '-c', 'command -v git'])->output());
     file_put_contents("{$bin}/git", "#!/bin/sh\nunset GIT_CONFIG_COUNT\nexec {$realGit} \"\$@\"\n");
     chmod("{$bin}/git", 0755);
-    Process::path($this->git->workspace)->run(['git', 'config', 'core.splitIndex', 'true'])->throw();
-    $result = Process::path($this->git->workspace)->env(['TMPDIR' => $this->tempDir, 'PATH' => "{$bin}:" . getenv('PATH')])->run(['bash', '-c', CodeFingerprint::SCRIPT, 'yak-fingerprint', '.']);
+    $workspace = $this->git->workspace;
+    Process::path($workspace)->run(['git', 'config', 'core.splitIndex', 'false'])->throw();
+    Process::path($workspace)->run(['git', 'config', 'filter.mark.clean', "touch {$marker}; cat"])->throw();
+    file_put_contents("{$workspace}/.gitattributes", "*.dat filter=mark\n");
+    file_put_contents("{$workspace}/a.dat", "one\n");
+    $result = Process::path($workspace)->env(['TMPDIR' => $this->tempDir, 'PATH' => "{$bin}:" . getenv('PATH')])->run(['bash', '-c', CodeFingerprint::SCRIPT, 'yak-fingerprint', '.']);
 
-    expect($result->exitCode())->toBe(1)->and($result->output())->toBe('');
+    expect($result->exitCode())->toBe(1)->and($result->output())->toBe('')->and(file_exists($marker))->toBeFalse();
 });
 
-it('takes the value another fingerprint wrote while the send waited for the lock, and nothing else', function () {
+it('leaves the response without a value when the fingerprint gave null, whatever another one stored meanwhile', function () {
     Queue::fake();
     $thread = apiThread();
     $this->mock(ApiTestKey::class)->shouldReceive('allStored')->andReturn([]);
-    $this->mock(SandboxCurl::class)->shouldReceive('send')->twice()->andReturn(answered());
-    $fingerprint = $this->mock(CodeFingerprint::class);
-    $fingerprint->shouldReceive('take')->once()->andReturnUsing(function (Thread $given) {
+    $this->mock(SandboxCurl::class)->shouldReceive('send')->once()->andReturn(answered());
+    $this->mock(CodeFingerprint::class)->shouldReceive('take')->once()->andReturnUsing(function (Thread $given) {
         Thread::query()->whereKey($given->id)->update(['code_fingerprint' => str_repeat('a', 64)]);
 
         return null;
     });
-    $fingerprint->shouldReceive('take')->once()->andReturn(null);
-    $first = apiRow($thread, ApiResponseState::Queued, ['key_label' => null]);
-    $second = apiRow($thread, ApiResponseState::Queued, ['key_label' => null]);
+    $response = apiRow($thread, ApiResponseState::Queued, ['key_label' => null]);
 
-    (new SendApiRequestJob($first->id))->handle(app(ApiRequests::class));
-    (new SendApiRequestJob($second->id))->handle(app(ApiRequests::class));
+    (new SendApiRequestJob($response->id))->handle(app(ApiRequests::class));
 
-    expect($first->fresh()->code_fingerprint)->toBe(str_repeat('a', 64))
-        ->and($second->fresh()->code_fingerprint)->toBeNull();
+    expect($response->fresh())->state->toBe(ApiResponseState::Answered)
+        ->and($response->fresh()->code_fingerprint)->toBeNull();
 });
 
 it('queues a second fingerprint job while the first runs and waits longer for the lock', function () {

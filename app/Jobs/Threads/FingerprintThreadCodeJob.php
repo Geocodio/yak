@@ -14,8 +14,9 @@ use Throwable;
 /**
  * Takes the code fingerprint at the end of a turn. It runs on the API request queue, whose worker allows 360 seconds,
  * because the `default` worker stops a job after 30 seconds and the fingerprint may need 30 for the lock and 25 for
- * its work (90 in all). A turn end that comes while one runs queues a second job, which takes the lock when the first
- * is done and so reads the newer code. One try; a sandbox that is not running is left alone and never woken, and nothing escapes the job.
+ * its work (55 in all; the job's limit is 90). A turn end that comes while one runs queues a second job, which takes
+ * the lock when the first is done and so reads the newer code. One try; a sandbox that is not running is left alone
+ * and never woken, and nothing escapes the job.
  */
 class FingerprintThreadCodeJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {

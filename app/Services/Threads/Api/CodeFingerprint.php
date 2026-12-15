@@ -45,7 +45,7 @@ class CodeFingerprint
      * Argument: the checkout directory. Prints the tree id of its working tree. The temporary directory is removed
      * on every exit, also after HUP, INT and TERM, which stop the running git first. After a KILL nothing runs: the
      * directory stays until the next run removes it, once it is an hour old. The script exits 1 when git does not take
-     * settings from the environment (git before 2.31), because then filters and a split index would not be switched off.
+     * settings from the environment (git before 2.31), because then filters and a split index would not be switched off. It reads back a key that nobody else sets.
      */
     public const SCRIPT = <<<'BASH'
 base="${TMPDIR:-/tmp}"
@@ -98,8 +98,9 @@ done < <(git config -z --name-only --get-regexp '^filter\.')
 setting core.fsmonitor false
 setting core.hooksPath /dev/null
 setting core.splitIndex false
+setting yak.fingerprint.environment 1
 export GIT_CONFIG_COUNT=$count
-[ "$(git config --get core.splitIndex)" = false ] || exit 1
+[ "$(git config --get yak.fingerprint.environment)" = 1 ] || exit 1
 if [ -f "$index" ]; then
   cp -p "$index" "$temporary/index" || exit 125
 fi
