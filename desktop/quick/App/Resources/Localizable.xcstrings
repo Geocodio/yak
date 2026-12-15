@@ -1912,6 +1912,26 @@
           }
         }
       }
+    },
+    "Some tasks may not have started yet. Signing out loses them." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some tasks may not have started yet. Signing out loses them."
+          }
+        }
+      }
+    },
+    "This hotkey cannot be used. Pick one with Command, Option or Control." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This hotkey cannot be used. Pick one with Command, Option or Control."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -64,13 +64,9 @@ struct HotkeyField: View {
         monitor = nil
     }
 
-    /// True when the key was meant for the field.
+    /// True when the key was meant for the field and goes no further.
     private func handle(_ event: NSEvent) -> Bool {
         guard isListening else { return false }
-        if event.keyCode == UInt16(kVK_Escape) {
-            stopListening()
-            return true
-        }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         var modifiers: UInt32 = 0
         if flags.contains(.command) { modifiers |= UInt32(cmdKey) }
@@ -78,8 +74,19 @@ struct HotkeyField: View {
         if flags.contains(.control) { modifiers |= UInt32(controlKey) }
         if flags.contains(.shift) { modifiers |= UInt32(shiftKey) }
         let candidate = Hotkey(keyCode: UInt32(event.keyCode), modifiers: modifiers)
-        stopListening()
-        choose(candidate)
-        return true
+        switch HotkeyListening.outcome(for: candidate, isOwnShortcut: CommandKey.shortcut(for: event) != nil) {
+        case .choose(let hotkey):
+            stopListening()
+            choose(hotkey)
+            return true
+        case .cancel:
+            stopListening()
+            return true
+        case .leave:
+            stopListening()
+            return false
+        case .ignore: return true
+        case .pass: return false
+        }
     }
 }

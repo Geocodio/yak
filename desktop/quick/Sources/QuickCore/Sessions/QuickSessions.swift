@@ -152,12 +152,18 @@ public final class QuickSessions {
     /// Signs the Mac out of the installation: the local record goes first, then the server is told. The row leaves the
     /// list at once and comes back, with the error thrown, when the stored sign-in cannot be removed.
     public func remove(_ id: UUID) async throws {
+        _ = try await removeReportingServer(id)
+    }
+
+    /// Like `remove`, and says whether Yak no longer lists this Mac (see `InstanceSession.unpairLocalFirstReportingServer`).
+    public func removeReportingServer(_ id: UUID) async throws -> Bool {
         var row = installations.first { $0.id == id }
         installations.removeAll { $0.id == id }
         if row == nil { row = await instances.all().first { $0.id == id } }
-        guard let row else { return }
+        guard let row else { return true }
         let session = sessions[id] ?? makeSession(for: row)
-        do { try await session.unpairLocalFirst() } catch {
+        let didServerRemove: Bool
+        do { didServerRemove = try await session.unpairLocalFirstReportingServer() } catch {
             if !installations.contains(where: { $0.id == id }) { installations = Self.ordered(installations + [row]) }
             throw error
         }
@@ -172,6 +178,24 @@ public final class QuickSessions {
             if let next = installations.first { setDefault(next.id) }
         }
         await removed?(id)
+        return didServerRemove
+    }
+
+    /// How many tasks of the installation have not started: those in its outbox, or, with no outbox in memory, those
+    /// stored on disk. Nil when the stored list cannot be read.
+    public func waitingTaskCount(_ id: UUID) async -> Int? {
+        if let items = await sessions[id]?.outbox()?.items() { return items.count }
+        let files = makeEnvironment().files
+        do {
+            var count = 0
+            if let data = try files.read(InstanceFolders.outbox(id) + "/items.json") {
+                count += try JSONDecoder().decode([OutboxItem].self, from: data).count
+            }
+            count += try files.list(InstanceFolders.outbox(id) + "/incoming").filter { $0.hasSuffix(".json") }.count
+            return count
+        } catch {
+            return nil
+        }
     }
 
     /// After the Mac wakes: a session that is too old starts again, the others catch up and send what waits. Each

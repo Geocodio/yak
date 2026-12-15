@@ -774,7 +774,13 @@ public actor InstanceSession {
     /// Forgets the instance on this Mac first, so quitting during the server call leaves nothing behind, then tells the
     /// server. Throws, with nothing else changed, when the stored sign-in cannot be removed.
     public func unpairLocalFirst() async throws {
-        guard !isUnpairing else { return }
+        _ = try await unpairLocalFirstReportingServer()
+    }
+
+    /// Like `unpairLocalFirst`, and says whether Yak no longer lists this device: true when the server answered the
+    /// removal or no longer knows the sign-in, false when it could not be reached or the call was skipped.
+    public func unpairLocalFirstReportingServer() async throws -> Bool {
+        guard !isUnpairing else { return false }
         isUnpairing = true
         let deviceClient = client ?? oneOffClient()
         do { try await instances.remove(instance.id) } catch {
@@ -782,10 +788,14 @@ public actor InstanceSession {
             throw error
         }
         await eraseLocalCopies()
-        if let deviceClient {
-            do { _ = try await deviceClient.send(.unpair()) } catch {
-                logFailure("device not removed on the server: \(describe(error))")
-            }
+        guard let deviceClient else { return false }
+        do {
+            _ = try await deviceClient.send(.unpair())
+            return true
+        } catch {
+            logFailure("device not removed on the server: \(describe(error))")
+            if case APIFailure.unauthorized = error { return true }
+            return false
         }
     }
 

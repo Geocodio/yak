@@ -61,15 +61,21 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshLoginItem()
         }
+        .onChange(of: model.notice) { _, text in announce(text) }
+        .onChange(of: model.hotkeyMessage) { _, text in announce(text) }
         .alert(
             alertTitle, isPresented: questionIsShown,
             presenting: model.signOutQuestion
-        ) { _ in
-            Button("Sign out", role: .destructive) { Task { await model.confirmSignOut() } }
+        ) { question in
+            Button("Sign out", role: .destructive) { Task { await model.confirmSignOut(question) } }
             Button("Cancel", role: .cancel) { model.cancelSignOut() }
         } message: { question in
             Text(question.message)
         }
+    }
+
+    private func announce(_ text: String?) {
+        if let text { AccessibilityNotification.Announcement(text).post() }
     }
 
     private var alertTitle: Text {

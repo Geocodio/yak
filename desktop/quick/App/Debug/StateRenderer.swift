@@ -198,6 +198,7 @@
                 isLoaded = true
             }
             while !isLoaded { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            defaults.removePersistentDomain(forName: suite)
             return sessions
         }
 
@@ -208,9 +209,12 @@
                 _ name: String, _ sessions: QuickSessions, login: LoginItemState = .enabled,
                 problem: HotkeyProblem? = nil
             ) -> DebugScene {
+                let suite = "settings-scenes-\(UUID().uuidString)"
+                let defaults = UserDefaults(suiteName: suite)!
                 let model = SettingsModel(
-                    sessions: sessions, settings: QuickSettings(defaults: UserDefaults(suiteName: "settings-scenes")!),
+                    sessions: sessions, settings: QuickSettings(defaults: defaults),
                     loginItem: FixedLoginItem(state: login), registerHotkey: { _ in nil })
+                defaults.removePersistentDomain(forName: suite)
                 model.reportHotkeyProblem(problem)
                 let view = SettingsView(model: model, addInstallation: {})
                 let height = NSHostingView(rootView: view).fittingSize.height

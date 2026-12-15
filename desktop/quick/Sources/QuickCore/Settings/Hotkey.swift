@@ -144,3 +144,28 @@ public enum HotkeyProblem: Equatable, Sendable {
     case takenByAnotherApp
     case notAllowed
 }
+
+/// What a key press means while the hotkey field listens for a new hotkey.
+public enum HotkeyListening {
+    public enum Outcome: Equatable, Sendable {
+        /// The key is the new hotkey.
+        case choose(Hotkey)
+        /// Escape: stop listening.
+        case cancel
+        /// Tab: stop listening and let the key move the focus on.
+        case leave
+        /// Not a usable hotkey: swallow the key and keep listening.
+        case ignore
+        /// A shortcut of the app itself (Command-W, Command-Q, Command-comma): let it through and keep listening.
+        case pass
+    }
+
+    public static func outcome(for hotkey: Hotkey, isOwnShortcut: Bool) -> Outcome {
+        if isOwnShortcut { return .pass }
+        if hotkey.modifiers == 0 {
+            if hotkey.keyCode == 53 { return .cancel }
+            if hotkey.keyCode == 48 { return .leave }
+        }
+        return hotkey.isValid ? .choose(hotkey) : .ignore
+    }
+}

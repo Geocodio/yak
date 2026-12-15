@@ -21,18 +21,21 @@ public protocol LoginItemControl {
 public struct SignOutQuestion: Equatable, Sendable {
     public let installation: UUID
     public let name: String
-    public let waitingCount: Int
+    /// Nil when the stored tasks cannot be read; the question is asked all the same.
+    public let waitingCount: Int?
 
-    public init(installation: UUID, name: String, waitingCount: Int) {
+    public init(installation: UUID, name: String, waitingCount: Int?) {
         self.installation = installation
         self.name = name
         self.waitingCount = waitingCount
     }
 
     public var message: String {
-        waitingCount == 1
-            ? String(localized: "1 task has not started yet. Signing out loses it.")
-            : String(localized: "\(waitingCount) tasks have not started yet. Signing out loses them.")
+        switch waitingCount {
+        case nil: String(localized: "Some tasks may not have started yet. Signing out loses them.")
+        case 1?: String(localized: "1 task has not started yet. Signing out loses it.")
+        case let count?: String(localized: "\(count) tasks have not started yet. Signing out loses them.")
+        }
     }
 }
 
@@ -70,10 +73,8 @@ public final class SettingsModel {
     // MARK: Hotkey
 
     public func chooseHotkey(_ new: Hotkey) {
-        guard new != hotkey else {
-            hotkeyProblem = nil
-            return
-        }
+        // The hotkey that is stored but did not register at launch is registered again when it is picked.
+        guard new != hotkey || hotkeyProblem != nil else { return }
         let problem = new.isValid ? registerHotkey(new) : .notAllowed
         hotkeyProblem = problem
         guard problem == nil else { return }
@@ -85,7 +86,11 @@ public final class SettingsModel {
     public func reportHotkeyProblem(_ problem: HotkeyProblem?) { hotkeyProblem = problem }
 
     public var hotkeyMessage: String? {
-        hotkeyProblem == nil ? nil : String(localized: "Another app uses this hotkey. Pick a different one.")
+        switch hotkeyProblem {
+        case nil: nil
+        case .takenByAnotherApp?: String(localized: "Another app uses this hotkey. Pick a different one.")
+        case .notAllowed?: String(localized: "This hotkey cannot be used. Pick one with Command, Option or Control.")
+        }
     }
 
     // MARK: Open at login
@@ -95,6 +100,7 @@ public final class SettingsModel {
     /// Reads the system again, for when the person changed it in System Settings.
     public func refreshLoginItem() {
         loginItemState = loginItem.state
+        if loginItemState == .enabled { failedToSwitchLoginItem = false }
     }
 
     public func setOpensAtLogin(_ isOn: Bool) {
@@ -121,32 +127,30 @@ public final class SettingsModel {
     public func signOut(_ id: UUID) async {
         guard let installation = installations.first(where: { $0.id == id }) else { return }
         notice = nil
-        let waitingCount = await sessions.session(id)?.outbox()?.items().count ?? 0
-        if waitingCount > 0 {
+        let waitingCount = await sessions.waitingTaskCount(id)
+        if waitingCount != 0 {
             signOutQuestion = SignOutQuestion(installation: id, name: installation.name, waitingCount: waitingCount)
             return
         }
         await perform(id)
     }
 
-    public func confirmSignOut() async {
-        guard let question = signOutQuestion else { return }
+    /// The alert hands over the question it showed: it may have cleared `signOutQuestion` by closing before this runs.
+    public func confirmSignOut(_ question: SignOutQuestion) async {
         signOutQuestion = nil
         await perform(question.installation)
     }
 
     public func cancelSignOut() { signOutQuestion = nil }
 
-    /// With no answer from the server, the Mac is removed here only; Yak still lists it until the person removes it.
+    /// The notice appears when Yak could not be told, so it still lists this Mac.
     private func perform(_ id: UUID) async {
-        let health = sessions.health(id)
-        let couldNotTellServer = health == .offline || health == .notAnswering
         do {
-            try await sessions.remove(id)
+            let didServerRemove = try await sessions.removeReportingServer(id)
             notice =
-                couldNotTellServer
-                ? String(localized: "Removed from this Mac. You can also remove it in Yak under Settings, Devices.")
-                : nil
+                didServerRemove
+                ? nil
+                : String(localized: "Removed from this Mac. You can also remove it in Yak under Settings, Devices.")
         } catch {
             notice = String(localized: "Could not sign out. Try again.")
         }

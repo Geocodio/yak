@@ -165,4 +165,79 @@ private struct LoginRefused: Error {}
         #expect(!model.opensAtLogin)
         #expect(model.loginItemMessage == "Allow Yak Quick in System Settings, General, Login Items.")
     }
+
+    @Test func pickingTheStoredHotkeyAgainRegistersItAfterALaunchFailure() {
+        var registered: [Hotkey] = []
+        let model = makeModel(
+            defaults: makeDefaults(),
+            register: {
+                registered.append($0)
+                return nil
+            })
+        model.reportHotkeyProblem(.takenByAnotherApp)
+        model.chooseHotkey(.default)
+        #expect(registered == [.default])
+        #expect(model.hotkeyProblem == nil)
+    }
+
+    @Test func pickingTheWorkingHotkeyAgainRegistersNothing() {
+        var calls = 0
+        let model = makeModel(
+            defaults: makeDefaults(),
+            register: { _ in
+                calls += 1
+                return nil
+            })
+        model.chooseHotkey(.default)
+        #expect(calls == 0)
+    }
+
+    @Test func aHotkeyThatIsNotAllowedHasItsOwnText() {
+        let model = makeModel(defaults: makeDefaults())
+        model.chooseHotkey(Hotkey(keyCode: 16, modifiers: 0))
+        #expect(
+            model.hotkeyMessage == "This hotkey cannot be used. Pick one with Command, Option or Control.")
+    }
+
+    @Test func aLoginItemThatTurnedOnClearsTheFailure() {
+        let item = FakeLoginItem(.disabled)
+        item.failure = LoginRefused()
+        let model = makeModel(defaults: makeDefaults(), loginItem: item)
+        model.setOpensAtLogin(true)
+        #expect(model.loginItemMessage != nil)
+        item.state = .enabled
+        model.refreshLoginItem()
+        #expect(model.loginItemMessage == nil)
+    }
+}
+
+struct HotkeyListeningTests {
+    private let command = UInt32(cmdKey)
+
+    @Test func aKeyWithAModifierIsChosen() {
+        let hotkey = Hotkey(keyCode: 16, modifiers: command)
+        #expect(HotkeyListening.outcome(for: hotkey, isOwnShortcut: false) == .choose(hotkey))
+    }
+
+    @Test func aFunctionKeyAloneIsChosen() {
+        let hotkey = Hotkey(keyCode: 96, modifiers: 0)
+        #expect(HotkeyListening.outcome(for: hotkey, isOwnShortcut: false) == .choose(hotkey))
+    }
+
+    @Test func aKeyWithoutAStrongModifierIsIgnoredAndListeningGoesOn() {
+        #expect(HotkeyListening.outcome(for: Hotkey(keyCode: 16, modifiers: 0), isOwnShortcut: false) == .ignore)
+        let shift = Hotkey(keyCode: 16, modifiers: UInt32(shiftKey))
+        #expect(HotkeyListening.outcome(for: shift, isOwnShortcut: false) == .ignore)
+    }
+
+    @Test func escapeCancelsAndTabLeavesTheField() {
+        #expect(HotkeyListening.outcome(for: Hotkey(keyCode: 53, modifiers: 0), isOwnShortcut: false) == .cancel)
+        #expect(
+            HotkeyListening.outcome(for: Hotkey(keyCode: 48, modifiers: 0), isOwnShortcut: false) == .leave)
+    }
+
+    @Test func theShortcutsOfTheAppGoToTheApp() {
+        let close = Hotkey(keyCode: 13, modifiers: command)
+        #expect(HotkeyListening.outcome(for: close, isOwnShortcut: true) == .pass)
+    }
 }

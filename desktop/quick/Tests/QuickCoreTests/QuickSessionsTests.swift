@@ -645,9 +645,73 @@ private let twoHost = "two.example.test"
         try await queueWaitingTask(harness, one)
         let model = makeModel(harness)
         await model.signOut(one.id)
-        await model.confirmSignOut()
+        let question = try #require(model.signOutQuestion)
+        await model.confirmSignOut(question)
         #expect(model.signOutQuestion == nil)
         #expect(harness.sessions.installations.isEmpty)
+    }
+
+    @Test func theSignOutButtonStillWorksAfterTheAlertClosedItsQuestion() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        try await queueWaitingTask(harness, one)
+        let model = makeModel(harness)
+        await model.signOut(one.id)
+        let question = try #require(model.signOutQuestion)
+        model.cancelSignOut()
+        await model.confirmSignOut(question)
+        #expect(harness.sessions.installations.isEmpty)
+    }
+
+    @Test func tasksOnDiskAreCountedWhenThereIsNoOutbox() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        let refused = OutboxItem(
+            id: UUID(), target: .thread("t1"), text: "refused task", model: nil, delivery: .afterTurn,
+            attachments: [], state: .refused(OutboxRefusal(code: "x", message: "m")), createdAt: Date())
+        try harness.environment.files.write(
+            try JSONEncoder().encode([refused]), to: InstanceFolders.outbox(one.id) + "/items.json",
+            protection: .untilFirstUnlock)
+        await harness.sessions.loadInstallations()
+        let model = makeModel(harness)
+        await model.signOut(one.id)
+        #expect(model.signOutQuestion?.waitingCount == 1)
+        #expect(harness.sessions.installations.map(\.id) == [one.id])
+    }
+
+    @Test func anUnreadableOutboxStillAsksFirst() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        try harness.environment.files.write(
+            Data("not json".utf8), to: InstanceFolders.outbox(one.id) + "/items.json", protection: .untilFirstUnlock)
+        await harness.sessions.loadInstallations()
+        let model = makeModel(harness)
+        await model.signOut(one.id)
+        let question = try #require(model.signOutQuestion)
+        #expect(question.waitingCount == nil)
+        #expect(question.message == "Some tasks may not have started yet. Signing out loses them.")
+    }
+
+    @Test func noNoticeWhenTheServerRemovedTheMac() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        harness.sessions.noteRequest(one.id, failed: true)
+        let model = makeModel(harness)
+        await model.signOut(one.id)
+        #expect(model.notice == nil)
+    }
+
+    @Test func theNoticeComesFromTheServerNotFromEarlierHealth() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        harness.transport.setOthers(oneHost, .fail)
+        let model = makeModel(harness)
+        await model.signOut(one.id)
+        #expect(
+            model.notice == "Removed from this Mac. You can also remove it in Yak under Settings, Devices.")
     }
 
     @Test func theQuestionCountsEveryWaitingTask() {
@@ -660,6 +724,7 @@ private let twoHost = "two.example.test"
         let one = try await harness.pair(oneHost)
         await harness.sessions.start()
         await harness.sessions.networkChanged(isOnline: false)
+        harness.transport.setOthers(oneHost, .fail)
         let model = makeModel(harness)
         await model.signOut(one.id)
         #expect(harness.sessions.installations.isEmpty)
