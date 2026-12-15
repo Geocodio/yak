@@ -129,7 +129,7 @@ class ObservationQuery
         return $rows->groupBy('opening_id')
             ->map(fn (Collection $group): array => [
                 'rows' => $group->values(),
-                'total' => (int) $group->first()->getAttribute('follow_up_total'),
+                'total' => (int) $group->firstOrFail()->getAttribute('follow_up_total'),
             ])
             ->all();
     }
