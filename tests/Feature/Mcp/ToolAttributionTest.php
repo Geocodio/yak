@@ -1,11 +1,13 @@
 <?php
 
 use App\Enums\ToolSource;
+use App\Events\ThreadEventBroadcast;
 use App\Mcp\ToolAttribution;
 use App\Mcp\ToolCaller;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\User;
+use App\Services\Threads\ThreadEventFeed;
 use App\Services\Threads\ThreadParticipants;
 
 function attributionActions(Thread $thread)
@@ -20,32 +22,45 @@ beforeEach(function () {
     app(ThreadParticipants::class)->record($this->target, User::factory()->create());
 });
 
-it('stores where a thread call came from', function () {
+it('stores the calling thread by its internal id and no title', function () {
     ToolAttribution::record(new ToolCaller($this->ana, $this->caller, ToolSource::Thread), $this->target, 'review.requested');
 
     $payload = attributionActions($this->target)->sole()->payload;
     expect($payload['kind'])->toBe('review.requested')
         ->and($payload['actor']['name'])->toBe('Ana Example')
-        ->and($payload['via'])->toBe(['source' => 'thread', 'threadId' => $this->caller->public_id, 'title' => 'fix-login-bug']);
+        ->and($payload['via'])->toBe(['source' => 'thread', 'threadId' => $this->caller->id]);
 });
 
-it('names only the source for a private calling thread that someone who sees the target cannot see', function () {
+function viaSeenBy(?User $viewer, Thread $target): array
+{
+    $event = ThreadEvent::query()->where('thread_id', $target->id)->where('type', 'action')->sole();
+
+    return app(ThreadEventFeed::class)->one($target, $event->sequence, $viewer)['data']['via'];
+}
+
+it('names the calling thread to a viewer who can see it', function () {
+    ToolAttribution::record(new ToolCaller($this->ana, $this->caller, ToolSource::Thread), $this->target, 'review.requested');
+
+    expect(viaSeenBy($this->ana, $this->target))->toBe(['source' => 'thread', 'threadId' => $this->caller->public_id, 'title' => 'fix-login-bug']);
+});
+
+it('names no private calling thread to a viewer who cannot see it, even one added to the target later', function () {
     $private = Thread::factory()->private($this->ana)->create(['title' => 'secret-work']);
-
     ToolAttribution::record(new ToolCaller($this->ana, $private, ToolSource::Thread), $this->target, 'review.requested');
+    $later = User::factory()->create();
 
-    expect(attributionActions($this->target)->sole()->payload['via'])->toBe(['source' => 'thread']);
+    expect(viaSeenBy($later, $this->target))->toBe(['source' => 'thread'])
+        ->and(viaSeenBy(null, $this->target))->toBe(['source' => 'thread'])
+        ->and(viaSeenBy($this->ana, $this->target)['title'])->toBe('secret-work');
 });
 
-it('names a private calling thread when everyone who sees the target can see it', function () {
-    $owner = User::factory()->create();
-    $target = Thread::factory()->private($owner)->create();
-    $private = Thread::factory()->private($owner)->create(['title' => 'fix-login-bug']);
-    app(ThreadParticipants::class)->record($target, User::factory()->create());
+it('sends no title or id in the broadcast', function () {
+    ToolAttribution::record(new ToolCaller($this->ana, $this->caller, ToolSource::Thread), $this->target, 'review.requested');
+    $event = ThreadEvent::query()->where('thread_id', $this->target->id)->where('type', 'action')->sole();
 
-    ToolAttribution::record(new ToolCaller($owner, $private, ToolSource::Thread), $target, 'review.requested');
+    $sent = (new ThreadEventBroadcast($this->target->id, $event->sequence, 'action', $event->payload, now()->toIso8601String()))->broadcastWith();
 
-    expect(attributionActions($target)->sole()->payload['via']['title'])->toBe('fix-login-bug');
+    expect($sent['data']['via'])->toBe(['source' => 'thread']);
 });
 
 it('stores a device call as Claude Code on a computer', function () {

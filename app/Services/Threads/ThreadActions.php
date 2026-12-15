@@ -66,7 +66,7 @@ class ThreadActions
      * Nothing is recorded for a null actor or while only one person has acted in the thread. Inside a transaction the
      * action waits for the commit.
      *
-     * @param  array{forUser?: ?User, forName?: ?string, text?: ?string, via?: array{source: string, threadId?: string, title?: ?string}}  $extra
+     * @param  array{forUser?: ?User, forName?: ?string, text?: ?string, via?: array{source: string, threadId?: int}}  $extra
      */
     public function record(Thread $thread, string $kind, ?User $actor, array $extra = []): void
     {
@@ -76,7 +76,7 @@ class ThreadActions
     }
 
     /**
-     * @param  array{forUser?: ?User, forName?: ?string, text?: ?string, via?: array{source: string, threadId?: string, title?: ?string}}  $extra
+     * @param  array{forUser?: ?User, forName?: ?string, text?: ?string, via?: array{source: string, threadId?: int}}  $extra
      */
     private function recordNow(Thread $thread, string $kind, User $actor, array $extra): void
     {
