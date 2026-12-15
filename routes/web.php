@@ -208,7 +208,7 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('signed')
         ->name('task-attachments.show');
     Route::get('costs', CostDashboardController::class)->name('costs');
-    Route::get('usage-limits', UsageLimitsController::class)->name('usage-limits');
+    Route::get('usage', UsageLimitsController::class)->name('usage');
     Route::get('analytics', AnalyticsController::class)->name('analytics');
 
     Route::get('repos', [RepositoryController::class, 'index'])->name('repos');

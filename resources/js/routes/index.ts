@@ -296,44 +296,44 @@ costs.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 /**
 * @see \App\Http\Controllers\UsageLimitsController::__invoke
 * @see app/Http/Controllers/UsageLimitsController.php:14
-* @route '/usage-limits'
+* @route '/usage'
 */
-export const usageLimits = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
-    url: usageLimits.url(options),
+export const usage = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: usage.url(options),
     method: 'get',
 })
 
-usageLimits.definition = {
+usage.definition = {
     methods: ["get","head"],
-    url: '/usage-limits',
+    url: '/usage',
 } satisfies RouteDefinition<["get","head"]>
 
 /**
 * @see \App\Http\Controllers\UsageLimitsController::__invoke
 * @see app/Http/Controllers/UsageLimitsController.php:14
-* @route '/usage-limits'
+* @route '/usage'
 */
-usageLimits.url = (options?: RouteQueryOptions) => {
-    return usageLimits.definition.url + queryParams(options)
+usage.url = (options?: RouteQueryOptions) => {
+    return usage.definition.url + queryParams(options)
 }
 
 /**
 * @see \App\Http\Controllers\UsageLimitsController::__invoke
 * @see app/Http/Controllers/UsageLimitsController.php:14
-* @route '/usage-limits'
+* @route '/usage'
 */
-usageLimits.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
-    url: usageLimits.url(options),
+usage.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: usage.url(options),
     method: 'get',
 })
 
 /**
 * @see \App\Http\Controllers\UsageLimitsController::__invoke
 * @see app/Http/Controllers/UsageLimitsController.php:14
-* @route '/usage-limits'
+* @route '/usage'
 */
-usageLimits.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
-    url: usageLimits.url(options),
+usage.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: usage.url(options),
     method: 'head',
 })
 

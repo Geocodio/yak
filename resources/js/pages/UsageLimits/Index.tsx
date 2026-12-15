@@ -41,10 +41,10 @@ export default function Index({ now: serverNow, accounts, firstSampleAt, history
 
     return (
         <>
-            <Head title="Usage limits" />
-            <PageHeader crumbs={['Usage limits']} actions={<span className="flex items-center gap-1.5 text-[12px] text-muted" data-testid="live-status"><span className="size-1.5 rounded-full bg-ok" aria-hidden="true" />Live, updated {clockTime(Date.parse(serverNow))}</span>} />
+            <Head title="Usage" />
+            <PageHeader crumbs={['Usage']} actions={<span className="flex items-center gap-1.5 text-[12px] text-muted" data-testid="live-status"><span className="size-1.5 rounded-full bg-ok" aria-hidden="true" />Live, updated {clockTime(Date.parse(serverNow))}</span>} />
 
-            <div className="min-h-0 flex-1 overflow-auto" tabIndex={0} role="region" aria-label="Usage limits">
+            <div className="min-h-0 flex-1 overflow-auto" tabIndex={0} role="region" aria-label="Usage">
                 <div className="mx-auto flex max-w-[1120px] flex-col gap-9 px-4 pb-14 pt-6 sm:px-8">
                     {accounts.length === 0 ? (
                         <div className="rounded-card border border-hair bg-panel p-4 shadow-card" data-testid="no-accounts">

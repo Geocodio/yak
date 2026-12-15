@@ -26,7 +26,7 @@ beforeEach(function (): void {
 });
 
 it('renders for a person without any account', function (): void {
-    $this->get(route('usage-limits'))
+    $this->get(route('usage'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('UsageLimits/Index')
@@ -38,7 +38,7 @@ it('renders for a person without any account', function (): void {
 it('redirects guests to the login', function (): void {
     auth()->logout();
 
-    $this->get(route('usage-limits'))->assertRedirect('/login');
+    $this->get(route('usage'))->assertRedirect('/login');
 });
 
 it('lists the own and the shared accounts and nobody elses', function (): void {
@@ -49,7 +49,7 @@ it('lists the own and the shared accounts and nobody elses', function (): void {
     ClaudeAccount::factory()->system()->apiKey()->create(['name' => 'Shared key']);
     ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id, 'name' => 'Old'])->markExpired();
 
-    $this->get(route('usage-limits'))
+    $this->get(route('usage'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('accounts.0.name', 'Yak')
             ->where('accounts.0.isShared', true)
@@ -66,14 +66,14 @@ it('does not show another persons accounts to an admin', function (): void {
     ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id, 'name' => 'Work']);
     $this->actingAs($admin);
 
-    $this->get(route('usage-limits'))->assertInertia(fn (Assert $page) => $page->has('accounts', 0));
+    $this->get(route('usage'))->assertInertia(fn (Assert $page) => $page->has('accounts', 0));
 });
 
 it('has no 5-hour data for an account that reports a weekly limit only', function (): void {
     $account = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id]);
     usageSample($account, 'seven_day', 0.22, $this->now->subMinutes(10), $this->now->addDay());
 
-    $this->get(route('usage-limits'))
+    $this->get(route('usage'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('accounts.0.hasFiveHour', false)
             ->where('accounts.0.current.fiveHour', null)
@@ -86,7 +86,7 @@ it('shows a window whose reset has passed as reset', function (): void {
     usageSample($account, 'five_hour', 0.93, $this->now->subHours(6), $this->now->subHour());
     usageSample($account, 'seven_day', 0.4, $this->now->subHours(6), $this->now->addDays(2));
 
-    $this->get(route('usage-limits'))
+    $this->get(route('usage'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('accounts.0.current.fiveHour.percent', 0)
             ->where('accounts.0.current.fiveHour.isReset', true)
@@ -108,7 +108,7 @@ it('builds weeks, windows, limits and waiting time from the samples', function (
     usageSample($account, 'seven_day', 0.3, $this->now->subDays(3), $weekEnd);
     usageSample($account, 'seven_day', 0.74, $this->now->subMinutes(40), $weekEnd);
 
-    $this->get(route('usage-limits'))
+    $this->get(route('usage'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('accounts.0.hasFiveHour', true)
             ->has('accounts.0.weeks', 2)
@@ -136,7 +136,7 @@ it('projects the week from its pace', function (): void {
     // 3.5 days into the week at 70%: 140% projected, so it runs out after 5 days.
     usageSample($account, 'seven_day', 0.7, $this->now, $this->now->addDays(3)->addHours(12));
 
-    $this->get(route('usage-limits'))
+    $this->get(route('usage'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('accounts.0.pace.runsOutAt', $this->now->addDay()->addHours(12)->subMinutes(2)->toIso8601String())
             ->where('accounts.0.pace.endPercent', null));
@@ -144,7 +144,7 @@ it('projects the week from its pace', function (): void {
     ClaudeAccountUsageSample::query()->delete();
     usageSample($account, 'seven_day', 0.4, $this->now, $this->now->addDays(3)->addHours(12));
 
-    $this->get(route('usage-limits'))
+    $this->get(route('usage'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('accounts.0.pace.runsOutAt', null)
             ->where('accounts.0.pace.endPercent', 80));
@@ -155,7 +155,7 @@ it('counts the threads that wait on a shared account', function (): void {
     Thread::factory()->count(2)->create(['claude_account_id' => $account->id, 'blocked_reason' => ThreadBlockReason::UsageLimit, 'blocked_at' => now()]);
     Thread::factory()->create(['claude_account_id' => $account->id]);
 
-    $this->get(route('usage-limits'))->assertInertia(fn (Assert $page) => $page->where('accounts.0.blockedThreads', 2));
+    $this->get(route('usage'))->assertInertia(fn (Assert $page) => $page->where('accounts.0.blockedThreads', 2));
 });
 
 it('reports how long the history has been recorded', function (): void {
@@ -163,7 +163,7 @@ it('reports how long the history has been recorded', function (): void {
     usageSample($account, 'seven_day', 0.2, $this->now->subDays(12), $this->now->addDay());
     usageSample($account, 'seven_day', 0.4, $this->now->subDays(1), $this->now->addDay());
 
-    $this->get(route('usage-limits'))->assertInertia(fn (Assert $page) => $page
+    $this->get(route('usage'))->assertInertia(fn (Assert $page) => $page
         ->where('firstSampleAt', $this->now->subDays(12)->toIso8601String())
         ->where('historyDays', 35));
 });

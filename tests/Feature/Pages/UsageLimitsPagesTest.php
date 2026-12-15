@@ -95,16 +95,16 @@ it('saves the usage limits of a shared account near its limit, an own account an
     saveUsageHistory($work, ['weekEnd' => '2026-03-06 06:00:00', 'targets' => [61, 74, 58, 83, 41], 'intensity' => [0.55, 0.68, 0.5, 0.76, 0.5], 'hasFiveHour' => true, 'lastReadMinutesAgo' => 6, 'currentWindow' => ['start' => '2026-03-02 07:10:00', 'peak' => 0.38]]);
     saveUsageHistory($personal, ['weekEnd' => '2026-03-04 18:00:00', 'targets' => [35, 52, 28, 47, 22], 'intensity' => [0.38, 0.5, 0.32, 0.45, 0.3], 'hasFiveHour' => false, 'lastReadMinutesAgo' => 102]);
 
-    SavedPage::matches('usage-limits/index', $this->get(route('usage-limits')));
+    SavedPage::matches('usage-limits/index', $this->get(route('usage')));
 });
 
 it('saves the usage limits of a person who only has the shared account and a short history', function (): void {
     $shared = ClaudeAccount::factory()->system()->create(['name' => 'Yak', 'icon' => 'bot', 'color' => 'slate']);
     saveUsageHistory($shared, ['weekEnd' => '2026-03-05 09:00:00', 'targets' => [0, 0, 0, 0, 30], 'intensity' => [0, 0, 0, 0, 0.5], 'hasFiveHour' => true, 'lastReadMinutesAgo' => 20, 'weeks' => 1]);
 
-    SavedPage::matches('usage-limits/filling', $this->get(route('usage-limits')));
+    SavedPage::matches('usage-limits/filling', $this->get(route('usage')));
 });
 
 it('saves the usage limits page without any account', function (): void {
-    SavedPage::matches('usage-limits/empty', $this->get(route('usage-limits')));
+    SavedPage::matches('usage-limits/empty', $this->get(route('usage')));
 });

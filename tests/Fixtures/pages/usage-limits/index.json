@@ -2285,8 +2285,8 @@
             }
         ]
     },
-    "url": "/usage-limits",
-    "version": "560d167afd403ba9197af8a4325e70d4",
+    "url": "/usage",
+    "version": "2112fefd4d0376b58b5fa627ffecae0e",
     "sharedProps": [
         "errors",
         "auth",

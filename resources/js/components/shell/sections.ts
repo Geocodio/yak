@@ -1,7 +1,7 @@
 import { BarChart3, Code2, DollarSign, Eye, Gauge, Heart, ListChecks, MessageSquare, Rocket, Zap } from 'lucide-react';
 import type { NavItem } from '@/components/Sidebar';
 import { SETTINGS_SECTIONS } from '@/components/shell/settingsSections';
-import { analytics, costs, deployments, health, observations, prReviews, repos, usageLimits } from '@/routes';
+import { analytics, costs, deployments, health, observations, prReviews, repos, usage } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
 import { log as threadLog } from '@/routes/threads';
 
@@ -21,7 +21,7 @@ export const OPERATIONS_ITEMS: NavItem[] = [
 export const INSIGHTS_ITEMS: NavItem[] = [
     { label: 'Analytics', icon: BarChart3, url: analytics.url() },
     { label: 'Costs', icon: DollarSign, url: costs.url() },
-    { label: 'Usage limits', icon: Gauge, url: usageLimits.url() },
+    { label: 'Usage', icon: Gauge, url: usage.url() },
     { label: 'Health', icon: Heart, url: health.url() },
 ];
 
