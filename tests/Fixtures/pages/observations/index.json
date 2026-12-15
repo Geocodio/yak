@@ -156,6 +156,7 @@
                     "sourceGroup": "ci",
                     "ciSystem": "github_actions",
                     "followUps": [],
+                    "followUpTotal": 0,
                     "taskId": null,
                     "title": "SendMonthlyReportByEmailTest is failing",
                     "reason": "opened-a-thread",
@@ -207,7 +208,7 @@
                     "kind": "flaky_test.task_created",
                     "kindLabel": "Opened a thread",
                     "outcome": "acted",
-                    "summary": "Non dolores ut in sit dicta.",
+                    "summary": "Qui similique possimus commodi et at laborum ducimus eveniet.",
                     "subject": "Tests\\Feature\\UserTest",
                     "referenceUrl": null,
                     "createdAgo": "0s ago",
@@ -216,6 +217,7 @@
                     "sourceGroup": "ci",
                     "ciSystem": "github_actions",
                     "followUps": [],
+                    "followUpTotal": 0,
                     "taskId": null,
                     "title": "UserTest is failing",
                     "reason": "opened-a-thread",
@@ -330,7 +332,7 @@
         }
     },
     "url": "/observations",
-    "version": "2b3e3a6b91fec71eaa849040cfef2550",
+    "version": "54dd972afe70cd5de1dc2e3fe0ef874a",
     "sharedProps": [
         "errors",
         "auth",
