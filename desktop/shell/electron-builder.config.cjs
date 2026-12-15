@@ -7,6 +7,15 @@ module.exports = {
     // Without a feed the build ships no update configuration.
     publish: process.env.YAK_UPDATE_URL ? [{ provider: 'generic', url: process.env.YAK_UPDATE_URL }] : null,
     protocols: [{ name: 'Yak', schemes: ['yak-desktop'] }],
+    // Locks the signed binary: no plain-Node mode, no inspector, and only a validated app.asar.
+    electronFuses: {
+        runAsNode: false,
+        enableNodeOptionsEnvironmentVariable: false,
+        enableNodeCliInspectArguments: false,
+        enableEmbeddedAsarIntegrityValidation: true,
+        onlyLoadAppFromAsar: true,
+        enableCookieEncryption: true,
+    },
     afterPack: 'scripts/signQuick.cjs',
     mac: {
         target: [
