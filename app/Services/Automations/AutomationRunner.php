@@ -177,8 +177,14 @@ class AutomationRunner
             return null;
         }
 
-        // What an automation on a personal account reads stays with its person.
-        if ($automation->is_private && $thread?->isPrivate() !== true) {
+        // What a private automation reads stays with its person, and the team can open what one for the team finds. Only a check
+        // of sensitive data keeps the thread of a team automation private.
+        if ($thread !== null && $thread->isPrivate() !== ($automation->is_private || $this->sensitiveConnectionOfCheck($automation) !== null)) {
+            return null;
+        }
+
+        // A private thread that its person opened to the team can still run on their own account.
+        if (! $automation->is_private && $thread?->claudeAccount?->isSystem() === false) {
             return null;
         }
 
@@ -230,12 +236,11 @@ class AutomationRunner
     private function startThread(Automation $automation, User $creator, AutomationRun $run, string $text, ?Connection $sensitive): Thread
     {
         $repository = $automation->repository ?? Repository::workspace()->slug;
-        $resolved = $this->resolver->forNewThread($creator, $repository, $automation->claude_account_id, $automation->model, $automation->effort);
-        $isPersonal = $resolved->account !== null && ! $resolved->account->isSystem();
+        $resolved = $automation->resolveAccount($this->resolver, $creator);
 
-        // A try says nothing about the account on which a draft runs for the person who turns it on.
-        if ($isPersonal && $automation->created_by_user_id !== null && ! $automation->is_private) {
-            $automation->forceFill(['is_private' => true])->save();
+        // Without an account the thread would take the one of the person.
+        if (! $automation->is_private && $resolved->account === null) {
+            throw new ThreadAccountUnavailable('An automation for the team needs a shared Claude account, and none works now. An admin can add one.');
         }
 
         $thread = $this->starter->start(
@@ -248,7 +253,7 @@ class AutomationRunner
             sendKey: $run->sendKey(),
             effort: $resolved->effort,
             source: ThreadSource::Automation,
-            visibility: $isPersonal || $sensitive !== null ? ThreadVisibility::Private : ThreadVisibility::Team,
+            visibility: $automation->is_private || $sensitive !== null ? ThreadVisibility::Private : ThreadVisibility::Team,
             automationRunId: $run->id,
         );
 

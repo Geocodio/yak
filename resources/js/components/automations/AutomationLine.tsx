@@ -1,9 +1,8 @@
 import { cn } from '@geocodio/console-ui';
-import { ChevronRight, Lock } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { AccountMark } from '@/components/accounts/AccountMark';
 import { formatAgo } from '@/lib/format';
-import type { AutomationRow, AutomationRunMark, AutomationTrigger } from '@/types/automations';
+import type { AutomationRunMark, AutomationTrigger } from '@/types/automations';
 import { RunStrip } from './RunStrip';
 import { TriggerTile } from './TriggerTile';
 
@@ -11,8 +10,8 @@ type Props = {
     name: string;
     trigger: AutomationTrigger;
     triggerText: string;
-    account?: AutomationRow['runsOn']['account'];
-    isPrivate?: boolean;
+    /** Who set it up, for an automation of the team. */
+    by?: string | null;
     runs: AutomationRunMark[];
     /** What it last found, or why it is quiet. */
     status: string;
@@ -27,7 +26,7 @@ type Props = {
 };
 
 /** The line of one automation that you scan: how it starts, its last runs, what it found and its switch. */
-export function AutomationLine({ name, trigger, triggerText, account = null, isPrivate = false, runs, status, foundAt, bodyId, isOpen, onToggleOpen, children }: Props) {
+export function AutomationLine({ name, trigger, triggerText, by = null, runs, status, foundAt, bodyId, isOpen, onToggleOpen, children }: Props) {
     return (
         <div className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-panel-2/55 sm:gap-3.5">
             <button
@@ -39,18 +38,10 @@ export function AutomationLine({ name, trigger, triggerText, account = null, isP
             >
                 <TriggerTile trigger={trigger} />
                 <span className="min-w-0">
-                    <span className="flex items-center gap-1.5 text-[13.5px] font-medium text-body">
-                        <span className="truncate">{name}</span>
-                        {isPrivate && <Lock size={12} className="shrink-0 text-faint" aria-label="Its threads are private" />}
-                    </span>
-                    <span className="flex min-w-0 items-center gap-2 text-[12.5px] text-muted">
-                        <span className="truncate @max-lg:line-clamp-2 @max-lg:whitespace-normal" title={triggerText}>{triggerText}</span>
-                        {account !== null && (
-                            <span className="inline-flex shrink-0 items-center gap-1 @max-lg:hidden">
-                                <AccountMark appearance={account} size={16} />
-                                {account.name}
-                            </span>
-                        )}
+                    <span className="block truncate text-[13.5px] font-medium text-body">{name}</span>
+                    <span className="block truncate text-[12.5px] text-muted @max-lg:line-clamp-2 @max-lg:whitespace-normal" title={triggerText}>
+                        {triggerText}
+                        {by !== null && ` · by ${by}`}
                     </span>
                 </span>
                 <RunStrip runs={runs} className="@max-3xl:hidden" />

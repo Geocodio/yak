@@ -80,18 +80,6 @@ class ClaudeAccountResolver
     }
 
     /**
-     * Whether a thread of this person runs on a personal account, by the same order as {@see forNewThread()}. An
-     * account that can not be used right now counts too: it is the one that was meant.
-     */
-    public function isPersonal(?User $starter, string $repo, ?int $chosenAccountId): bool
-    {
-        $accountId = $chosenAccountId ?? ($starter === null ? null : $this->settingOf($starter, $repo)?->claude_account_id);
-        $account = $accountId !== null ? $this->find($accountId) : ($starter === null ? null : $this->defaultOf($starter->id));
-
-        return $account !== null && ! $account->isSystem();
-    }
-
-    /**
      * The repository's unattended account, else the global system account.
      */
     public function systemAccountFor(string $repo): ?ClaudeAccount
@@ -106,6 +94,22 @@ class ClaudeAccountResolver
         $global = $this->defaultOf(null);
 
         return $global?->isUsable() ? $global : null;
+    }
+
+    /**
+     * The shared account for work of the whole team: the one for the repository, the shared default, or any that works.
+     */
+    public function sharedAccountFor(string $repo): ?ClaudeAccount
+    {
+        $account = $this->systemAccountFor($repo);
+
+        if ($account?->isSystem()) {
+            return $account;
+        }
+
+        $accounts = $this->rows === null ? ClaudeAccount::query()->whereNull('owner_user_id')->orderBy('id')->get() : $this->rows['accounts'];
+
+        return $accounts->first(fn (ClaudeAccount $account): bool => $account->isSystem() && $account->isUsable());
     }
 
     private function usableOwnedBy(?User $starter, int $accountId): ?ClaudeAccount

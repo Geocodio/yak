@@ -79,17 +79,18 @@ class AutomationToolRouter implements YakToolRouter
             'name' => $name,
             'prompt' => (string) $input['what'],
             'trigger' => $trigger,
-            'schedule' => $trigger === AutomationTrigger::Time ? array_filter([
-                'every' => $schedule['every'] ?? 'day',
-                'at' => $schedule['at'] ?? '09:00',
-                'dayOfWeek' => $schedule['day_of_week'] ?? null,
+            'schedule' => $trigger === AutomationTrigger::Time ? AutomationSchedule::normalize([
+                ...($schedule ?? []),
+                'daysOfWeek' => $schedule['days_of_week'] ?? $schedule['day_of_week'] ?? null,
                 'dayOfMonth' => $schedule['day_of_month'] ?? null,
             ]) : null,
-            'timezone' => is_string($input['timezone'] ?? null) && in_array($input['timezone'], timezone_identifiers_list(), true) ? $input['timezone'] : config('app.timezone'),
+            // Without a named zone the time is in the local time of whoever turns it on.
+            'timezone' => is_string($input['timezone'] ?? null) && in_array($input['timezone'], AutomationSchedule::timezones(), true) ? $input['timezone'] : null,
             'check' => $check,
             'repository' => $repository,
             'tell_user_ids' => $people->modelKeys(),
         ];
+        $proposed['daily_limit'] = AutomationSchedule::dailyLimit($proposed['schedule']);
 
         // A person may turn the draft on at this moment: under the lock it is either still a draft, or theirs.
         $isChange = DB::transaction(function () use ($thread, $name, $proposed): ?bool {
@@ -99,7 +100,7 @@ class AutomationToolRouter implements YakToolRouter
                 return null;
             }
 
-            ($existing ?? new Automation(['thread_id' => $thread->id, 'allowed_writes' => []]))->fill($proposed)->save();
+            ($existing ?? new Automation(['thread_id' => $thread->id, 'allowed_writes' => [], 'is_private' => true]))->fill($proposed)->save();
 
             return $existing !== null;
         });

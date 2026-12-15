@@ -133,7 +133,7 @@ it('a try of a draft leaves the draft to everybody in the thread', function () {
     expect($run->state)->toBe(AutomationRunState::Running)
         ->and($run->thread->owner_user_id)->toBe($sam->id)
         ->and($run->thread->isPrivate())->toBeTrue()
-        ->and(Automation::query()->sole())->created_by_user_id->toBeNull()->is_draft->toBeTrue()->is_private->toBeFalse()
+        ->and(Automation::query()->sole())->created_by_user_id->toBeNull()->is_draft->toBeTrue()
         ->and(ThreadAutomationData::for($this->thread, $this->jane)['canTurnOn'])->toBeTrue()
         ->and(ThreadAutomationData::for($this->thread, $sam)['canTurnOn'])->toBeTrue();
 

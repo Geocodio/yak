@@ -4,12 +4,13 @@ import { useId, useState } from 'react';
 import { usePage } from '@inertiajs/react';
 import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
 import type { AutomationRow, AutomationsPageProps } from '@/types/automations';
-import { accountLine, limitLine, mayLines, pausedLine } from './automationText';
+import { forLine, limitLine, mayLines, pausedLine } from './automationText';
 import { switchAutomation, tryNow } from './automationActions';
 import { AutomationLine } from './AutomationLine';
 import { FoundCard } from './FoundCard';
 import { ReadingsChart } from './ReadingsChart';
 import { RunsOnChips } from './RunsOnChips';
+import { whenText } from './schedule';
 
 type Props = {
     row: AutomationRow;
@@ -32,7 +33,7 @@ export function AutomationItem({ row, page, onChange, onHistory }: Props) {
     const may = mayLines(row, page.connections);
     const paused = pausedLine(row.pausedReason);
     const found = row.lastResult;
-    const { account, isPrivate } = row.runsOn;
+    const setUpBy = row.isMine ? 'you' : row.createdBy;
     const status = paused !== null ? 'Paused' : !row.isActive ? 'Off' : found === null ? 'Nothing found yet' : (found.headline ?? 'Found something');
 
     return (
@@ -40,9 +41,8 @@ export function AutomationItem({ row, page, onChange, onHistory }: Props) {
             <AutomationLine
                 name={row.name || 'Untitled automation'}
                 trigger={row.trigger}
-                triggerText={row.triggerText}
-                account={account}
-                isPrivate={isPrivate}
+                triggerText={whenText(row)}
+                by={row.isPrivate ? null : setUpBy}
                 runs={row.runs}
                 status={status}
                 foundAt={row.isActive && found !== null ? found.at : null}
@@ -94,8 +94,8 @@ export function AutomationItem({ row, page, onChange, onHistory }: Props) {
                             {may.allowed.length === 0 && may.asksFirst.length === 0 && <li className="text-muted">It only reads what you give it.</li>}
                         </ul>
                         <p className="mt-2 text-[12.5px] text-muted">
-                            {accountLine(row)} {limitLine(row.dailyLimit)}
-                            {row.createdBy !== null && <> Set up by {row.createdBy}.</>}
+                            {forLine(row.isPrivate)} {limitLine(row.dailyLimit)}
+                            {setUpBy !== null && <> Set up by {setUpBy}.</>}
                         </p>
                     </div>
                     {found !== null && (

@@ -33,3 +33,25 @@ it('a time that does not exist or exists twice on a clock change runs once', fun
 
     expect($firstOfTwo)->toBe('2027-11-07 05:30')->and($afterIt)->toBe('2027-11-08 06:30');
 });
+
+it('runs on every chosen day of the week', function () {
+    $schedule = ['every' => 'week', 'at' => '09:00', 'daysOfWeek' => [1, 4]];
+
+    expect(nextTime($schedule, '2027-03-10 10:00'))->toBe('2027-03-11 09:00')
+        ->and(nextTime($schedule, '2027-03-11 10:00'))->toBe('2027-03-15 09:00');
+});
+
+it('an hourly run keeps its minute in a zone that is half an hour off', function () {
+    expect(nextTime(['every' => 'hour', 'at' => '00:15'], '2027-03-10 10:20', 'Asia/Kolkata'))->toBe('2027-03-10 10:45');
+});
+
+it('stores one shape for a schedule', function (mixed $given, array $stored) {
+    expect(AutomationSchedule::normalize($given))->toBe($stored);
+})->with([
+    'days in any order, twice' => [['every' => 'week', 'at' => '08:30', 'daysOfWeek' => [4, '1', 4, 9]], ['every' => 'week', 'at' => '08:30', 'daysOfWeek' => [1, 4]]],
+    'a single day' => [['every' => 'week', 'at' => '08:30', 'dayOfWeek' => 5], ['every' => 'week', 'at' => '08:30', 'daysOfWeek' => [5]]],
+    'all days' => [['every' => 'week', 'at' => '08:30', 'daysOfWeek' => [1, 2, 3, 4, 5, 6, 7]], ['every' => 'day', 'at' => '08:30']],
+    'Monday to Friday' => [['every' => 'week', 'at' => '08:30', 'daysOfWeek' => [5, 4, 3, 2, 1]], ['every' => 'weekday', 'at' => '08:30']],
+    'a day that not every month has' => [['every' => 'month', 'at' => '08:30', 'dayOfMonth' => 31], ['every' => 'month', 'at' => '08:30', 'dayOfMonth' => 28]],
+    'nonsense' => ['soon', ['every' => 'day', 'at' => '09:00']],
+]);

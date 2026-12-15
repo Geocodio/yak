@@ -229,12 +229,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +236,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -470,12 +470,21 @@
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": {
-            "id": "6qkxmmwh",
-            "revision": "93d3105c88d376f46e007863534b7350ee8b6297",
+            "id": "cqet10cd",
+            "revision": "0f5d64c276f7c61bdb764deefbdb51478f8b474c",
             "name": "Weekly report",
             "trigger": "time",
-            "triggerText": "Every day at 08:00 (UTC)",
+            "triggerText": null,
+            "schedule": {
+                "every": "day",
+                "at": "08:00"
+            },
+            "timezone": "UTC",
             "what": "Look at the weekly report and tell me what changed.",
+            "isDraft": true,
+            "isPrivate": false,
+            "hasTeamAccount": false,
+            "tellsOthers": [],
             "isActive": false,
             "canTurnOn": true,
             "writeTools": [],
@@ -488,7 +497,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "41d0ee6c2c80c6389e9a481f126241e0",
     "sharedProps": [
         "errors",
         "auth",

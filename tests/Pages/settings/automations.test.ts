@@ -1,3 +1,4 @@
+import type { Page } from 'playwright/test';
 import { expect, test } from '../support/yak.ts';
 import { flash } from './helpers.ts';
 
@@ -105,7 +106,7 @@ test.describe('the automations of a team', () => {
         await expect(page.getByTestId('desktop-notice')).toHaveCount(0);
     });
 
-    test('shows an admin only the name of an automation on a personal account, who may turn it off and delete it', async ({ yak, page }) => {
+    test('shows an admin only the name of a private automation of somebody else, who may turn it off and delete it', async ({ yak, page }) => {
         await yak.open('settings/automations');
         const row = rowNamed(yak, 'My review list');
         const item = page.getByTestId('automation-name-only');
@@ -131,6 +132,147 @@ test.describe('the automations of a team', () => {
         await yak.waitForSent('DELETE', `/automations/${row.id}`);
         await expect(page.getByTestId('automation-name-only')).toHaveCount(0);
         await expect(page.getByTestId('automation-draft')).toBeVisible();
+    });
+});
+
+test.describe('who an automation is for', () => {
+    test('lists the ones of the team, then the private ones, then the built-in jobs', async ({ yak, page }) => {
+        await yak.open('settings/automations');
+
+        await expect(page.getByTestId('automations-page').getByRole('heading', { level: 2 })).toHaveText(['Team', 'Only me', 'Private to somebody else', 'Built in']);
+        await expect(page.getByTestId('team-list')).toContainText('Every day at 8:00 AM · by you');
+        await expect(page.getByTestId('private-list')).toContainText('Every Monday and Thursday at 8:30 AM');
+    });
+
+    test('a new one is for its person, and one for the team takes a shared account', async ({ yak, page }) => {
+        await yak.open('settings/automations');
+        yak.answer('POST', '/automations', () => {});
+        const box = page.getByTestId('automation-prompt-box');
+        const account = box.getByRole('button', { name: 'Claude account' });
+
+        await expect(box.getByRole('button', { name: 'Only me' })).toHaveAttribute('aria-pressed', 'true');
+        await expect(account).toContainText('My Claude account');
+        await account.click();
+        await page.getByRole('menu').getByText('My Claude account', { exact: true }).click();
+
+        await box.getByRole('button', { name: 'Team' }).click();
+        await expect(box).toContainText('Everyone sees it and the threads it opens.');
+        await expect(account).toContainText('Yak Acme');
+        await page.getByTestId('automation-text').fill('Every morning, look at the failed jobs');
+        await page.getByTestId('automation-set-up').click();
+
+        expect((await yak.waitForSent('POST', '/automations')).body).toMatchObject({ is_private: false, claude_account_id: '', timezone: 'UTC' });
+    });
+
+    test('says what it means to open one to the team, and to take it back', async ({ yak, page }) => {
+        await yak.open('settings/automations');
+        const dialog = page.getByTestId('automation-edit');
+
+        await page.getByRole('button', { name: /Stuck issues/ }).first().click();
+        await page.getByTestId('private-list').getByTestId('automation-change').click();
+        await expect(dialog).toContainText('Only you get the message when it finds something.');
+        await dialog.getByRole('button', { name: 'Team' }).click();
+        await expect(dialog).toContainText('From the next run: it runs on Yak Acme, the shared account, in place of My Claude account. Threads it already opened stay private.');
+        await expect(dialog.getByRole('checkbox', { name: 'Priya Shah' })).toBeVisible();
+        yak.answer('PATCH', `/automations/${rowNamed(yak, 'Stuck issues').id}`, () => {});
+        await page.getByTestId('automation-save').click();
+        expect((await yak.waitForSent('PATCH', `/automations/${rowNamed(yak, 'Stuck issues').id}`)).body).toMatchObject({ isPrivate: false });
+    });
+
+    test('cannot be the team without a shared account, or private for somebody else', async ({ yak, page }) => {
+        await yak.open('settings/automations', (props) => {
+            props.picker.accounts = props.picker.accounts.filter((account: { isSystem: boolean }) => !account.isSystem);
+            props.teamAccountIds = { '': null };
+            Object.assign(props.automations.find((row: Row) => row.name === 'Monday digest'), { isMine: false, createdBy: 'Priya Shah', canMakePrivate: false });
+        });
+
+        await expect(page.getByTestId('automation-who').getByRole('button', { name: 'Team' })).toBeDisabled();
+        await expect(page.getByTestId('automation-who')).toContainText('Team needs a shared account, and Yak has none yet. An admin can add one.');
+
+        await page.getByRole('button', { name: /Monday digest/ }).first().click();
+        await page.getByTestId('automation-change').click();
+        await expect(page.getByTestId('automation-edit').getByRole('button', { name: 'Only me' })).toBeDisabled();
+    });
+});
+
+test.describe('the schedule', () => {
+    const openSchedule = async (page: Page) => {
+        await page.getByRole('button', { name: /Monday digest/ }).first().click();
+        await page.getByTestId('automation-change').click();
+
+        return page.getByTestId('automation-schedule');
+    };
+
+    test('takes days and a typed time, and shows the next runs', async ({ yak, page }) => {
+        await yak.open('settings/automations');
+        await page.clock.setFixedTime('2027-03-10T10:20:00Z');
+        const id = rowNamed(yak, 'Monday digest').id;
+        yak.answer('PATCH', `/automations/${id}`, () => {});
+        const schedule = await openSchedule(page);
+        const summary = page.getByTestId('schedule-summary');
+
+        await schedule.getByRole('button', { name: 'Weekdays' }).click();
+        await schedule.getByRole('button', { name: 'Tuesday' }).click();
+        await page.getByTestId('schedule-time').fill('830p');
+        await page.getByTestId('schedule-time').press('Enter');
+        await expect(summary).toContainText('Every Monday, Wednesday, Thursday and Friday at 8:30 PM');
+        await expect(summary.getByRole('listitem')).toHaveText(['Today 8:30 PM', 'Tomorrow 8:30 PM', 'Friday 8:30 PM']);
+
+        await schedule.getByRole('button', { name: 'AM', exact: true }).click();
+        await page.getByTestId('schedule-time').fill('soon');
+        await page.getByTestId('schedule-time').blur();
+        await expect(page.getByTestId('schedule-time')).toHaveValue('8:30');
+        await page.getByTestId('schedule-time').press('ArrowUp');
+        await expect(summary).toContainText('at 8:45 AM');
+        await schedule.getByRole('slider', { name: 'Time of day' }).press('ArrowLeft');
+        await expect(summary).toContainText('at 8:30 AM');
+
+        await page.getByTestId('automation-save').click();
+        expect((await yak.waitForSent('PATCH', `/automations/${id}`)).body).toMatchObject({ schedule: { every: 'week', at: '08:30', daysOfWeek: [1, 3, 4, 5] }, timezone: 'UTC' });
+    });
+
+    test('runs hourly or on a day of the month', async ({ yak, page }) => {
+        await yak.open('settings/automations');
+        const schedule = await openSchedule(page);
+
+        await schedule.getByRole('button', { name: 'Monthly' }).click();
+        await schedule.getByRole('button', { name: '15', exact: true }).click();
+        await expect(page.getByTestId('schedule-summary')).toContainText('On the 15th of every month at 8:00 AM');
+        await schedule.getByRole('button', { name: 'Hourly' }).click();
+        await schedule.getByRole('slider', { name: 'Minutes past the hour' }).press('ArrowRight');
+        await expect(page.getByTestId('schedule-summary')).toContainText('Every hour, 5 minutes past');
+        await expect(page.getByTestId('automation-edit')).toContainText('Every hour needs 24.');
+        await expect(page.getByTestId('schedule-zone')).toHaveCount(0);
+    });
+
+    test('keeps the time zone out of the way until it differs', async ({ yak, page }) => {
+        await yak.open('settings/automations', (props) => {
+            props.automations.find((row: Row) => row.name === 'Monday digest').timezone = 'Asia/Tokyo';
+        });
+        await expect(page.getByTestId('team-list')).toContainText('Every day at 8:00 AM in Tokyo (11:00 PM for you)');
+        await openSchedule(page);
+        const zone = page.getByTestId('schedule-zone');
+
+        await expect(zone).toContainText('Set in Tokyo time. The runs above are in your time.');
+        await zone.getByRole('button', { name: 'Use my time zone' }).click();
+        await expect(zone).toContainText('In your local time.');
+        await zone.getByRole('button', { name: 'Use another' }).click();
+        await expect(zone.getByRole('combobox', { name: 'Time zone' })).toBeVisible();
+    });
+
+    test.describe('on a 24-hour clock', () => {
+        test.use({ locale: 'en-GB' });
+
+        test('has no halves of the day', async ({ yak, page }) => {
+            await yak.open('settings/automations');
+            const schedule = await openSchedule(page);
+
+            await expect(page.getByTestId('schedule-time')).toHaveValue('08:00');
+            await expect(schedule.getByRole('group', { name: 'Half of the day' })).toHaveCount(0);
+            await page.getByTestId('schedule-time').fill('20.30');
+            await page.getByTestId('schedule-time').press('Enter');
+            await expect(page.getByTestId('schedule-summary')).toContainText('Every day at 20:30');
+        });
     });
 });
 
@@ -215,9 +357,10 @@ test.describe('the automation that a thread proposed', () => {
         });
 
         await expect(page.getByTestId('thread-automation-card')).toContainText('Not on yet');
+        await page.getByTestId('thread-automation-who').getByRole('button', { name: 'Team' }).click();
         await page.getByTestId('thread-automation-turn-on').click();
 
-        expect((await yak.waitForSent('POST', `/automations/${card.id}/toggle`)).body).toMatchObject({ on: true, revision: card.revision });
+        expect((await yak.waitForSent('POST', `/automations/${card.id}/toggle`)).body).toMatchObject({ on: true, revision: card.revision, isPrivate: false, timezone: 'UTC' });
         await expect(page.getByTestId('thread-automation-on')).toContainText('Weekly report is on.');
         await expect(page.getByTestId('thread-automation-card')).toHaveCount(0);
     });

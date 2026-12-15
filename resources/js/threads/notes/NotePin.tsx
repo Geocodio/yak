@@ -1,12 +1,13 @@
 import { Check, Image, Minus } from 'lucide-react';
 import { useState } from 'react';
+import { clockTime } from '@/lib/format';
 import { FloatingBox } from './FloatingBox';
 import { isAppNote, isCodeNote, type ThreadNote } from '@/types/thread-notes';
 import { NoteEditor } from './NoteEditor';
 import { lineLabel } from './noteRanges';
 
 function timeOf(iso: string | null): string {
-    return iso === null ? '' : new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    return iso === null ? '' : clockTime(iso);
 }
 
 /** What Claude did with a note, in the words the pin bubble uses. */

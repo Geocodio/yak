@@ -61,6 +61,9 @@ final class AutomationRowData
             'dailyLimit' => $automation->daily_limit,
             'isActive' => $automation->is_active,
             'isDraft' => $automation->is_draft,
+            'isPrivate' => $automation->is_private,
+            'isMine' => $automation->created_by_user_id === $viewer->id,
+            'canMakePrivate' => app(AutomationAccess::class)->mayMakePrivate($automation, $viewer),
             'pausedReason' => $automation->paused_reason,
             'nextRunAt' => $automation->next_run_at?->toIso8601String(),
             'triggerText' => self::triggerText($automation, $loaded['connections']),
@@ -76,17 +79,15 @@ final class AutomationRowData
     /**
      * The account and model the next run uses, resolved for the person it acts for. A personal account is named only to its owner.
      *
-     * @return array{isPrivate: bool, account: array{id: int, name: string, icon: string, color: string}|null, model: string|null, effort: string|null}
+     * @return array{account: array{id: int, name: string, icon: string, color: string, isSystem: bool}|null, model: string|null, effort: string|null}
      */
     private static function runsOn(Automation $automation, User $viewer, ClaudeAccountResolver $accounts): array
     {
-        $resolved = $accounts->forNewThread($automation->createdBy ?? $viewer, $automation->repository ?? Repository::WORKSPACE_SLUG, $automation->claude_account_id, $automation->model, $automation->effort);
+        $resolved = $automation->resolveAccount($accounts, $automation->createdBy ?? $viewer);
         $account = $resolved->account;
-        $isPrivate = $account !== null && ! $account->isSystem();
 
         return [
-            'isPrivate' => $isPrivate,
-            'account' => $account === null || ($isPrivate && $account->owner_user_id !== $viewer->id) ? null : ['id' => $account->id, 'name' => $account->name, 'icon' => $account->icon->value, 'color' => $account->color->value],
+            'account' => $account === null || (! $account->isSystem() && $account->owner_user_id !== $viewer->id) ? null : ['id' => $account->id, 'name' => $account->name, 'icon' => $account->icon->value, 'color' => $account->color->value, 'isSystem' => $account->isSystem()],
             'model' => $resolved->model,
             'effort' => $resolved->effort,
         ];
@@ -130,30 +131,16 @@ final class AutomationRowData
     }
 
     /**
+     * Null for a time: the browser writes it, in the clock and the time zone of the person who looks.
+     *
      * @param  Collection<int, string>|null  $connectionNames  connection names by id, when the page already read them
      */
-    public static function triggerText(Automation $automation, ?Collection $connectionNames = null): string
+    public static function triggerText(Automation $automation, ?Collection $connectionNames = null): ?string
     {
         return match ($automation->trigger) {
             AutomationTrigger::Call => 'When another tool calls',
             AutomationTrigger::Check => self::checkText($automation, $connectionNames),
-            AutomationTrigger::Time => self::timeText($automation),
-        };
-    }
-
-    private static function timeText(Automation $automation): string
-    {
-        $schedule = $automation->schedule ?? [];
-        $at = $schedule['at'] ?? '09:00';
-        $zone = $automation->timezone ?: 'UTC';
-        $days = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-
-        return match ($schedule['every'] ?? 'day') {
-            'hour' => substr($at, 3) === '00' ? 'Every hour' : 'Every hour, ' . (int) substr($at, 3) . ' minutes past',
-            'weekday' => "Every weekday at {$at} ({$zone})",
-            'week' => 'Every ' . $days[(int) ($schedule['dayOfWeek'] ?? 1)] . " at {$at} ({$zone})",
-            'month' => 'Every month on day ' . (int) ($schedule['dayOfMonth'] ?? 1) . " at {$at} ({$zone})",
-            default => "Every day at {$at} ({$zone})",
+            AutomationTrigger::Time => null,
         };
     }
 

@@ -49,22 +49,22 @@
             "repositories": [
                 {
                     "slug": "acme/docs",
-                    "initials": "PA",
+                    "initials": "RR",
                     "status": "Quiet"
                 },
                 {
                     "slug": "acme/app",
-                    "initials": "QC",
+                    "initials": "VE",
                     "status": "Quiet"
                 }
             ]
         },
         "setup": {
-            "hasOwnAccount": false,
+            "hasOwnAccount": true,
             "brokenAccount": null,
             "hasDevice": false,
             "latestDeviceName": null,
-            "needsYakAccount": true,
+            "needsYakAccount": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -150,8 +150,8 @@
         },
         "automations": [
             {
-                "id": "p5g7xevt",
-                "revision": "4ee73f27586e4f8940c3ce02c94a550e059c05c2",
+                "id": "7s2ht3yd",
+                "revision": "9b34cdb4988ab795819a01f068fc0c7dc90cbecb",
                 "name": "Weekly report",
                 "prompt": "Read the numbers and tell me what changed.",
                 "trigger": "time",
@@ -164,9 +164,14 @@
                 "repository": null,
                 "claudeAccountId": null,
                 "runsOn": {
-                    "isPrivate": false,
-                    "account": null,
-                    "model": "opus",
+                    "account": {
+                        "id": 2,
+                        "name": "My Claude account",
+                        "icon": "briefcase",
+                        "color": "violet",
+                        "isSystem": false
+                    },
+                    "model": "sonnet",
                     "effort": null
                 },
                 "model": null,
@@ -181,9 +186,12 @@
                 "dailyLimit": 4,
                 "isActive": false,
                 "isDraft": true,
+                "isPrivate": true,
+                "isMine": true,
+                "canMakePrivate": true,
                 "pausedReason": null,
                 "nextRunAt": null,
-                "triggerText": "Every day at 08:00 (UTC)",
+                "triggerText": null,
                 "hasCallAddress": false,
                 "createdBy": "Jane Cooper",
                 "lastResult": null,
@@ -192,8 +200,8 @@
                 "canEdit": true
             },
             {
-                "id": "pd7nv9zn",
-                "revision": "06e5aeaa7d376e5e1aee93d499aa30bb981210cf",
+                "id": "z8zepvsa",
+                "revision": "2ae7b8314d06b2bcd6cec7b0e094eedb93981b1d",
                 "name": "A very long name for an automation that watches a number and tells the whole team",
                 "prompt": "Look at the weekly report and tell me what changed.",
                 "trigger": "check",
@@ -215,9 +223,14 @@
                 "repository": null,
                 "claudeAccountId": null,
                 "runsOn": {
-                    "isPrivate": false,
-                    "account": null,
-                    "model": "opus",
+                    "account": {
+                        "id": 1,
+                        "name": "Yak Acme",
+                        "icon": "briefcase",
+                        "color": "violet",
+                        "isSystem": true
+                    },
+                    "model": "sonnet",
                     "effort": null
                 },
                 "model": null,
@@ -227,6 +240,9 @@
                 "dailyLimit": 4,
                 "isActive": true,
                 "isDraft": false,
+                "isPrivate": false,
+                "isMine": true,
+                "canMakePrivate": true,
                 "pausedReason": null,
                 "nextRunAt": "2026-03-02T10:30:00+00:00",
                 "triggerText": "Every hour, checks if a number from Analytics is above 100",
@@ -238,8 +254,8 @@
                 "canEdit": true
             },
             {
-                "id": "sn4fd21t",
-                "revision": "9effc11d2afb30b2c8a842b6f1249f3060fe2a8b",
+                "id": "t50h8nk8",
+                "revision": "d9a10a87fecad523f80b48bf30e68f62e6c10a87",
                 "name": "Monday digest",
                 "prompt": "Look at the weekly report and tell me what changed.",
                 "trigger": "time",
@@ -252,9 +268,14 @@
                 "repository": "acme/app",
                 "claudeAccountId": null,
                 "runsOn": {
-                    "isPrivate": false,
-                    "account": null,
-                    "model": "opus",
+                    "account": {
+                        "id": 1,
+                        "name": "Yak Acme",
+                        "icon": "briefcase",
+                        "color": "violet",
+                        "isSystem": true
+                    },
+                    "model": "sonnet",
                     "effort": null
                 },
                 "model": null,
@@ -264,9 +285,12 @@
                 "dailyLimit": 4,
                 "isActive": true,
                 "isDraft": false,
+                "isPrivate": false,
+                "isMine": true,
+                "canMakePrivate": true,
                 "pausedReason": null,
                 "nextRunAt": "2026-03-02T10:30:00+00:00",
-                "triggerText": "Every day at 08:00 (UTC)",
+                "triggerText": null,
                 "hasCallAddress": false,
                 "createdBy": "Jane Cooper",
                 "lastResult": null,
@@ -275,11 +299,65 @@
                 "canEdit": true
             },
             {
-                "id": "1sbabg6m",
+                "id": "8g450vpz",
                 "name": "My review list",
                 "isActive": true,
                 "createdBy": "Priya Shah",
                 "isNameOnly": true
+            },
+            {
+                "id": "57kyzr3j",
+                "revision": "2962f50c49ab980c009cec841c6bf5ce5a999fe1",
+                "name": "Stuck issues",
+                "prompt": "Find my issues that had no update for 5 days.",
+                "trigger": "time",
+                "schedule": {
+                    "every": "week",
+                    "at": "08:30",
+                    "daysOfWeek": [
+                        1,
+                        4
+                    ]
+                },
+                "timezone": "UTC",
+                "check": null,
+                "repository": null,
+                "claudeAccountId": null,
+                "runsOn": {
+                    "account": {
+                        "id": 2,
+                        "name": "My Claude account",
+                        "icon": "briefcase",
+                        "color": "violet",
+                        "isSystem": false
+                    },
+                    "model": "sonnet",
+                    "effort": null
+                },
+                "model": null,
+                "effort": null,
+                "tell": [
+                    {
+                        "id": 1,
+                        "name": "Jane Cooper"
+                    }
+                ],
+                "allowedWrites": [],
+                "dailyLimit": 4,
+                "isActive": true,
+                "isDraft": false,
+                "isPrivate": true,
+                "isMine": true,
+                "canMakePrivate": true,
+                "pausedReason": null,
+                "nextRunAt": "2026-03-02T10:30:00+00:00",
+                "triggerText": null,
+                "hasCallAddress": false,
+                "createdBy": "Jane Cooper",
+                "lastResult": null,
+                "runs": [],
+                "readings": [],
+                "canEdit": true
             }
         ],
         "builtIns": [
@@ -312,14 +390,14 @@
                         "state": "result",
                         "headline": "PR #482: Pin the Node version in the build job",
                         "at": "2026-03-02T09:30:00+00:00",
-                        "threadId": "danqcjb7"
+                        "threadId": "z3p0czwm"
                     },
                     {
                         "id": 1,
                         "state": "quiet",
                         "headline": "No PR: Fix the cache key of the lint job",
                         "at": "2026-03-02T09:30:00+00:00",
-                        "threadId": "s6gmsjw2"
+                        "threadId": "44aaxbda"
                     }
                 ],
                 "lastResult": {
@@ -327,7 +405,7 @@
                     "state": "result",
                     "headline": "PR #482: Pin the Node version in the build job",
                     "at": "2026-03-02T09:30:00+00:00",
-                    "threadId": "danqcjb7"
+                    "threadId": "z3p0czwm"
                 },
                 "canEdit": true
             },
@@ -396,18 +474,45 @@
             }
         ],
         "picker": {
-            "accounts": [],
+            "accounts": [
+                {
+                    "id": 2,
+                    "name": "My Claude account",
+                    "kind": "setup_token",
+                    "icon": "briefcase",
+                    "color": "violet",
+                    "isSystem": false,
+                    "isDefault": true,
+                    "defaultModel": "sonnet",
+                    "defaultEffort": null,
+                    "usable": true,
+                    "status": "active"
+                },
+                {
+                    "id": 1,
+                    "name": "Yak Acme",
+                    "kind": "setup_token",
+                    "icon": "briefcase",
+                    "color": "violet",
+                    "isSystem": true,
+                    "isDefault": true,
+                    "defaultModel": "sonnet",
+                    "defaultEffort": null,
+                    "usable": true,
+                    "status": "active"
+                }
+            ],
             "defaultsByRepo": {
                 "acme/app": {
-                    "accountId": null,
+                    "accountId": 2,
                     "brokenDefaultAccountId": null,
-                    "model": "opus",
+                    "model": "sonnet",
                     "effort": null
                 },
                 "acme/docs": {
-                    "accountId": null,
+                    "accountId": 2,
                     "brokenDefaultAccountId": null,
-                    "model": "opus",
+                    "model": "sonnet",
                     "effort": null
                 }
             },
@@ -497,6 +602,11 @@
                 ]
             }
         ],
+        "teamAccountIds": {
+            "acme/app": 1,
+            "acme/docs": 1,
+            "": 1
+        },
         "people": [
             {
                 "id": 1,
@@ -510,7 +620,7 @@
         "callUrl": null
     },
     "url": "/automations",
-    "version": "ab1dec59654d934a785f989fc1ed7a77",
+    "version": "41d0ee6c2c80c6389e9a481f126241e0",
     "sharedProps": [
         "errors",
         "auth",

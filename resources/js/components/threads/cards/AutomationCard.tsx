@@ -3,12 +3,15 @@ import { Link } from '@inertiajs/react';
 import { Check, Plus, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { switchAutomation } from '@/components/automations/automationActions';
+import { whenText } from '@/components/automations/schedule';
+import { WhoIsItFor } from '@/components/automations/WhoIsItFor';
 import type { AutomationCard as AutomationCardData } from '@/types/redesign';
 
 /** An automation that this thread proposed. Nothing runs until a person turns it on here or on the Automations page; after that one line says that it is on. */
 export function AutomationCard({ card }: { card: AutomationCardData }) {
     const [allowed, setAllowed] = useState<string[]>(() => ('writeTools' in card ? card.writeTools.filter((tool) => tool.isAllowed).map((tool) => tool.name) : []));
     const [isTurningOn, setIsTurningOn] = useState(false);
+    const [isPrivate, setIsPrivate] = useState('isPrivate' in card ? card.isPrivate : true);
 
     if (card.isActive) {
         return (
@@ -28,7 +31,7 @@ export function AutomationCard({ card }: { card: AutomationCardData }) {
                 <span className="grid size-[30px] shrink-0 place-items-center rounded-lg bg-panel-2 text-muted" aria-hidden="true"><Zap size={16} /></span>
                 <div className="min-w-0 flex-1">
                     <h3 className="text-[14px] font-semibold text-body wrap-anywhere">{card.name}</h3>
-                    <p className="text-[12.5px] text-muted wrap-anywhere">{card.triggerText}</p>
+                    <p className="text-[12.5px] text-muted wrap-anywhere">{whenText(card)}</p>
                 </div>
                 <span className="shrink-0 rounded-full bg-panel-2 px-2.5 py-px text-[11.5px] font-medium text-muted">Not on yet</span>
             </div>
@@ -59,6 +62,16 @@ export function AutomationCard({ card }: { card: AutomationCardData }) {
                 </fieldset>
             )}
 
+            {!isCall && card.isDraft && (
+                <div className="mt-3" data-testid="thread-automation-who">
+                    <p className="mb-1 text-[12.5px] font-semibold text-body">Who is it for?</p>
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+                        <WhoIsItFor isPrivate={isPrivate} onChange={setIsPrivate} canBeTeam={card.hasTeamAccount} disabled={isTurningOn} />
+                    </div>
+                    {card.tellsOthers.length > 0 && <p className="mt-1 text-[12.5px] text-muted">{isPrivate ? `Only you get its messages. Pick Team to tell ${card.tellsOthers.join(', ')} too.` : `It also tells ${card.tellsOthers.join(', ')}.`}</p>}
+                </div>
+            )}
+
             <div className="mt-3 flex flex-wrap items-center gap-2">
                 {isCall ? (
                     <Link href={card.url} className="inline-flex h-8 items-center rounded-lg bg-accent px-3 text-[13px] font-medium text-accent-ink hover:brightness-[1.07]" data-testid="thread-automation-open">Turn it on in Automations</Link>
@@ -69,7 +82,7 @@ export function AutomationCard({ card }: { card: AutomationCardData }) {
                         pendingLabel="Turning on"
                         onClick={() => {
                             setIsTurningOn(true);
-                            switchAutomation(card.id, true, { revision: card.revision, allowedWrites: allowed }, () => setIsTurningOn(false));
+                            switchAutomation(card.id, true, { revision: card.revision, allowedWrites: allowed, ...(card.isDraft ? { isPrivate } : {}) }, () => setIsTurningOn(false));
                         }}
                         data-testid="thread-automation-turn-on"
                     >

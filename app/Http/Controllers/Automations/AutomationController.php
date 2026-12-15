@@ -22,6 +22,7 @@ use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationSchedule;
 use App\Services\Automations\AutomationSwitch;
 use App\Services\Automations\ConnectionToolKind;
+use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -59,6 +60,7 @@ class AutomationController extends Controller
                     'slug' => $connection->slug,
                     'tools' => collect($connection->tools)->map(fn (array $tool): array => ['name' => $tool['name'], 'description' => data_get($tool, 'description', ''), 'isRead' => $toolKind->isRead($connection, $tool['name'])])->values()->all(),
                 ])->values()->all(),
+            'teamAccountIds' => $this->teamAccountIds(),
             'people' => ConnectionsPageData::people(),
             'callUrl' => $request->session()->get('callUrl'),
         ]);
@@ -70,7 +72,9 @@ class AutomationController extends Controller
         $validated = $request->validate([
             'text' => ['required', 'string', 'max:2000'],
             'repository' => ['nullable', 'string', Rule::exists('repositories', 'slug')->where('is_active', true)->where('is_workspace', false)],
-            'claude_account_id' => ['nullable', 'integer', Rule::exists('claude_accounts', 'id')->where(fn (Builder $accounts): Builder => $accounts->where('owner_user_id', $user->id)->orWhereNull('owner_user_id'))],
+            'claude_account_id' => ['nullable', 'integer', Rule::exists('claude_accounts', 'id')->where(fn (Builder $accounts): Builder => $accounts->whereNull('owner_user_id')->when($request->boolean('is_private', true), fn (Builder $query): Builder => $query->orWhere('owner_user_id', $user->id)))],
+            'is_private' => ['sometimes', 'boolean'],
+            'timezone' => ['nullable', 'string', 'max:100'],
             'model' => ['nullable', 'string', 'max:100'],
             'effort' => ['nullable', 'string', 'max:20'],
         ]);
@@ -86,6 +90,7 @@ class AutomationController extends Controller
             $automation = Automation::query()->lockForUpdate()->findOrFail($automation->id);
             abort_unless($this->access->canChange($automation, $this->user($request)), 403);
             $automation->fill($request->columns());
+            $switch->settleWhoItIsFor($automation, $this->user($request));
 
             // An address that was made for the Call trigger stops working when the trigger goes, and does not come back with it.
             if ($automation->trigger !== AutomationTrigger::Call) {
@@ -123,7 +128,7 @@ class AutomationController extends Controller
     public function toggle(Request $request, Automation $automation, AutomationSwitch $switch): RedirectResponse
     {
         $this->authorizeStop($request, $automation);
-        $validated = $request->validate(['on' => ['required', 'boolean'], 'revision' => ['nullable', 'string', 'max:40'], 'allowedWrites' => ['sometimes', 'array', 'max:50'], 'allowedWrites.*' => ['string', 'max:300']]);
+        $validated = $request->validate(['on' => ['required', 'boolean'], 'revision' => ['nullable', 'string', 'max:40'], 'allowedWrites' => ['sometimes', 'array', 'max:50'], 'allowedWrites.*' => ['string', 'max:300'], 'isPrivate' => ['sometimes', 'boolean'], 'timezone' => ['nullable', Rule::in(AutomationSchedule::timezones())]]);
 
         if (! $validated['on']) {
             $switch->turnOff($automation);
@@ -131,7 +136,15 @@ class AutomationController extends Controller
             return back();
         }
 
-        $token = $switch->turnOn($automation, $this->user($request), $validated['revision'] ?? null, $validated['allowedWrites'] ?? [], ! EnsureNotDesktopSession::isDesktopSession($request));
+        $token = $switch->turnOn(
+            $automation,
+            $this->user($request),
+            $validated['revision'] ?? null,
+            $validated['allowedWrites'] ?? [],
+            mayIssueCallAddress: ! EnsureNotDesktopSession::isDesktopSession($request),
+            isPrivate: isset($validated['isPrivate']) ? (bool) $validated['isPrivate'] : null,
+            timezone: $validated['timezone'] ?? null,
+        );
 
         return back()->with('callUrl', $token === null ? null : route('webhooks.automations', $token));
     }
@@ -155,6 +168,21 @@ class AutomationController extends Controller
         return response()->json([
             'runs' => $automation->runs()->with('thread')->latest('id')->limit(100)->get()->map(fn ($run): array => AutomationRowData::mark($run, $this->user($request)))->all(),
         ]);
+    }
+
+    /**
+     * The shared account that an automation for the team gets without a choice, for each repository and, under an empty
+     * key, without one. Null where there is none.
+     *
+     * @return array<string, int|null>
+     */
+    private function teamAccountIds(): array
+    {
+        $repositories = Repository::query()->where('is_active', true)->selectable()->pluck('slug');
+        $accounts = app(ClaudeAccountResolver::class)->preloaded(collect(), $repositories->concat([Repository::WORKSPACE_SLUG]));
+
+        return $repositories->mapWithKeys(fn (string $slug): array => [$slug => $accounts->sharedAccountFor($slug)?->id])
+            ->put('', $accounts->sharedAccountFor(Repository::WORKSPACE_SLUG)?->id)->all();
     }
 
     private function authorizeStop(Request $request, Automation $automation): void

@@ -7,6 +7,9 @@ export type AutomationRunState = 'waiting' | 'running' | 'quiet' | 'result' | 'f
 export type AutomationSchedule = {
     every: 'hour' | 'day' | 'weekday' | 'week' | 'month';
     at?: string;
+    /** The days of a weekly schedule, Monday is 1. */
+    daysOfWeek?: number[];
+    /** The single day of a schedule that was saved with one. */
     dayOfWeek?: number;
     dayOfMonth?: number;
 };
@@ -32,7 +35,7 @@ export type AutomationRunMark = {
 
 export type AutomationReading = { at: string; value: number; isFound: boolean };
 
-/** An automation on the personal account of somebody else: a viewer may turn it off and delete it, and learns no more. */
+/** A private automation of somebody else: a viewer may turn it off and delete it, and learns no more. */
 export type NameOnlyAutomation = { id: string; name: string; isActive: boolean; createdBy: string | null; isNameOnly: true };
 
 /** Mirrors the array shape of `App\Http\Resources\AutomationRowData`. */
@@ -49,8 +52,13 @@ export type AutomationRow = {
     check: AutomationCheck | null;
     repository: string | null;
     claudeAccountId: number | null;
-    /** What the next run uses, for the person it acts for. `account` is null when it is the personal account of somebody else. */
-    runsOn: { isPrivate: boolean; account: (Appearance & { id: number; name: string }) | null; model: string | null; effort: string | null };
+    /** The choice of its person: only they see it and its threads, or the whole team does. */
+    isPrivate: boolean;
+    isMine: boolean;
+    /** Whether the viewer may keep it to themselves. */
+    canMakePrivate: boolean;
+    /** What the next run uses. `account` is null when there is none, or when it is the personal account of somebody else. */
+    runsOn: { account: (Appearance & { id: number; name: string; isSystem: boolean }) | null; model: string | null; effort: string | null };
     model: string | null;
     effort: string | null;
     tell: { id: number; name: string }[];
@@ -61,7 +69,8 @@ export type AutomationRow = {
     isDraft: boolean;
     pausedReason: string | null;
     nextRunAt: string | null;
-    triggerText: string;
+    /** Null for a time: the browser writes it, in the clock and the time zone of the viewer. */
+    triggerText: string | null;
     /** True once a call automation has a secret address. The address itself is only sent once, as `callUrl`, when it is turned on. */
     hasCallAddress: boolean;
     createdBy: string | null;
@@ -103,6 +112,8 @@ export type AutomationsPageProps = {
     automations: (AutomationRow | NameOnlyAutomation)[];
     builtIns: BuiltInAutomationRow[];
     picker: NewThreadPageData['picker'];
+    /** The shared account that an automation for the team gets without a choice, by repository; the empty key is for none. */
+    teamAccountIds: Record<string, number | null>;
     repositories: string[];
     publicRepositories: string[];
     connections: AutomationConnection[];
