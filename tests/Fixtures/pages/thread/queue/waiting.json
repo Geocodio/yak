@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -178,7 +179,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "quibusdam-itaque-ut-quia",
+            "name": "porro-rerum",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -229,12 +230,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +237,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -269,7 +270,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "aut ipsum",
+            "accountName": "id illum",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -296,7 +297,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "fc697f54-b964-409a-805a-3cfa8d766477",
+                "uuid": "9b223298-8183-4a24-b755-c897628fe815",
                 "text": "add docs afterwards",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -401,7 +402,7 @@
                     "older": []
                 }
             ],
-            "accountName": "aut ipsum",
+            "accountName": "id illum",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -462,8 +463,8 @@
             "runCount": 1,
             "stepCount": 95,
             "attempts": null,
-            "durationSeconds": 140,
-            "costUsd": 2.4837,
+            "durationSeconds": 617,
+            "costUsd": 2.7385,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
@@ -485,6 +486,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -548,6 +550,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -558,9 +561,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "44cd6e66f330e592903e69754ef44b8e",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -604,7 +608,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "aut ipsum",
+                "name": "id illum",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -702,7 +706,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "aut ipsum",
+            "parentAccountName": "id illum",
             "usage": {
                 "turnCount": 1,
                 "costUsd": 0,

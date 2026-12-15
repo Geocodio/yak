@@ -4,6 +4,7 @@ use App\DataTransferObjects\Files\SandboxUnavailable;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
+use App\Jobs\WakeThreadSandboxJob;
 use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Models\User;
@@ -11,6 +12,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\Files\SandboxFileAvailability;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     $this->sandboxes = new FakeSandboxManager;
@@ -89,11 +91,16 @@ it('says a starting sandbox is being restored', function () {
         ->and($unavailable->message())->toBe('The sandbox is being restored.');
 });
 
-it('wakes a sleeping sandbox for a driver', function (ThreadSandboxState $state) {
+it('answers waking at once and queues the wake of a sleeping sandbox for a driver', function (ThreadSandboxState $state) {
+    Queue::fake();
     $thread = availabilityThread($state);
 
-    expect(checkAvailability($thread))->toBeNull()
-        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
+    $unavailable = checkAvailability($thread);
+
+    expect($unavailable->state)->toBe('waking')->and($unavailable->restoring)->toBeFalse()
+        ->and($thread->fresh()->sandbox_state)->toBe($state)
+        ->and($this->sandboxes->calls)->toBe([]);
+    Queue::assertPushed(WakeThreadSandboxJob::class, fn (WakeThreadSandboxJob $job): bool => $job->threadId === $thread->id);
 })->with([ThreadSandboxState::Paused, ThreadSandboxState::Stopped]);
 
 it('never wakes a sleeping sandbox for a person who cannot drive the thread', function (ThreadSandboxState $state) {
@@ -153,14 +160,12 @@ it('always carries all four details keys', function () {
     expect(array_keys((new SandboxUnavailable('asleep'))->details()))->toBe(['state', 'canRestore', 'waitingForSlot', 'restoring']);
 });
 
-it('marks the session open as the wake succeeds so a settling cold start cannot pause the sandbox', function () {
+it('marks the session open as it queues the wake so a settling cold start cannot pause the sandbox', function () {
+    Queue::fake();
     $thread = availabilityThread(ThreadSandboxState::Paused, ['sandbox_container' => 'yak-thread-files-1']);
 
-    expect(checkAvailability($thread))->toBeNull();
+    expect(checkAvailability($thread)?->state)->toBe(SandboxUnavailable::WAKING);
 
-    $fresh = $thread->fresh();
-    app(ThreadSandbox::class)->pauseIfIdle($fresh);
-
-    expect(app(ThreadSandbox::class)->hasOpenSession($fresh))->toBeTrue()
-        ->and($fresh->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
+    expect(app(ThreadSandbox::class)->hasOpenSession($thread->fresh()))->toBeTrue();
+    Queue::assertPushed(WakeThreadSandboxJob::class);
 });

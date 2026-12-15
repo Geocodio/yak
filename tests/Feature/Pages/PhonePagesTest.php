@@ -25,6 +25,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
+use App\Services\SkillsCatalog;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadEventPublisher;
@@ -134,7 +135,7 @@ it('saves a thread that stopped, beside one that waits for a co-owner', function
         'deletions' => 2,
         'file_count' => 3,
     ]);
-    cache()->put("co-owner:write-access:{$request->repository_id}:{$this->jane->github_id}", 'write', now()->addMinutes(10));
+    cache()->put("co-owner-write-access:{$request->repository_id}:{$this->jane->github_id}", 'write', now()->addMinutes(10));
 
     SavedPage::thread('thread/phone/stopped', $stopped);
     SavedPage::thread('thread/phone/co-owner', $held);
@@ -257,7 +258,9 @@ it('saves the pages of the dashboard with long unbroken text in every table', fu
     SavedPage::matches('analytics/index', $this->get(route('analytics')));
     SavedPage::matches('costs/index', $this->get(route('costs')));
     SavedPage::matches('phone/repositories', $this->get(route('repos')));
-    SavedPage::matches('phone/repository-edit', $this->get(route('repos.edit', $repository)));
+    SavedPage::matches('phone/repository-edit', primedRepositoryGet(route('repos.edit', $repository)));
+    SkillsCatalog::refreshStored();
+
     SavedPage::matches('phone/skills', $this->get(route('skills')));
 });
 

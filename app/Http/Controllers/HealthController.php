@@ -2,19 +2,17 @@
 
 namespace App\Http\Controllers;
 
-use App\DataTransferObjects\HealthResultData;
+use App\Services\HealthCheck\HealthResults;
 use App\Services\HealthCheck\HealthSection;
 use App\Services\HealthCheck\Registry;
+use App\Services\Remote\RemoteAudience;
 use App\Support\Docs;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class HealthController extends Controller
 {
-    private const CACHE_TTL_SECONDS = 60;
-
     /**
      * Maps a check ID to the most relevant docs anchor. Used to render a
      * "?" icon link next to each row so users can jump straight to the
@@ -47,8 +45,8 @@ class HealthController extends Controller
         return Inertia::render('Health/Index', [
             'systemChecks' => array_map(fn (string $id) => $this->checkMeta($registry, $id), $systemIds),
             'channelChecks' => array_map(fn (string $id) => $this->checkMeta($registry, $id), $channelIds),
-            'systemResults' => Inertia::defer(fn () => $this->allResults($systemIds), 'system'),
-            'channelResults' => Inertia::defer(fn () => $this->allResults($channelIds), 'channels'),
+            'systemResults' => HealthResults::for($systemIds, RemoteAudience::forUser((int) auth()->id(), ['systemResults', 'channelResults'])),
+            'channelResults' => HealthResults::for($channelIds, RemoteAudience::forUser((int) auth()->id(), ['systemResults', 'channelResults'])),
         ]);
     }
 
@@ -57,7 +55,7 @@ class HealthController extends Controller
         $registry = app(Registry::class);
 
         foreach ($registry->ids() as $id) {
-            Cache::forget("health:check:{$id}");
+            HealthResults::refresh($id);
         }
 
         return back();
@@ -67,7 +65,7 @@ class HealthController extends Controller
     {
         abort_unless(in_array($check, app(Registry::class)->ids(), true), 404);
 
-        Cache::forget("health:check:{$check}");
+        HealthResults::refresh($check);
 
         return back();
     }
@@ -84,52 +82,5 @@ class HealthController extends Controller
             'name' => $registry->nameFor($id),
             'docsUrl' => $anchor !== null ? Docs::url($anchor) : null,
         ];
-    }
-
-    /**
-     * Resolves every check's result, keyed by id. Each individual result is
-     * still cached (60s, per check id -- see resultFor()), so a partial
-     * reload that re-requests this whole map after a single row's cache
-     * entry was cleared only re-runs that one check; the rest are served
-     * from cache.
-     *
-     * Note: this is one deferred prop per section, not one deferred prop
-     * per check id. Inertia's partial-reload resolver treats every child of
-     * an already-resolved array as included once its parent path matches the
-     * request (see PropsResolver::shouldIncludeInPartialResponse, where
-     * `parentWasResolved` short-circuits the per-child "only" filter), so
-     * nesting `Inertia::defer()` calls under a shared results array does not
-     * give independent per-id partial loads -- requesting `results.{id}`
-     * still resolves every id.
-     *
-     * Sections are separate top-level deferred props in separate groups,
-     * which Inertia does fetch independently. System checks are fast and
-     * local; channel checks hit third-party APIs and dominate the page's
-     * load time. Splitting them means the System section paints as soon as
-     * it is ready instead of waiting on the slowest channel.
-     *
-     * @param  list<string>  $ids
-     * @return array<string, HealthResultData>
-     */
-    private function allResults(array $ids): array
-    {
-        $results = [];
-
-        foreach ($ids as $id) {
-            $results[$id] = $this->resultFor($id);
-        }
-
-        return $results;
-    }
-
-    private function resultFor(string $checkId): HealthResultData
-    {
-        $result = Cache::remember(
-            "health:check:{$checkId}",
-            self::CACHE_TTL_SECONDS,
-            fn () => app(Registry::class)->get($checkId)->run(),
-        );
-
-        return HealthResultData::from($result);
     }
 }

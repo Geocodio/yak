@@ -182,8 +182,8 @@ public actor ThreadLifecycle {
 
     // MARK: Close
 
-    /// Waits for the server. The row of the answer takes the thread's place; one list refresh follows, because
-    /// the sub-threads close with it.
+    /// Waits for the server to accept the close. The row of the answer, `closing` while the close runs, takes the
+    /// thread's place; one list refresh follows, because the sub-threads close with it.
     public func close(_ threadID: String) async -> ThreadLifecycleOutcome {
         await single(.close, threadID) { lifecycle in await lifecycle.performClose(threadID) }
     }
@@ -205,7 +205,8 @@ public actor ThreadLifecycle {
 
     // MARK: Delete
 
-    /// Waits for the server, which destroys the sandboxes first. Nothing is removed locally until it says so.
+    /// Waits for the server to accept the delete, which then removes the sandboxes in the background. Nothing is
+    /// removed locally until it answers.
     public func delete(_ threadID: String) async -> ThreadLifecycleOutcome {
         await single(.delete, threadID) { lifecycle in await lifecycle.performDelete(threadID) }
     }

@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Threads;
 
 use App\Enums\RepositoryRole;
+use App\Enums\TaskStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ActionRunData;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\Redesign\ThreadAutomationData;
 use App\Http\Resources\Redesign\ThreadBoardData;
@@ -14,6 +16,7 @@ use App\Http\Resources\Redesign\ThreadListTab;
 use App\Http\Resources\Redesign\ThreadOpenQuestionsData;
 use App\Http\Resources\Redesign\ThreadWaitingData;
 use App\Http\Resources\ThreadAccessRequestData;
+use App\Http\Resources\ThreadActionRunsData;
 use App\Http\Resources\ThreadAgentsData;
 use App\Http\Resources\ThreadAppNotesData;
 use App\Http\Resources\ThreadCardsData;
@@ -23,10 +26,13 @@ use App\Http\Resources\ThreadQueuedMessagesData;
 use App\Http\Resources\ThreadRecapData;
 use App\Http\Resources\ThreadRequestData;
 use App\Http\Resources\ThreadRunLogData;
+use App\Http\Resources\ThreadSendRunData;
 use App\Http\Resources\ThreadShowData;
+use App\Jobs\Threads\ResolveExistingWorkJob;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadView;
+use App\Services\Remote\ActionRuns;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadFamilyWork;
@@ -56,7 +62,9 @@ class ThreadController extends Controller
 
         return Inertia::render('Threads/Show', [
             ...$page,
+            'actionRuns' => ThreadActionRunsData::for($thread, $viewer),
             'accessRequests' => ThreadAccessRequestData::openFor($thread, $request->user()),
+            ...(($existingWorkRun = self::existingWorkRun($thread)) === null ? [] : ['existingWorkRun' => $existingWorkRun]),
             'pullRequest' => ThreadPageData::webPullRequest($thread),
             ...self::repositoryQuestionProps($thread, $request, $page['card']),
             ...self::ciChecksProps($thread, $request, $page['card'], $page['stopped']),
@@ -76,6 +84,7 @@ class ThreadController extends Controller
             'checklist' => ThreadChecklistData::for($thread, $viewer),
             'openQuestions' => ThreadOpenQuestionsData::for($thread, $viewer),
             'waitingForPlace' => ThreadWaitingData::for($thread, $viewer),
+            'sendRun' => ThreadSendRunData::for($thread),
             'closedInfo' => ThreadClosedData::for($thread, $viewer),
             'openPullRequestCount' => Inertia::optional(fn (): int => app(ThreadFamilyWork::class)->openPullRequestCount($thread)),
             'connectionRequests' => ThreadConnectionRequestsData::for($thread, $viewer),
@@ -86,6 +95,20 @@ class ThreadController extends Controller
             'isWithoutRepository' => $thread->isWorkspaceOnly() && ! $thread->repositories()->where('role', '!=', RepositoryRole::Primary)->exists(),
             'openLog' => (is_string($entryId) && ctype_digit($entryId) ? ThreadRunLogData::locate($thread, (int) $entryId) : null) ?? $this->openRun($request, $thread),
         ]);
+    }
+
+    /**
+     * The run that checks with GitHub the pull request or branch the thread was asked to continue, while it works or
+     * after it failed. Only a thread with no branch whose first task is still undispatched can be waiting on one.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function existingWorkRun(Thread $thread): ?array
+    {
+        $head = $thread->branch === null ? ThreadTasks::head($thread) : null;
+        $run = $head?->status === TaskStatus::Pending && $head->dispatched_at === null ? ActionRuns::latest($thread, ResolveExistingWorkJob::KIND) : null;
+
+        return $run === null || $run->status === 'done' ? null : ActionRunData::for($run);
     }
 
     /**
@@ -118,7 +141,12 @@ class ThreadController extends Controller
 
         $ciChecks = ThreadCiChecks::for($thread, $request->user());
 
-        return $ciChecks === null ? ['ciChecks' => null] : ['ciChecks' => $ciChecks, 'card' => 'ci_checks'];
+        // A read that found nothing to show (no runs, or everything passed) leaves the generic card.
+        if ($ciChecks === null || ($ciChecks['state'] !== 'loading' && $ciChecks['data'] === null && $ciChecks['state'] !== 'unreachable')) {
+            return ['ciChecks' => null];
+        }
+
+        return ['ciChecks' => $ciChecks, 'card' => 'ci_checks'];
     }
 
     /**

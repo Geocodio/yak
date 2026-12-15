@@ -47,7 +47,7 @@ function planByEmail(object $test, array $parts, bool $needsJointTest = false): 
 
         return 'The plan is started.';
     });
-    $test->withBasicAuth('yak', 'secret')->postJson('/webhooks/email', forwardedMail($test->jane, 'Fwd: Monthly report', "In acme/api: please add a monthly report.\n\n---------- Forwarded message ---------\nFrom: Priya Shah <priya@acme.test>\nSubject: Monthly report\n\nWe need it."))->assertCreated();
+    $test->withBasicAuth('yak', 'secret')->postJson('/webhooks/email', forwardedMail($test->jane, 'Fwd: Monthly report', "In acme/api: please add a monthly report.\n\n---------- Forwarded message ---------\nFrom: Priya Shah <priya@acme.test>\nSubject: Monthly report\n\nWe need it."))->assertOk();
     $test->world->settle();
 }
 

@@ -1,5 +1,18 @@
 import { expect, test } from '../support/yak.ts';
 
+const run = (kind: string, status: 'pending' | 'done' | 'failed', extra: Record<string, unknown> = {}) => ({
+    id: 11,
+    kind,
+    status,
+    message: null,
+    result: null,
+    startedAt: '2026-03-02T09:30:01+00:00',
+    finishedAt: status === 'pending' ? null : '2026-03-02T09:30:04+00:00',
+    ...extra,
+});
+
+const threadChanged = (showKey: string) => ({ status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey });
+
 test.describe('the co-owner card', () => {
     test('explains the hold, and an approval opens the pull request', async ({ yak, page }) => {
         await yak.open('thread/cards/co-owner');
@@ -15,12 +28,19 @@ test.describe('the co-owner card', () => {
         await expect(page.getByTestId('co-owner-reject')).toBeVisible();
 
         yak.answer('POST', '/threads/thread01/co-owner/approve', () => {
-            yak.props.card = null;
-            yak.props.coOwner = null;
-            yak.props.thread.pullRequestOpening = null;
-            yak.props.pullRequest = { number: 7, url: 'https://github.com/acme/app/pull/7', state: 'open', ciStatus: 'none', repo: 'acme/app', additions: 84, deletions: 2, changedFiles: 3 };
+            yak.props.actionRuns = { 'co-owner.approve': run('co-owner.approve', 'pending') };
         });
         await page.getByTestId('co-owner-approve').click();
+
+        await expect(page.getByTestId('co-owner-pending')).toBeVisible();
+        await expect(page.getByTestId('co-owner-approve')).toBeDisabled();
+
+        yak.props.actionRuns = { 'co-owner.approve': run('co-owner.approve', 'done', { result: { sentence: 'Approved. Yak is opening the pull request.' } }) };
+        yak.props.card = null;
+        yak.props.coOwner = null;
+        yak.props.thread.pullRequestOpening = null;
+        yak.props.pullRequest = { number: 7, url: 'https://github.com/acme/app/pull/7', state: 'open', ciStatus: 'none', repo: 'acme/app', additions: 84, deletions: 2, changedFiles: 3 };
+        yak.append('thread', threadChanged('approved'));
 
         await expect(page.getByTestId('thread-header-pr')).toContainText('#7');
         await expect(card).toBeHidden();
@@ -56,12 +76,16 @@ test.describe('the co-owner card', () => {
     test('shows a refused decision in the card and keeps the request', async ({ yak, page }) => {
         await yak.open('thread/cards/co-owner');
         yak.answer('POST', '/threads/thread01/co-owner/approve', () => {
-            yak.props.errors = { coOwner: { reason: 'already_resolved', status: null, message: 'Someone already decided this request.' } };
+            yak.props.actionRuns = { 'co-owner.approve': run('co-owner.approve', 'pending') };
         });
 
         await page.getByTestId('co-owner-approve').click();
+        await expect(page.getByTestId('co-owner-pending')).toBeVisible();
 
-        await expect(page.getByTestId('co-owner-error')).toContainText('Someone already decided this request.');
+        yak.props.actionRuns = { 'co-owner.approve': run('co-owner.approve', 'failed', { message: 'Someone already decided this request.', result: { reason: 'already_resolved' } }) };
+        yak.append('thread', threadChanged('refused'));
+
+        await expect(page.getByTestId('co-owner-run-failure')).toContainText('Someone already decided this request.');
         await expect(page.getByTestId('card-co-owner')).toBeVisible();
     });
 
@@ -144,6 +168,7 @@ test.describe('the early warning card', () => {
         });
 
         const picker = page.getByTestId('early-warning-picker').getByRole('combobox');
+        await expect(picker).toBeEnabled();
         await picker.click();
         await page.getByText('Sam Lee, write access').click();
 

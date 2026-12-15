@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -688,6 +689,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -978,6 +980,7 @@
         ],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -999,9 +1002,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -1036,7 +1040,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "25b07qnq",
+                        "childThreadId": "6b7knrn7",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1059,7 +1063,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "wwmcp2vf",
+                        "childThreadId": "n4ncyyjg",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1082,7 +1086,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "21h3jyz5",
+                        "childThreadId": "yv8t8rrp",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",

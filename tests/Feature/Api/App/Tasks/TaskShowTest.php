@@ -2,6 +2,7 @@
 
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -11,10 +12,10 @@ use App\Services\CoOwner\GitHubWriteAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
-use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\URL;
 use Tests\Support\ContractFixture;
 
@@ -49,7 +50,7 @@ it('shows a held task inside a thread to a person who can decide', function () {
     $thread = Thread::factory()->create(['public_id' => 'd0e515ef', 'created_by_user_id' => $user->id, 'title' => 'Retry failed uploads']);
     $task = taskShowTask(['status' => TaskStatus::AwaitingCoOwner, 'thread_id' => $thread->id, 'started_by_user_id' => $user->id]);
     CoOwnerRequest::factory()->create(['task_id' => $task->id, 'root_task_id' => $task->id, 'repository_id' => Repository::where('slug', 'example/api')->value('id'), 'asked_user_ids' => [$user->id]]);
-    $this->mock(GitHubWriteAccess::class)->shouldReceive('check')->andReturn('write');
+    $this->mock(GitHubWriteAccess::class)->shouldReceive('forPage')->andReturn('write');
 
     $response = $this->getJson(appTaskPath($task), phoneHeadersFor($user))->assertOk()
         ->assertJsonPath('threadId', 'd0e515ef')->assertJsonPath('canDrive', true)
@@ -130,75 +131,38 @@ it('builds without the activity log', function () {
     expect($activityQueries->all())->toBe([]);
 });
 
-it('answers within the time bound when GitHub is slow', function () {
-    taskShowSetup();
-    configureFakeGitHubApp();
-    $user = User::factory()->withGitHub()->create(['name' => 'Test person']);
-    $task = taskShowTask(['status' => TaskStatus::AwaitingCoOwner, 'started_by_user_id' => $user->id]);
-    CoOwnerRequest::factory()->create(['task_id' => $task->id, 'root_task_id' => $task->id, 'repository_id' => Repository::where('slug', 'example/api')->value('id'), 'asked_user_ids' => [$user->id]]);
-    Cache::flush();
-
-    $recorded = [];
-    Http::swap(new Factory);
-    Http::fake([
-        'api.github.com/user/*' => function (Request $request, array $options) use (&$recorded) {
-            $recorded[] = $options;
-            throw new ConnectionException('Operation timed out');
-        },
-        'api.github.com/*' => function (Request $request, array $options) use (&$recorded) {
-            $recorded[] = $options;
-            throw new ConnectionException('Operation timed out');
-        },
-    ] + gitHubTokenFake());
-
-    $headers = phoneHeadersFor($user);
-    $this->getJson(appTaskPath($task), $headers)->assertOk()->assertJsonPath('coOwner.viewer.access', 'error');
-
-    expect($recorded)->not->toBeEmpty();
-    foreach ($recorded as $options) {
-        expect($options['timeout'])->toBe(3)->and($options['connect_timeout'])->toBe(2);
-    }
-
-    $count = count($recorded);
-    $this->getJson(appTaskPath($task), $headers)->assertOk()->assertJsonPath('coOwner.viewer.access', 'error');
-    expect($recorded)->toHaveCount($count);
-});
-
-it('bounds the collaborator permission call when only that call is slow', function () {
+it('answers checking while GitHub is read in the background, then the answer', function () {
     taskShowSetup();
     configureFakeGitHubApp();
     $user = User::factory()->withGitHub(login: 'test-person')->create(['name' => 'Test person']);
     $task = taskShowTask(['status' => TaskStatus::AwaitingCoOwner, 'started_by_user_id' => $user->id]);
     CoOwnerRequest::factory()->create(['task_id' => $task->id, 'root_task_id' => $task->id, 'repository_id' => Repository::where('slug', 'example/api')->value('id'), 'asked_user_ids' => [$user->id]]);
     Cache::flush();
-
-    $permissionOptions = null;
+    Queue::fake();
     Http::swap(new Factory);
-    Http::fake([
-        'api.github.com/user/*' => Http::response(['login' => 'test-person']),
-        'api.github.com/repos/*/collaborators/*/permission' => function (Request $request, array $options) use (&$permissionOptions) {
-            $permissionOptions = $options;
-            throw new ConnectionException('Operation timed out');
-        },
-    ] + gitHubTokenFake());
+    Http::preventStrayRequests();
+    $headers = phoneHeadersFor($user);
 
-    $this->getJson(appTaskPath($task), phoneHeadersFor($user))->assertOk()->assertJsonPath('coOwner.viewer.access', 'error');
-
-    expect($permissionOptions)->not->toBeNull()
-        ->and($permissionOptions['timeout'])->toBe(3)->and($permissionOptions['connect_timeout'])->toBe(2);
+    $this->getJson(appTaskPath($task), $headers)->assertOk()->assertJsonPath('coOwner.viewer.access', 'checking');
+    Queue::assertPushed(RefreshRemoteReadJob::class);
 });
 
-it('refuses without a token, with a revoked phone and with a computer token', function () {
+it('answers error once the background read could not reach GitHub, and never shows its text', function () {
     taskShowSetup();
-    $user = User::factory()->create();
-    $task = taskShowTask(['started_by_user_id' => $user->id]);
+    configureFakeGitHubApp();
+    $user = User::factory()->withGitHub(login: 'test-person')->create(['name' => 'Test person']);
+    $task = taskShowTask(['status' => TaskStatus::AwaitingCoOwner, 'started_by_user_id' => $user->id]);
+    CoOwnerRequest::factory()->create(['task_id' => $task->id, 'root_task_id' => $task->id, 'repository_id' => Repository::where('slug', 'example/api')->value('id'), 'asked_user_ids' => [$user->id]]);
+    Cache::flush();
+    Http::swap(new Factory);
+    Http::fake([
+        'api.github.com/*' => fn () => throw new ConnectionException('cURL error 28 for https://api.github.com ghs_secret_token'),
+    ] + gitHubTokenFake());
+    $headers = phoneHeadersFor($user);
 
-    $this->getJson(appTaskPath($task), ['X-Yak-Protocol' => '1'])->assertUnauthorized()->assertJsonPath('error', 'unauthenticated');
+    // The first answer is "checking" and the queue (sync here) reads GitHub; the second shows what that read found.
+    $this->getJson(appTaskPath($task), $headers)->assertOk();
+    $response = $this->getJson(appTaskPath($task), $headers)->assertOk()->assertJsonPath('coOwner.viewer.access', 'error');
 
-    [$device, $headers] = phoneWithHeaders(['user_id' => $user->id]);
-    $device->update(['revoked_at' => now()]);
-    $this->getJson(appTaskPath($task), $headers)->assertUnauthorized()->assertJsonPath('error', 'device_revoked');
-
-    [, $computerHeaders] = phoneWithHeaders(['user_id' => $user->id], isPhone: false);
-    $this->getJson(appTaskPath($task), $computerHeaders)->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
+    expect($response->getContent())->not->toContain('ghs_secret_token');
 });

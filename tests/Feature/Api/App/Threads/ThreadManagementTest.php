@@ -3,6 +3,9 @@
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadStatus;
+use App\Http\Resources\ThreadActionRunsData;
+use App\Jobs\Threads\CloseThreadJob;
+use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Models\ThreadStar;
 use App\Models\User;
@@ -11,6 +14,7 @@ use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadSharing;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\ContractFixture;
 
 function managedThread(array $state = []): array
@@ -57,25 +61,30 @@ it('rejects a star without a boolean', function (mixed $body) {
 it('closes a thread, idempotently, and answers with its list row', function () {
     [$thread, , $headers] = managedThread();
 
-    $response = $this->postJson(appThreadPath($thread, '/close'), [], $headers)->assertOk()
-        ->assertJsonPath('id', $thread->public_id)->assertJsonPath('status', 'closed');
-    $this->postJson(appThreadPath($thread, '/close'), [], $headers)->assertOk()->assertJsonPath('status', 'closed');
+    Queue::fake();
+    $response = $this->postJson(appThreadPath($thread, '/close'), [], $headers)->assertStatus(202)
+        ->assertJsonPath('id', $thread->public_id)->assertJsonPath('status', 'closing')->assertJsonPath('run.kind', 'thread.close')->assertJsonPath('run.status', 'pending');
+    $this->postJson(appThreadPath($thread, '/close'), [], $headers)->assertStatus(202)->assertJsonPath('run.id', $response->json('run.id'));
+    Queue::assertPushed(CloseThreadJob::class, 1);
+    expect($thread->fresh()->status)->toBe(ThreadStatus::Open);
+
+    runPushedJobs(CloseThreadJob::class);
 
     expect($thread->fresh()->status)->toBe(ThreadStatus::Closed)->and($thread->fresh()->close_reason)->toBe('manual');
-    ContractFixture::assertMatches('app', 'thread-close', $response->json(), ['id', 'lastActivityAt']);
+    ContractFixture::assertMatches('app', 'thread-close', $response->json(), ['id', 'lastActivityAt', 'run.id', 'run.startedAt', 'run.finishedAt']);
 });
 
 it('deletes a thread and then answers 404 for it', function () {
     [$thread, , $headers] = managedThread();
     $child = Thread::factory()->child($thread)->create();
 
-    $response = $this->deleteJson(appThreadPath($thread), [], $headers)->assertOk()->assertJsonPath('status', 'deleted')->assertJsonPath('id', $thread->public_id);
+    $response = $this->deleteJson(appThreadPath($thread), [], $headers)->assertStatus(202)->assertJsonPath('status', 'deleting')->assertJsonPath('id', $thread->public_id)->assertJsonPath('run.status', 'pending');
 
     expect(Thread::query()->withoutGlobalScopes()->whereIn('id', [$thread->id, $child->id])->count())->toBe(0);
     $this->getJson(appThreadPath($thread), $headers)->assertNotFound();
     $this->deleteJson(appThreadPath($thread), [], $headers)->assertNotFound();
     $this->postJson(appThreadPath($thread, '/close'), [], $headers)->assertNotFound();
-    ContractFixture::assertMatches('app', 'thread-deleted', $response->json(), ['id']);
+    ContractFixture::assertMatches('app', 'thread-deleted', $response->json(), ['id', 'run.id', 'run.kind', 'run.startedAt', 'run.finishedAt']);
 });
 
 it('answers another person on a private thread like a missing thread', function (string $method, string $suffix, array $body) {
@@ -115,10 +124,11 @@ it('answers 409 with a fixed sentence and deletes nothing when a sandbox cannot 
     $sandbox->shouldReceive('destroy')->andReturnNull();
     app()->instance(ThreadSandbox::class, $sandbox);
 
-    $this->deleteJson(appThreadPath($thread), [], $headers)->assertStatus(409)
-        ->assertExactJson(['error' => 'sandbox_unavailable', 'message' => 'The sandbox could not be destroyed yet. Try again in a moment.']);
+    $this->deleteJson(appThreadPath($thread), [], $headers)->assertStatus(202);
 
-    expect(Thread::query()->whereKey($thread->id)->exists())->toBeTrue()->and(YakTask::query()->whereKey($task->id)->exists())->toBeTrue();
+    $run = ActionRun::query()->where('kind', ThreadActionRunsData::deleteKind($thread))->firstOrFail();
+    expect($run)->status->toBe('failed')->message->toBe('The sandbox could not be destroyed yet. Try again in a moment.')
+        ->and(Thread::query()->whereKey($thread->id)->exists())->toBeTrue()->and(YakTask::query()->whereKey($task->id)->exists())->toBeTrue();
 });
 
 it('answers the generic 503 without SQL text when the database fails inside the deleter', function () {
@@ -127,10 +137,11 @@ it('answers the generic 503 without SQL text when the database fails inside the 
     $sandbox->shouldReceive('destroy')->andThrow(new QueryException('mysql', 'select secret_column from threads', [], new RuntimeException('SQLSTATE[HY000] secret_column')));
     app()->instance(ThreadSandbox::class, $sandbox);
 
-    $response = $this->deleteJson(appThreadPath($thread), [], $headers)->assertStatus(503);
+    $response = $this->deleteJson(appThreadPath($thread), [], $headers)->assertStatus(202);
 
-    expect($response->json())->toBe(['error' => 'unavailable', 'message' => 'Yak cannot answer right now. Try again in a moment.'])
-        ->and($response->getContent())->not->toContain('secret_column');
+    $run = ActionRun::query()->where('kind', ThreadActionRunsData::deleteKind($thread))->firstOrFail();
+    expect($run)->status->toBe('failed')
+        ->and($response->getContent() . $run->message)->not->toContain('secret_column');
 });
 
 it('does not answer 409 for a failure after the rows were removed', function () {
@@ -160,10 +171,10 @@ it('stars, closes and deletes a sub-thread alone, with the root privacy and no d
 
     $this->postJson(appThreadPath($child, '/star'), ['starred' => true], $headers)->assertOk()
         ->assertJsonPath('id', $child->public_id)->assertJsonPath('isStarred', true)->assertJsonPath('isPrivate', true)->assertJsonPath('canDelete', false);
-    $this->postJson(appThreadPath($child, '/close'), [], $headers)->assertOk()->assertJsonPath('status', 'closed')->assertJsonPath('isPrivate', true);
+    $this->postJson(appThreadPath($child, '/close'), [], $headers)->assertStatus(202)->assertJsonPath('status', 'closed')->assertJsonPath('isPrivate', true);
     expect($root->fresh()->status)->toBe(ThreadStatus::Open);
 
-    $this->deleteJson(appThreadPath($child), [], $headers)->assertOk();
+    $this->deleteJson(appThreadPath($child), [], $headers)->assertStatus(202);
     expect(Thread::query()->withoutGlobalScopes()->whereKey($child->id)->exists())->toBeFalse()
         ->and(Thread::query()->withoutGlobalScopes()->whereKey($root->id)->exists())->toBeTrue();
 });
@@ -173,7 +184,7 @@ it('lets a team member who is not the owner close and delete a team thread, as t
     $member = User::factory()->create();
     $headers = phoneHeadersFor($member);
 
-    $this->postJson(appThreadPath($thread, '/close'), [], $headers)->assertOk()->assertJsonPath('status', 'closed');
-    $this->deleteJson(appThreadPath($thread), [], $headers)->assertOk();
+    $this->postJson(appThreadPath($thread, '/close'), [], $headers)->assertStatus(202)->assertJsonPath('status', 'closed');
+    $this->deleteJson(appThreadPath($thread), [], $headers)->assertStatus(202);
     expect(Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->exists())->toBeFalse();
 });

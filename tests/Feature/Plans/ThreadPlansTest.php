@@ -8,6 +8,7 @@ use App\Models\Thread;
 use App\Models\ThreadPlan;
 use App\Models\User;
 use App\Services\Plans\ThreadPlans;
+use App\Services\Remote\RemoteAudience;
 use App\Services\Threads\Repos\RepositoryAccess;
 use Illuminate\Support\Facades\Queue;
 
@@ -184,6 +185,11 @@ it('a part that cannot start shows why and can be tried again', function () {
     {
         public function __construct() {}
 
+        public function lookup(string $slug, RemoteAudience $audience): array
+        {
+            return ['result' => $this->check($slug), 'state' => 'ready'];
+        }
+
         public function check(string $slug): RepositoryAccessResult
         {
             return new RepositoryAccessResult(false, 'Install the Yak GitHub app on acme/website, or ask an admin.');
@@ -202,6 +208,11 @@ it('a part that cannot start shows why and can be tried again', function () {
     app()->instance(RepositoryAccess::class, new class extends RepositoryAccess
     {
         public function __construct() {}
+
+        public function lookup(string $slug, RemoteAudience $audience): array
+        {
+            return ['result' => $this->check($slug), 'state' => 'ready'];
+        }
 
         public function check(string $slug): RepositoryAccessResult
         {

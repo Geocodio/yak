@@ -19,6 +19,8 @@ class CoOwnerDecisionException extends RuntimeException
 
     public const GITHUB_FAILED = 'github_failed';
 
+    public const GITHUB_UNREACHABLE = 'github_unreachable';
+
     public function __construct(public readonly string $reason, string $message, public readonly ?int $status = null)
     {
         parent::__construct($message);
@@ -47,6 +49,11 @@ class CoOwnerDecisionException extends RuntimeException
     public static function accessCheckFailed(): self
     {
         return new self(self::ACCESS_CHECK_FAILED, GitHubWriteAccess::ACCESS_CHECK_FAILED_REASON);
+    }
+
+    public static function githubUnreachable(): self
+    {
+        return new self(self::GITHUB_UNREACHABLE, 'GitHub did not answer, so the pull request is not open yet. Your approval is kept. Retry to open it.');
     }
 
     public static function githubFailed(?int $status, string $message): self

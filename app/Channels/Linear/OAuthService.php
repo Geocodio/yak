@@ -139,10 +139,17 @@ class OAuthService
      */
     public function revoke(LinearOauthConnection $connection): void
     {
-        Http::withToken((string) $connection->access_token)
-            ->post(self::REVOKE_URL);
+        $this->revokeToken((string) $connection->access_token);
 
         $connection->markDisconnected();
+    }
+
+    /**
+     * Tells Linear to drop a token, for a connection whose local row is already gone.
+     */
+    public function revokeToken(string $accessToken): void
+    {
+        Http::withToken($accessToken)->post(self::REVOKE_URL);
     }
 
     /**

@@ -19,7 +19,7 @@ it('takes one job with one pull request from the email to the merge', function (
         return 'Added the monthly report.';
     });
     $mail = $this->withBasicAuth('yak', 'secret')->postJson('/webhooks/email', forwardedMail($this->jane, 'Fwd: Monthly report', "In acme/api: please add a monthly report.\n\n---------- Forwarded message ---------\nFrom: Priya Shah <priya@acme.test>\nSubject: Monthly report\n\nWe need it."));
-    $mail->assertCreated();
+    $mail->assertOk();
     $world->settle();
 
     $branch = (string) mainThread()->branch;

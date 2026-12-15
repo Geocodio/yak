@@ -3,6 +3,7 @@
 use App\Channels\Slack\CoOwnerBlocks;
 use App\Channels\Slack\InteractivityTracker;
 use App\Jobs\ApplyEarlyWarningChoiceJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\User;
@@ -94,7 +95,7 @@ function tagAction(YakTask $task): string
 }
 
 it('queues a pick with the picked user and the message location', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     clickEarlyWarning($this->secret, tagAction($this->task), 'URITA', 'UCASEY')->assertOk()->assertJson(['ok' => true]);
 
@@ -108,7 +109,7 @@ it('queues a pick with the picked user and the message location', function () {
 });
 
 it('queues a decline', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     clickEarlyWarning($this->secret, CoOwnerBlocks::DECLINE_ACTION_PREFIX . $this->task->id, 'URITA')->assertOk();
 

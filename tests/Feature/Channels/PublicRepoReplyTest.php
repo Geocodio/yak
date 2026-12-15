@@ -6,6 +6,7 @@ use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadKind;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
@@ -89,7 +90,7 @@ it('follows the flag of the thread once there is one', function () {
 
 it('adds the sentence to the first reply of a Slack mention for a public repo', function () {
     $secret = enableSlackForReplies();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
     Repository::factory()->public()->default()->create(['slug' => 'acme/open']);
 
@@ -100,7 +101,7 @@ it('adds the sentence to the first reply of a Slack mention for a public repo', 
 
 it('adds no sentence to the first reply of a Slack mention for a private repo', function () {
     $secret = enableSlackForReplies();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
     Repository::factory()->default()->create(['slug' => 'acme/closed']);
 
@@ -140,7 +141,7 @@ it('does not hand the sentence to the personality model', function () {
 
 it('names a mix of repos in the reply to a Slack request across repos', function () {
     $secret = enableSlackForReplies();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
     Repository::factory()->public()->create(['slug' => 'acme/open']);
     Repository::factory()->create(['slug' => 'acme/closed']);
@@ -151,7 +152,7 @@ it('names a mix of repos in the reply to a Slack request across repos', function
 });
 
 it('adds the sentence in the reply after a person picked the public repo', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Repository::factory()->public()->create(['slug' => 'acme/open']);
     Repository::factory()->create(['slug' => 'acme/closed']);
     $task = YakTask::factory()->create(['source' => 'slack', 'repo' => 'unknown', 'status' => TaskStatus::AwaitingClarification, 'clarification_options' => ['acme/open', 'acme/closed']]);
@@ -162,7 +163,7 @@ it('adds the sentence in the reply after a person picked the public repo', funct
 });
 
 it('adds nothing after a person picked a private repo', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Repository::factory()->public()->create(['slug' => 'acme/open']);
     Repository::factory()->create(['slug' => 'acme/closed']);
     $task = YakTask::factory()->create(['source' => 'slack', 'repo' => 'unknown', 'status' => TaskStatus::AwaitingClarification, 'clarification_options' => ['acme/open', 'acme/closed']]);
@@ -177,7 +178,7 @@ it('adds nothing after a person picked a private repo', function () {
 it('adds the sentence to the first Linear reply for a public repo, also when the personality call times out', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     config()->set('ai.providers.anthropic.key', 'test-api-key');
     Ai::fakeAgent(PersonalityAgent::class, function () {
         throw new RuntimeException('timeout');
@@ -194,7 +195,7 @@ it('adds the sentence to the first Linear reply for a public repo, also when the
 it('adds no sentence to the first Linear reply for a private repo', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     Repository::factory()->default()->create(['slug' => 'acme/closed']);
 
@@ -206,7 +207,7 @@ it('adds no sentence to the first Linear reply for a private repo', function () 
 it('adds nothing for a repo of unknown visibility in Linear', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     Repository::factory()->unknownVisibility()->default()->create(['slug' => 'acme/maybe']);
 
@@ -232,7 +233,7 @@ it('handles a job that was queued before the sentence existed', function () {
 
 it('puts one line per public repo in the reply to a request across two public repos', function () {
     $secret = enableSlackForReplies();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
     Repository::factory()->public()->create(['slug' => 'acme/open']);
     Repository::factory()->public()->create(['slug' => 'acme/also-open']);
@@ -269,7 +270,7 @@ it('escapes the sentence for Slack only', function () {
 });
 
 it('sends nothing after a repo pick on a request from the web', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Repository::factory()->public()->create(['slug' => 'acme/open']);
     $task = YakTask::factory()->create(['source' => 'web', 'repo' => 'unknown', 'status' => TaskStatus::AwaitingClarification, 'clarification_options' => ['acme/open']]);
 
@@ -281,7 +282,7 @@ it('sends nothing after a repo pick on a request from the web', function () {
 it('puts the sentence in the Linear reply after a repo pick, after the working text', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     Repository::factory()->public()->create(['slug' => 'acme/open']);
     Repository::factory()->create(['slug' => 'acme/closed']);
@@ -314,7 +315,7 @@ it('gives sub-thread rows of the list their own flag and a research sub-thread t
 
 it('adds the sentence to the first reply of a Slack direct message for a public repo', function () {
     $secret = enableSlackForReplies();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
     Repository::factory()->public()->default()->create(['slug' => 'acme/open']);
 

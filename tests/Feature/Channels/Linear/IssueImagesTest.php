@@ -3,6 +3,7 @@
 use App\Channels\Linear\IssueImages;
 use App\Enums\TaskStatus;
 use App\Jobs\RunFollowUpJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskAttachment;
@@ -132,7 +133,7 @@ it('says so in the text when an image cannot be stored', function (Closure $resp
 
 it('keeps the image JSON out of the task text for a new issue', function () {
     $secret = enableLinearChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     Repository::factory()->default()->create();
 
@@ -147,7 +148,7 @@ it('keeps the image JSON out of the task text for a new issue', function () {
 
 it('attaches the images of a follow-up reply to the new task', function () {
     $secret = enableLinearChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake([
         'uploads.linear.app/*' => Http::response(pngBytes()),
         '*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]]),
@@ -169,7 +170,7 @@ it('attaches the images of a follow-up reply to the new task', function () {
 
 it('attaches the images of a reply sent during a run to the steering message', function () {
     $secret = enableLinearChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake([
         'uploads.linear.app/*' => Http::response(pngBytes()),
         '*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]]),

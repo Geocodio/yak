@@ -3,6 +3,7 @@
 use App\Enums\CoOwnerRequestStatus;
 use App\Events\ThreadEventBroadcast;
 use App\Jobs\CreatePullRequestJob;
+use App\Jobs\Threads\OpenThreadPullRequestJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
@@ -27,6 +28,7 @@ function latestThreadState(Thread $thread): array
 
 it('marks the pull request as opening when the person asks for it', function () {
     $this->actingAs(User::factory()->create())->post(route('threads.pull-request.store', $this->thread))->assertRedirect();
+    runPushedJobs(OpenThreadPullRequestJob::class);
 
     Queue::assertPushed(CreatePullRequestJob::class);
     expect(latestThreadState($this->thread)['pullRequestOpening'])->toBe('opening');

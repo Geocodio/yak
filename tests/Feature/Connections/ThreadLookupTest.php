@@ -15,7 +15,7 @@ use App\Services\Threads\YakToolRouter;
 
 require_once __DIR__ . '/../../Support/ConnectionHelpers.php';
 
-function lookup(Thread $from, string $tool, array $input): string
+function lookupThreadTool(Thread $from, string $tool, array $input): string
 {
     return app(ThreadLookupToolRouter::class, ['inner' => app(YakToolRouter::class)])->handle($from, new YakToolCall('c', $tool, $input))->content;
 }
@@ -31,60 +31,60 @@ beforeEach(function () {
 it('only threads the person can open', function () {
     actAs($this->sam);
 
-    $found = lookup($this->current, 'find_threads', ['query' => '']);
+    $found = lookupThreadTool($this->current, 'find_threads', ['query' => '']);
 
     expect($found)->toContain('Team pricing page')->not->toContain('Secret acquisition plan')
-        ->and(lookup($this->current, 'read_thread', ['thread' => $this->secret->public_id]))->not->toContain('Secret')
-        ->and(lookup($this->current, 'read_thread', ['thread' => $this->team->public_id]))->toContain('Done with the page.');
+        ->and(lookupThreadTool($this->current, 'read_thread', ['thread' => $this->secret->public_id]))->not->toContain('Secret')
+        ->and(lookupThreadTool($this->current, 'read_thread', ['thread' => $this->team->public_id]))->toContain('Done with the page.');
 });
 
 it('a private thread only when everyone here can open it', function () {
     actAs($this->priya);
 
     // The current thread is a team thread: Sam can see it but not the private one.
-    expect(lookup($this->current, 'find_threads', []))->not->toContain('Secret acquisition plan')
-        ->and(lookup($this->current, 'read_thread', ['thread' => $this->secret->public_id]))->not->toContain('Secret');
+    expect(lookupThreadTool($this->current, 'find_threads', []))->not->toContain('Secret acquisition plan')
+        ->and(lookupThreadTool($this->current, 'read_thread', ['thread' => $this->secret->public_id]))->not->toContain('Secret');
 
     // Everybody who sees the current thread can open the private one.
     $this->current->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->priya->id])->save();
     $this->secret->forceFill(['result_summary' => 'Plan details'])->save();
 
-    expect(lookup($this->current->fresh(), 'find_threads', []))->toContain('Secret acquisition plan')
-        ->and(lookup($this->current->fresh(), 'read_thread', ['thread' => $this->secret->public_id]))->toContain('Plan details');
+    expect(lookupThreadTool($this->current->fresh(), 'find_threads', []))->toContain('Secret acquisition plan')
+        ->and(lookupThreadTool($this->current->fresh(), 'read_thread', ['thread' => $this->secret->public_id]))->toContain('Plan details');
 
     ThreadShare::query()->create(['thread_id' => $this->current->id, 'user_id' => $this->sam->id]);
 
-    expect(lookup($this->current->fresh(), 'find_threads', []))->not->toContain('Secret acquisition plan');
+    expect(lookupThreadTool($this->current->fresh(), 'find_threads', []))->not->toContain('Secret acquisition plan');
 });
 
 it('a turn without a person sees team threads only', function () {
     actAs(null);
 
-    expect(lookup($this->current, 'find_threads', []))->toContain('Team pricing page')->not->toContain('Secret acquisition plan')
-        ->and(lookup($this->current, 'read_thread', ['thread' => $this->secret->public_id]))->not->toContain('Secret');
+    expect(lookupThreadTool($this->current, 'find_threads', []))->toContain('Team pricing page')->not->toContain('Secret acquisition plan')
+        ->and(lookupThreadTool($this->current, 'read_thread', ['thread' => $this->secret->public_id]))->not->toContain('Secret');
 });
 
 it('answers stay under 32 KB', function () {
     actAs($this->sam);
     $this->team->forceFill(['result_summary' => str_repeat('word ', 12000)])->save();
 
-    expect(strlen(lookup($this->current, 'read_thread', ['thread' => $this->team->public_id])))->toBeLessThan(32 * 1024 + 100);
+    expect(strlen(lookupThreadTool($this->current, 'read_thread', ['thread' => $this->team->public_id])))->toBeLessThan(32 * 1024 + 100);
 });
 
 it('secrets are removed', function () {
     actAs($this->sam);
     $this->team->forceFill(['result_summary' => 'Key is ghp_abcdefghijklmnopqrstuvwxyz0123456789 ok'])->save();
 
-    expect(lookup($this->current, 'read_thread', ['thread' => $this->team->public_id]))->not->toContain('ghp_abcdefghijklmnopqrstuvwxyz0123456789');
+    expect(lookupThreadTool($this->current, 'read_thread', ['thread' => $this->team->public_id]))->not->toContain('ghp_abcdefghijklmnopqrstuvwxyz0123456789');
 });
 
 it('filters by state and limit and answers an unknown id like a hidden one', function () {
     actAs($this->sam);
     $this->team->forceFill(['status' => 'closed'])->save();
 
-    expect(lookup($this->current, 'find_threads', ['state' => 'closed']))->toContain('Team pricing page')
-        ->and(lookup($this->current, 'find_threads', ['state' => 'open', 'query' => 'pricing']))->toStartWith('No threads found.')
-        ->and(lookup($this->current, 'read_thread', ['thread' => 'nope1234']))->toBe('There is no thread with that id that you may read.');
+    expect(lookupThreadTool($this->current, 'find_threads', ['state' => 'closed']))->toContain('Team pricing page')
+        ->and(lookupThreadTool($this->current, 'find_threads', ['state' => 'open', 'query' => 'pricing']))->toStartWith('No threads found.')
+        ->and(lookupThreadTool($this->current, 'read_thread', ['thread' => 'nope1234']))->toBe('There is no thread with that id that you may read.');
 });
 
 it('a thread that used a sensitive connection is read only when everybody here may use it, and the rule then follows', function () {
@@ -98,14 +98,14 @@ it('a thread that used a sensitive connection is read only when everybody here m
     actAs($this->priya);
 
     // Sam sees both threads but may not use the connection.
-    expect(lookup($this->current->fresh(), 'find_threads', []))->not->toContain('Secret acquisition plan')
-        ->and(lookup($this->current->fresh(), 'read_thread', ['thread' => $this->secret->public_id]))->not->toContain('Plan details')
+    expect(lookupThreadTool($this->current->fresh(), 'find_threads', []))->not->toContain('Secret acquisition plan')
+        ->and(lookupThreadTool($this->current->fresh(), 'read_thread', ['thread' => $this->secret->public_id]))->not->toContain('Plan details')
         ->and(ThreadConnectionUse::query()->where('root_thread_id', $this->current->id)->exists())->toBeFalse();
 
     $connection->users()->attach($this->sam->id);
 
-    expect(lookup($this->current->fresh(), 'find_threads', []))->toContain('Secret acquisition plan')
-        ->and(lookup($this->current->fresh(), 'read_thread', ['thread' => $this->secret->public_id]))->toContain('Plan details')
+    expect(lookupThreadTool($this->current->fresh(), 'find_threads', []))->toContain('Secret acquisition plan')
+        ->and(lookupThreadTool($this->current->fresh(), 'read_thread', ['thread' => $this->secret->public_id]))->toContain('Plan details')
         ->and(ThreadConnectionUse::query()->where('root_thread_id', $this->current->id)->where('connection_id', $connection->id)->exists())->toBeTrue();
 });
 
@@ -115,7 +115,7 @@ it('finds a thread by some of its words in any order, by its pull request and by
     ThreadRepository::factory()->withPullRequest(123)->create(['thread_id' => $thread->id, 'repo' => 'acme/app', 'pull_request_url' => 'https://github.com/acme/app/pull/123']);
     YakTask::factory()->create(['thread_id' => $thread->id, 'external_id' => 'PROJ-42']);
 
-    expect(lookup($this->current, 'find_threads', ['query' => $query]))
+    expect(lookupThreadTool($this->current, 'find_threads', ['query' => $query]))
         ->toContain($thread->public_id)
         ->toContain('https://github.com/acme/app/pull/123')
         ->not->toContain('Team pricing page');
@@ -126,8 +126,8 @@ it('finds the main thread by the pull request or the title of a sub-thread', fun
     $child = Thread::factory()->child($this->team)->create(['title' => 'Currency switcher']);
     ThreadRepository::factory()->withPullRequest(77)->create(['thread_id' => $child->id, 'repo' => 'acme/website', 'pull_request_url' => 'https://github.com/acme/website/pull/77']);
 
-    expect(lookup($this->current, 'find_threads', ['query' => $query]))->toContain($this->team->public_id)
-        ->and(lookup($this->current, 'read_thread', ['thread' => $this->team->public_id]))->toContain('https://github.com/acme/website/pull/77');
+    expect(lookupThreadTool($this->current, 'find_threads', ['query' => $query]))->toContain($this->team->public_id)
+        ->and(lookupThreadTool($this->current, 'read_thread', ['thread' => $this->team->public_id]))->toContain('https://github.com/acme/website/pull/77');
 })->with(['#77', 'currency pricing']);
 
 it('finds nothing for another repository, a wildcard or a hidden thread, and says how to search again', function () {
@@ -135,6 +135,6 @@ it('finds nothing for another repository, a wildcard or a hidden thread, and say
     ThreadRepository::factory()->withPullRequest(9)->create(['thread_id' => $this->secret->id, 'repo' => 'acme/app', 'pull_request_url' => 'https://github.com/acme/app/pull/9']);
 
     foreach (['#9', 'acquisition', '%', 'acme/other#9', 'pricing unicorn'] as $query) {
-        expect(lookup($this->current, 'find_threads', ['query' => $query]))->toStartWith('No threads found.')->toContain('fewer words');
+        expect(lookupThreadTool($this->current, 'find_threads', ['query' => $query]))->toStartWith('No threads found.')->toContain('fewer words');
     }
 });
