@@ -40,7 +40,7 @@ class ValidateClaudeAccountJob implements ShouldBeEncrypted, ShouldQueue
         public readonly ?string $replacementSecret = null,
         public readonly ?string $replacementExpiresAt = null,
     ) {
-        $this->onQueue('yak-claude');
+        $this->onQueue('yak-interactive');
     }
 
     public static function runKind(ClaudeAccount $account): string

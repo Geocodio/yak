@@ -25,7 +25,7 @@ abstract class ThreadActionJob implements ShouldQueue
 
     public function __construct(public readonly int $actionRunId)
     {
-        $this->onQueue('default');
+        $this->onQueue('yak-interactive');
     }
 
     /**

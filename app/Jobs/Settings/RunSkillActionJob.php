@@ -43,7 +43,7 @@ class RunSkillActionJob implements ShouldQueue
         public readonly int $actionRunId,
         public readonly bool $isQuiet = false,
     ) {
-        $this->onQueue('default');
+        $this->onQueue('yak-interactive');
     }
 
     /**

@@ -27,7 +27,10 @@ class ResolveExistingWorkJob implements ShouldQueue
 
     public int $timeout = 60;
 
-    public function __construct(public int $threadId, public int $taskId, public int $runId, public ?int $pullRequest, public ?string $branch) {}
+    public function __construct(public int $threadId, public int $taskId, public int $runId, public ?int $pullRequest, public ?string $branch)
+    {
+        $this->onQueue('yak-interactive');
+    }
 
     public function handle(ExistingWorkResolver $resolver, ThreadStarter $starter): void
     {

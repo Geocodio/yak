@@ -27,7 +27,7 @@ class DeleteClaudeAccountJob implements ShouldQueue
 
     public function __construct(public readonly int $accountId, public readonly int $actionRunId)
     {
-        $this->onQueue('yak-claude');
+        $this->onQueue('yak-interactive');
     }
 
     public static function runKind(ClaudeAccount $account): string
