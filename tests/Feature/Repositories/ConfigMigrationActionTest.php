@@ -67,14 +67,14 @@ it('records the opened pull request on the run', function () {
         ->and($run->result)->toBe(['number' => 12, 'url' => 'https://github.com/acme/api/pull/12', 'created' => true]);
 });
 
-it('fails the run with the reason when the action throws', function () {
+it('fails the run with a fixed sentence when the action throws something unexpected', function () {
     $repository = Repository::factory()->create();
     $this->mock(OpenConfigMigrationPullRequest::class)->shouldReceive('handle')->once()->andThrow(new RuntimeException('GitHub App is not configured'));
 
     $this->actingAs(User::factory()->create())->post(route('repos.config.migrate', $repository))->assertRedirect();
 
     $run = ActionRun::where('kind', 'migrate-config')->firstOrFail();
-    expect($run->status)->toBe('failed')->and($run->message)->toBe('GitHub App is not configured');
+    expect($run->status)->toBe('failed')->and($run->message)->toBe('Something went wrong on our side. Try again.');
 });
 
 it('refuses to migrate and writes nothing when .yak/ could not be read', function () {

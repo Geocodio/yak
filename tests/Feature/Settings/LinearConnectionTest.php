@@ -146,7 +146,7 @@ test('the connect job fails the run without leaking the code', function () {
 
     $run->refresh();
     expect($run->status)->toBe('failed')
-        ->and($run->message)->toStartWith('Could not complete Linear connection')
+        ->and($run->message)->toBe('Linear did not accept the sign-in. Try again.')
         ->and($run->message)->not->toContain('secret-code');
     expect(LinearOauthConnection::count())->toBe(0);
 });
