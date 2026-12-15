@@ -20,6 +20,8 @@ use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -426,6 +428,10 @@ class ApiRequests
      */
     private function create(Thread $thread, ApiRequestInput $input, string $clientKey, array $sender, callable $resolveRequest, string $app): ThreadApiResponse
     {
+        if (! Str::isUuid($clientKey)) {
+            throw new InvalidArgumentException('The client key must be a UUID.');
+        }
+
         $this->assertCanSend($thread);
 
         $isNew = false;

@@ -61,8 +61,8 @@ it('returns the same response for the same client key and queues one job', funct
     wakerAnswers(PreviewWakeOutcome::ready('10.0.0.7', 3000));
     $thread = apiThread();
 
-    $first = $this->requests->send($thread, apiInput(), $this->person, 'same');
-    $second = $this->requests->send($thread, apiInput(), $this->person, 'same');
+    $first = $this->requests->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000100');
+    $second = $this->requests->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000100');
 
     expect($second->id)->toBe($first->id)->and(ThreadApiResponse::count())->toBe(1);
     Queue::assertPushed(SendApiRequestJob::class, 1);
@@ -75,9 +75,9 @@ it('refuses the 201st request with the sentence of the design', function () {
     $own = ThreadApiRequest::factory()->create(['thread_id' => $thread->id, 'created_by_user_id' => $this->person->id]);
     ThreadApiResponse::factory()->create(['thread_api_request_id' => $own->id]);
 
-    expect(fn () => $this->requests->send($thread, apiInput(), $this->person, 'late'))->toThrow(ApiRequestRefused::class, 'This thread has 200 requests. Delete some first.');
+    expect(fn () => $this->requests->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000201'))->toThrow(ApiRequestRefused::class, 'This thread has 200 requests. Delete some first.');
 
-    $this->requests->send($thread, apiInput(), $this->person, 'again', $own);
+    $this->requests->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000101', $own);
 
     expect(ThreadApiRequest::count())->toBe(200);
 });
@@ -85,7 +85,7 @@ it('refuses the 201st request with the sentence of the design', function () {
 it('refuses a closed thread, a thread on a computer and a removed sandbox', function (Closure $make, string $sentence) {
     wakerAnswers(PreviewWakeOutcome::waking());
 
-    expect(fn () => $this->requests->send($make(), apiInput(), $this->person, 'key'))->toThrow(ApiRequestRefused::class, $sentence);
+    expect(fn () => $this->requests->send($make(), apiInput(), $this->person, '00000000-0000-4000-8000-000000000102'))->toThrow(ApiRequestRefused::class, $sentence);
     expect(ThreadApiResponse::count())->toBe(0);
 })->with([
     'closed' => [fn () => Thread::factory()->closed()->create(), 'This thread is closed. You can read the responses, but not send.'],
@@ -97,7 +97,7 @@ it('waits for a preview that is not ready, wakes it once and queues no job', fun
     wakerAnswers(PreviewWakeOutcome::waking());
     $thread = apiThread();
 
-    $response = $this->requests->send($thread, apiInput(), $this->person, 'key');
+    $response = $this->requests->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000102');
 
     expect($response->state)->toBe(ApiResponseState::Waiting);
     Queue::assertNothingPushed();
@@ -106,7 +106,7 @@ it('waits for a preview that is not ready, wakes it once and queues no job', fun
 it('queues a waiting GET when the dev server becomes ready', function () {
     wakerAnswers(PreviewWakeOutcome::waking());
     $thread = apiThread();
-    $response = $this->requests->send($thread, apiInput(), $this->person, 'key');
+    $response = $this->requests->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000102');
     queueHealthyPreview();
 
     app(ThreadPreviewDevServer::class)->ensureStarted($thread);
@@ -120,7 +120,7 @@ it('never leaves a row waiting when the dev server becomes ready while the row i
     $ready = fn () => ApiRequests::previewStateChanged($thread, 'ready');
 
     wakerAnswers($when === 'before the check' ? PreviewWakeOutcome::ready('10.0.0.7', 3000) : PreviewWakeOutcome::waking(), $when === 'during the wake' ? $ready : null);
-    $response = $this->requests->send($thread, apiInput(), $this->person, 'key');
+    $response = $this->requests->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000102');
 
     expect($response->state)->toBe(ApiResponseState::Queued);
     Queue::assertPushed(SendApiRequestJob::class, 1);
@@ -129,9 +129,9 @@ it('never leaves a row waiting when the dev server becomes ready while the row i
 it('sends a waiting POST that is 59 seconds old and fails one that is 61 seconds old', function () {
     wakerAnswers(PreviewWakeOutcome::waking());
     $thread = apiThread();
-    $recent = $this->requests->send($thread, apiInput(['method' => 'POST']), $this->person, 'recent');
+    $recent = $this->requests->send($thread, apiInput(['method' => 'POST']), $this->person, '00000000-0000-4000-8000-000000000103');
     $this->travel(2)->seconds();
-    $old = $this->requests->send($thread, apiInput(['method' => 'POST']), $this->person, 'old');
+    $old = $this->requests->send($thread, apiInput(['method' => 'POST']), $this->person, '00000000-0000-4000-8000-000000000202');
     $this->travelBack();
     ThreadApiResponse::query()->whereKey($old->id)->update(['created_at' => now()->subSeconds(61)]);
     ThreadApiResponse::query()->whereKey($recent->id)->update(['created_at' => now()->subSeconds(59)]);
@@ -146,7 +146,7 @@ it('sends a waiting POST that is 59 seconds old and fails one that is 61 seconds
 it('fails waiting rows when the cold start fails or the settings are missing', function (string $state, string $sentence) {
     wakerAnswers(PreviewWakeOutcome::waking());
     $thread = apiThread();
-    $response = $this->requests->send($thread, apiInput(), $this->person, 'key');
+    $response = $this->requests->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000102');
 
     ApiRequests::previewStateChanged($thread, $state);
 
@@ -160,7 +160,7 @@ it('fails waiting rows when the cold start fails or the settings are missing', f
 it('fails waiting and sending rows when the thread closes', function () {
     wakerAnswers(PreviewWakeOutcome::waking());
     $thread = apiThread();
-    $waiting = $this->requests->send($thread, apiInput(), $this->person, 'waiting');
+    $waiting = $this->requests->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000104');
     $sending = apiRow($thread, ApiResponseState::Sending, ['method' => 'POST']);
 
     $this->mock(SandboxCurl::class)->shouldReceive('cancel')->once()->with(Mockery::type(Thread::class), $sending->public_id, 5)->andThrow(new RuntimeException('sandbox gone'));
@@ -175,7 +175,7 @@ it('fails waiting and sending rows when the thread closes', function () {
 it('never breaks the state of the dev server when the waiting rows cannot follow it', function () {
     wakerAnswers(PreviewWakeOutcome::waking());
     $thread = apiThread();
-    $response = $this->requests->send($thread, apiInput(), $this->person, 'key');
+    $response = $this->requests->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000102');
     $this->mock(ThreadEventPublisher::class)->shouldReceive('append')->andThrow(new RuntimeException('redis down'));
 
     ApiRequests::previewStateChanged($thread, 'failing');
@@ -260,11 +260,11 @@ it('starts the queued rows that fit when sends end at the same time', function (
 it('adds a response to the request of Yak with the same name and never changes a request of a person', function () {
     wakerAnswers(PreviewWakeOutcome::waking());
     $thread = apiThread();
-    $personRequest = $this->requests->send($thread, apiInput(), $this->person, 'person')->request;
+    $personRequest = $this->requests->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000105')->request;
 
     $run = TaskRun::factory()->create()->id;
-    $first = $this->requests->sendForYak($thread, apiInput(), $personRequest->name, 200, $run, 'yak-1');
-    $second = $this->requests->sendForYak($thread, apiInput(), $personRequest->name, 200, $run, 'yak-2');
+    $first = $this->requests->sendForYak($thread, apiInput(), $personRequest->name, 200, $run, '00000000-0000-4000-8000-000000000106');
+    $second = $this->requests->sendForYak($thread, apiInput(), $personRequest->name, 200, $run, '00000000-0000-4000-8000-000000000107');
 
     expect($first->thread_api_request_id)->not->toBe($personRequest->id)
         ->and($second->thread_api_request_id)->toBe($first->thread_api_request_id)
