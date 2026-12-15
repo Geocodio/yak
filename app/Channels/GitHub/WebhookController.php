@@ -1162,6 +1162,10 @@ class WebhookController extends Controller
         /** @var array<string, mixed> $reviewer */
         $reviewer = (array) ($review['user'] ?? []);
 
+        if (! $this->mayStartYak($request, $reviewer)) {
+            return response()->json(['ok' => true, 'skipped' => 'reviewer is not allowed to start yak']);
+        }
+
         HandlePullRequestSummonJob::dispatch(
             repoFullName: (string) $request->input('repository.full_name', ''),
             prNumber: (int) $request->input('pull_request.number'),

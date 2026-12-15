@@ -1,6 +1,7 @@
 <?php
 
 use App\Ai\Agents\YakRequestIntent;
+use App\Channels\GitHub\AllowedPeople;
 use App\Channels\GitHub\AppService;
 use App\Channels\GitHub\PullRequestSummonReplier;
 use App\Jobs\FlushFollowUpBatchJob;
@@ -449,4 +450,38 @@ it('routes a thread repo comment from a person who can see the thread to a turn 
     Queue::assertPushed(StartRepositoryTurnJob::class, fn ($job): bool => $job->commenterLogin === 'riley'
         && $job->prAuthorLogin === 'jordan'
         && $job->requestText === 'what does this do?');
+});
+
+it('does not open a private thread to a reused login whose GitHub id is someone else', function () {
+    [$thread] = yakOwnedPullRequest($this->owner, ['visibility' => 'private']);
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->other->id]);
+    Http::fake(['api.github.com/repos/acme/api/collaborators/riley/permission' => Http::response(['role_name' => 'write', 'user' => ['id' => 9999]])]);
+
+    postAnswerComment('/yak what does this do?', 9999, 'riley')->assertOk();
+
+    Queue::assertPushed(HandlePullRequestSummonJob::class);
+    expect(FollowUpPendingComment::count())->toBe(0);
+});
+
+it('ignores a review on a private thread repo from someone who may not start Yak', function () {
+    Repository::factory()->create(['slug' => 'acme-web', 'github_full_name' => 'acme/web']);
+    $thread = Thread::factory()->private($this->owner)->create();
+    YakTask::factory()->awaitingCi()->create(['thread_id' => $thread->id, 'repo' => 'acme-api']);
+    ThreadRepository::factory()->for($thread)->changes()->withPullRequest(9)->create([
+        'repo' => 'acme-web', 'branch' => 'yak/x', 'pull_request_url' => 'https://github.com/acme/web/pull/9',
+    ]);
+    $this->mock(AllowedPeople::class)->shouldReceive('permits')->andReturn(false);
+    $payload = [
+        'action' => 'submitted',
+        'review' => ['id' => 5, 'state' => 'commented', 'body' => '/yak rename the field', 'user' => ['login' => 'mallory', 'id' => 8888, 'type' => 'User']],
+        'pull_request' => ['number' => 9, 'user' => ['login' => 'jordan'], 'html_url' => 'https://github.com/acme/web/pull/9'],
+        'repository' => ['full_name' => 'acme/web'],
+    ];
+
+    $this->postJson('/webhooks/github', $payload, [
+        'X-GitHub-Event' => 'pull_request_review',
+        'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), 'secret'),
+    ])->assertOk()->assertJsonPath('skipped', 'reviewer is not allowed to start yak');
+
+    Queue::assertNotPushed(HandlePullRequestSummonJob::class);
 });

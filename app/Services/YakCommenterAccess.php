@@ -68,7 +68,9 @@ class YakCommenterAccess
     /**
      * Whether the comment must go to the pull request's guest thread instead of
      * this one: the thread is itself a guest thread, or it is private and the
-     * commenter cannot see it.
+     * commenter cannot see it. The commenter is matched by GitHub account id; the
+     * login counts only when the payload has no id, so a renamed or reused login
+     * never opens a private thread.
      *
      * @param  array<string, mixed>  $commenter  the webhook `user` object
      */
@@ -84,8 +86,9 @@ class YakCommenterAccess
 
         $userId = (int) ($commenter['id'] ?? 0);
         $login = (string) ($commenter['login'] ?? '');
-        $user = ($userId > 0 ? User::query()->where('github_id', $userId)->first() : null)
-            ?? ($login !== '' ? User::query()->where('github_login', $login)->first() : null);
+        $user = $userId > 0
+            ? User::query()->where('github_id', $userId)->first()
+            : ($login !== '' ? User::query()->where('github_login', $login)->first() : null);
 
         return ! $this->access->canSee($user, $thread);
     }
