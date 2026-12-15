@@ -16,6 +16,7 @@ struct NewThreadScreen: View {
     let isCompactWidth: Bool
     let openWeb: (URL) -> Void
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var model: NewThreadModel?
     @State private var modelOpenCount = 0
     /// The stop of the model that went before, so the next one reads the draft it saved.
@@ -41,6 +42,7 @@ struct NewThreadScreen: View {
             }
         }
         .task(id: Opening(isSessionActive: isSessionActive, openCount: scene.newThreadOpenCount)) { await run() }
+        .onChange(of: scenePhase) { model?.setAppActive(scenePhase != .background) }
     }
 
     /// The prefill and the item of a link or of the drawer's "Not sent yet" row are read once, when the screen opens.
