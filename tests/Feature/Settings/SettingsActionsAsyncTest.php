@@ -125,13 +125,13 @@ it('queues the browser test push and reports it on the run', function () {
     expect(ActionRun::query()->where('kind', "push.test:{$device->id}")->firstOrFail()->status)->toBe('pending');
 });
 
-it('leaves out userActionRuns while a person has no recent runs and drops old ones', function () {
+it('sends a null userActionRuns while a person has no recent runs and drops old ones', function () {
     $user = User::factory()->create();
-    $this->actingAs($user)->get(route('profile.edit'))->assertInertia(fn (Assert $page) => $page->missing('userActionRuns'));
+    $this->actingAs($user)->get(route('profile.edit'))->assertInertia(fn (Assert $page) => $page->where('userActionRuns', null));
 
     $run = ActionRuns::start($user, 'github.connect', $user);
     $run->forceFill(['created_at' => now()->subHour()])->save();
-    $this->get(route('profile.edit'))->assertInertia(fn (Assert $page) => $page->missing('userActionRuns'));
+    $this->get(route('profile.edit'))->assertInertia(fn (Assert $page) => $page->where('userActionRuns', null));
 
     ActionRuns::start($user, 'linear.connect', $user);
     $runs = $this->get(route('profile.edit'))->viewData('page')['props']['userActionRuns'];

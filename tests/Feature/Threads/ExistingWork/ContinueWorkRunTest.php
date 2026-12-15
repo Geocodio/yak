@@ -3,6 +3,7 @@
 use App\Enums\TaskStatus;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Jobs\RunYakJob;
+use App\Jobs\Threads\DeleteThreadJob;
 use App\Jobs\Threads\ResolveExistingWorkJob;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -92,6 +93,7 @@ it('deletes a thread whose pull request or branch could not be continued', funct
     ActionRuns::start($this->thread, ResolveExistingWorkJob::KIND, $this->user)->fail('Pull request #1 is not open.');
 
     $this->actingAs($this->user)->delete(route('threads.destroy', $this->thread))->assertRedirect();
+    runPushedJobs(DeleteThreadJob::class);
 
     expect(Thread::query()->withoutGlobalScopes()->whereKey($this->thread->id)->exists())->toBeFalse();
 });

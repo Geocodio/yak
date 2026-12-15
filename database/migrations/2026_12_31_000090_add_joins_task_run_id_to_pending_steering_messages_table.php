@@ -21,6 +21,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('pending_steering_messages', function (Blueprint $table): void {
+            $table->dropIndex(['joins_task_run_id']);
             $table->dropColumn('joins_task_run_id');
         });
     }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Resources\EarlyWarningData;
+use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
@@ -21,6 +22,14 @@ beforeEach(function () {
         'early_warning' => ['areas' => [['name' => 'Billing', 'risk' => 'high']], 'state' => 'shown'],
     ]);
 });
+
+/**
+ * The run the last answer left on the thread: the queue is synchronous in tests, so the job has finished.
+ */
+function noticeEarlyWarningRun(string $verb): ActionRun
+{
+    return ActionRun::query()->where('kind', "early-warning.{$verb}")->latest('id')->firstOrFail();
+}
 
 function writeAccessCrowd(object $test): User
 {
@@ -47,24 +56,24 @@ it('refuses a tag without write access and from a non-requester', function () {
     grantAccess($this->repository, $reader, 'read');
 
     $this->actingAs($this->requester)->post(route('threads.co-owner.tag', $this->task->thread), ['user_id' => $reader->id])
-        ->assertSessionHasErrors('earlyWarning');
-    expect(session('errors')->get('earlyWarning')[0]['reason'])->toBe('no_write_access');
+        ->assertRedirect();
+    expect(noticeEarlyWarningRun('tag'))->status->toBe('failed')->result->toBe(['reason' => 'no_write_access']);
 
     $writer = User::factory()->withGitHub(1, 'a')->create();
     grantAccess($this->repository, $writer);
     $this->actingAs($writer)->post(route('threads.co-owner.tag', $this->task->thread), ['user_id' => $writer->id])
-        ->assertSessionHasErrors('earlyWarning');
-    expect(session('errors')->get('earlyWarning')[0]['reason'])->toBe('not_requester');
+        ->assertRedirect();
+    expect(noticeEarlyWarningRun('tag'))->status->toBe('failed')->result->toBe(['reason' => 'not_requester']);
     expect($this->task->fresh()->tagged_co_owner_user_id)->toBeNull();
 });
 
 it('declines for the requester only', function () {
     $stranger = User::factory()->create();
-    $this->actingAs($stranger)->post(route('threads.co-owner.decline', $this->task->thread))->assertSessionHasErrors('earlyWarning');
-    expect($this->task->fresh()->early_warning['state'])->toBe('shown');
+    $this->actingAs($stranger)->post(route('threads.co-owner.decline', $this->task->thread))->assertRedirect();
+    expect(noticeEarlyWarningRun('decline')->status)->toBe('failed')->and($this->task->fresh()->early_warning['state'])->toBe('shown');
 
-    $this->actingAs($this->requester)->post(route('threads.co-owner.decline', $this->task->thread))->assertSessionHasNoErrors();
-    expect($this->task->fresh()->early_warning['state'])->toBe('declined');
+    $this->actingAs($this->requester)->post(route('threads.co-owner.decline', $this->task->thread))->assertRedirect();
+    expect(noticeEarlyWarningRun('decline')->status)->toBe('done')->and($this->task->fresh()->early_warning['state'])->toBe('declined');
 });
 
 it('returns no candidates once the notice is no longer pickable', function () {
@@ -94,9 +103,8 @@ it('names the picked person when their access cannot be checked', function () {
     Http::fake(['api.github.com/*' => Http::response([], 500)]);
 
     $this->actingAs($this->requester)->post(route('threads.co-owner.tag', $this->task->thread), ['user_id' => $writer->id])
-        ->assertSessionHasErrors('earlyWarning');
-    expect(session('errors')->get('earlyWarning')[0])->toBe([
-        'reason' => 'access_check_failed',
-        'message' => "Yak could not check Wanda Writer's access on GitHub. Try again in a minute.",
-    ]);
+        ->assertRedirect();
+    expect(noticeEarlyWarningRun('tag'))->status->toBe('failed')
+        ->result->toBe(['reason' => 'access_check_failed'])
+        ->message->toBe("Yak could not check Wanda Writer's access on GitHub. Try again in a minute.");
 });

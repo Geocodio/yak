@@ -235,9 +235,13 @@ describe('early warning', function () {
         sharedRulesGrant($this->repository, $reader, 'read');
         sharedRulesGrant($this->repository, $this->viewer);
 
-        $this->actingAs($this->viewer)->getJson(route('threads.co-owner.candidates', $this->thread))
+        $this->actingAs($this->viewer)->getJson(route('threads.co-owner.candidates', $this->thread))->assertOk()->assertJsonPath('state', 'loading');
+        runRemoteReads();
+
+        $this->getJson(route('threads.co-owner.candidates', $this->thread))
             ->assertOk()
-            ->assertExactJson(['candidates' => [['id' => $writer->id, 'name' => 'Wanda Writer']], 'isComplete' => true]);
+            ->assertJsonPath('state', 'ready')
+            ->assertJsonPath('data', ['candidates' => [['id' => $writer->id, 'name' => 'Wanda Writer']], 'isComplete' => true]);
     });
 
     it('scans at most 25 linked people', function () {
@@ -246,7 +250,9 @@ describe('early warning', function () {
             sharedRulesGrant($this->repository, $user);
         }
 
-        $candidates = $this->actingAs($this->viewer)->getJson(route('threads.co-owner.candidates', $this->thread))->assertOk()->json('candidates');
+        $this->actingAs($this->viewer)->getJson(route('threads.co-owner.candidates', $this->thread))->assertOk();
+        runRemoteReads();
+        $candidates = $this->getJson(route('threads.co-owner.candidates', $this->thread))->assertOk()->json('data.candidates');
 
         expect($candidates)->toHaveCount(25)
             ->and($candidates[0]['name'])->toBe('User 01')

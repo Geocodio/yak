@@ -124,6 +124,7 @@ it('answers 422 on the repository field when GitHub is unreachable', function ()
     Repository::factory()->create(['slug' => 'example/web']);
     config()->set('yak.channels.github.installation_id', 42);
     Http::fake(fn () => throw new ConnectionException('timed out'));
+    warmRepositoryAccess($this->user, 'example/web');
 
     $this->postJson('/api/app/v1/threads', newThreadPayload([
         'repositories' => [['repo' => 'example/web', 'role' => 'context']],

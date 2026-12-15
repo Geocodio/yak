@@ -44,7 +44,7 @@ function checkRun(string $name, string $status = 'completed', ?string $conclusio
 }
 
 /** What the checks card shows once the job that reads GitHub has run. */
-function readChecks(Thread $thread, User $user): ?array
+function readThreadChecks(Thread $thread, User $user): ?array
 {
     ThreadCiChecks::sync($thread);
 
@@ -63,7 +63,7 @@ it('shows running checks while CI runs', function () {
     $thread = ciThread($this->user);
     fakeChecks([checkRun('Tests', 'in_progress', null), checkRun('Lint'), checkRun('Docs', 'completed', 'skipped')]);
 
-    $checks = readChecks($thread, $this->user);
+    $checks = readThreadChecks($thread, $this->user);
 
     expect($checks['state'])->toBe('running')
         ->and($checks['counts'])->toBe(['failing' => 0, 'passed' => 1, 'skipped' => 1, 'running' => 1])
@@ -78,7 +78,7 @@ it('marks a failure that also happens on the default branch as shared', function
         [checkRun('Audit', 'completed', 'failure')],
     );
 
-    $checks = readChecks($thread, $this->user);
+    $checks = readThreadChecks($thread, $this->user);
 
     expect($checks['state'])->toBe('failed')
         ->and($checks['sharedWithDefaultBranch'])->toBeTrue()
@@ -91,7 +91,7 @@ it('carries the wait of a task parked on the default branch', function () {
     $thread = ciThread($this->user, 'awaitingCi', ['waiting_on_default_branch_at' => '2026-11-27 14:10:00', 'default_branch_wait_checks' => ['Audit']]);
     fakeChecks([checkRun('Audit', 'completed', 'failure'), checkRun('Tests')], [checkRun('Audit', 'completed', 'failure')]);
 
-    $checks = readChecks($thread, $this->user);
+    $checks = readThreadChecks($thread, $this->user);
 
     expect($checks['sharedWithDefaultBranch'])->toBeTrue()
         ->and($checks['defaultBranchWait'])->toBe(['since' => '2026-11-27T14:10:00+00:00', 'limitHours' => 24]);
@@ -101,14 +101,14 @@ it('carries no wait for a shared failure Yak is not waiting on', function () {
     $thread = ciThread($this->user, 'failed');
     fakeChecks([checkRun('Audit', 'completed', 'failure')], [checkRun('Audit', 'completed', 'failure')]);
 
-    expect(readChecks($thread, $this->user)['defaultBranchWait'])->toBeNull();
+    expect(readThreadChecks($thread, $this->user)['defaultBranchWait'])->toBeNull();
 });
 
 it('marks a failure the default branch passes as caused by the branch', function () {
     $thread = ciThread($this->user, 'failed');
     fakeChecks([checkRun('Tests', 'completed', 'failure')], [checkRun('Tests')]);
 
-    $checks = readChecks($thread, $this->user);
+    $checks = readThreadChecks($thread, $this->user);
 
     expect($checks['sharedWithDefaultBranch'])->toBeFalse()
         ->and($checks['checks'][0]['alsoFailsOnDefaultBranch'])->toBeFalse();
@@ -121,7 +121,7 @@ it('does not call the failure shared while one of two failing checks passes on t
         [checkRun('Audit', 'completed', 'failure'), checkRun('Tests')],
     );
 
-    $checks = readChecks($thread, $this->user);
+    $checks = readThreadChecks($thread, $this->user);
 
     expect($checks['sharedWithDefaultBranch'])->toBeFalse()
         ->and(array_column($checks['checks'], 'alsoFailsOnDefaultBranch', 'name'))->toBe(['Audit' => true, 'Tests' => false]);
@@ -131,7 +131,7 @@ it('leaves the default branch comparison open when it cannot be read', function 
     $thread = ciThread($this->user, 'failed');
     fakeChecks([checkRun('Tests', 'completed', 'failure')], 500);
 
-    $checks = readChecks($thread, $this->user);
+    $checks = readThreadChecks($thread, $this->user);
 
     expect($checks['checks'][0]['alsoFailsOnDefaultBranch'])->toBeNull()
         ->and($checks['sharedWithDefaultBranch'])->toBeFalse();
@@ -141,22 +141,22 @@ it('shows nothing when GitHub cannot be read, nothing ran, or everything passed'
     $thread = ciThread($this->user, 'failed');
 
     fakeChecks([], 200);
-    expect(readChecks($thread, $this->user))->toBeNull();
+    expect(readThreadChecks($thread, $this->user))->toBeNull();
 
     Cache::flush();
     Http::fake(['api.github.com/*' => Http::response([], 502)]);
-    expect(readChecks($thread, $this->user))->toBeNull();
+    expect(readThreadChecks($thread, $this->user))->toBeNull();
 
     Cache::flush();
     fakeChecks([checkRun('Tests')]);
-    expect(readChecks($thread, $this->user))->toBeNull();
+    expect(readThreadChecks($thread, $this->user))->toBeNull();
 });
 
 it('shows nothing for a repository that does not use GitHub Actions', function () {
     Repository::query()->where('slug', 'org/app')->update(['ci_system' => 'none']);
     fakeChecks([checkRun('Tests', 'completed', 'failure')]);
 
-    expect(readChecks(ciThread($this->user, 'failed'), $this->user))->toBeNull();
+    expect(readThreadChecks(ciThread($this->user, 'failed'), $this->user))->toBeNull();
     Http::assertNothingSent();
 });
 
@@ -165,7 +165,7 @@ it('keeps the stop card of a run that stopped for a reason other than CI', funct
     $thread = ciThread($this->user, 'failed', ['stop_summary' => $stop->summary, 'error_log' => $stop->detail]);
     fakeChecks([checkRun('Tests', 'completed', 'failure')], [checkRun('Tests')]);
 
-    expect(readChecks($thread, $this->user))->toBeNull();
+    expect(readThreadChecks($thread, $this->user))->toBeNull();
     Http::assertNothingSent();
 });
 
@@ -173,7 +173,7 @@ it('shows the checks of a retry that changed nothing and could not re-run CI', f
     $thread = ciThread($this->user, 'failed', ['stop_summary' => TaskStop::yakSideProblem('x')->summary, 'error_log' => 'Retry made no changes to the branch, so CI could not run again on it.']);
     fakeChecks([checkRun('Audit', 'completed', 'failure')], [checkRun('Audit', 'completed', 'failure')]);
 
-    expect(readChecks($thread, $this->user)['sharedWithDefaultBranch'])->toBeTrue();
+    expect(readThreadChecks($thread, $this->user)['sharedWithDefaultBranch'])->toBeTrue();
 });
 
 it('replaces the stop card on the thread page with the checks card', function () {

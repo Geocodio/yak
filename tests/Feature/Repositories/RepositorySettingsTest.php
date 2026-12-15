@@ -1,7 +1,6 @@
 <?php
 
 use App\Channels\GitHub\AppService;
-use App\Jobs\RefreshRemoteReadJob;
 use App\Jobs\Repositories\ReviewOpenPullRequestsJob;
 use App\Models\PrReview;
 use App\Models\Repository;
@@ -11,14 +10,6 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
-
-/**
- * Runs the queued remote reads the page pushed, as the queue worker would.
- */
-function runRemoteReads(): void
-{
-    Queue::pushed(RefreshRemoteReadJob::class)->each(fn (RefreshRemoteReadJob $job) => $job->handle());
-}
 
 beforeEach(function () {
     Queue::fake();

@@ -58,6 +58,7 @@ it('renders the thread page with the same props as before the live layer', funct
             'thread',
             'hasFailed',
             'accessRequests',
+            'actionRuns',
             'canDrive',
             'diffTotals',
             'pullRequest',
