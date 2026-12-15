@@ -207,3 +207,15 @@ test('a failed delete brings the note back and says why', async () => {
     assert.equal(heard, 'No');
     assert.deepEqual(store.getSnapshot().notes.map((entry) => entry.id), [1]);
 });
+
+test('a send stops when a removed note cannot be deleted, so the note does not go out', async () => {
+    const { calls, fetcher } = fakeFetcher({ remove: async () => { throw new Error('No'); } });
+    const store = createNotesStore(fetcher, fakeTimers().timers);
+    await store.load('t1');
+
+    store.removeLater('t1', 1);
+    await assert.rejects(store.send('t1', 'k'), /nothing was sent/);
+
+    assert.equal(calls.some(([name]) => name === 'send'), false);
+    assert.deepEqual(store.getSnapshot().notes.map((entry) => entry.id), [1]);
+});

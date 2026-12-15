@@ -158,13 +158,19 @@ export function createNotesStore(fetcher: NotesFetcher, timers: NotesTimers = gl
             }
         },
 
-        /** Deletes every removed note on the server now, as a send or another thread needs. */
-        async flushRemovals(): Promise<void> {
-            await Promise.allSettled([...pending.keys()].map((id) => this.finishRemoval(id)));
+        /** Deletes every removed note on the server now, as a send or another thread needs; false when a delete failed. */
+        async flushRemovals(): Promise<boolean> {
+            const results = await Promise.allSettled([...pending.keys()].map((id) => this.finishRemoval(id)));
+
+            return results.every((result) => result.status === 'fulfilled');
         },
 
         async send(threadId: string, sendKey: string): Promise<void> {
-            await this.flushRemovals();
+            // The server sends every note on the list, so a removed note that is still stored would go out with them.
+            if (!(await this.flushRemovals())) {
+                throw new Error('A removed note could not be deleted, so nothing was sent. It is back on the list. Try again.');
+            }
+
             await fetcher.send(threadId, sendKey);
             await this.load(threadId);
         },
