@@ -43,7 +43,7 @@ export default function Create({ options, docsLinks }: Props) {
     };
 
     const clearGithubRepo = () => {
-        form.setData((data) => ({ ...data, selected_github_repo: '', selected_github_repo_id: null, name: '', git_url: '', default_branch: 'main' }));
+        form.setData((data) => ({ ...data, selected_github_repo: '', selected_github_repo_id: null, name: '', git_url: '', default_branch: 'main', sentry_projects: [] }));
     };
 
     return (
