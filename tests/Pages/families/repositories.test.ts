@@ -86,9 +86,6 @@ test('shows a card for a repository that was added, one whose setup failed and o
     await expect(failed.getByTestId('repository-card-error')).toContainText('Setup did not finish.');
     await expect(failed.getByTestId('repository-retry-setup')).toBeVisible();
     await expect(failed.getByTestId('repository-make-context')).toBeVisible();
-    await expect(page.getByTestId('repository-card-acme/secret').getByTestId('repository-card-status')).toContainText('Not added');
-    await expect(page.getByTestId('repository-card-acme/secret').getByTestId('repository-card-error')).toContainText('Yak cannot clone acme/secret.');
-    await expect(page.getByTestId('repository-open-settings')).toBeVisible();
     await expect(page.getByTestId('repository-remove')).toHaveCount(0);
 
     const row = page.getByTestId('environment-repository-acme/web');
@@ -105,4 +102,165 @@ test('shows a card for a repository that was added, one whose setup failed and o
     await expect(done).toContainText('Make it context only');
     await expect(done).toContainText('Also listed under Environment');
     await expect(done.getByTestId('repository-card-error')).toHaveCount(0);
+});
+
+const asAdmin = (props: { auth: { user: { isAdmin: boolean } | null } }) => {
+    props.auth.user!.isAdmin = true;
+};
+
+test('gives an admin a button to connect a repository the GitHub app can see, and the repository as an object', async ({ yak, page }) => {
+    await yak.open('thread/families/added-repositories', asAdmin);
+    const card = page.getByTestId('repository-card-acme/secret');
+
+    await expect(card).toHaveAttribute('data-cause', 'not_in_yak');
+    await expect(card.getByTestId('repository-visibility')).toHaveText('Private');
+    await expect(card.getByTestId('repository-object')).toContainText('Loads vendor CSV exports');
+    await expect(card.getByTestId('repository-facts')).toContainText('Python');
+    await expect(card.getByTestId('repository-check-app')).toHaveAttribute('data-status', 'done');
+    await expect(card.getByTestId('repository-check-yak')).toHaveAttribute('data-status', 'todo');
+    await expect(card.getByTestId('repository-connect')).toHaveAttribute('href', /\/repos\/create\?repo=acme%2Fsecret&thread=thread01$/);
+    await expect(card).toContainText('Yak continues this request once it');
+    await expect(card.getByTestId('repository-ask-admin')).toHaveCount(0);
+});
+
+test('lets a member ask the admins, and says who was asked once somebody did', async ({ yak, page }) => {
+    await yak.open('thread/families/added-repositories');
+    const card = page.getByTestId('repository-card-acme/secret');
+
+    await expect(card.getByTestId('repository-connect')).toHaveCount(0);
+    await expect(card.getByTestId('repository-admins')).toContainText('Mia Admin');
+    await card.getByTestId('repository-ask-admin').click();
+
+    const sent = await yak.waitForSent('POST', '/threads/thread01/repository-access/ask');
+    expect(sent.body).toMatchObject({ repo: 'acme/secret' });
+
+    const asked = page.getByTestId('repository-card-acme/asked');
+    await expect(asked.getByTestId('repository-asked')).toContainText('Asked Mia Admin');
+    await expect(asked.getByTestId('repository-ask-admin')).toHaveCount(0);
+});
+
+test('offers the GitHub app install and a check again when the app cannot see the repository', async ({ yak, page }) => {
+    await yak.open('thread/families/added-repositories');
+    const card = page.getByTestId('repository-card-acme/ghost');
+
+    await expect(card).toHaveAttribute('data-cause', 'app_missing');
+    await expect(card.getByTestId('repository-check-app')).toHaveAttribute('data-status', 'missing');
+    await expect(card.getByTestId('repository-check-yak')).toHaveAttribute('data-status', 'waiting');
+    await expect(card.getByTestId('repository-install-note')).toContainText('Only an owner of the acme GitHub organization');
+    await expect(card.getByTestId('repository-ask-admin')).toBeVisible();
+    await card.getByTestId('repository-check-again').click();
+
+    const sent = await yak.waitForSent('POST', '/threads/thread01/repository-access/check');
+    expect(sent.body).toMatchObject({ repo: 'acme/ghost' });
+});
+
+test('shows a card stored before Yak told the causes apart with what Yak said then, and a check again', async ({ yak, page }) => {
+    await yak.open('thread/families/added-repositories');
+    yak.append('repository', { id: null, repo: 'acme/old', role: 'changes', state: 'no_access', path: null, reason: null, cloneSeconds: null, setupSeconds: null, output: null, error: 'Install the Yak GitHub app on acme/old, or ask an admin.' });
+    const card = page.getByTestId('repository-card-acme/old');
+
+    await expect(card).toHaveAttribute('data-cause', 'unknown');
+    await expect(card).toContainText('Install the Yak GitHub app on acme/old, or ask an admin.');
+    await expect(card.getByTestId('repository-checklist')).toHaveCount(0);
+    await card.getByTestId('repository-check-again').click();
+
+    const sent = await yak.waitForSent('POST', '/threads/thread01/repository-access/check');
+    expect(sent.body).toMatchObject({ repo: 'acme/old' });
+});
+
+test('collapses a connected repository to one row', async ({ yak, page }) => {
+    await yak.open('thread/families/added-repositories');
+    const card = page.getByTestId('repository-card-acme/docs');
+
+    await expect(card).toHaveAttribute('data-state', 'connected');
+    await expect(card).toContainText('Connected acme/docs');
+    await expect(card.getByTestId('repository-connect')).toHaveCount(0);
+});
+
+const deniedCard = { id: null, role: 'changes', state: 'no_access', path: null, reason: null, cloneSeconds: null, setupSeconds: null, output: null, error: 'x', github: null, admins: [{ id: 1, name: 'Mia Admin' }], askedBy: null, askedAt: null };
+
+test('leads an admin to the settings of a switched-off repository to turn it back on', async ({ yak, page }) => {
+    await yak.open('thread/families/added-repositories', asAdmin);
+    yak.append('repository', { ...deniedCard, repo: 'acme/off', cause: 'inactive', repositorySlug: 'acme/off' });
+    const card = page.getByTestId('repository-card-acme/off');
+
+    await expect(card).toHaveAttribute('data-cause', 'inactive');
+    await expect(card.getByTestId('repository-turn-on')).toHaveAttribute('href', /\/repos\/acme\/off\/edit$/);
+    await expect(card.getByTestId('repository-connect')).toHaveCount(0);
+});
+
+test('tells a member plainly when no admin could get the notification', async ({ yak, page }) => {
+    await yak.open('thread/families/added-repositories');
+    yak.append('repository', { ...deniedCard, repo: 'acme/quiet', cause: 'not_in_yak', noAdminNotified: true });
+    const card = page.getByTestId('repository-card-acme/quiet');
+
+    await expect(card.getByTestId('repository-no-admin-notified')).toContainText('No admin can get a notification yet.');
+    await expect(card.getByTestId('repository-asked')).toHaveCount(0);
+});
+
+test('offers a check again on a card that waits for an admin, for a member and an admin', async ({ yak, page }) => {
+    await yak.open('thread/families/added-repositories');
+    await page.getByTestId('repository-card-acme/secret').getByTestId('repository-check-again').click();
+
+    const sent = await yak.waitForSent('POST', '/threads/thread01/repository-access/check');
+    expect(sent.body).toMatchObject({ repo: 'acme/secret' });
+});
+
+test('shows a check again to an admin on a card that is waiting to be connected', async ({ yak, page }) => {
+    await yak.open('thread/families/added-repositories', asAdmin);
+
+    await expect(page.getByTestId('repository-card-acme/secret').getByTestId('repository-check-again')).toBeVisible();
+});
+
+test('brings the ask back an hour after a member asked, and asks again with it', async ({ yak, page }) => {
+    await yak.open('thread/families/added-repositories');
+    const asked = page.getByTestId('repository-card-acme/asked');
+
+    await expect(asked.getByTestId('repository-asked')).toContainText('Asked Mia Admin');
+    await expect(asked.getByTestId('repository-ask-admin')).toHaveCount(0);
+
+    await page.clock.fastForward('02:00:00');
+
+    await expect(asked.getByTestId('repository-ask-admin')).toHaveText('Ask again');
+    await expect(asked.getByTestId('repository-asked')).toContainText('Asked Mia Admin');
+    await asked.getByTestId('repository-ask-admin').click();
+
+    const sent = await yak.waitForSent('POST', '/threads/thread01/repository-access/ask');
+    expect(sent.body).toMatchObject({ repo: 'acme/asked' });
+});
+
+test('hides the setup buttons from a member on the runs page', async ({ yak, page }) => {
+    await yak.open('repositories/runs/failed', (props) => {
+        props.header.canEdit = false;
+        props.rerunSetupUrl = null;
+        props.researchUrl = null;
+        props.canResearch = false;
+        props.selected.canRetry = false;
+        props.selected.retryUrl = null;
+    });
+
+    await expect(page.getByTestId('run-row-fa11ed01')).toBeVisible();
+    await expect(page.getByTestId('run-setup-again')).toHaveCount(0);
+    await expect(page.getByTestId('research-again')).toHaveCount(0);
+    await expect(page.getByTestId('run-retry')).toHaveCount(0);
+});
+
+test('hides the .yak strip actions from a member', async ({ yak, page }) => {
+    await yak.open('repositories/settings/general', (props) => {
+        props.header.canEdit = false;
+    });
+
+    await expect(page.getByTestId('yak-config-strip')).toBeVisible();
+    await expect(page.getByTestId('yak-config-migrate')).toHaveCount(0);
+});
+
+test('keeps the account choice of a member editable while the settings are read-only', async ({ yak, page }) => {
+    await yak.open('repositories/settings/accounts', (props) => {
+        props.header.canEdit = false;
+    });
+
+    await expect(page.getByTestId('settings-read-only')).toHaveCount(0);
+    await expect(page.locator('fieldset[disabled]')).toHaveCount(0);
+    await expect(page.getByTestId('no-accounts')).toBeVisible();
+    await expect(page.getByTestId('unattended-readonly')).toBeVisible();
 });

@@ -9,6 +9,8 @@ import { Toasts } from '@/components/Toasts';
 import { MobileNavSheet } from '@/components/MobileNavSheet';
 import { MobileTabBar } from '@/components/MobileTabBar';
 import { MobileNavToggle } from '@/components/shell/MobileNavToggle';
+import { NewVersionCard } from '@/components/shell/NewVersionCard';
+import { WhatsNewCard } from '@/components/shell/WhatsNewCard';
 import { SetupBar } from '@/components/setup/SetupBar';
 import { useMarkThreadSeen } from '@/components/shell/useMarkThreadSeen';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
@@ -36,6 +38,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
     // sit above the tab bar.
     const toastOffset = 'max-sm:top-[calc(1rem+env(safe-area-inset-top))] max-sm:bottom-auto sm:max-lg:bottom-[calc(5.75rem+env(safe-area-inset-bottom))]';
 
+    // Below `lg` the tab bar or a thread's tools row sits at the bottom, and on a thread page the composer spans the
+    // conversation column; below `sm` the card is at the top.
+    const newVersionOffset = threadIdOfUrl(url) !== null ? 'sm:max-lg:bottom-[calc(15rem+env(safe-area-inset-bottom))] lg:bottom-[10.5rem]' : 'sm:max-lg:bottom-[calc(6.25rem+env(safe-area-inset-bottom))]';
+
     // The tab favicon wears a pip while tasks are running, so a backgrounded
     // Yak tab still says whether anything is in flight.
     useBrandFavicon(YAK_MARK, YAK_BRAND_COLOR, { pip: activeTaskCount > 0 ? YAK_ACTIVITY_PIP : null });
@@ -47,6 +53,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 {children}
                 <EmbedBridge />
                 <Toasts />
+                <NewVersionCard />
             </div>
         );
     }
@@ -72,6 +79,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <AppCommandPalette />
             <NewThreadDialogHost />
             <Toasts className={toastOffset} />
+            <NewVersionCard className={newVersionOffset} />
+            <WhatsNewCard />
         </div>
     );
 }

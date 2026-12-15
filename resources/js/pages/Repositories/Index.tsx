@@ -12,6 +12,7 @@ import type { RepositorySummary } from '@/types/repositories';
 import type { PageProps } from '@/types/shared';
 
 type Props = PageProps<{
+    canAdd: boolean;
     repositories: RepositorySummary[];
 }>;
 
@@ -26,8 +27,8 @@ function setupTone(status: string): 'ok' | 'warn' | 'fail' | 'info' | 'idle' {
     return SETUP_TONE[status] ?? 'idle';
 }
 
-export default function Index({ repositories }: Props) {
-    const actions = useMemo<PaletteAction[]>(() => [{ id: 'repositories-add', label: 'Add repository', keywords: ['new', 'create', 'connect', 'github'], href: repos.create.url() }], []);
+export default function Index({ canAdd, repositories }: Props) {
+    const actions = useMemo<PaletteAction[]>(() => (canAdd ? [{ id: 'repositories-add', label: 'Add repository', keywords: ['new', 'create', 'connect', 'github'], href: repos.create.url() }] : []), [canAdd]);
     useCommandPaletteActions('Repositories', actions);
 
     return (
@@ -36,9 +37,11 @@ export default function Index({ repositories }: Props) {
             <PageHeader
                 crumbs={['Repositories']}
                 actions={
-                    <Button variant="primary" icon={<Plus size={13} />} onClick={() => router.visit(repos.create.url())}>
-                        Add repository
-                    </Button>
+                    canAdd ? (
+                        <Button variant="primary" icon={<Plus size={13} />} onClick={() => router.visit(repos.create.url())}>
+                            Add repository
+                        </Button>
+                    ) : undefined
                 }
             />
 
@@ -135,7 +138,7 @@ export default function Index({ repositories }: Props) {
                     </StackedTable>
                 ) : (
                     <div className="flex flex-col items-center gap-3 px-4 py-16 text-center text-[13px] text-muted sm:px-5">
-                        <p>No repositories yet. Add one so Yak can clone and work on it.</p>
+                        <p>{canAdd ? 'No repositories yet. Add one so Yak can clone and work on it.' : 'No repositories yet. An admin can add one so Yak can clone and work on it.'}</p>
                     </div>
                 )}
             </div>

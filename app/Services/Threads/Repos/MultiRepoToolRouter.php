@@ -40,7 +40,7 @@ class MultiRepoToolRouter implements YakToolRouter
             'added' => new YakToolResult(false, "Added {$slug} at {$outcome->path} ({$role->value}). Use absolute paths between repositories."),
             'duplicate' => new YakToolResult(false, "{$slug} is already in this thread at {$outcome->path}."),
             'setup_failed' => new YakToolResult(true, "Cloned {$slug} at {$outcome->path} but its setup failed: {$outcome->message}. Stop and ask the person how to proceed; do not continue in that repo."),
-            'no_access' => new YakToolResult(true, "Yak cannot access {$slug}. {$outcome->message}"),
+            'no_access' => new YakToolResult(true, (string) $outcome->message),
             default => new YakToolResult(true, (string) $outcome->message),
         };
     }

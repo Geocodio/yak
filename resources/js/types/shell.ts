@@ -7,6 +7,21 @@ export type ThreadStarter = { key: string; name: string; avatarUrl: string | nul
 export type ThreadListFacets = {
     sources: { key: string; label: string; count: number }[];
     starters: { key: string; name: string; avatarUrl: string | null; count: number }[];
+    repos: { key: string; count: number; workingCount: number }[];
+};
+
+/** A saved tab and filter combination of the sidebar. A shared view shows for everyone, and anyone can change it. */
+export type ThreadListView = {
+    id: number;
+    name: string;
+    filter: ThreadListFilter;
+    sources: string[];
+    starters: string[];
+    repos: string[];
+    isShared: boolean;
+    isMine: boolean;
+    ownerName: string;
+    isHidden: boolean;
 };
 
 export type ThreadReviewSummary = {
@@ -86,6 +101,7 @@ export type ThreadListData = {
     };
     hasAnyThreads: boolean;
     facets: ThreadListFacets;
+    views: ThreadListView[];
 };
 
 export type OperationsPanelData = {

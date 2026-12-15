@@ -64,7 +64,7 @@ class StackToolRouter implements YakToolRouter
 
         $model = isset($input['model']) && is_string($input['model']) && $input['model'] !== '' ? $input['model'] : null;
         $effort = isset($input['effort']) && is_string($input['effort']) ? EffortLevel::tryFrom($input['effort'])?->value : null;
-        $child = $this->spawner->spawn($thread, $name, (string) ($input['brief'] ?? ''), $kind, $model, ThreadTurns::activeTurn($thread), isset($input['repo']) && is_string($input['repo']) ? $input['repo'] : null, effort: $effort, requester: $this->requesters->for($thread));
+        $child = $this->spawner->spawn($thread, $name, (string) ($input['brief'] ?? ''), $kind, $model, ThreadTurns::activeTurn($thread), isset($input['repo']) && is_string($input['repo']) ? $input['repo'] : null, effort: $effort, requester: $this->requesters->for($thread), showsAccessCard: true);
         $this->spawner->requestStart($child);
 
         return new YakToolResult(false, "Started sub-thread {$child->name} ({$kind->value}).");

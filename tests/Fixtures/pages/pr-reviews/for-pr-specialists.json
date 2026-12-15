@@ -30,8 +30,10 @@
             "hasAnyThreads": false,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 1,
@@ -147,7 +149,7 @@
         "actionRun": null,
         "runs": [
             {
-                "id": "k48hbxp5",
+                "id": "cb18yhb8",
                 "status": "reviewing",
                 "scope": "full",
                 "startedAt": "2026-03-02T09:10:00+00:00",
@@ -182,7 +184,7 @@
                 "errorIsTruncated": false,
                 "errorDetails": null,
                 "canRerun": false,
-                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/k48hbxp5/log",
+                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/cb18yhb8/log",
                 "isLive": true,
                 "latestActivity": null,
                 "pipeline": {
@@ -380,7 +382,7 @@
         }
     },
     "url": "/pr-reviews/for/acme/widgets/482",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "4adde56f26004a95b2e6606c9921da87",
     "sharedProps": [
         "errors",
         "userActionRuns",

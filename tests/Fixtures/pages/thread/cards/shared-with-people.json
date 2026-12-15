@@ -80,8 +80,16 @@
                         "avatarUrl": null,
                         "count": 1
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 1,
+                        "workingCount": 0
+                    }
                 ]
-            }
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 1,
@@ -569,7 +577,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "7b5dfc63b0a1a7d3d9d21d494a13ec4f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -773,7 +781,8 @@
             ],
             "secretFiles": [],
             "memoryFolder": null,
-            "memoryFiles": []
+            "memoryFiles": [],
+            "hasApiResponses": false
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

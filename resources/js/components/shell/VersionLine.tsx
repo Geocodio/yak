@@ -1,5 +1,6 @@
-import { usePage } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { formatAgoLong, formatFullTimestamp } from '@/lib/format';
+import { changelog } from '@/routes';
 import type { SharedProps } from '@/types/shared';
 
 /** The commit this Yak runs and when it was deployed, at the bottom of the sidebar and of the phone's drawer. */
@@ -19,7 +20,7 @@ export function VersionLine() {
             <a href={version.url} target="_blank" rel="noopener noreferrer" aria-label={`Version ${version.commit} on GitHub`} className="font-mono hover:text-body hover:underline">
                 {version.commit}
             </a>
-            {version.deployedAt ? <span>· deployed {formatAgoLong(version.deployedAt)}</span> : null}
+            {version.deployedAt ? <span>· <Link href={changelog.url()} className="hover:text-body hover:underline" data-testid="sidebar-version-changelog">deployed {formatAgoLong(version.deployedAt)}</Link></span> : null}
         </div>
     );
 }
