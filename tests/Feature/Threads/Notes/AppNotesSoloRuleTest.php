@@ -49,7 +49,7 @@ it('off: the wake answer carries exactly the three headers it carried before', f
     config(['yak.deployments.hostname_suffix' => 'yak.example.com', 'yak.deployments.internal.ingress_ip_cidr' => '0.0.0.0/0', 'app.url' => 'https://yak.example.com', 'yak.threads.app_notes' => false]);
     $world = VisibilityWorld::build();
     $host = app(ThreadPreviewHosts::class)->hostnameFor($world->thread);
-    $this->mock(ThreadPreviewWaker::class)->shouldReceive('wake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $this->mock(ThreadPreviewWaker::class)->shouldReceive('requestWake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
     Repository::query()->update(['preview_notes_policy_rewrite_enabled' => true]);
 
     $response = $this->withHeaders(['X-Forwarded-Host' => $host, 'X-Forwarded-Uri' => '/'])

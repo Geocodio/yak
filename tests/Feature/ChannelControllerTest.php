@@ -1,6 +1,10 @@
 <?php
 
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\User;
+use App\Services\Remote\RemoteRead;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -85,4 +89,30 @@ test('requires authentication', function () {
     auth()->logout();
 
     $this->get('/channels')->assertRedirect(route('login'));
+});
+
+test('an enabled channel shows Checking and queues its check, with no outside call in the request', function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+    config(['yak.channels.slack.bot_token' => 'xoxb', 'yak.channels.slack.signing_secret' => 'sig']);
+
+    $this->get(route('channels'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('channels.1.slug', 'slack')
+            ->where('channels.1.statusLabel', 'Checking')
+            ->where('channels.1.isChecking', true));
+
+    Queue::assertPushed(RefreshRemoteReadJob::class, fn (RefreshRemoteReadJob $job): bool => $job->key === 'health:check:slack');
+});
+
+test('an enabled channel shows the stored check result', function () {
+    Queue::fake();
+    config(['yak.channels.slack.bot_token' => 'xoxb', 'yak.channels.slack.signing_secret' => 'sig']);
+    RemoteRead::put('health:check:slack', ['status' => 'fail', 'message' => 'Token revoked', 'checkedAgo' => null, 'actionLabel' => null, 'actionUrl' => null]);
+
+    $this->get(route('channels'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('channels.1.statusLabel', 'Error')
+            ->where('channels.1.message', 'Token revoked')
+            ->where('channels.1.isChecking', false));
 });

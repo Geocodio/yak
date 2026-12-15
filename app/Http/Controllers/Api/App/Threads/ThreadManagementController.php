@@ -2,22 +2,24 @@
 
 namespace App\Http\Controllers\Api\App\Threads;
 
-use App\Exceptions\ThreadActionRefused;
-use App\Exceptions\ThreadSandboxNotDestroyed;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\App\StarThreadRequest;
+use App\Http\Resources\ActionRunData;
 use App\Http\Resources\AppThreadListData;
+use App\Http\Resources\ThreadActionRunsData;
+use App\Jobs\Threads\CloseThreadJob;
+use App\Jobs\Threads\DeleteThreadJob;
+use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Models\ThreadStar;
-use App\Services\Threads\ThreadCloser;
-use App\Services\Threads\ThreadDeleter;
+use App\Services\Remote\ActionRuns;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
  * Star, close and delete a thread: the web's actions, with the same visibility and drive rules.
- * Each answers with the thread's list row.
+ * Star answers with the thread's list row. Close and delete answer 202 with a run that does the slow work.
  */
 class ThreadManagementController extends Controller
 {
@@ -38,26 +40,31 @@ class ThreadManagementController extends Controller
         return $this->row($request, $thread);
     }
 
-    public function close(Request $request, Thread $thread, ThreadCloser $closer): JsonResponse
+    /**
+     * Answers 202 with the thread's list row and the run that saves the work and stops the sandbox; the thread closes when the run is done.
+     */
+    public function close(Request $request, Thread $thread): JsonResponse
     {
-        $closer->close($thread, 'manual');
+        $run = ActionRuns::startAndDispatch($thread, 'thread.close', $request->user() ?? abort(401), fn (ActionRun $run) => CloseThreadJob::dispatch($run->id, $thread->id, null));
 
-        return $this->row($request, $thread->refresh());
+        return $this->row($request, $thread->refresh(), $run);
     }
 
-    public function destroy(Thread $thread, ThreadDeleter $deleter): JsonResponse
+    /**
+     * Answers 202 with status `deleting` and the run that removes the thread. The run belongs to the person, because the thread is gone when it ends.
+     */
+    public function destroy(Request $request, Thread $thread): JsonResponse
     {
-        try {
-            $deleter->delete($thread);
-        } catch (ThreadSandboxNotDestroyed) {
-            throw ThreadActionRefused::because(ThreadActionRefused::SANDBOX_UNAVAILABLE, ThreadSandboxNotDestroyed::SENTENCE);
-        }
+        $user = $request->user() ?? abort(401);
+        $run = ActionRuns::startAndDispatch($user, ThreadActionRunsData::deleteKind($thread), $user, fn (ActionRun $run) => DeleteThreadJob::dispatch($run->id, $thread->id, null));
 
-        return response()->json(['id' => $thread->public_id, 'status' => 'deleted']);
+        return response()->json(['id' => $thread->public_id, 'status' => 'deleting', 'run' => ActionRunData::for($run)], 202);
     }
 
-    private function row(Request $request, Thread $thread): JsonResponse
+    private function row(Request $request, Thread $thread, ?ActionRun $run = null): JsonResponse
     {
-        return response()->json(AppThreadListData::rowFor($request->user() ?? abort(401), $thread) ?? abort(404));
+        $row = AppThreadListData::rowFor($request->user() ?? abort(401), $thread) ?? abort(404);
+
+        return $run === null ? response()->json($row) : response()->json($row + ['run' => ActionRunData::for($run)], 202);
     }
 }

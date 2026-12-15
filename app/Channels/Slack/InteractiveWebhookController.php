@@ -7,6 +7,7 @@ use App\Http\Concerns\VerifiesWebhookSignature;
 use App\Http\Controllers\Controller;
 use App\Jobs\ApplyCoOwnerDecisionJob;
 use App\Jobs\ApplyEarlyWarningChoiceJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\YakTask;
 use App\Services\ClarificationAnswerSubmitter;
 use App\Services\CoOwner\SlackUserResolver;
@@ -48,6 +49,17 @@ class InteractiveWebhookController extends Controller
             return response()->json(['ok' => true]);
         }
 
+        // Slack wants an answer within three seconds; the sender lookup and the follow-up post to `response_url` run in the job.
+        ProcessWebhookJob::dispatch(self::class, 'processPayload', [], [$payload]);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function processPayload(Request $request, array $payload): JsonResponse
+    {
         $isAllowed = app(SenderPolicy::class)->isAllowed(
             (string) ($payload['user']['id'] ?? ''),
             (string) ($payload['user']['team_id'] ?? ''),

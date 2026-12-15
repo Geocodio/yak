@@ -2,13 +2,19 @@ import { Popover } from '@base-ui/react/popover';
 import { cn } from '@geocodio/console-ui';
 import { Check, ChevronDown, GitBranch, GitPullRequest, Loader2, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { fetchJsonWithRetry } from '@/lib/fetchJsonWithRetry';
+import { readRemote } from '@/lib/readRemote';
 import { existingWork } from '@/routes/threads';
 import { groupOpenWork, pullRequestLine, pullRequestLinksIn, threadBadge, workOfBranch, workOfPullRequest, type PullRequestLink } from '@/threads/existingWork';
 import type { OpenPullRequest, OpenWorkList, PickedWork } from '@/types/existing-work';
+import type { Fetched } from '@/types/async';
 import { CHIP_TAG, CHIP_TRIGGER } from './chipStyles';
 
 const SEARCH_AFTER_MS = 300;
+
+/** What the endpoint answers: the list at the top level, and the state of the job that reads it. */
+type WorkAnswer = OpenWorkList & Fetched<OpenWorkList>;
+
+const isUnreachable = (answer: WorkAnswer) => answer.state === 'unreachable' && answer.data === null;
 const ROW = 'flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] leading-[1.4] text-body outline-none hover:bg-panel-2 focus-visible:bg-panel-2 disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent';
 
 function Row({ title, line, badges, disabled = false, isPicked = false, onPick }: { title: string; line?: string; badges: (string | null)[]; disabled?: boolean; isPicked?: boolean; onPick: () => void }) {
@@ -59,7 +65,9 @@ export function WorkPicker({ repo, work, findingNumber, disabled, onChange, onLi
 
     const list = loaded?.repo === repo ? loaded.list : null;
     const search = query.trim();
-    const isSearchingGitHub = list?.hasMore === true && search !== '' && found?.query !== search && !hasFailed;
+    const isLink = pullRequestLinksIn(query).length > 0;
+    // A pasted link skips the search: the pull request is looked up directly.
+    const isSearchingGitHub = list?.hasMore === true && search !== '' && !isLink && found?.query !== search && !hasFailed;
 
     // Every opening asks again: pull requests and threads change while the page stays open.
     useEffect(() => {
@@ -68,8 +76,8 @@ export function WorkPicker({ repo, work, findingNumber, disabled, onChange, onLi
         }
         const controller = new AbortController();
         setHasFailed(false);
-        fetchJsonWithRetry<OpenWorkList>(existingWork.url({ query: { repo } }), { signal: controller.signal, retryDelaysMs: [] })
-            .then((next) => setLoaded({ repo, list: next }))
+        readRemote<WorkAnswer>(existingWork.url({ query: { repo, ...(attempt > 0 ? { retry: 1 } : {}) } }), { signal: controller.signal })
+            .then((next) => (isUnreachable(next) ? setHasFailed(true) : setLoaded({ repo, list: next })))
             .catch(() => !controller.signal.aborted && setHasFailed(true));
 
         return () => controller.abort();
@@ -83,8 +91,8 @@ export function WorkPicker({ repo, work, findingNumber, disabled, onChange, onLi
         const controller = new AbortController();
         const number = /^#?(\d{1,9})$/.exec(search)?.[1];
         const timer = window.setTimeout(() => {
-            fetchJsonWithRetry<OpenWorkList>(existingWork.url({ query: { repo, search, ...(number === undefined ? {} : { number }) } }), { signal: controller.signal, retryDelaysMs: [] })
-                .then((next) => setFound({ query: search, list: next }))
+            readRemote<WorkAnswer>(existingWork.url({ query: { repo, search, ...(number === undefined ? {} : { number }) } }), { signal: controller.signal })
+                .then((next) => (isUnreachable(next) ? setHasFailed(true) : setFound({ query: search, list: next })))
                 .catch(() => !controller.signal.aborted && setHasFailed(true));
         }, SEARCH_AFTER_MS);
 
@@ -135,7 +143,6 @@ export function WorkPicker({ repo, work, findingNumber, disabled, onChange, onLi
         }
     };
 
-    const isLink = pullRequestLinksIn(query).length > 0;
     const { mine, others, branches } = groupOpenWork((found?.query === search ? found.list : list) ?? { defaultBranch: '', pullRequests: [], branches: [], hasMore: false }, query);
     const isEmpty = mine.length + others.length + branches.length === 0;
     const pullRequestRow = (pullRequest: OpenPullRequest) => (

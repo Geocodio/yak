@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Resources\PersonRefData;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadAccess;
@@ -25,3 +26,11 @@ Broadcast::channel('thread-presence.{threadPublicId}', function (User $user, str
 
     return PersonRefData::for($thread, $user) ?? ['id' => $user->id, 'name' => $user->name];
 });
+
+/*
+ * Outside-data changes: a person hears only about their own data, and a repository's channel is open to
+ * every signed-in person, the same as the repository pages.
+ */
+Broadcast::channel('user.{userId}', fn (User $user, string $userId): bool => (string) $user->id === $userId);
+
+Broadcast::channel('repository.{repositoryId}', fn (User $user, string $repositoryId): bool => ctype_digit($repositoryId) && Repository::query()->whereKey((int) $repositoryId)->exists());

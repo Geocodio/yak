@@ -1,3 +1,4 @@
+import type { ActionRun, Fetched } from '@/types/async';
 export type ApprovalMode = 'shadow' | 'enforce';
 export type ApprovalLevel = 1 | 2 | 3 | 4 | 5;
 
@@ -37,10 +38,11 @@ export type ApprovalShadow = {
     recent: { number: number | null; title: string | null; url: string; createdAt: string }[];
 };
 
-export type ApprovalGithub = {
-    requiredChecks: 'present' | 'missing' | 'unknown';
-    concernsPullRequest: { number: number; url: string } | null;
-};
+/** Mirrors the `requiredChecks` read: whether the default branch requires status checks, and which. */
+export type RequiredChecks = { present: boolean; names: string[] };
+
+/** The open pull request that adds the concerns file, read from GitHub. */
+export type ConcernsPullRequest = { pullRequest: { number: number; url: string } | null };
 
 export type OpenPullRequestRow = {
     number: number;
@@ -72,7 +74,9 @@ export type ApprovalsPage = {
     approval: ApprovalSetting;
     concerns: ApprovalConcerns;
     shadow: ApprovalShadow;
-    github?: ApprovalGithub;
+    requiredChecks: Fetched<RequiredChecks>;
+    concernsPullRequest: Fetched<ConcernsPullRequest>;
+    actionRuns: Record<string, ActionRun>;
     openPullRequests: OpenPullRequests;
-    repositoryHolds?: string[];
+    repositoryHolds: Fetched<string[]>;
 };

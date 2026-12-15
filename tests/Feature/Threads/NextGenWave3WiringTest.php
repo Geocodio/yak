@@ -21,7 +21,6 @@ use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Process;
-use Illuminate\Support\Sleep;
 use Tests\Support\FakePushEndpoint;
 
 require_once __DIR__ . '/../../Support/ThreadPreviewHelpers.php';
@@ -115,18 +114,17 @@ it('walks a spawned child from tool call to batched result, stack panel, preview
         ->withUnencryptedCookie(PreviewAccess::COOKIE_NAME, previewCookie($host, $user->id))
         ->get('/internal/threads/preview/wake');
 
-    Sleep::fake(syncWithCarbon: true);
-    config(['yak.threads.preview_hold_seconds' => 1]);
+    // The visit gets the waking page at once; the queued job resumes the sandbox and starts the dev server.
     queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\n");
     queueSandboxResults(10, 'refused', 7);
     $wake($owner)->assertStatus(425);
+    expect(collect($sandboxes->calls)->where('threadId', $parent->id)->pluck('operation'))->toContain('resume');
     for ($drained = 0; $drained < 12; $drained++) {
         $sandboxes->exec($parent, ['true']);
     }
-    config(['yak.threads.preview_hold_seconds' => 10]);
     queueHealthyPreview();
+    $wake($owner)->assertStatus(425);
     $wake($owner)->assertOk()->assertHeader('X-Upstream-Host', '10.0.0.7');
-    expect(collect($sandboxes->calls)->where('threadId', $parent->id)->pluck('operation'))->toContain('resume');
 
     $wake($stranger)->assertNotFound();
 

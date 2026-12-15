@@ -8,8 +8,7 @@ import { RunSummaryCard } from '@/components/threads/conversation/RunSummaryCard
 import { WorkSummaryCard } from '@/components/threads/conversation/WorkSummaryCard';
 import type { PersonRef } from '@/types/people';
 import type { ConversationItem } from './conversationItem';
-import { plainText, replyLine, splitReply } from './foldConversation';
-import { FoldLine, LineTime } from './FoldLine';
+import { plainText, splitReply } from './foldConversation';
 import { pickHtml } from './streamedHtml';
 
 type MessageProps = { item: ConversationItem; modelLabels?: Record<string, string>; requester?: PersonRef | null; showsModel?: boolean };
@@ -17,8 +16,7 @@ type MessageProps = { item: ConversationItem; modelLabels?: Record<string, strin
 const WORDS_PER_MINUTE = 220;
 
 /**
- * A reply of Yak, whole or folded. An older reply the person has read is one line; the newest one shows its conclusion
- * and "Show all". Opening and folding keeps the keyboard on the control, and folding from the end of a long reply
+ * A reply of Yak, whole or folded. A long reply the person has read shows its conclusion and "Show all". Opening and folding keeps the keyboard on the control, and folding from the end of a long reply
  * brings its beginning back into view.
  */
 export function ClaudeMessage({ onToggle, ...props }: MessageProps & { onToggle?: () => void }) {
@@ -42,30 +40,6 @@ export function ClaudeMessage({ onToggle, ...props }: MessageProps & { onToggle?
         onToggle?.();
     };
     const conclusion = useMemo(() => (item.fold === 'conclusion' && !item.summary && !item.workSummary && item.html ? splitReply(item.html) : null), [item.fold, item.summary, item.workSummary, item.html]);
-
-    if (item.fold === 'line' && !isOpen) {
-        return (
-            <div ref={box} id={`message-${item.key}`} className="min-w-0 rounded-[10px] @min-[34rem]:ml-9" data-testid="thread-folded-reply">
-                <FoldLine ref={control} isOpen={false} onToggle={toggle} icon={<img src="/mascot-avatar.png" alt="Yak" className="size-5 shrink-0 rounded-pill" />} meta={item.at && <LineTime at={item.at} />}>
-                    {replyLine(item)}
-                </FoldLine>
-            </div>
-        );
-    }
-
-    if (item.fold === 'line') {
-        return (
-            <Message
-                {...props}
-                box={box}
-                headerEnd={
-                    <button ref={control} type="button" aria-expanded aria-label="Fold this reply to one line" onClick={toggle} className="ml-auto grid size-7 cursor-pointer place-items-center rounded-[7px] text-faint hover:bg-panel-2 hover:text-body" data-testid="thread-reply-fold">
-                        <ChevronDown size={14} aria-hidden />
-                    </button>
-                }
-            />
-        );
-    }
 
     if (conclusion === null) {
         return <Message {...props} box={box} />;

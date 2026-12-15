@@ -169,7 +169,8 @@ it('mints an agent token that writes issues and pull requests and only reads con
 
     app(GitHubAppService::class)->getAgentInstallationToken(42, ['app']);
 
-    Http::assertSentCount(4);
+    // Two mints, and one read of the installation's permissions, which stay cached between them.
+    Http::assertSentCount(3);
 })->with([
     'write grants never widen contents or add admin' => [
         ['contents' => 'write', 'pull_requests' => 'write', 'issues' => 'write', 'metadata' => 'read', 'administration' => 'write', 'workflows' => 'write'],

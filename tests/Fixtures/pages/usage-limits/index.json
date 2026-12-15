@@ -2,6 +2,7 @@
     "component": "UsageLimits/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -2286,9 +2287,10 @@
         ]
     },
     "url": "/usage",
-    "version": "2112fefd4d0376b58b5fa627ffecae0e",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

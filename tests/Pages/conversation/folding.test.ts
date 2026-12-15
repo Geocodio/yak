@@ -14,7 +14,6 @@ test.describe('a reader who comes to a thread', () => {
         await expect(page.getByText('Read the file in chunks of 5,000 rows.').first()).toBeVisible();
         await expect(page.getByText('First I read the code of turn 1.')).toBeVisible();
         await expect(steps(page)).toHaveCount(0);
-        await expect(page.getByTestId('thread-folded-reply')).toHaveCount(0);
         await expect(page.getByTestId('thread-reply-more')).toHaveCount(0);
     });
 
@@ -23,36 +22,36 @@ test.describe('a reader who comes to a thread', () => {
 
         await expect(page.locator('#thread-unread-line')).toBeAttached();
         await expect(steps(page)).toHaveCount(2);
-        await expect(page.getByTestId('thread-folded-reply')).toHaveCount(2);
+        await expect(page.getByTestId('thread-reply-more')).toHaveCount(2);
         await expect(page.getByText('The test covers a file of 310 MB.')).toBeVisible();
         await expect(page.getByText('fills the memory of the job').first()).toBeVisible();
         // Everything that is folded sits before the line of the last visit.
         const isBeforeLine = await page.evaluate(() => {
             const line = document.getElementById('thread-unread-line') as HTMLElement;
 
-            return [...document.querySelectorAll('[data-testid="thread-steps"], [data-testid="thread-folded-reply"]')].every((fold) => Boolean(fold.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING));
+            return [...document.querySelectorAll('[data-testid="thread-steps"], [data-testid="thread-reply-more"]')].every((fold) => Boolean(fold.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING));
         });
         expect(isBeforeLine).toBe(true);
     });
 });
 
 test.describe('a reader who has read the thread', () => {
-    test('finds the steps and the older reply folded, and opens a reply with More', async ({ yak, page }) => {
+    test('finds the steps folded and every long reply on its conclusion, and opens a reply with Show all', async ({ yak, page }) => {
         await yak.open('thread/conversation/folded');
 
         await expect(steps(page)).toHaveCount(2);
         await expect(steps(page).first()).toContainText('Ran 3 commands, read 3 files');
         await expect(steps(page).first()).toContainText('6 steps');
         await expect(page.getByText('First I read the code')).toHaveCount(0);
-        await expect(page.getByTestId('thread-folded-reply')).toHaveCount(1);
-        await expect(page.getByTestId('thread-folded-reply')).toContainText('The import ran out of memory on the largest file.');
-        await expect(page.getByTestId('thread-claude-message')).toContainText('Read the file in chunks of 5,000 rows.');
+        await expect(page.getByTestId('thread-reply-more')).toHaveCount(2);
+        await expect(page.getByTestId('thread-claude-message').first()).toContainText('The import ran out of memory on the largest file.');
+        await expect(page.getByTestId('thread-claude-message').last()).toContainText('Read the file in chunks of 5,000 rows.');
         await expect(page.getByText('fills the memory of the job')).toHaveCount(0);
 
-        await page.getByTestId('thread-reply-more').click();
+        await page.getByTestId('thread-reply-more').last().click();
 
         await expect(page.getByText('fills the memory of the job').first()).toBeVisible();
-        await expect(page.getByTestId('thread-reply-more')).toContainText('Show less');
+        await expect(page.getByTestId('thread-reply-more').last()).toContainText('Show less');
     });
 
     test('opens the steps and the short words of a turn, and folds them again', async ({ yak, page }) => {
@@ -73,8 +72,7 @@ test.describe('a reader who has read the thread', () => {
 
     for (const [name, selector] of [
         ['the steps of a turn', '[data-testid="thread-steps-toggle"]'],
-        ['the newest reply', '[data-testid="thread-reply-more"]'],
-        ['an older reply', '[data-testid="thread-folded-reply"] button'],
+        ['the newest reply', '[data-testid="thread-reply-more"] >> nth=-1'],
     ]) {
         test(`keeps ${name} where it is on the screen when it opens or folds`, async ({ yak, page }) => {
             await page.setViewportSize({ width: 1200, height: 560 });
@@ -103,8 +101,7 @@ test.describe('a reader who has read the thread', () => {
     test('opens the folded message that a link names', async ({ yak, page }) => {
         await yak.open('thread/conversation/folded', undefined, '/threads/thread01#message-reply1:0');
 
-        await expect(page.getByTestId('thread-reply-fold')).toBeVisible();
-        await expect(page.getByTestId('thread-folded-reply')).toHaveCount(0);
+        await expect(page.getByTestId('thread-reply-more').first()).toContainText('Show less');
         await expect(steps(page)).toHaveCount(2);
     });
 
@@ -140,7 +137,7 @@ test.describe('in the web view of the app', () => {
         });
 
         await expect(steps(page)).toHaveCount(2);
-        await expect(page.getByTestId('thread-folded-reply')).toHaveCount(1);
+        await expect(page.getByTestId('thread-reply-more')).toHaveCount(2);
         await expect(page.getByTestId('open-question')).toBeVisible();
 
         const scrolls = await page.evaluate(() => {

@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -229,12 +230,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +237,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -427,7 +428,7 @@
                 }
             ],
             "url": "/artifacts/task0002/viewer/research.html",
-            "writtenAt": "2026-12-14T15:04:20+00:00",
+            "writtenAt": "2026-12-15T16:34:06+00:00",
             "runId": "2",
             "afterSequence": 42,
             "earlier": [
@@ -442,7 +443,7 @@
                         }
                     ],
                     "url": "/artifacts/task0001/viewer/research.html",
-                    "writtenAt": "2026-12-14T15:04:20+00:00",
+                    "writtenAt": "2026-12-15T16:34:06+00:00",
                     "runId": "1",
                     "afterSequence": 40
                 }
@@ -495,6 +496,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -561,6 +563,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -571,9 +574,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "517555aac76605eeb418b8b1eeab432c",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

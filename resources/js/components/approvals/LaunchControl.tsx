@@ -2,7 +2,8 @@ import { Skeleton, Toggle } from '@geocodio/console-ui';
 import { Check, Eye, Lock, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Callout } from '@/components/approvals/Callout';
-import type { ApprovalConcerns, ApprovalGithub, ApprovalLevel, ApprovalShadow, ApprovalsRepository } from '@/types/approvals';
+import type { Fetched } from '@/types/async';
+import type { ApprovalConcerns, ApprovalLevel, ApprovalShadow, ApprovalsRepository, RequiredChecks } from '@/types/approvals';
 import { ARM_HELP } from './levels';
 
 type Kind = 'ok' | 'blocked' | 'manual';
@@ -32,9 +33,9 @@ function PreflightRow({ kind, label, status, note }: { kind: Kind; label: string
     );
 }
 
-export function LaunchControl({ repository, github, concerns, shadow, draftLevel, isArmed, onArmedChange, children }: {
+export function LaunchControl({ repository, requiredChecks, concerns, shadow, draftLevel, isArmed, onArmedChange, children }: {
     repository: ApprovalsRepository;
-    github: ApprovalGithub | undefined;
+    requiredChecks: Fetched<RequiredChecks>;
     concerns: ApprovalConcerns;
     shadow: ApprovalShadow;
     draftLevel: ApprovalLevel;
@@ -43,11 +44,12 @@ export function LaunchControl({ repository, github, concerns, shadow, draftLevel
     children?: ReactNode;
 }) {
     const isOff = draftLevel === 1;
-    const checks = github?.requiredChecks;
+    const checks: 'present' | 'missing' | 'unknown' | undefined = requiredChecks.data ? (requiredChecks.data.present ? 'present' : 'missing') : requiredChecks.state === 'unreachable' ? 'unknown' : undefined;
+    const checkNames = requiredChecks.data?.names ?? [];
     const isLocked = checks !== 'present';
     const armed = isArmed && !isOff;
     const isDisabled = isOff || (isLocked && !armed);
-    const help = isOff ? ARM_HELP.off : armed ? ARM_HELP.armed : isLocked ? ARM_HELP.locked : ARM_HELP.shadow;
+    const help = checks === undefined && !isOff && !isArmed ? 'Reading branch protection on GitHub…' : isOff ? ARM_HELP.off : armed ? ARM_HELP.armed : isLocked ? ARM_HELP.locked : ARM_HELP.shadow;
     const days = shadow.firstRecordedAt ? Math.floor((Date.now() - new Date(shadow.firstRecordedAt).getTime()) / 86_400_000) : 0;
     const branch = repository.defaultBranch;
 
@@ -63,7 +65,7 @@ export function LaunchControl({ repository, github, concerns, shadow, draftLevel
                 <span className={`font-mono text-[12px] font-bold tracking-[0.14em] ${armed ? 'text-fail' : 'text-muted'}`}>ARMED</span>
             </div>
             <p className="text-[14px] leading-snug">{help}</p>
-            {github === undefined ? (
+            {checks === undefined ? (
                 <Skeleton className="h-16 w-full rounded-card" />
             ) : checks === 'missing' ? (
                 <div data-testid="approvals-arm-locked">
@@ -86,7 +88,7 @@ export function LaunchControl({ repository, github, concerns, shadow, draftLevel
             <div className="flex flex-col gap-2">
                 <h3 className="font-mono text-[12px] tracking-[0.16em]">PREFLIGHT: IS IT SAFE TO ARM?</h3>
                 <ul className="flex flex-col gap-2">
-                    {checks === 'present' && <PreflightRow kind="ok" label={`Required status checks on ${branch}`} status="Present." note="CI has to pass before anything can merge." />}
+                    {checks === 'present' && <PreflightRow kind="ok" label={`Required status checks on ${branch}`} status="Present." note={checkNames.length > 0 ? `${checkNames.join(', ')}. CI has to pass before anything can merge.` : 'CI has to pass before anything can merge.'} />}
                     {checks === 'missing' && <PreflightRow kind="blocked" label={`Required status checks on ${branch}`} status="Missing." note="Arming stays locked until there is at least one." />}
                     {checks === 'unknown' && <PreflightRow kind="blocked" label={`Required status checks on ${branch}`} status="Unknown." note="Could not check branch protection on GitHub." />}
                     {checks === undefined && <PreflightRow kind="manual" label={`Required status checks on ${branch}`} status="Checking." note="Asking GitHub." />}

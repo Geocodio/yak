@@ -3,10 +3,13 @@
 use App\Channels\Slack\SenderPolicy;
 use App\DataTransferObjects\ConfigFile;
 use App\DataTransferObjects\ConfigSnapshot;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
+use App\Models\TelemetryEvent;
 use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\PreviewAccess;
+use App\Services\Remote\RemoteAudience;
 use App\Services\RepositoryConfig;
 use App\Services\RepositoryConfigParser;
 use App\Services\Threads\Contracts\BrokerStreams;
@@ -14,15 +17,20 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\FakeBrokerStreams;
 use App\Services\Threads\FakeSandboxManager;
+use App\Services\Threads\Repos\RepositoryAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\ParallelTesting;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Support\Testing\Fakes\QueueFake;
+use Illuminate\Testing\TestResponse;
 use Pest\Browser\Api\AwaitableWebpage;
+use PHPUnit\Framework\Assert;
 use Tests\Support\FakeSessionFileSync;
 use Tests\TestCase;
 
@@ -135,6 +143,16 @@ foreach (glob(__DIR__ . '/Support/App/*.php') ?: [] as $featureHelpers) {
 }
 
 /** Gives the GitHub App a signing key, for tests whose code signs a token request. */
+/**
+ * Runs the jobs of a class that a request pushed onto the faked queue, the way a worker would.
+ */
+function runPushedJobs(string $jobClass): void
+{
+    foreach (Queue::pushed($jobClass) as $job) {
+        $job->handle();
+    }
+}
+
 function useGitHubAppKey(): void
 {
     openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);
@@ -570,7 +588,81 @@ function parallelToken(): string
     return (string) (ParallelTesting::token() ?: '0');
 }
 
+/**
+ * Runs the outside reads that a `Queue::fake()` caught, as a queue worker would.
+ */
+function runRemoteReads(): void
+{
+    foreach (Queue::pushed(RefreshRemoteReadJob::class) as $job) {
+        $job->handle();
+    }
+}
+
+/**
+ * Reads whether Yak can reach each repository, so a start with them as extras finds the answer ready.
+ * Call it after faking GitHub.
+ */
+function warmRepositoryAccess(User $user, string ...$slugs): void
+{
+    foreach ($slugs as $slug) {
+        app(RepositoryAccess::class)->lookup($slug, RemoteAudience::forUser($user));
+    }
+
+    runRemoteReads();
+}
+
+/*
+ * A webhook that queues its work answers `{ok, queued}`; the job records the outcome the handler reached as a
+ * `webhook.received` telemetry event. This asserts the handler's `skipped`, `handled` and `filtered` answers from
+ * either place, so a test reads the same whether the work ran in the request or in the job.
+ */
+TestResponse::macro('assertWebhookJson', function (array $expected) {
+    /** @var TestResponse $this */
+    if ($this->json('queued') !== true) {
+        return $this->assertJson($expected);
+    }
+
+    $properties = TelemetryEvent::query()->where('name', 'webhook.received')->latest('id')->first()?->properties ?? [];
+    $outcomes = ['skipped' => 'skipped', 'handled' => 'accepted', 'filtered' => 'rejected'];
+
+    if (($expected['dispatched'] ?? false) === true || ($expected['updated'] ?? false) === true) {
+        Assert::assertSame('accepted', $properties['outcome'] ?? null);
+    }
+
+    foreach ($expected as $key => $value) {
+        if (isset($outcomes[$key])) {
+            Assert::assertSame([$outcomes[$key], $value], [$properties['outcome'] ?? null, $properties['reason'] ?? null], "The queued webhook did not end as {$key}: {$value}.");
+        }
+    }
+
+    return $this;
+});
+
+TestResponse::macro('assertWebhookJsonPath', function (string $path, mixed $value) {
+    /** @var TestResponse $this */
+    if ($this->json('queued') !== true) {
+        return $this->assertJsonPath($path, $value);
+    }
+
+    return $this->assertWebhookJson([$path => $value]);
+});
+
 pest()->group('browser')->in('Browser');
 pest()->group('contract')->in('Contract');
 
 require_once __DIR__ . '/Feature/Teleport/CliTestHelpers.php';
+
+/**
+ * Opens a page twice: the first request queues the background reads and the queue runs them (a sync queue at
+ * once, a faked queue here), the second shows what they read.
+ */
+function primedRepositoryGet(string $url): TestResponse
+{
+    test()->get($url);
+
+    if (Queue::getFacadeRoot() instanceof QueueFake) {
+        Queue::pushed(RefreshRemoteReadJob::class)->each(fn (RefreshRemoteReadJob $job) => $job->handle());
+    }
+
+    return test()->get($url);
+}

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { ActionRun } from '@/types/async';
 import type { ClaudeAccount, ModelFamily } from '@/types/claudeAccounts';
 import { AccountRow, ColumnHeads } from './AccountRow';
 
@@ -10,6 +11,8 @@ type Props = {
     accounts: ClaudeAccount[];
     models: ModelFamily[];
     readOnly?: boolean;
+    /** The person's recent runs by kind: key checks and removals show on their rows. */
+    runs?: Record<string, ActionRun>;
     onRotate: (account: ClaudeAccount) => void;
     onEdit: (account: ClaudeAccount) => void;
     onRemove: (account: ClaudeAccount) => void;

@@ -1,5 +1,5 @@
 export type AccountKind = 'setup_token' | 'api_key';
-export type AccountStatus = 'active' | 'invalid' | 'expired';
+export type AccountStatus = 'active' | 'invalid' | 'expired' | 'checking';
 export type AccountIconName =
     | 'briefcase' | 'user' | 'home' | 'building' | 'flask' | 'code' | 'rocket' | 'zap'
     | 'sparkles' | 'shield' | 'bot' | 'terminal' | 'globe' | 'coffee' | 'school' | 'heart';

@@ -8,6 +8,7 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\RetryYakJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\LinearOauthConnection;
 use App\Models\Repository;
@@ -96,7 +97,7 @@ it('ends a green CI run with a response after the pull request action', function
 
 it('ends a final CI failure with an error and cancels the CI step', function (): void {
     Http::fake(['*' => Http::response(['data' => ['success' => true]])]);
-    Queue::fake([RetryYakJob::class]);
+    Queue::fake([RetryYakJob::class])->except(ProcessWebhookJob::class);
     config()->set('yak.max_attempts', 1);
 
     Repository::factory()->create(['slug' => 'org/lin-repo']);
@@ -121,7 +122,7 @@ it('ends a final CI failure with an error and cancels the CI step', function ():
 
 it('posts a CI retry as a thought and shows the retry attempt in the plan', function (): void {
     Http::fake(['*' => Http::response(['data' => ['success' => true]])]);
-    Queue::fake([RetryYakJob::class]);
+    Queue::fake([RetryYakJob::class])->except(ProcessWebhookJob::class);
     config()->set('yak.max_attempts', 3);
 
     Repository::factory()->create(['slug' => 'org/lin-repo']);

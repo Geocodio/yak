@@ -3,6 +3,13 @@ import { expect, test } from '../support/yak.ts';
 const accountsUrl = '/settings/claude-accounts';
 const connected = { name: 'Personal', kind: 'setup_token', defaultModel: 'opus', defaultEffort: null, expiresAt: null };
 
+/** What the server answers once the key check job was queued: the flash names the run, and the run rides along. */
+function checkRun(yak: { props: any }, id: number, status: 'pending' | 'done' | 'failed', extra: { message?: string; result?: object } = {}) {
+    const kind = `claude-account.validate:${id}`;
+    yak.props.flash = { success: null, error: null, link: null, claudeAccountRunKind: kind };
+    yak.props.userActionRuns = { [kind]: { id, kind, status, message: extra.message ?? null, result: extra.result ?? null, startedAt: new Date().toISOString(), finishedAt: status === 'pending' ? null : new Date().toISOString() } };
+}
+
 test.describe('the Claude accounts of a person', () => {
     test('shows a member the shared account and no button to add one', async ({ yak, page }) => {
         await yak.open('settings/claude-accounts-member');
@@ -29,7 +36,7 @@ test.describe('the Claude accounts of a person', () => {
     test('connects a pasted token that has a line break and shows the connected state', async ({ yak, page }) => {
         await yak.open('settings/claude-accounts-member');
         yak.answer('POST', accountsUrl, () => {
-            yak.props.flash = { success: 'Account added.', error: null, link: null, connectedAccount: connected, id: 'connected' };
+            checkRun(yak, 7, 'done', { result: { connectedAccount: connected, isReplacement: false } });
         });
         const token = `sk-ant-oat01-${'a'.repeat(20)}\n${'b'.repeat(20)}`;
 
@@ -45,7 +52,8 @@ test.describe('the Claude accounts of a person', () => {
     test('offers Teleport after a personal account and not after a Yak account', async ({ yak, page }) => {
         await yak.open('settings/claude-accounts-empty');
         yak.answer('POST', accountsUrl, () => {
-            yak.props.flash = { success: 'Account added.', error: null, link: null, connectedAccount: connected, id: `connected${yak.sentTo('POST', accountsUrl).length}` };
+            const id = 20 + yak.sentTo('POST', accountsUrl).length;
+            checkRun(yak, id, 'done', { result: { connectedAccount: connected, isReplacement: false } });
         });
 
         await page.getByRole('button', { name: 'Use an API key' }).click();
@@ -62,5 +70,22 @@ test.describe('the Claude accounts of a person', () => {
         await expect(page.getByTestId('account-connected')).toBeVisible();
         await expect(page.getByTestId('connected-set-up-teleport')).toHaveCount(0);
         expect((await yak.waitForSent('POST', accountsUrl, 2)).body).toMatchObject({ is_system: true });
+    });
+
+    test('shows the key check while it runs and the reason when Claude rejects the key', async ({ yak, page }) => {
+        await yak.open('settings/claude-accounts-empty');
+        yak.answer('POST', accountsUrl, () => {
+            checkRun(yak, 8, 'pending');
+        });
+
+        await page.getByRole('button', { name: 'Use an API key' }).click();
+        await page.getByTestId('account-secret').fill(`sk-ant-api03-${'a'.repeat(30)}`);
+        await page.getByTestId('account-name').fill('Mine');
+        await page.getByTestId('account-save').click();
+        await expect(page.getByText(/Checking with Claude/)).toBeVisible();
+
+        checkRun(yak, 8, 'failed', { message: 'Claude rejected this token (401).' });
+        await page.clock.runFor(16_000);
+        await expect(page.getByText('Claude rejected this token (401).')).toBeVisible();
     });
 });

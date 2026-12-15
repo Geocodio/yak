@@ -3,10 +3,13 @@
 namespace App\Http\Resources;
 
 use App\Models\CoOwnerRequest;
+use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\CoOwner\TaskRequester;
+use App\Services\Remote\RemoteAudience;
+use App\Services\Remote\RemoteRead;
 use App\Support\PersonName;
 
 /**
@@ -26,8 +29,7 @@ final class EarlyWarningData
 {
     private const int CANDIDATE_SCAN_LIMIT = 25;
 
-    /** One check is a user lookup and a permission lookup, each bounded to 3 seconds. A token refresh, bounded to 3 seconds, happens only on the first check that finds no cached token and is not counted, so an answer can end about 3 seconds after the budget in that rare case. */
-    private const int CHECK_WORST_CASE_SECONDS = 6;
+    private const int CANDIDATES_FRESH_SECONDS = 300;
 
     /**
      * Present while the conversation has an early warning and no co-owner request yet.
@@ -88,11 +90,11 @@ final class EarlyWarningData
     }
 
     /**
-     * The candidates of `candidates()` with every GitHub check time bounded. A check can take two 3 second calls, so no new check starts unless that much of the budget is left, which keeps the answer inside ten seconds; the people found so far are returned with `isComplete: false`, and so are they when a check failed (GitHub down).
+     * The candidates of `candidates()` for the queued job that builds the cached read: the job takes the time the scan needs. The people found so far are returned with `isComplete: false` when a check failed (GitHub down).
      *
      * @return array{candidates: list<array{id: int, name: string}>, isComplete: bool}
      */
-    public static function candidatesWithin(YakTask $root, ?User $viewer, int $budgetSeconds = 8): array
+    public static function candidatesForRead(YakTask $root, ?User $viewer): array
     {
         $repository = $root->repository;
 
@@ -101,19 +103,11 @@ final class EarlyWarningData
         }
 
         $writeAccess = app(GitHubWriteAccess::class);
-        $deadline = now()->addSeconds($budgetSeconds);
         $candidates = [];
         $isComplete = true;
 
-        $users = User::whereNotNull('github_id')->whereKeyNot($viewer->id)->orderBy('name')->limit(self::CANDIDATE_SCAN_LIMIT)->get();
-
-        foreach ($users as $user) {
-            if (now()->addSeconds(self::CHECK_WORST_CASE_SECONDS)->greaterThan($deadline)) {
-                $isComplete = false;
-                break;
-            }
-
-            $access = $writeAccess->check($repository, $user, isTimeBounded: true);
+        foreach (User::whereNotNull('github_id')->whereKeyNot($viewer->id)->orderBy('name')->limit(self::CANDIDATE_SCAN_LIMIT)->get() as $user) {
+            $access = $writeAccess->check($repository, $user);
 
             if ($access === 'write') {
                 $candidates[] = ['id' => $user->id, 'name' => $user->name];
@@ -123,6 +117,25 @@ final class EarlyWarningData
         }
 
         return ['candidates' => $candidates, 'isComplete' => $isComplete];
+    }
+
+    /**
+     * The candidates of `candidatesForRead()` as a cached read, so the picker never waits on GitHub: a queued job scans the
+     * users and the picker shows what is cached. The key is per repository, task and person: the scan skips the viewer and asks only while that task still lets the viewer pick.
+     *
+     * @return array{state: 'loading'|'ready'|'refreshing'|'unreachable', data: array{candidates: list<array{id: int, name: string}>, isComplete: bool}|null, updatedAt: ?string, error: ?string}
+     */
+    public static function candidatesRead(YakTask $root, User $viewer, ?Thread $thread): array
+    {
+        $rootId = $root->id;
+        $viewerId = $viewer->id;
+
+        return RemoteRead::read(
+            "co-owner-candidates:{$root->repository?->id}:{$rootId}:{$viewerId}",
+            self::CANDIDATES_FRESH_SECONDS,
+            static fn (): array => self::candidatesForRead(YakTask::query()->findOrFail($rootId), User::query()->findOrFail($viewerId)),
+            $thread === null ? RemoteAudience::forUser($viewer) : RemoteAudience::forThread($thread),
+        );
     }
 
     public static function isRequester(YakTask $root, ?User $viewer): bool

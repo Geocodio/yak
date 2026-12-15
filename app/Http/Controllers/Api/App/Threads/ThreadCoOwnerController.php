@@ -2,17 +2,18 @@
 
 namespace App\Http\Controllers\Api\App\Threads;
 
-use App\Http\Controllers\Api\App\Tasks\CoOwnerDecisionController;
 use App\Http\Controllers\Api\App\Tasks\EarlyWarningController;
 use App\Http\Controllers\Api\App\Threads\Concerns\AnswersThreadActions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\App\RequestAppCoOwnerChangesRequest;
 use App\Http\Requests\Api\App\TagAppCoOwnerRequest;
+use App\Jobs\Threads\AnswerThreadEarlyWarningJob;
+use App\Jobs\Threads\ApplyThreadCoOwnerDecisionJob;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\Threads\ThreadActionQueue;
 use App\Services\Threads\ThreadTasks;
-use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -23,24 +24,26 @@ class ThreadCoOwnerController extends Controller
 {
     use AnswersThreadActions;
 
-    public function approve(Request $request, Thread $thread, CoOwnerDecisionController $decisions): JsonResponse
+    public function __construct(private readonly ThreadActionQueue $queue) {}
+
+    public function approve(Request $request, Thread $thread): JsonResponse
     {
-        return $this->decide($request, $thread, fn (YakTask $task): JsonResponse => $decisions->approve($request, $task));
+        return $this->decide($request, $thread, 'approve', ApplyThreadCoOwnerDecisionJob::APPROVE);
     }
 
-    public function requestChanges(RequestAppCoOwnerChangesRequest $request, Thread $thread, CoOwnerDecisionController $decisions): JsonResponse
+    public function requestChanges(RequestAppCoOwnerChangesRequest $request, Thread $thread): JsonResponse
     {
-        return $this->decide($request, $thread, fn (YakTask $task): JsonResponse => $decisions->requestChanges($request, $task));
+        return $this->decide($request, $thread, 'request-changes', ApplyThreadCoOwnerDecisionJob::REQUEST_CHANGES, $request->validated('feedback'));
     }
 
-    public function reject(Request $request, Thread $thread, CoOwnerDecisionController $decisions): JsonResponse
+    public function reject(Request $request, Thread $thread): JsonResponse
     {
-        return $this->decide($request, $thread, fn (YakTask $task): JsonResponse => $decisions->reject($request, $task));
+        return $this->decide($request, $thread, 'reject', ApplyThreadCoOwnerDecisionJob::REJECT);
     }
 
-    public function withdraw(Request $request, Thread $thread, CoOwnerDecisionController $decisions): JsonResponse
+    public function withdraw(Request $request, Thread $thread): JsonResponse
     {
-        return $this->decide($request, $thread, fn (YakTask $task): JsonResponse => $decisions->withdraw($request, $task));
+        return $this->decide($request, $thread, 'withdraw', ApplyThreadCoOwnerDecisionJob::WITHDRAW);
     }
 
     public function checkAccess(Request $request, Thread $thread, GitHubWriteAccess $writeAccess): JsonResponse
@@ -53,31 +56,37 @@ class ThreadCoOwnerController extends Controller
         return $this->answer($request, $thread, 'checked');
     }
 
-    public function tag(TagAppCoOwnerRequest $request, Thread $thread, EarlyWarningController $warning): JsonResponse
+    public function tag(TagAppCoOwnerRequest $request, Thread $thread): JsonResponse
     {
-        return $this->decide($request, $thread, fn (YakTask $task): JsonResponse => $warning->tag($request, $task), isEarlyWarning: true);
+        return $this->answerEarlyWarning($request, $thread, 'tag', AnswerThreadEarlyWarningJob::TAG, $request->integer('user_id'));
     }
 
-    public function decline(Request $request, Thread $thread, EarlyWarningController $warning): JsonResponse
+    public function decline(Request $request, Thread $thread): JsonResponse
     {
-        return $this->decide($request, $thread, fn (YakTask $task): JsonResponse => $warning->decline($request, $task), isEarlyWarning: true);
+        return $this->answerEarlyWarning($request, $thread, 'decline', AnswerThreadEarlyWarningJob::DECLINE);
     }
 
     public function candidates(Request $request, Thread $thread, EarlyWarningController $warning): JsonResponse
     {
-        return $warning->candidates($request, $this->taskFor($thread, isEarlyWarning: true));
+        $this->taskFor($thread, isEarlyWarning: true);
+
+        return $warning->candidates($request, ThreadTasks::coOwnerTask($thread) ?? ThreadTasks::head($thread) ?? $this->nothingTo('decide'));
     }
 
-    /**
-     * @param  Closure(YakTask): JsonResponse  $decision
-     */
-    private function decide(Request $request, Thread $thread, Closure $decision, bool $isEarlyWarning = false): JsonResponse
+    private function decide(Request $request, Thread $thread, string $verb, string $action, ?string $feedback = null): JsonResponse
     {
-        $task = $this->taskFor($thread, $isEarlyWarning);
-
+        $this->taskFor($thread, isEarlyWarning: false);
         $this->refuseClosed($thread);
 
-        return $this->answer($request, $thread, (string) $decision($task)->getData(true)['status']);
+        return $this->answerQueued($request, $thread, $this->queue->decision($thread, $request->user() ?? abort(401), $verb, $action, $feedback));
+    }
+
+    private function answerEarlyWarning(Request $request, Thread $thread, string $verb, string $action, ?int $coOwnerId = null): JsonResponse
+    {
+        $this->taskFor($thread, isEarlyWarning: true);
+        $this->refuseClosed($thread);
+
+        return $this->answerQueued($request, $thread, $this->queue->earlyWarning($thread, $request->user() ?? abort(401), $verb, $action, $coOwnerId));
     }
 
     /**
