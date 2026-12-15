@@ -126,3 +126,15 @@ it('bumps the thread page revision for a thread audience', function (): void {
 
     expect($thread->fresh()->page_revision)->toBe($thread->page_revision + 1);
 });
+
+it('invalidates a read so it refreshes and keeps its data', function (): void {
+    Queue::fake();
+    $audience = RemoteAudience::forUser(1);
+    RemoteRead::put('invalidate-key', ['a' => 1]);
+
+    RemoteRead::invalidate('invalidate-key');
+    $read = RemoteRead::read('invalidate-key', 60, static fn () => ['a' => 2], $audience);
+
+    expect($read['state'])->toBe('refreshing')->and($read['data'])->toBe(['a' => 1]);
+    Queue::assertPushed(RefreshRemoteReadJob::class);
+});
