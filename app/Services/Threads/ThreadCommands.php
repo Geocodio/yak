@@ -96,7 +96,7 @@ class ThreadCommands
                 'placeholder' => $placeholder,
                 'anthropicBaseUrl' => (string) config('yak.threads.auth_proxy_url'),
                 'disallowedTools' => self::DISALLOWED_TOOLS,
-                'hiddenYakTools' => $this->hiddenYakTools($thread),
+                'yakTools' => app(YakToolCatalog::class)->forThread($thread),
                 'passthroughEnv' => IncusSandboxManager::passthroughNames(),
                 'subagents' => (bool) config('yak.threads.subagents'),
                 'askUserQuestion' => (bool) config('yak.threads.ask_user_question'),
@@ -113,16 +113,6 @@ class ThreadCommands
             'runner_pushable_repositories' => $thread->prompt_pushable_repositories ?? [],
             'runner_connections_fingerprint' => app(ThreadConnections::class)->fingerprint($thread, $connections),
         ])->save();
-    }
-
-    /**
-     * The Yak tools that refuse every call in this kind of thread, so the agent never sees them.
-     *
-     * @return list<string>
-     */
-    private function hiddenYakTools(Thread $thread): array
-    {
-        return YakToolCatalog::hiddenFor($thread);
     }
 
     /**

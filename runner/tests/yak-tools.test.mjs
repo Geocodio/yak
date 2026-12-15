@@ -1,7 +1,8 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { z } from 'zod';
 import { createYakTools, TOOL_CALL_TIMEOUT_MS } from '../lib/yak-tools.mjs';
-import { fakeTool, fakeCreateSdkMcpServer } from './helpers/fake-sdk.mjs';
+import { fakeTool, fakeCreateSdkMcpServer, yakToolDefinitions } from './helpers/fake-sdk.mjs';
 
 function setup(options = {}) {
   const written = [];
@@ -13,8 +14,10 @@ function setup(options = {}) {
     createSdkMcpServer: fakeCreateSdkMcpServer,
     ...options,
   });
-  const byName = (name) => yak.createServer().instance.tools.find((entry) => entry.name === name);
-  return { yak, written, byName };
+  const definitions = options.definitions ?? yakToolDefinitions;
+  const createServer = () => yak.createServer(definitions);
+  const byName = (name) => createServer().instance.tools.find((entry) => entry.name === name);
+  return { yak, written, byName, createServer };
 }
 
 test('it writes a yak.tool_call line with a fresh call_id and resolves on tool_result', async () => {
@@ -68,9 +71,9 @@ test('it answers every pending call with an error on rejectAll', async () => {
 });
 
 test('it defines exactly the nineteen Yak tools on a server named yak', () => {
-  const { yak } = setup();
-  assert.equal(yak.createServer().name, 'yak');
-  assert.deepEqual(yak.createServer().instance.tools.map((entry) => entry.name).sort(),
+  const { createServer } = setup();
+  assert.equal(createServer().name, 'yak');
+  assert.deepEqual(createServer().instance.tools.map((entry) => entry.name).sort(),
     ['add_repository', 'find_threads', 'finish_run', 'list_threads', 'offer_choice', 'propose_automation', 'propose_plan', 'raise_decision', 'read_thread', 'report_joint_test', 'report_note_outcome', 'request_details', 'request_refresh', 'request_walkthrough', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'update_steps']);
 });
 
@@ -157,7 +160,7 @@ test('propose_plan takes 1 to 12 parts and sends a flag only when Claude set it,
   assert.throws(() => schema.parse({ headline: 'h', parts: [{ key: 'a' }] }));
   assert.match(byName('propose_plan').description, /starts all parts at once, unless wait_for_approval is true/);
   assert.match(byName('propose_plan').description, /The parts write all of that code, also in this thread's own repository/);
-  const fields = schema.shape.parts.element.shape;
+  const fields = z.toJSONSchema(schema).properties.parts.items.properties;
   for (const [name, field] of Object.entries(fields)) assert.ok(field.description, `${name} says what it is for`);
 });
 
@@ -173,25 +176,45 @@ test('the other new tools validate their limits', () => {
   assert.deepEqual(byName('request_walkthrough').schema.parse({}), {});
 });
 
-test('it loads the tools of an ordinary job at the start and leaves the others to tool search', () => {
-  const { yak } = setup();
-  const loaded = yak.createServer().instance.tools.filter((entry) => entry.alwaysLoad).map((entry) => entry.name).sort();
-  assert.deepEqual(loaded, ['propose_plan', 'request_walkthrough', 'set_checklist', 'update_steps']);
+test('it marks the tools PHP flags alwaysLoad and leaves the others to tool search', () => {
+  const { createServer } = setup({ definitions: yakToolDefinitions.map((definition) => ({ ...definition, alwaysLoad: ['update_steps', 'propose_plan'].includes(definition.name) })) });
+  const loaded = createServer().instance.tools.filter((entry) => entry.alwaysLoad).map((entry) => entry.name).sort();
+  assert.deepEqual(loaded, ['propose_plan', 'update_steps']);
 });
 
-test('it does not offer the tools that have no answer in this session', () => {
-  const { yak } = setup();
-  const names = yak.createServer(['spawn_thread', 'finish_run']).instance.tools.map((entry) => entry.name);
+test('it offers only the tools in the list PHP sends', () => {
+  const { createServer } = setup({ definitions: yakToolDefinitions.filter((definition) => !['spawn_thread', 'finish_run'].includes(definition.name)) });
+  const names = createServer().instance.tools.map((entry) => entry.name);
   assert.equal(names.includes('spawn_thread'), false);
   assert.equal(names.includes('finish_run'), false);
-  assert.equal(names.length, 17);
+  assert.equal(names.length, yakToolDefinitions.length - 2);
 });
 
-test('request_details sends its source and need to Yak and is hidden by name', async () => {
+test('it builds a tool from a JSON schema with enums, defaults, nested arrays, patterns and records', () => {
+  const definitions = [{ name: 'sample', description: 'd', alwaysLoad: false, inputSchema: {
+    type: 'object',
+    properties: {
+      kind: { type: 'string', enum: ['a', 'b'], default: 'a' },
+      items: { type: 'array', minItems: 1, items: { type: 'object', properties: { at: { type: 'string', pattern: '^\\d{2}:\\d{2}$' } }, required: ['at'] } },
+      arguments: { type: 'object', additionalProperties: { type: 'string' } },
+      note: { type: 'string', description: 'say why' },
+    },
+    required: ['items'],
+  } }];
+  const schema = setup({ definitions }).byName('sample').schema;
+  assert.equal(schema.parse({ items: [{ at: '09:30' }] }).kind, 'a');
+  assert.deepEqual(schema.parse({ items: [{ at: '09:30' }], arguments: { x: 'y' } }).arguments, { x: 'y' });
+  assert.throws(() => schema.parse({ items: [] }));
+  assert.throws(() => schema.parse({ items: [{ at: 'later' }] }));
+  assert.throws(() => schema.parse({ items: [{ at: '09:30' }], kind: 'c' }));
+  assert.throws(() => schema.parse({ items: [{ at: '09:30' }], arguments: { x: 1 } }));
+  assert.equal(z.toJSONSchema(schema).properties.note.description, 'say why');
+});
+
+test('request_details sends its source and need to Yak', async () => {
   const { yak, written, byName } = setup();
   const pending = byName('request_details').handler({ source: 'the staging log', needed: 'the last error' });
   assert.deepEqual(written, [{ type: 'yak.tool_call', call_id: 'call-1', tool: 'request_details', input: { source: 'the staging log', needed: 'the last error' } }]);
   yak.resolveToolResult({ call_id: 'call-1', is_error: false, content: 'ok' });
   await pending;
-  assert.equal(yak.createServer(['request_details']).instance.tools.some((entry) => entry.name === 'request_details'), false);
 });
