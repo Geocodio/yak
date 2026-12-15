@@ -238,6 +238,22 @@ public actor Cache {
         }
     }
 
+    /// Like `saveComposerDraft`, and says whether the file is now as asked: written, or removed for a nil or empty draft.
+    public func writeComposerDraft(_ draft: ComposerDraft?, for key: ComposerDraftKey) -> Bool {
+        let path = composerPath(key)
+        do {
+            if let draft, !draft.isEmpty {
+                try files.write(try encoder.encode(draft), to: path, protection: .complete)
+            } else {
+                try files.remove(path)
+            }
+            return true
+        } catch {
+            logFailure("composer draft not written: \(Swift.type(of: error))")
+            return false
+        }
+    }
+
     /// The folder names (outbox item ids) that every saved composer draft keeps attachment files in. Nil when any
     /// listing or draft cannot be read for a reason other than being missing, for example a `.complete` draft on a
     /// locked device: the caller cannot account for every draft, so it must not treat any folder as unheld.

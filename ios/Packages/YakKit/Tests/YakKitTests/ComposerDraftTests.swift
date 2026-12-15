@@ -27,11 +27,22 @@ private let attachment = OutboxAttachment(
     path: "instances/x/outbox/files/y/photo.jpg")
 
 struct ComposerDraftTests {
+    @Test func aDraftWriteSaysWhetherTheFileIsAsAsked() async throws {
+        let (cache, files, id) = makeCache()
+        let draft = ComposerDraft(text: "Fix it")
+        #expect(await cache.writeComposerDraft(nil, for: .newThread))
+        #expect(await cache.writeComposerDraft(draft, for: .newThread))
+        #expect(await cache.composerDraft(.newThread) == draft)
+        #expect(await cache.writeComposerDraft(nil, for: .newThread))
+        #expect(await cache.composerDraft(.newThread) == nil)
+        _ = (files, id)
+    }
+
     @Test func aDraftWithoutTheSubmittedMarkDecodesAndTheMarkRoundTrips() throws {
         let old = try JSONDecoder().decode(ComposerDraft.self, from: Data(#"{"text":"Hi","attachments":[]}"#.utf8))
-        #expect(old.wasSubmitted == nil && old.text == "Hi")
+        #expect(old.submittedDigest == nil && old.text == "Hi")
         let marked = ComposerDraft(
-            text: "Hi", model: nil, effort: nil, sendKey: UUID(), attachments: [], newThread: nil, wasSubmitted: true)
+            text: "Hi", model: nil, effort: nil, sendKey: UUID(), attachments: [], newThread: nil, submittedDigest: "abc")
         #expect(try JSONDecoder().decode(ComposerDraft.self, from: JSONEncoder().encode(marked)) == marked)
     }
 

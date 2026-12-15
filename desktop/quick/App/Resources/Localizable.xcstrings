@@ -440,6 +440,26 @@
           }
         }
       }
+    },
+    "Your files could not be moved. Add them again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your files could not be moved. Add them again."
+          }
+        }
+      }
+    },
+    "Some of your files are missing. Add them again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some of your files are missing. Add them again."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

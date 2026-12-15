@@ -24,6 +24,7 @@ public enum PanelNotice: Equatable, Sendable {
     case setupFailed(String)
     case refusedRepository(String, reason: String?)
     case refusedByYak(String)
+    case filesNotMoved, filesMissing
     case notSaved
 
     public var text: String {
@@ -52,6 +53,8 @@ public enum PanelNotice: Equatable, Sendable {
         case .refusedRepository(let slug, let reason):
             reason ?? String(localized: "Yak did not accept \(slug) for this task. Pick another repository.")
         case .refusedByYak(let reason): reason
+        case .filesNotMoved: String(localized: "Your files could not be moved. Add them again.")
+        case .filesMissing: String(localized: "Some of your files are missing. Add them again.")
         case .notSaved: String(localized: "There is no space left on this Mac, so the task could not be saved.")
         }
     }
@@ -73,13 +76,18 @@ public enum PanelNotice: Equatable, Sendable {
         case .appTooOld: .updateApp
         case .serverTooOld: .checkAgain
         case .notSaved: .copyText
-        case .stillLoading, .offline, .notAnswering, .missingText, .setupFailed, .refusedByYak: nil
+        case .stillLoading, .offline, .notAnswering, .missingText, .setupFailed, .refusedByYak, .filesNotMoved,
+            .filesMissing:
+            nil
         }
     }
 
     /// True when Start does nothing until the person has acted. The plain notices do not stop a task: it waits in the
     /// outbox.
-    var blocksStart: Bool { isProblem }
+    var blocksStart: Bool {
+        if case .refusedByYak = self { return false }
+        return isProblem
+    }
 
     /// The notice for what the window shows now, or nil. The first match wins, in this order: not saved, signed out,
     /// too old, a choice that is pinned (refused, or gone), a choice the lists no longer hold, something missing after

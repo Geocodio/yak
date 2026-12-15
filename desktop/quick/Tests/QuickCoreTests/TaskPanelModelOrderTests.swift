@@ -116,7 +116,8 @@ private func isRefused(_ item: OutboxItem) -> Bool {
 
     private func submitted(_ key: UUID, text: String) -> ComposerDraft {
         ComposerDraft(
-            text: text, model: nil, effort: nil, sendKey: key, attachments: [], newThread: api, wasSubmitted: true)
+            text: text, model: nil, effort: nil, sendKey: key, attachments: [], newThread: api,
+            submittedDigest: SubmittedDigest.of(text: text, newThread: api, attachments: []))
     }
 
     @Test func aSubmittedDraftThatTheOutboxHoldsIsDropped() async throws {

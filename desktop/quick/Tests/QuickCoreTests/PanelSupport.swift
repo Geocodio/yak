@@ -32,6 +32,7 @@ func panelMeBody(_ host: String) -> String {
 /// What the test transport answers to one kind of request.
 enum PanelAnswer: Sendable {
     case json(Int, String)
+    case reply(Int, String, [String: String])
     case fail(URLError.Code)
     case hang
     case gated(Gate, Int, String)
@@ -82,6 +83,7 @@ final class PanelTransport: HTTPTransport, @unchecked Sendable {
         }
         switch answer {
         case .json(let status, let body): return try reply(url, status, body)
+        case .reply(let status, let body, let headers): return try reply(url, status, body, headers)
         case .fail(let code): throw URLError(code)
         case .hang:
             try await Task.sleep(for: .seconds(3600))
@@ -92,8 +94,11 @@ final class PanelTransport: HTTPTransport, @unchecked Sendable {
         }
     }
 
-    private func reply(_ url: URL, _ status: Int, _ body: String) throws -> (Data, HTTPURLResponse) {
-        let response = try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: [:]))
+    private func reply(_ url: URL, _ status: Int, _ body: String, _ headers: [String: String] = [:]) throws
+        -> (Data, HTTPURLResponse)
+    {
+        let response = try #require(
+            HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: headers))
         return (Data(body.utf8), response)
     }
 }

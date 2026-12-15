@@ -38,6 +38,7 @@ public final class TaskPanelModel {
             guard text != oldValue else { return }
             saveFailed = false
             startFailure = nil
+            forgetRefusalByYak()
             scheduleSave()
         }
     }
@@ -48,6 +49,7 @@ public final class TaskPanelModel {
                 return
             }
             guard !isApplying, form != oldValue else { return }
+            forgetRefusalByYak()
             if form.repo != oldValue.repo || form.work != oldValue.work || form.accountID != oldValue.accountID
                 || form.extraRepositories != oldValue.extraRepositories
             {
@@ -62,6 +64,7 @@ public final class TaskPanelModel {
             if isLocked && !isApplying {
                 revert { attachments = oldValue }
             } else if attachments != oldValue {
+                forgetRefusalByYak()
                 scheduleSave()
             }
         }
@@ -92,12 +95,16 @@ public final class TaskPanelModel {
     @ObservationIgnored private var sendKey: UUID?
     /// The installation whose draft is in the window.
     @ObservationIgnored private var loadedFor: UUID?
-    /// The content of a draft that came back marked as submitted: unchanged it keeps its key, changed it gets a new one.
-    @ObservationIgnored private var submittedContent: Content?
+    /// The digest of the content that was handed to the outbox under `sendKey`: the key belongs to that content, so
+    /// anything else gets a new key.
+    @ObservationIgnored private var submittedDigest: String?
     @ObservationIgnored private var isApplying = false
     @ObservationIgnored private var isStarting = false
     @ObservationIgnored private var isOpen = false
-    @ObservationIgnored private var lastRequestFailed = false
+    /// Why the last request for the lists gave none; nil once Yak answered with lists.
+    @ObservationIgnored private var lastFailure: APIFailure?
+    @ObservationIgnored private var inFlight: (id: UUID, token: Int, task: Task<ListsOutcome, Never>)?
+    @ObservationIgnored private var nextToken = 0
     @ObservationIgnored private var listsLoadedAt: Date?
     @ObservationIgnored private var lastRepositories: [UUID: String] = [:]
     @ObservationIgnored private var refreshGeneration = 0
@@ -121,6 +128,11 @@ public final class TaskPanelModel {
         loadSavedLists()
         buildForm(saved: nil)
         Task { [weak self] in await self?.run { await $0.ensureLoaded() } }
+    }
+
+    /// A refusal that Yak gave to a task goes when the person changes the text, a choice or a file.
+    private func forgetRefusalByYak() {
+        if case .refusedByYak? = pinned { pinned = nil }
     }
 
     /// A change that the window refuses while it is locked is undone without the observers running again.
@@ -189,7 +201,7 @@ public final class TaskPanelModel {
         settings.lastShownInstallation = installation.id
         await run {
             await $0.ensureLoaded()
-            await $0.writeDraft()
+            if !(await $0.writeDraft()) { $0.saveFailed = true }
         }
     }
 
@@ -224,7 +236,7 @@ public final class TaskPanelModel {
         settings.lastShownInstallation = installation.id
         await run {
             await $0.ensureLoaded()
-            await $0.writeDraft()
+            if !(await $0.writeDraft()) { $0.saveFailed = true }
         }
     }
 
@@ -232,6 +244,7 @@ public final class TaskPanelModel {
     public func retry() async {
         await refresh()
         await lookUpWork()
+        startWatching()
     }
 
     private func installationToOpen() async -> Instance {
@@ -275,46 +288,85 @@ public final class TaskPanelModel {
 
     /// Makes `target` the installation of the window. The content moves along when the window holds something and the
     /// target holds no draft: the target's draft is written first, with its files, and only then does the source lose
-    /// it. If the files cannot be copied nothing changes and `notice` says the task could not be saved.
+    /// it. Whatever has to be written must be confirmed on disk and equal to the window after the write; when it
+    /// cannot be written nothing changes and `notice` says the task could not be saved.
     private func switchTo(_ target: Instance, sourceRemains: Bool) async {
         let source = installation
         let targetHasDraft = await hasWaitingDraft(target)
         if isWindowEmpty || targetHasDraft {
-            if sourceRemains { await writeDraft() }
-            isApplying = true
-            text = ""
-            attachments = []
-            isApplying = false
+            if sourceRemains {
+                guard await writeDraft() else {
+                    saveFailed = true
+                    return
+                }
+                isApplying = true
+                text = ""
+                attachments = []
+                isApplying = false
+            } else if !attachments.isEmpty {
+                // The files went with the folder of the removed installation; the text goes on.
+                isApplying = true
+                attachments = []
+                isApplying = false
+                startFailure = .filesNotMoved
+            }
             sendKey = nil
-            submittedContent = nil
+            submittedDigest = nil
             enter(target)
             await loadDraft()
             return
         }
-        guard let moved = await copyFiles(to: target) else {
-            saveFailed = true
-            return
+        if !sourceRemains, !attachments.isEmpty {
+            isApplying = true
+            attachments = []
+            isApplying = false
+            startFailure = .filesNotMoved
         }
-        let mode = form.mode
-        await cache(target.id).saveComposerDraft(
-            ComposerDraft(
-                text: text, model: nil, effort: nil, sendKey: moved.key, attachments: moved.attachments,
-                newThread: nil, wasSubmitted: nil), for: .newThread)
-        let oldFiles = attachments
+        var copies: [String: OutboxAttachment] = [:]
+        var key: UUID?
+        repeat {
+            // A file added while the others are copied is copied too.
+            for attachment in attachments where copies[attachment.path] == nil {
+                let fileKey = key ?? UUID()
+                key = fileKey
+                guard let copy = await copy(attachment, to: target, as: fileKey) else {
+                    for stored in copies.values { try? files.remove(stored.path) }
+                    saveFailed = true
+                    return
+                }
+                copies[attachment.path] = copy
+            }
+            let draftKey = key
+            let wasWritten = await write(target.id) { [self] in
+                ComposerDraft(
+                    text: text, model: nil, effort: nil, sendKey: draftKey,
+                    attachments: attachments.compactMap { copies[$0.path] }, newThread: nil, submittedDigest: nil)
+            }
+            guard wasWritten else {
+                for stored in copies.values { try? files.remove(stored.path) }
+                saveFailed = true
+                return
+            }
+        } while attachments.contains { copies[$0.path] == nil }
         // From here to the end of this block nothing awaits: the text is what it is at this moment.
+        let mode = form.mode
+        let oldFiles = attachments
+        let ownsOldFiles = submittedDigest == nil
         isApplying = true
-        attachments = moved.attachments
+        attachments = attachments.compactMap { copies[$0.path] }
         isApplying = false
-        sendKey = moved.key
-        submittedContent = nil
+        sendKey = key
+        submittedDigest = nil
         enter(target)
         loadedFor = target.id
         buildForm(saved: nil)
         form.mode = mode
         scheduleSave()
-        if sourceRemains { await cache(source.id).saveComposerDraft(nil, for: .newThread) }
-        for attachment in oldFiles { try? files.remove(attachment.path) }
-        await writeDraft()
+        // The files of a draft that was submitted may belong to the outbox; the sweep removes them when nobody does.
+        if sourceRemains, await write(source.id, { nil }), ownsOldFiles {
+            for attachment in oldFiles { try? files.remove(attachment.path) }
+        }
+        if !(await writeDraft()) { saveFailed = true }
     }
 
     private func enter(_ target: Instance) {
@@ -331,24 +383,14 @@ public final class TaskPanelModel {
         buildForm(saved: nil)
     }
 
-    /// Copies the files of the window into the folder of `target`; nil when one cannot be copied.
-    private func copyFiles(to target: Instance) async -> (key: UUID?, attachments: [OutboxAttachment])? {
-        guard !attachments.isEmpty else { return (nil, []) }
-        guard let session = sessions.session(target.id) else { return nil }
-        let key = UUID()
-        var copies: [OutboxAttachment] = []
-        for attachment in attachments {
-            guard let data = (try? files.read(attachment.path)) ?? nil,
-                let stored = try? await session.storeAttachment(
-                    data, fileName: attachment.fileName, contentType: attachment.contentType,
-                    reference: attachment.reference, sendKey: key)
-            else {
-                for copy in copies { try? files.remove(copy.path) }
-                return nil
-            }
-            copies.append(stored)
+    /// Copies one file into the folder of `target`; nil when it cannot be read or stored.
+    private func copy(_ attachment: OutboxAttachment, to target: Instance, as key: UUID) async -> OutboxAttachment? {
+        guard let session = sessions.session(target.id), let data = (try? files.read(attachment.path)) ?? nil else {
+            return nil
         }
-        return (key, copies)
+        return try? await session.storeAttachment(
+            data, fileName: attachment.fileName, contentType: attachment.contentType, reference: attachment.reference,
+            sendKey: key)
     }
 
     /// Moves the window to the default installation when its own was removed or replaced; with none left the content
@@ -421,11 +463,38 @@ public final class TaskPanelModel {
         }
     }
 
-    /// Asks for the lists once. True when Yak answered (or the answer no longer matters).
+    /// What a request for the lists came to.
+    enum ListsOutcome: Equatable, Sendable {
+        case lists
+        /// Yak gave no lists: this is why.
+        case none(APIFailure)
+        /// The answer no longer matters: the window moved on, or the request was cancelled.
+        case dropped
+    }
+
+    /// Asks for the lists once; a request that is running already is waited for, not repeated.
     @discardableResult
-    private func refresh() async -> Bool {
+    private func refresh() async -> ListsOutcome {
+        await requestLists().value
+    }
+
+    private func requestLists() -> Task<ListsOutcome, Never> {
         let id = installation.id
-        guard let session = sessions.session(id) else { return false }
+        if let inFlight, inFlight.id == id { return inFlight.task }
+        nextToken += 1
+        let token = nextToken
+        let task = Task { @MainActor [self] () -> ListsOutcome in
+            let outcome = await fetchLists()
+            if inFlight?.token == token { inFlight = nil }
+            return outcome
+        }
+        inFlight = (id, token, task)
+        return task
+    }
+
+    private func fetchLists() async -> ListsOutcome {
+        let id = installation.id
+        guard let session = sessions.session(id) else { return .dropped }
         refreshGeneration += 1
         let generation = refreshGeneration
         isRequesting = true
@@ -440,29 +509,45 @@ public final class TaskPanelModel {
         }
         do {
             let fresh = try await session.newThreadOptions()
-            guard isCurrent(generation, id) else { return true }
+            guard isCurrent(generation, id) else { return .dropped }
             sessions.noteRequest(id, failed: false)
-            lastRequestFailed = false
+            lastFailure = nil
             apply(fresh)
             await session.noteNewThreadOptions(fresh, lastRepo: lastRepository)
-            return true
+            return .lists
         } catch {
-            guard isCurrent(generation, id) else { return true }
-            // A session that has no client yet cannot answer; that is not a Yak that does not answer.
-            let failed = Self.isUnanswered(error) && sessions.health(id) != .starting
-            sessions.noteRequest(id, failed: failed)
-            lastRequestFailed = failed
-            return !failed
+            guard isCurrent(generation, id), error != .network(.cancelled) else { return .dropped }
+            // A session that has no client yet cannot answer; that is not a Yak that does not answer. With no lists at
+            // all, any other answer than a sign-in problem is a Yak that gives the window nothing to work with.
+            let isDown = Self.isUnanswered(error) || (options == nil && Self.isRefusal(error))
+            sessions.noteRequest(id, failed: isDown && sessions.health(id) != .starting)
+            lastFailure = error
+            return .none(error)
         }
     }
 
     /// Only a request that got no answer, or a server error, says the Yak is down; a 401 is the session's business.
-    private static func isUnanswered(_ failure: APIFailure) -> Bool {
+    /// A request that was cancelled says nothing.
+    static func isUnanswered(_ failure: APIFailure) -> Bool {
         switch failure {
-        case .network, .notYak: true
+        case .network(let code): code != .cancelled
+        case .notYak: true
         case .server(let error): error.status >= 500
         default: false
         }
+    }
+
+    /// Yak answered with a refusal that is not about the sign-in or the version (429, 403, 404 and the like).
+    private static func isRefusal(_ failure: APIFailure) -> Bool {
+        if case .server = failure { return true }
+        return false
+    }
+
+    /// The pause before the next request after one that gave no lists: what Yak asked for, else a growing pause (5, 10,
+    /// 20, then 30 seconds).
+    static func retryDelay(after failure: APIFailure, failures: Int) -> Duration {
+        if case .server(let error) = failure, let seconds = error.retryAfterSeconds { return .seconds(max(seconds, 1)) }
+        return retryDelays[min(failures, retryDelays.count - 1)]
     }
 
     private func apply(_ fresh: NewThreadOptions) {
@@ -495,7 +580,7 @@ public final class TaskPanelModel {
             // A list that has more entries may hold it on a page that was not asked for.
             goneWork = isOpen || list.hasMore ? nil : work
         } catch {
-            guard isSame() else { return }
+            guard isSame(), error != .network(.cancelled) else { return }
             if case .server(let refusal) = error {
                 if refusal.status == 422 {
                     lookupRefusal = .refusedRepository(repo, reason: Self.reason(of: refusal))
@@ -523,8 +608,8 @@ public final class TaskPanelModel {
         guard isOpen else { return }
         let id = installation.id
         let health = sessions.health(id)
-        let failed = lastRequestFailed
-        watchTask = Task { [weak self] in await self?.keepListsFresh(id: id, health: health, failed: failed) }
+        let failure = lastFailure
+        watchTask = Task { [weak self] in await self?.keepListsFresh(id: id, health: health, failure: failure) }
         startSlowTimer()
     }
 
@@ -532,45 +617,52 @@ public final class TaskPanelModel {
         startWatching()
     }
 
-    /// Asks for the lists again when the Yak becomes ready, and after a failure with growing pauses (5, 10, 20, then
-    /// every 30 seconds), until the window closes.
-    private func keepListsFresh(id: UUID, health: InstallationHealth, failed: Bool) async {
+    /// Asks for the lists again when the Yak becomes ready, while it does not answer, and after a request that gave no
+    /// lists once a pause is over: what Yak asked for, else 5, 10, 20, then every 30 seconds. The failure itself does
+    /// not end the pause; a change to ready does (so does the return of the network). One request at a time.
+    private func keepListsFresh(id: UUID, health: InstallationHealth, failure: APIFailure?) async {
         var health = health
-        var failures = 0
-        var force = false
-        var pause: Duration? = failed ? Self.retryDelays[0] : nil
-        failures = failed ? 1 : 0
+        var failures = failure == nil ? 0 : 1
+        var pause = failure.map { Self.retryDelay(after: $0, failures: 0) }
         while !Task.isCancelled, id == installation.id {
             if let delay = pause {
-                await Self.pause(delay, clock: clock, sessions: sessions, id: id, health: health)
+                await Self.pause(delay, clock: clock, sessions: sessions, id: id)
                 pause = nil
             }
             guard !Task.isCancelled, id == installation.id else { return }
             let now = sessions.health(id)
-            if now != health {
-                if now == .ready { force = true }
-                health = now
-            }
-            guard health == .ready || health == .notAnswering, options == nil || lastRequestFailed || force else {
+            let becameReady = now == .ready && health != .ready
+            health = now
+            guard health == .ready || health == .notAnswering,
+                options == nil || lastFailure != nil || health == .notAnswering || becameReady
+            else {
                 await Self.waitForChange(sessions: sessions, id: id, from: health)
                 continue
             }
-            force = false
-            if await refresh() {
+            switch await refresh() {
+            case .lists:
                 failures = 0
-            } else {
-                pause = Self.retryDelays[min(failures, Self.retryDelays.count - 1)]
+            case .none(let failure):
+                pause = Self.retryDelay(after: failure, failures: failures)
                 failures += 1
+            case .dropped:
+                pause = Self.retryDelays[0]
             }
         }
     }
 
-    private static func pause(
-        _ delay: Duration, clock: any YakClock, sessions: QuickSessions, id: UUID, health: InstallationHealth
-    ) async {
+    /// Waits for `delay`, or, when the Yak is not ready, for the change to ready.
+    private static func pause(_ delay: Duration, clock: any YakClock, sessions: QuickSessions, id: UUID) async {
+        let isReady = sessions.health(id) == .ready
         await withTaskGroup(of: Void.self) { group in
             group.addTask { try? await clock.sleep(for: delay) }
-            group.addTask { await waitForChange(sessions: sessions, id: id, from: health) }
+            if !isReady {
+                group.addTask {
+                    while !Task.isCancelled, await sessions.health(id) != .ready {
+                        await waitForChange(sessions: sessions, id: id, from: await sessions.health(id))
+                    }
+                }
+            }
             await group.next()
             group.cancelAll()
         }
@@ -636,7 +728,7 @@ public final class TaskPanelModel {
             do { try await clock.sleep(for: Self.saveDelay) } catch { return }
             await self?.run {
                 await $0.ensureLoaded()
-                await $0.writeDraft()
+                if !(await $0.writeDraft()) { $0.saveFailed = true }
             }
         }
     }
@@ -663,15 +755,20 @@ public final class TaskPanelModel {
         let target = installation
         let cache = cache(target.id)
         var stored = await cache.composerDraft(.newThread)
-        var isSubmitted = false
-        if let draft = stored, draft.wasSubmitted == true, let key = draft.sendKey {
-            let outbox = await sessions.session(target.id)?.outbox()
-            if await outbox?.items().contains(where: { $0.id == key }) == true {
+        var submitted: String?
+        var isUnchangedOnDisk = false
+        if let draft = stored, let digest = draft.submittedDigest {
+            submitted = digest
+            isUnchangedOnDisk =
+                digest
+                == SubmittedDigest.of(text: draft.text, newThread: draft.newThread, attachments: draft.attachments)
+            if isUnchangedOnDisk, let key = draft.sendKey,
+                await sessions.session(target.id)?.outbox()?.items().contains(where: { $0.id == key }) == true
+            {
                 // The outbox has it: it is being sent, and the draft is a leftover.
-                await cache.saveComposerDraft(nil, for: .newThread)
+                _ = await write(target.id) { nil }
                 stored = nil
-            } else {
-                isSubmitted = true
+                submitted = nil
             }
         }
         // Nothing awaits from here to the end: what was typed while the draft was read is whatever `text` holds now.
@@ -683,40 +780,62 @@ public final class TaskPanelModel {
         isApplying = false
         sendKey = stored?.sendKey ?? sendKey
         buildForm(saved: stored?.newThread ?? (isWindowEmpty ? nil : form.draft))
-        if isSubmitted { submittedContent = content }
+        // Unchanged since it was submitted, the draft is judged by what it holds now; otherwise by what it held.
+        let isUnchanged = isUnchangedOnDisk && text == saved && attachments == stored?.attachments
+        submittedDigest = submitted.map { isUnchanged ? digestOfContent : $0 }
         loadedFor = target.id
-        if !typed.isEmpty, !saved.isEmpty { await writeDraft() }
+        if !typed.isEmpty, !saved.isEmpty, !(await writeDraft()) { saveFailed = true }
+    }
+
+    /// Writes the draft of `id` as `draft` gives it, and reports true only when that is on disk and `draft` gives the
+    /// same after the write. When the window changed during the write, it is written again.
+    private func write(_ id: UUID, _ draft: () -> ComposerDraft?) async -> Bool {
+        let cache = cache(id)
+        while true {
+            let wanted = draft()
+            guard await cache.writeComposerDraft(wanted, for: .newThread) else { return false }
+            if draft() == wanted { return true }
+        }
+    }
+
+    /// What the window holds as a draft, or nil when there is nothing to keep.
+    private func currentDraft() -> ComposerDraft? {
+        let fresh = NewThreadForm(options: options, saved: nil, lastUsedRepo: lastRepository, linkRepo: nil)
+        guard !isWindowEmpty || form.draft != fresh.draft else { return nil }
+        return ComposerDraft(
+            text: text, model: form.model, effort: nil, sendKey: sendKey, attachments: attachments,
+            newThread: form.draft, submittedDigest: submittedDigest)
     }
 
     /// Writes what the window holds to the draft of its installation, or removes the draft when there is nothing to
-    /// keep. Nothing is written for an installation that was removed.
-    private func writeDraft() async {
+    /// keep. True when it is on disk and equal to the window. Nothing is written for an installation that was removed.
+    @discardableResult
+    private func writeDraft() async -> Bool {
         saveTask?.cancel()
         saveTask = nil
-        guard loadedFor == installation.id, !isRemoved else { return }
-        let fresh = NewThreadForm(options: options, saved: nil, lastUsedRepo: lastRepository, linkRepo: nil)
-        let hasContent = !isWindowEmpty || form.draft != fresh.draft
-        await store(hasContent ? content : nil, key: sendKey, submitted: submittedContent != nil)
+        let id = installation.id
+        guard loadedFor == id, !isRemoved else { return true }
+        return await write(id) { [self] in currentDraft() }
     }
 
     private var content: Content { Content(text: text, newThread: form.draft, attachments: attachments) }
 
-    private func store(_ content: Content?, key: UUID?, submitted: Bool) async {
-        let draft = content.map {
-            ComposerDraft(
-                text: $0.text, model: form.model, effort: nil, sendKey: key, attachments: $0.attachments,
-                newThread: $0.newThread, wasSubmitted: submitted ? true : nil)
-        }
-        await cache(installation.id).saveComposerDraft(draft, for: .newThread)
+    private var digestOfContent: String { Self.digest(content) }
+
+    private static func digest(_ content: Content) -> String {
+        SubmittedDigest.of(text: content.text, newThread: content.newThread, attachments: content.attachments)
     }
 
     // MARK: Start
 
-    /// Writes the task to the outbox on disk and reports only then. It waits at most `settleTimeout` for a session that
-    /// is still starting, with the window locked. It works on the installation, session, lists, choices, text, files
-    /// and key of the moment its turn comes and nothing read later. The key is in the draft, marked as submitted,
-    /// before the send, so a start repeated after a crash uses the same key and the server takes the task once; a
-    /// draft that was edited since gets a new key.
+    /// Writes the task to the outbox on disk and reports only then. Its first step writes the draft. Everything it then
+    /// waits for together (a session that is still starting, lists, the access checks of extra repositories) gets at
+    /// most `settleTimeout`, with the window locked; a Yak that is offline or does not answer is not asked for access,
+    /// and a check without an answer does not stop the task: the server decides. It works on the installation, session,
+    /// lists, choices, text, files and key of the moment its turn comes, and does nothing when the installation or the
+    /// text are not the ones the person saw when pressing. The digest of the content is in the draft before the send,
+    /// so a start repeated after a crash uses the same key and the server takes the task once; a content that was
+    /// edited since gets a new key.
     public func start() async -> StartResult {
         guard !isStarting else { return .stayedOpen }
         isStarting = true
@@ -724,19 +843,24 @@ public final class TaskPanelModel {
         startWasPressed = true
         saveFailed = false
         startFailure = nil
-        let result = await run { await $0.performStart() }
+        let seen = (id: installation.id, text: text, wasLoaded: loadedFor == installation.id)
+        let result = await run { await $0.performStart(seen: seen) }
         isStarting = false
         isLocked = false
         return result
     }
 
-    private func performStart() async -> StartResult {
+    private func performStart(seen: (id: UUID, text: String, wasLoaded: Bool)) async -> StartResult {
         await ensureLoaded()
-        saveTask?.cancel()
-        saveTask = nil
+        guard installation.id == seen.id, !seen.wasLoaded || text == seen.text else { return .stayedOpen }
+        let deadline = ContinuousClock.now + settleTimeout
+        if !(await writeDraft()) { saveFailed = true }
         // Only Yak's own answer may say that a choice is gone, so lists from disk with a missing choice are asked for
         // again before the task is judged.
-        if sessions.health(installation.id) != .starting, !listsAreFresh, selectionIsMissing { await refresh() }
+        if sessions.health(installation.id) != .starting, !listsAreFresh, selectionIsMissing {
+            _ = requestLists()
+            await wait(until: deadline) { inFlight?.id == installation.id }
+        }
         let target = installation
         let id = target.id
         let snapshot = content
@@ -749,13 +873,11 @@ public final class TaskPanelModel {
             startFailure = isRemoved ? nil : .stillLoading
             return .stayedOpen
         }
-        var health = sessions.health(id)
+        await wait(until: deadline) { sessions.health(id) == .starting }
+        let health = sessions.health(id)
         if health == .starting {
-            health = await settle(id)
-            if health == .starting {
-                startFailure = .stillLoading
-                return .stayedOpen
-            }
+            startFailure = .stillLoading
+            return .stayedOpen
         }
         let blocking = PanelNotice.resolve(
             health: health, installationName: target.name, options: options, hasWaitedLong: false, form: form,
@@ -763,10 +885,9 @@ public final class TaskPanelModel {
             pinned: pinnedNotice, listsAreFresh: isFresh, goneWork: goneNotice)
         if blocking?.blocksStart == true { return .stayedOpen }
         guard let options, let draft = form.draft else { return .stayedOpen }
-        var access: [String: RepositoryAccess] = [:]
-        for extra in form.extraRepositories where access[extra.repo] == nil {
-            if let answer = try? await session.repositoryAccess(extra.repo) { access[extra.repo] = answer }
-        }
+        let extras = Array(Set(form.extraRepositories.map(\.repo)))
+        let access =
+            health == .ready ? await accessAnswers(for: extras, session: session, until: deadline) : [:]
         let isListed = options.repos.contains { $0.slug == draft.repo }
         let problem = form.problem(text: snapshot.text, options: isListed || isFresh ? options : nil, access: access)
         if case .extraRepositoryRefused(let slug, let reason)? = problem {
@@ -779,20 +900,29 @@ public final class TaskPanelModel {
         }
         var key = sendKey ?? UUID()
         var files = snapshot.attachments
-        if let submittedContent, submittedContent != snapshot {
-            // The server may know the old key already, with the old text.
+        if let submittedDigest, submittedDigest != Self.digest(snapshot) {
+            // The server may know the old key already, with the old content.
             key = UUID()
             guard let moved = await copyFiles(to: target, as: key, attachments: files) else {
-                saveFailed = true
+                if files.contains(where: isMissing) { startFailure = .filesMissing } else { saveFailed = true }
                 return .stayedOpen
             }
             files = moved
-            self.submittedContent = nil
+            isApplying = true
+            attachments = moved
+            isApplying = false
         }
         sendKey = key
         var marked = snapshot
         marked.attachments = files
-        await store(marked, key: key, submitted: true)
+        submittedDigest = Self.digest(marked)
+        let recorded = ComposerDraft(
+            text: marked.text, model: form.model, effort: nil, sendKey: key, attachments: files,
+            newThread: marked.newThread, submittedDigest: submittedDigest)
+        guard await cache(id).writeComposerDraft(recorded, for: .newThread) else {
+            saveFailed = true
+            return .stayedOpen
+        }
         do {
             let item = try await session.send(
                 OutboxDraft(
@@ -801,38 +931,63 @@ public final class TaskPanelModel {
             await finishStart(repo: draft.repo, session: session, options: options)
             return .started(item.id)
         } catch {
-            await store(marked, key: key, submitted: submittedContent != nil)
             if error == .notSaved { saveFailed = true } else { startFailure = .notAnswering(target.name) }
             return .stayedOpen
+        }
+    }
+
+    private func isMissing(_ attachment: OutboxAttachment) -> Bool {
+        ((try? files.read(attachment.path)) ?? nil) == nil
+    }
+
+    /// Waits while `condition` holds, but not past `deadline`.
+    private func wait(until deadline: ContinuousClock.Instant, while condition: () -> Bool) async {
+        while condition(), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    /// The answers to the access checks that come before `deadline`; the others are left out.
+    private func accessAnswers(for repos: [String], session: InstanceSession, until deadline: ContinuousClock.Instant)
+        async -> [String: RepositoryAccess]
+    {
+        guard !repos.isEmpty else { return [:] }
+        enum Check: Sendable {
+            case answered(String, RepositoryAccess?)
+            case timedOut
+        }
+        return await withTaskGroup(of: Check.self) { group in
+            for repo in repos {
+                group.addTask { .answered(repo, try? await session.repositoryAccess(repo)) }
+            }
+            group.addTask {
+                try? await Task.sleep(until: deadline, clock: .continuous)
+                return .timedOut
+            }
+            var answers: [String: RepositoryAccess] = [:]
+            var pending = repos.count
+            while pending > 0, let check = await group.next() {
+                guard case .answered(let repo, let answer) = check else { break }
+                answers[repo] = answer
+                pending -= 1
+            }
+            group.cancelAll()
+            return answers
         }
     }
 
     private func copyFiles(to target: Instance, as key: UUID, attachments: [OutboxAttachment]) async
         -> [OutboxAttachment]?
     {
-        guard !attachments.isEmpty else { return [] }
-        guard let session = sessions.session(target.id) else { return nil }
         var copies: [OutboxAttachment] = []
         for attachment in attachments {
-            guard let data = (try? files.read(attachment.path)) ?? nil,
-                let stored = try? await session.storeAttachment(
-                    data, fileName: attachment.fileName, contentType: attachment.contentType,
-                    reference: attachment.reference, sendKey: key)
-            else {
+            guard let stored = await copy(attachment, to: target, as: key) else {
                 for copy in copies { try? files.remove(copy.path) }
                 return nil
             }
             copies.append(stored)
         }
         return copies
-    }
-
-    private func settle(_ id: UUID) async -> InstallationHealth {
-        let deadline = ContinuousClock.now + settleTimeout
-        while sessions.health(id) == .starting, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-        return sessions.health(id)
     }
 
     /// The item is on disk: the draft goes, and the next window is empty with the same repository.
@@ -846,7 +1001,7 @@ public final class TaskPanelModel {
         attachments = []
         isApplying = false
         sendKey = nil
-        submittedContent = nil
+        submittedDigest = nil
         startWasPressed = false
         pinned = nil
         lookupRefusal = nil
@@ -863,7 +1018,10 @@ public final class TaskPanelModel {
     @discardableResult
     public func restore(_ item: OutboxItem) async -> Bool {
         guard !isStarting else { return false }
-        return await run { await $0.performRestore(item) }
+        let didRestore = await run { await $0.performRestore(item) }
+        // The lookup is a network request: it does not hold up the line.
+        if didRestore { await lookUpWork() }
+        return didRestore
     }
 
     private func performRestore(_ item: OutboxItem) async -> Bool {
@@ -874,12 +1032,16 @@ public final class TaskPanelModel {
         else { return false }
         let cache = cache(id)
         let former = await cache.composerDraft(.newThread)
+        let itemDigest = SubmittedDigest.of(text: item.text, newThread: draft, attachments: item.attachments)
         let restored = ComposerDraft(
             text: item.text, model: item.model, effort: nil, sendKey: item.id, attachments: item.attachments,
-            newThread: draft, wasSubmitted: true)
-        await cache.saveComposerDraft(restored, for: .newThread)
+            newThread: draft, submittedDigest: itemDigest)
+        guard await cache.writeComposerDraft(restored, for: .newThread) else {
+            saveFailed = true
+            return false
+        }
         guard case .taken(let taken) = await session.takeOutboxItem(item.id) else {
-            await cache.saveComposerDraft(former, for: .newThread)
+            _ = await cache.writeComposerDraft(former, for: .newThread)
             return false
         }
         // Nothing awaits until the content is in place: text typed during the awaits above stays, after the item's.
@@ -890,12 +1052,11 @@ public final class TaskPanelModel {
         isApplying = false
         sendKey = taken.id
         buildForm(saved: draft)
-        submittedContent = content
+        submittedDigest = typed.isEmpty ? digestOfContent : itemDigest
         pinned = nil
         lookupRefusal = nil
         if case .refused(let refusal) = taken.state { pinned = Self.notice(for: refusal, repo: draft.repo) }
-        await writeDraft()
-        await lookUpWork()
+        if !(await writeDraft()) { saveFailed = true }
         return true
     }
 

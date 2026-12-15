@@ -255,6 +255,7 @@ private let twoHost = "two.example.test"
         let two = try await harness.pair(twoHost)
         try harness.seedLists(two, panelOptions())
         await harness.sessions.start()
+        await harness.sessions.loadInstallations()
         await harness.saveDraft(two, ComposerDraft(text: "Update the docs"))
         await model.opened()
         model.text = "Fix the footer"
@@ -302,21 +303,28 @@ private let twoHost = "two.example.test"
         #expect(model.options?.repos.map(\.slug) == ["example/two"])
     }
 
-    @Test func anOlderAnswerAfterANewerOneIsDropped() async throws {
+    @Test func oneRequestForTheListsAtATime() async throws {
         let (harness, instance, _) = try await ready(seed: false)
         try harness.seedLists(instance, panelOptions(), age: .seconds(3600))
         let model = await harness.model(instance)
-        let old = Gate()
-        let newer = String(decoding: try JSONEncoder().encode(panelOptions(repos: ["example/newer"])), as: UTF8.self)
-        let older = String(decoding: try JSONEncoder().encode(panelOptions(repos: ["example/older"])), as: UTF8.self)
-        harness.transport.queue("options", [.gated(old, 200, older), .json(200, newer)])
+        let gate = Gate()
+        harness.transport.set(
+            "options",
+            .gated(
+                gate, 200,
+                String(decoding: try JSONEncoder().encode(panelOptions(repos: ["example/one"])), as: UTF8.self)))
         let first = Task { await model.opened() }
-        await waitUntil("the first request waits") { old.waitingCount == 1 }
-        await model.retry()
-        #expect(model.options?.repos.map(\.slug) == ["example/newer"])
-        old.open()
+        await waitUntil("the first request waits") { gate.waitingCount == 1 }
+        let again = Task { await model.retry() }
+        let second = Task { await model.opened() }
+        await Task.yield()
+        gate.open()
         await first.value
-        #expect(model.options?.repos.map(\.slug) == ["example/newer"])
+        await again.value
+        await second.value
+        #expect(harness.transport.count("options") == 1)
+        #expect(model.options?.repos.map(\.slug) == ["example/one"])
+        await model.closed()
     }
 
     @Test func theHealthFollowsWhatTheListRequestsSaw() async throws {
