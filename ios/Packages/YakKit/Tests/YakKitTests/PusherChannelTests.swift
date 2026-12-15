@@ -36,7 +36,7 @@ private func recordingAuthorizer(_ calls: AuthCallRecorder) -> ChannelAuthorizer
 
 private func confirmBoth(_ connection: FakeConnection, thread: String = threadID) async {
     await connection.serverSends(Frames.subscribed("private-thread.\(thread)"))
-    await connection.serverSends(Frames.subscribed("presence-thread-presence.\(thread)"))
+    await connection.serverSends(Frames.subscribed("presence-thread-viewing.\(thread)"))
 }
 
 private func eventJSON(sequence: Int) throws -> String {
@@ -290,9 +290,9 @@ private func serverFailure(_ status: Int) -> APIFailure {
         #expect(
             await calls.values == [
                 AuthCall(socketID: "1.1", channel: "private-thread.\(threadID)"),
-                AuthCall(socketID: "1.1", channel: "presence-thread-presence.\(threadID)"),
+                AuthCall(socketID: "1.1", channel: "presence-thread-viewing.\(threadID)"),
                 AuthCall(socketID: "2.2", channel: "private-thread.\(threadID)"),
-                AuthCall(socketID: "2.2", channel: "presence-thread-presence.\(threadID)"),
+                AuthCall(socketID: "2.2", channel: "presence-thread-viewing.\(threadID)"),
             ])
         #expect(await second.sent.allSatisfy { !$0.contains("reverb-key:1.1") })
         await confirmBoth(second)
@@ -320,7 +320,7 @@ private func serverFailure(_ status: Int) -> APIFailure {
                 as? [String: Any])
         let data = try #require(presence["data"] as? [String: String])
         #expect(data["channel_data"] == #"{"user_id":7}"#)
-        #expect(data["channel"] == "presence-thread-presence.\(threadID)")
+        #expect(data["channel"] == "presence-thread-viewing.\(threadID)")
         await realtime.stop()
     }
 
@@ -414,7 +414,7 @@ private func serverFailure(_ status: Int) -> APIFailure {
         let sent = await connection.sent
         #expect(sent[2] == #"{"event":"pusher:unsubscribe","data":{"channel":"private-thread.\#(threadID)"}}"#)
         #expect(
-            sent[3] == #"{"event":"pusher:unsubscribe","data":{"channel":"presence-thread-presence.\#(threadID)"}}"#)
+            sent[3] == #"{"event":"pusher:unsubscribe","data":{"channel":"presence-thread-viewing.\#(threadID)"}}"#)
         var count = 0
         for await _ in stream { count += 1 }  // returns only because the stream ended
         #expect(count >= 1)

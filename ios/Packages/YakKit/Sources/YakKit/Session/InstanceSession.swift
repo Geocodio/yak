@@ -364,8 +364,8 @@ public actor InstanceSession {
         desktopChannelWatcher = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await clock.sleep(for: Self.desktopChannelRecheckInterval) } catch { return }
-                guard let self, await self.recheckDesktopChannel(run: run) else { continue }
-                return
+                guard let self else { return }
+                if await self.recheckDesktopChannel(run: run) { return }
             }
         }
     }

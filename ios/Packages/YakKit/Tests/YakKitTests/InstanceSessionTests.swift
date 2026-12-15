@@ -125,7 +125,7 @@ private func establish(_ connection: FakeConnection, socketID: String = "1.1") a
 
 private func confirmBoth(_ connection: FakeConnection) async {
     await connection.serverSends(Frames.subscribed("private-thread.\(threadID)"))
-    await connection.serverSends(Frames.subscribed("presence-thread-presence.\(threadID)"))
+    await connection.serverSends(Frames.subscribed("presence-thread-viewing.\(threadID)"))
 }
 
 /// The engine publishes a snapshot once per frame on the injected clock, so the clock is stepped a

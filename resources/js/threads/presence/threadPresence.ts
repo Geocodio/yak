@@ -4,9 +4,7 @@ import type { PersonRef } from '@/types/people';
 import type { SharedProps } from '@/types/shared';
 import type { ThreadData } from '@/types/threads';
 import { getEcho } from '../realtime/echo';
-import { csrfToken } from '@/lib/csrfToken';
-import { update as updatePresenceAway } from '@/routes/threads/presence-away';
-import { createAwayReporter, watchPageAway } from './pageAway';
+import { watchViewing } from './pageAway';
 import { othersOf } from './people';
 import { createThreadPresence, type PresenceChannelLike, type PresenceSnapshot } from './presenceStore';
 
@@ -43,29 +41,22 @@ export function useJoinThreadPresence(threadId: string | null, knownPeople: Pers
 
     useEffect(() => (threadId === null ? undefined : threadPresence.join(threadId)), [threadId]);
 
-    // A page out of sight for a minute tells the server it is away, so the person may be notified. The page stays on
-    // the channel, so others still see them. A failed request leaves the person counted as viewing nothing more than
-    // before: the server then notifies, which is the safe side.
+    // The viewing channel is what the server reads before it notifies: a page is on it while shown and leaves after a
+    // minute hidden, and a failed join leaves the person unlisted, so they are notified. The presence channel stays.
     useEffect(() => {
-        if (threadId === null) {
+        const echo = getEcho();
+
+        if (threadId === null || echo === null) {
             return undefined;
         }
 
-        const reporter = createAwayReporter((away) => {
-            void fetch(updatePresenceAway.url(threadId), {
-                method: 'PUT',
-                credentials: 'same-origin',
-                keepalive: true,
-                headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ away }),
-            }).catch(() => undefined);
-        });
-        const stopWatching = watchPageAway(document, reporter.report);
+        const channelName = `thread-viewing.${threadId}`;
 
-        return () => {
-            stopWatching();
-            reporter.release();
-        };
+        return watchViewing(document, () => {
+            echo.join(channelName);
+
+            return () => echo.leave(channelName);
+        });
     }, [threadId]);
 }
 

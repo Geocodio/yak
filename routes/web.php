@@ -134,7 +134,6 @@ use App\Http\Controllers\Threads\ThreadMessageController;
 use App\Http\Controllers\Threads\ThreadNoteController;
 use App\Http\Controllers\Threads\ThreadPeopleController;
 use App\Http\Controllers\Threads\ThreadPlanController;
-use App\Http\Controllers\Threads\ThreadPresenceAwayController;
 use App\Http\Controllers\Threads\ThreadPullRequestController;
 use App\Http\Controllers\Threads\ThreadQueueController;
 use App\Http\Controllers\Threads\ThreadQueuedMessageController;
@@ -390,9 +389,6 @@ Route::middleware(['auth'])->group(function () {
     Route::get('threads/{thread}/agents/{agent:task_id}/log', [ThreadAgentController::class, 'log'])
         ->scopeBindings()
         ->name('threads.agents.log');
-    Route::put('threads/{thread}/presence-away', ThreadPresenceAwayController::class)
-        ->middleware('throttle:60,1')
-        ->name('threads.presence-away.update');
     Route::post('threads/{thread}/stop', [ThreadMessageController::class, 'stop'])
         ->middleware('thread.drive')
         ->name('threads.stop');

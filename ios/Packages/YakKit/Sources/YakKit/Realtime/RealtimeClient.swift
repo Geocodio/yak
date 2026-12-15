@@ -303,11 +303,11 @@ public actor RealtimeClient {
     // MARK: - Thread channels
 
     private static func channelNames(for thread: String) -> [String] {
-        ["private-thread.\(thread)", "presence-thread-presence.\(thread)"]
+        ["private-thread.\(thread)", "presence-thread-viewing.\(thread)"]
     }
 
     private static func thread(forChannel channel: String) -> String? {
-        for prefix in ["private-thread.", "presence-thread-presence."] where channel.hasPrefix(prefix) {
+        for prefix in ["private-thread.", "presence-thread-viewing."] where channel.hasPrefix(prefix) {
             let id = String(channel.dropFirst(prefix.count))
             return id.isEmpty ? nil : id
         }

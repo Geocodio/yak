@@ -78,7 +78,7 @@ How a notification gets to the Mac:
 4. Yak Quick shows a macOS notification, named with its installation when more than one is signed in.
 5. A click opens `yak-desktop://open?installation=...&path=...#card-...`; the main window focuses the thread's tab, or opens one, and scrolls to the card.
 
-Presence rule: a thread page in the main window joins `presence-thread-presence.{id}` like any browser tab, and the server holds back a notification while someone is viewing the thread. A page that has been hidden for a minute (background tab, hidden or minimized window, covered window) tells the server it is away and no longer stops notifications; it stays on the channel, so others still see you, and counts as viewing again the moment it shows.
+Presence rule: a thread page in the main window joins `presence-thread-presence.{id}` like any browser tab and stays on it, so others see you. It also joins `presence-thread-viewing.{id}` while it is shown, and the server holds back a notification while the person is on that channel. A page that has been hidden for a minute (background tab, hidden or minimized window, covered window) leaves the viewing channel, so a hidden page no longer stops notifications; it joins again the moment it shows.
 
 By hand: the notification items under "To check by hand" below, run on a Mac with a signed build and a real account.
 

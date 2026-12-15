@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createAwayReporter, watchPageAway } from './pageAway.ts';
+import { watchPageAway, watchViewing } from './pageAway.ts';
 
 function fake() {
     const state = { visibilityState: 'visible', listener: null, timers: [], calls: [] };
@@ -55,27 +55,51 @@ test('stopping cancels the timer and removes the listener', () => {
     assert.equal(f.state.listener, null);
 });
 
-test('the reporter sends a change only, and release clears a flag that is still set', () => {
-    const sent = [];
-    const reporter = createAwayReporter((away) => sent.push(away));
-    reporter.report(false);
-    reporter.report(true);
-    reporter.report(true);
-    reporter.release();
-    reporter.release();
+test('joins while shown, leaves after the delay hidden, and joins again at once when shown', () => {
+    const f = fake();
+    const log = [];
+    watchViewing(f.target, () => (log.push('join'), () => log.push('leave')), 60_000, f.timers);
+    assert.deepEqual(log, ['join']);
 
-    assert.deepEqual(sent, [true, false]);
+    f.change('hidden');
+    assert.deepEqual(log, ['join']);
+
+    f.state.timers[0].callback();
+    assert.deepEqual(log, ['join', 'leave']);
+
+    f.change('visible');
+    assert.deepEqual(log, ['join', 'leave', 'join']);
 });
 
-test('a thread change while the timer runs cancels it and sends nothing for the old thread', () => {
+test('a page shown again before the delay never leaves', () => {
     const f = fake();
-    const sent = [];
-    const reporter = createAwayReporter((away) => sent.push(away));
-    const stop = watchPageAway(f.target, reporter.report, 60_000, f.timers);
+    const log = [];
+    watchViewing(f.target, () => (log.push('join'), () => log.push('leave')), 60_000, f.timers);
+    f.change('hidden');
+    f.change('visible');
+
+    assert.deepEqual(log, ['join']);
+});
+
+test('a page that opens hidden joins only once shown', () => {
+    const f = fake();
+    f.state.visibilityState = 'hidden';
+    const log = [];
+    watchViewing(f.target, () => (log.push('join'), () => log.push('leave')), 60_000, f.timers);
+    assert.deepEqual(log, []);
+
+    f.change('visible');
+    assert.deepEqual(log, ['join']);
+});
+
+test('stopping leaves a joined page and cancels the timer', () => {
+    const f = fake();
+    const log = [];
+    const stop = watchViewing(f.target, () => (log.push('join'), () => log.push('leave')), 60_000, f.timers);
     f.change('hidden');
     stop();
-    reporter.release();
 
-    assert.deepEqual(sent, []);
+    assert.deepEqual(log, ['join', 'leave']);
     assert.equal(f.state.timers[0].live, false);
+    assert.equal(f.state.listener, null);
 });

@@ -144,28 +144,27 @@ test('clears the typing line when the teammate leaves', async ({ yak, join, page
     await expect(typing(page)).toHaveCount(0);
 });
 
-test('a page hidden for a minute tells the server it is away and stays on the channel', async ({ yak, page }) => {
-    const channel = 'presence-thread-presence.thread01';
-    const away = '/threads/thread01/presence-away';
+test('a page hidden for a minute leaves the viewing channel but stays on the presence channel', async ({ yak, page }) => {
+    const presence = 'presence-thread-presence.thread01';
+    const viewing = 'presence-thread-viewing.thread01';
     const setVisibility = (state: 'hidden' | 'visible') =>
         page.evaluate((value) => {
             Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value });
             document.dispatchEvent(new Event('visibilitychange'));
         }, state);
-    yak.answer('PUT', away, { status: 204 });
     await openTeam(yak);
-    await expect.poll(() => yak.live.hasSubscriber(channel)).toBe(true);
-    expect(yak.sentTo('PUT', away)).toEqual([]);
+    await expect.poll(() => yak.live.hasSubscriber(presence)).toBe(true);
+    await expect.poll(() => yak.live.hasSubscriber(viewing)).toBe(true);
 
     await setVisibility('hidden');
     await page.clock.runFor(59_000);
-    expect(yak.sentTo('PUT', away)).toEqual([]);
+    expect(yak.live.hasSubscriber(viewing)).toBe(true);
 
     await page.clock.runFor(1_000);
-    expect((await yak.waitForSent('PUT', away)).body).toEqual({ away: true });
-    expect(yak.live.hasSubscriber(channel)).toBe(true);
+    await expect.poll(() => yak.live.hasSubscriber(viewing)).toBe(false);
+    expect(yak.live.hasSubscriber(presence)).toBe(true);
 
     await setVisibility('visible');
-    expect((await yak.waitForSent('PUT', away, 2)).body).toEqual({ away: false });
-    expect(yak.live.hasSubscriber(channel)).toBe(true);
+    await expect.poll(() => yak.live.hasSubscriber(viewing)).toBe(true);
+    expect(yak.live.hasSubscriber(presence)).toBe(true);
 });

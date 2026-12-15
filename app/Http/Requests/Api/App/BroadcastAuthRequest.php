@@ -18,7 +18,7 @@ class BroadcastAuthRequest extends FormRequest
     {
         return [
             'socket_id' => ['required', 'string', 'max:64', 'regex:/^\d+\.\d+$/'],
-            'channel_name' => ['required', 'string', 'max:200', 'regex:/^((private-thread|presence-thread-presence)\.[0-9a-z]{8}|private-desktop\.[1-9][0-9]{0,17})$/'],
+            'channel_name' => ['required', 'string', 'max:200', 'regex:/^((private-thread|presence-thread-presence|presence-thread-viewing)\.[0-9a-z]{8}|private-desktop\.[1-9][0-9]{0,17})$/'],
         ];
     }
 }

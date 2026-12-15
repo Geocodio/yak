@@ -32,17 +32,17 @@ it('lets only the owner onto the channels of a private thread', function (string
 
     authorizeChannel($owner, $channelPrefix . $thread->public_id)->assertOk();
     authorizeChannel(User::factory()->create(), $channelPrefix . $thread->public_id)->assertForbidden();
-})->with(['private-thread.', 'presence-thread-presence.']);
+})->with(['private-thread.', 'presence-thread-presence.', 'presence-thread-viewing.']);
 
 it('answers a missing thread like a hidden one', function (string $channelPrefix) {
     authorizeChannel(User::factory()->create(), $channelPrefix . 'zzzzzzzz')->assertForbidden();
-})->with(['private-thread.', 'presence-thread-presence.']);
+})->with(['private-thread.', 'presence-thread-presence.', 'presence-thread-viewing.']);
 
 it('opens a team thread to any signed-in user', function (string $channelPrefix) {
     $thread = Thread::factory()->create();
 
     authorizeChannel(User::factory()->create(), $channelPrefix . $thread->public_id)->assertOk();
-})->with(['private-thread.', 'presence-thread-presence.']);
+})->with(['private-thread.', 'presence-thread-presence.', 'presence-thread-viewing.']);
 
 it('shares the person reference and no email in the presence payload', function () {
     $user = User::factory()->create();

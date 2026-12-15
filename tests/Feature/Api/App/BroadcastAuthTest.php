@@ -134,7 +134,7 @@ it('signs private and presence channels for a share recipient', function () {
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $recipient->id]);
     $headers = phoneHeadersFor($recipient);
 
-    foreach (['private-thread.', 'presence-thread-presence.'] as $prefix) {
+    foreach (['private-thread.', 'presence-thread-presence.', 'presence-thread-viewing.'] as $prefix) {
         $this->postJson(BROADCAST_AUTH_PATH, ['socket_id' => '1234.5678', 'channel_name' => $prefix . $thread->public_id], $headers)
             ->assertOk()->assertJsonStructure(['auth']);
     }

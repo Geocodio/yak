@@ -33,6 +33,20 @@ Broadcast::channel('desktop.{deviceId}', function (User $user, string $deviceId)
         && (string) $device->id === $deviceId;
 });
 
+/**
+ * Who has the thread on screen right now: a page joins while it is shown and leaves after a minute hidden. The push
+ * check reads this channel, so several tabs count while any is shown and a closed tab drops at once.
+ */
+Broadcast::channel('thread-viewing.{threadPublicId}', function (User $user, string $threadPublicId): array|false {
+    $thread = Thread::withoutGlobalScopes()->where('public_id', $threadPublicId)->first();
+
+    if ($thread === null || ! app(ThreadAccess::class)->canSee($user, $thread)) {
+        return false;
+    }
+
+    return ['id' => $user->id, 'name' => $user->name];
+});
+
 Broadcast::channel('thread-presence.{threadPublicId}', function (User $user, string $threadPublicId): array|false {
     $thread = Thread::withoutGlobalScopes()->where('public_id', $threadPublicId)->first();
 

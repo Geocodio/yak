@@ -35,17 +35,28 @@ export function watchPageAway(target: VisibilityTarget, onAway: (away: boolean) 
 }
 
 /**
- * Reports a page's away state for one thread to the server. Only a change is sent, so a page that is visible when it
- * mounts sends nothing, and `release` clears a flag that is still set when the page or the thread goes.
+ * Keeps a page on the thread's viewing channel while it is shown: `join` runs when the page is visible and returns
+ * the function that leaves, which runs after the page has been hidden for `delayMs` and when the watch stops.
  */
-export function createAwayReporter(send: (away: boolean) => void): { report: (away: boolean) => void; release: () => void } {
-    let isAway = false;
-    const report = (away: boolean): void => {
-        if (away !== isAway) {
-            isAway = away;
-            send(away);
-        }
-    };
+export function watchViewing(target: VisibilityTarget, join: () => () => void, delayMs = AWAY_AFTER_MS, timers: Pick<typeof globalThis, 'setTimeout' | 'clearTimeout'> = globalThis): () => void {
+    let leave: (() => void) | null = null;
+    const stopWatching = watchPageAway(
+        target,
+        (away) => {
+            if (away) {
+                leave?.();
+                leave = null;
+            } else if (leave === null) {
+                leave = join();
+            }
+        },
+        delayMs,
+        timers,
+    );
 
-    return { report, release: () => report(false) };
+    return () => {
+        stopWatching();
+        leave?.();
+        leave = null;
+    };
 }
