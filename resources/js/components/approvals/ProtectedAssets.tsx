@@ -2,7 +2,7 @@ import { Badge, Button } from '@geocodio/console-ui';
 import { useForm } from '@inertiajs/react';
 import { FilePen, ShieldAlert, Sparkles } from 'lucide-react';
 import { Callout } from '@/components/approvals/Callout';
-import type { ApprovalConcerns, ApprovalGithub, ApprovalsRepository } from '@/types/approvals';
+import type { ApprovalConcerns, ApprovalsRepository } from '@/types/approvals';
 
 const FILE = '.yak/risk-profile.yml';
 
@@ -16,8 +16,7 @@ function DraftConcernsButton({ url }: { url: string }) {
     );
 }
 
-export function ProtectedAssets({ repository, concerns, github }: { repository: ApprovalsRepository; concerns: ApprovalConcerns; github: ApprovalGithub | undefined }) {
-    const pullRequest = github?.concernsPullRequest ?? null;
+export function ProtectedAssets({ repository, concerns, pullRequest }: { repository: ApprovalsRepository; concerns: ApprovalConcerns; pullRequest: { number: number; url: string } | null }) {
     const isReady = concerns.state === 'ready';
 
     return (

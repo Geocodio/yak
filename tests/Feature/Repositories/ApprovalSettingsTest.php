@@ -1,11 +1,16 @@
 <?php
 
-use App\Http\Resources\ApprovalSettingsPageData;
+use App\Jobs\RefreshRemoteReadJob;
+use App\Jobs\Repositories\ArmApprovalsJob;
+use App\Models\ActionRun;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\ReviewApprovalPolicy;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia;
 
 function fakeBranchProtection(bool $hasChecks): void
@@ -33,10 +38,11 @@ function settingsShadowReview(Repository $repository, array $assessment, int $da
     ]);
 }
 
-it('shows the approval settings page', function () {
+it('shows the approval settings page from stored data and queues the GitHub reads', function () {
     $repository = Repository::factory()->create();
     fakeYakFiles([]);
-    fakeBranchProtection(true);
+    Queue::fake();
+    Http::preventStrayRequests();
 
     $this->actingAs(User::factory()->create())->get(route('repos.approvals.show', $repository))
         ->assertInertia(fn (AssertableInertia $page) => $page
@@ -45,23 +51,49 @@ it('shows the approval settings page', function () {
             ->where('approval.mode', 'shadow')
             ->where('approval.changedBy', null)
             ->where('approval.changedAt', null)
-            ->missing('github')
-            ->loadDeferredProps('approvals-github', fn (AssertableInertia $reload) => $reload
-                ->where('github.requiredChecks', 'present')
-                ->where('github.concernsPullRequest', null)));
+            ->where('requiredChecks.state', 'loading')
+            ->where('repositoryHolds.state', 'loading')
+            ->where('repositoryHolds.data', null)
+            ->where('concernsPullRequest.state', 'loading')
+            ->where('actionRuns', []));
+
+    Http::assertNothingSent();
+    Queue::assertPushed(RefreshRemoteReadJob::class, fn (RefreshRemoteReadJob $job): bool => $job->key === "repo:{$repository->id}:required-checks");
+    Queue::assertPushed(RefreshRemoteReadJob::class, fn (RefreshRemoteReadJob $job): bool => $job->key === "repo:{$repository->id}:concerns-pr");
 });
 
-it('reports unknown required checks when GitHub fails', function () {
+it('shows the required checks and the repository holds once the read has run', function () {
+    $repository = Repository::factory()->create();
+    fakeYakFiles([]);
+    fakeBranchProtection(true);
+
+    $user = User::factory()->create();
+    $this->actingAs($user)->get(route('repos.approvals.show', $repository));
+
+    $this->actingAs($user)->get(route('repos.approvals.show', $repository))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('requiredChecks.state', 'ready')
+            ->where('requiredChecks.data.present', true)
+            ->where('requiredChecks.data.names', ['ci'])
+            ->where('repositoryHolds.data', [ReviewApprovalPolicy::CONCERNS_MISSING])
+            ->where('concernsPullRequest.data.pullRequest', null));
+});
+
+it('reports unreachable branch protection when GitHub fails', function () {
     $repository = Repository::factory()->create();
     fakeYakFiles([]);
     fakeBranchProtectionFailure();
     Exceptions::fake();
 
-    $this->actingAs(User::factory()->create())->get(route('repos.approvals.show', $repository))
+    $user = User::factory()->create();
+    $this->actingAs($user)->get(route('repos.approvals.show', $repository));
+
+    $this->actingAs($user)->get(route('repos.approvals.show', $repository))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->loadDeferredProps('approvals-github', fn (AssertableInertia $reload) => $reload
-                ->where('github.requiredChecks', 'unknown')));
+            ->where('requiredChecks.state', 'unreachable')
+            ->where('requiredChecks.data', null)
+            ->where('repositoryHolds.data', null));
 });
 
 it('lists version 2 concerns', function () {
@@ -98,25 +130,58 @@ it('saves a level and records who changed it', function () {
         ->and(session('success'))->toContain('DEFCON 3 ROUND HOUSE');
 });
 
+it('answers an arm request at once and queues the branch protection check', function () {
+    $repository = Repository::factory()->create();
+    Queue::fake();
+    Http::preventStrayRequests();
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
+        ->assertSessionHasNoErrors();
+
+    Http::assertNothingSent();
+    Queue::assertPushed(ArmApprovalsJob::class, fn (ArmApprovalsJob $job): bool => $job->level === 2);
+    expect($repository->refresh()->approval_level)->toBe(1)
+        ->and(ActionRun::query()->where('kind', 'arm-approvals')->value('status'))->toBe('pending');
+});
+
+it('joins a pending arm run instead of queuing a second job', function () {
+    $repository = Repository::factory()->create();
+    Queue::fake();
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce']);
+    $this->actingAs($user)->put(route('repos.approvals.update', $repository), ['level' => 3, 'mode' => 'enforce'])
+        ->assertSessionHas('error');
+
+    Queue::assertPushed(ArmApprovalsJob::class, 1);
+});
+
 it('arms when the branch has required checks', function () {
     $repository = Repository::factory()->create();
     fakeBranchProtection(true);
+    $user = User::factory()->create();
 
-    $this->actingAs(User::factory()->create())->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
+    $this->actingAs($user)->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
         ->assertSessionHasNoErrors();
 
+    $run = ActionRun::query()->where('kind', 'arm-approvals')->firstOrFail();
     expect($repository->refresh()->approval_mode)->toBe('enforce')
-        ->and(session('success'))->toContain('armed');
+        ->and($repository->approval_changed_by_user_id)->toBe($user->id)
+        ->and($run->status)->toBe('done')
+        ->and($run->result['message'])->toBe('DEFCON 2 FAST PACE, armed is live.');
 });
 
 it('refuses to arm without required checks', function () {
     $repository = Repository::factory()->create();
     fakeBranchProtection(false);
 
-    $this->actingAs(User::factory()->create())->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
-        ->assertSessionHasErrors('mode');
+    $this->actingAs(User::factory()->create())->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce']);
 
-    expect($repository->refresh()->approval_level)->toBe(1)
+    $run = ActionRun::query()->where('kind', 'arm-approvals')->firstOrFail();
+    expect($run->status)->toBe('failed')
+        ->and($run->message)->toBe('Arming is locked: main has no required status checks.')
+        ->and($repository->refresh()->approval_level)->toBe(1)
         ->and($repository->approval_changed_at)->toBeNull();
 });
 
@@ -130,24 +195,34 @@ it('arms without requiring stale approval dismissal', function () {
     expect($repository->refresh()->approval_level)->toBe(2);
 });
 
-it('treats a 403 from the branch as unknown, not missing', function () {
+it('treats a 403 from the branch as an unreadable protection, not missing checks', function () {
     $repository = Repository::factory()->create();
     configureFakeGitHubApp();
     Http::fake(gitHubTokenFake() + ['api.github.com/repos/*/branches/*' => Http::response(['message' => 'Resource not accessible by integration'], 403)]);
     Exceptions::fake();
 
-    expect(ApprovalSettingsPageData::github($repository)['requiredChecks'])->toBe('unknown');
+    $this->actingAs(User::factory()->create())->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce']);
+
+    expect(ActionRun::query()->where('kind', 'arm-approvals')->value('message'))->toBe('Could not check branch protection on GitHub. Try again.');
 });
 
-it('refuses to arm when GitHub fails', function () {
+it('refuses to arm when GitHub fails and lets a retry start a new run', function () {
     $repository = Repository::factory()->create();
     fakeBranchProtectionFailure();
     Exceptions::fake();
+    $user = User::factory()->create();
 
-    $this->actingAs(User::factory()->create())->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
-        ->assertSessionHasErrors('mode');
+    $this->actingAs($user)->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce']);
 
-    expect($repository->refresh()->approval_level)->toBe(1);
+    expect($repository->refresh()->approval_level)->toBe(1)
+        ->and(ActionRun::query()->where('kind', 'arm-approvals')->value('status'))->toBe('failed');
+
+    Http::swap(new Factory);
+    fakeBranchProtection(true);
+    $this->actingAs($user)->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce']);
+
+    expect($repository->refresh()->approval_mode)->toBe('enforce')
+        ->and(ActionRun::query()->where('kind', 'arm-approvals')->count())->toBe(2);
 });
 
 it('stores level 1 as shadow', function () {
@@ -199,8 +274,7 @@ it('still refuses to arm while GitHub is down', function () {
     fakeBranchProtectionFailure();
     Exceptions::fake();
 
-    $this->actingAs(User::factory()->create())->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
-        ->assertSessionHasErrors('mode');
+    $this->actingAs(User::factory()->create())->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce']);
 
     expect($repository->fresh()->approval_mode)->toBe('shadow');
 });

@@ -24,8 +24,8 @@ test.describe('the .yak files', () => {
 
     test('shows a running setup instead of offering a second one', async ({ yak, page }) => {
         await yak.open(general, (props) => {
-            props.yakConfig.setupStatus = 'running';
-            props.yakConfig.setupRunUrl = '/repos/acme/site/runs/r3nn1ng1';
+            props.yakConfig.data.setupStatus = 'running';
+            props.yakConfig.data.setupRunUrl = '/repos/acme/site/runs/r3nn1ng1';
         });
 
         await expect(page.getByText('Setup is running')).toBeVisible();
@@ -36,8 +36,8 @@ test.describe('the .yak files', () => {
     test('opens the running setup from the strip', async ({ yak, page }) => {
         yak.serve('repositories/runs/running');
         await yak.open(general, (props) => {
-            props.yakConfig.setupStatus = 'running';
-            props.yakConfig.setupRunUrl = '/repos/acme/site/runs/r3nn1ng1';
+            props.yakConfig.data.setupStatus = 'running';
+            props.yakConfig.data.setupRunUrl = '/repos/acme/site/runs/r3nn1ng1';
         });
 
         await page.getByTestId('yak-config-view-setup').click();
@@ -48,7 +48,7 @@ test.describe('the .yak files', () => {
 
     test('shows the open config pull request waiting for review', async ({ yak, page }) => {
         await yak.open(general, (props) => {
-            props.yakConfig.configPullRequest = { number: 1490, title: 'Add Yak config in .yak/', url: 'https://github.com/acme/site/pull/1490' };
+            props.yakConfig.data.configPullRequest = { number: 1490, title: 'Add Yak config in .yak/', url: 'https://github.com/acme/site/pull/1490' };
         });
 
         await expect(page.getByText('Config PR waiting for review')).toBeVisible();

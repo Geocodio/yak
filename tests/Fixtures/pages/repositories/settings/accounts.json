@@ -144,9 +144,10 @@
             "maxFileBytes": 10485760
         },
         "header": {
+            "id": 2,
             "slug": "acme/site",
             "name": "Site",
-            "githubUrl": "https://github.com/acme/et-adipisci-ut",
+            "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
             "isPublic": false,
             "isVisibilityUnknown": false,
             "isActive": true,
@@ -296,30 +297,36 @@
             "docsUrl": "https://geocodio.github.io/yak/claude-accounts/"
         },
         "yakConfig": {
-            "state": "read",
-            "setupStatus": "ready",
-            "setupRunUrl": null,
-            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "commitUrl": "https://github.com/acme/et-adipisci-ut/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "readAt": "2026-03-02T09:30:00+00:00",
-            "readError": null,
-            "directoryUrl": "https://github.com/acme/et-adipisci-ut/tree/main/.yak",
-            "configPullRequest": null,
-            "files": [],
-            "values": {
-                "description": null,
-                "agentInstructions": null,
-                "publicSiteUrl": null,
-                "ciSystem": null,
-                "prReviewEnabled": null,
-                "pathExcludes": null,
-                "reviewPolicy": null,
-                "reviewApproval": null,
-                "previewManifest": null,
-                "previewScript": false,
-                "hasConcernsFile": false
-            }
-        }
+            "state": "ready",
+            "data": {
+                "state": "read",
+                "setupStatus": "ready",
+                "setupRunUrl": null,
+                "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "commitUrl": "https://github.com/acme/quibusdam-itaque-ut/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "readAt": "2026-03-02T09:30:00+00:00",
+                "readError": null,
+                "directoryUrl": "https://github.com/acme/quibusdam-itaque-ut/tree/main/.yak",
+                "configPullRequest": null,
+                "files": [],
+                "values": {
+                    "description": null,
+                    "agentInstructions": null,
+                    "publicSiteUrl": null,
+                    "ciSystem": null,
+                    "prReviewEnabled": null,
+                    "pathExcludes": null,
+                    "reviewPolicy": null,
+                    "reviewApproval": null,
+                    "previewManifest": null,
+                    "previewScript": false,
+                    "hasConcernsFile": false
+                }
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
+        "actionRuns": []
     },
     "url": "/repos/acme/site/settings/accounts",
     "version": "59d57d92dbfc5dd06c6a0e685625ce4c",

@@ -257,7 +257,7 @@ it('saves the pages of the dashboard with long unbroken text in every table', fu
     SavedPage::matches('analytics/index', $this->get(route('analytics')));
     SavedPage::matches('costs/index', $this->get(route('costs')));
     SavedPage::matches('phone/repositories', $this->get(route('repos')));
-    SavedPage::matches('phone/repository-edit', $this->get(route('repos.edit', $repository)));
+    SavedPage::matches('phone/repository-edit', primedRepositoryGet(route('repos.edit', $repository)));
     SavedPage::matches('phone/skills', $this->get(route('skills')));
 });
 

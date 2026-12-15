@@ -834,7 +834,7 @@ final class TaskDetailData
             'canRerunReview' => $task->mode === TaskMode::Review && ! $isFollowUp,
             'canRequestReview' => $task->mode !== TaskMode::Review
                 && $task->pr_url !== null
-                && (Repository::where('slug', (string) $task->repo)->where('is_active', true)->first()?->settings()->reviewEnabled() ?? false),
+                && (Repository::where('slug', (string) $task->repo)->where('is_active', true)->first()?->storedSettings()->reviewEnabled() ?? false),
             'canRetryRender' => $task->artifacts()->rawFootage()->exists(),
             'canReroute' => $canReroute,
             'rerouteTargets' => $rerouteTargets,

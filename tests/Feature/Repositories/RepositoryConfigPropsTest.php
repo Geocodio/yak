@@ -3,29 +3,43 @@
 use App\DataTransferObjects\ConfigFile;
 use App\DataTransferObjects\ConfigSnapshot;
 use App\Http\Resources\YakConfigData;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\ConfigPullRequests;
+use App\Services\Remote\RemoteRead;
+use App\Services\Repositories\RepositoryRemoteReads;
 use App\Services\RepositoryConfig;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 
-it('defers the .yak/ config prop on the edit page', function () {
+/**
+ * The first request queues the read (the test queue runs it at once); the second shows what it stored.
+ */
+function primedGet(User $user, string $url): TestResponse
+{
+    test()->actingAs($user)->get($url);
+
+    return test()->actingAs($user)->get($url);
+}
+
+it('reads the .yak/ config in the background and shows it on the edit page', function () {
     $user = User::factory()->create();
     $repository = Repository::factory()->create(['description' => 'db']);
     fakeYakFiles(['config.yml' => "version: 1\ndescription: From file\n", 'AGENTS.md' => "# Rules\n"]);
 
-    $this->actingAs($user)->get(route('repos.edit', $repository))
+    primedGet($user, route('repos.edit', $repository))
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('Repositories/Settings/General')
-            ->missing('yakConfig')
-            ->loadDeferredProps('yak-config', fn (AssertableInertia $reload) => $reload
-                ->where('yakConfig.state', 'read')
-                ->where('yakConfig.values.description', 'From file')
-                ->where('yakConfig.values.agentInstructions', "# Rules\n")
-                ->where('yakConfig.values.ciSystem', null)
-                ->where('yakConfig.files.0.valid', true)));
+            ->where('yakConfig.state', 'ready')
+            ->where('yakConfig.data.state', 'read')
+            ->where('yakConfig.data.values.description', 'From file')
+            ->where('yakConfig.data.values.agentInstructions', "# Rules\n")
+            ->where('yakConfig.data.values.ciSystem', null)
+            ->where('yakConfig.data.files.0.valid', true));
 });
 
 it('reports an invalid file with the last valid value still locked', function () {
@@ -36,13 +50,13 @@ it('reports an invalid file with the last valid value still locked', function ()
         'ci: The selected ci is invalid.', str_repeat('2', 40), $pullRequest);
     bindConfigSnapshot(new ConfigSnapshot('read', str_repeat('2', 40), CarbonImmutable::now(), null, ['config.yml' => $file]));
 
-    $this->actingAs($user)->get(route('repos.edit', $repository))
+    primedGet($user, route('repos.edit', $repository))
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->loadDeferredProps('yak-config', fn (AssertableInertia $reload) => $reload
-                ->where('yakConfig.values.description', 'Last good')
-                ->where('yakConfig.files.0.valid', false)
-                ->where('yakConfig.files.0.error', 'ci: The selected ci is invalid.')
-                ->where('yakConfig.files.0.errorPullRequest.number', 1482)));
+            ->where('yakConfig.state', 'ready')
+            ->where('yakConfig.data.values.description', 'Last good')
+            ->where('yakConfig.data.files.0.valid', false)
+            ->where('yakConfig.data.files.0.error', 'ci: The selected ci is invalid.')
+            ->where('yakConfig.data.files.0.errorPullRequest.number', 1482));
 });
 
 it('reports an unreachable read', function () {
@@ -50,13 +64,13 @@ it('reports an unreachable read', function () {
     $repository = Repository::factory()->create();
     bindConfigSnapshot(new ConfigSnapshot('unreachable', null, null, 'GitHub returned 503', []));
 
-    $this->actingAs($user)->get(route('repos.edit', $repository))
+    primedGet($user, route('repos.edit', $repository))
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->loadDeferredProps('yak-config', fn (AssertableInertia $reload) => $reload
-                ->where('yakConfig.state', 'unreachable')
-                ->where('yakConfig.readError', 'GitHub returned 503')
-                ->where('yakConfig.files', [])
-                ->where('yakConfig.values.description', null)));
+            ->where('yakConfig.state', 'ready')
+            ->where('yakConfig.data.state', 'unreachable')
+            ->where('yakConfig.data.readError', 'GitHub returned 503')
+            ->where('yakConfig.data.files', [])
+            ->where('yakConfig.data.values.description', null));
 });
 
 it('sends no HTTP request while rendering the edit page', function () {
@@ -66,13 +80,20 @@ it('sends no HTTP request while rendering the edit page', function () {
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 99999);
     app()->forgetInstance(RepositoryConfig::class);
+    Queue::fake();
     Http::preventStrayRequests();
     Http::fake();
 
     $this->actingAs(User::factory()->create())->get(route('repos.settings.show', ['repository' => Repository::factory()->create(), 'section' => 'review']))
-        ->assertInertia(fn (AssertableInertia $page) => $page->component('Repositories/Settings/Review')->has('repository.slug'));
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('Repositories/Settings/Review')
+            ->has('repository.slug')
+            ->where('yakConfig.state', 'loading')
+            ->where('coOwnerGate.state', 'loading')
+            ->where('requiredChecks.state', 'loading'));
 
     Http::assertNothingSent();
+    Queue::assertPushed(RefreshRemoteReadJob::class);
 });
 
 it('exposes the raw review approval block next to the merged policy', function () {
@@ -90,10 +111,10 @@ it('exposes the open config pull request while no .yak/ files exist', function (
     $repository = Repository::factory()->create();
     $this->mock(ConfigPullRequests::class)->shouldReceive('openPullRequest')->andReturn(['number' => 1490, 'title' => 'Add Yak config in .yak/', 'url' => 'https://github.com/o/r/pull/1490']);
 
-    $this->actingAs($user)->get(route('repos.edit', $repository))
+    primedGet($user, route('repos.edit', $repository))
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->loadDeferredProps('yak-config', fn (AssertableInertia $reload) => $reload
-                ->where('yakConfig.configPullRequest.number', 1490)));
+            ->where('yakConfig.state', 'ready')
+            ->where('yakConfig.data.configPullRequest.number', 1490));
 });
 
 it('gives a null config pull request when none is open or GitHub fails', function () {
@@ -101,25 +122,26 @@ it('gives a null config pull request when none is open or GitHub fails', functio
     $repository = Repository::factory()->create();
     $this->mock(ConfigPullRequests::class)->shouldReceive('openPullRequest')->andThrow(new RuntimeException('GitHub App is not configured'));
 
-    $this->actingAs($user)->get(route('repos.edit', $repository))
+    primedGet($user, route('repos.edit', $repository))
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->loadDeferredProps('yak-config', fn (AssertableInertia $reload) => $reload
-                ->where('yakConfig.configPullRequest', null)));
+            ->where('yakConfig.state', 'ready')
+            ->where('yakConfig.data.configPullRequest', null));
 });
 
 it('flags a version 2 concerns file', function () {
     $repository = Repository::factory()->create();
     fakeYakFiles(['risk-profile.yml' => "version: 2\nconcerns:\n  - name: Billing\n    approval: always_human\n    description: Money moves here.\n"]);
 
-    $this->actingAs(User::factory()->create())->get(route('repos.edit', $repository))
+    primedGet(User::factory()->create(), route('repos.edit', $repository))
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->loadDeferredProps('yak-config', fn (AssertableInertia $reload) => $reload
-                ->where('yakConfig.values.hasConcernsFile', true)));
+            ->where('yakConfig.state', 'ready')
+            ->where('yakConfig.data.values.hasConcernsFile', true));
 
     fakeYakFiles([]);
+    RemoteRead::forget(RepositoryRemoteReads::key($repository, 'yak-config'));
 
-    $this->actingAs(User::factory()->create())->get(route('repos.edit', $repository))
+    primedGet(User::factory()->create(), route('repos.edit', $repository))
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->loadDeferredProps('yak-config', fn (AssertableInertia $reload) => $reload
-                ->where('yakConfig.values.hasConcernsFile', false)));
+            ->where('yakConfig.state', 'ready')
+            ->where('yakConfig.data.values.hasConcernsFile', false));
 });

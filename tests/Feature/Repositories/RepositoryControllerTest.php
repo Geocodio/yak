@@ -2,13 +2,16 @@
 
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskMode;
+use App\Jobs\RefreshRemoteReadJob;
+use App\Jobs\Repositories\RefreshRepositoryVisibilityJob;
+use App\Jobs\Repositories\ReviewOpenPullRequestsJob;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Support\Docs;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -511,9 +514,12 @@ test('github detect returns the detected ci system', function () {
     $github->shouldReceive('detectCiSystem')->with(12345, 'acme/api')->andReturn('drone');
     app()->instance(AppService::class, $github);
 
+    $this->getJson(route('repos.github-detect', ['full_name' => 'acme/api']))->assertJson(['state' => 'loading']);
+    Queue::pushed(RefreshRemoteReadJob::class)->each(fn (RefreshRemoteReadJob $job) => $job->handle());
+
     $this->getJson(route('repos.github-detect', ['full_name' => 'acme/api']))
         ->assertOk()
-        ->assertJson(['ciSystem' => 'drone']);
+        ->assertJson(['ciSystem' => 'drone', 'state' => 'ready']);
 });
 
 test('github detect returns none when github actions workflows are found', function () {
@@ -523,9 +529,34 @@ test('github detect returns none when github actions workflows are found', funct
     $github->shouldReceive('detectCiSystem')->with(12345, 'acme/api')->andReturn('github_actions');
     app()->instance(AppService::class, $github);
 
+    $this->getJson(route('repos.github-detect', ['full_name' => 'acme/api']))->assertJson(['state' => 'loading']);
+    Queue::pushed(RefreshRemoteReadJob::class)->each(fn (RefreshRemoteReadJob $job) => $job->handle());
+
     $this->getJson(route('repos.github-detect', ['full_name' => 'acme/api']))
         ->assertOk()
-        ->assertJson(['ciSystem' => 'github_actions']);
+        ->assertJson(['ciSystem' => 'github_actions', 'state' => 'ready']);
+});
+
+test('github detect answers at once and queues the detection without calling GitHub', function () {
+    config(['yak.channels.github.installation_id' => 12345]);
+    Queue::fake();
+    Http::preventStrayRequests();
+
+    $this->getJson(route('repos.github-detect', ['full_name' => 'acme/api']))
+        ->assertOk()
+        ->assertExactJson(['ciSystem' => 'none', 'state' => 'loading']);
+
+    Queue::assertPushed(RefreshRemoteReadJob::class, fn (RefreshRemoteReadJob $job): bool => $job->key === 'github-ci-detect:acme/api');
+    Http::assertNothingSent();
+});
+
+test('github detect refuses a name that is not owner/name', function () {
+    config(['yak.channels.github.installation_id' => 12345]);
+    Queue::fake();
+
+    $this->getJson(route('repos.github-detect', ['full_name' => '../etc']))->assertExactJson(['ciSystem' => 'none', 'state' => 'ready']);
+
+    Queue::assertNothingPushed();
 });
 
 test('github detect returns none without an installation configured', function () {
@@ -630,28 +661,6 @@ test('the settings page exposes the preview repair switch', function () {
 
     $this->get(route('repos.settings.show', ['repository' => $repo, 'section' => 'previews']))
         ->assertInertia(fn (Assert $page) => $page->where('repository.previewRepairEnabled', false));
-});
-
-test('enabling pr review with apply_to_open_prs enqueues review tasks', function () {
-    config(['yak.channels.github.installation_id' => 12345]);
-    config(['yak.channels.github.app_bot_login' => 'yak-bot[bot]']);
-
-    Bus::fake();
-    $repo = Repository::factory()->create(['pr_review_enabled' => false, 'slug' => 'acme/api']);
-
-    $github = mock(AppService::class);
-    $github->shouldReceive('appBotLogin')->andReturn('yak-bot[bot]');
-    $github->shouldReceive('listOpenPullRequests')->andReturn([
-        ['number' => 1, 'html_url' => 'u1', 'title' => '', 'body' => '', 'draft' => false, 'user' => ['login' => 'maria', 'id' => TEST_GITHUB_PERSON_ID], 'head' => ['ref' => 'h', 'sha' => 's1', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b1']],
-    ]);
-    app()->instance(AppService::class, $github);
-
-    $this->patch(route('repos.update', $repo), array_merge(baseRepoPayload($repo), [
-        'pr_review_enabled' => true,
-        'apply_to_open_prs' => true,
-    ]))->assertRedirect();
-
-    expect(YakTask::where('mode', TaskMode::Review)->count())->toBe(1);
 });
 
 test('setup history is limited to the 10 most recent setup tasks', function () {
@@ -802,4 +811,26 @@ test('edit exposes the default responsible user and the user options', function 
     $this->get(route('repos.edit', $repo))->assertInertia(fn (Assert $page) => $page
         ->where('repository.defaultResponsibleUserId', $owner->id)
         ->where('options.users', fn ($users) => collect($users)->contains(fn ($user) => $user['value'] === (string) $owner->id && $user['label'] === 'Repo Owner')));
+});
+
+test('saving a repository queues the visibility lookup and calls nothing in the request', function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+    $repo = Repository::factory()->create();
+
+    $this->patch(route('repos.update', $repo), array_merge(baseRepoPayload($repo), ['description' => 'New words']))->assertRedirect();
+
+    Queue::assertPushed(RefreshRepositoryVisibilityJob::class, fn (RefreshRepositoryVisibilityJob $job): bool => $job->repositoryId === $repo->id);
+    Http::assertNothingSent();
+});
+
+test('enabling pr review with apply_to_open_prs queues the review of open pull requests instead of listing them', function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+    $repo = Repository::factory()->create(['pr_review_enabled' => false]);
+
+    $this->patch(route('repos.update', $repo), array_merge(baseRepoPayload($repo), ['pr_review_enabled' => true, 'apply_to_open_prs' => true]))->assertRedirect();
+
+    Queue::assertPushed(ReviewOpenPullRequestsJob::class, 1);
+    Http::assertNothingSent();
 });

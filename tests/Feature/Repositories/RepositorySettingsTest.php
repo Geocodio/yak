@@ -1,19 +1,28 @@
 <?php
 
 use App\Channels\GitHub\AppService;
+use App\Jobs\RefreshRemoteReadJob;
+use App\Jobs\Repositories\ReviewOpenPullRequestsJob;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
+
+/**
+ * Runs the queued remote reads the page pushed, as the queue worker would.
+ */
+function runRemoteReads(): void
+{
+    Queue::pushed(RefreshRemoteReadJob::class)->each(fn (RefreshRemoteReadJob $job) => $job->handle());
+}
 
 beforeEach(function () {
     Queue::fake();
     $this->actingAs(User::factory()->create());
-    Cache::put('sentry-projects', [], 300);
 });
 
 test('each section url renders its component with the shared header', function (string $section, string $component) {
@@ -27,7 +36,7 @@ test('each section url renders its component with the shared header', function (
         ->where('header.approval.level', 3)
         ->where('header.approval.mode', 'enforce')
         ->has('header.sections', 8)
-        ->missing('yakConfig'));
+        ->where('yakConfig.state', 'loading'));
 })->with([
     ['general', 'Repositories/Settings/General'],
     ['review', 'Repositories/Settings/Review'],
@@ -110,21 +119,14 @@ test('turning pr review on without apply_to_open_prs enqueues nothing', function
     Queue::assertNothingPushed();
 });
 
-test('turning pr review on with apply_to_open_prs reviews the open pull requests', function () {
-    config(['yak.channels.github.installation_id' => 12345, 'yak.channels.github.app_bot_login' => 'yak-bot[bot]']);
-    Bus::fake();
-    linkGitHubPerson();
+test('turning pr review on with apply_to_open_prs queues the review of the open pull requests', function () {
     $repo = Repository::factory()->create(['pr_review_enabled' => false, 'slug' => 'acme/api']);
-    $github = mock(AppService::class);
-    $github->shouldReceive('appBotLogin')->andReturn('yak-bot[bot]');
-    $github->shouldReceive('listOpenPullRequests')->andReturn([
-        ['number' => 1, 'html_url' => 'u1', 'title' => '', 'body' => '', 'draft' => false, 'user' => ['login' => 'maria', 'id' => TEST_GITHUB_PERSON_ID], 'head' => ['ref' => 'h', 'sha' => 's1', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b1']],
-    ]);
-    app()->instance(AppService::class, $github);
+    Http::preventStrayRequests();
 
     $this->patch(route('repos.update', $repo), ['pr_review_enabled' => true, 'apply_to_open_prs' => true])->assertSessionHasNoErrors();
 
-    expect(YakTask::count())->toBe(1);
+    Queue::assertPushed(ReviewOpenPullRequestsJob::class, 1);
+    expect(YakTask::count())->toBe(0);
 });
 
 test('store still requires the create fields', function () {
@@ -149,54 +151,32 @@ test('general counts the days of shadow reviews at a level above 1', function ()
     $this->get(route('repos.edit', $repo))->assertInertia(fn (Assert $page) => $page->where('shadowDays', 20));
 });
 
-test('general reports the open concerns pull request and survives GitHub failing', function () {
+test('general reads the open concerns pull request in the background and survives GitHub failing', function () {
     $repo = Repository::factory()->create(['slug' => 'acme/site']);
     $github = Mockery::mock(AppService::class);
     $github->shouldReceive('findOpenPullRequestForBranch')->once()->andReturn(['number' => 9431, 'html_url' => 'https://github.com/acme/site/pull/9431']);
     $this->instance(AppService::class, $github);
 
     $this->get(route('repos.edit', $repo))->assertInertia(fn (Assert $page) => $page
-        ->loadDeferredProps('concerns-pull-request', fn (Assert $reload) => $reload
-            ->where('concernsPullRequest.number', 9431)));
+        ->where('concernsPullRequest.state', 'loading'));
+
+    runRemoteReads();
 
     $this->get(route('repos.edit', $repo))->assertInertia(fn (Assert $page) => $page
-        ->loadDeferredProps('concerns-pull-request', fn (Assert $reload) => $reload
-            ->where('concernsPullRequest.number', 9431)));
+        ->where('concernsPullRequest.state', 'ready')
+        ->where('concernsPullRequest.data.pullRequest.number', 9431));
+});
 
-    Cache::forget("repository-settings:{$repo->id}:concerns-pr");
-
+test('general shows the concerns pull request as unreachable when GitHub fails', function () {
+    $repo = Repository::factory()->create(['slug' => 'acme/site']);
     $failing = Mockery::mock(AppService::class);
     $failing->shouldReceive('findOpenPullRequestForBranch')->andThrow(new RuntimeException('down'));
     $this->instance(AppService::class, $failing);
 
+    $this->get(route('repos.edit', $repo));
+    runRemoteReads();
+
     $this->get(route('repos.edit', $repo))->assertInertia(fn (Assert $page) => $page
-        ->loadDeferredProps('concerns-pull-request', fn (Assert $reload) => $reload
-            ->where('concernsPullRequest', null)));
-});
-
-test('the header shows the effective pr review state, not the database column', function () {
-    $repo = Repository::factory()->create(['pr_review_enabled' => false]);
-    fakeYakFiles(['config.yml' => "version: 1\nreview:\n  enabled: true\n"]);
-
-    $this->get(route('repos.edit', $repo))->assertInertia(fn (Assert $page) => $page->where('header.prReviewEnabled', true));
-    $this->get(route('repos.settings.show', ['repository' => $repo, 'section' => 'review']))
-        ->assertInertia(fn (Assert $page) => $page->where('header.prReviewEnabled', true)->where('repository.prReviewEnabled', false));
-});
-
-test('a repository slugged owner/settings still reaches its approvals page and the old risk profile address', function () {
-    $repo = Repository::factory()->create(['slug' => 'acme/settings']);
-
-    $this->get('/repos/acme/settings/approvals')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Repositories/Approvals'));
-    $this->get('/repos/acme/settings/risk-profile')->assertRedirect('/repos/acme/settings/approvals');
-    $this->get(route('repos.settings.show', ['repository' => $repo, 'section' => 'danger']))
-        ->assertOk()->assertInertia(fn (Assert $page) => $page->component('Repositories/Settings/Danger'));
-});
-
-test('a partial preview manifest fails validation', function () {
-    $repo = Repository::factory()->create(['preview_manifest' => null]);
-
-    $this->patch(route('repos.update', $repo), ['manifest' => ['cold_start' => 'x']])
-        ->assertSessionHasErrors(['manifest.port', 'manifest.health_probe_path']);
-
-    expect($repo->fresh()->preview_manifest)->toBeNull();
+        ->where('concernsPullRequest.state', 'unreachable')
+        ->where('concernsPullRequest.data', null));
 });

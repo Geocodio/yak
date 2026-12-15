@@ -5,6 +5,7 @@ export type SettingsSectionSlug = 'general' | 'review' | 'approvals' | 'previews
 
 /** Mirrors RepositorySettingsData::header(). */
 export type RepositorySettingsHeader = {
+    id: number;
     slug: string;
     name: string;
     githubUrl: string | null;

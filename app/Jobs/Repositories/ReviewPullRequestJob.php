@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Jobs\Repositories;
+
+use App\Actions\EnqueuePrReview;
+use App\Channels\GitHub\AppService;
+use App\Models\ActionRun;
+use App\Models\Repository;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Requests a review of one open pull request from the approvals page.
+ */
+class ReviewPullRequestJob extends RepositoryActionJob
+{
+    public static function kind(int $number): string
+    {
+        return "review-pr:{$number}";
+    }
+
+    public function __construct(int $actionRunId, public readonly int $number)
+    {
+        parent::__construct($actionRunId);
+    }
+
+    protected function perform(ActionRun $run, Repository $repository): array
+    {
+        $number = $this->number;
+        $github = app(AppService::class);
+        $run->heartbeat("Loading pull request #{$number} from GitHub");
+
+        try {
+            $pullRequest = $github->getPullRequestOrFail((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $number);
+        } catch (Throwable $exception) {
+            report($exception);
+            $pullRequest = null;
+        }
+
+        if ($pullRequest === null) {
+            throw new RuntimeException('Could not load the pull request from GitHub. Try again.');
+        }
+
+        $isReviewable = ($pullRequest['state'] ?? '') === 'open' && ! ($pullRequest['draft'] ?? true)
+            && strcasecmp((string) ($pullRequest['user']['login'] ?? ''), $github->appBotLogin()) !== 0;
+
+        if (! $isReviewable) {
+            throw new RuntimeException("Pull request #{$number} is not open for review.");
+        }
+
+        $enqueuePrReview = app(EnqueuePrReview::class);
+        $skipReason = $enqueuePrReview->skipReason($repository, $pullRequest);
+
+        if ($skipReason !== null) {
+            throw new RuntimeException("Yak will not review pull request #{$number}: {$skipReason}.");
+        }
+
+        if ($enqueuePrReview->dispatch($repository, $pullRequest, 'full') === null) {
+            throw new RuntimeException("A review of pull request #{$number} is already queued for this commit.");
+        }
+
+        return ['number' => $number, 'message' => "Review of pull request #{$number} requested."];
+    }
+}

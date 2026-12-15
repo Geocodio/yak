@@ -140,9 +140,11 @@
         "pr": {
             "repoSlug": "acme/site",
             "number": 12,
+            "repositoryId": null,
             "title": "Tempore error rerum et autem sint.",
             "url": "https://github.com/acme/site/pull/12"
         },
+        "actionRun": null,
         "runs": [],
         "pullRequest": {
             "repository": "acme/site",

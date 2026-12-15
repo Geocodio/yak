@@ -73,6 +73,30 @@ function similarText(a: string, b: string): number {
     return sum;
 }
 
+const DETECT_POLL_MS = 1500;
+const DETECT_MAX_TRIES = 20;
+
+/**
+ * Asks which CI system a repository uses. The answer is read from GitHub in the background, so the
+ * endpoint answers `loading` first; this asks again until it is `ready`.
+ */
+function detectCiSystem(fullName: string, onDetected: (ciSystem: string) => void, attempt = 1): void {
+    const giveUp = () => toast.info('Could not detect the CI system for this repository. Pick it below.');
+
+    fetch(repos.githubDetect.url({ query: { full_name: fullName } }), { headers: { Accept: 'application/json' } })
+        .then((response) => response.json())
+        .then((data: { ciSystem: string; state: 'loading' | 'ready' }) => {
+            if (data.state === 'ready') {
+                onDetected(data.ciSystem);
+            } else if (attempt < DETECT_MAX_TRIES) {
+                setTimeout(() => detectCiSystem(fullName, onDetected, attempt + 1), DETECT_POLL_MS);
+            } else {
+                giveUp();
+            }
+        })
+        .catch(giveUp);
+}
+
 export function GitHubRepoPicker({
     selected,
     sentryProjects,
@@ -196,17 +220,7 @@ export function GitHubRepoPicker({
                                         setOpen(false);
 
                                         if (onCiDetected) {
-                                            fetch(repos.githubDetect.url({ query: { full_name: repo.fullName } }), {
-                                                headers: { Accept: 'application/json' },
-                                            })
-                                                .then((response) => response.json())
-                                                .then((data: { ciSystem: string }) => onCiDetected(data.ciSystem))
-                                                .catch(() => {
-                                                    // Detection is a convenience, so this is not fatal --
-                                                    // but silently leaving the CI field on its default
-                                                    // looks like Yak inspected the repo and decided.
-                                                    toast.info('Could not detect the CI system for this repository. Pick it below.');
-                                                });
+                                            detectCiSystem(repo.fullName, onCiDetected);
                                         }
                                     }}
                                 >

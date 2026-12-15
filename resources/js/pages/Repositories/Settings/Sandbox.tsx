@@ -6,10 +6,10 @@ import { SectionIntro, SettingRow, SettingsCard } from '@/components/repositorie
 import { AppLayout } from '@/layouts/AppLayout';
 import { RepositorySettingsLayout } from '@/layouts/RepositorySettingsLayout';
 import { useRouterAction } from '@/lib/useRouterAction';
-import { useRetained } from '@/lib/useRetained';
 import repos from '@/routes/repos';
 import { index as runsIndex } from '@/routes/repos/runs';
 import type { PageProps } from '@/types/shared';
+import type { ActionRun, Fetched } from '@/types/async';
 import type { RepositoryDocsLinks, RepositoryStats, SandboxData, SetupHistoryRow, YakConfig } from '@/types/repositories';
 import type { RepositorySettingsHeader } from '@/types/repositorySettings';
 
@@ -20,16 +20,17 @@ type Props = PageProps<{
     setupHistory: SetupHistoryRow[];
     stats: RepositoryStats;
     docsLinks: RepositoryDocsLinks;
-    yakConfig?: YakConfig;
+    yakConfig: Fetched<YakConfig>;
+    actionRuns?: Record<string, ActionRun>;
 }>;
 
-export default function Sandbox({ header, repository, sandbox, setupHistory, stats, docsLinks, yakConfig: loadedYakConfig }: Props) {
-    const yakConfig = useRetained(`yak-config:${header.slug}`, loadedYakConfig);
+export default function Sandbox({ header, repository, sandbox, setupHistory, stats, docsLinks, yakConfig: fetchedYakConfig, actionRuns }: Props) {
+    const yakConfig = fetchedYakConfig.data ?? undefined;
     const action = useRouterAction();
     const isBehind = sandbox.baseVersion !== null && sandbox.baseVersion !== sandbox.latestBaseVersion;
 
     return (
-        <RepositorySettingsLayout header={header} yakConfig={yakConfig} active="sandbox">
+        <RepositorySettingsLayout header={header} yakConfig={fetchedYakConfig} actionRuns={actionRuns} active="sandbox">
             <SectionIntro title="Sandbox" description="The prepared environment every task for this repository starts from." />
 
             <SettingsCard docsHref={docsLinks.setup}>
