@@ -39,7 +39,7 @@ class ApiResponseComparison
         $body = (string) $response->response_body;
 
         if (preg_match('/json/i', (string) $response->content_type) === 1) {
-            $decoded = json_decode($body, true);
+            $decoded = json_decode($body);
 
             if (json_last_error() === JSON_ERROR_NONE) {
                 return json_encode($this->sorted($decoded), JSON_THROW_ON_ERROR);
@@ -49,18 +49,20 @@ class ApiResponseComparison
         return $body;
     }
 
+    /** Objects stay objects and lists stay lists, so `{}` and `[]` differ, as they do on the page. */
     private function sorted(mixed $value): mixed
     {
-        if (! is_array($value)) {
+        if (is_array($value)) {
+            return array_map($this->sorted(...), $value);
+        }
+
+        if (! $value instanceof \stdClass) {
             return $value;
         }
 
-        $value = array_map($this->sorted(...), $value);
+        $properties = array_map($this->sorted(...), get_object_vars($value));
+        ksort($properties, SORT_STRING);
 
-        if (! array_is_list($value)) {
-            ksort($value);
-        }
-
-        return $value;
+        return (object) $properties;
     }
 }

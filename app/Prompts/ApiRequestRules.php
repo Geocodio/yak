@@ -13,6 +13,10 @@ final class ApiRequestRules
 {
     public static function text(Thread $thread): ?string
     {
+        if ($thread->hasPublicRepoLimits()) {
+            return null;
+        }
+
         $manifest = app(ThreadPreviewDevServer::class)->cachedManifest($thread);
 
         if ($manifest === null || array_filter($manifest->apps, fn ($app): bool => $app->api !== null) === []) {

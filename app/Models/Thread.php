@@ -821,7 +821,7 @@ class Thread extends Model
      */
     public function apiResponses(): HasMany
     {
-        return $this->hasMany(ThreadApiResponse::class);
+        return $this->hasMany(ThreadApiResponse::class)->whereHas('request', fn ($query) => $query->where('is_kept', true));
     }
 
     /**

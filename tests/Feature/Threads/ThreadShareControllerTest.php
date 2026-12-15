@@ -126,3 +126,12 @@ test('sharing a child shares its root, and the owner of a team thread can make i
 
     expect($root->fresh()->visibility)->toBe(ThreadVisibility::Private);
 });
+
+test('the share state does not count the responses of a hidden request', function () {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->private($owner)->create();
+    $this->mock(ThreadSecretFiles::class)->shouldReceive('for')->andReturn(['files' => [], 'memoryFolder' => null, 'memoryFiles' => []]);
+    ThreadApiResponse::factory()->create(['thread_api_request_id' => ThreadApiRequest::factory()->create(['thread_id' => $thread->id, 'is_kept' => false])->id]);
+
+    $this->actingAs($owner)->getJson("/threads/{$thread->public_id}/share")->assertOk()->assertJson(['hasApiResponses' => false]);
+});

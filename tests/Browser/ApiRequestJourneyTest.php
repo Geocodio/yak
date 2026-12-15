@@ -67,6 +67,7 @@ it('shows what Claude sent, lets a person change it, send it, compare it and lea
 
     $page->click('Compare');
     waitUntilPresent($page, '[data-testid="api-compare"]');
+    // The second click turns Compare off again, so that Add note shows on the response.
     $page->click('Compare')
         ->click('[data-testid="api-response-add-note"]')
         ->type('[data-testid="note-editor-body"]', 'Why is the list empty with a limit of 5?')

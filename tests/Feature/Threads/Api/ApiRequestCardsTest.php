@@ -135,16 +135,18 @@ it('shows the stored values of the named paths, cut at 120 characters, and says 
 
     $shows = cardOf($this)['lines'][0]['shows'];
 
-    expect($shows[0])->toBe(['path' => 'data.0.status', 'value' => 'shipped'])
+    expect($shows[0])->toBe(['path' => 'data.0.status', 'value' => 'shipped', 'isUnknown' => false])
         ->and(mb_strlen($shows[1]['value']))->toBe(120)
-        ->and($shows[2])->toBe(['path' => 'data.0.missing', 'value' => null])
+        ->and($shows[2])->toBe(['path' => 'data.0.missing', 'value' => null, 'isUnknown' => false])
         ->and($shows[3]['value'])->toBe('3');
 });
 
 it('shows no values when the body is cut or not JSON', function (): void {
     yakSend($this, 'Lists orders', 200, 200, ['response_body' => 'plain', 'content_type' => 'text/plain', 'shown_paths' => ['data.0.status']]);
 
-    expect(cardOf($this)['lines'][0]['shows'][0]['value'])->toBeNull();
+    $show = cardOf($this)['lines'][0]['shows'][0];
+
+    expect($show['value'])->toBeNull()->and($show['isUnknown'])->toBeTrue();
 });
 
 it('carries the thread fingerprint and says when a line was sent before the last code change', function (): void {
@@ -190,4 +192,20 @@ it('orders the lines by the first send of each request in the turn', function ()
     yakSend($this, 'Created second', 200, 200);
 
     expect(array_column(cardOf($this)['lines'], 'name'))->toBe(['Created second', 'Created first']);
+});
+
+it('publishes the card of each turn when waiting sends end, and marks a redraw', function (): void {
+    $row = yakSend($this, 'Lists orders', 200, 0, ['state' => ApiResponseState::Waiting, 'status' => null]);
+
+    app(ApiRequests::class)->failWaiting($this->thread, 'The app did not start, so the request was not sent.');
+
+    $card = DB::table('thread_events')->where('thread_id', $this->thread->id)->where('type', 'api_requests.card')->orderByDesc('sequence')->first();
+    expect($card)->not->toBeNull()
+        ->and(json_decode($card->payload, true)['lines'][0]['state'])->toBe('failed')
+        ->and(json_decode($card->payload, true))->not->toHaveKey('isRedraw');
+
+    app(ApiRequestCards::class)->republishLatest($this->thread->fresh());
+
+    $redraw = DB::table('thread_events')->where('thread_id', $this->thread->id)->where('type', 'api_requests.card')->orderByDesc('sequence')->first();
+    expect(json_decode($redraw->payload, true)['isRedraw'])->toBeTrue();
 });

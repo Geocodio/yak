@@ -3,7 +3,6 @@
 namespace App\Jobs\Threads;
 
 use App\DataTransferObjects\YakToolResult;
-use App\Enums\ApiResponseState;
 use App\Models\Thread;
 use App\Models\ThreadApiResponse;
 use App\Services\Threads\Api\ApiRequests;
@@ -23,14 +22,15 @@ class ExpireApiRequestToolCallJob implements ShouldQueue
 
     public const SECONDS = 100;
 
-    /** The job has its own queue, so it runs on time and answers before the runner gives up at 120. */
+    /** The runner gives up at 120 seconds; this is when Yak answers first. */
     public const DELAY_SECONDS = 100;
 
     public int $tries = 1;
 
     public function __construct(public readonly int $threadId, public readonly string $callId)
     {
-        $this->onQueue('yak-api-requests');
+        // The default queue has short jobs only, so the job is not held behind a send that lasts minutes.
+        $this->onQueue('default');
     }
 
     public function handle(YakToolAnswers $answers, ApiRequests $requests, ApiToolAnswer $toolAnswer): void
@@ -42,25 +42,24 @@ class ExpireApiRequestToolCallJob implements ShouldQueue
             return;
         }
 
+        // A row that did not start is canceled first, and the cancel is the answer. When the send went out in the
+        // meantime the cancel finds nothing to cancel and the answer follows the row as it is now.
+        if (! $response->state->isFinal() && $requests->cancelUnsent($response, 'The app was not ready after ' . self::SECONDS . ' seconds, so the request was not sent. Wait a moment, then call send_api_request again.')) {
+            $toolAnswer->send($response->fresh(), isLastTry: true);
+
+            return;
+        }
+
+        $response = $response->fresh();
+
         // A final row whose answer was not sent yet (the send failed) is answered again; the claim makes it once.
-        if ($response->state->isFinal()) {
+        if ($response === null || $response->state->isFinal()) {
             $toolAnswer->send($response, isLastTry: true);
 
             return;
         }
 
-        $isSending = $response->state === ApiResponseState::Sending;
-
-        try {
-            $answers->answer($thread, $this->callId, new YakToolResult(true, $isSending
-                ? 'The request is still being sent, and the app has not answered after ' . self::SECONDS . ' seconds. Read its answer in the request list, or call send_api_request again.'
-                : 'The app was not ready after ' . self::SECONDS . ' seconds, so the request was not sent. Wait a moment, then call send_api_request again.'));
-        } finally {
-            // The row is canceled even when the answer could not be sent, so it is never sent after the call ended.
-            if (! $isSending) {
-                $requests->cancel($response);
-                $toolAnswer->send($response->fresh(), isLastTry: true);
-            }
-        }
+        $answers->answer($thread, $this->callId, new YakToolResult(true, 'The request is still being sent, and the app has not answered after ' . self::SECONDS . ' seconds. '
+            . ($response->request?->is_kept === false ? 'It is not kept, so its answer is lost: call send_api_request again if you need it.' : 'Read its answer in the request list, or call send_api_request again.')));
     }
 }

@@ -35,7 +35,7 @@ class SendApiRequestRequest extends FormRequest
 
         return [
             'clientKey' => ['required', 'uuid'],
-            'requestId' => ['nullable', 'string', Rule::exists('thread_api_requests', 'public_id')->where('thread_id', $thread instanceof Thread ? $thread->id : 0)],
+            'requestId' => ['nullable', 'string', Rule::exists('thread_api_requests', 'public_id')->where('thread_id', $thread instanceof Thread ? $thread->id : 0)->where('is_kept', true)],
             'app' => ['nullable', 'string', 'max:50', fn (string $attribute, mixed $value, Closure $fail) => $this->isKnownApp($thread, $value) ? null : $fail('This app is not in the preview settings of this branch.')],
             'method' => ['required', 'string'],
             'path' => ['required', 'string'],

@@ -24,13 +24,13 @@ class ApiRequestCards
     public function __construct(private readonly ThreadEventPublisher $events, private readonly ApiResponseComparison $comparison) {}
 
     /** A failed publish never stops the work that called it. */
-    public function publishQuietly(int $threadId, ?int $turnId): void
+    public function publishQuietly(int $threadId, ?int $turnId, bool $isRedraw = false): void
     {
         try {
             $thread = Thread::withoutGlobalScopes()->find($threadId);
 
             if ($thread !== null) {
-                $this->publish($thread, $turnId);
+                $this->publish($thread, $turnId, $isRedraw);
             }
         } catch (Throwable $exception) {
             Log::warning('The API requests card could not be published.', ['exception' => $exception::class]);
@@ -43,16 +43,17 @@ class ApiRequestCards
         $latest = $this->keptResponses($thread)->orderByDesc('id')->first(['id', 'task_run_id']);
 
         if ($latest !== null) {
-            $this->publishQuietly($thread->id, $latest->task_run_id);
+            $this->publishQuietly($thread->id, $latest->task_run_id, isRedraw: true);
         }
     }
 
-    public function publish(Thread $thread, ?int $turnId): void
+    /** A redraw (`isRedraw`) shows the card as the code changed after it was drawn; the page keeps the card where it was. */
+    public function publish(Thread $thread, ?int $turnId, bool $isRedraw = false): void
     {
         $card = $this->cardFor($thread, $turnId);
 
         if ($card !== null) {
-            $this->events->append($thread->id, 'api_requests.card', $card);
+            $this->events->append($thread->id, 'api_requests.card', $isRedraw ? [...$card, 'isRedraw' => true] : $card);
         }
     }
 
@@ -139,13 +140,15 @@ class ApiRequestCards
     }
 
     /**
-     * @return list<array{path: string, value: string|null}>
+     * A path is unknown, not absent, when the body was cut or is not JSON: the card then says it cannot show the value.
+     *
+     * @return list<array{path: string, value: string|null, isUnknown: bool}>
      */
     private function shows(ThreadApiResponse $response): array
     {
         $body = $response->is_body_cut || $response->response_body === null ? null : json_decode($response->response_body, true);
 
-        return array_map(fn (string $path): array => ['path' => $path, 'value' => is_array($body) ? $this->valueAt($body, $path) : null], $response->shown_paths ?? []);
+        return array_map(fn (string $path): array => ['path' => $path, 'value' => is_array($body) ? $this->valueAt($body, $path) : null, 'isUnknown' => ! is_array($body)], $response->shown_paths ?? []);
     }
 
     /**

@@ -5,13 +5,10 @@ namespace App\Services\Threads\Api;
 use App\DataTransferObjects\ApiRequestInput;
 use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
-use App\Enums\ApiRequestSender;
 use App\Enums\ThreadOwnerSide;
 use App\Exceptions\ApiRequestRefused;
 use App\Jobs\Threads\ExpireApiRequestToolCallJob;
 use App\Models\Thread;
-use App\Models\ThreadApiRequest;
-use App\Models\ThreadApiResponse;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\YakToolRouter;
@@ -24,9 +21,9 @@ use InvalidArgumentException;
  */
 class ApiRequestToolRouter implements YakToolRouter
 {
-    public const KEPT_PER_TURN = 5;
-
     public const MAXIMUM_SHOWN_PATHS = 3;
+
+    public const MAXIMUM_SHOWN_PATH_LENGTH = 200;
 
     public function __construct(private readonly YakToolRouter $inner) {}
 
@@ -51,8 +48,8 @@ class ApiRequestToolRouter implements YakToolRouter
             return new YakToolResult(true, 'A request needs a name and an expected_status between 100 and 599.');
         }
 
-        if (! is_array($shows) || count($shows) > self::MAXIMUM_SHOWN_PATHS || array_filter($shows, fn (mixed $path): bool => ! is_string($path) || $path === '') !== []) {
-            return new YakToolResult(true, 'shows takes at most ' . self::MAXIMUM_SHOWN_PATHS . ' paths into the JSON answer, such as results.0.formatted_address.');
+        if (! is_array($shows) || count($shows) > self::MAXIMUM_SHOWN_PATHS || array_filter($shows, fn (mixed $path): bool => ! is_string($path) || $path === '' || mb_strlen($path) > self::MAXIMUM_SHOWN_PATH_LENGTH) !== []) {
+            return new YakToolResult(true, 'shows takes at most ' . self::MAXIMUM_SHOWN_PATHS . ' paths into the JSON answer, each at most ' . self::MAXIMUM_SHOWN_PATH_LENGTH . ' characters, such as data.0.status.');
         }
 
         $thread->refresh();
@@ -73,17 +70,9 @@ class ApiRequestToolRouter implements YakToolRouter
 
             $turnId = ThreadTurns::activeTurn($thread)?->id;
 
-            if ($isKept && $this->isOverTheLimit($thread, $turnId, $name, $app)) {
-                return new YakToolResult(true, 'Keep at most ' . self::KEPT_PER_TURN . ' requests per turn. Use keep: false to explore.');
-            }
-
-            $response = app(ApiRequests::class)->sendForYak($thread, $request, $name, $expected, $turnId, $call->callId, $app, $isKept);
+            app(ApiRequests::class)->sendForYak($thread, $request, $name, $expected, $turnId, $call->callId, $app, $isKept, array_values($shows));
         } catch (ApiRequestRefused|InvalidArgumentException $exception) {
             return new YakToolResult(true, $exception->getMessage());
-        }
-
-        if ($shows !== []) {
-            ThreadApiResponse::query()->whereKey($response->id)->update(['shown_paths' => json_encode(array_values($shows))]);
         }
 
         ExpireApiRequestToolCallJob::dispatch($thread->id, $call->callId)->delay(now()->addSeconds(ExpireApiRequestToolCallJob::DELAY_SECONDS))->afterCommit();
@@ -126,21 +115,5 @@ class ApiRequestToolRouter implements YakToolRouter
         }
 
         return $key;
-    }
-
-    /** The kept requests of this turn, with the one that the call would add. A name that was already sent in the turn is not another one. */
-    private function isOverTheLimit(Thread $thread, ?int $turnId, string $name, ?string $app): bool
-    {
-        $inTurn = ThreadApiRequest::query()
-            ->where('thread_id', $thread->id)
-            ->where('created_by', ApiRequestSender::Yak->value)
-            ->where('is_kept', true)
-            ->whereHas('responses', fn ($query) => $turnId === null ? $query->whereNull('task_run_id') : $query->where('task_run_id', $turnId))
-            ->get(['name', 'app']);
-
-        $appName = app(ApiRequests::class)->appNamed($thread, $app);
-        $sameName = $inTurn->contains(fn (ThreadApiRequest $request): bool => $request->name === $name && $request->app === $appName);
-
-        return ! $sameName && $inTurn->count() >= self::KEPT_PER_TURN;
     }
 }

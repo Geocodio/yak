@@ -70,6 +70,13 @@ it('refuses a response of another thread, one that is not final and one that doe
     expect(ThreadNote::query()->count())->toBe(0);
 });
 
+it('refuses a response of a hidden request', function () {
+    [$thread, $priya] = appNotesWorld();
+    $hidden = ThreadApiResponse::factory()->create(['thread_api_request_id' => ThreadApiRequest::factory()->create(['thread_id' => $thread->id, 'is_kept' => false])->id]);
+
+    postNote($thread, $priya, apiResponseNotePayload($hidden))->assertUnprocessable()->assertJsonValidationErrors('anchor.responseId');
+});
+
 it('reads as one line for people and as a fenced block for Claude', function () {
     [$thread, $priya] = appNotesWorld();
     $response = apiResponseFor($thread);

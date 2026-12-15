@@ -37,6 +37,8 @@ class ApiRequests
 
     public const SENDS_AT_ONCE = 3;
 
+    public const KEPT_PER_TURN = 5;
+
     /** A changing request that waited longer than this for the app is not sent. */
     public const CHANGING_WAIT_SECONDS = 60;
 
@@ -87,11 +89,14 @@ class ApiRequests
     }
 
     /**
-     * Claude's send: the same name in the same app adds a response to Yak's request. A request of a person is never changed.
+     * Claude's send: the same name in the same app adds a response to Yak's request. A request of a person is never
+     * changed. A new kept request over `$keptPerTurn` in the turn is refused, counted under the thread's row lock.
+     *
+     * @param  list<string>  $shownPaths  The paths into the JSON answer that the card shows.
      *
      * @throws ApiRequestRefused
      */
-    public function sendForYak(Thread $thread, ApiRequestInput $input, string $name, int $expectedStatus, ?int $taskRunId, string $clientKey, ?string $app = null, bool $isKept = true): ThreadApiResponse
+    public function sendForYak(Thread $thread, ApiRequestInput $input, string $name, int $expectedStatus, ?int $taskRunId, string $clientKey, ?string $app = null, bool $isKept = true, array $shownPaths = [], int $keptPerTurn = self::KEPT_PER_TURN): ThreadApiResponse
     {
         $app = $this->appNamed($thread, $app);
 
@@ -99,9 +104,29 @@ class ApiRequests
             'sent_by' => ApiRequestSender::Yak->value,
             'task_run_id' => $taskRunId,
             'expected_status' => $expectedStatus,
-        ], fn (): ThreadApiRequest => ($isKept ? ThreadApiRequest::query()
-            ->where(['thread_id' => $thread->id, 'app' => $app, 'created_by' => ApiRequestSender::Yak->value, 'name' => $name, 'is_kept' => true])
-            ->first() : null) ?? ThreadApiRequest::query()->create(['thread_id' => $thread->id, 'app' => $app, 'name' => mb_substr($name, 0, 200), 'created_by' => ApiRequestSender::Yak->value, 'is_kept' => $isKept]), $app);
+            'shown_paths' => $shownPaths === [] ? null : $shownPaths,
+        ], function () use ($thread, $name, $taskRunId, $app, $isKept, $keptPerTurn): ThreadApiRequest {
+            $existing = $isKept ? ThreadApiRequest::query()
+                ->where(['thread_id' => $thread->id, 'app' => $app, 'created_by' => ApiRequestSender::Yak->value, 'name' => $name, 'is_kept' => true])
+                ->first() : null;
+
+            if ($existing === null && $isKept && $this->keptInTurn($thread, $taskRunId) >= $keptPerTurn) {
+                throw new ApiRequestRefused('Keep at most ' . $keptPerTurn . ' requests per turn. Use keep: false to explore.');
+            }
+
+            return $existing ?? ThreadApiRequest::query()->create(['thread_id' => $thread->id, 'app' => $app, 'name' => mb_substr($name, 0, 200), 'created_by' => ApiRequestSender::Yak->value, 'is_kept' => $isKept]);
+        }, $app);
+    }
+
+    /** The kept requests that Claude sent in a turn (no turn means the sends that belong to none). */
+    private function keptInTurn(Thread $thread, ?int $turnId): int
+    {
+        return ThreadApiRequest::query()
+            ->where('thread_id', $thread->id)
+            ->where('created_by', ApiRequestSender::Yak->value)
+            ->where('is_kept', true)
+            ->whereHas('responses', fn ($query) => $turnId === null ? $query->whereNull('task_run_id') : $query->where('task_run_id', $turnId))
+            ->count();
     }
 
     /**
@@ -140,11 +165,15 @@ class ApiRequests
         $waiting = ThreadApiResponse::query()
             ->where('thread_id', $thread->id)
             ->whereIn('state', [ApiResponseState::Waiting->value, ApiResponseState::Queued->value]);
-        $yakIds = (clone $waiting)->where('sent_by', ApiRequestSender::Yak->value)->pluck('id');
+        $yakTurns = (clone $waiting)->where('sent_by', ApiRequestSender::Yak->value)->pluck('task_run_id', 'id');
         $count = $waiting->update(['state' => ApiResponseState::Failed->value, 'error' => $sentence, 'finished_at' => now(), 'updated_at' => now()]);
 
-        foreach ($yakIds as $id) {
+        foreach ($yakTurns->keys() as $id) {
             $this->answerClaude($id);
+        }
+
+        foreach ($yakTurns->unique() as $turnId) {
+            $this->cards->publishQuietly($thread->id, $turnId);
         }
 
         if ($count > 0) {
@@ -222,6 +251,28 @@ class ApiRequests
 
             return;
         }
+    }
+
+    /**
+     * Ends a row that did not start (waiting or queued) as canceled with `$sentence`, which Claude reads as the
+     * answer. False when the row had started or ended in the meantime: nothing was canceled.
+     */
+    public function cancelUnsent(ThreadApiResponse $response, string $sentence): bool
+    {
+        foreach ([ApiResponseState::Waiting, ApiResponseState::Queued] as $from) {
+            if ($this->conclude($response, $from, ApiResponseState::Canceled, ['error' => $sentence], trim: false)) {
+                $thread = Thread::withoutGlobalScopes()->find($response->thread_id);
+
+                if ($thread !== null) {
+                    $this->startNext($thread);
+                    $this->publish($thread);
+                }
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -1,6 +1,7 @@
 <?php
 
 use App\DataTransferObjects\PreviewManifest;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Prompts\ApiRequestRules;
@@ -26,8 +27,9 @@ it('puts the API rules in the prompt when the manifest has an api block', functi
         ->and($prompt)->toContain('the new behavior, the unchanged case and one refusal')
         ->and($prompt)->toContain('Name each request by the behavior it shows')
         ->and($prompt)->toContain('keep: false')
-        ->and($prompt)->toContain('Never put response bodies or headers in a pull request')
-        ->and($prompt)->not->toContain('—');
+        ->and($prompt)->toContain('Never put response bodies or headers in a pull request');
+
+    expect(ApiRequestRules::text(apiThread()))->not->toContain('—');
 });
 
 it('leaves the prompt as it was when the manifest has no api block', function (): void {
@@ -41,5 +43,14 @@ it('adds nothing when no manifest was read', function (): void {
     $thread = previewSandboxThread();
 
     expect(promptOf($thread))->not->toContain('API REQUESTS:')
+        ->and(ApiRequestRules::text($thread))->toBeNull();
+});
+
+it('adds nothing to a thread limited to the tools of a public repo', function (): void {
+    $repository = Repository::factory()->public()->create(['slug' => 'acme/open']);
+    $thread = previewSandboxThread(['repo' => $repository->slug]);
+    app(ThreadPreviewDevServer::class)->cacheManifest($thread, PreviewManifest::fromArray(['port' => 3000, 'api' => ['test_keys' => []]]));
+
+    expect($thread->hasPublicRepoLimits())->toBeTrue()
         ->and(ApiRequestRules::text($thread))->toBeNull();
 });

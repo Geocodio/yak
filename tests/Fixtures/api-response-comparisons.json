@@ -6,5 +6,7 @@
     { "name": "text is compared as it is", "first": { "status": 200, "type": "text/plain", "body": "a b" }, "second": { "status": 200, "type": "text/plain", "body": "a  b" }, "isSame": false },
     { "name": "text that looks like JSON is not reordered", "first": { "status": 200, "type": "text/plain", "body": "{\"a\":1,\"b\":2}" }, "second": { "status": 200, "type": "text/plain", "body": "{\"b\":2,\"a\":1}" }, "isSame": false },
     { "name": "the same text that is not valid JSON", "first": { "status": 200, "type": "application/json", "body": "{\"a\":" }, "second": { "status": 200, "type": "application/json", "body": "{\"a\":" }, "isSame": true },
-    { "name": "empty bodies", "first": { "status": 204, "type": "", "body": "" }, "second": { "status": 204, "type": "", "body": "" }, "isSame": true }
+    { "name": "empty bodies", "first": { "status": 204, "type": "", "body": "" }, "second": { "status": 204, "type": "", "body": "" }, "isSame": true },
+    { "name": "an empty object is not an empty list", "first": { "status": 200, "type": "application/json", "body": "{}" }, "second": { "status": 200, "type": "application/json", "body": "[]" }, "isSame": false },
+    { "name": "an object with a numeric key is not a list", "first": { "status": 200, "type": "application/json", "body": "{\"0\":\"a\"}" }, "second": { "status": 200, "type": "application/json", "body": "[\"a\"]" }, "isSame": false }
 ]
