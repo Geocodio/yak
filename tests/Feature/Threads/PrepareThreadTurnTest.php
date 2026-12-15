@@ -1,0 +1,98 @@
+<?php
+
+use App\Enums\RunnerState;
+use App\Enums\TurnState;
+use App\Jobs\Threads\PrepareThreadTurnJob;
+use App\Models\ActionRun;
+use App\Models\PendingSteeringMessage;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\User;
+use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
+
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
+
+function sendMessageAs(User $user, $thread, string $text, string $key)
+{
+    return test()->actingAs($user)->postJson(route('threads.messages.store', $thread), ['message' => $text, 'send_key' => $key]);
+}
+
+it('records the message and queues the sandbox and token work instead of doing it in the request', function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+    Process::preventStrayProcesses();
+    $fakes = fakeTurnCollaborators();
+    $fakes['sandbox']->shouldNotReceive('ensureAwake');
+    $fakes['commands']->shouldNotReceive('startRunner', 'turn');
+    [$thread] = threadWithTask();
+    $user = User::factory()->create();
+
+    sendMessageAs($user, $thread, 'Cover the retry path', 'aaaaaaaa-6d5c-4d7e-9b7a-2f5d1c6a9e11')->assertOk()->assertJson(['status' => 'sent']);
+
+    $run = TaskRun::query()->where('thread_id', $thread->id)->sole();
+    $actionRun = ActionRun::query()->sole();
+
+    expect($run->turn_state)->toBe(TurnState::Pending)
+        ->and($actionRun->status)->toBe('pending')
+        ->and($actionRun->kind)->toBe('send_message');
+    Queue::assertPushed(PrepareThreadTurnJob::class, fn (PrepareThreadTurnJob $job): bool => $job->taskRunId === $run->id && $job->actionRunId === $actionRun->id);
+    Http::assertNothingSent();
+});
+
+it('wakes the sandbox, prepares access and starts the turn in the job, reporting each step', function () {
+    Queue::fake();
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    [$thread] = threadWithTask();
+    sendMessageAs(User::factory()->create(), $thread, 'Cover the retry path', 'bbbbbbbb-6d5c-4d7e-9b7a-2f5d1c6a9e11')->assertOk();
+    $job = Queue::pushed(PrepareThreadTurnJob::class)->sole();
+    $steps = [];
+    $actionRun = ActionRun::query()->sole();
+
+    app(ThreadTurns::class)->prepare(TaskRun::query()->sole(), function (string $step) use (&$steps, $actionRun): void {
+        $steps[] = $step;
+        $actionRun->heartbeat($step);
+    });
+    $job->handle(app(ThreadTurns::class));
+
+    expect($steps)->toBe([ThreadTurns::STEP_SANDBOX, ThreadTurns::STEP_GITHUB, ThreadTurns::STEP_TURN])
+        ->and(TaskRun::query()->sole()->turn_state)->toBe(TurnState::Running)
+        ->and($actionRun->refresh()->status)->toBe('done');
+});
+
+it('marks the run failed and leaves the turn pending when the sandbox cannot wake', function () {
+    Queue::fake();
+    $fakes = fakeTurnCollaborators();
+    $fakes['sandbox']->shouldReceive('ensureAwake')->andThrow(new RuntimeException('Incus is down'));
+    [$thread] = threadWithTask();
+    sendMessageAs(User::factory()->create(), $thread, 'Cover the retry path', 'cccccccc-6d5c-4d7e-9b7a-2f5d1c6a9e11')->assertOk();
+
+    Queue::pushed(PrepareThreadTurnJob::class)->sole()->handle(app(ThreadTurns::class));
+
+    expect(ActionRun::query()->sole())->status->toBe('failed')->message->toContain('Incus is down')
+        ->and(TaskRun::query()->sole()->turn_state)->toBe(TurnState::Pending);
+});
+
+it('hands a second message sent while the turn is prepared to that turn once it starts', function () {
+    Queue::fake();
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner')->andReturnUsing(fn (Thread $started) => $started->forceFill(['runner_state' => RunnerState::Idle]));
+    $fakes['commands']->shouldReceive('turn', 'setModel');
+    [$thread] = threadWithTask();
+    $user = User::factory()->create();
+    sendMessageAs($user, $thread, 'Cover the retry path', 'dddddddd-6d5c-4d7e-9b7a-2f5d1c6a9e11')->assertOk();
+
+    sendMessageAs($user, $thread, 'And add a test for it', 'eeeeeeee-6d5c-4d7e-9b7a-2f5d1c6a9e11')->assertOk();
+
+    expect(Queue::pushed(PrepareThreadTurnJob::class))->toHaveCount(1)
+        ->and(PendingSteeringMessage::query()->sole()->mode->value)->toBe('queue');
+
+    // The runner is up once the turn starts, so the waiting message goes into the turn.
+    $fakes['commands']->shouldReceive('steer')->once();
+    Queue::pushed(PrepareThreadTurnJob::class)->sole()->handle(app(ThreadTurns::class));
+
+    expect(PendingSteeringMessage::query()->sole()->mode->value)->toBe('steer');
+});

@@ -258,6 +258,7 @@ class ThreadMessageSender
                         effort: $input->effort,
                         answeredQuestions: $input->answeredQuestions,
                         noteSet: $input->noteSet,
+                        queuesAdvance: true,
                     );
                 } catch (ThreadBusy $busy) {
                     // Another message won the start a moment ago: this one waits as its own request. A button's message cannot wait.
@@ -282,6 +283,8 @@ class ThreadMessageSender
                 return $this->sendAttachmentsAfterAnswer($thread, $user, $input);
             }
 
+            $waitsForOwnTurn = $isRecording || ! $mayRedirect || $input->delivery === MessageDelivery::AfterTurn || app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text);
+
             $message = $this->turns->steer(
                 $thread,
                 $input->text,
@@ -291,11 +294,16 @@ class ThreadMessageSender
                 'thread',
                 $input->sendKey,
                 // A slash command runs as its own turn: the steering preamble in front of it would stop Claude seeing the slash.
-                $isRecording || ! $mayRedirect || $input->delivery === MessageDelivery::AfterTurn || app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text),
+                $waitsForOwnTurn,
                 $input->effort,
                 noteSet: $input->noteSet,
                 answeredQuestions: $input->answeredQuestions,
             );
+
+            // A message sent while the turn is still being prepared joins that turn once it starts.
+            if (! $waitsForOwnTurn && $input->noteSet === null && $message->mode === SteeringMode::Queue && in_array($activeTurn->getAttribute('turn_state'), ThreadTurns::WAITING_STATES, true)) {
+                $this->turns->joinWhenStarted($activeTurn, $message);
+            }
 
             // The recording gives way to a person: it stops, and the request starts its own turn.
             if ($isRecording) {
