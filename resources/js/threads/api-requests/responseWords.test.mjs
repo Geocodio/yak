@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { announce, sizeWords, stateWords, threadClosedWords } from './responseWords.ts';
+import { announce, sizeWords, stateWords, statusWords, threadClosedWords } from './responseWords.ts';
 
 const answered = { state: 'answered', method: 'GET', status: 200, durationMs: 84, codeFingerprint: 'a', isBodyCut: false, bodyBytes: 10, cutBytes: 0, sentAt: null };
 const request = { method: 'GET' };
@@ -44,4 +44,10 @@ test('sizes and the announcement', () => {
     assert.equal(sizeWords(1048576), '1 MB');
     assert.equal(sizeWords(1048575), '1 MB');
     assert.equal(announce({ status: 422, durationMs: 84 }), '422, 84 milliseconds');
+});
+
+test('a status in words', () => {
+    assert.equal(statusWords(200), '200 OK');
+    assert.equal(statusWords(422), '422 Unprocessable Content');
+    assert.equal(statusWords(299), '299');
 });

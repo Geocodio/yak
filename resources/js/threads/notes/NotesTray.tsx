@@ -3,7 +3,8 @@ import { router } from '@inertiajs/react';
 import { ArrowUp, Check, LoaderCircle, Minus, Square } from 'lucide-react';
 import { useState } from 'react';
 import { stop } from '@/routes/threads';
-import type { ThreadNote } from '@/types/thread-notes';
+import { isApiResponseNote, type ThreadNote } from '@/types/thread-notes';
+import { useOpenApiRequest } from '@/threads/panels/preview/requests/OpenApiRequestContext';
 import { useLiveSnapshot } from '@/threads/presence/useLiveLayer';
 import { notesCountLabel, trayState, trayWhere } from './trayState';
 
@@ -11,13 +12,25 @@ import { notesCountLabel, trayState, trayWhere } from './trayState';
 const MINIS_SHOWN = 5;
 
 function Minis({ notes, isLayerOn }: { notes: ThreadNote[]; isLayerOn: boolean }) {
+    const openApiRequest = useOpenApiRequest();
+
     return (
         <span className="inline-flex items-center gap-[3px]">
-            {notes.slice(0, MINIS_SHOWN).map((note) => (
-                <span key={note.id} className="note-mini" data-testid="note-mini" data-done={note.state === 'done'} data-person-colour={isLayerOn ? (note.author?.colour ?? undefined) : undefined}>
-                    {note.state === 'done' ? note.outcome === 'not_done' ? <Minus size={10} aria-hidden /> : <Check size={10} aria-hidden /> : note.number}
-                </span>
-            ))}
+            {notes.slice(0, MINIS_SHOWN).map((note) => {
+                const mini = note.state === 'done' ? note.outcome === 'not_done' ? <Minus size={10} aria-hidden /> : <Check size={10} aria-hidden /> : note.number;
+                const props = { className: 'note-mini', 'data-testid': 'note-mini', 'data-done': note.state === 'done', 'data-person-colour': isLayerOn ? (note.author?.colour ?? undefined) : undefined };
+
+                // A note on an API response opens that response in the Requests view.
+                return isApiResponseNote(note) && note.anchor.requestId !== null ? (
+                    <button key={note.id} type="button" {...props} className="note-mini cursor-pointer" aria-label={`Open the response of note ${note.number}`} onClick={() => openApiRequest(note.anchor.requestId as string, note.anchor.responseId)}>
+                        {mini}
+                    </button>
+                ) : (
+                    <span key={note.id} {...props}>
+                        {mini}
+                    </span>
+                );
+            })}
             {notes.length > MINIS_SHOWN && <span className="text-[11px] text-muted">+{notes.length - MINIS_SHOWN}</span>}
         </span>
     );

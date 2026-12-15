@@ -5,6 +5,7 @@ namespace App\Http\Requests\Threads;
 use App\Http\Requests\Concerns\AuthorizesThreadDriving;
 use App\Models\Artifact;
 use App\Models\Thread;
+use App\Models\ThreadApiResponse;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -34,12 +35,13 @@ class StoreThreadNoteRequest extends FormRequest
      */
     public function rules(): array
     {
-        $surfaces = config('yak.threads.app_notes') ? ['code', 'shared_file', 'app'] : ['code', 'shared_file'];
+        $surfaces = config('yak.threads.app_notes') ? ['code', 'shared_file', 'app', 'api_response'] : ['code', 'shared_file', 'api_response'];
 
         return ['body' => ['required', 'string', 'max:2000'], 'surface' => ['required', Rule::in($surfaces)], 'anchor' => ['required', 'array']]
             + match ($this->input('surface')) {
                 'shared_file' => $this->sharedFileRules(),
                 'app' => config('yak.threads.app_notes') ? $this->appRules() : [],
+                'api_response' => $this->apiResponseRules(),
                 default => $this->codeRules(),
             };
     }
@@ -78,6 +80,25 @@ class StoreThreadNoteRequest extends FormRequest
             'anchor.tag' => ['required', 'string', 'regex:/^[a-z][a-z0-9-]{0,31}$/'],
             'anchor.text' => ['present', 'string', 'max:200'],
             'anchor.elementPath' => ['nullable', 'string', 'max:1024'],
+        ];
+    }
+
+    /**
+     * A finished response of this thread's own API requests, named by its public id.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function apiResponseRules(): array
+    {
+        return [
+            'anchor.responseId' => ['required', 'string', 'max:20', function (string $attribute, mixed $value, Closure $fail): void {
+                $thread = $this->route('thread');
+                $response = $thread instanceof Thread && is_string($value) ? ThreadApiResponse::query()->where('thread_id', $thread->id)->where('public_id', $value)->first(['state']) : null;
+
+                if ($response === null || ! $response->state->isFinal()) {
+                    $fail('This response is not a finished response of this thread.');
+                }
+            }],
         ];
     }
 

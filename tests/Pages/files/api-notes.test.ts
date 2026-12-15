@@ -1,0 +1,116 @@
+import type { Page } from 'playwright/test';
+import { expect, savedPage, test, type Yak } from '../support/yak.ts';
+import { previewTab } from './helpers.ts';
+
+/* A note on an API response. The server is the saved page `thread/api-requests`. */
+const list = '/threads/thread01/api-requests';
+const notesPath = '/threads/thread01/notes';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Json = any;
+
+const author = { id: 1, name: 'Jane Cooper', firstName: 'Jane', initials: 'JC', avatarUrl: null, colour: 1 };
+
+/** A stored note on a response, as the notes route lists it. */
+const noteOn = (number: number, requestId: string, responseId: string, body: string, state = 'ready'): Json => ({
+    id: number + 10, number, state, surface: 'api_response',
+    anchor: { responseId, requestId, requestName: 'Refuses a value above 1', method: 'GET', path: '/v2/geocode', status: 200 },
+    body, isMine: true, canEdit: true, author, sendKey: null, sentAt: null, answeredAt: null, outcome: null, outcomeSummary: null, createdAt: '2026-03-02T09:30:00+00:00',
+});
+
+/** The notes route: lists what is stored and stores what is posted. */
+function answerNotes(yak: Yak, stored: Json[] = []): Json[] {
+    yak.answer('GET', notesPath, () => ({ json: { notes: stored, waitingSendKeys: [] } }));
+    yak.answer('POST', notesPath, ({ body }) => {
+        const note = { ...noteOn(stored.length + 1, 'apireq01', body.anchor.responseId, body.body), anchor: { ...noteOn(1, 'apireq01', body.anchor.responseId, '').anchor, requestName: 'Keeps only accurate matches' } };
+        stored.push(note);
+
+        return { status: 201, json: { note } };
+    });
+
+    return stored;
+}
+
+async function openRequests(yak: Yak, page: Page, change?: (props: Json) => void): Promise<void> {
+    await yak.open('thread/api-requests', change, previewTab);
+    await page.getByTestId('preview-view-requests').click();
+    await expect(page.getByTestId('api-requests-view')).toBeVisible();
+}
+
+const item = (page: Page, id: string) => page.getByTestId(`api-request-item-${id}`);
+const value = (page: Page, name: string) => page.getByLabel(`${name} value`, { exact: true });
+
+test('Add note opens the editor for the shown response, and Add to list puts it in the tray', async ({ yak, page }) => {
+    answerNotes(yak);
+    await openRequests(yak, page);
+    await item(page, 'apireq01').click();
+    await expect(page.getByTestId('api-response-status')).toBeVisible();
+
+    await page.getByTestId('api-response-add-note').click();
+    await expect(page.getByTestId('note-editor')).toContainText('New note · GET /v2/geocode, 200 OK');
+    await expect(page.getByTestId('api-response-note')).toContainText('Yak gets the request and this response with your note.');
+    await page.getByTestId('note-editor-body').fill('Why is accuracy this low?');
+    await page.getByTestId('note-editor-save').click();
+
+    const sent = await yak.waitForSent('POST', notesPath);
+    expect(sent.body).toEqual({ surface: 'api_response', body: 'Why is accuracy this low?', anchor: { responseId: 'apireq01r' } });
+    await expect(page.getByTestId('note-editor')).toHaveCount(0);
+    await expect(page.getByTestId('notes-tray')).toContainText('1 note for Yak');
+});
+
+test('N opens Add note, and N while typing in a field, the editor or the response writes an n', async ({ yak, page }) => {
+    answerNotes(yak);
+    await openRequests(yak, page);
+    await item(page, 'apireq01').click();
+    await expect(page.getByTestId('api-response-status')).toBeVisible();
+
+    const path = page.getByLabel('Path');
+    await path.click();
+    await page.keyboard.press('n');
+    await expect(path).toHaveValue(/n$/);
+    await expect(page.getByTestId('note-editor')).toHaveCount(0);
+
+    await page.locator('[data-testid="api-response-body"] .cm-content').click();
+    await page.keyboard.press('n');
+    await expect(page.getByTestId('note-editor')).toHaveCount(0);
+
+    await page.getByTestId('api-response').click({ position: { x: 2, y: 2 } });
+    await page.keyboard.press('n');
+    await expect(page.getByTestId('note-editor')).toBeVisible();
+
+    await page.getByTestId('note-editor-body').press('n');
+    await expect(page.getByTestId('note-editor-body')).toHaveValue('n');
+});
+
+test('a note that opens its response while Requests is shown selects it', async ({ yak, page }) => {
+    answerNotes(yak, [noteOn(1, 'apireq03', 'apireq03r', 'Check the limit.'), noteOn(2, 'apireq01', 'apireq01old', 'The older answer.')]);
+    await yak.open('thread/api-requests', undefined, previewTab);
+    const request = yak.answers[list].requests.find((candidate: Json) => candidate.id === 'apireq01');
+    request.responses.push({ ...structuredClone(request.responses[0]), id: 'apireq01old', createdAt: '2026-03-01T09:00:00+00:00' });
+    yak.answers['/threads/thread01/api-responses/apireq01old'] = { id: 'apireq01old', body: '{"older":true}', headers: [], contentType: 'application/json', bodyBytes: 14, cutBytes: 0, isBodyCut: false };
+    await page.getByTestId('preview-view-requests').click();
+    await expect(page.getByTestId('api-requests-view')).toBeVisible();
+    await item(page, 'apireq01').click();
+    await expect(item(page, 'apireq01')).toHaveAttribute('aria-current', 'true');
+
+    await page.getByRole('button', { name: 'Open the response of note 1' }).click();
+    await expect(item(page, 'apireq03')).toHaveAttribute('aria-current', 'true');
+    await expect(value(page, 'min_accuracy')).toHaveValue('1.5');
+
+    await page.getByRole('button', { name: 'Open the response of note 2' }).click();
+    await expect(item(page, 'apireq01')).toHaveAttribute('aria-current', 'true');
+    await expect(page.getByLabel('Response shown')).toHaveValue('apireq01old');
+});
+
+test('a note in the conversation opens its response in Requests', async ({ yak, page }) => {
+    answerNotes(yak, [noteOn(1, 'apireq03', 'apireq03r', 'Check the limit.')]);
+    const message = structuredClone(savedPage('thread/files/note-set').props.messages.find((candidate: Json) => candidate.noteSet));
+    message.noteSet = { notes: [{ id: 11, number: 1, surface: 'api_response', path: '/v2/geocode', side: 'file', startLine: 0, endLine: 0, where: 'GET /v2/geocode, 200', quote: '', body: 'Check the limit.', author }] };
+    await yak.open('thread/api-requests', (props) => void props.messages.push(message), previewTab);
+    await expect(page.getByTestId('note-set-card')).toContainText('GET /v2/geocode, 200');
+
+    await page.getByTestId('note-set-card').hover();
+    await page.getByTestId('note-set-show-pin').click();
+
+    await expect(page.getByTestId('api-requests-view')).toBeVisible();
+    await expect(item(page, 'apireq03')).toHaveAttribute('aria-current', 'true');
+});

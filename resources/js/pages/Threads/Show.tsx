@@ -1,5 +1,5 @@
 import { usePullRequestToasts } from '@/threads/usePullRequestToasts';
-import { isAppNote, isCodeNote, isSharedFileNote } from '@/types/thread-notes';
+import { isApiResponseNote, isAppNote, isCodeNote, isSharedFileNote } from '@/types/thread-notes';
 import { Head, router, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -365,9 +365,9 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         setPhoneTab('preview');
     };
     /** Opens Preview on Requests with one request selected, as a card in the conversation does. */
-    const openApiRequest = (requestId: string) => {
+    const openApiRequest = (requestId: string, responseId?: string) => {
         previewRequestCounter.current += 1;
-        setPreviewRequest({ target: 'app', noteNumber: null, id: previewRequestCounter.current, apiRequestId: requestId });
+        setPreviewRequest({ target: 'app', noteNumber: null, id: previewRequestCounter.current, apiRequestId: requestId, apiResponseId: responseId });
         selectDock('preview');
         setPhoneTab('preview');
     };
@@ -473,6 +473,13 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         }
         if (note !== undefined && isAppNote(note)) {
             openRunningApp(note.anchor.path, number, note.anchor.app);
+
+            return;
+        }
+        if (note !== undefined && isApiResponseNote(note)) {
+            if (note.anchor.requestId !== null) {
+                openApiRequest(note.anchor.requestId, note.anchor.responseId);
+            }
 
             return;
         }

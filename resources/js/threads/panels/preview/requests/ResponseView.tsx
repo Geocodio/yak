@@ -4,8 +4,10 @@ import { CodeViewer } from '@/components/editor/CodeViewer';
 import { baselineFor, comparableBody } from '@/threads/api-requests/compareResponses';
 import { isTextType, responseExtension } from '@/threads/api-requests/responseFile';
 import { announce, sizeWords, stateWords, type ResponseContext } from '@/threads/api-requests/responseWords';
+import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import type { ApiRequestItem, ApiResponseBody, ApiResponseItem } from '@/types/api-requests';
 import { CompareView } from './CompareView';
+import { isTypingTarget, ResponseNote } from './ResponseNote';
 import { ResponseMenu } from './ResponseMenu';
 
 type Props = {
@@ -18,6 +20,8 @@ type Props = {
     /** The command for the shown response, or null while the request it was sent with is not known. */
     curl: string | null;
     loadBody: (responseId: string) => Promise<ApiResponseBody>;
+    /** The thread's notes; without them, or for a person who cannot drive the thread, there is no Add note. */
+    notes?: ThreadNotesHandle;
     onPick: (responseId: string) => void;
     onDelete: () => Promise<void>;
 };
@@ -57,10 +61,11 @@ function useBody(loadBody: Props['loadBody'], responseId: string | null): { body
 const hasAnswered = (response: ApiResponseItem) => response.state === 'answered';
 
 /** The shown response: status, a menu of earlier sends, the body and headers, Compare and the actions menu. */
-export function ResponseView({ request, requests, response, context, isChanged, curl, loadBody, onPick, onDelete }: Props) {
+export function ResponseView({ request, requests, response, context, isChanged, curl, loadBody, notes, onPick, onDelete }: Props) {
     const [part, setPart] = useState<Part>('body');
     const [isComparing, setIsComparing] = useState(false);
     const [compareId, setCompareId] = useState<string | null>(null);
+    const [isNoting, setIsNoting] = useState(false);
     const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
 
@@ -82,7 +87,27 @@ export function ResponseView({ request, requests, response, context, isChanged, 
     useEffect(() => {
         setIsComparing(false);
         setCompareId(null);
+        setIsNoting(false);
     }, [response.id]);
+
+    const canNote = notes !== undefined && hasAnswered(response);
+
+    // N opens Add note, except while a person is typing: there it is a letter.
+    useEffect(() => {
+        if (!canNote) {
+            return;
+        }
+
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key.toLowerCase() === 'n' && !event.metaKey && !event.ctrlKey && !event.altKey && !event.defaultPrevented && !isTypingTarget(event.target)) {
+                event.preventDefault();
+                setIsNoting(true);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [canNote]);
 
     const words = stateWords(response, request, { ...context, isSameAsBefore });
     const isText = isTextType(response.contentType);
@@ -124,6 +149,11 @@ export function ResponseView({ request, requests, response, context, isChanged, 
                             </option>
                         ))}
                     </select>
+                    {canNote && (
+                        <button type="button" aria-pressed={isNoting} onClick={() => setIsNoting((current) => !current)} className={cn('cursor-pointer rounded-control border border-hair px-2.5 py-0.5 text-[12px] text-body', isNoting && 'bg-panel-2')} data-testid="api-response-add-note">
+                            Add note
+                        </button>
+                    )}
                     {canCompare && (
                         <button
                             type="button"
@@ -150,6 +180,7 @@ export function ResponseView({ request, requests, response, context, isChanged, 
                     This response is from before your changes. Send the request to update it.
                 </p>
             )}
+            {isNoting && canNote && <ResponseNote response={response} notes={notes} onClose={() => setIsNoting(false)} />}
             {words.text !== '' && <p className="text-[12.5px] text-muted">{words.text}</p>}
 
             {isComparing && canCompare ? (

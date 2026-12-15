@@ -71,6 +71,18 @@ export function sizeWords(bytes: number): string {
     return Number(trim(bytes / 1024)) < 1024 ? `${trim(bytes / 1024)} KB` : `${trim(bytes / 1024 / 1024)} MB`;
 }
 
+const statusPhrases: Record<number, string> = {
+    200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No Content', 301: 'Moved Permanently', 302: 'Found', 304: 'Not Modified',
+    400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 405: 'Method Not Allowed', 409: 'Conflict', 410: 'Gone',
+    413: 'Payload Too Large', 415: 'Unsupported Media Type', 422: 'Unprocessable Content', 429: 'Too Many Requests',
+    500: 'Internal Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable', 504: 'Gateway Timeout',
+};
+
+/** `200 OK`; a status without a well-known phrase is the number alone. */
+export function statusWords(status: number): string {
+    return statusPhrases[status] === undefined ? String(status) : `${status} ${statusPhrases[status]}`;
+}
+
 /** What a screen reader hears when a response arrives: "422, 84 milliseconds". */
 export function announce(response: ApiResponseItem): string {
     const status = response.status === null ? 'No answer' : String(response.status);
