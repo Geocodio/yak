@@ -1,3 +1,8 @@
+import { json } from '@codemirror/lang-json';
+import { Prec, type Extension } from '@codemirror/state';
+import { keymap } from '@codemirror/view';
+import { useMemo } from 'react';
+import { CodeEditor } from '@/components/editor/CodeEditor';
 import type { ApiEndpoint, ApiRow } from '@/types/api-requests';
 
 type BodyType = 'json' | 'csv' | 'text';
@@ -36,11 +41,12 @@ function isValidJson(text: string): boolean {
     }
 }
 
-// ponytail: a plain text area; CodeMirror (CodeEditor) when the body needs highlighting and folding.
 export function BodyEditor({ body, headers, endpoint, onBody, onType }: Props) {
     const type = bodyTypeOf(headers);
     const examples = endpoint?.bodyExamples ?? [];
     const chosen = examples.find((example) => example.value === body);
+    // Cmd or Ctrl+Enter sends the request: the editor must not take it as a new line. The key reaches the view's own handler.
+    const extensions = useMemo<Extension[]>(() => [Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => true }])), ...(type === 'json' ? [json()] : [])], [type]);
 
     if (endpoint?.isUploadOnly === true) {
         return (
@@ -84,15 +90,9 @@ export function BodyEditor({ body, headers, endpoint, onBody, onType }: Props) {
                     </button>
                 )}
             </div>
-            <textarea
-                aria-label="Body"
-                value={body}
-                onChange={(event) => onBody(event.target.value)}
-                rows={8}
-                spellCheck={false}
-                placeholder="No body"
-                className="rounded-control border border-hair bg-app p-2 font-mono text-[12.5px] text-body outline-none placeholder:text-faint"
-            />
+            <div className="h-52 overflow-hidden rounded-control border border-hair">
+                <CodeEditor key={type} value={body} onChange={onBody} ariaLabel="Body" data-testid="api-body" languageExtensions={extensions} />
+            </div>
             {chosen?.isCut === true && <p className="text-[12px] text-muted">This example was too large and is cut.</p>}
             {type === 'json' && body !== '' && !isValidJson(body) && <p className="text-[12px] text-warn">This is not valid JSON. You can still send it.</p>}
         </div>

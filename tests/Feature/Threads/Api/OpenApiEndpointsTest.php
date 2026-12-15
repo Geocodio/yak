@@ -346,6 +346,15 @@ it('marks an operation as changed only when it differs from the file at the merg
         'POST /v2/uploads' => false,
         'POST /v2/mixed' => false,
     ]);
+
+    $widgets = collect($answer['endpoints'])->firstWhere('path', '/v2/widgets');
+    expect(collect($widgets['parameters'])->pluck('isChanged', 'name')->all())->toMatchArray(['extra' => true, 'q' => false, 'format' => false]);
+});
+
+it('marks no parameter as changed without a file at the merge base', function () {
+    ($this->write)('openapi.yml', widgetsSpec());
+
+    expect(collect(($this->endpoints)()['endpoints'])->flatMap(fn (array $endpoint): array => collect($endpoint['parameters'])->pluck('isChanged')->all())->unique()->all())->toBe([false]);
 });
 
 it('does not mark an operation whose text moved but whose content is the same', function () {

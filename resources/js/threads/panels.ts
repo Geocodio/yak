@@ -76,6 +76,8 @@ export type PanelProps = {
     previewRequest?: { target: string; noteNumber: number | null; id: number; path?: string | null; app?: string | null; apiRequestId?: string } | null;
     /** How many `api_requests.changed` events arrived; the Requests view reads its list again when it changes. */
     apiRequestsVersion?: number;
+    /** Puts a message into the composer for the person to read and send; nothing is sent. */
+    onAskYak?: (message: string) => void;
     /** Opens a shared HTML file in Preview, on a note's pin when given. */
     onOpenSharedFile?: (fileId: string, noteNumber?: number) => void;
     /** The Changed / Everything switch, placed at the top of the file tree. */

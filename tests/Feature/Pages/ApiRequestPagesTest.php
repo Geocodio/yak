@@ -53,7 +53,7 @@ function yakRequest(string $publicId, string $name, string $method, string $path
 function sampleEndpoints(): array
 {
     $fields = ['cd', 'census', 'census2020', 'census2024', 'school', 'timezone', 'zip4', ...array_map(fn (int $number): string => sprintf('field_%03d', $number), range(1, 107))];
-    $parameter = fn (string $name, array $extra = []): array => ['name' => $name, 'in' => 'query', 'isRequired' => false, 'description' => '', 'options' => [], 'isOptionsCut' => false, 'isList' => false, 'isRepeated' => false, 'hint' => '', ...$extra];
+    $parameter = fn (string $name, array $extra = []): array => ['name' => $name, 'in' => 'query', 'isRequired' => false, 'description' => '', 'options' => [], 'isOptionsCut' => false, 'isList' => false, 'isRepeated' => false, 'hint' => '', 'isChanged' => false, ...$extra];
     $endpoint = fn (string $method, string $path, string $summary, array $extra = []): array => ['method' => $method, 'path' => $path, 'summary' => $summary, 'isCut' => false, 'isChanged' => false, 'parameters' => [], 'bodyTypes' => [], 'isUploadOnly' => false, 'bodyExamples' => [], ...$extra];
 
     return [
@@ -61,7 +61,7 @@ function sampleEndpoints(): array
         'endpoints' => [
             $endpoint('GET', '/v2/geocode', 'Geocode one address', ['isChanged' => true, 'parameters' => [
                 $parameter('q', ['isRequired' => true, 'description' => 'The address to look up.']),
-                $parameter('min_accuracy', ['description' => 'Drop matches below this accuracy.', 'hint' => '0 to 1']),
+                $parameter('min_accuracy', ['description' => 'Drop matches below this accuracy.', 'hint' => '0 to 1', 'isChanged' => true]),
                 $parameter('limit', ['description' => 'How many results to return.']),
                 $parameter('fields', ['description' => 'Extra data to append.', 'options' => $fields, 'isList' => true]),
             ]]),
@@ -72,6 +72,7 @@ function sampleEndpoints(): array
             $endpoint('GET', '/v2/lists/{id}', 'Show one list', ['parameters' => [$parameter('id', ['in' => 'path', 'isRequired' => true])]]),
             $endpoint('GET', '/v2/reverse', 'Find the address at a coordinate'),
             $endpoint('POST', '/v2/lists/upload', 'Upload a spreadsheet', ['isUploadOnly' => true]),
+            $endpoint('POST', '/v2/lists/import', 'Import a list', ['bodyTypes' => ['application/json'], 'bodyExamples' => [['name' => 'One row', 'value' => "[\n  \"1 Main St\"\n]", 'isCut' => false]]]),
             $endpoint('GET', '/v2.2/parse', 'Split an address into parts'),
         ],
     ];
@@ -98,5 +99,5 @@ it('saves a thread with the requests of the request client and the endpoints of 
     expect($saved['props']['thread']['preview']['state'])->toBe('ready')
         ->and($saved['answers']['/threads/thread01/api-requests']['requests'])->toHaveCount(4)
         ->and($saved['answers']['/threads/thread01/api-requests']['keys'])->toHaveCount(2)
-        ->and($saved['answers']['/threads/thread01/api-endpoints']['endpoints'])->toHaveCount(6);
+        ->and($saved['answers']['/threads/thread01/api-endpoints']['endpoints'])->toHaveCount(7);
 });

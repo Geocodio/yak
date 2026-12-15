@@ -483,7 +483,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "b9d7522b13fb0736b06ee9629d1fc38c",
+    "version": "9470da65cd148dfefccda0809b41c836",
     "sharedProps": [
         "errors",
         "auth",
@@ -828,7 +828,8 @@
                             "isOptionsCut": false,
                             "isList": false,
                             "isRepeated": false,
-                            "hint": ""
+                            "hint": "",
+                            "isChanged": false
                         },
                         {
                             "name": "min_accuracy",
@@ -839,7 +840,8 @@
                             "isOptionsCut": false,
                             "isList": false,
                             "isRepeated": false,
-                            "hint": "0 to 1"
+                            "hint": "0 to 1",
+                            "isChanged": true
                         },
                         {
                             "name": "limit",
@@ -850,7 +852,8 @@
                             "isOptionsCut": false,
                             "isList": false,
                             "isRepeated": false,
-                            "hint": ""
+                            "hint": "",
+                            "isChanged": false
                         },
                         {
                             "name": "fields",
@@ -976,7 +979,8 @@
                             "isOptionsCut": false,
                             "isList": true,
                             "isRepeated": false,
-                            "hint": ""
+                            "hint": "",
+                            "isChanged": false
                         }
                     ],
                     "bodyTypes": [],
@@ -1023,7 +1027,8 @@
                             "isOptionsCut": false,
                             "isList": false,
                             "isRepeated": false,
-                            "hint": ""
+                            "hint": "",
+                            "isChanged": false
                         }
                     ],
                     "bodyTypes": [],
@@ -1051,6 +1056,25 @@
                     "bodyTypes": [],
                     "isUploadOnly": true,
                     "bodyExamples": []
+                },
+                {
+                    "method": "POST",
+                    "path": "/v2/lists/import",
+                    "summary": "Import a list",
+                    "isCut": false,
+                    "isChanged": false,
+                    "parameters": [],
+                    "bodyTypes": [
+                        "application/json"
+                    ],
+                    "isUploadOnly": false,
+                    "bodyExamples": [
+                        {
+                            "name": "One row",
+                            "value": "[\n  \"1 Main St\"\n]",
+                            "isCut": false
+                        }
+                    ]
                 },
                 {
                     "method": "GET",

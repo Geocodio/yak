@@ -28,6 +28,8 @@ type Props = {
     dataNotice: string | null;
     isSending: boolean;
     isClosed: boolean;
+    /** The request this one was sent with is still being read. */
+    isLoading: boolean;
     /** The status of the shown response; a key is not offered anew next to a 401 or a 403. */
     shownStatus: number | null;
     canAskYak: boolean;
@@ -52,7 +54,7 @@ const tabs: { id: Tab; label: string }[] = [
 const opensOnBody = (method: string) => ['POST', 'PUT', 'PATCH'].includes(method);
 
 export function RequestEditor(props: Props) {
-    const { request, draft, isChanged, isOwn, keys, endpoints, pathValues, curlHost, problem, dataNotice, isSending, isClosed, shownStatus, canAskYak, onEdit } = props;
+    const { request, draft, isChanged, isOwn, keys, endpoints, pathValues, curlHost, problem, dataNotice, isSending, isClosed, isLoading, shownStatus, canAskYak, onEdit } = props;
     const isNew = request === null;
     const [tab, setTab] = useState<Tab>(opensOnBody(draft.method) && !isNew ? 'body' : 'parameters');
     const match = useMemo(() => {
@@ -69,11 +71,12 @@ export function RequestEditor(props: Props) {
     useEffect(() => {
         const example = endpoint?.bodyExamples[0];
 
-        if (isNew && example !== undefined && draft.body === '') {
+        // A body belongs to the method of its endpoint: a GET path that a POST shares starts no body.
+        if (isNew && example !== undefined && endpoint?.method === draft.method && draft.body === '') {
             onEdit((current) => ({ ...current, body: example.value, headers: withBodyType(current.headers, 'json') }));
         }
         // Only a change of endpoint starts a body, never an edit of the body.
-    }, [endpoint?.method, endpoint?.path]);
+    }, [endpoint?.method, endpoint?.path, draft.method]);
 
     const setPath = (typed: string) =>
         onEdit((current) => {
@@ -86,7 +89,7 @@ export function RequestEditor(props: Props) {
             ...current,
             method: chosen.method,
             path: chosen.path,
-            parameters: chosen.parameters.filter((parameter) => parameter.in === 'query' && parameter.isRequired).map((parameter): ApiRow => ({ name: parameter.name, value: '', isOn: true })),
+            parameters: chosen.parameters.filter((parameter) => parameter.in === 'query' && (parameter.isRequired || parameter.isChanged === true)).map((parameter): ApiRow => ({ name: parameter.name, value: '', isOn: true })),
             body: chosen.bodyExamples[0]?.value ?? '',
             headers: chosen.bodyExamples.length > 0 ? withBodyType(current.headers, 'json') : current.headers,
         }));
@@ -104,6 +107,7 @@ export function RequestEditor(props: Props) {
             className="flex shrink-0 flex-col border-b border-hair"
             data-testid="api-editor"
         >
+            <fieldset disabled={isLoading} className="contents">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 pt-3">
                 {isNew ? (
                     <h2 className="text-[14px] font-medium text-body">New request</h2>
@@ -113,6 +117,13 @@ export function RequestEditor(props: Props) {
                         aria-label="Request name"
                         defaultValue={request.name}
                         onBlur={(event) => event.target.value.trim() !== '' && event.target.value !== request.name && props.onRename(event.target.value.trim())}
+                        // Enter commits the name and sends nothing.
+                        onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                                event.preventDefault();
+                                event.currentTarget.blur();
+                            }
+                        }}
                         className="min-w-0 max-w-full rounded-chip bg-transparent text-[14px] font-medium text-body outline-none hover:bg-panel-2 focus:bg-panel-2"
                     />
                 ) : (
@@ -165,12 +176,30 @@ export function RequestEditor(props: Props) {
                 </div>
             )}
 
-            <div role="group" aria-label="Request parts" className="mt-2 flex gap-1 border-b border-hair px-3">
+            <div
+                role="tablist"
+                aria-label="Request parts"
+                className="mt-2 flex gap-1 border-b border-hair px-3"
+                onKeyDown={(event) => {
+                    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+
+                    if (step !== 0) {
+                        event.preventDefault();
+                        const next = tabs[(tabs.findIndex((candidate) => candidate.id === tab) + step + tabs.length) % tabs.length].id;
+                        setTab(next);
+                        document.getElementById(`api-tab-${next}`)?.focus();
+                    }
+                }}
+            >
                 {tabs.map(({ id, label }) => (
                     <button
                         key={id}
+                        id={`api-tab-${id}`}
                         type="button"
-                        aria-pressed={tab === id}
+                        role="tab"
+                        aria-selected={tab === id}
+                        aria-controls="api-tabpanel"
+                        tabIndex={tab === id ? 0 : -1}
                         onClick={() => setTab(id)}
                         data-testid={`api-tab-${id}`}
                         className={cn('-mb-px cursor-pointer border-b-2 px-2 py-1.5 text-[12.5px]', tab === id ? 'border-accent text-body' : 'border-transparent text-muted hover:text-body')}
@@ -180,6 +209,7 @@ export function RequestEditor(props: Props) {
                 ))}
             </div>
 
+            <div role="tabpanel" id="api-tabpanel" aria-labelledby={`api-tab-${tab}`}>
             {tab === 'parameters' && (
                 <>
                     {inPath.length > 0 && (
@@ -215,6 +245,8 @@ export function RequestEditor(props: Props) {
                 </>
             )}
             {tab === 'body' && <BodyEditor body={draft.body} headers={draft.headers} endpoint={endpoint} onBody={setBody} onType={(type) => onEdit((current) => ({ ...current, headers: withBodyType(current.headers, type) }))} />}
+            </div>
+            </fieldset>
         </form>
     );
 }

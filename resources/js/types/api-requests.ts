@@ -101,6 +101,8 @@ export type ApiEndpointParameter = {
     /** One parameter row per value. */
     isRepeated: boolean;
     hint: string;
+    /** True when the parameter differs from the file at the merge base; null when that could not be told. */
+    isChanged: boolean | null;
 };
 
 /** One operation of the OpenAPI file; mirrors `OpenApiEndpoints` (`ApiEndpoint`). */

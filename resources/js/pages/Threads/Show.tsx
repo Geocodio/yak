@@ -363,6 +363,19 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         selectDock('preview');
         setPhoneTab('preview');
     };
+    /** Opens Preview on Requests with one request selected, as a card in the conversation does. */
+    const openApiRequest = (requestId: string) => {
+        previewRequestCounter.current += 1;
+        setPreviewRequest({ target: 'app', noteNumber: null, id: previewRequestCounter.current, apiRequestId: requestId });
+        selectDock('preview');
+        setPhoneTab('preview');
+    };
+    useEffect(() => {
+        const onOpen = (event: Event) => typeof (event as CustomEvent).detail === 'string' && openApiRequest((event as CustomEvent<string>).detail);
+        window.addEventListener('yak:open-api-request', onOpen);
+
+        return () => window.removeEventListener('yak:open-api-request', onOpen);
+    });
     /** Opens Preview on the running app at a page, on a note's pin. */
     const openRunningApp = (path: string, noteNumber: number, app: string | null = null) => {
         previewRequestCounter.current += 1;
@@ -563,6 +576,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         onOpenFile: openFile,
         previewRequest,
         apiRequestsVersion,
+        onAskYak: (text) => setRestoredDraft({ text }),
         appNotes: isEmbed ? null : (appNotes ?? null),
         onOpenSharedFile: isEmbed ? undefined : openSharedFile,
         onSelectView: (id) => selectDock(id),

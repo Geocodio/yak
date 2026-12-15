@@ -115,12 +115,14 @@ test('a new request starts on the path, offers changed endpoints first and fills
 
     await suggestions.first().click();
     await expect(page.getByLabel('Path', { exact: true })).toHaveValue('/v2/geocode');
+    // The required parameter and the one that this thread changed are rows already; the others are behind Add parameter.
     await expect(value(page, 'q')).toBeVisible();
-    await expect(value(page, 'min_accuracy')).toHaveCount(0);
+    await expect(value(page, 'min_accuracy')).toBeVisible();
+    await expect(value(page, 'limit')).toHaveCount(0);
 
     await page.getByTestId('api-add-parameter').click();
-    await page.getByRole('button', { name: /^min_accuracy/ }).click();
-    await expect(value(page, 'min_accuracy')).toBeVisible();
+    await page.getByRole('button', { name: /^limit/ }).click();
+    await expect(value(page, 'limit')).toBeVisible();
 
     await page.getByLabel('Path', { exact: true }).fill('/v2/foo');
     await expect(page.getByText('No endpoint named /v2/foo. It will be sent as typed.')).toBeVisible();
@@ -134,8 +136,9 @@ test('without an OpenAPI file the panel says so and offers to ask Yak', async ({
 
     await expect(page.getByText('No OpenAPI file on this branch, so there are no suggestions.')).toBeVisible();
     await page.getByRole('button', { name: 'Ask Yak to add it' }).click();
-    const message = await yak.waitForSent('POST', '/threads/thread01/messages');
-    expect(String(message.body.message)).toContain('OpenAPI');
+    // The message waits in the composer for the person to send; nothing goes to the server.
+    await expect(page.getByTestId('thread-composer-input')).toHaveValue(/OpenAPI/);
+    expect(yak.sentTo('POST', '/threads/thread01/messages')).toHaveLength(0);
 });
 
 test('a list parameter is a multi-select with search that the keyboard can drive', async ({ yak, page }) => {
@@ -173,8 +176,11 @@ test('a body offers its named examples, an upload-only endpoint says so, and old
 
     const examples = page.getByLabel('Example', { exact: true });
     await expect(examples.locator('option')).toHaveText(['Two addresses', 'One address']);
+    const body = page.getByRole('textbox', { name: 'Body', exact: true });
+    await expect(body).toContainText('Springfield');
     await examples.selectOption('One address');
-    await expect(page.getByLabel('Body', { exact: true })).toHaveValue(/Pennsylvania Ave, Washington DC"\n\]/);
+    await expect(body).toContainText('Pennsylvania');
+    await expect(body).not.toContainText('Springfield');
 
     await page.getByLabel('Path', { exact: true }).fill('/v2/lists/upload');
     await page.getByLabel('Method', { exact: true }).selectOption('POST');
@@ -226,8 +232,8 @@ test('Enter in a field sends, and so does Cmd+Enter in the body', async ({ yak, 
     await page.getByLabel('Path', { exact: true }).fill('/v2/geocode');
     await page.getByLabel('Method', { exact: true }).selectOption('POST');
     await page.getByTestId('api-tab-body').click();
-    await page.getByLabel('Body', { exact: true }).fill('["a"]');
-    await page.getByLabel('Body', { exact: true }).press('Meta+Enter');
+    await page.getByRole('textbox', { name: 'Body', exact: true }).fill('["a"]');
+    await page.getByRole('textbox', { name: 'Body', exact: true }).press('Meta+Enter');
     await expect.poll(() => yak.sentTo('POST', list).length).toBe(2);
     expect(yak.sentTo('POST', list)[1].body.body).toBe('["a"]');
 });
@@ -239,7 +245,7 @@ test('invalid JSON warns and still sends, and an empty path parameter blocks the
     await page.getByLabel('Path', { exact: true }).fill('/v2/geocode');
     await page.getByLabel('Method', { exact: true }).selectOption('POST');
     await page.getByTestId('api-tab-body').click();
-    await page.getByLabel('Body', { exact: true }).fill('{"a":');
+    await page.getByRole('textbox', { name: 'Body', exact: true }).fill('{"a":');
     await expect(page.getByText('This is not valid JSON. You can still send it.')).toBeVisible();
     await page.getByTestId('api-send').click();
     await expect.poll(() => yak.sentTo('POST', list).length).toBe(1);
@@ -311,4 +317,92 @@ test('the Requests view has no serious accessibility fault, with every tab open,
 
     await page.getByTestId('api-new-request').click();
     expect(await seriousFaults(page)).toEqual([]);
+});
+
+test('a new request takes the body of its endpoint only when the method is the endpoint\'s', async ({ yak, page }) => {
+    await openRequests(yak, page);
+    await page.getByTestId('api-new-request').click();
+    await page.getByLabel('Path', { exact: true }).fill('/v2/lists/import');
+    await page.getByTestId('api-tab-body').click();
+    await expect(page.getByRole('textbox', { name: 'Body', exact: true })).not.toContainText('Main St');
+
+    await page.getByLabel('Method', { exact: true }).selectOption('POST');
+    await expect(page.getByRole('textbox', { name: 'Body', exact: true })).toContainText('Main St');
+});
+
+test('Enter in the name of a request renames it and sends nothing', async ({ yak, page }) => {
+    answerSends(yak);
+    await openRequests(yak, page);
+    await changeMinimumAccuracy(page);
+    await page.getByTestId('api-send').click();
+    const name = page.getByLabel('Request name', { exact: true });
+    await expect(name).toBeVisible();
+
+    await name.fill('Half accuracy');
+    await name.press('Enter');
+
+    const renamed = await yak.waitForSent('PATCH', /\/threads\/thread01\/api-requests\/apireq05$/);
+    expect(renamed.body).toEqual({ name: 'Half accuracy' });
+    expect(yak.sentTo('POST', list)).toHaveLength(1);
+});
+
+test('a card that opens another request while Requests is shown selects it', async ({ yak, page }) => {
+    await openRequests(yak, page);
+    await item(page, 'apireq01').click();
+    await expect(item(page, 'apireq01')).toHaveAttribute('aria-current', 'true');
+
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('yak:open-api-request', { detail: 'apireq03' })));
+    await expect(item(page, 'apireq03')).toHaveAttribute('aria-current', 'true');
+    await expect(value(page, 'min_accuracy')).toHaveValue('1.5');
+
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('yak:open-api-request', { detail: 'apireq02' })));
+    await expect(item(page, 'apireq02')).toHaveAttribute('aria-current', 'true');
+});
+
+test('the parts of a request are tabs that the arrow keys move between', async ({ yak, page }) => {
+    await openRequests(yak, page);
+    await item(page, 'apireq01').click();
+    const tabs = page.getByRole('tablist', { name: 'Request parts' }).getByRole('tab');
+    await expect(tabs).toHaveText(['Parameters', 'Headers and key', 'Body']);
+    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tabpanel')).toBeVisible();
+
+    await tabs.first().focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(tabs.nth(1)).toBeFocused();
+    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByLabel('API key', { exact: true })).toBeVisible();
+    await page.keyboard.press('ArrowLeft');
+    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('ArrowLeft');
+    await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
+});
+
+test('a row keeps its field when a row above it is removed', async ({ yak, page }) => {
+    await openRequests(yak, page);
+    await item(page, 'apireq01').click();
+    const field = await value(page, 'min_accuracy').elementHandle();
+
+    await page.getByRole('button', { name: 'Remove q' }).click();
+    await expect(value(page, 'q')).toHaveCount(0);
+    expect(await field?.evaluate((element) => element.isConnected)).toBe(true);
+    await expect(value(page, 'min_accuracy')).toHaveValue('0.8');
+});
+
+test('a request cannot be edited before the request it was sent with has loaded', async ({ yak, page }) => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await yak.open('thread/api-requests', undefined, previewTab);
+    yak.answer('GET', '/threads/thread01/api-requests/apireq04', async () => {
+        await gate;
+
+        return { json: yak.answers['/threads/thread01/api-requests/apireq04'] };
+    });
+    await page.getByTestId('preview-view-requests').click();
+
+    await expect(page.getByLabel('Path', { exact: true })).toBeDisabled();
+    expect(await page.evaluate(() => window.sessionStorage.getItem('yak.apiDrafts.thread01') ?? '{}')).toBe('{}');
+
+    release();
+    await expect(page.getByLabel('Path', { exact: true })).toBeEnabled();
 });

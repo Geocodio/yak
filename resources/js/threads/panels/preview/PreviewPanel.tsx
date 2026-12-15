@@ -75,7 +75,7 @@ function resolveApp(apps: ThreadPreviewApp[], remembered: string | null): Thread
     return reachable.find((candidate) => candidate.name === remembered) ?? reachable.find((candidate) => candidate.isDefault) ?? reachable[0] ?? apps.find((candidate) => candidate.isDefault) ?? apps[0];
 }
 
-export function PreviewPanel({ decisions, composerState, thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate, appNotes = null, apiRequestsVersion = 0 }: PanelProps) {
+export function PreviewPanel({ decisions, composerState, thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate, appNotes = null, apiRequestsVersion = 0, onAskYak }: PanelProps) {
     const preview = thread.preview;
     const hasRepository = !isWithoutRepository(thread);
     const docsUrl = usePage<SharedProps>().props.docs.baseUrl;
@@ -279,6 +279,8 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                         canDrive={canDrive}
                         notes={notes}
                         openRequestId={previewRequest?.apiRequestId ?? null}
+                        openToken={previewRequest?.id ?? 0}
+                        onAskYak={onAskYak}
                         follow={follow}
                         appName={app?.name ?? 'default'}
                         version={apiRequestsVersion}

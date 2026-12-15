@@ -1,10 +1,9 @@
-import { router, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { draftOf, isChanged, readDrafts, writeDrafts, type ApiDraft } from '@/threads/api-requests/draft';
 import { parseCurl } from '@/threads/api-requests/curlCommand';
 import { fillPath, pathParameters } from '@/threads/api-requests/requestPath';
-import { store as storeMessage } from '@/routes/threads/messages';
 import type { PanelProps } from '@/threads/panels';
 import type { SharedProps } from '@/types/shared';
 import type { ThreadData } from '@/types/threads';
@@ -22,11 +21,15 @@ type Props = {
     notes?: PanelProps['notes'];
     /** A request to open, such as the one a card in the conversation points to. */
     openRequestId?: string | null;
+    /** Changes each time something asks for a request, so that asking for the same one again selects it again. */
+    openToken?: number;
     follow?: PanelProps['follow'];
     /** The app of the sandbox whose requests are shown and that receives them. */
     appName: string;
     /** How many `api_requests.changed` events arrived; the list is read again when it changes. */
     version: number;
+    /** Puts a message into the composer for the person to send; nothing is sent. */
+    onAskYak?: (message: string) => void;
 };
 
 const askYakToAddOpenApi = 'This repository has no OpenAPI file. Add one that describes the API, and name it under api.openapi in .yak/preview.yml if it is not in the root, docs/ or resources/. The request panel uses it to suggest endpoints and parameters.';
@@ -55,7 +58,7 @@ function blockedBecause(draft: ApiDraft, pathValues: Record<string, string>, key
     return null;
 }
 
-export function RequestsView({ thread, targetThreadId, canDrive, openRequestId = null, appName, version }: Props) {
+export function RequestsView({ thread, targetThreadId, canDrive, openRequestId = null, openToken = 0, appName, version, onAskYak }: Props) {
     const meId = usePage<SharedProps>().props.auth.user?.id ?? null;
     const api = useApiRequests(targetThreadId, version, appName);
     const requests = useMemo(() => api.requests.filter((request) => request.app === appName), [api.requests, appName]);
@@ -82,6 +85,14 @@ export function RequestsView({ thread, targetThreadId, canDrive, openRequestId =
     const base = exactKey === null || selected === null ? null : (exacts[exactKey] ?? lastExact.current[selected.id] ?? null);
 
     useEffect(() => writeDrafts(targetThreadId, drafts), [targetThreadId, drafts]);
+
+    // A card that opens another request while this view is shown selects it.
+    useEffect(() => {
+        if (openRequestId !== null) {
+            setChosenId(openRequestId);
+            setChosenResponseId(null);
+        }
+    }, [openRequestId, openToken]);
 
     useEffect(() => {
         if (selected === null || shown === null || exactKey === null || exactKey in exacts) {
@@ -112,12 +123,19 @@ export function RequestsView({ thread, targetThreadId, canDrive, openRequestId =
     }, [selectedId]);
 
     const fallback: ApiDraft = selected === null ? blankDraft(defaultKey) : { ...blankDraft(null), method: selected.method, path: selected.path };
-    const draft = drafts[selectedId] ?? (base === null ? fallback : draftOf(base));
+    const baseDraft = useMemo(() => (base === null ? null : draftOf(base)), [base]);
+    const draft = drafts[selectedId] ?? baseDraft ?? fallback;
+    // A request's fields are not editable until the request it was sent with has loaded: a draft needs it to know what changed.
+    const isBaseLoading = !isNew && shown !== null && base === null;
     const hasChanges = !isNew && drafts[selectedId] !== undefined;
     const isOwn = selected !== null && selected.createdBy === 'person' && selected.createdByUser?.id === meId;
     const isClosed = thread.preview.state === 'closed';
 
     const edit = (change: (current: ApiDraft) => ApiDraft) => {
+        if (isBaseLoading) {
+            return;
+        }
+
         const next = change(draft);
         setProblem(null);
         setDrafts((current) => (!isNew && base !== null && !isChanged(next, base) ? without(current, selectedId) : { ...without(current, selectedId), [selectedId]: next }));
@@ -194,7 +212,7 @@ export function RequestsView({ thread, targetThreadId, canDrive, openRequestId =
             .resetKey()
             .then(() => toast.success('The test keys were deleted. New ones are made when a request is sent.'))
             .catch((failure: unknown) => setProblem(failure instanceof Error ? failure.message : 'Yak could not delete the keys.'));
-    const askYak = () => router.post(storeMessage.url(targetThreadId), { message: askYakToAddOpenApi }, { preserveScroll: true });
+    const askYak = () => onAskYak?.(askYakToAddOpenApi);
 
     if (api.isLoading) {
         return (
@@ -239,8 +257,9 @@ export function RequestsView({ thread, targetThreadId, canDrive, openRequestId =
                     dataNotice={api.meta?.dataNotice ?? null}
                     isSending={isSending}
                     isClosed={isClosed}
+                    isLoading={isBaseLoading}
                     shownStatus={shown?.status ?? null}
-                    canAskYak={canDrive}
+                    canAskYak={canDrive && onAskYak !== undefined}
                     onEdit={edit}
                     onPathValues={setPathValues}
                     onDiscard={() => setDrafts((current) => without(current, selectedId))}

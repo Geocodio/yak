@@ -11,6 +11,20 @@ type Props = {
     endpoint?: ApiEndpoint | null;
 };
 
+/** A row keeps the id it was made with while it is edited, so that its fields keep their focus and their state. */
+const rowIds = new WeakMap<ApiRow, string>();
+
+function rowId(row: ApiRow): string {
+    let id = rowIds.get(row);
+
+    if (id === undefined) {
+        id = crypto.randomUUID();
+        rowIds.set(row, id);
+    }
+
+    return id;
+}
+
 const inputClass = 'min-w-0 rounded-control border border-hair bg-app px-2 py-1 font-mono text-[12.5px] text-body outline-none placeholder:text-faint';
 
 export function ParameterRows({ kind, rows, onChange, endpoint = null }: Props) {
@@ -19,7 +33,19 @@ export function ParameterRows({ kind, rows, onChange, endpoint = null }: Props) 
     const known = (endpoint?.parameters ?? []).filter((parameter) => parameter.in === (kind === 'header' ? 'header' : 'query'));
     const hintFor = (name: string): ApiEndpointParameter | undefined => known.find((parameter) => parameter.name === name);
     const optional = known.filter((parameter) => !rows.some((row) => row.name === parameter.name) && `${parameter.name} ${parameter.description}`.toLowerCase().includes(search.trim().toLowerCase()));
-    const replace = (index: number, change: Partial<ApiRow>) => onChange(rows.map((row, at) => (at === index ? { ...row, ...change } : row)));
+    const replace = (index: number, change: Partial<ApiRow>) =>
+        onChange(
+            rows.map((row, at) => {
+                if (at !== index) {
+                    return row;
+                }
+
+                const next = { ...row, ...change };
+                rowIds.set(next, rowId(row));
+
+                return next;
+            }),
+        );
     const add = (name: string) => {
         onChange([...rows, { name, value: '', isOn: true }]);
         setIsAdding(false);
@@ -48,7 +74,7 @@ export function ParameterRows({ kind, rows, onChange, endpoint = null }: Props) 
                 const values = isRepeatedRow ? rows.filter((candidate) => candidate.name === row.name).map((candidate) => candidate.value) : row.value === '' ? [] : row.value.split(',');
 
                 return (
-                    <div key={index} data-testid="api-param-row" className={`flex items-start gap-2 ${row.isOn ? '' : 'opacity-60'}`}>
+                    <div key={rowId(row)} data-testid="api-param-row" className={`flex items-start gap-2 ${row.isOn ? '' : 'opacity-60'}`}>
                         <input type="checkbox" checked={row.isOn} onChange={(event) => replace(index, { isOn: event.target.checked })} aria-label={`Send ${row.name || `this ${kind}`}`} className="mt-1.5" />
                         <input value={row.name} onChange={(event) => replace(index, { name: event.target.value })} aria-label={`${label} name`} spellCheck={false} className={`${inputClass} w-36 shrink-0`} />
                         {hasList ? (
