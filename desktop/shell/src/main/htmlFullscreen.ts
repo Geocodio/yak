@@ -15,6 +15,7 @@ export type HtmlFullscreenDependencies = {
 
 /** One tab's page in HTML fullscreen: it fills the window while the strip and the tab's notice stay out of the way. */
 export class HtmlFullscreen {
+    private pendingHide = 0;
     private current: { tabId: number; wasWindowFullScreen: boolean } | null = null;
 
     constructor(private readonly dependencies: HtmlFullscreenDependencies) {}
@@ -80,8 +81,16 @@ export class HtmlFullscreen {
             hide();
             return;
         }
-        dependencies.afterWindowLeavesFullScreen(hide);
+        const token = ++this.pendingHide;
+        dependencies.afterWindowLeavesFullScreen(() => {
+            if (token === this.pendingHide) hide();
+        });
         dependencies.setWindowFullScreen(false);
+    }
+
+    /** The window was shown again: a hide that waits for full screen to end no longer applies. */
+    cancelPendingHide(): void {
+        this.pendingHide += 1;
     }
 
     /** Another tab became active. */

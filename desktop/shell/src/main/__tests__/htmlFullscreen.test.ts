@@ -96,6 +96,15 @@ describe('HtmlFullscreen', () => {
         expect(calls.at(-1)).toBe('hide');
     });
 
+    it('aWindowShownAgainBeforeItLeavesFullScreenIsNotHidden', () => {
+        const { fullscreen, calls, state } = setup();
+        state.windowFullScreen = true;
+        fullscreen.hideWindow(() => calls.push('hide'));
+        fullscreen.cancelPendingHide();
+        state.afterLeave?.();
+        expect(calls).not.toContain('hide');
+    });
+
     it('switchingTabsLeavesFullscreen', () => {
         const { fullscreen, state } = setup();
         fullscreen.enter(1);

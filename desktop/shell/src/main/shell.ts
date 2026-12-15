@@ -174,7 +174,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         clearInstallationData,
         showWindow: ({ steal }) => {
             if (window.isDestroyed()) return;
-            window.show();
+            showWindow();
             window.focus();
             if (steal && process.platform === 'darwin') app.focus({ steal: true });
         },
@@ -233,6 +233,12 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         },
     });
     window.on('leave-full-screen', () => htmlFullscreen.windowLeftFullScreen());
+
+    /** Every way the window comes back goes through here, so a hide that is still waiting for full screen to end is dropped. */
+    function showWindow(): void {
+        htmlFullscreen.cancelPendingHide();
+        window.show();
+    }
 
     function activeView(): WebContentsView | undefined {
         return activeTabId === null ? undefined : views.get(activeTabId);
@@ -560,7 +566,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             app.quit();
             return;
         }
-        window.show();
+        showWindow();
         app.focus({ steal: true });
     }
 
@@ -584,7 +590,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     function showOrConnect(): 'show' | 'connect' | 'wait' {
         const decision = decideWindowVisibility({ installationsState: installations.state, count: installationSet.all.length });
         if (decision === 'show') {
-            window.show();
+            showWindow();
             return 'show';
         }
         if (decision === 'wait') return 'wait';
