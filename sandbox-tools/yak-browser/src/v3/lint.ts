@@ -1,4 +1,6 @@
-import { ACTION_KEYS, PHYSICAL_ACTION_KEYS, type Action, type Script } from './types.ts';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ACTION_KEYS, PHYSICAL_ACTION_KEYS, shotKind, type Action, type Script } from './types.ts';
 import { estimatedCutSeconds } from './readingTime.ts';
 
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -11,7 +13,58 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export function lintActions(shotRef: string, actions: unknown, errors: string[]): void {
+/** Facts about the run that the static rules cannot know; without them those checks are skipped. */
+export type LintContext = {
+  requestNames?: Set<string>;
+  comparable?: Set<string>;
+  diffFiles?: Map<string, [number, number][]>;
+  artifactsDir?: string;
+};
+
+const MAX_CODE_LINES = 30;
+
+function lintNewActionKinds(ref: string, action: Action, errors: string[], ctx?: LintContext): void {
+  if (typeof action.run === 'string' && HOSTNAME_PATTERN.test(action.run)) {
+    errors.push(`${ref}: run contains a hostname`);
+  }
+  let range: [number, number] | null = null;
+  if (action.lines !== undefined) {
+    const match = typeof action.lines === 'string' ? /^(\d+)-(\d+)$/.exec(action.lines) : null;
+    const [from, to] = match ? [Number(match[1]), Number(match[2])] : [0, 0];
+    if (!match || from < 1 || from > to) {
+      errors.push(`${ref}: lines must look like "10-20" with 1 <= first <= last`);
+    } else if (to - from + 1 > MAX_CODE_LINES) {
+      errors.push(`${ref}: code shows at most ${MAX_CODE_LINES} lines`);
+    } else {
+      range = [from, to];
+    }
+  }
+  if (!ctx) return;
+  if (typeof action.request === 'string' && ctx.requestNames && !ctx.requestNames.has(action.request)) {
+    errors.push(`${ref}: request "${action.request}" is not in requests.json`);
+  }
+  if (action.compare === true && typeof action.request === 'string' && ctx.comparable && !ctx.comparable.has(action.request)) {
+    errors.push(`${ref}: request "${action.request}" has no response from other code to compare`);
+  }
+  if (typeof action.code === 'string' && ctx.diffFiles) {
+    const hunks = ctx.diffFiles.get(action.code);
+    if (!hunks) {
+      errors.push(`${ref}: code: ${action.code} is not in the diff`);
+    } else if (range && !hunks.some(([a, b]) => range[0] <= b && range[1] >= a)) {
+      errors.push(`${ref}: code: ${action.code} ${action.lines} is not in the diff`);
+    }
+  }
+  if (typeof action.show === 'string' && ctx.artifactsDir) {
+    const file = join(ctx.artifactsDir, action.show);
+    if (!existsSync(file)) {
+      errors.push(`${ref}: show: ${action.show} does not exist`);
+    } else if (/<script|\b(?:src|href)\s*=\s*["']?https?:/i.test(readFileSync(file, 'utf8'))) {
+      errors.push(`${ref}: show: ${action.show} must be self-contained (no script, no external src or href)`);
+    }
+  }
+}
+
+export function lintActions(shotRef: string, actions: unknown, errors: string[], ctx?: LintContext): void {
   if (!Array.isArray(actions) || actions.length < 1 || actions.length > 6) {
     errors.push(`${shotRef}: do must have 1-6 actions`);
     return;
@@ -29,6 +82,7 @@ export function lintActions(shotRef: string, actions: unknown, errors: string[])
       }
     }
     const action = raw as Action;
+    lintNewActionKinds(ref, action, errors, ctx);
     for (const key of PHYSICAL_ACTION_KEYS) {
       if (action[key] !== undefined) physical += 1;
     }
@@ -55,8 +109,8 @@ function lintChapters(shots: Script['shots'], errors: string[]): void {
     if (order[order.length - 1] !== chapter) order.push(chapter);
   }
   const distinct = new Set(order);
-  if (distinct.size < 2 || distinct.size > 5) {
-    errors.push(`chapters: expected 2-5 distinct chapters, got ${distinct.size}`);
+  if (distinct.size < 1 || distinct.size > 5) {
+    errors.push(`chapters: expected 1-5 distinct chapters, got ${distinct.size}`);
   }
   if (order.length !== distinct.size) {
     errors.push('chapters: must be contiguous — a chapter may not resume after another chapter');
@@ -66,6 +120,38 @@ function lintChapters(shots: Script['shots'], errors: string[]): void {
       errors.push(`chapters: "${chapter}" is a reserved chapter name`);
     }
   }
+}
+
+const SPOKEN_IDENTIFIER = /\bX-[A-Za-z]+(?:-[A-Za-z]+)+\b|[A-Za-z]+(?:_[A-Za-z]+)+/;
+
+function lintSpoken(label: string, text: unknown, errors: string[]): void {
+  const found = typeof text === 'string' ? SPOKEN_IDENTIFIER.exec(text) : null;
+  if (found) errors.push(`${label}: say it in plain words; the narration reads this aloud: ${found[0]}`);
+}
+
+/** A visual must sit beside something running or real; `step` needs a `show` to step through. */
+function lintVisuals(shots: Script['shots'], errors: string[]): void {
+  const proof = ['page', 'request', 'terminal', 'code'];
+  shots.forEach((shot, i) => {
+    if (!isRecord(shot) || !Array.isArray(shot.do)) return;
+    const kind = shotKind(shot);
+    // A step-only shot continues the show before it, so only a shot that shows needs its own proof.
+    if (kind === 'visual' && shot.do.some((a) => isRecord(a) && a.show !== undefined)) {
+      const sameChapterProof = [shots[i - 1], shots[i + 1]].some(
+        (n) => isRecord(n) && Array.isArray(n.do) && n.chapter === shot.chapter && proof.includes(shotKind(n)),
+      );
+      if (!sameChapterProof) {
+        errors.push(`shots[${i}]: a visual must sit next to a page, request, terminal or code shot of the same chapter`);
+      }
+    }
+    const hasShow = (list: unknown, before = Infinity) =>
+      Array.isArray(list) && list.slice(0, before).some((a) => isRecord(a) && a.show !== undefined);
+    shot.do.forEach((action, j) => {
+      if (isRecord(action) && action.step !== undefined && !hasShow(shot.do, j) && !hasShow(shots[i - 1]?.do)) {
+        errors.push(`shots[${i}].do[${j}]: step needs a show in this shot or the previous one`);
+      }
+    });
+  });
 }
 
 function lintRepetition(shots: Script['shots'], errors: string[]): void {
@@ -133,7 +219,7 @@ function lintScreenshots(script: Script, errors: string[]): void {
  * Every lint rule from spec §4 and §8b that can be checked without a browser.
  * Returns one line per violation; an empty array means the script is clean.
  */
-export function lintScriptStatic(input: unknown): string[] {
+export function lintScriptStatic(input: unknown, ctx?: LintContext): string[] {
   const errors: string[] = [];
   if (!isRecord(input)) return ['script must be a JSON object'];
   const script = input as Partial<Script>;
@@ -148,8 +234,8 @@ export function lintScriptStatic(input: unknown): string[] {
   if (typeof script.outro !== 'string' || script.outro.length === 0 || script.outro.length > 160) {
     errors.push('outro must be a non-empty string of at most 160 characters');
   }
-  if (!Array.isArray(script.summary) || script.summary.length < 2 || script.summary.length > 5) {
-    errors.push('summary must have 2-5 bullets');
+  if (!Array.isArray(script.summary) || script.summary.length < 1 || script.summary.length > 5) {
+    errors.push('summary must have 1-5 bullets');
   } else {
     script.summary.forEach((bullet, i) => {
       if (typeof bullet !== 'string' || bullet.length === 0 || bullet.length > 60) {
@@ -158,8 +244,8 @@ export function lintScriptStatic(input: unknown): string[] {
     });
   }
 
-  if (!Array.isArray(script.shots) || script.shots.length < 3 || script.shots.length > 12) {
-    errors.push('shots must have 3-12 entries');
+  if (!Array.isArray(script.shots) || script.shots.length < 1 || script.shots.length > 12) {
+    errors.push('shots must have 1-12 entries');
     return errors;
   }
 
@@ -190,17 +276,23 @@ export function lintScriptStatic(input: unknown): string[] {
     if (shot.focus !== undefined && (typeof shot.focus !== 'string' || shot.focus.length === 0)) {
       errors.push(`${ref}: focus must be a non-empty selector when present`);
     }
-    lintActions(ref, shot.do, errors);
+    lintActions(ref, shot.do, errors, ctx);
   });
 
   const complete = script as Script;
   lintChapters(complete.shots, errors);
   lintRepetition(complete.shots, errors);
+  lintVisuals(complete.shots, errors);
   lintText('title', complete.title, errors);
   lintText('intro', complete.intro, errors);
   lintText('outro', complete.outro, errors);
+  lintSpoken('intro', complete.intro, errors);
+  lintSpoken('outro', complete.outro, errors);
   (Array.isArray(complete.summary) ? complete.summary : []).forEach((bullet, i) => lintText(`summary[${i}]`, bullet, errors));
-  complete.shots.forEach((shot, i) => lintText(`shots[${i}].say`, shot.say, errors));
+  complete.shots.forEach((shot, i) => {
+    lintText(`shots[${i}].say`, shot.say, errors);
+    lintSpoken(`shots[${i}].say`, shot.say, errors);
+  });
   lintScreenshots(complete, errors);
 
   const shotsWellFormed = complete.shots.every(
@@ -212,10 +304,20 @@ export function lintScriptStatic(input: unknown): string[] {
     Array.isArray(complete.summary);
   if (shotsWellFormed && cutFieldsWellFormed) {
     const seconds = estimatedCutSeconds(complete);
-    if (seconds < 30 || seconds > 150) {
-      errors.push(`estimated cut length is ${seconds.toFixed(1)} s; it must be between 30 s and 150 s`);
+    if (seconds < 10 || seconds > 150) {
+      errors.push(`estimated cut length is ${seconds.toFixed(1)} s; it must be between 10 s and 150 s`);
     }
   }
 
   return errors;
+}
+
+/** Advice that never fails the lint; `script --review` prints it. */
+export function lintScriptWarnings(input: unknown): string[] {
+  if (!isRecord(input) || !Array.isArray(input.shots)) return [];
+  const shots = input.shots.filter((s): s is Script['shots'][number] => isRecord(s) && Array.isArray(s.do));
+  const codeShots = shots.filter((s) => shotKind(s) === 'code').length;
+  return codeShots * 3 > shots.length
+    ? ['most shots are code; prove the change with requests, pages or the terminal and keep code for points nothing running can show']
+    : [];
 }

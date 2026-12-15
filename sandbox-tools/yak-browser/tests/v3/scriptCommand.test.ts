@@ -70,7 +70,7 @@ test('without --base it says only the static rules ran', async () => {
 test('a broken script exits 2 with one line per error', async () => {
   const broken = validScript();
   broken.title = 'x'.repeat(200);
-  broken.summary = ['only one'];
+  broken.summary = [];
   const path = writeScript(broken);
   const err = captureStderr();
   let code: number;
@@ -125,6 +125,19 @@ test('--review prints the script and the three-question checklist', async () => 
   assert.match(printed, /does the intro say what changed/i);
   assert.match(printed, /does every shot show something the diff touched/i);
   assert.match(printed, /would a reviewer know where to look/i);
+});
+
+test('--review prints a code-heavy warning and still exits 0', async () => {
+  const script = validScript();
+  script.shots = script.shots.map((shot: any) => ({ ...shot, do: [{ code: 'app/X.php' }] }));
+  const path = writeScript(script);
+  const out = captureStdout();
+  try {
+    assert.strictEqual(await runScript({ scriptPath: path, review: true }), 0);
+  } finally {
+    out.restore();
+  }
+  assert.match(out.lines(), /warning: most shots are code/);
 });
 
 test('with --base a bad selector exits 2', { skip: skipWithoutChromium }, async () => {

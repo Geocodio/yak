@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { lintScriptStatic } from '../v3/lint.ts';
+import { lintScriptStatic, lintScriptWarnings } from '../v3/lint.ts';
 import { dryRunSelectors } from '../v3/dryRun.ts';
 import type { Script } from '../v3/types.ts';
 
@@ -45,6 +45,7 @@ export async function runScript(opts: ScriptCommandOptions): Promise<number> {
   }
 
   if (opts.review) {
+    for (const warning of lintScriptWarnings(parsed)) process.stdout.write(`warning: ${warning}\n`);
     process.stdout.write(`${JSON.stringify(parsed, null, 2)}\n`);
     process.stdout.write(REVIEW_CHECKLIST);
     return 0;
