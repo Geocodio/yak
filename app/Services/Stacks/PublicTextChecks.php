@@ -131,9 +131,13 @@ class PublicTextChecks
                 return;
             }
 
-            $isBrief = $check->kind === PublicTextCheckKind::Brief;
+            $title = match ($check->kind) {
+                PublicTextCheckKind::Brief => 'Brief to review',
+                PublicTextCheckKind::Rerun => 'New try to review',
+                default => 'Message to review',
+            };
 
-            app(ThreadPush::class)->send(PushEvent::NeedsYou, $child, [$person], (string) $child->title, "public-text-{$check->id}", null, $isBrief ? 'Brief to review' : 'Message to review');
+            app(ThreadPush::class)->send(PushEvent::NeedsYou, $child, [$person], (string) $child->title, "public-text-{$check->id}", null, $title);
         });
     }
 

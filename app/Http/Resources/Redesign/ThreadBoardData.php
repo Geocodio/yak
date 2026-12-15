@@ -125,7 +125,7 @@ final class ThreadBoardData
      * Everything the rows read from other tables, in one query each for all rows.
      *
      * @param  Collection<int, Thread>  $children
-     * @return array{repositories: Collection<int, ThreadRepository>, states: array<int, SubThread>, runs: Collection<int, Collection<int, TaskRun>>, messages: Collection<int, Collection<int, StackThreadMessage>>, walkthroughs: Collection<int, ThreadWalkthrough>, labels: array<string, string>, checks: Collection<int, Collection<int, PublicTextCheck>>, sentChecks: Collection<int, int>, owner: ?string}
+     * @return array{repositories: Collection<int, ThreadRepository>, states: array<int, SubThread>, runs: Collection<int, Collection<int, TaskRun>>, messages: Collection<int, Collection<int, StackThreadMessage>>, walkthroughs: Collection<int, ThreadWalkthrough>, labels: array<string, string>, checks: Collection<int, Collection<int, PublicTextCheck>>, sentChecks: Collection<int, int>}
      */
     private static function context(Thread $thread, Collection $children, User $viewer, bool $canDrive): array
     {
@@ -138,7 +138,6 @@ final class ThreadBoardData
             'messages' => $ids->isEmpty() ? collect() : StackThreadMessage::query()->where('root_thread_id', $thread->id)->orderBy('id')->get()->groupBy(fn (StackThreadMessage $message): int => $message->from_thread_id === $thread->id ? $message->to_thread_id : $message->from_thread_id),
             'walkthroughs' => $ids->isEmpty() ? collect() : ThreadWalkthrough::query()->whereIn('thread_id', $ids)->orderBy('id')->get()->groupBy('thread_id')->map(fn (Collection $rows) => $rows->last()),
             'labels' => self::modelLabels(),
-            'owner' => $canDrive ? null : $thread->owner?->name,
             'checks' => $ids->isEmpty() ? collect() : PublicTextCheck::query()->where('root_thread_id', $thread->id)->where('state', PublicTextCheckState::Waiting)->orderBy('id')->get()->groupBy('to_thread_id'),
             'sentChecks' => $ids->isEmpty() ? collect() : PublicTextCheck::query()->where('root_thread_id', $thread->id)->where('state', PublicTextCheckState::Sent)->whereNull('delivered_at')->pluck('to_thread_id', 'id')->flip(),
         ];
@@ -186,7 +185,7 @@ final class ThreadBoardData
             'repoIsPublic' => $child?->hasPublicRepoLimits() ?? false,
             'publicTextChecks' => $checks->map(fn (PublicTextCheck $check): array => PublicTextCheckData::row($check, (string) $child?->repo))->values()->all(),
             'publicTextIsSentAndWaits' => $child !== null && $context['sentChecks']->has($child->id),
-            'publicTextDecider' => $checks->isEmpty() || $canDrive ? null : $context['owner'],
+            'publicTextDecider' => $checks->isEmpty() || $canDrive || $child === null ? null : ThreadPublicReviewData::deciderName($child, $child->rootThread()),
             'createdAt' => $child?->created_at?->toIso8601String(),
             'startedAt' => $startedAt?->toIso8601String(),
             'finishedAt' => $finishedAt?->toIso8601String(),

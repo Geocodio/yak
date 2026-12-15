@@ -55,8 +55,8 @@ final class ThreadPublicReviewData
         ];
     }
 
-    /** Whom the page names: the person whose request the brief belongs to, else the owner of the main thread. */
-    private static function deciderName(Thread $thread, Thread $root): ?string
+    /** Who decides on a text for the sub-thread: the person whose request it belongs to, else the owner of the main thread. */
+    public static function deciderName(Thread $thread, Thread $root): ?string
     {
         $personId = ActiveRequester::personIdFor($thread, $thread->tasks()->orderBy('id')->get());
 

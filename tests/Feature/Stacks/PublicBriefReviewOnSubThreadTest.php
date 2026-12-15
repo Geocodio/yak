@@ -4,6 +4,7 @@ use App\DataTransferObjects\RepositoryAccessResult;
 use App\Enums\PublicTextCheckKind;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadListFilter;
+use App\Http\Resources\Redesign\ThreadBoardData;
 use App\Http\Resources\Redesign\ThreadPublicReviewData;
 use App\Jobs\DeliverPublicTextsJob;
 use App\Models\ClaudeAccount;
@@ -22,6 +23,7 @@ use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadRequestStatus;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -107,6 +109,17 @@ it('names the person who decides for somebody who cannot drive the main thread',
         ->and($review['decider'])->toBe('Jane Cooper')
         ->and($review['checks'][0]['kind'])->toBe('brief')
         ->and(ThreadPublicReviewData::for($child, $this->owner)['decider'])->toBeNull();
+});
+
+it('names the same person on the board and on the sub-thread page when the brief belongs to someone else', function () {
+    $requester = User::factory()->create(['name' => 'Sam Reyes']);
+    $child = reviewChild($this->parent, $requester);
+    Gate::before(fn (User $user, string $ability) => $ability === 'drive' ? false : null);
+
+    $row = collect(ThreadBoardData::for($this->parent->refresh(), $this->owner)['rows'])->firstWhere('threadId', $child->public_id);
+
+    expect(ThreadPublicReviewData::for($child, $this->owner)['decider'])->toBe('Sam Reyes')
+        ->and($row['publicTextDecider'])->toBe('Sam Reyes');
 });
 
 it('says one brief to review on the main row, and marks the sub-thread row for review', function () {
