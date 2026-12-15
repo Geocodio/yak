@@ -6,7 +6,10 @@ use App\DataTransferObjects\ChangelogEntry;
 use App\Enums\ChangelogKind;
 use App\Support\Markdown;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use InvalidArgumentException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
@@ -36,6 +39,8 @@ final class ChangelogEntryParser
             kind: ChangelogKind::from($meta['kind']),
             icon: $meta['icon'] ?? null,
             image: is_string($image) ? $image : null,
+            link: isset($meta['link']) ? (string) $meta['link'] : null,
+            linkLabel: isset($meta['link_label']) ? (string) $meta['link_label'] : null,
             bulletsHtml: array_map(
                 fn (string $bullet): string => trim((string) preg_replace('#^<p>(.*)</p>$#s', '$1', trim(Markdown::toHtml($bullet)))),
                 $bullets,
@@ -135,6 +140,8 @@ final class ChangelogEntryParser
             }
         }
 
+        array_push($problems, ...self::linkProblems($meta));
+
         if ($kind === ChangelogKind::Fix) {
             if ($bullets !== []) {
                 $problems[] = 'A fix has no bullets.';
@@ -146,6 +153,51 @@ final class ChangelogEntryParser
         }
 
         return $problems;
+    }
+
+    /**
+     * @param  array<mixed>  $meta
+     * @return list<string>
+     */
+    private static function linkProblems(array $meta): array
+    {
+        $link = $meta['link'] ?? null;
+        $label = $meta['link_label'] ?? null;
+
+        if ($link === null && $label === null) {
+            return [];
+        }
+
+        if ($link === null || $label === null) {
+            return ['The link and the link_label go together: set both or neither.'];
+        }
+
+        $problems = [];
+
+        if (! is_string($label) || trim($label) === '' || mb_strlen($label) > 30) {
+            $problems[] = 'The link_label must be plain text of at most 30 characters.';
+        }
+
+        if (! is_string($link) || ! self::isPage($link)) {
+            $problems[] = 'The link must be a path that starts with / and opens a page of the app.';
+        }
+
+        return $problems;
+    }
+
+    private static function isPage(string $path): bool
+    {
+        if (preg_match('#^/(?!/)[^\s\\\\]*$#', $path) !== 1) {
+            return false;
+        }
+
+        try {
+            Route::getRoutes()->match(Request::create($path, 'GET'));
+
+            return true;
+        } catch (HttpException) {
+            return false;
+        }
     }
 
     private static function isDate(mixed $text): bool

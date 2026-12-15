@@ -30,8 +30,10 @@
             "hasAnyThreads": false,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -141,6 +143,10 @@
                         "kind": "feature",
                         "icon": "bell",
                         "imageUrl": null,
+                        "link": {
+                            "href": "/automations",
+                            "label": "Automations"
+                        },
                         "bulletsHtml": [
                             "One point."
                         ],
@@ -154,6 +160,7 @@
                         "kind": "fix",
                         "icon": null,
                         "imageUrl": null,
+                        "link": null,
                         "bulletsHtml": [],
                         "releasedAt": "2026-12-12T00:00:00+00:00"
                     }
@@ -171,6 +178,10 @@
                         "kind": "feature",
                         "icon": "sparkles",
                         "imageUrl": "/images/changelog/alpha.webp",
+                        "link": {
+                            "href": "/observations",
+                            "label": "Observations"
+                        },
                         "bulletsHtml": [
                             "Now <strong>bold</strong> works.",
                             "A second point."
@@ -185,7 +196,7 @@
         "earlierUrl": null
     },
     "url": "/changelog",
-    "version": "b3470c29d8dd4767780befbb70d24654",
+    "version": "4d640a54c7fdd8ab09add7f66aaf1f97",
     "sharedProps": [
         "errors",
         "userActionRuns",

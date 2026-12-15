@@ -12,8 +12,53 @@ test.describe('the changelog', () => {
 
         const alpha = page.getByTestId('changelog-feature').filter({ hasText: 'Example feature alpha' });
         await expect(alpha.locator('strong')).toHaveText('bold');
+    });
+
+    test('links a screenshot to the page the entry is about, with Open and the label at its foot', async ({ yak, page }) => {
+        await yak.open('changelog');
+
+        const alpha = page.getByTestId('changelog-feature').filter({ hasText: 'Example feature alpha' });
+        await expect(alpha.getByTestId('changelog-link')).toHaveAttribute('href', '/observations');
+        await expect(alpha.getByTestId('changelog-link')).toContainText('Open Observations');
+        await expect(alpha.getByTestId('changelog-image')).toHaveCount(0);
+    });
+
+    test('opens a screenshot full size when the entry has no link', async ({ yak, page }) => {
+        await yak.open('changelog', (props) => {
+            for (const day of props.days) {
+                for (const entry of day.features) {
+                    entry.link = null;
+                }
+            }
+        });
+
+        const alpha = page.getByTestId('changelog-feature').filter({ hasText: 'Example feature alpha' });
         await expect(alpha.getByTestId('changelog-image')).toHaveAttribute('href', '/images/changelog/alpha.webp');
         await expect(alpha.getByTestId('changelog-image')).toHaveAttribute('target', '_blank');
+        await expect(alpha.getByTestId('changelog-link')).toHaveCount(0);
+    });
+
+    test('shows a tile with the label and the path when there is a link but no screenshot', async ({ yak, page }) => {
+        await yak.open('changelog');
+
+        const tile = page.getByTestId('changelog-feature').filter({ hasText: 'Example feature gamma' }).getByTestId('changelog-link');
+        await expect(tile).toHaveAttribute('href', '/automations');
+        await expect(tile).toContainText('Open Automations');
+        await expect(tile).toContainText('/automations');
+    });
+
+    test('has no link control when the entry has no link and no screenshot', async ({ yak, page }) => {
+        await yak.open('changelog', (props) => {
+            for (const day of props.days) {
+                for (const entry of day.features) {
+                    entry.link = null;
+                }
+            }
+        });
+
+        const gamma = page.getByTestId('changelog-feature').filter({ hasText: 'Example feature gamma' });
+        await expect(gamma.getByTestId('changelog-link')).toHaveCount(0);
+        await expect(gamma.getByTestId('changelog-image')).toHaveCount(0);
     });
 
     test('marks the last visit above the first day older than it', async ({ yak, page }) => {
