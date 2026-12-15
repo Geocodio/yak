@@ -112,7 +112,7 @@ function InvalidFileStrip({ file }: { file: YakConfigFile }) {
     );
 }
 
-export function YakConfigStrip({ config, slug, branch, setupDone, configUrl }: { config: YakConfig; slug: string; branch: string; setupDone: boolean; configUrl: string }) {
+export function YakConfigStrip({ config, canEdit, slug, branch, setupDone, configUrl }: { config: YakConfig; canEdit: boolean; slug: string; branch: string; setupDone: boolean; configUrl: string }) {
     const action = useRouterAction();
 
     if (config.state === 'unavailable') {
@@ -130,16 +130,16 @@ export function YakConfigStrip({ config, slug, branch, setupDone, configUrl }: {
                     </>
                 }
                 action={
-                    <Button
-                        data-testid="yak-config-refresh"
-                        icon={<RefreshCw size={13} />}
-                        pending={action.isPending('config-refresh')}
-                        onClick={() =>
-                            action.run('config-refresh', 'post', repos.config.refresh.url(slug))
-                        }
-                    >
-                        Try again
-                    </Button>
+                    canEdit && (
+                        <Button
+                            data-testid="yak-config-refresh"
+                            icon={<RefreshCw size={13} />}
+                            pending={action.isPending('config-refresh')}
+                            onClick={() => action.run('config-refresh', 'post', repos.config.refresh.url(slug))}
+                        >
+                            Try again
+                        </Button>
+                    )
                 }
             >
                 <p className="text-[12px] text-muted">
@@ -209,13 +209,15 @@ export function YakConfigStrip({ config, slug, branch, setupDone, configUrl }: {
                 icon={<FolderGit2 size={16} className="text-muted" />}
                 title="Settings are stored in Yak, not in the repository"
                 action={
-                    <Button
-                        data-testid="yak-config-migrate"
-                        pending={action.isPending('config-migrate')}
-                        onClick={() => action.run('config-migrate', 'post', repos.config.migrate.url(slug))}
-                    >
-                        {action.isPending('config-migrate') ? 'Opening PR…' : 'Open a config PR'}
-                    </Button>
+                    canEdit && (
+                        <Button
+                            data-testid="yak-config-migrate"
+                            pending={action.isPending('config-migrate')}
+                            onClick={() => action.run('config-migrate', 'post', repos.config.migrate.url(slug))}
+                        >
+                            {action.isPending('config-migrate') ? 'Opening PR…' : 'Open a config PR'}
+                        </Button>
+                    )
                 }
             >
                 <p className="text-[12px] text-muted">
@@ -231,13 +233,15 @@ export function YakConfigStrip({ config, slug, branch, setupDone, configUrl }: {
                 icon={<FolderGit2 size={16} className="text-muted" />}
                 title="Run setup to create this repository's Yak config"
                 action={
-                    <Button
-                        variant="primary"
-                        pending={action.isPending('rerun-setup-strip')}
-                        onClick={() => action.run('rerun-setup-strip', 'post', repos.rerunSetup.url(slug))}
-                    >
-                        Run setup
-                    </Button>
+                    canEdit && (
+                        <Button
+                            variant="primary"
+                            pending={action.isPending('rerun-setup-strip')}
+                            onClick={() => action.run('rerun-setup-strip', 'post', repos.rerunSetup.url(slug))}
+                        >
+                            Run setup
+                        </Button>
+                    )
                 }
             >
                 <p className="text-[12px] text-muted">

@@ -9,7 +9,7 @@ use Throwable;
 
 /**
  * Whether Yak may clone a repository into a thread: it must be a known, active
- * repository and the GitHub App installation must be able to read it. A denial
+ * repository and the GitHub App must be installed on it. A denial
  * says which of the two is missing.
  */
 class RepositoryAccess
@@ -23,7 +23,9 @@ class RepositoryAccess
         $isInYak = (bool) $known?->is_active;
 
         try {
-            $facts = $this->github->getRepository((int) config('yak.channels.github.installation_id'), $slug, isTimeBounded: true);
+            $installationId = (int) config('yak.channels.github.installation_id');
+            $facts = $this->github->getRepository($installationId, $slug, isTimeBounded: true);
+            $facts = $facts !== null && $this->github->isInstalledOn($installationId, $slug) ? $facts : null;
         } catch (Throwable) {
             $facts = null;
         }

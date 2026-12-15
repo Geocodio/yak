@@ -42,6 +42,7 @@ function fakeReachableRepositories(array $reachable = ['acme/docs']): void
 
     foreach ($reachable as $slug) {
         $fakes["api.github.com/repos/{$slug}"] = Http::response(['description' => null, 'topics' => []]);
+        $fakes["api.github.com/repos/{$slug}/installation"] = Http::response(['id' => 42]);
     }
 
     Http::fake([...$fakes, 'api.github.com/repos/*' => Http::response([], 404)]);
@@ -82,6 +83,16 @@ it('adds a changes repository and returns its path', function () {
         ->and($row->added_by)->toBe('claude')
         ->and($row->add_reason)->toBe('Needs the docs')
         ->and($row->setup_status)->toBe(RepositorySetupStatus::Ready);
+});
+
+it('stores the Yak slug of a repository named by its GitHub name', function () {
+    Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/Docs-Renamed']);
+    fakeReachableRepositories();
+    queueSetup();
+
+    app(YakToolRouter::class)->handle($this->thread, addRepositoryCall(['repo' => 'ACME/docs-renamed', 'reason' => 'Needs the docs']));
+
+    expect($this->thread->repositories()->pluck('repo')->all())->toBe(['acme/app', 'acme/docs']);
 });
 
 it('gives a repository with a colliding short name an owner-prefixed path', function () {

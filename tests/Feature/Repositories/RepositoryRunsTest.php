@@ -293,3 +293,26 @@ test('a review run opens with its scope, head, review page link, no retry, and p
 
     $this->getJson(route('repos.runs.log', [$this->repository, $run]))->assertOk();
 });
+
+test('a member gets none of the buttons that start setup or research, and cannot retry a setup run', function () {
+    $run = setupRun(['status' => TaskStatus::Failed, 'error_log' => 'boom']);
+    $this->actingAs(User::factory()->create(['is_admin' => false]));
+
+    $this->get(route('repos.runs.show', [$this->repository, $run]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('rerunSetupUrl', null)
+            ->where('researchUrl', null)
+            ->where('canResearch', false)
+            ->where('selected.canRetry', false)
+            ->where('selected.retryUrl', null));
+    $this->post(route('repos.runs.retry', [$this->repository, $run]))->assertForbidden();
+    expect($run->fresh()->status)->toBe(TaskStatus::Failed);
+});
+
+test('an admin gets the setup and research buttons', function () {
+    $this->get(route('repos.runs.index', $this->repository))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('rerunSetupUrl', route('repos.rerun-setup', $this->repository))
+            ->where('researchUrl', route('repos.concerns.draft', $this->repository))
+            ->where('canResearch', true));
+});

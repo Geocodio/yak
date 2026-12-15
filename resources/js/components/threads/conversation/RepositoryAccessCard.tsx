@@ -1,5 +1,6 @@
 import { Button, cn } from '@geocodio/console-ui';
 import { Link, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 import { Check, ExternalLink, GitBranch, Link2, Lock, RefreshCw, Send, ShieldCheck, X } from 'lucide-react';
 import { clockTime, formatAgoLong } from '@/lib/format';
 import repos from '@/routes/repos';
@@ -7,6 +8,9 @@ import type { SharedProps } from '@/types/shared';
 import type { RepositoryCardData } from '@/types/thread-events';
 
 type CheckStatus = 'done' | 'todo' | 'missing' | 'waiting';
+
+/** The server asks the admins again no sooner than this after the last ask. */
+const ASK_AGAIN_AFTER_MS = 60 * 60 * 1000;
 
 const owner = (repo: string): string => repo.split('/')[0] ?? repo;
 const name = (repo: string): string => repo.split('/').slice(1).join('/');
@@ -122,6 +126,27 @@ export function RepositoryAccessCard({
     onCheckAgain?: (repo: string) => void;
 }) {
     const isAdmin = usePage<SharedProps>().props.auth.user?.isAdmin === true;
+    const askedAtMs = card.askedAt == null ? null : Date.parse(card.askedAt);
+    const [now, setNow] = useState(() => Date.now());
+
+    // The ask button comes back when the hour has passed, without a reload.
+    useEffect(() => {
+        if (askedAtMs === null) {
+            return;
+        }
+
+        const wait = askedAtMs + ASK_AGAIN_AFTER_MS - Date.now();
+
+        if (wait <= 0) {
+            setNow(Date.now());
+
+            return;
+        }
+
+        const timer = setTimeout(() => setNow(Date.now()), wait + 50);
+
+        return () => clearTimeout(timer);
+    }, [askedAtMs]);
 
     if (card.state === 'connected') {
         return (
@@ -156,7 +181,8 @@ export function RepositoryAccessCard({
     const isInactive = card.cause === 'inactive';
     const admins = card.admins ?? [];
     const isAsked = card.askedAt != null;
-    const canAsk = !isAdmin && onAsk !== undefined && !isAsked;
+    const canAskAgain = isAsked && askedAtMs !== null && now >= askedAtMs + ASK_AGAIN_AFTER_MS;
+    const canAsk = !isAdmin && onAsk !== undefined && (!isAsked || canAskAgain);
     const lead = isAppMissing ? 'The GitHub app needs access first' : isInactive ? (isAdmin ? 'Switched off in Yak' : 'Switched off, and an admin turns it on') : isAdmin ? 'One step left before Yak can work here' : 'One step left, and an admin takes it';
 
     return (
@@ -184,7 +210,7 @@ export function RepositoryAccessCard({
                             </Button>
                         </a>
                     )}
-                    {isAppMissing && onCheckAgain && (
+                    {onCheckAgain && (
                         <Button variant="secondary" icon={<RefreshCw size={13} />} onClick={() => onCheckAgain(card.repo)} data-testid="repository-check-again">
                             Check again
                         </Button>
@@ -206,7 +232,7 @@ export function RepositoryAccessCard({
                     {canAsk && (
                         <>
                             <Button variant={isAppMissing ? 'secondary' : 'primary'} icon={<Send size={13} />} onClick={() => onAsk(card.repo)} data-testid="repository-ask-admin">
-                                {isInactive ? 'Ask an admin to turn it on' : 'Ask an admin to connect it'}
+                                {canAskAgain ? 'Ask again' : isInactive ? 'Ask an admin to turn it on' : 'Ask an admin to connect it'}
                             </Button>
                             {admins.length > 0 && <Avatars admins={admins} />}
                         </>

@@ -65,7 +65,6 @@ class ChildSpawner
             throw new StackRuleViolation('A sub-thread must be research, implement, mockup or general.', personMessage: 'Choose research, implement, mockup or general.', field: 'kind');
         }
 
-        $repo = $this->rules->resolveChildRepo($parent, $kind, $repo, $showsAccessCard);
         $brief = trim($brief);
 
         if ($brief === '') {
@@ -77,6 +76,13 @@ class ChildSpawner
         if ($model !== null && ! in_array($model, $allowedModels, true)) {
             throw new StackRuleViolation('Unknown model. Use one of: ' . implode(', ', ClaudeModelCatalog::FAMILIES) . ', or an exact model id.', personMessage: 'Choose one of the listed models.', field: 'model');
         }
+
+        // A refused spawn must not publish the access card that promises to continue it.
+        if ($showsAccessCard) {
+            $this->rules->assertMaySpawn($parent);
+        }
+
+        $repo = $this->rules->resolveChildRepo($parent, $kind, $repo, $showsAccessCard);
 
         $child = ShortLockWait::threadTransaction(function () use ($parent, $name, $brief, $kind, $model, $spawnedBy, $repo, $actor, $spawnKey, $effort, $title, $requester, $opensPullRequest, $isWrittenByPerson): Thread {
             $locked = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($parent->id);

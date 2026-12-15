@@ -56,7 +56,7 @@ export function RepositorySettingsLayout({ header, yakConfig, active, dirtySecti
                     <SectionSelect header={header} active={active} dirtySections={dirtySections} />
                     <SettingsPills header={header} />
                     {yakConfig ? (
-                        <YakConfigStrip config={yakConfig} slug={header.slug} branch={branch} setupDone={yakConfig.setupStatus === 'ready'} configUrl={header.configDocsUrl} />
+                        <YakConfigStrip config={yakConfig} canEdit={header.canEdit} slug={header.slug} branch={branch} setupDone={yakConfig.setupStatus === 'ready'} configUrl={header.configDocsUrl} />
                     ) : (
                         <Deferred data="yakConfig" fallback={<YakConfigStripSkeleton branch={branch} />}>
                             {null}
@@ -65,7 +65,7 @@ export function RepositorySettingsLayout({ header, yakConfig, active, dirtySecti
                     <div className="flex flex-col gap-6 lg:flex-row">
                         <SectionNav header={header} active={active} dirtySections={dirtySections} />
                         <main className="min-w-0 flex-1" data-testid="settings-main">
-                            {header.canEdit || active === 'runs' ? (
+                            {header.canEdit || active === 'runs' || active === 'accounts' ? (
                                 children
                             ) : (
                                 <>

@@ -19,6 +19,7 @@ function fakeVisibleRepository(string $slug, array $facts = []): void
     Http::fake([
         'api.github.com/app/installations/42/access_tokens' => Http::response(['token' => 'ghs_x', 'expires_at' => now()->addHour()->toIso8601String()], 201),
         "api.github.com/repos/{$slug}" => Http::response([...['description' => 'Docs', 'topics' => [], 'private' => true, 'language' => 'Python', 'default_branch' => 'main', 'pushed_at' => '2026-12-10T10:00:00Z'], ...$facts]),
+        "api.github.com/repos/{$slug}/installation" => Http::response(['id' => 42]),
         'api.github.com/repos/*' => Http::response([], 404),
     ]);
 }
@@ -81,6 +82,7 @@ it('allows a known repository the installation can reach', function () {
     Http::fake([
         'api.github.com/app/installations/42/access_tokens' => Http::response(['token' => 'ghs_x', 'expires_at' => now()->addHour()->toIso8601String()], 201),
         'api.github.com/repos/acme/docs' => Http::response(['description' => 'Docs', 'topics' => []]),
+        'api.github.com/repos/acme/docs/installation' => Http::response(['id' => 42]),
     ]);
 
     $result = app(RepositoryAccess::class)->check('acme/docs');
@@ -122,4 +124,16 @@ it('throttles repository probing', function () {
     }
 
     $this->actingAs($user)->getJson('/threads/new/repository-access?repo=acme/ghost')->assertStatus(429);
+});
+
+it('says a public repository the app is not installed on is missing the app, though the installation token can read it', function () {
+    Http::fake([
+        'api.github.com/app/installations/42/access_tokens' => Http::response(['token' => 'ghs_x', 'expires_at' => now()->addHour()->toIso8601String()], 201),
+        'api.github.com/repos/acme/docs/installation' => Http::response(['message' => 'Not Found'], 404),
+        'api.github.com/repos/acme/docs' => Http::response(['description' => 'Docs', 'private' => false, 'language' => 'PHP', 'default_branch' => 'main', 'pushed_at' => null]),
+    ]);
+
+    $result = app(RepositoryAccess::class)->check('acme/docs');
+
+    expect($result->allowed)->toBeFalse()->and($result->cause)->toBe('app_missing');
 });

@@ -31,6 +31,7 @@ class RepositoryConnection
     private const string SEND_KEY = 'repository-connected-';
 
     public function __construct(
+        private readonly RepositoryAccess $access,
         private readonly RepositoryCardPublisher $cards,
         private readonly ThreadTurns $turns,
         private readonly QueuedMessageRunner $queue,
@@ -39,10 +40,16 @@ class RepositoryConnection
     ) {}
 
     /**
-     * Continues every thread whose newest card for this repository says Yak could not reach it.
+     * Continues every thread whose newest card for this repository says Yak could not reach it, once a fresh check
+     * finds the repository reachable: a card whose GitHub app is still missing keeps waiting.
+     * A failure in one thread is reported and the next thread is continued.
      */
     public function continueWaiting(Repository $repository): void
     {
+        if (! $this->access->check($repository->slug)->allowed) {
+            return;
+        }
+
         $names = array_values(array_unique(array_filter([$repository->slug, $repository->github_full_name])));
         $lowered = array_map(mb_strtolower(...), $names);
 
@@ -67,9 +74,15 @@ class RepositoryConnection
             }
 
             foreach ($names as $name) {
-                $this->continueThread($thread, $name);
+                rescue(fn () => $this->continueThread($thread, $name));
             }
         }
+    }
+
+    /** Whether a waiting request is the text that goes on with a thread after a repository was connected. */
+    public static function isFor(PendingSteeringMessage $request): bool
+    {
+        return $request->source === PendingSteeringMessage::STACK_SOURCE && str_starts_with((string) $request->send_key, self::SEND_KEY);
     }
 
     /**
@@ -92,7 +105,7 @@ class RepositoryConnection
                 $event = $this->cards->latestEvent($thread->id, $slug);
                 $card = $event?->payload;
 
-                if ($event === null || ($card['state'] ?? null) !== 'no_access' || ! $thread->isOpen() || $thread->headTask() === null || ! $thread->hasRepository()) {
+                if ($event === null || ($card['state'] ?? null) !== 'no_access' || ! isset($card['cause']) || ! $thread->isOpen() || $thread->headTask() === null || ! $thread->hasRepository()) {
                     return;
                 }
 

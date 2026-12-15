@@ -37,6 +37,7 @@ beforeEach(function () {
 
         foreach ($slugs as $slug) {
             $fakes["api.github.com/repos/{$slug}"] = Http::response(['description' => 'Docs', 'private' => true, 'language' => 'PHP', 'default_branch' => 'main', 'pushed_at' => '2026-12-10T10:00:00Z']);
+            $fakes["api.github.com/repos/{$slug}/installation"] = Http::response(['id' => 42]);
         }
 
         Http::fake([...$fakes, 'api.github.com/repos/*' => Http::response([], 404)]);
@@ -131,6 +132,7 @@ it('collapses the card and continues the thread by itself when a check finds the
 it('continues only the threads that waited for the repository when it becomes ready', function () {
     $waiting = $this->thread;
     [$other] = recapWorld();
+    ($this->visible)(['acme/docs']);
     $unrelated = $other;
     app(RepositoryCardPublisher::class)->publishDenied($unrelated->id, 'acme/other', 'changes', null, new RepositoryAccessResult(false, 'x', 'not_in_yak'));
     ($this->denied)();
@@ -220,6 +222,7 @@ it('leaves the card waiting when the thread is not Yak\'s to continue', function
 });
 
 it('finds a waiting thread whatever the case of the name on its card', function () {
+    ($this->visible)(['acme/docs']);
     app(RepositoryCardPublisher::class)->publishDenied($this->thread->id, 'ACME/Docs', 'changes', null, new RepositoryAccessResult(false, 'x', 'not_in_yak'));
     $repository = Repository::factory()->create(['slug' => 'acme/docs', 'setup_status' => 'running']);
 
@@ -255,6 +258,7 @@ it('reports a switched-off repository as its own cause and leads an admin to its
 
 it('continues the waiting thread when a switched-off repository is switched back on', function () {
     $repository = Repository::factory()->create(['slug' => 'acme/docs', 'is_active' => false, 'setup_status' => 'ready']);
+    ($this->visible)(['acme/docs']);
     ($this->denied)('inactive');
 
     $repository->update(['is_active' => true]);
@@ -267,4 +271,61 @@ it('matches a repository without regard to case when it checks access', function
     ($this->visible)(['acme/docs']);
 
     expect(app(RepositoryAccess::class)->check('acme/docs')->allowed)->toBeTrue();
+});
+
+it('goes on with the other waiting threads when one of them fails to continue', function () {
+    [$other] = recapWorld();
+    ($this->visible)(['acme/docs']);
+    ($this->denied)();
+    app(RepositoryCardPublisher::class)->publishDenied($other->id, 'acme/docs', 'changes', null, new RepositoryAccessResult(false, 'x', 'not_in_yak'));
+    $calls = 0;
+    $this->partialMock(ThreadTurns::class, function ($mock) use (&$calls): void {
+        $mock->shouldReceive('steer')->andReturnUsing(function () use (&$calls): never {
+            $calls++;
+
+            throw new RuntimeException('boom');
+        });
+    });
+
+    $repository = Repository::factory()->create(['slug' => 'acme/docs', 'setup_status' => 'ready']);
+    app(RepositoryConnection::class)->continueWaiting($repository);
+
+    expect($calls)->toBe(2);
+});
+
+it('leaves an app_missing card waiting when the repository becomes ready but the GitHub app still cannot see it', function () {
+    ($this->visible)([]);
+    ($this->denied)('app_missing');
+    $repository = Repository::factory()->create(['slug' => 'acme/docs']);
+    $turns = TaskRun::query()->where('thread_id', $this->thread->id)->count();
+
+    app(RepositoryConnection::class)->continueWaiting($repository);
+
+    expect(collect(($this->cards)())->last()['state'])->toBe('no_access')
+        ->and(TaskRun::query()->where('thread_id', $this->thread->id)->count())->toBe($turns);
+});
+
+it('does not continue a card stored without a cause', function () {
+    Repository::factory()->create(['slug' => 'acme/docs']);
+    ($this->denied)();
+    $row = DB::table('thread_events')->where('thread_id', $this->thread->id)->where('type', 'repository')->first();
+    $payload = json_decode($row->payload, true);
+    unset($payload['cause']);
+    DB::table('thread_events')->where('id', $row->id)->update(['payload' => json_encode($payload)]);
+
+    app(RepositoryConnection::class)->continueThread($this->thread, 'acme/docs');
+
+    expect(collect(($this->cards)())->last()['state'])->toBe('no_access');
+});
+
+it('keeps the steps of the request the continuing turn carries on', function () {
+    Repository::factory()->create(['slug' => 'acme/docs']);
+    finishRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Read the docs'), 'I need acme/docs.');
+    ($this->denied)();
+    $steps = [['title' => 'Read the docs', 'state' => 'active']];
+    $this->thread->forceFill(['steps' => $steps])->save();
+
+    app(RepositoryConnection::class)->continueThread($this->thread, 'acme/docs');
+
+    expect($this->thread->fresh()->steps)->toBe($steps);
 });

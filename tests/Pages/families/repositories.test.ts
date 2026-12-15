@@ -197,3 +197,70 @@ test('tells a member plainly when no admin could get the notification', async ({
     await expect(card.getByTestId('repository-no-admin-notified')).toContainText('No admin can get a notification yet.');
     await expect(card.getByTestId('repository-asked')).toHaveCount(0);
 });
+
+test('offers a check again on a card that waits for an admin, for a member and an admin', async ({ yak, page }) => {
+    await yak.open('thread/families/added-repositories');
+    await page.getByTestId('repository-card-acme/secret').getByTestId('repository-check-again').click();
+
+    const sent = await yak.waitForSent('POST', '/threads/thread01/repository-access/check');
+    expect(sent.body).toMatchObject({ repo: 'acme/secret' });
+});
+
+test('shows a check again to an admin on a card that is waiting to be connected', async ({ yak, page }) => {
+    await yak.open('thread/families/added-repositories', asAdmin);
+
+    await expect(page.getByTestId('repository-card-acme/secret').getByTestId('repository-check-again')).toBeVisible();
+});
+
+test('brings the ask back an hour after a member asked, and asks again with it', async ({ yak, page }) => {
+    await yak.open('thread/families/added-repositories');
+    const asked = page.getByTestId('repository-card-acme/asked');
+
+    await expect(asked.getByTestId('repository-asked')).toContainText('Asked Mia Admin');
+    await expect(asked.getByTestId('repository-ask-admin')).toHaveCount(0);
+
+    await page.clock.fastForward('02:00:00');
+
+    await expect(asked.getByTestId('repository-ask-admin')).toHaveText('Ask again');
+    await expect(asked.getByTestId('repository-asked')).toContainText('Asked Mia Admin');
+    await asked.getByTestId('repository-ask-admin').click();
+
+    const sent = await yak.waitForSent('POST', '/threads/thread01/repository-access/ask');
+    expect(sent.body).toMatchObject({ repo: 'acme/asked' });
+});
+
+test('hides the setup buttons from a member on the runs page', async ({ yak, page }) => {
+    await yak.open('repositories/runs/failed', (props) => {
+        props.header.canEdit = false;
+        props.rerunSetupUrl = null;
+        props.researchUrl = null;
+        props.canResearch = false;
+        props.selected.canRetry = false;
+        props.selected.retryUrl = null;
+    });
+
+    await expect(page.getByTestId('run-row-fa11ed01')).toBeVisible();
+    await expect(page.getByTestId('run-setup-again')).toHaveCount(0);
+    await expect(page.getByTestId('research-again')).toHaveCount(0);
+    await expect(page.getByTestId('run-retry')).toHaveCount(0);
+});
+
+test('hides the .yak strip actions from a member', async ({ yak, page }) => {
+    await yak.open('repositories/settings/general', (props) => {
+        props.header.canEdit = false;
+    });
+
+    await expect(page.getByTestId('yak-config-strip')).toBeVisible();
+    await expect(page.getByTestId('yak-config-migrate')).toHaveCount(0);
+});
+
+test('keeps the account choice of a member editable while the settings are read-only', async ({ yak, page }) => {
+    await yak.open('repositories/settings/accounts', (props) => {
+        props.header.canEdit = false;
+    });
+
+    await expect(page.getByTestId('settings-read-only')).toHaveCount(0);
+    await expect(page.locator('fieldset[disabled]')).toHaveCount(0);
+    await expect(page.getByTestId('no-accounts')).toBeVisible();
+    await expect(page.getByTestId('unattended-readonly')).toBeVisible();
+});

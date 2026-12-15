@@ -242,6 +242,20 @@ class AppService
     }
 
     /**
+     * Whether this installation covers the repository. An installation token reads every public repository, so only the
+     * app's own answer (`GET /repos/{repo}/installation`, which is 404 when the app is not installed there) tells.
+     */
+    public function isInstalledOn(int $installationId, string $repoSlug): bool
+    {
+        $response = Http::withToken($this->generateJwt())
+            ->connectTimeout(2)->timeout(3)
+            ->withHeaders(['Accept' => 'application/vnd.github+json'])
+            ->get("https://api.github.com/repos/{$repoSlug}/installation");
+
+        return $response->successful() && $response->json('id') === $installationId;
+    }
+
+    /**
      * The `visibility` of a repository (`public`, `private` or `internal`); the boolean `private`
      * field when GitHub sends no visibility, null when GitHub does not answer or says neither.
      */

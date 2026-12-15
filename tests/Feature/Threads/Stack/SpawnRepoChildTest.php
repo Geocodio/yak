@@ -88,6 +88,16 @@ it('returns an error result and creates nothing for an unreachable repo', functi
     expect(json_decode($card->payload, true))->toMatchArray(['repo' => 'acme/unknown', 'state' => 'no_access']);
 });
 
+it('posts no card for a repository when the spawn is refused for another reason', function () {
+    Queue::fake();
+    $root = repoFanOutParent();
+    $subThread = Thread::factory()->create(['repo' => 'acme/widgets', 'parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
+    allowRepositoryAccess(false);
+
+    expect(fn () => app(ChildSpawner::class)->spawn($subThread, 'x', 'Go.', ThreadKind::Implement, null, null, 'acme/unknown', showsAccessCard: true))->toThrow(StackRuleViolation::class, 'cannot spawn');
+    expect(DB::table('thread_events')->where('thread_id', $subThread->id)->where('type', 'repository')->exists())->toBeFalse();
+});
+
 it('refuses a limited thread\'s sub-thread in another repo before any card or GitHub call', function () {
     Queue::fake();
     Http::fake();

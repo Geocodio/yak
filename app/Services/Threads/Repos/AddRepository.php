@@ -40,8 +40,9 @@ class AddRepository
             return new AddRepositoryOutcome('invalid', message: RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS);
         }
 
-        // The stored spelling of a repo Yak knows is the one every check and the new row use.
-        $slug = Repository::query()->whereRaw('lower(slug) = ?', [mb_strtolower($slug)])->value('slug') ?? $slug;
+        // The slug Yak stores for a repository it knows, found by slug or GitHub name, is the one every check and the new row use.
+        $lowered = mb_strtolower($slug);
+        $slug = Repository::query()->where(fn ($match) => $match->whereRaw('lower(slug) = ?', [$lowered])->orWhereRaw('lower(github_full_name) = ?', [$lowered]))->value('slug') ?? $slug;
         $existing = $thread->repositories()->whereRaw('lower(repo) = ?', [mb_strtolower($slug)])->first();
 
         if ($existing !== null) {

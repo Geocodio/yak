@@ -268,7 +268,7 @@ Route::middleware(['auth'])->group(function () {
         ->where('repository', '.+');
     Route::post('repos/{repository}/runs/{task}/retry', [RepositoryRunController::class, 'retry'])
         ->name('repos.runs.retry')
-        ->middleware('task.drive')
+        ->middleware(['can:manageRepositories', 'task.drive'])
         ->where('repository', '.+');
     Route::get('repos/{repository}/settings/{section}', [RepositorySettingsController::class, 'show'])
         ->name('repos.settings.show')
