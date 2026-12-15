@@ -23,10 +23,11 @@ final class RepositorySetupProgressData
 
         return Repository::query()->with('setupTask')->whereIn('slug', $slugs)->orderBy('name')->get()
             ->map(function (Repository $repository) use ($waiting): array {
-                $state = match ($repository->setup_status) {
-                    'ready' => 'ready',
-                    'running' => 'running',
-                    'failed' => 'failed',
+                $isRunning = $repository->setup_status === 'running' || $repository->setupTask?->status === TaskStatus::Running;
+                $state = match (true) {
+                    $isRunning => 'running',
+                    $repository->setup_status === 'ready' => 'ready',
+                    $repository->setup_status === 'failed' => 'failed',
                     default => 'waiting',
                 };
                 $position = $state === 'waiting' ? ((int) array_search($repository->slug, $waiting, true)) + 1 : null;

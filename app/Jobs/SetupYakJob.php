@@ -84,7 +84,8 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
      */
     public function retryUntil(): \DateTimeInterface
     {
-        return now()->addHours(6);
+        // A setup waits its turn behind LimitsConcurrentSetups for as long as the batch ahead of it takes, and the deadline is fixed when the job is dispatched.
+        return now()->addDays(3);
     }
 
     /**

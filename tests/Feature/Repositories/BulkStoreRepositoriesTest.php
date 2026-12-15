@@ -1,10 +1,15 @@
 <?php
 
 use App\Actions\ApplyPrReviewToOpenPulls;
+use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
+use App\Jobs\FinishAddingRepositoryJob;
 use App\Jobs\SetupYakJob;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Repositories\InstallationRepositories;
+use App\Services\Repositories\RepositoryVisibility;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -30,8 +35,6 @@ beforeEach(function () {
     $this->user = User::factory()->create();
     $this->actingAs($this->user);
     Cache::put('sentry-projects', [], 300);
-    $this->applyPrReview = Mockery::mock(ApplyPrReviewToOpenPulls::class);
-    $this->app->instance(ApplyPrReviewToOpenPulls::class, $this->applyPrReview);
 });
 
 test('it adds every repository and redirects to the progress page', function () {
@@ -77,34 +80,61 @@ test('a Sentry project that an earlier repository of the batch took fails the la
         ->and(Repository::where('slug', 'acme/gadgets')->exists())->toBeFalse();
 });
 
-test('it reviews the open pull requests only for repositories with review on', function () {
-    $this->applyPrReview->shouldReceive('__invoke')->once()->with(Mockery::on(fn (Repository $repository): bool => $repository->slug === 'acme/gadgets'))->andReturn(['queued' => 1, 'alreadyReviewing' => 0, 'skipped' => 0, 'totalOpen' => 1]);
-
+test('it hands the open pull request review to a job only for repositories with review on', function () {
     $this->post(route('repos.bulk-store'), [
         'repositories' => [addableItem('acme/widgets'), addableItem('acme/gadgets', ['pr_review_enabled' => true])],
         'apply_to_open_prs' => true,
     ])->assertRedirect();
+
+    $jobFor = fn (string $slug) => Queue::pushed(FinishAddingRepositoryJob::class)->first(fn (FinishAddingRepositoryJob $job): bool => $job->repositoryId === Repository::where('slug', $slug)->value('id'));
+    expect($jobFor('acme/widgets')->reviewOpenPullRequests)->toBeFalse()
+        ->and($jobFor('acme/gadgets')->reviewOpenPullRequests)->toBeTrue()
+        ->and($jobFor('acme/gadgets')->detectCiSystem)->toBeFalse();
 });
 
-test('a failing review of the open pull requests does not fail the batch', function () {
-    $this->applyPrReview->shouldReceive('__invoke')->andThrow(new RuntimeException('GitHub is down'));
-
-    $this->post(route('repos.bulk-store'), [
-        'repositories' => [addableItem('acme/gadgets', ['pr_review_enabled' => true])],
-        'apply_to_open_prs' => true,
-    ])->assertSessionHasNoErrors()->assertRedirect(route('repos.adding', ['ids' => ['acme/gadgets']]));
-
-    expect(Repository::where('slug', 'acme/gadgets')->exists())->toBeTrue();
-});
-
-test('a repository whose CI system is still being detected gets it detected on the server', function () {
+test('a repository whose CI system is still being detected is created and detected by the job', function () {
     $this->post(route('repos.bulk-store'), [
         'repositories' => [addableItem('acme/widgets', ['ci_system' => ''])],
     ])->assertSessionHasNoErrors();
 
     expect(Repository::where('slug', 'acme/widgets')->value('ci_system'))->toBe('none');
+    Queue::assertPushed(FinishAddingRepositoryJob::class, fn (FinishAddingRepositoryJob $job): bool => $job->detectCiSystem);
 });
 
+test('the finishing job detects the CI system, reads the visibility and reviews the open pull requests', function () {
+    $repository = Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets', 'ci_system' => 'none']);
+    $this->mock(InstallationRepositories::class)->shouldReceive('detectCiSystem')->with('acme/widgets')->once()->andReturn('github_actions');
+    $this->mock(RepositoryVisibility::class)->shouldReceive('ensureKnown')->once();
+    $this->mock(ApplyPrReviewToOpenPulls::class)->shouldReceive('__invoke')->once()->andReturn(['queued' => 1, 'alreadyReviewing' => 0, 'skipped' => 0, 'totalOpen' => 1]);
+
+    app()->call([new FinishAddingRepositoryJob($repository->id, true, true), 'handle']);
+
+    expect($repository->fresh()->ci_system)->toBe('github_actions');
+});
+
+test('a failing visibility lookup or review does not fail the finishing job', function () {
+    $repository = Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets']);
+    $this->mock(RepositoryVisibility::class)->shouldReceive('ensureKnown')->andThrow(new RuntimeException('GitHub is down'));
+    $this->mock(ApplyPrReviewToOpenPulls::class)->shouldReceive('__invoke')->once()->andThrow(new RuntimeException('GitHub is down'));
+
+    app()->call([new FinishAddingRepositoryJob($repository->id, false, true), 'handle']);
+
+    expect(Repository::where('slug', 'acme/widgets')->exists())->toBeTrue();
+});
+
+test('a GitHub repository id that is already on Yak fails its item and not the batch', function () {
+    Repository::factory()->create(['slug' => 'acme/old-name', 'github_full_name' => 'acme/old-name', 'github_repo_id' => 555]);
+
+    $this->post(route('repos.bulk-store'), [
+        'repositories' => [addableItem('acme/new-name', ['selected_github_repo_id' => 555]), addableItem('acme/widgets')],
+    ])->assertSessionHasErrors(['repositories.0.selected_github_repo'])->assertSessionHas('added', ['acme/widgets']);
+});
+
+test('a malformed repository name fails its item and not the batch', function () {
+    $this->post(route('repos.bulk-store'), [
+        'repositories' => [addableItem('acme/widgets'), ['selected_github_repo' => ['acme/x'], 'name' => 'x', 'default_branch' => 'main', 'ci_system' => 'none']],
+    ])->assertSessionHasErrors(['repositories.1.selected_github_repo'])->assertSessionHas('added', ['acme/widgets']);
+});
 test('an empty batch is refused', function () {
     $this->post(route('repos.bulk-store'), ['repositories' => []])->assertSessionHasErrors('repositories');
 });
@@ -154,4 +184,16 @@ test('the pick page says when GitHub is not reachable', function () {
         ->assertInertia(fn (Assert $page) => $page->loadDeferredProps(fn (Assert $reloaded) => $reloaded
             ->has('catalog.repositories', 0)
             ->where('catalog.error', fn (string $message): bool => str_contains($message, 'GitHub App'))));
+});
+
+test('a re-run from the progress page stays on that page and a running re-run shows as running', function () {
+    $repository = Repository::factory()->create(['slug' => 'acme/widgets', 'setup_status' => 'pending']);
+    $task = YakTask::factory()->create(['repo' => 'acme/widgets', 'mode' => TaskMode::Setup, 'status' => TaskStatus::Running]);
+    $repository->update(['setup_task_id' => $task->id]);
+
+    $this->from(route('repos.adding', ['ids' => ['acme/widgets']]))->post(route('repos.rerun-setup', $repository), ['stay' => true])
+        ->assertRedirect(route('repos.adding', ['ids' => ['acme/widgets']]));
+
+    $this->get(route('repos.adding', ['ids' => ['acme/widgets']]))
+        ->assertInertia(fn (Assert $page) => $page->where('repositories.0.state', 'running'));
 });

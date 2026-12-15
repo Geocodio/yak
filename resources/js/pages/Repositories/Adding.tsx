@@ -45,7 +45,7 @@ function ProgressRow({ row }: { row: SetupProgressRow }) {
                 {row.state === 'failed' && (
                     <Button
                         pending={isRerunning}
-                        onClick={() => router.post(repos.rerunSetup.url(row.slug), {}, { onStart: () => setIsRerunning(true), onFinish: () => setIsRerunning(false) })}
+                        onClick={() => router.post(repos.rerunSetup.url(row.slug), { stay: true }, { preserveScroll: true, onStart: () => setIsRerunning(true), onFinish: () => setIsRerunning(false) })}
                         data-testid={`rerun-setup-${row.slug}`}
                     >
                         Re-run setup

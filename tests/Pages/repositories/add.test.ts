@@ -1,6 +1,6 @@
-import { expect, test } from '../support/yak.ts';
+import { expect, test, type Yak } from '../support/yak.ts';
 
-const detect = (yak: { answer: (method: string, path: string, answer: unknown) => void }) => yak.answer('GET', '/repos/github-detect', { json: { ciSystem: 'github_actions' } });
+const detect = (yak: Yak) => yak.answer('GET', '/repos/github-detect', { json: { ciSystem: 'github_actions' } });
 
 test.describe('adding several repositories', () => {
     test('shows skeleton rows while the list loads, then only the active repositories', async ({ yak, page }) => {
@@ -71,6 +71,21 @@ test.describe('adding several repositories', () => {
         await expect(page.getByTestId('details-acme/gadgets')).toBeVisible();
         await expect(page.getByTestId('added-banner')).toContainText('1 added');
         await expect(page.getByTestId('selection-summary')).toHaveText('1 repository selected · PR review on 1 of 1');
+    });
+
+    test('shows the error of a selected repository that the search hides', async ({ yak, page }) => {
+        await yak.open('repositories/create');
+        detect(yak);
+        yak.answer('POST', '/repos/bulk', () => {
+            yak.props.errors = { 'repositories.0.selected_github_repo': 'acme/widgets is already on Yak.' };
+        });
+
+        await page.getByRole('checkbox', { name: 'Select acme/widgets' }).click();
+        await page.getByTestId('repository-search').fill('gadgets');
+        await expect(page.getByTestId('add-row-acme/widgets')).toHaveCount(0);
+        await page.getByTestId('save-repository').click();
+
+        await expect(page.getByTestId('row-errors-acme/widgets')).toContainText('already on Yak');
     });
 
     test('filters by search and by selection, and says when nothing matches', async ({ yak, page }) => {

@@ -2,21 +2,18 @@
 
 namespace App\Http\Controllers\Repositories;
 
-use App\Actions\ApplyPrReviewToOpenPulls;
 use App\Actions\DispatchRepositorySetupTask;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Repositories\BulkStoreRepositoriesRequest;
 use App\Http\Requests\Repositories\RepositoryRules;
 use App\Http\Resources\RepositorySetupProgressData;
+use App\Jobs\FinishAddingRepositoryJob;
 use App\Jobs\SweepSentryBacklogJob;
 use App\Jobs\SyncSentryAlertsJob;
 use App\Models\Repository;
 use App\Models\User;
-use App\Services\Repositories\InstallationRepositories;
-use App\Services\Repositories\RepositoryVisibility;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -26,7 +23,7 @@ use Inertia\Response;
  */
 class BulkRepositoryController extends Controller
 {
-    public function store(BulkStoreRepositoriesRequest $request, ApplyPrReviewToOpenPulls $applyPrReview, DispatchRepositorySetupTask $dispatchSetup, RepositoryVisibility $visibility, InstallationRepositories $installation): RedirectResponse
+    public function store(BulkStoreRepositoriesRequest $request, DispatchRepositorySetupTask $dispatchSetup): RedirectResponse
     {
         $batch = $request->validated();
         $errors = [];
@@ -34,10 +31,9 @@ class BulkRepositoryController extends Controller
 
         // Sequential on purpose: a Sentry project that an earlier item just linked fails the later item that wants it too.
         foreach (array_values($batch['repositories']) as $index => $item) {
-            // The page leaves the CI system blank while its detection is still running; detection then happens here.
-            if (blank($item['ci_system'] ?? null)) {
-                $item['ci_system'] = $installation->detectCiSystem((string) ($item['selected_github_repo'] ?? ''));
-            }
+            // The page leaves the CI system blank while its detection is still running; the finishing job detects it.
+            $isCiBlank = blank($item['ci_system'] ?? null);
+            $item['ci_system'] = $isCiBlank ? 'none' : $item['ci_system'];
 
             $itemErrors = $this->itemErrors($item);
 
@@ -49,7 +45,7 @@ class BulkRepositoryController extends Controller
                 continue;
             }
 
-            $created[] = $this->create($item, $batch, $request->user(), $applyPrReview, $dispatchSetup, $visibility);
+            $created[] = $this->create($item, $batch, $request->user(), $dispatchSetup, $isCiBlank);
         }
 
         if ($errors === []) {
@@ -74,7 +70,7 @@ class BulkRepositoryController extends Controller
      */
     private function itemErrors(array $item): array
     {
-        $fullName = (string) ($item['selected_github_repo'] ?? '');
+        $fullName = is_string($item['selected_github_repo'] ?? null) ? $item['selected_github_repo'] : '';
 
         $validator = Validator::make($item, [
             ...RepositoryRules::fields(null),
@@ -84,7 +80,12 @@ class BulkRepositoryController extends Controller
 
         $errors = collect($validator->errors()->messages())->map(fn (array $messages): string => $messages[0])->all();
 
-        if ($fullName !== '' && ! isset($errors['selected_github_repo']) && Repository::query()->where('slug', $fullName)->orWhere('github_full_name', $fullName)->exists()) {
+        $repoId = $item['selected_github_repo_id'] ?? null;
+        $isKnown = Repository::query()->where('slug', $fullName)->orWhere('github_full_name', $fullName)
+            ->when(is_int($repoId) || (is_string($repoId) && ctype_digit($repoId)), fn ($query) => $query->orWhere('github_repo_id', (int) $repoId))
+            ->exists();
+
+        if ($fullName !== '' && ! isset($errors['selected_github_repo']) && $isKnown) {
             $errors['selected_github_repo'] = "{$fullName} is already on Yak.";
         }
 
@@ -95,7 +96,7 @@ class BulkRepositoryController extends Controller
      * @param  array<string, mixed>  $item
      * @param  array<string, mixed>  $batch
      */
-    private function create(array $item, array $batch, ?User $user, ApplyPrReviewToOpenPulls $applyPrReview, DispatchRepositorySetupTask $dispatchSetup, RepositoryVisibility $visibility): string
+    private function create(array $item, array $batch, ?User $user, DispatchRepositorySetupTask $dispatchSetup, bool $isCiBlank): string
     {
         $fullName = (string) $item['selected_github_repo'];
         $projects = array_values(array_unique(array_filter(array_map(fn (mixed $slug): string => trim((string) $slug), $item['sentry_projects'] ?? []), fn (string $slug): bool => $slug !== '')));
@@ -116,13 +117,6 @@ class BulkRepositoryController extends Controller
             'github_repo_id' => $item['selected_github_repo_id'] ?? null,
         ]);
 
-        // Once the repository exists, nothing below may fail the batch: the person sees it on the progress page.
-        try {
-            $visibility->ensureKnown($repository);
-        } catch (\Throwable $e) {
-            Log::warning('BulkRepositoryController: could not read the visibility of a new repository', ['repository' => $fullName, 'error' => $e->getMessage()]);
-        }
-
         $dispatchSetup($repository, $user);
 
         SyncSentryAlertsJob::dispatch($repository->id);
@@ -131,13 +125,7 @@ class BulkRepositoryController extends Controller
             SweepSentryBacklogJob::dispatch($repository->id);
         }
 
-        if ($isReviewed && ($batch['apply_to_open_prs'] ?? false)) {
-            try {
-                $applyPrReview($repository);
-            } catch (\Throwable $e) {
-                Log::warning('BulkRepositoryController: could not queue reviews for the open pull requests', ['repository' => $fullName, 'error' => $e->getMessage()]);
-            }
-        }
+        FinishAddingRepositoryJob::dispatch($repository->id, $isCiBlank, $isReviewed && (bool) ($batch['apply_to_open_prs'] ?? false));
 
         return $repository->slug;
     }

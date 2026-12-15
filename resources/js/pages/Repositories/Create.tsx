@@ -108,19 +108,51 @@ export default function Create({ options, docsLinks, currentUserId, installation
                 ? { title: `No repositories match “${search.trim()}”`, body: 'Try another name, or switch to All.' }
                 : { title: 'No active repositories to add', body: 'Switch to All to see archived and quiet repositories.' };
 
-    const select = (repository: AddableRepository) => {
-        const takenProjects = new Set(Object.values(choices).flatMap((choice) => choice.sentryProjects));
-        const guess = guessSentryProject(repository.name, options.sentryProjects.map((project) => (takenProjects.has(project.value) ? { ...project, linkedTo: 'this batch' } : project)));
+    // Detection of the CI system runs three at a time, so selecting every row does not flood the server.
+    const detectionQueue = useRef<string[]>([]);
+    const activeDetections = useRef(0);
 
-        setChoices((current) => ({
-            ...current,
-            [repository.fullName]: { review: true, name: repository.name, description: repository.description ?? '', defaultBranch: repository.defaultBranch, ciSystem: '', isDetectingCi: true, sentryProjects: guess === null ? [] : [guess], isExpanded: false },
-        }));
+    const runDetections = () => {
+        while (activeDetections.current < 3 && detectionQueue.current.length > 0) {
+            const fullName = detectionQueue.current.shift() as string;
+            activeDetections.current++;
 
-        fetch(repos.githubDetect.url({ query: { full_name: repository.fullName } }), { headers: { Accept: 'application/json' } })
-            .then((response) => response.json())
-            .then((data: { ciSystem: string }) => change(repository.fullName, (choice) => (choice.isDetectingCi ? { ciSystem: data.ciSystem, isDetectingCi: false } : {})))
-            .catch(() => change(repository.fullName, (choice) => (choice.isDetectingCi ? { ciSystem: 'none', isDetectingCi: false } : {})));
+            fetch(repos.githubDetect.url({ query: { full_name: fullName } }), { headers: { Accept: 'application/json' } })
+                .then((response) => response.json())
+                .then((data: { ciSystem: string }) => change(fullName, (choice) => (choice.isDetectingCi ? { ciSystem: data.ciSystem, isDetectingCi: false } : {})))
+                .catch(() => change(fullName, (choice) => (choice.isDetectingCi ? { ciSystem: 'none', isDetectingCi: false } : {})))
+                .finally(() => {
+                    activeDetections.current--;
+                    runDetections();
+                });
+        }
+    };
+
+    /** Selects the given rows in one step, so each Sentry guess sees the projects the earlier rows of the same step took. */
+    const selectMany = (toSelect: AddableRepository[]) => {
+        setChoices((current) => {
+            const next = { ...current };
+            const taken = new Set(Object.values(next).flatMap((choice) => choice.sentryProjects));
+
+            for (const repository of toSelect) {
+                if (next[repository.fullName] !== undefined) {
+                    continue;
+                }
+
+                const guess = guessSentryProject(repository.name, options.sentryProjects.map((project) => (taken.has(project.value) ? { ...project, linkedTo: 'this batch' } : project)));
+
+                if (guess !== null) {
+                    taken.add(guess);
+                }
+
+                next[repository.fullName] = { review: true, name: repository.name, description: repository.description ?? '', defaultBranch: repository.defaultBranch, ciSystem: '', isDetectingCi: true, sentryProjects: guess === null ? [] : [guess], isExpanded: false };
+            }
+
+            return next;
+        });
+
+        detectionQueue.current.push(...toSelect.filter((repository) => !selected.has(repository.fullName)).map((repository) => repository.fullName));
+        runDetections();
     };
 
     const change = (fullName: string, patch: Partial<RowChoice> | ((choice: RowChoice) => Partial<RowChoice>)) =>
@@ -130,19 +162,14 @@ export default function Create({ options, docsLinks, currentUserId, installation
         if (selected.has(repository.fullName)) {
             setChoices((current) => Object.fromEntries(Object.entries(current).filter(([fullName]) => fullName !== repository.fullName)));
         } else {
-            select(repository);
+            selectMany([repository]);
         }
     };
 
     const toggleEveryShown = () => {
         const next = toggleAll(selected, shown);
 
-        for (const repository of shown) {
-            if (next.has(repository.fullName) && !selected.has(repository.fullName)) {
-                select(repository);
-            }
-        }
-
+        selectMany(shown.filter((repository) => next.has(repository.fullName)));
         setChoices((current) => Object.fromEntries(Object.entries(current).filter(([fullName]) => next.has(fullName) || !shown.some((repository) => repository.fullName === fullName))));
     };
 
@@ -167,7 +194,16 @@ export default function Create({ options, docsLinks, currentUserId, installation
             apply_to_open_prs: applyToOpenPrs,
             default_responsible_user_id: responsibleUserId === '' ? null : responsibleUserId,
         }));
-        form.post(repos.bulkStore.url(), { preserveScroll: true });
+        form.post(repos.bulkStore.url(), {
+            preserveScroll: true,
+            // A repository the search or filter hides would keep its error out of sight, so the list shows every selected row.
+            onError: (errors) => {
+                if (Object.keys(errors).some((key) => key.startsWith('repositories.'))) {
+                    setSearch('');
+                    setFilter('selected');
+                }
+            },
+        });
     };
 
     return (

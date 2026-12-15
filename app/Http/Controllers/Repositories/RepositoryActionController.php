@@ -41,9 +41,15 @@ class RepositoryActionController extends Controller
     {
         $alreadyRunning = $repository->inFlightSetupTask() !== null;
         $task = $dispatchSetup($repository, $request->user());
+        $message = $alreadyRunning ? 'Setup is already running.' : 'Setup task dispatched.';
+
+        // The setup progress page re-runs from its own list and stays on it.
+        if ($request->boolean('stay')) {
+            return back()->with('success', $message);
+        }
 
         return redirect()->route('repos.runs.show', [$repository, $task])
-            ->with('success', $alreadyRunning ? 'Setup is already running.' : 'Setup task dispatched.');
+            ->with('success', $message);
     }
 
     public function refreshConfig(Repository $repository, RepositoryConfig $config): RedirectResponse
