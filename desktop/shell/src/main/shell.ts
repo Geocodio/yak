@@ -30,6 +30,7 @@ import {
     pageForNotice,
     quickStartNotice,
     RedeemQueue,
+    restoredTabUrl,
     safeWantedPath,
     tabsShowing,
     tabUrlFor,
@@ -113,10 +114,14 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     const signInStates = new Map<number, TabSignInState>();
     const retryStates = new Map<number, RetryState>();
     const sessionKeeper = new SessionKeeper(quickLink);
-    const redeemQueue = new RedeemQueue();
+    // A flight that never lands fails every tab it held; the redeem starters let a waiter take over a closed owner's flight.
+    const redeemQueue = new RedeemQueue((_installationId, tabIds) => settleWaiting(tabIds, false));
+    const redeemStarters = new Map<number, () => void>();
 
     const installationSet = new InstallationSet();
     let loading: Promise<LoadStatus> | null = null;
+    let loadGeneration = 0;
+    let isRetryingQuick = false;
     let isListKnown = false;
     let persisted: PersistedWindow = emptyPersistedWindow;
 
@@ -288,6 +293,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         noticeKinds.delete(tabId);
         window.contentView.removeChildView(notice);
         notice.webContents.close();
+        if (tabId === activeTabId) views.get(tabId)?.webContents.focus();
     }
 
     /** A local page over the tab; it has no preload and no Node, and its buttons are yak-notice: links caught here. */
@@ -353,16 +359,24 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
 
     /** Starts Yak Quick again and restarts every tab that shows the same notice. */
     async function retryQuick(): Promise<void> {
-        loading = null;
-        const affected = (): number[] => tabsShowing(noticeEntries(), ['quickDidNotStart', 'startingQuick']);
-        for (const tabId of affected()) showNotice(tabId, 'startingQuick', installationOfTab(tabId));
-        const status = await loadInstallations();
-        for (const tabId of affected()) {
-            removeNotice(tabId);
-            const record = tabs.state.tabs.find((tab) => tab.id === tabId);
-            if (status === 'unavailable') showNotice(tabId, 'quickDidNotStart', installationOfTab(tabId));
-            else if (views.has(tabId)) resumeTab(tabId);
-            else if (record !== undefined) void startTab(record);
+        if (isRetryingQuick) return;
+        isRetryingQuick = true;
+        try {
+            loading = null;
+            loadGeneration += 1;
+            const affected = (): number[] => tabsShowing(noticeEntries(), ['quickDidNotStart', 'startingQuick']);
+            for (const tabId of affected()) showNotice(tabId, 'startingQuick', installationOfTab(tabId));
+            const status = await loadInstallations();
+            for (const tabId of affected()) {
+                removeNotice(tabId);
+                if (status === 'unavailable') showNotice(tabId, 'quickDidNotStart', installationOfTab(tabId));
+                else if (views.has(tabId)) resumeTab(tabId);
+            }
+            if (status === 'ready') {
+                for (const tab of tabs.scoped) void startTab(tab);
+            }
+        } finally {
+            isRetryingQuick = false;
         }
     }
 
@@ -370,10 +384,8 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         const record = tabs.state.tabs.find((tab) => tab.id === tabId);
         if (record === undefined) return;
         if (action === 'signIn') {
-            void quickLink
-                .openConnect()
-                .then(() => resumeSignedOut(record.installationId ?? undefined))
-                .catch(() => undefined);
+            // The installations change that follows a sign-in resumes the tabs; resuming here would run before the person signed in.
+            void quickLink.openConnect().catch(() => undefined);
             return;
         }
         if (action !== 'retry') return;
@@ -414,14 +426,20 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
                 showNotice(tabId, pageForNotice(decision.notice), installation);
             } else if (decision.action === 'redeem') {
                 signInStates.set(tabId, markRedeemed(state(), now));
-                if (redeemQueue.request(installation.id, tabId, now) === 'wait') return;
-                void sessionKeeper.redeem(view, installation, decision.path).then((notice) => {
-                    if (notice === null) return;
-                    endFlight(installation.id, tabId, false);
-                    showNotice(tabId, pageForNotice(notice), installation);
-                });
+                if (redeemQueue.request(installation.id, tabId) === 'wait') return;
+                beginRedeem(decision.path);
             }
         };
+
+        const beginRedeem = (path: string): void => {
+            void sessionKeeper.redeem(view, installation, path).then((notice) => {
+                if (notice === null) return;
+                endFlight(installation.id, tabId, false);
+                showNotice(tabId, pageForNotice(notice), installation);
+            });
+        };
+        // A waiter that inherits a closed owner's flight redeems for its own wanted path.
+        redeemStarters.set(tabId, () => beginRedeem(safeWantedPath(state().wantedPath, installation.url)));
 
         view.webContents.on('did-start-navigation', (details) => {
             if (!details.isMainFrame || details.isSameDocument) return;
@@ -539,7 +557,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             return { action: 'deny' };
         });
 
-        void view.webContents.loadURL(tab.url);
+        void view.webContents.loadURL(isPreview ? tab.url : restoredTabUrl(tab.url, installation.url));
         if (tab.id === activeTabId) view.webContents.focus();
     }
 
@@ -550,9 +568,11 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             const page = quickStartNotice('pending');
             if (page !== null && !views.has(tab.id)) showNotice(tab.id, page, null);
         }, 400);
+        const generation = loadGeneration;
         const status = await loadInstallations();
         clearTimeout(pendingTimer);
-        if (!stillShown() || views.has(tab.id)) return;
+        // A retry started a newer attempt: this answer is stale.
+        if (generation !== loadGeneration || !stillShown() || views.has(tab.id)) return;
         const page = quickStartNotice(status === 'ready' ? 'running' : 'unavailable');
         if (page !== null) {
             showNotice(tab.id, page, null);
@@ -572,7 +592,8 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             clearRetry(id);
             removeNotice(id);
             const dropped = redeemQueue.drop(id);
-            if (dropped !== null) settleWaiting(dropped.waitingTabIds, false);
+            redeemStarters.delete(id);
+            if (dropped?.nextOwnerTabId != null) redeemStarters.get(dropped.nextOwnerTabId)?.();
             const view = views.get(id);
             if (view === undefined) return;
             views.delete(id);

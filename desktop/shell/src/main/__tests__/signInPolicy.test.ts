@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SessionKeeper } from '../signIn/SessionKeeper';
 import {
     decideSignIn,
@@ -9,7 +9,9 @@ import {
     observeStart,
     pageForNotice,
     quickStartNotice,
+    isAbortedLoad,
     RedeemQueue,
+    restoredTabUrl,
     safeWantedPath,
     tabsShowing,
     tabUrlFor,
@@ -127,6 +129,9 @@ describe('safeWantedPath', () => {
         ['javascript:alert(1)'],
         [`/${'a'.repeat(10_000)}`],
         ['/a\nb'],
+        ['/..//evil.example.test/x'],
+        ['/.//evil.example.test'],
+        ['/%2e%2e//evil.example.test'],
     ])('%s becomes the home page', (candidate) => {
         expect(safeWantedPath(candidate, installationUrl)).toBe('/');
     });
@@ -174,30 +179,81 @@ describe('tabsShowing', () => {
 });
 
 describe('RedeemQueue', () => {
+    afterEach(() => vi.useRealTimers());
+
     it('letsOneTabRedeemAndTheOthersWait', () => {
-        const queue = new RedeemQueue();
-        expect(queue.request('a', 1, 0)).toBe('start');
-        expect(queue.request('a', 2, 10)).toBe('wait');
-        expect(queue.request('a', 3, 20)).toBe('wait');
-        expect(queue.request('b', 4, 20)).toBe('start');
+        const queue = new RedeemQueue(vi.fn());
+        expect(queue.request('a', 1)).toBe('start');
+        expect(queue.request('a', 2)).toBe('wait');
+        expect(queue.request('a', 3)).toBe('wait');
+        expect(queue.request('b', 4)).toBe('start');
         expect(queue.finish('a', 2)).toBeNull();
         expect(queue.finish('a', 1)).toEqual([2, 3]);
-        expect(queue.request('a', 5, 30)).toBe('start');
+        expect(queue.request('a', 5)).toBe('start');
     });
 
-    it('aFlightThatNeverFinishesExpiresAfterThirtySeconds', () => {
-        const queue = new RedeemQueue();
-        queue.request('a', 1, 0);
-        expect(queue.request('a', 2, 30_000)).toBe('start');
+    it('aFlightThatNeverLandsFailsItsTabsAfterThirtySeconds', () => {
+        vi.useFakeTimers();
+        const onExpired = vi.fn();
+        const queue = new RedeemQueue(onExpired);
+        queue.request('a', 1);
+        queue.request('a', 2);
+        vi.advanceTimersByTime(29_999);
+        expect(onExpired).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(onExpired).toHaveBeenCalledWith('a', [1, 2]);
+        expect(queue.request('a', 3)).toBe('start');
     });
 
-    it('aClosedOwnerEndsTheFlightAndAClosedWaiterLeaves', () => {
-        const queue = new RedeemQueue();
-        queue.request('a', 1, 0);
-        queue.request('a', 2, 1);
-        queue.request('a', 3, 2);
+    it('aFinishedFlightDoesNotExpire', () => {
+        vi.useFakeTimers();
+        const onExpired = vi.fn();
+        const queue = new RedeemQueue(onExpired);
+        queue.request('a', 1);
+        queue.finish('a', 1);
+        vi.advanceTimersByTime(60_000);
+        expect(onExpired).not.toHaveBeenCalled();
+    });
+
+    it('aClosedOwnerHandsTheFlightToTheFirstWaiter', () => {
+        const queue = new RedeemQueue(vi.fn());
+        queue.request('a', 1);
+        queue.request('a', 2);
+        queue.request('a', 3);
+        expect(queue.drop(1)).toEqual({ installationId: 'a', nextOwnerTabId: 2 });
+        expect(queue.request('a', 4)).toBe('wait');
+        expect(queue.finish('a', 2)).toEqual([3, 4]);
+    });
+
+    it('aClosedWaiterLeavesAndALoneOwnerEndsTheFlight', () => {
+        const queue = new RedeemQueue(vi.fn());
+        queue.request('a', 1);
+        queue.request('a', 2);
         expect(queue.drop(2)).toBeNull();
-        expect(queue.drop(1)).toEqual({ installationId: 'a', waitingTabIds: [3] });
-        expect(queue.request('a', 3, 3)).toBe('start');
+        expect(queue.drop(1)).toEqual({ installationId: 'a', nextOwnerTabId: null });
+        expect(queue.request('a', 3)).toBe('start');
+    });
+});
+
+describe('a failed redeem load', () => {
+    it('failsTheOwnerAndSoItsWaiters', async () => {
+        const keeper = new SessionKeeper({
+            sessionCode: () => Promise.resolve({ redeemUrl: `${installationUrl}/desktop/session`, code: 'c' }),
+        });
+        const loadURL = vi.fn(() => Promise.reject(new Error('ERR_NAME_NOT_RESOLVED (-105) loading')));
+        expect(await keeper.redeem({ webContents: { loadURL } }, { id: 'a', url: installationUrl }, '/')).toBe('couldNotSignIn');
+        expect(isAbortedLoad(new Error('ERR_ABORTED (-3) loading'))).toBe(true);
+        expect(isAbortedLoad(new Error('ERR_FAILED'))).toBe(false);
+    });
+});
+
+describe('restoredTabUrl', () => {
+    it('keepsAPageOfTheInstallation', () => {
+        expect(restoredTabUrl(`${installationUrl}/threads/7?tab=log`, installationUrl)).toBe(`${installationUrl}/threads/7?tab=log`);
+    });
+
+    it('sendsAForeignAddressToTheHomePage', () => {
+        expect(restoredTabUrl('https://evil.example.test/x', installationUrl)).toBe(`${installationUrl}/`);
+        expect(restoredTabUrl('javascript:alert(1)', installationUrl)).toBe(`${installationUrl}/`);
     });
 });

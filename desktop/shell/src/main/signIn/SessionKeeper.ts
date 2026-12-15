@@ -1,5 +1,5 @@
 import type { Installation, SessionCodeAnswer } from '../quick/QuickLink';
-import { noticeForError, redeemRequest, type Notice } from './signInPolicy';
+import { isAbortedLoad, noticeForError, redeemRequest, type Notice } from './signInPolicy';
 
 type RedeemTarget = {
     webContents: {
@@ -26,8 +26,11 @@ export class SessionKeeper {
                 postData: [{ type: 'rawData', bytes: Buffer.from(request.body) }],
                 extraHeaders: request.headers,
             });
-        } catch {
-            // A load that fails or is superseded by the redirect carries no code; the next navigation event decides.
+        } catch (error) {
+            // A network, DNS or TLS failure ends the redeem; a load that a redirect supersedes is decided by the next navigation.
+            if (!isAbortedLoad(error)) {
+                return 'couldNotSignIn';
+            }
         }
         return null;
     }

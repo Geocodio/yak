@@ -36,6 +36,7 @@
         action.hidden = !notice.action;
         action.textContent = notice.action || '';
         action.href = notice.href || '#';
+        if (notice.action) action.focus();
         if (query.get('notice') === 'doesNotAnswer') {
             const timer = setInterval(() => {
                 seconds = Math.max(0, seconds - 1);

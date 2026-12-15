@@ -72,23 +72,37 @@ export function tabUrlFor(url: string, state: TabSignInState, installationUrl: s
 
 const maximumPathLength = 2048;
 
-/** A path on the installation's own origin, else `/`: a wanted path comes from page URLs and is never trusted as an address. */
+const unsafePathCharacters = /[\\\u0000-\u001f\u007f]/;
+
+/** A single-slash path on the installation's own origin, else `/`: a wanted path is never trusted as an address. */
 export function safeWantedPath(candidate: string, installationUrl: string): string {
-    if (
-        candidate.length > maximumPathLength ||
-        !candidate.startsWith('/') ||
-        candidate.startsWith('//') ||
-        // eslint-disable-next-line no-control-regex
-        /[\\\u0000-\u001f\u007f]/.test(candidate)
-    ) {
+    if (candidate.length > maximumPathLength || !candidate.startsWith('/') || candidate.startsWith('//') || unsafePathCharacters.test(candidate)) {
         return '/';
     }
     try {
         const resolved = new URL(candidate, installationUrl);
-        return resolved.origin === new URL(installationUrl).origin ? `${resolved.pathname}${resolved.search}` : '/';
+        const path = `${resolved.pathname}${resolved.search}`;
+        // Dot segments resolve to a new path: `/..//host` becomes `//host`, which a later resolution reads as another host.
+        const isSafe =
+            resolved.origin === new URL(installationUrl).origin &&
+            path.startsWith('/') &&
+            !path.startsWith('//') &&
+            !unsafePathCharacters.test(path);
+        return isSafe ? path : '/';
     } catch {
         return '/';
     }
+}
+
+/** The address a restored tab loads: its own page when it is on the installation, else the installation's home page. */
+export function restoredTabUrl(url: string, installationUrl: string): string {
+    const parsed = parseOnOrigin(url, installationUrl);
+    return new URL(parsed === null ? '/' : safeWantedPath(`${parsed.pathname}${parsed.search}`, installationUrl), installationUrl).toString();
+}
+
+/** A load that a redirect or a newer navigation supersedes is not a failure of the redeem. */
+export function isAbortedLoad(error: unknown): boolean {
+    return error instanceof Error && error.message.includes('ERR_ABORTED');
 }
 
 export function noticeForError(error: QuickError): Notice {
@@ -152,24 +166,27 @@ export function tabsShowing(entries: NoticeEntry[], pages: NoticePage[], install
         .map((entry) => entry.tabId);
 }
 
-type Flight = { ownerTabId: number; startedAt: number; waitingTabIds: number[] };
+type Flight = { ownerTabId: number; waitingTabIds: number[]; timer: ReturnType<typeof setTimeout> };
 
 /**
  * One redeem in flight per installation: a second redeem in the same partition would sign the first one out,
- * so tabs that land on the login page meanwhile wait for its outcome.
+ * so tabs that land on the login page meanwhile wait for its outcome. A flight that never lands expires after
+ * thirty seconds and `onExpired` receives every tab it held, owner first.
  */
 export class RedeemQueue {
     private readonly flights = new Map<string, Flight>();
 
-    request(installationId: string, tabId: number, now: number): 'start' | 'wait' {
+    constructor(private readonly onExpired: (installationId: string, tabIds: number[]) => void) {}
+
+    request(installationId: string, tabId: number): 'start' | 'wait' {
         const flight = this.flights.get(installationId);
-        if (flight !== undefined && now - flight.startedAt < redeemWindowMilliseconds) {
+        if (flight !== undefined) {
             if (flight.ownerTabId !== tabId && !flight.waitingTabIds.includes(tabId)) {
                 flight.waitingTabIds.push(tabId);
             }
             return 'wait';
         }
-        this.flights.set(installationId, { ownerTabId: tabId, startedAt: now, waitingTabIds: [] });
+        this.flights.set(installationId, { ownerTabId: tabId, waitingTabIds: [], timer: this.startTimer(installationId) });
         return 'start';
     }
 
@@ -179,19 +196,37 @@ export class RedeemQueue {
         if (flight === undefined || flight.ownerTabId !== tabId) {
             return null;
         }
+        clearTimeout(flight.timer);
         this.flights.delete(installationId);
         return flight.waitingTabIds;
     }
 
-    /** A closed tab leaves the queue; one that owned a flight ends it as a failure. */
-    drop(tabId: number): { installationId: string; waitingTabIds: number[] } | null {
+    /** A closed tab leaves the queue; a closed owner hands the flight to the first waiter, who then redeems. */
+    drop(tabId: number): { installationId: string; nextOwnerTabId: number | null } | null {
         for (const [installationId, flight] of this.flights) {
             if (flight.ownerTabId === tabId) {
-                this.flights.delete(installationId);
-                return { installationId, waitingTabIds: flight.waitingTabIds };
+                clearTimeout(flight.timer);
+                const [nextOwnerTabId, ...rest] = flight.waitingTabIds;
+                if (nextOwnerTabId === undefined) {
+                    this.flights.delete(installationId);
+                    return { installationId, nextOwnerTabId: null };
+                }
+                this.flights.set(installationId, { ownerTabId: nextOwnerTabId, waitingTabIds: rest, timer: this.startTimer(installationId) });
+                return { installationId, nextOwnerTabId };
             }
             flight.waitingTabIds = flight.waitingTabIds.filter((waiting) => waiting !== tabId);
         }
         return null;
+    }
+
+    private startTimer(installationId: string): ReturnType<typeof setTimeout> {
+        return setTimeout(() => {
+            const flight = this.flights.get(installationId);
+            if (flight === undefined) {
+                return;
+            }
+            this.flights.delete(installationId);
+            this.onExpired(installationId, [flight.ownerTabId, ...flight.waitingTabIds]);
+        }, redeemWindowMilliseconds);
     }
 }
