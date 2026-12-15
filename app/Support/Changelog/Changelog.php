@@ -8,7 +8,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use InvalidArgumentException;
-use Symfony\Component\Yaml\Yaml;
 
 final class Changelog
 {
@@ -22,7 +21,10 @@ final class Changelog
         $directory = (string) config('yak.changelog.path');
         $files = self::files($directory);
         $deployCommit = config('yak.version.commit');
-        $version = is_string($deployCommit) ? $deployCommit : (string) max([0, ...array_map('filemtime', $files)]);
+        $releasedJson = rtrim($directory, '/') . '/released.json';
+        $version = is_string($deployCommit)
+            ? $deployCommit
+            : (string) max([0, ...array_map('filemtime', $files), is_file($releasedJson) ? filemtime($releasedJson) : 0]);
 
         return Cache::remember(
             'changelog:' . md5($directory) . ':' . $version,
@@ -53,23 +55,22 @@ final class Changelog
     private static function load(string $file): ?ChangelogEntry
     {
         try {
-            $slug = basename($file, '.md');
+            ['problems' => $problems, 'meta' => $meta] = ChangelogEntryParser::read($file);
 
-            return ChangelogEntryParser::parse($file, self::releasedAt($slug, $file));
+            if ($problems !== []) {
+                throw new InvalidArgumentException(basename($file) . ': ' . implode(' ', $problems));
+            }
+
+            $slug = basename($file, '.md');
+            $releasedAt = isset($meta['released'])
+                ? CarbonImmutable::parse(ChangelogEntryParser::dateText($meta['released']))
+                : ChangelogReleaseDates::for($slug, $file);
+
+            return ChangelogEntryParser::parse($file, $releasedAt);
         } catch (InvalidArgumentException $exception) {
             report($exception);
 
             return null;
         }
-    }
-
-    private static function releasedAt(string $slug, string $file): CarbonImmutable
-    {
-        preg_match('/\A---\n(.*?)\n---/s', (string) file_get_contents($file), $matches);
-        $released = Yaml::parse($matches[1] ?? '')['released'] ?? null;
-
-        return $released !== null
-            ? CarbonImmutable::parse(ChangelogEntryParser::dateText($released))
-            : ChangelogReleaseDates::for($slug, $file);
     }
 }

@@ -47,7 +47,7 @@ final class ChangelogEntryParser
     /**
      * @return array{problems: list<string>, meta: array<string, mixed>, bullets: list<string>}
      */
-    private static function read(string $path): array
+    public static function read(string $path): array
     {
         $empty = ['problems' => [], 'meta' => [], 'bullets' => []];
 
@@ -102,7 +102,7 @@ final class ChangelogEntryParser
             }
         }
 
-        if (isset($meta['released']) && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', self::dateText($meta['released']))) {
+        if (isset($meta['released']) && ! self::isDate(self::dateText($meta['released']))) {
             $problems[] = 'The released date must be a Y-m-d date.';
         }
 
@@ -119,7 +119,9 @@ final class ChangelogEntryParser
 
             $image = $meta['image'] ?? null;
 
-            if ($image !== null && (! is_string($image) || ! is_file(config('yak.changelog.images_path') . '/' . basename($image)))) {
+            if ($image !== null && (! is_string($image) || $image !== basename($image))) {
+                $problems[] = 'The image must be a file name without a folder.';
+            } elseif ($image !== null && ! is_file(config('yak.changelog.images_path') . '/' . $image)) {
                 $problems[] = 'The image does not exist in the changelog images folder.';
             }
         }
@@ -135,6 +137,12 @@ final class ChangelogEntryParser
         }
 
         return $problems;
+    }
+
+    private static function isDate(string $text): bool
+    {
+        return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $text, $parts) === 1
+            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
     }
 
     /**

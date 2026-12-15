@@ -38,6 +38,7 @@ it('skips and reports an invalid entry', function (): void {
     config(['yak.changelog.path' => base_path('tests/Fixtures/changelog/mixed')]);
 
     expect(Changelog::entries()->pluck('slug')->all())->toBe(['ok']);
+    Exceptions::assertReportedCount(3);
     Exceptions::assertReported(InvalidArgumentException::class);
 });
 
