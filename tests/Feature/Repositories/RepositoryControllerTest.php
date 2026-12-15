@@ -214,7 +214,7 @@ test('edit renders the form pre-filled with repository data', function () {
         'path' => '/home/yak/repos/edit-test',
         'default_branch' => 'develop',
         'ci_system' => 'drone',
-        'sentry_project' => 'my-sentry',
+        'sentry_projects' => ['my-sentry'],
         'is_active' => true,
         'is_default' => true,
     ]);
@@ -228,7 +228,7 @@ test('edit renders the form pre-filled with repository data', function () {
             ->where('repository.path', '/home/yak/repos/edit-test')
             ->where('repository.defaultBranch', 'develop')
             ->where('repository.ciSystem', 'drone')
-            ->where('repository.sentryProject', 'my-sentry')
+            ->where('repository.sentryProjects', ['my-sentry'])
             ->where('repository.isActive', true)
             ->where('repository.isDefault', true));
 });

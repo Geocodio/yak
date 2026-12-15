@@ -218,7 +218,7 @@
             "isDefault": false,
             "defaultResponsibleUserId": null,
             "ciSystem": "github_actions",
-            "sentryProject": null,
+            "sentryProjects": [],
             "prReviewEnabled": false,
             "githubFullName": "acme/cli",
             "githubUrl": "https://github.com/acme/at-quia",

@@ -32,7 +32,7 @@ export type RepositoryDetail = {
     isDefault: boolean;
     defaultResponsibleUserId: number | null;
     ciSystem: string;
-    sentryProject: string | null;
+    sentryProjects: string[];
     prReviewEnabled: boolean;
     deploymentsEnabled: boolean;
     previewRepairEnabled: boolean;
@@ -44,7 +44,7 @@ export type RepositoryDetail = {
 
 export type RepositoryOptions = {
     ciSystems: { value: string; label: string }[];
-    sentryProjects: { value: string; label: string }[];
+    sentryProjects: { value: string; label: string; linkedTo: string | null }[];
     users: { value: string; label: string }[];
     defaultPathExcludes: string[];
 };

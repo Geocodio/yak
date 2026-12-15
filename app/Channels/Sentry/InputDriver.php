@@ -30,7 +30,7 @@ class InputDriver implements InputDriverContract
 
         $stacktrace = $this->formatStacktrace($this->extractStacktrace($request));
 
-        $repository = Repository::where('sentry_project', $projectSlug)
+        $repository = Repository::forSentryProject($projectSlug)
             ->where('is_active', true)
             ->first();
 

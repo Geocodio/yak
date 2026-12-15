@@ -1,10 +1,11 @@
-import { Select, Toggle, toast } from '@geocodio/console-ui';
+import { Combobox, Select, Toggle, toast } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
+import { X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { SettingRow } from '@/components/repositories/settings/SettingsCard';
 import repos from '@/routes/repos';
 
-type Payload = Record<string, string | number | boolean | null>;
+type Payload = Record<string, string | number | boolean | string[] | null>;
 
 /**
  * Saves one setting the moment it changes. The server answers with a "Saved"
@@ -118,6 +119,74 @@ export function InstantSelectRow({
     return (
         <SettingRow label={label} description={description}>
             <Select className="w-full min-w-[220px]" aria-label={label} options={options} value={current} onChange={onChange} disabled={isSaving} />
+        </SettingRow>
+    );
+}
+
+/** The Sentry projects linked to a repository: removable chips and a picker for the rest. Each change saves at once. */
+export function InstantSentryProjectsRow({
+    slug,
+    projects,
+    options,
+}: {
+    slug: string;
+    projects: string[];
+    options: { value: string; label: string; linkedTo: string | null }[];
+}) {
+    const { save, isSaving } = useInstantSave(slug);
+    const [current, setCurrent] = useState(projects);
+
+    useEffect(() => setCurrent(projects), [projects.join('\n')]);
+
+    const labelFor = (value: string) => options.find((option) => option.value === value)?.label ?? value;
+
+    const update = (next: string[]) => {
+        const previous = current;
+
+        setCurrent(next);
+        save({ sentry_projects: next }, () => setCurrent(previous));
+    };
+
+    return (
+        <SettingRow label="Sentry projects" description="Alerts from these Sentry projects open threads in this repository.">
+            <div className="flex w-full min-w-[220px] flex-col gap-2" data-testid="sentry-projects">
+                {current.length > 0 && (
+                    <ul className="flex flex-wrap gap-1.5">
+                        {current.map((project) => (
+                            <li key={project} className="inline-flex items-center gap-1 rounded-full border border-hair px-2.5 py-1 text-[12px]">
+                                {labelFor(project)}
+                                <button
+                                    type="button"
+                                    aria-label={`Remove ${labelFor(project)}`}
+                                    disabled={isSaving}
+                                    onClick={() => update(current.filter((item) => item !== project))}
+                                    className="text-muted hover:text-ink"
+                                >
+                                    <X size={12} />
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                <Combobox
+                    aria-label="Add a Sentry project"
+                    placeholder="Add a Sentry project…"
+                    value={null}
+                    disabled={isSaving}
+                    options={options
+                        .filter((option) => !current.includes(option.value))
+                        .map((option) => ({
+                            value: option.value,
+                            label: option.label,
+                            ...(option.linkedTo !== null ? { description: `in ${option.linkedTo}`, disabled: true } : {}),
+                        }))}
+                    onChange={(next) => {
+                        if (next !== null) {
+                            update([...current, next]);
+                        }
+                    }}
+                />
+            </div>
         </SettingRow>
     );
 }

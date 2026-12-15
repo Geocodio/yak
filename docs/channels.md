@@ -448,7 +448,7 @@ Yak manages the Linear issue's workflow state throughout the task lifecycle:
 2. Permissions required: **Organization: Read**, **Project: Read**, **Issue & Event: Read**. Organization+Project read are what lets the Add Repository form populate the Sentry project dropdown -- skip them and the form silently falls back to a plain slug text input.
 3. Set the webhook URL: `https://{your-domain}/webhooks/sentry` and turn on **Alert Rule Action**. Leave the webhook subscriptions (Issues, Errors, ...) unchecked; Yak only handles alert-rule deliveries
 4. Create an issue alert rule whose action notifies this integration. The rule is the opt-in: whichever issues it fires on are the ones Yak considers. Put frequency, priority, and event-count conditions on the rule itself
-5. Map Sentry projects to repositories via the `sentry_project` field on each repo (see the [Repositories](repositories.md) page)
+5. Map Sentry projects to repositories via the `sentry_projects` field on each repo (see the [Repositories](repositories.md) page)
 6. Add to `ansible/vault/secrets.yml`:
 
    ```yaml
@@ -471,8 +471,8 @@ The alert rule decides which issues reach Yak. The alert payload carries a singl
 
 ### Gotchas
 
-- **Inactive repos are skipped.** If `sentry_project` points to a repo where `is_active = 0`, the webhook is silently dropped.
-- **Map every project.** Yak matches an alert to a repository by `sentry_project`. With no match it uses the single active repository, then the description router, then the default repository (see [Repositories](repositories.md#routing-tasks-to-repos)). It never asks in Slack, so map each project explicitly.
+- **Inactive repos are skipped.** If `sentry_projects` lists to a repo where `is_active = 0`, the webhook is silently dropped.
+- **Map every project.** Yak matches an alert to a repository by `sentry_projects`. With no match it uses the single active repository, then the description router, then the default repository (see [Repositories](repositories.md#routing-tasks-to-repos)). It never asks in Slack, so map each project explicitly.
 - **Rejections are logged, not silent.** Every filtered issue writes a `Sentry issue filtered` debug line to the `yak` log channel with its reason and the event's tag keys. Start there when an alert you expected never became a task.
 - **Optional per-event opt-in.** Set `YAK_SENTRY_REQUIRED_TAG` (e.g. `yak-eligible`) to additionally require that tag key on the event. Off by default -- the tag has to be set in application code at the moment the error is thrown, so the alert rule is usually the better place to decide eligibility.
 

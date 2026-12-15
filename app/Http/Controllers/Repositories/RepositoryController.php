@@ -165,7 +165,7 @@ class RepositoryController extends Controller
             'is_default' => $validated['is_default'] ?? false,
             'default_responsible_user_id' => $validated['default_responsible_user_id'] ?? null,
             'ci_system' => $validated['ci_system'],
-            'sentry_project' => ($validated['sentry_project'] ?? '') !== '' ? $validated['sentry_project'] : null,
+            'sentry_projects' => $this->sentryProjectsFrom($validated['sentry_projects'] ?? null),
             'pr_review_enabled' => $validated['pr_review_enabled'] ?? false,
             'pr_review_path_excludes' => $validated['path_excludes'] ?? null,
             'deployments_enabled' => $validated['deployments_enabled'] ?? false,
@@ -189,10 +189,14 @@ class RepositoryController extends Controller
             'preview_repair_enabled', 'preview_notes_policy_rewrite_enabled',
         ]);
 
-        foreach (['description', 'public_site_url', 'sentry_project'] as $key) {
+        foreach (['description', 'public_site_url'] as $key) {
             if (array_key_exists($key, $validated)) {
                 $attributes[$key] = ($validated[$key] ?? '') !== '' ? $validated[$key] : null;
             }
+        }
+
+        if (array_key_exists('sentry_projects', $validated)) {
+            $attributes['sentry_projects'] = $this->sentryProjectsFrom($validated['sentry_projects']);
         }
 
         if (array_key_exists('agent_instructions', $validated)) {
@@ -204,6 +208,17 @@ class RepositoryController extends Controller
         }
 
         return $attributes;
+    }
+
+    /**
+     * @param  array<int, mixed>|null  $slugs
+     * @return array<int, string>|null
+     */
+    private function sentryProjectsFrom(?array $slugs): ?array
+    {
+        $cleaned = array_values(array_unique(array_filter(array_map(fn (mixed $slug): string => trim((string) $slug), $slugs ?? []), fn (string $slug): bool => $slug !== '')));
+
+        return $cleaned === [] ? null : $cleaned;
     }
 
     private function generateUniqueSlug(string $name): string
