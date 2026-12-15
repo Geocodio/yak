@@ -2,6 +2,7 @@ import { usePage } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { draftOf, isChanged, readDrafts, writeDrafts, type ApiDraft } from '@/threads/api-requests/draft';
+import { announce } from '@/threads/api-requests/responseWords';
 import { curlFor, parseCurl } from '@/threads/api-requests/curlCommand';
 import { fillPath, pathParameters } from '@/threads/api-requests/requestPath';
 import type { PanelProps } from '@/threads/panels';
@@ -74,6 +75,7 @@ export function RequestsView({ thread, targetThreadId, canDrive, openRequestId =
     const lastExact = useRef<Record<string, ApiExactRequest>>({});
     const isInFlight = useRef(false);
     const sendKey = useRef<{ signature: string; key: string } | null>(null);
+    const [announcement, setAnnouncement] = useState<{ id: string; text: string } | null>(null);
     const bodies = useRef(new Map<string, Promise<ApiResponseBody>>());
 
     // Yak's requests come first, as in the list.
@@ -185,6 +187,8 @@ export function RequestsView({ thread, targetThreadId, canDrive, openRequestId =
         try {
             const response = await api.send({ ...payload, clientKey });
             sendKey.current = null;
+            // Only a result that a send brings is announced, not picking another request or response.
+            setAnnouncement({ id: response.id, text: response.state === 'answered' ? announce(response) : '' });
             setDrafts((current) => without(current, selectedId));
             setChosenId(response.requestId);
             setChosenResponseId(response.id);
@@ -263,6 +267,9 @@ export function RequestsView({ thread, targetThreadId, canDrive, openRequestId =
                 }
             }}
         >
+            <span className="sr-only" aria-live="polite" data-testid="api-response-announce">
+                <span key={announcement?.id}>{announcement?.text}</span>
+            </span>
             <RequestList requests={requests} meId={meId} selectedId={selectedId} hasNewRequest={isNew || NEW_REQUEST in drafts} isChanged={isUnsent} onSelect={open} onNew={startNew} />
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
                 <RequestEditor

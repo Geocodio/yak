@@ -1,14 +1,17 @@
 import { unifiedMergeView } from '@codemirror/merge';
-import { EditorState } from '@codemirror/state';
+import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, lineNumbers } from '@codemirror/view';
 import { useEffect, useRef } from 'react';
 import { bladeTheme } from '@/components/editor/bladeTheme';
+import { detectLanguage } from '@/components/editor/languageForFile';
 import { themeHighlighting } from '@/components/editor/themeHighlighting';
 import { changedHeaders, comparableBody } from '@/threads/api-requests/compareResponses';
 import { responseExtension } from '@/threads/api-requests/responseFile';
 import type { ApiResponseBody, ApiResponseItem } from '@/types/api-requests';
 
 type Props = {
+    /** Names the language of the body for highlighting. */
+    fileName: string;
     shown: ApiResponseItem;
     shownBody: ApiResponseBody | null;
     other: ApiResponseItem;
@@ -19,10 +22,11 @@ type Props = {
 };
 
 /** Read-only diff in one column: the lines of `after` with what changed from `before` marked, and unchanged stretches folded. */
-function BodyDiff({ before, after, label }: { before: string; after: string; label: string }) {
+function BodyDiff({ before, after, label, fileName }: { before: string; after: string; label: string; fileName: string }) {
     const host = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
+        const language = new Compartment();
         const view = new EditorView({
             parent: host.current!,
             state: EditorState.create({
@@ -33,14 +37,25 @@ function BodyDiff({ before, after, label }: { before: string; after: string; lab
                     EditorView.lineWrapping,
                     bladeTheme,
                     themeHighlighting,
+                    language.of([]),
                     unifiedMergeView({ original: before, mergeControls: false, gutter: true, collapseUnchanged: { margin: 3, minSize: 6 } }),
                     EditorView.contentAttributes.of({ 'aria-label': label }),
                 ],
             }),
         });
 
-        return () => view.destroy();
-    }, [before, after, label]);
+        let cancelled = false;
+        detectLanguage(fileName)
+            ?.load()
+            .then((loaded) => !cancelled && view.dispatch({ effects: language.reconfigure(loaded) }))
+            // An unloadable mode leaves the diff readable as plain text.
+            .catch(() => undefined);
+
+        return () => {
+            cancelled = true;
+            view.destroy();
+        };
+    }, [before, after, label, fileName]);
 
     return <div ref={host} className="h-full min-h-0 [&_.cm-editor]:h-full" />;
 }
@@ -49,7 +64,7 @@ const summary = (response: ApiResponseItem) => `${response.status ?? 'No answer'
 const describe = (response: ApiResponseItem) => `${summary(response)} · ${new Date(response.createdAt).toLocaleString()}`;
 
 /** The shown response next to another one: the headers that differ above, then the body in one column with only the changed lines open. */
-export function CompareView({ shown, shownBody, other, otherBody, choices, onChoose }: Props) {
+export function CompareView({ fileName, shown, shownBody, other, otherBody, choices, onChoose }: Props) {
     const isReady = shownBody !== null && otherBody !== null;
     const changes = isReady ? changedHeaders(otherBody.headers, shownBody.headers) : [];
 
@@ -85,7 +100,7 @@ export function CompareView({ shown, shownBody, other, otherBody, choices, onCho
                         <p className="text-[12.5px] text-muted">One of the responses has no text to compare.</p>
                     ) : (
                         <div className="h-80 min-h-0 overflow-hidden rounded-chip border border-hair" data-testid="api-compare-body">
-                            <BodyDiff before={comparableBody(otherBody.body, otherBody.contentType)} after={comparableBody(shownBody.body, shownBody.contentType)} label={`Differences in the body, ${responseExtension(shownBody.contentType)}`} />
+                            <BodyDiff before={comparableBody(otherBody.body, otherBody.contentType)} after={comparableBody(shownBody.body, shownBody.contentType)} label={`Differences in the body, ${responseExtension(shownBody.contentType)}`} fileName={fileName} />
                         </div>
                     )}
                 </>

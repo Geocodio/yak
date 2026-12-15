@@ -28,9 +28,11 @@ const parts: { id: Part; label: string }[] = [
     { id: 'headers', label: 'Headers' },
 ];
 
-/** The body and headers of one response, read when it is shown. */
-function useBody(loadBody: Props['loadBody'], responseId: string | null): ApiResponseBody | null {
+/** The body and headers of one response, read when it is shown; `retry` reads them again after a failure. */
+function useBody(loadBody: Props['loadBody'], responseId: string | null): { body: ApiResponseBody | null; hasFailed: boolean; retry: () => void } {
     const [loaded, setLoaded] = useState<ApiResponseBody | null>(null);
+    const [failedId, setFailedId] = useState<string | null>(null);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         if (responseId === null) {
@@ -38,17 +40,18 @@ function useBody(loadBody: Props['loadBody'], responseId: string | null): ApiRes
         }
 
         let isCurrent = true;
+        setFailedId(null);
         loadBody(responseId)
             .then((body) => isCurrent && setLoaded(body))
-            .catch(() => undefined);
+            .catch(() => isCurrent && setFailedId(responseId));
 
         return () => {
             isCurrent = false;
         };
-        // A body is read again only for another response.
-    }, [responseId]);
+        // A body is read again only for another response or a retry.
+    }, [responseId, attempt]);
 
-    return loaded !== null && loaded.id === responseId ? loaded : null;
+    return { body: loaded !== null && loaded.id === responseId ? loaded : null, hasFailed: failedId !== null && failedId === responseId, retry: () => setAttempt((current) => current + 1) };
 }
 
 const hasAnswered = (response: ApiResponseItem) => response.state === 'answered';
@@ -62,18 +65,18 @@ export function ResponseView({ request, requests, response, context, isChanged, 
     const [isDeleting, setIsDeleting] = useState(false);
 
     const isFinished = response.state === 'answered' || response.state === 'failed';
-    const body = useBody(loadBody, isFinished ? response.id : null);
+    const { body, hasFailed, retry } = useBody(loadBody, isFinished ? response.id : null);
 
     const baseline = hasAnswered(response) ? baselineFor(request, response, requests) : null;
     const choices = [...request.responses.filter((candidate) => hasAnswered(candidate) && candidate.id !== response.id), ...(baseline !== null && !request.responses.some((candidate) => candidate.id === baseline.id) ? [baseline] : [])];
     const other = choices.find((candidate) => candidate.id === compareId) ?? baseline;
     const canCompare = other !== null && !isChanged;
-    const otherBody = useBody(loadBody, isComparing && canCompare ? other.id : null);
+    const { body: otherBody } = useBody(loadBody, isComparing && canCompare ? other.id : null);
 
     // The response before this one, when the code changed between them: the body is read to tell whether the answer did too.
     const before = request.responses.slice(request.responses.findIndex((candidate) => candidate.id === response.id) + 1).find(hasAnswered) ?? null;
-    const isAfterCodeChange = hasAnswered(response) && before !== null && response.codeFingerprint !== null && before.codeFingerprint !== null && response.codeFingerprint !== before.codeFingerprint;
-    const beforeBody = useBody(loadBody, isAfterCodeChange ? before.id : null);
+    const isAfterCodeChange = hasAnswered(response) && !response.isBodyCut && before !== null && !before.isBodyCut && before !== null && response.codeFingerprint !== null && before.codeFingerprint !== null && response.codeFingerprint !== before.codeFingerprint;
+    const { body: beforeBody } = useBody(loadBody, isAfterCodeChange ? before.id : null);
     const isSameAsBefore = isAfterCodeChange && body !== null && beforeBody !== null && body.body !== null && before.status === response.status && comparableBody(body.body, body.contentType) === comparableBody(beforeBody.body ?? '', beforeBody.contentType);
 
     useEffect(() => {
@@ -98,7 +101,7 @@ export function ResponseView({ request, requests, response, context, isChanged, 
         link.href = address;
         link.download = `response.${extension}`;
         link.click();
-        URL.revokeObjectURL(address);
+        setTimeout(() => URL.revokeObjectURL(address), 1000);
     };
 
     return (
@@ -106,9 +109,6 @@ export function ResponseView({ request, requests, response, context, isChanged, 
             <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
                 <span className="font-mono font-medium text-body" data-testid="api-response-status">
                     {response.state === 'answered' ? `${announce(response)}, ${sizeWords(response.bodyBytes)}` : response.state}
-                </span>
-                <span className="sr-only" aria-live="polite" data-testid="api-response-announce">
-                    {response.state === 'answered' ? announce(response) : ''}
                 </span>
                 <span className="ml-auto flex items-center gap-1.5">
                     <select
@@ -153,7 +153,7 @@ export function ResponseView({ request, requests, response, context, isChanged, 
             {words.text !== '' && <p className="text-[12.5px] text-muted">{words.text}</p>}
 
             {isComparing && canCompare ? (
-                <CompareView shown={response} shownBody={body} other={other} otherBody={otherBody} choices={choices} onChoose={setCompareId} />
+                <CompareView fileName={`response.${extension === 'html' ? 'txt' : extension}`} shown={response} shownBody={body} other={other} otherBody={otherBody} choices={choices} onChoose={setCompareId} />
             ) : (
                 isFinished && (
                     <>
@@ -189,7 +189,14 @@ export function ResponseView({ request, requests, response, context, isChanged, 
                             ))}
                         </div>
                         <div role="tabpanel" id="api-response-tabpanel" aria-labelledby={`api-response-tab-${part}`} className="min-h-0">
-                            {part === 'headers' ? (
+                            {hasFailed ? (
+                                <p className="flex items-center gap-2 text-[12.5px] text-muted" data-testid="api-response-load-failed">
+                                    The response could not be loaded.
+                                    <button type="button" onClick={retry} className="cursor-pointer text-accent-text hover:underline">
+                                        Retry
+                                    </button>
+                                </p>
+                            ) : part === 'headers' ? (
                                 <dl className={cn('flex flex-col gap-0.5 font-mono text-[12px]', isFaded && 'opacity-50')} data-testid="api-response-headers">
                                     {(body?.headers ?? []).map((header, index) => (
                                         <div key={`${header.name}${index}`} className="flex gap-2">

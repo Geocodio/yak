@@ -137,6 +137,8 @@ test('Compare lists the changed headers, folds what is the same and lets another
     await expect(compare.locator('.cm-changedLine').first()).toBeVisible();
     await expect(compare.getByText('row-40-changed')).toBeVisible();
     await expect(compare.locator('.cm-collapsedLines').first()).toBeVisible();
+    // The language of the body colors the diff as it does the Body tab.
+    await expect(compare.locator('.cm-line span[class*="ͼ"]').first()).toBeVisible();
     await expect(page.getByTestId('api-compare-title')).toContainText('422');
     await expect(page.getByTestId('api-compare-title')).toContainText('120 ms');
     await expect(page.getByTestId('api-compare-title')).toContainText('200');
@@ -234,14 +236,33 @@ test('the menu copies, downloads, copies as curl and deletes after a confirmatio
     await yak.waitForSent('DELETE', `${list}/apireq01`);
 });
 
-test('the result is announced, and the response can be focused and scrolled with the keyboard', async ({ yak, page }) => {
+test('a result that a send brings is announced, and picking another response is not', async ({ yak, page }) => {
+    await openRequests(yak, page);
+    const region = page.getByTestId('api-response-announce');
+    await expect(region).toHaveAttribute('aria-live', 'polite');
+    await expect(region).toHaveText('');
+
+    yak.answer('POST', list, ({ body }) => {
+        addResponse(yak, 'apireq01', 'apireq01sent', { status: 201, createdAt: '2026-03-02T10:00:00+00:00' }, '{"results":[]}', [], true);
+        yak.answers[`${list}/apireq01`] = { id: 'apireq01', response: { id: 'apireq01sent', method: 'GET', path: '/v2/geocode', parameters: body.parameters, headers: [], body: '', keyLabel: body.keyLabel } };
+        const request = (yak.answers[list].requests as Json[]).find((candidate) => candidate.id === 'apireq01');
+
+        return { status: 201, json: request.responses[0] };
+    });
+    await value(page, 'min_accuracy').fill('0.5');
+    await page.getByTestId('api-send').click();
+    await expect(region).toHaveText('201, 84 milliseconds');
+
+    await page.getByLabel('Response shown').selectOption('apireq01r');
+    await expect(page.getByTestId('api-response-status')).toContainText('200');
+    await expect(region).toHaveText('201, 84 milliseconds');
+});
+
+test('the response can be focused and scrolled with the keyboard', async ({ yak, page }) => {
     await yak.open('thread/api-requests', undefined, previewTab);
     yak.answers[bodyOf('apireq01r')].body = lines(300);
     await page.getByTestId('preview-view-requests').click();
     await page.getByTestId('api-request-item-apireq01').click();
-
-    await expect(page.getByTestId('api-response-announce')).toHaveText('200, 84 milliseconds');
-    await expect(page.getByTestId('api-response-announce')).toHaveAttribute('aria-live', 'polite');
 
     const content = page.getByTestId('api-response-body').getByRole('textbox');
     await content.focus();
@@ -249,6 +270,33 @@ test('the result is announced, and the response can be focused and scrolled with
     await page.keyboard.press('PageDown');
     await page.keyboard.press('ControlOrMeta+End');
     await expect(page.getByTestId('api-response-body').getByText('"row-299"')).toBeVisible();
+});
+
+test('a body that fails to load says so and Retry reads it again', async ({ yak, page }) => {
+    await yak.open('thread/api-requests', undefined, previewTab);
+    let isFailing = true;
+    yak.answer('GET', bodyOf('apireq01r'), () => (isFailing ? { status: 500, json: { message: 'No' } } : { json: { id: 'apireq01r', body: '{"back":true}', headers: [], contentType: 'application/json', bodyBytes: 13, cutBytes: 0, isBodyCut: false } }));
+    await page.getByTestId('preview-view-requests').click();
+    await page.getByTestId('api-request-item-apireq01').click();
+
+    await expect(page.getByTestId('api-response-load-failed')).toContainText('The response could not be loaded.');
+    isFailing = false;
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByTestId('api-response-body')).toContainText('back');
+    await expect(page.getByTestId('api-response-load-failed')).toHaveCount(0);
+});
+
+test('a response with a cut body is never called the same as before', async ({ yak, page }) => {
+    await yak.open('thread/api-requests', undefined, previewTab);
+    const request = (yak.answers[list].requests as Json[]).find((candidate) => candidate.id === 'apireq01');
+    request.responses[0].codeFingerprint = 'tree-b';
+    request.responses[0].isBodyCut = true;
+    yak.answers[list].threadFingerprint = 'tree-b';
+    addResponse(yak, 'apireq01', 'apireq01old', { codeFingerprint: 'tree-a' }, yak.answers[bodyOf('apireq01r')].body);
+    await page.getByTestId('preview-view-requests').click();
+    await page.getByTestId('api-request-item-apireq01').click();
+    await expect(page.getByTestId('api-response-body')).toContainText('formatted_address');
+    await expect(page.getByText(sentences.same)).toHaveCount(0);
 });
 
 test('Body and Headers are tabs, and the headers of the response are listed', async ({ yak, page }) => {
