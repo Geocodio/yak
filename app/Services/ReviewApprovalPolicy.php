@@ -252,9 +252,9 @@ class ReviewApprovalPolicy
     /**
      * Yak never approves its own code: a commit Yak wrote or co-authored
      * needs a person's approval, the same as a pull request Yak opened.
-     * Fails closed unless every commit was read: the listing returns an
-     * empty list on a GitHub error and stops at 250 commits, so its count
-     * must match the live pull request's commit count.
+     * Fails closed unless every commit was read: the listing throws on a
+     * GitHub error, and its count must match the live pull request's
+     * commit count.
      */
     private function yakCommitHold(AppService $github, Repository $repository, int $prNumber, mixed $liveCommitCount): ?string
     {
