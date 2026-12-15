@@ -566,6 +566,19 @@ class YakTask extends Model
     }
 
     /**
+     * The first task of the guest thread a `/yak` summon opened on this pull
+     * request, or null when Yak has no guest thread for it.
+     */
+    public static function guestRootForPr(string $prUrl): ?self
+    {
+        return self::where('pr_url', $prUrl)
+            ->where('targets_external_pr', true)
+            ->whereNull('parent_task_id')
+            ->oldest()
+            ->first();
+    }
+
+    /**
      * The root task of the conversation that owns a PR, or null when the PR is
      * not one Yak works on. Review-mode tasks share the PR URL of the human PR
      * they reviewed and must never be treated as the PR's owner. A thread that

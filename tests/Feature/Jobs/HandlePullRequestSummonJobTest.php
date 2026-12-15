@@ -1,5 +1,6 @@
 <?php
 
+use App\Ai\Agents\YakRequestIntent;
 use App\Channels\GitHub\AppService;
 use App\Channels\GitHub\PullRequestSummonReplier;
 use App\Enums\TaskMode;
@@ -21,6 +22,7 @@ beforeEach(function () {
     config()->set('yak.followup.github_prefixes', '/yak,@yak-bot[bot],yak:');
     GitHubInstallationToken::create(['installation_id' => 99, 'token' => 't', 'expires_at' => now()->addHour()]);
     Queue::fake();
+    YakRequestIntent::fake(['change']);
 });
 
 /**
