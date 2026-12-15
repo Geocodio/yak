@@ -14,7 +14,6 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\TaskAttachmentStager;
 use App\Services\ThreadBuilder;
-use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadFactory;
@@ -22,6 +21,7 @@ use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadShell;
 use App\Services\Threads\ThreadTurns;
 use App\YakPromptBuilder;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -30,10 +30,11 @@ use Illuminate\Support\Facades\Log;
  * the turn. The job ends after this; the thread driver reports the turn's end
  * and DispatchAfterTurnWork queues the job's finisher.
  *
- * The consuming job must expose a `$task` property, use Queueable and define
+ * The consuming job must expose `$task` and `$queuedAt` properties, use Queueable and define
  * handleError(string).
  *
  * @property YakTask $task
+ * @property CarbonImmutable $queuedAt
  */
 trait StartsThreadTurns
 {
@@ -58,12 +59,17 @@ trait StartsThreadTurns
         iterable $attachments = [],
         TaskStatus $statusWhileWaiting = TaskStatus::Pending,
     ): bool {
+        $pickedUpAt = now();
+        $queuedAt = $this->task->dispatched_at ?? $this->queuedAt;
+
         try {
             $thread = app(ThreadFactory::class)->forTask($this->task);
 
             if ($this->holdWhileBlocked($thread, $statusWhileWaiting)) {
                 return false;
             }
+
+            $sandboxStartedAt = hrtime(true);
 
             if (! app(ThreadSandbox::class)->ensureAwake($thread)->ready) {
                 $this->task->update(['status' => $statusWhileWaiting]);
@@ -72,11 +78,13 @@ trait StartsThreadTurns
                 return false;
             }
 
-            // Preparing the tree fetches from GitHub, so the sandbox token must be fresh before it runs.
-            app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+            $sandboxMilliseconds = self::millisecondsSince($sandboxStartedAt);
 
+            // ensureAwake has already refreshed the sandbox GitHub token, so the tree fetches below authenticate.
             $shell = ThreadShell::for($thread);
+            $prepareStartedAt = hrtime(true);
             $prepareTree($shell, $thread);
+            $prepareMilliseconds = self::millisecondsSince($prepareStartedAt);
             $prompt = $promptFor($thread);
             $setupFailure = ThreadRepositoryPrompt::setupFailureNotice($thread);
 
@@ -98,6 +106,12 @@ trait StartsThreadTurns
             $driverId = $this->task->source === YakTask::SOURCE_STACK ? $speaker->user?->id : $this->task->author_user_id ?? $this->task->started_by_user_id;
             $driver = $driverId === null ? null : User::query()->find($driverId);
             $run = app(ThreadTurns::class)->start($this->task, $prompt, $driver, null, shownText: $shownText, answeredQuestions: $answeredRound === null ? null : ThreadBuilder::answeredQuestions($answeredRound), speaker: $speaker);
+
+            $run->forceFill([
+                'queue_wait_ms' => max(0, $pickedUpAt->getTimestampMs() - $queuedAt->getTimestampMs()),
+                'sandbox_create_ms' => $sandboxMilliseconds,
+                'git_prepare_ms' => $prepareMilliseconds,
+            ])->save();
 
             // The turn starter names a run by whether the thread has run before; the job knows which kind of turn it wrote.
             if ($run->kind !== $kind) {
@@ -123,6 +137,11 @@ trait StartsThreadTurns
 
             return false;
         }
+    }
+
+    private static function millisecondsSince(int $startedAtNanoseconds): int
+    {
+        return (int) round((hrtime(true) - $startedAtNanoseconds) / 1_000_000);
     }
 
     /**

@@ -26,6 +26,8 @@ class IncusThreadSandboxManager implements SandboxManager
 
     private const QUERY_TIMEOUT = 30;
 
+    private const READY_POLL_MILLISECONDS = 200;
+
     private const SANDBOX_USER = '1001';
 
     private const POOL_CACHE_KEY = 'thread-sandbox:pool-used-percent';
@@ -81,7 +83,8 @@ class IncusThreadSandboxManager implements SandboxManager
 
         $timeout = (int) config('yak.sandbox.ready_timeout_seconds', 60);
         $probe = null;
-        for ($attempt = 0; $attempt < $timeout; $attempt++) {
+        $deadline = now()->addSeconds($timeout);
+        do {
             $probe = Process::timeout(10)->run(['incus', 'exec', $container, '--', 'true']);
             if ($probe->successful()) {
                 $this->ensureOwnHostKey($container);
@@ -94,8 +97,8 @@ class IncusThreadSandboxManager implements SandboxManager
 
                 return;
             }
-            Sleep::for(1)->second();
-        }
+            Sleep::for(self::READY_POLL_MILLISECONDS)->milliseconds();
+        } while (now()->lt($deadline));
 
         throw SandboxCommandFailed::for('start (not ready within ' . $timeout . 's)', $probe ?? Process::result('', '', 1));
     }

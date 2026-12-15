@@ -73,10 +73,8 @@ it('adds a counter suffix when the remote already has the branch', function () {
 
         public function run(string $containerName, string $command, ?int $timeout = null, bool $asRoot = false, ?string $input = null, ?callable $output = null, array $env = []): ProcessResult
         {
-            if (preg_match("/git ls-remote --heads origin '([^']+)'/", $command, $m)) {
-                return in_array($m[1], $this->existingRemoteBranches, true)
-                    ? Process::result("abc123\trefs/heads/{$m[1]}\n")
-                    : Process::result('');
+            if (str_contains($command, 'git for-each-ref')) {
+                return Process::result(implode("\n", $this->existingRemoteBranches) . "\n");
             }
 
             return parent::run($containerName, $command, $timeout);
@@ -95,7 +93,7 @@ it('fails instead of reusing the branch name when the remote lookup fails', func
     {
         public function run(string $containerName, string $command, ?int $timeout = null, bool $asRoot = false, ?string $input = null, ?callable $output = null, array $env = []): ProcessResult
         {
-            if (str_contains($command, 'git ls-remote --heads origin')) {
+            if (str_contains($command, 'git for-each-ref')) {
                 return Process::result('', 'fatal: Authentication failed', 128);
             }
 
@@ -109,6 +107,18 @@ it('fails instead of reusing the branch name when the remote lookup fails', func
     expect($context['task']->refresh()->status)->toBe(TaskStatus::Failed)
         ->and($context['task']->error_log)->toContain('Authentication failed')
         ->and($shell->commandsMatching('git checkout -B'))->toBe([]);
+});
+
+it('fetches the default branch and the task branches in one network round trip', function () {
+    Queue::fake();
+    $shell = new FakeSandboxManager;
+    $context = pendingRunYak(['external_id' => 'ISSUE-42'], $shell);
+
+    (new RunYakJob($context['task']))->handle();
+
+    expect($shell->commandsMatching('git fetch'))->toHaveCount(1)
+        ->and($shell->commandsMatching('git fetch')[0])->toContain('+refs/heads/yak/ISSUE-42*:refs/remotes/origin/yak/ISSUE-42*')
+        ->and($shell->commandsMatching('git ls-remote --heads'))->toBe([]);
 });
 
 it('increments attempts when it claims the task', function () {

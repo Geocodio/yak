@@ -87,6 +87,20 @@ test('start waits until the container answers an exec', function () {
     Sleep::assertSleptTimes(1);
 });
 
+test('start polls every 200 milliseconds and gives up after the timeout in seconds', function () {
+    Sleep::fake()->syncWithCarbon();
+    config(['yak.sandbox.ready_timeout_seconds' => 2]);
+    Process::fake([
+        '*start*' => Process::result(),
+        '*exec*' => Process::result('', 'not ready', 1),
+    ]);
+
+    expect(fn () => incusManager()->start(Thread::factory()->create()))->toThrow(SandboxCommandFailed::class);
+
+    Sleep::assertSleptTimes(10);
+    Sleep::assertSequence(array_fill(0, 10, Sleep::for(200)->milliseconds()));
+});
+
 test('stop passes the timeout', function () {
     Process::fake();
     $thread = Thread::factory()->create();
