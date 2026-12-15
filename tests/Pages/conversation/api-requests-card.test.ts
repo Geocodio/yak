@@ -9,6 +9,7 @@ const line = (requestId: string, name: string, extra: Json = {}): Json => ({
     requestId,
     responseId: `${requestId}r`,
     name,
+    app: 'default',
     method: 'GET',
     path: '/v1/orders',
     expectedStatus: 200,
@@ -84,6 +85,26 @@ test('a click opens Preview on Requests with that request, and the line about th
     await expect(page.getByTestId('api-request-item-apireq01')).toHaveAttribute('aria-current', 'true');
     await expect(page.getByTestId('api-compare')).toBeVisible();
     await expect(page.getByLabel('Compare with')).toHaveValue('apireq01f');
+});
+
+test('a line of another app opens that app\'s Requests', async ({ yak, page }) => {
+    await yak.open('thread/api-requests', (props) => {
+        const second = { name: 'storefront', url: 'https://t-acmeapp01.yak.example.com/', path: '/', isDefault: false };
+        props.thread.preview.apps.push(second);
+        props.thread.preview.targets[0].apps.push(second);
+    });
+    answerMissing(yak);
+    const list = '/threads/thread01/api-requests';
+    const storefront = { ...structuredClone(yak.answers[list].requests[0]), id: 'store001', app: 'storefront', name: 'Lists storefront orders' };
+    storefront.responses = storefront.responses.map((response: Json) => ({ ...response, id: 'store001r', requestId: 'store001' }));
+    yak.answers['/threads/thread01/api-requests/store001'] = { ...structuredClone(yak.answers['/threads/thread01/api-requests/apireq01']), id: 'store001' };
+    yak.answers['/threads/thread01/api-responses/store001r'] = structuredClone(yak.answers['/threads/thread01/api-responses/apireq01r']);
+    yak.answer('GET', list, ({ query }) => ({ json: query.app === 'storefront' ? { ...yak.answers[list], requests: [storefront] } : yak.answers[list] }));
+    yak.append('api_requests.card', card([line('store001', 'Lists storefront orders', { app: 'storefront' })]));
+
+    await page.getByTestId('api-requests-line-store001').getByRole('button').click();
+    await expect(page.getByTestId('api-requests-view')).toBeVisible();
+    await expect(page.getByTestId('api-request-item-store001')).toHaveAttribute('aria-current', 'true');
 });
 
 test('a deleted request keeps its line, without a link', async ({ yak, page }) => {

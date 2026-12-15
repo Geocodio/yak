@@ -122,6 +122,8 @@ export type ApiRequestsCardLine = {
     requestId: string;
     responseId: string;
     name: string;
+    /** The preview app that receives the request. */
+    app: string;
     method: string;
     path: string;
     expectedStatus: number | null;
