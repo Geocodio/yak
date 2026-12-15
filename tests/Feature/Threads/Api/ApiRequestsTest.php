@@ -28,15 +28,15 @@ beforeEach(function (): void {
 it('adds a response to a person own request and to an unchanged one', function () {
     wakerAnswers(PreviewWakeOutcome::ready('10.0.0.7', 3000));
     $thread = apiThread();
-    $first = $this->requests->send($thread, apiInput(), $this->person, 'key-1');
+    $first = $this->requests->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000001');
     $own = $first->request;
 
-    $second = $this->requests->send($thread, apiInput(['path' => '/v2/other']), $this->person, 'key-2', $own);
+    $second = $this->requests->send($thread, apiInput(['path' => '/v2/other']), $this->person, '00000000-0000-4000-8000-000000000002', $own);
 
     expect($second->thread_api_request_id)->toBe($own->id)->and(ThreadApiRequest::count())->toBe(1);
 
     $other = User::factory()->create();
-    $same = $this->requests->send($thread, apiInput(['path' => '/v2/other']), $other, 'key-3', $own->fresh());
+    $same = $this->requests->send($thread, apiInput(['path' => '/v2/other']), $other, '00000000-0000-4000-8000-000000000003', $own->fresh());
 
     expect($same->thread_api_request_id)->toBe($own->id)->and(ThreadApiRequest::count())->toBe(1);
 });
@@ -44,10 +44,10 @@ it('adds a response to a person own request and to an unchanged one', function (
 it('makes a copy when a person changes another sender request and leaves the original alone', function () {
     wakerAnswers(PreviewWakeOutcome::ready('10.0.0.7', 3000));
     $thread = apiThread();
-    $original = $this->requests->send($thread, apiInput(), $this->person, 'key-1')->request;
+    $original = $this->requests->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000001')->request;
     $other = User::factory()->create();
 
-    $copy = $this->requests->send($thread, apiInput(['path' => '/v2/changed', 'parameters' => [['name' => 'limit', 'value' => '5', 'isOn' => true]]]), $other, 'key-2', $original);
+    $copy = $this->requests->send($thread, apiInput(['path' => '/v2/changed', 'parameters' => [['name' => 'limit', 'value' => '5', 'isOn' => true]]]), $other, '00000000-0000-4000-8000-000000000002', $original);
 
     expect($copy->request->id)->not->toBe($original->id)
         ->and($copy->request->source_request_id)->toBe($original->id)

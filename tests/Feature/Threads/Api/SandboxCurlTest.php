@@ -356,8 +356,9 @@ it('stops curl when the exec itself times out', function (): void {
     $result = ($this->send)($port, '/hang', seconds: 30, callId: 'exec-timeout', curl: new SandboxCurl($sandbox, $this->callRoot));
 
     expect($result->error)->toBe('timeout')->and(glob("{$this->callRoot}/*"))->toBe([]);
-    exec('pgrep -f ' . escapeshellarg("{$this->callRoot}/exec-timeout") . ' 2>&1', $remaining);
-    expect($remaining)->toBe([]);
+    $pgrep = new Process(['pgrep', '-f', "{$this->callRoot}/exec-timeout"]);
+    $pgrep->run();
+    expect($pgrep->getOutput())->toBe('');
 });
 
 it('cancels a running call within 2 seconds', function (): void {
