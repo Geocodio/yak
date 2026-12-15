@@ -68,6 +68,20 @@ On Apple Silicon, signed with a Developer ID identity, no update feed, zip targe
 
 Not run with a real sign-in: an `installations` answer to the shell with an actual account.
 
+## Notifications
+
+How a notification gets to the Mac:
+
+1. The server queues a job when a thread needs a person (a question, a plan to approve, a finished task).
+2. The job sends it on `private-desktop.{deviceId}` on Reverb, one channel per Mac installation. Only a device of kind Mac may subscribe; the broadcast auth route refuses the rest.
+3. YakKit, inside Yak Quick, holds the subscription (one per installation) and resubscribes after the network or the Mac comes back.
+4. Yak Quick shows a macOS notification, named with its installation when more than one is signed in.
+5. A click opens `yak-desktop://open?installation=...&path=...#card-...`; the main window focuses the thread's tab, or opens one, and scrolls to the card.
+
+Presence rule: a thread page in the main window joins `presence-thread-presence.{id}` like any browser tab, and the server holds back a notification while someone is viewing the thread. A page that has been hidden for a minute (background tab, hidden or minimized window, covered window) leaves the channel and stops counting as viewing; it joins again the moment it shows.
+
+By hand: the notification items under "To check by hand" below, run on a Mac with a signed build and a real account.
+
 ## To check by hand
 
 Not yet run. These need your own account and Mac settings.

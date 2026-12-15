@@ -156,6 +156,20 @@ For each row, check both columns of the spec's table, with the set-up named:
 - VoiceOver: the icon's label, the rows of the menu, the messages (announced when they appear), the hotkey window's controls and the Settings window (the hotkey field reads its value and the hint).
 - Larger text: the hotkey window, Connect and Settings still show everything, nothing is cut off.
 
+## Notifications
+
+How a notification gets to the Mac:
+
+1. The server queues a job when a thread needs a person (a question, a plan to approve, a finished task).
+2. The job sends it on `private-desktop.{deviceId}` on Reverb, one channel per Mac installation. Only a device of kind Mac may subscribe; the broadcast auth route refuses the rest.
+3. YakKit, inside Yak Quick, holds the subscription (one per installation) and resubscribes after the network or the Mac comes back.
+4. Yak Quick shows a macOS notification, named with its installation when more than one is signed in.
+5. A click opens `yak-desktop://open?installation=...&path=...#card-...`; the main window focuses the thread's tab, or opens one, and scrolls to the card.
+
+Presence rule: a thread page in the main window joins `presence-thread-presence.{id}` like any browser tab, and the server holds back a notification while someone is viewing the thread. A page that has been hidden for a minute (background tab, hidden or minimized window, covered window) leaves the channel and stops counting as viewing; it joins again the moment it shows.
+
+By hand: the notification items in `../shell/README.md` under "To check by hand" (Yak Quick's own part: the Settings line when the notification permission is denied, the installation prefix with two installations, and a notification after Wi-Fi off and on).
+
 ## Notes
 
 - The app keeps one copy of itself running: a second launch brings the first to the front and quits.
