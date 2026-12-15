@@ -2,6 +2,7 @@
     "component": "Device/Approve",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -127,7 +128,7 @@
             "maxFileBytes": 10485760
         },
         "state": "confirm",
-        "code": "QD2H-P22D",
+        "code": "8FWP-QBTB",
         "name": "Test Mac",
         "kind": "mac",
         "model": "Mac16,1",
@@ -138,10 +139,11 @@
         "requested_at": "2026-03-02T09:30:00+00:00",
         "email": "jane@example.com"
     },
-    "url": "/device?code=QD2H-P22D",
-    "version": "5883afccf5f0b9087a5c75f85884027b",
+    "url": "/device?code=8FWP-QBTB",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

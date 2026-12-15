@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -425,7 +426,7 @@
                 }
             ],
             "url": "/artifacts/task0002/viewer/research.html",
-            "writtenAt": "2026-12-15T10:46:13+00:00",
+            "writtenAt": "2026-12-15T12:48:30+00:00",
             "runId": "2",
             "afterSequence": 42,
             "earlier": [
@@ -440,7 +441,7 @@
                         }
                     ],
                     "url": "/artifacts/task0001/viewer/research.html",
-                    "writtenAt": "2026-12-15T10:46:13+00:00",
+                    "writtenAt": "2026-12-15T12:48:30+00:00",
                     "runId": "1",
                     "afterSequence": 40
                 }
@@ -493,6 +494,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -570,9 +572,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

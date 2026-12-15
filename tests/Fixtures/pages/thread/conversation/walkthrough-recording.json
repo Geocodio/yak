@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -285,7 +286,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "0c82bfae-954b-4044-b8fe-7d94ec7537d6",
+                "uuid": "8888dda7-d35e-4333-b516-fdbe6d39445b",
                 "text": "Record",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -539,10 +540,11 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-0c82bfae-954b-4044-b8fe-7d94ec7537d6"
+            "task0001": "message-8888dda7-d35e-4333-b516-fdbe6d39445b"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -587,9 +589,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

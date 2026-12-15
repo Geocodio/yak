@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -178,7 +179,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "eum-qui-aut-consectetur",
+            "name": "quibusdam-itaque-ut-quia",
             "title": "Write a short report",
             "repo": "workspace",
             "kind": "general",
@@ -284,7 +285,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Voluptatem laborum deleniti dignissimos harum.",
+                "text": "Et autem sint laboriosam et.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
@@ -313,7 +314,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Voluptatem laborum deleniti dignissimos harum.</p>\n",
+                "bodyHtml": "<p>Et autem sint laboriosam et.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -517,6 +518,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -563,9 +565,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

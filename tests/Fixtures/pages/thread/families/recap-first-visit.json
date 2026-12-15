@@ -2,11 +2,12 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 5,
                 "name": "Elena Costa",
-                "email": "zgrimes@example.net",
+                "email": "emertz@example.org",
                 "initials": "EC",
                 "isAdmin": false
             }
@@ -248,7 +249,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "c7fc348f-70f9-4c32-a404-73573146067d",
+                "uuid": "982ee842-e02c-453e-9d9d-1f7c857603c4",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -489,10 +490,11 @@
             "canRetryRender": false
         },
         "card": "stopped",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "wypdhz3r": "message-c7fc348f-70f9-4c32-a404-73573146067d"
+            "s0ekyn5a": "message-982ee842-e02c-453e-9d9d-1f7c857603c4"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -594,9 +596,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -640,7 +643,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "c7fc348f-70f9-4c32-a404-73573146067d",
+                        "uuid": "982ee842-e02c-453e-9d9d-1f7c857603c4",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -701,7 +704,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "c7fc348f-70f9-4c32-a404-73573146067d",
+                        "uuid": "982ee842-e02c-453e-9d9d-1f7c857603c4",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"

@@ -2,6 +2,7 @@
     "component": "Deployments/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -40,12 +41,12 @@
             "data": [
                 {
                     "id": "branch01",
-                    "repoSlug": "soluta-unde",
+                    "repoSlug": "officia-provident",
                     "branch": "yak/retry-uploads",
                     "status": "running",
                     "statusLabel": "Running",
                     "tone": "ok",
-                    "hostname": "enim-facilis-perferendis.yak.example.com",
+                    "hostname": "nisi-velit-voluptatem.yak.example.com",
                     "lastAccessedAgo": null,
                     "longLived": false,
                     "hibernatesAfter": "15 minutes"
@@ -87,9 +88,10 @@
         }
     },
     "url": "/app/embed/deployments",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

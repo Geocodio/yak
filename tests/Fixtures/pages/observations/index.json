@@ -2,6 +2,7 @@
     "component": "Observations/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -49,7 +50,7 @@
             "repositories": [
                 {
                     "slug": "a-repository-with-a-deliberately-long-slug-name",
-                    "initials": "FD",
+                    "initials": "QI",
                     "status": "Quiet"
                 }
             ]
@@ -212,7 +213,7 @@
                     "kind": "flaky_test.task_created",
                     "kindLabel": "Opened a thread",
                     "outcome": "acted",
-                    "summary": "Voluptas laborum quibusdam excepturi delectus et.",
+                    "summary": "Non dolores ut in sit dicta.",
                     "subject": "Tests\\Feature\\UserTest",
                     "referenceUrl": null,
                     "createdAgo": "0s ago",
@@ -333,9 +334,10 @@
         }
     },
     "url": "/observations",
-    "version": "9296640c5352d750e550820ab7e95a9b",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

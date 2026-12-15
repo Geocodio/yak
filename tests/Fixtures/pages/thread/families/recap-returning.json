@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 3,
@@ -335,7 +336,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "99a197ca-080b-44a4-af08-3996191a9ce6",
+                "uuid": "abe7aaff-f274-4c0d-b323-29f2e9803009",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -376,7 +377,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "92f5a7ab-d864-4647-ac71-7d37f2a62c76",
+                "uuid": "74ddbd07-a03c-423b-a1d0-245c603f853c",
                 "text": "Change something",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -612,10 +613,11 @@
             "canRetryRender": false
         },
         "card": "stopped",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "6217k4k6": "message-99a197ca-080b-44a4-af08-3996191a9ce6"
+            "0sabz24k": "message-abe7aaff-f274-4c0d-b323-29f2e9803009"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -739,9 +741,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -785,7 +788,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "99a197ca-080b-44a4-af08-3996191a9ce6",
+                        "uuid": "abe7aaff-f274-4c0d-b323-29f2e9803009",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -846,7 +849,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "99a197ca-080b-44a4-af08-3996191a9ce6",
+                        "uuid": "abe7aaff-f274-4c0d-b323-29f2e9803009",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -892,7 +895,7 @@
                     "sequence": 12,
                     "type": "message.state",
                     "data": {
-                        "uuid": "92f5a7ab-d864-4647-ac71-7d37f2a62c76",
+                        "uuid": "74ddbd07-a03c-423b-a1d0-245c603f853c",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -925,7 +928,7 @@
                     "sequence": 15,
                     "type": "message.state",
                     "data": {
-                        "uuid": "92f5a7ab-d864-4647-ac71-7d37f2a62c76",
+                        "uuid": "74ddbd07-a03c-423b-a1d0-245c603f853c",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:33:02+00:00"

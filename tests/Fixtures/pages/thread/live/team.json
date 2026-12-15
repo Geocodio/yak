@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -370,15 +371,15 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9WMYV63J6W3PAYMWZBPY0G5",
+                "id": "01M9WVYR5NCQCAAX94R412A2AS",
                 "name": "board.html",
                 "kind": "report",
                 "sizeBytes": 2310,
-                "url": "/files/01M9WMYV63J6W3PAYMWZBPY0G5",
+                "url": "/files/01M9WVYR5NCQCAAX94R412A2AS",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
-                "createdAt": "2026-12-15T10:46:18+00:00",
-                "updatedAt": "2026-12-15T10:46:18+00:00",
+                "createdAt": "2026-12-15T12:48:34+00:00",
+                "updatedAt": "2026-12-15T12:48:35+00:00",
                 "keptFromVersion": 1,
                 "askedBy": [],
                 "firstAskedBy": [],
@@ -386,7 +387,7 @@
                     {
                         "version": 2,
                         "anchorSequence": null,
-                        "createdAt": "2026-12-15T10:46:18+00:00",
+                        "createdAt": "2026-12-15T12:48:35+00:00",
                         "sizeBytes": 2310,
                         "askedBy": []
                     }
@@ -587,6 +588,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "appNotes": {
@@ -637,9 +639,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -848,7 +851,7 @@
                     "state": "ready",
                     "surface": "shared_file",
                     "anchor": {
-                        "artifactId": "01M9WMYV63J6W3PAYMWZBPY0G5",
+                        "artifactId": "01M9WVYR5NCQCAAX94R412A2AS",
                         "fileName": "board.html",
                         "version": 2,
                         "yakId": null,

@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -390,7 +391,7 @@
                     ]
                 },
                 "decision": null,
-                "uuid": "4204cea8-fc59-41bd-8412-47b8a38a2e9c",
+                "uuid": "a00317e1-8e66-44c1-9df2-34bab4e55041",
                 "text": "Notes for Yak\n1. board.html, “Meridian Clinics”: Make this card wider.\n2. Running app /, “Call with Marta Visser”: Add the call date here.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -722,6 +723,19 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": {
+            "send_message": {
+                "id": 1,
+                "kind": "send_message",
+                "status": "done",
+                "message": null,
+                "result": {
+                    "turnState": "running"
+                },
+                "startedAt": "2026-03-02T09:30:00+00:00",
+                "finishedAt": "2026-03-02T09:30:00+00:00"
+            }
+        },
         "accessRequests": null,
         "ciChecks": null,
         "appNotes": {
@@ -853,9 +867,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

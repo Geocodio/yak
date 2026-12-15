@@ -2,6 +2,7 @@
     "component": "Device/Approve",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -127,7 +128,7 @@
             "maxFileBytes": 10485760
         },
         "state": "confirm",
-        "code": "H9D7-LKHL",
+        "code": "LZ9R-XSFF",
         "name": "Test phone",
         "kind": "phone",
         "model": "iPhone19,4",
@@ -138,10 +139,11 @@
         "requested_at": "2026-03-02T09:30:00+00:00",
         "email": "jane@example.com"
     },
-    "url": "/device?code=H9D7-LKHL",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "url": "/device?code=LZ9R-XSFF",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

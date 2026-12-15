@@ -2,6 +2,7 @@
     "component": "Skills/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -362,9 +363,10 @@
         }
     },
     "url": "/skills",
-    "version": "72345493e364b760d69b9b31721a1ea2",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

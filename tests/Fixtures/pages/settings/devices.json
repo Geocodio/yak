@@ -2,6 +2,7 @@
     "component": "Settings/Devices",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -177,7 +178,7 @@
                 "last_teleport": null,
                 "owned_threads": [
                     {
-                        "id": "m6cxzdgz",
+                        "id": "c16dnsxa",
                         "title": "Fix the billing export"
                     }
                 ]
@@ -185,9 +186,10 @@
         ]
     },
     "url": "/settings/devices",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

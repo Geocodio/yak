@@ -2,6 +2,7 @@
     "component": "PrReviews/ForPr",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -600,9 +601,10 @@
         }
     },
     "url": "/pr-reviews/for/acme/widgets/482",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -627,7 +629,7 @@
                     "id": 2,
                     "badge": "info",
                     "text": "Reading the middle diff",
-                    "at": "10:58:03 AM",
+                    "at": "12:48:36 PM",
                     "kind": "level",
                     "error": false,
                     "milestone": true,
@@ -642,7 +644,7 @@
                     "id": 1,
                     "badge": "info",
                     "text": "Reading the diff",
-                    "at": "10:58:03 AM",
+                    "at": "12:48:36 PM",
                     "kind": "level",
                     "error": false,
                     "milestone": true,

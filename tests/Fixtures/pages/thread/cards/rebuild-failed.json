@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -178,7 +179,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "fugiat-debitis-voluptatum",
+            "name": "laborum-iste-et",
             "title": "Add rate limit headers",
             "repo": "acme/site",
             "kind": "general",
@@ -202,8 +203,8 @@
             "sharedWorkStartedAt": null,
             "preview": {
                 "state": "waking_sandbox",
-                "url": "https://t-qrfdgig5ai.yak.example.com/",
-                "host": "t-qrfdgig5ai.yak.example.com",
+                "url": "https://t-0qtentyueo.yak.example.com/",
+                "host": "t-0qtentyueo.yak.example.com",
                 "repoLabel": "acme/site",
                 "canRestore": false,
                 "safariFallback": true,
@@ -212,13 +213,13 @@
                         "threadId": "thread01",
                         "title": "Add rate limit headers",
                         "kind": "general",
-                        "url": "https://t-qrfdgig5ai.yak.example.com/",
+                        "url": "https://t-0qtentyueo.yak.example.com/",
                         "state": "waking_sandbox",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-qrfdgig5ai.yak.example.com/",
+                                "url": "https://t-0qtentyueo.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true
                             }
@@ -232,7 +233,7 @@
                 "apps": [
                     {
                         "name": "default",
-                        "url": "https://t-qrfdgig5ai.yak.example.com/",
+                        "url": "https://t-0qtentyueo.yak.example.com/",
                         "path": "/",
                         "isDefault": true
                     }
@@ -547,6 +548,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -557,9 +559,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "1d2ed8ac826279e61cb881b81b959500",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

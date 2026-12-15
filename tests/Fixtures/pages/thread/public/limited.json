@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -535,7 +536,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "kf61jav7": "message-68d1cbb4-1e58-3dbf-b2de-2565ccd5d588"
+            "0nd1qwyp": "message-68d1cbb4-1e58-3dbf-b2de-2565ccd5d588"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -569,6 +570,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -579,9 +581,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "1d2ed8ac826279e61cb881b81b959500",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -297,11 +298,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9WMYKA1B1C4J9XVYGBQ9FPF",
+                "id": "01M9WVYHSMANVT9N9746Y7DCAT",
                 "name": "flow.png",
                 "kind": "image",
                 "sizeBytes": 2048,
-                "url": "/files/01M9WMYKA1B1C4J9XVYGBQ9FPF",
+                "url": "/files/01M9WVYHSMANVT9N9746Y7DCAT",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -312,11 +313,11 @@
                 "versions": []
             },
             {
-                "id": "01M9WMYKA1B1C4J9XVYGBQ9FPG",
+                "id": "01M9WVYHSMANVT9N9746Y7DCAV",
                 "name": "b.html",
                 "kind": "report",
                 "sizeBytes": 2048,
-                "url": "/files/01M9WMYKA1B1C4J9XVYGBQ9FPG",
+                "url": "/files/01M9WVYHSMANVT9N9746Y7DCAV",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -327,11 +328,11 @@
                 "versions": []
             },
             {
-                "id": "01M9WMYKA1B1C4J9XVYGBQ9FPH",
+                "id": "01M9WVYHSMANVT9N9746Y7DCAW",
                 "name": "c.png",
                 "kind": "image",
                 "sizeBytes": 2048,
-                "url": "/files/01M9WMYKA1B1C4J9XVYGBQ9FPH",
+                "url": "/files/01M9WVYHSMANVT9N9746Y7DCAW",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -447,7 +448,7 @@
         },
         "stackParent": null,
         "question": {
-            "taskId": "qn2p7r0r",
+            "taskId": "ny7gvq2n",
             "expiresAt": null,
             "questions": [
                 {
@@ -457,12 +458,12 @@
                     "multiSelect": false,
                     "context": [
                         {
-                            "id": "01M9WMYKA1B1C4J9XVYGBQ9FPF",
+                            "id": "01M9WVYHSMANVT9N9746Y7DCAT",
                             "name": "flow.png",
                             "alt": "Flow today",
                             "kind": "image",
-                            "url": "/files/01M9WMYKA1B1C4J9XVYGBQ9FPF",
-                            "rawUrl": "/files/01M9WMYKA1B1C4J9XVYGBQ9FPF/raw"
+                            "url": "/files/01M9WVYHSMANVT9N9746Y7DCAT",
+                            "rawUrl": "/files/01M9WVYHSMANVT9N9746Y7DCAT/raw"
                         }
                     ],
                     "options": [
@@ -477,12 +478,12 @@
                             "description": "A mockup",
                             "attachments": [
                                 {
-                                    "id": "01M9WMYKA1B1C4J9XVYGBQ9FPG",
+                                    "id": "01M9WVYHSMANVT9N9746Y7DCAV",
                                     "name": "b.html",
                                     "alt": "Bravo mockup",
                                     "kind": "report",
-                                    "url": "/files/01M9WMYKA1B1C4J9XVYGBQ9FPG",
-                                    "rawUrl": "/files/01M9WMYKA1B1C4J9XVYGBQ9FPG/raw"
+                                    "url": "/files/01M9WVYHSMANVT9N9746Y7DCAV",
+                                    "rawUrl": "/files/01M9WVYHSMANVT9N9746Y7DCAV/raw"
                                 }
                             ],
                             "previewHtml": null
@@ -492,12 +493,12 @@
                             "description": "A chart",
                             "attachments": [
                                 {
-                                    "id": "01M9WMYKA1B1C4J9XVYGBQ9FPH",
+                                    "id": "01M9WVYHSMANVT9N9746Y7DCAW",
                                     "name": "c.png",
                                     "alt": "Charlie chart",
                                     "kind": "image",
-                                    "url": "/files/01M9WMYKA1B1C4J9XVYGBQ9FPH",
-                                    "rawUrl": "/files/01M9WMYKA1B1C4J9XVYGBQ9FPH/raw"
+                                    "url": "/files/01M9WVYHSMANVT9N9746Y7DCAW",
+                                    "rawUrl": "/files/01M9WVYHSMANVT9N9746Y7DCAW/raw"
                                 }
                             ],
                             "previewHtml": null
@@ -600,6 +601,7 @@
             "canRetryRender": false
         },
         "card": "question",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -646,9 +648,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

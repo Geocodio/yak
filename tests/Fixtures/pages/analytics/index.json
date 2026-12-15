@@ -2,6 +2,7 @@
     "component": "Analytics/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -174,7 +175,7 @@
                 "n": 0
             },
             "costPerMergedPr": null,
-            "totalCost": 2.15,
+            "totalCost": 5.7,
             "reviews": 0,
             "reviewActedRate": null
         },
@@ -472,49 +473,49 @@
             {
                 "stage": "queue_wait_ms",
                 "label": "Queue wait",
-                "p50": 7588,
-                "p90": 7588,
-                "p99": 7588,
+                "p50": 19466,
+                "p90": 19466,
+                "p99": 19466,
                 "n": 1
             },
             {
                 "stage": "sandbox_create_ms",
                 "label": "Sandbox",
-                "p50": 5309,
-                "p90": 5309,
-                "p99": 5309,
+                "p50": 23776,
+                "p90": 23776,
+                "p99": 23776,
                 "n": 1
             },
             {
                 "stage": "git_prepare_ms",
                 "label": "Git prep",
-                "p50": 9352,
-                "p90": 9352,
-                "p99": 9352,
+                "p50": 5483,
+                "p90": 5483,
+                "p99": 5483,
                 "n": 1
             },
             {
                 "stage": "agent_ms",
                 "label": "Agent",
-                "p50": 344658,
-                "p90": 344658,
-                "p99": 344658,
+                "p50": 291524,
+                "p90": 291524,
+                "p99": 291524,
                 "n": 1
             },
             {
                 "stage": "post_agent_ms",
                 "label": "Push & artifacts",
-                "p50": 10918,
-                "p90": 10918,
-                "p99": 10918,
+                "p50": 10258,
+                "p90": 10258,
+                "p99": 10258,
                 "n": 1
             },
             {
                 "stage": "teardown_ms",
                 "label": "Teardown",
-                "p50": 2269,
-                "p90": 2269,
-                "p99": 2269,
+                "p50": 1360,
+                "p90": 1360,
+                "p99": 1360,
                 "n": 1
             },
             {
@@ -530,16 +531,16 @@
             {
                 "runId": 1,
                 "taskId": 1,
-                "taskUrl": "/threads/k9sf32ey",
+                "taskUrl": "/threads/wby5t7xf",
                 "externalId": "OSP-4242",
                 "repo": "acme/widgets",
                 "kind": "initial",
                 "outcome": "success",
-                "totalMs": 404658,
-                "agentMs": 344658,
-                "toolMs": 278414,
-                "numTurns": 59,
-                "costUsd": 1.1353,
+                "totalMs": 351524,
+                "agentMs": 291524,
+                "toolMs": 191364,
+                "numTurns": 105,
+                "costUsd": 1.1868,
                 "startedAt": "2026-03-02T09:10:00+00:00"
             }
         ],
@@ -550,18 +551,18 @@
                 "runs": 1,
                 "success": 1,
                 "error": 0,
-                "costUsd": 1.14,
-                "avgCostUsd": 1.14,
-                "avgTurns": 59,
-                "avgAgentMs": 344658
+                "costUsd": 1.19,
+                "avgCostUsd": 1.19,
+                "avgTurns": 105,
+                "avgAgentMs": 291524
             }
         ],
         "tokens": {
-            "input": 19307,
-            "output": 12879,
-            "cacheRead": 230635,
-            "cacheCreation": 45722,
-            "cacheHitRate": 78,
+            "input": 16096,
+            "output": 8464,
+            "cacheRead": 354034,
+            "cacheCreation": 15870,
+            "cacheHitRate": 91.7,
             "apiRetries": 0,
             "synthesizedResults": 0,
             "permissionDenials": 0
@@ -640,7 +641,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/k9sf32ey",
+                    "taskUrl": "/threads/wby5t7xf",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -658,7 +659,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/k9sf32ey",
+                    "taskUrl": "/threads/wby5t7xf",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -672,7 +673,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/k9sf32ey",
+                    "taskUrl": "/threads/wby5t7xf",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -686,7 +687,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/k9sf32ey",
+                    "taskUrl": "/threads/wby5t7xf",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -697,9 +698,10 @@
         }
     },
     "url": "/analytics",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

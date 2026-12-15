@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -178,7 +179,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "voluptatibus-sint-quo-sed",
+            "name": "perferendis-id-aspernatur",
             "title": "Plan the contacts screens",
             "repo": "acme/app",
             "kind": "general",
@@ -269,7 +270,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "et non",
+            "accountName": "possimus et",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -297,7 +298,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Pariatur voluptate placeat voluptates odit.",
+                "text": "Aspernatur voluptatem fugit nostrum est nisi natus labore.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
                 "via": {
@@ -326,7 +327,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Pariatur voluptate placeat voluptates odit.</p>\n",
+                "bodyHtml": "<p>Aspernatur voluptatem fugit nostrum est nisi natus labore.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -406,7 +407,7 @@
                     "older": []
                 }
             ],
-            "accountName": "et non",
+            "accountName": "possimus et",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -436,7 +437,7 @@
         },
         "stackParent": null,
         "question": {
-            "taskId": "aajncvbb",
+            "taskId": "qx40b64r",
             "expiresAt": "2026-03-09T09:30:00+00:00",
             "questions": [
                 {
@@ -598,6 +599,7 @@
             "canRetryRender": false
         },
         "card": "question",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -644,9 +646,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -675,7 +678,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "et non",
+                "name": "possimus et",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -773,7 +776,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "et non",
+            "parentAccountName": "possimus et",
             "usage": {
                 "turnCount": 0,
                 "costUsd": 0,

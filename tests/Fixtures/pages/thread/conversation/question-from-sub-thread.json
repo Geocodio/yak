@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -59,7 +60,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "hk75j431",
+                            "id": "k3aw746f",
                             "title": "Replace the invite links",
                             "repo": "acme/app",
                             "step": null,
@@ -562,6 +563,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
@@ -581,7 +583,7 @@
             "agents": [],
             "subThreads": [
                 {
-                    "id": "hk75j431",
+                    "id": "k3aw746f",
                     "name": "website",
                     "title": "Replace the invite links",
                     "kind": "implement",
@@ -615,7 +617,7 @@
             "rows": [
                 {
                     "key": "website",
-                    "threadId": "hk75j431",
+                    "threadId": "k3aw746f",
                     "position": null,
                     "name": "Replace the invite links",
                     "title": "Replace the invite links",
@@ -694,7 +696,7 @@
             {
                 "id": "01JX0000000000000000000001",
                 "kind": "sub_thread",
-                "threadId": "hk75j431",
+                "threadId": "k3aw746f",
                 "from": "website",
                 "forName": null,
                 "questions": [
@@ -721,9 +723,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -771,7 +774,7 @@
             "parent": null,
             "children": [
                 {
-                    "id": "hk75j431",
+                    "id": "k3aw746f",
                     "name": "website",
                     "title": "Replace the invite links",
                     "kind": "implement",

@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -214,7 +215,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "voluptatem-beatae-doloribus-ut",
+            "name": "temporibus-ut-est-sint",
             "title": "Held thread",
             "repo": "acme/app",
             "kind": "general",
@@ -325,7 +326,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "aeb35cd7-2114-31f6-8ffd-6553aabffc90",
+                "uuid": "24f47155-2442-3b19-903d-9349b13c7efe",
                 "text": "Remove the importer that nobody uses any more. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. ",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -565,10 +566,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 58,
+            "stepCount": 14,
             "attempts": null,
-            "durationSeconds": 944,
-            "costUsd": 2.4663,
+            "durationSeconds": 469,
+            "costUsd": 1.3231,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T08:30:00+00:00",
@@ -618,7 +619,7 @@
                 "isRequester": false,
                 "isLinked": true,
                 "login": "janecooper",
-                "access": "write"
+                "access": "checking"
             },
             "connectUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01",
             "requesterName": "Sam Lee",
@@ -637,10 +638,11 @@
             "canRetryRender": false
         },
         "card": "co_owner",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "0enkhn89": "message-aeb35cd7-2114-31f6-8ffd-6553aabffc90"
+            "psacjqpr": "message-24f47155-2442-3b19-903d-9349b13c7efe"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -649,8 +651,8 @@
             {
                 "runId": "2",
                 "afterSequence": 21,
-                "durationSeconds": 944,
-                "stepCount": 58,
+                "durationSeconds": 469,
+                "stepCount": 14,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -701,9 +703,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -1026,9 +1029,23 @@
                         "showKey": "236713343e0f"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 22,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "e79f3575c930"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
-            "latestSequence": 21,
+            "latestSequence": 22,
             "source": "database"
         },
         "/threads/thread01/environment": {

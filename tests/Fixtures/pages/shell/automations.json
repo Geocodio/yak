@@ -2,6 +2,7 @@
     "component": "Automations/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -297,9 +298,10 @@
         "callUrl": null
     },
     "url": "/automations",
-    "version": "41d0ee6c2c80c6389e9a481f126241e0",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

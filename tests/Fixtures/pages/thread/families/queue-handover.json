@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 3,
@@ -298,7 +299,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "17594904-ecb6-402b-b52f-c277554d31d5",
+                "uuid": "7a3bf2a6-28db-4c29-996a-4776a9484cc1",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -324,7 +325,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "a1259a80-7055-4b71-afe9-114523fada68",
+                "sendKey": "71f1dd4d-97af-4a48-a13d-9996f778ab33",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -339,7 +340,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "5b577616-90cd-43ca-8edb-3b7554dcca7c",
+                "uuid": "d5020658-fbc4-44ac-b6c2-e0402441af70",
                 "text": "Show the full name on each card",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -360,7 +361,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "f67c0f9b-d878-47e8-ba82-e59f07d1c441",
+                "sendKey": "dee01214-367f-4988-8999-fe1c54c2aa8e",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -373,7 +374,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "3dd8584f-931a-4030-8c7f-c654879407ee",
+                "uuid": "052ea5c4-ca25-4e6c-b35a-37179308832f",
                 "text": "Update the readme",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -394,7 +395,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "26357496-857c-41fc-b5d3-325b351553c2",
+                "sendKey": "e9dff49d-94ed-4e27-9353-2bc7f7a712bb",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -607,10 +608,23 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": {
+            "send_message": {
+                "id": 1,
+                "kind": "send_message",
+                "status": "done",
+                "message": null,
+                "result": {
+                    "turnState": "running"
+                },
+                "startedAt": "2026-03-02T09:30:00+00:00",
+                "finishedAt": "2026-03-02T09:30:00+00:00"
+            }
+        },
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "9w6303ma": "message-17594904-ecb6-402b-b52f-c277554d31d5"
+            "y3kkwnaz": "message-7a3bf2a6-28db-4c29-996a-4776a9484cc1"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -697,9 +711,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

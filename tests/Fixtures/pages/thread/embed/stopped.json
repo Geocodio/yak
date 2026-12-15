@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -37,7 +38,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "tempore-error-rerum-et-autem-sint-u9jvbl",
+            "name": "tempore-error-rerum-et-autem-sint-nph4cu",
             "title": "Tempore error rerum et autem sint.",
             "repo": "acme/app",
             "kind": "general",
@@ -386,6 +387,7 @@
             "canRetryRender": false
         },
         "card": "stopped",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -432,9 +434,10 @@
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -501,7 +502,7 @@
             "durationSeconds": 0,
             "costUsd": 0,
             "apiSpendUsd": 0,
-            "sessionId": "dbdae075-4c7b-44d8-be44-dddf1357cb2a",
+            "sessionId": "c245043a-4d2f-48bb-be8b-e87359f3a947",
             "startedAt": null,
             "completedAt": null,
             "errorLog": null,
@@ -557,6 +558,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -567,9 +569,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "1d2ed8ac826279e61cb881b81b959500",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

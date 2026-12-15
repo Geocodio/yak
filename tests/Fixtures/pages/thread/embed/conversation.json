@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -231,7 +232,7 @@
             "isRecording": false,
             "isRendering": false,
             "video": {
-                "url": "/artifacts/k1vebch9/walkthrough.mp4?expires=1773050400&signature=262b57f05e1d9330f7db5397d4bd95e759ce8d0cf260eba61565bac3b85f43c4",
+                "url": "/artifacts/f48v7ahb/walkthrough.mp4?expires=1773050400&signature=d9a6de52254a9cea7a5b3a3abeaed8dc4f063c1dac9a1be3fdca4ed6c0c4ba78",
                 "thumbnailUrl": null,
                 "durationSeconds": 0,
                 "width": null,
@@ -248,11 +249,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9WMYQ1JKK6DM74V61SNZVX9",
+                "id": "01M9WVYMBAZ9RPVDF96N4ST1R4",
                 "name": "research-report.html",
                 "kind": "report",
                 "sizeBytes": 212000,
-                "url": "/files/01M9WMYQ1JKK6DM74V61SNZVX9",
+                "url": "/files/01M9WVYMBAZ9RPVDF96N4ST1R4",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -363,7 +364,7 @@
         },
         "stackParent": null,
         "question": {
-            "taskId": "cejfdxmm",
+            "taskId": "zd6nam17",
             "expiresAt": "2026-03-09T09:30:00+00:00",
             "questions": [
                 {
@@ -500,10 +501,11 @@
             "canRetryRender": false
         },
         "card": "question",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "k1vebch9": "message-89079764-f041-395d-9c37-d1d2bed08f98"
+            "f48v7ahb": "message-89079764-f041-395d-9c37-d1d2bed08f98"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -618,9 +620,10 @@
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

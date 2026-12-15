@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 4,
@@ -248,7 +249,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "245e463c-6553-4222-8cce-a22050f57483",
+                "uuid": "65409719-7801-4165-8533-50a38f4aefb3",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
@@ -289,7 +290,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "6e7880e5-3301-4910-a41d-f8b6de6ac8d5",
+                "uuid": "6a818cb8-13a6-4ef8-b9a2-2ef0d565b109",
                 "text": "Group the board by stage",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
@@ -310,7 +311,7 @@
                 "state": "cancelled",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "443c6190-e0c4-4bc3-bdba-0f2294acc2f3",
+                "sendKey": "c9699317-8aca-40e0-8263-d87ddf516a90",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": null,
@@ -328,7 +329,7 @@
                     "id": 1,
                     "role": "request"
                 },
-                "uuid": "61b24cdd-09de-4f67-9d46-ce321682f662",
+                "uuid": "fb527171-ad72-4af1-b6e5-51de45b5359c",
                 "text": "Group the board by owner",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -349,7 +350,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "8cafa9fc-8111-42e7-a4f0-fc92218682ea",
+                "sendKey": "3cb673b0-642c-4b3c-84d7-ab0486d283e5",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": null,
@@ -517,10 +518,23 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": {
+            "send_message": {
+                "id": 1,
+                "kind": "send_message",
+                "status": "done",
+                "message": null,
+                "result": {
+                    "turnState": "running"
+                },
+                "startedAt": "2026-03-02T09:30:31+00:00",
+                "finishedAt": "2026-03-02T09:30:31+00:00"
+            }
+        },
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-245e463c-6553-4222-8cce-a22050f57483"
+            "task0001": "message-65409719-7801-4165-8533-50a38f4aefb3"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -622,9 +636,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -668,7 +683,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "245e463c-6553-4222-8cce-a22050f57483",
+                        "uuid": "65409719-7801-4165-8533-50a38f4aefb3",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -729,7 +744,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "245e463c-6553-4222-8cce-a22050f57483",
+                        "uuid": "65409719-7801-4165-8533-50a38f4aefb3",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -859,7 +874,7 @@
                     "sequence": 18,
                     "type": "message.state",
                     "data": {
-                        "uuid": "6e7880e5-3301-4910-a41d-f8b6de6ac8d5",
+                        "uuid": "6a818cb8-13a6-4ef8-b9a2-2ef0d565b109",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"

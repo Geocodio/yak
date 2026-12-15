@@ -2,6 +2,7 @@
     "component": "Settings/Devices",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -148,9 +149,10 @@
         ]
     },
     "url": "/settings/devices",
-    "version": "5883afccf5f0b9087a5c75f85884027b",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -625,6 +626,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -822,9 +824,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -859,7 +862,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "57cxcnvs",
+                        "childThreadId": "tw5m0qjv",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -896,7 +899,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "tw5abqns",
+                        "childThreadId": "9xnxcbfr",
                         "name": "cli",
                         "kind": "implement",
                         "model": "sonnet",

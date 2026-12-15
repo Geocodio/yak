@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -362,7 +363,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "d01ba25b-6222-3c9a-82cc-3328fc5a768f",
+                "uuid": "ce445256-b6fc-3dbb-8cc8-ae54069f932f",
                 "text": "And the test?",
                 "authorName": "Yak",
                 "authorInitials": "Y",
@@ -591,10 +592,10 @@
         },
         "runDetails": {
             "runCount": 3,
-            "stepCount": 161,
+            "stepCount": 103,
             "attempts": null,
-            "durationSeconds": 1262,
-            "costUsd": 4.8308,
+            "durationSeconds": 1719,
+            "costUsd": 6.1658,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:25:00+00:00",
@@ -616,6 +617,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
@@ -672,8 +674,8 @@
             {
                 "runId": "3",
                 "afterSequence": 48,
-                "durationSeconds": 225,
-                "stepCount": 69,
+                "durationSeconds": 683,
+                "stepCount": 11,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -751,9 +753,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

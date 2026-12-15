@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -214,7 +215,7 @@
         },
         "thread": {
             "id": "thread02",
-            "name": "impedit-accusantium",
+            "name": "odit-deserunt-sed",
             "title": "Stopped thread",
             "repo": "acme/app",
             "kind": "general",
@@ -321,7 +322,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "a4d07aaf-8530-398b-87fc-1b159e0a2709",
+                "uuid": "0889c65b-8167-3c0f-b8e1-b31d22510936",
                 "text": "Remove the importer that nobody uses any more. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. ",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -547,10 +548,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 51,
+            "stepCount": 25,
             "attempts": null,
-            "durationSeconds": 407,
-            "costUsd": 2.1733,
+            "durationSeconds": 312,
+            "costUsd": 2.1517,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T08:30:00+00:00",
@@ -579,10 +580,11 @@
             "canRetryRender": false
         },
         "card": "stopped",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "cpg4tvdt": "message-a4d07aaf-8530-398b-87fc-1b159e0a2709"
+            "meyhvjm8": "message-0889c65b-8167-3c0f-b8e1-b31d22510936"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -591,8 +593,8 @@
             {
                 "runId": "1",
                 "afterSequence": 20,
-                "durationSeconds": 407,
-                "stepCount": 51,
+                "durationSeconds": 312,
+                "stepCount": 25,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -643,9 +645,10 @@
         "openLog": null
     },
     "url": "/threads/thread02",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

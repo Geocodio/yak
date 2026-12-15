@@ -2,6 +2,7 @@
     "component": "Settings/Connections",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 2,
@@ -128,7 +129,7 @@
         },
         "connections": [
             {
-                "id": "eysvck8n",
+                "id": "ev373fth",
                 "name": "Analytics",
                 "slug": "analytics",
                 "description": "Reads numbers from a dashboard.",
@@ -196,9 +197,10 @@
         "docsUrl": "https://geocodio.github.io/yak/connections/"
     },
     "url": "/settings/connections",
-    "version": "72345493e364b760d69b9b31721a1ea2",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

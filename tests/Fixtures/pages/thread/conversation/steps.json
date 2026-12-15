@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -178,7 +179,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "qui-itaque-voluptatem-quis",
+            "name": "corporis-et-tempore-saepe",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -285,7 +286,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "ff8b3bc8-a74e-364e-b4bb-1a718b848132",
+                "uuid": "7f0805f2-a92b-3095-819c-82a158f27379",
                 "text": "Fix the login redirect",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -503,10 +504,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 56,
+            "stepCount": 117,
             "attempts": null,
-            "durationSeconds": 835,
-            "costUsd": 0.4852,
+            "durationSeconds": 728,
+            "costUsd": 2.4012,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:25:00+00:00",
@@ -528,10 +529,11 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-ff8b3bc8-a74e-364e-b4bb-1a718b848132"
+            "task0001": "message-7f0805f2-a92b-3095-819c-82a158f27379"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -540,8 +542,8 @@
             {
                 "runId": "1",
                 "afterSequence": 19,
-                "durationSeconds": 835,
-                "stepCount": 56,
+                "durationSeconds": 728,
+                "stepCount": 117,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -592,9 +594,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

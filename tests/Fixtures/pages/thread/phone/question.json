@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -423,7 +424,7 @@
         },
         "stackParent": null,
         "question": {
-            "taskId": "c4mtbhnk",
+            "taskId": "zhypbp13",
             "expiresAt": "2026-03-09T09:30:00+00:00",
             "questions": [
                 {
@@ -543,6 +544,7 @@
             "canRetryRender": false
         },
         "card": "question",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -589,9 +591,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

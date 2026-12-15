@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -326,7 +327,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "98579057-4706-36c4-8781-3952b4007df7",
+                "uuid": "f3b31ffb-da9d-36dd-865b-8c511a058b0c",
                 "text": "What should we change?",
                 "authorName": "Yak",
                 "authorInitials": "Y",
@@ -547,10 +548,10 @@
         },
         "runDetails": {
             "runCount": 2,
-            "stepCount": 110,
+            "stepCount": 137,
             "attempts": null,
-            "durationSeconds": 1100,
-            "costUsd": 2.1376,
+            "durationSeconds": 1600,
+            "costUsd": 0.9217,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:25:00+00:00",
@@ -572,6 +573,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
@@ -599,8 +601,8 @@
             {
                 "runId": "2",
                 "afterSequence": 32,
-                "durationSeconds": 264,
-                "stepCount": 54,
+                "durationSeconds": 764,
+                "stepCount": 81,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -651,9 +653,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

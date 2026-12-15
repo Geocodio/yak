@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -688,6 +689,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -1000,9 +1002,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -1037,7 +1040,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "9k0svby1",
+                        "childThreadId": "7tjr3f1z",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1060,7 +1063,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "ggt4k4gn",
+                        "childThreadId": "cbd0zjc3",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1083,7 +1086,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "gza9xs99",
+                        "childThreadId": "c4zzye05",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",

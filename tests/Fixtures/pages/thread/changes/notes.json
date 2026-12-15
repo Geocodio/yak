@@ -2,11 +2,12 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 3,
                 "name": "Jane Cooper",
-                "email": "littel.maximillia@example.com",
+                "email": "davonte91@example.com",
                 "initials": "JC",
                 "isAdmin": false
             }
@@ -32,7 +33,7 @@
                     "isQueued": false,
                     "needsYouReason": "blocked",
                     "needsYouLabel": "Failed",
-                    "needsYouDetail": "Repository 'adipisci-facilis-veniam' not found or not configured in Yak.",
+                    "needsYouDetail": "Repository 'et-ipsam' not found or not configured in Yak.",
                     "isFailed": true,
                     "failureCount": 1,
                     "pullRequests": [],
@@ -178,7 +179,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "maxime-modi-voluptas-praesentium",
+            "name": "corrupti-excepturi-voluptatibus",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -273,7 +274,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "omnis dolores",
+            "accountName": "et placeat",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -302,8 +303,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "3155c836-03c3-417e-8543-43e65a246947",
-                "text": "Quia dicta et qui autem accusamus minus aut.",
+                "uuid": "f5a30100-e26c-4cab-94fc-0833b1fb6786",
+                "text": "Totam et incidunt sunt deleniti nam.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
                 "via": null,
@@ -327,7 +328,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Quia dicta et qui autem accusamus minus aut.</p>\n",
+                "bodyHtml": "<p>Totam et incidunt sunt deleniti nam.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -407,7 +408,7 @@
                     "older": []
                 }
             ],
-            "accountName": "omnis dolores",
+            "accountName": "et placeat",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -514,7 +515,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:30:31+00:00",
-            "errorLog": "Repository 'adipisci-facilis-veniam' not found or not configured in Yak.",
+            "errorLog": "Repository 'et-ipsam' not found or not configured in Yak.",
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,
@@ -523,7 +524,7 @@
         "stopped": {
             "kind": "yak_stopped",
             "summary": "Yak ran into a problem on its side and stopped before finishing.",
-            "detail": "Repository 'adipisci-facilis-veniam' not found or not configured in Yak.",
+            "detail": "Repository 'et-ipsam' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false
@@ -538,10 +539,11 @@
             "canRetryRender": false
         },
         "card": "stopped",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "hthwjgg5": "message-3155c836-03c3-417e-8543-43e65a246947"
+            "r7m2cx9s": "message-f5a30100-e26c-4cab-94fc-0833b1fb6786"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -602,9 +604,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -648,7 +651,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "3155c836-03c3-417e-8543-43e65a246947",
+                        "uuid": "f5a30100-e26c-4cab-94fc-0833b1fb6786",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -709,7 +712,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "3155c836-03c3-417e-8543-43e65a246947",
+                        "uuid": "f5a30100-e26c-4cab-94fc-0833b1fb6786",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -727,7 +730,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "omnis dolores",
+                "name": "et placeat",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -745,8 +748,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "267c64d9df33dcba1ac9e73dd593b2d138672a71",
-                "headSha": "9dae5bce7641e09bbf5e13a066754f23a8c5f9f9",
+                "baseSha": "4e2b58624cc54183ce2af9a0f46cdc3baf8a10b2",
+                "headSha": "21216826c6c85b9e2f1e5ff98d954beeca23abc1",
                 "capturedAt": "2026-03-02T09:30:31+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -759,8 +762,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "267c64d9df33dcba1ac9e73dd593b2d138672a71",
-                        "headSha": "9dae5bce7641e09bbf5e13a066754f23a8c5f9f9",
+                        "baseSha": "4e2b58624cc54183ce2af9a0f46cdc3baf8a10b2",
+                        "headSha": "21216826c6c85b9e2f1e5ff98d954beeca23abc1",
                         "filesCount": 1,
                         "additions": 3,
                         "deletions": 0,
@@ -862,7 +865,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "omnis dolores",
+            "parentAccountName": "et placeat",
             "usage": {
                 "turnCount": 1,
                 "costUsd": 0,

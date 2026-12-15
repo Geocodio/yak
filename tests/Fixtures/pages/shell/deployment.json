@@ -2,6 +2,7 @@
     "component": "Deployments/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -144,7 +145,7 @@
             "maxFileBytes": 10485760
         },
         "deployment": {
-            "id": "n1t44bnm",
+            "id": "8rkn7v9s",
             "hostname": "commodi-fugiat-at-quia.yak.example.com",
             "url": "https://commodi-fugiat-at-quia.yak.example.com",
             "repoSlug": "acme/site",
@@ -159,6 +160,15 @@
             "lastAccessedAgo": "less than a minute ago",
             "failure": null
         },
+        "apps": [
+            {
+                "name": "default",
+                "url": "https://commodi-fugiat-at-quia.yak.example.com",
+                "shareUrl": null,
+                "isDefault": true,
+                "needsRebuild": false
+            }
+        ],
         "hibernation": {
             "longLived": false,
             "autoLongLived": false,
@@ -175,21 +185,13 @@
         "shareLink": null,
         "mintedUrl": null,
         "logs": [],
-        "pollInterval": 15000,
-        "apps": [
-            {
-                "name": "default",
-                "url": "https://commodi-fugiat-at-quia.yak.example.com",
-                "shareUrl": null,
-                "isDefault": true,
-                "needsRebuild": false
-            }
-        ]
+        "pollInterval": 15000
     },
-    "url": "/deployments/n1t44bnm",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "url": "/deployments/8rkn7v9s",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

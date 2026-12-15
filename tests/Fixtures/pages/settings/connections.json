@@ -2,6 +2,7 @@
     "component": "Settings/Connections",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -128,7 +129,7 @@
         },
         "connections": [
             {
-                "id": "211vc8pr",
+                "id": "pbkcf5sn",
                 "name": "Analytics",
                 "slug": "analytics",
                 "description": "Reads numbers from a dashboard.",
@@ -164,7 +165,7 @@
                 "uses": []
             },
             {
-                "id": "8t8wgwnr",
+                "id": "yz3zmk0e",
                 "name": "A connection with a long name that goes on and on",
                 "slug": "long",
                 "description": "Reads numbers from a dashboard.",
@@ -232,9 +233,10 @@
         "docsUrl": "https://geocodio.github.io/yak/connections/"
     },
     "url": "/settings/connections",
-    "version": "72345493e364b760d69b9b31721a1ea2",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

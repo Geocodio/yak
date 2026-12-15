@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 4,
@@ -17,7 +18,7 @@
             "link": null,
             "connectedAccount": null,
             "startedThreadId": null,
-            "id": "1b2ef46d-c032-4fc2-8886-5f9d1bc6f963"
+            "id": "028dc7d6-3327-4c03-824f-eda77d7d8136"
         },
         "embed": null,
         "threadList": {
@@ -248,7 +249,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "61705ebb-7abc-486b-80b6-e9819d07981a",
+                "uuid": "8422f55c-73ef-4084-9310-66c4f780b98b",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -274,7 +275,7 @@
                 "state": "cancelled",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "2bc43f07-debd-46dd-b839-bc2433f5a547",
+                "sendKey": "b099437d-b685-4c1f-9b35-d33c69c35506",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -287,7 +288,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "53988c2e-fbca-420c-9866-5ff7a5edac27",
+                "uuid": "23651ff8-092a-43f9-94f3-a30f37e43889",
                 "text": "Show the full name on each card",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -308,7 +309,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "5edeea01-8cc5-491e-89dd-8cc3ee015e39",
+                "sendKey": "8eba313c-155b-4dfa-a57d-c505be0d619d",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -321,7 +322,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "688c8b38-f44c-456e-8537-ec0919bbc93f",
+                "uuid": "a97cee92-edfa-4ff4-9719-1c88136d53f5",
                 "text": "Update the readme",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -342,7 +343,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "75f7ec71-5c45-4232-9cc8-2299c69d8fb6",
+                "sendKey": "ece2cdfd-46b4-4feb-8471-98260f8ca95a",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -550,10 +551,23 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": {
+            "send_message": {
+                "id": 1,
+                "kind": "send_message",
+                "status": "done",
+                "message": null,
+                "result": {
+                    "turnState": "running"
+                },
+                "startedAt": "2026-03-02T09:30:00+00:00",
+                "finishedAt": "2026-03-02T09:30:00+00:00"
+            }
+        },
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "t8shgt8b": "message-61705ebb-7abc-486b-80b6-e9819d07981a"
+            "n9nwfxr5": "message-8422f55c-73ef-4084-9310-66c4f780b98b"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -667,9 +681,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -825,7 +840,7 @@
                     "sequence": 11,
                     "type": "message.state",
                     "data": {
-                        "uuid": "61705ebb-7abc-486b-80b6-e9819d07981a",
+                        "uuid": "8422f55c-73ef-4084-9310-66c4f780b98b",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"

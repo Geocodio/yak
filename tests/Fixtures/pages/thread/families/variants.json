@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -280,11 +281,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9WMYQKJ546CMRSSS34G388E",
+                "id": "01M9WVYMYT0PM6ZJM26DXWWY8S",
                 "name": "one-page.html",
                 "kind": "report",
                 "sizeBytes": 2803982,
-                "url": "/files/01M9WMYQKJ546CMRSSS34G388E",
+                "url": "/files/01M9WVYMYT0PM6ZJM26DXWWY8S",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -295,11 +296,11 @@
                 "versions": []
             },
             {
-                "id": "01M9WMYQKKNG65GPF62QH05D90",
+                "id": "01M9WVYMYVZ58ZRK24HP4A9JH1",
                 "name": "steps.html",
                 "kind": "report",
                 "sizeBytes": 4650338,
-                "url": "/files/01M9WMYQKKNG65GPF62QH05D90",
+                "url": "/files/01M9WVYMYVZ58ZRK24HP4A9JH1",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -507,6 +508,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -553,9 +555,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -613,7 +616,7 @@
                         "reason": "Which invite page do you like more?",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9WMYQKJ546CMRSSS34G388E",
+                            "artifactId": "01M9WVYMYT0PM6ZJM26DXWWY8S",
                             "fileName": "one-page.html"
                         },
                         "variants": {

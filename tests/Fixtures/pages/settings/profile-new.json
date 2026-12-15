@@ -2,6 +2,7 @@
     "component": "Settings/Profile",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 2,
@@ -139,9 +140,10 @@
         }
     },
     "url": "/settings/profile",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

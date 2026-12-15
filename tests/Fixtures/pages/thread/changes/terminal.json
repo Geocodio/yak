@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -202,8 +203,8 @@
             "sharedWorkStartedAt": null,
             "preview": {
                 "state": "starting_dev_server",
-                "url": "https://t-0s7rutjrhg.yak.example.com/",
-                "host": "t-0s7rutjrhg.yak.example.com",
+                "url": "https://t-6wvijexxqo.yak.example.com/",
+                "host": "t-6wvijexxqo.yak.example.com",
                 "repoLabel": "acme/app",
                 "canRestore": false,
                 "safariFallback": true,
@@ -212,13 +213,13 @@
                         "threadId": "thread01",
                         "title": "Fix the login redirect",
                         "kind": "general",
-                        "url": "https://t-0s7rutjrhg.yak.example.com/",
+                        "url": "https://t-6wvijexxqo.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-0s7rutjrhg.yak.example.com/",
+                                "url": "https://t-6wvijexxqo.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true
                             }
@@ -232,7 +233,7 @@
                 "apps": [
                     {
                         "name": "default",
-                        "url": "https://t-0s7rutjrhg.yak.example.com/",
+                        "url": "https://t-6wvijexxqo.yak.example.com/",
                         "path": "/",
                         "isDefault": true
                     }
@@ -432,6 +433,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -478,9 +480,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

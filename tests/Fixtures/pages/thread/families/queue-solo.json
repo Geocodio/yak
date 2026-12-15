@@ -2,11 +2,12 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 3,
                 "name": "Priya Nair",
-                "email": "shaylee52@example.org",
+                "email": "skoch@example.com",
                 "initials": "PN",
                 "isAdmin": false
             }
@@ -298,8 +299,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "37c4c4b9-d436-41f5-8e84-270b02cf6f0d",
-                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
+                "uuid": "360ca8a9-488c-4193-8623-17870eb26fbe",
+                "text": "Non laboriosam aliquam aut ut.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
                 "via": {
@@ -328,7 +329,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
+                "bodyHtml": "<p>Non laboriosam aliquam aut ut.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             },
@@ -337,7 +338,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "de28f38d-8b78-454e-baf7-6403b2895738",
+                "uuid": "90177eeb-b799-44e6-b505-1ece21581442",
                 "text": "Then the docs",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -358,7 +359,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "80a5ad0b-bc13-4aba-a8dc-5375d7a52a93",
+                "sendKey": "7334b0eb-bd67-44a1-9f17-8da116611ee7",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -571,10 +572,11 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "j65n4m8v": "message-37c4c4b9-d436-41f5-8e84-270b02cf6f0d"
+            "6txyy9nd": "message-360ca8a9-488c-4193-8623-17870eb26fbe"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -647,9 +649,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "50a933193f7e8bcc3031dc80c002bad0",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
