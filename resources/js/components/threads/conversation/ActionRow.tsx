@@ -28,12 +28,17 @@ export function ActionRow({ action, at }: { action: Action; at: string }) {
                     <span className="font-semibold">{action.actor.firstName}</span> {actionSentence(action)}
                 </span>
             )}
-            {action.via?.source === 'thread' && (
-                <Link href={show.url(action.via.threadId)} className={`${viaChip} hover:text-body`} title={`From the thread ${action.via.title ?? ''}`} data-testid="action-via">
+            {action.via?.source === 'thread' && action.via.threadId && action.via.title ? (
+                <Link href={show.url(action.via.threadId)} className={`${viaChip} hover:text-body`} title={`From the thread ${action.via.title}`} data-testid="action-via">
                     <MessageSquare size={12} aria-hidden="true" />
                     <span className="font-mono text-[11px]">{action.via.title}</span>
                 </Link>
-            )}
+            ) : action.via?.source === 'thread' ? (
+                <span className={viaChip} data-testid="action-via">
+                    <MessageSquare size={12} aria-hidden="true" />
+                    Private thread
+                </span>
+            ) : null}
             {action.via?.source === 'device' && (
                 <span className={viaChip} title="Through Yak's tools in Claude Code" data-testid="action-via">
                     <Laptop size={12} aria-hidden="true" />

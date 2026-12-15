@@ -167,7 +167,7 @@ export type ThreadEventDataMap = {
 };
 
 /** Where an action taken through a Yak tool came from: another thread, or Claude Code on the person's computer. Absent for dashboard actions. */
-export type ActionVia = { source: 'thread'; threadId: string; title: string | null } | { source: 'device' };
+export type ActionVia = { source: 'thread'; threadId?: string; title?: string | null } | { source: 'device' };
 
 export type SetupStep = 'sandbox' | 'checkout' | 'agent';
 

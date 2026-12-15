@@ -54,6 +54,9 @@ test('tool action sentences', () => {
     assert.equal(lineOf('review.requested'), 'Priya asked for a review');
     assert.equal(lineOf('walkthrough.requested'), 'Priya asked for a walkthrough');
     assert.equal(lineOf('ci.fix_requested'), 'Priya asked Yak to fix CI');
+    assert.equal(lineOf('preview.requested'), 'Priya asked for a preview');
+    assert.equal(lineOf('refresh.requested'), 'Priya asked for a refresh');
+    assert.equal(lineOf('message.sent'), 'Priya sent a message');
     assert.equal(lineOf('thread.closed'), 'Priya closed this thread');
     assert.equal(lineOf('decision.chosen', 'Option B'), 'Priya chose Option B');
     assert.equal(lineOf('automation.run'), 'Priya ran an automation');

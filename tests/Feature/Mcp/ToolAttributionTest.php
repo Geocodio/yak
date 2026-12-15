@@ -29,6 +29,25 @@ it('stores where a thread call came from', function () {
         ->and($payload['via'])->toBe(['source' => 'thread', 'threadId' => $this->caller->public_id, 'title' => 'fix-login-bug']);
 });
 
+it('names only the source for a private calling thread that someone who sees the target cannot see', function () {
+    $private = Thread::factory()->private($this->ana)->create(['title' => 'secret-work']);
+
+    ToolAttribution::record(new ToolCaller($this->ana, $private, ToolSource::Thread), $this->target, 'review.requested');
+
+    expect(attributionActions($this->target)->sole()->payload['via'])->toBe(['source' => 'thread']);
+});
+
+it('names a private calling thread when everyone who sees the target can see it', function () {
+    $owner = User::factory()->create();
+    $target = Thread::factory()->private($owner)->create();
+    $private = Thread::factory()->private($owner)->create(['title' => 'fix-login-bug']);
+    app(ThreadParticipants::class)->record($target, User::factory()->create());
+
+    ToolAttribution::record(new ToolCaller($owner, $private, ToolSource::Thread), $target, 'review.requested');
+
+    expect(attributionActions($target)->sole()->payload['via']['title'])->toBe('fix-login-bug');
+});
+
 it('stores a device call as Claude Code on a computer', function () {
     ToolAttribution::record(new ToolCaller($this->ana, null, ToolSource::Device), $this->target, 'refresh.requested');
 
