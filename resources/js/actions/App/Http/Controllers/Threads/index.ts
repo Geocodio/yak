@@ -14,6 +14,7 @@ import ThreadChecklistController from './ThreadChecklistController'
 import ThreadRepositoryAnswerController from './ThreadRepositoryAnswerController'
 import ThreadTaskActionController from './ThreadTaskActionController'
 import RetryExistingWorkController from './RetryExistingWorkController'
+import SkipExistingWorkController from './SkipExistingWorkController'
 import ThreadCiRerunController from './ThreadCiRerunController'
 import ThreadRunNextController from './ThreadRunNextController'
 import ThreadCoOwnerController from './ThreadCoOwnerController'
@@ -70,6 +71,7 @@ const Threads = {
     ThreadRepositoryAnswerController: Object.assign(ThreadRepositoryAnswerController, ThreadRepositoryAnswerController),
     ThreadTaskActionController: Object.assign(ThreadTaskActionController, ThreadTaskActionController),
     RetryExistingWorkController: Object.assign(RetryExistingWorkController, RetryExistingWorkController),
+    SkipExistingWorkController: Object.assign(SkipExistingWorkController, SkipExistingWorkController),
     ThreadCiRerunController: Object.assign(ThreadCiRerunController, ThreadCiRerunController),
     ThreadRunNextController: Object.assign(ThreadRunNextController, ThreadRunNextController),
     ThreadCoOwnerController: Object.assign(ThreadCoOwnerController, ThreadCoOwnerController),

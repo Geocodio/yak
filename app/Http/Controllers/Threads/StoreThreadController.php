@@ -7,12 +7,9 @@ use App\Enums\TaskMode;
 use App\Enums\ThreadVisibility;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Threads\StoreThreadRequest;
-use App\Jobs\Threads\ResolveExistingWorkJob;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
-use App\Models\User;
-use App\Models\YakTask;
-use App\Services\Remote\ActionRuns;
+use App\Services\Threads\ExistingWork\ResolveExistingWork;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Http\RedirectResponse;
@@ -58,7 +55,7 @@ class StoreThreadController extends Controller
         }
 
         if ($continues !== null) {
-            $this->resolveInBackground($thread, $continues, $request->user());
+            ResolveExistingWork::start($thread, $continues, $request->user());
         }
 
         // With extra repositories the dialog stays open to show per-repo progress.
@@ -67,14 +64,6 @@ class StoreThreadController extends Controller
         }
 
         return redirect()->route('threads.show', $thread);
-    }
-
-    private function resolveInBackground(Thread $thread, PendingExistingWork $continues, ?User $by): void
-    {
-        $run = ActionRuns::start($thread, ResolveExistingWorkJob::KIND, $by);
-        $run->forceFill(['result' => ['pullRequest' => $continues->pullRequest, 'branch' => $continues->branch]])->save();
-
-        ResolveExistingWorkJob::dispatch($thread->id, (int) YakTask::query()->where('thread_id', $thread->id)->value('id'), $run->id, $continues->pullRequest, $continues->branch);
     }
 
     /**

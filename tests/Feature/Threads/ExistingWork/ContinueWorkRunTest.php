@@ -2,6 +2,7 @@
 
 use App\Enums\TaskStatus;
 use App\Jobs\RefreshRemoteReadJob;
+use App\Jobs\RunYakJob;
 use App\Jobs\Threads\ResolveExistingWorkJob;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -70,4 +71,27 @@ it('answers the pull requests of the form without asking GitHub, and queues the 
     $this->actingAs($this->user)->getJson(route('threads.existing-work', ['repo' => 'acme/website']))->assertOk()->assertJsonPath('state', 'loading')->assertJsonPath('defaultBranch', 'main');
 
     Queue::assertPushed(RefreshRemoteReadJob::class, 1);
+});
+
+it('starts the thread on a new branch when the person gives up on the pull request or branch', function () {
+    Queue::fake();
+    $task = YakTask::factory()->create(['thread_id' => $this->thread->id, 'status' => TaskStatus::Pending, 'dispatched_at' => null]);
+    ActionRuns::start($this->thread, ResolveExistingWorkJob::KIND, $this->user)->fail('Pull request #1 is not open.');
+
+    $this->actingAs($this->user)->post(route('threads.continue-work.skip', $this->thread))->assertRedirect();
+
+    expect(ActionRuns::latest($this->thread, ResolveExistingWorkJob::KIND)->status)->toBe('done')
+        ->and($this->thread->refresh()->builds_on_existing_branch)->toBeFalse();
+    Queue::assertPushed(RunYakJob::class, fn (RunYakJob $job): bool => $job->task->is($task));
+    $this->get(route('threads.show', $this->thread))->assertOk();
+    $this->post(route('threads.continue-work.skip', $this->thread))->assertStatus(409);
+});
+
+it('deletes a thread whose pull request or branch could not be continued', function () {
+    YakTask::factory()->create(['thread_id' => $this->thread->id, 'status' => TaskStatus::Pending, 'dispatched_at' => null]);
+    ActionRuns::start($this->thread, ResolveExistingWorkJob::KIND, $this->user)->fail('Pull request #1 is not open.');
+
+    $this->actingAs($this->user)->delete(route('threads.destroy', $this->thread))->assertRedirect();
+
+    expect(Thread::query()->withoutGlobalScopes()->whereKey($this->thread->id)->exists())->toBeFalse();
 });
