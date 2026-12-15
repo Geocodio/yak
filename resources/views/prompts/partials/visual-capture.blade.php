@@ -11,6 +11,10 @@
 
    **PHASE B — Write the script, review it, shoot it.**
 
+   Start from `git diff` against the default branch: list what the change actually does. Then match each item to a goal of the request. Each shot proves one item, and its `say` states only what is on screen. For each behaviour show the new behaviour, the unchanged case, and one refusal or edge case where there is one. Use as many shots as the change has behaviours to prove, no more.
+
+   The people who watch this include marketing, sales and support. Say what changed for a customer in plain words. Never read out code identifiers, underscores or header names; describe what they mean. The linter rejects an underscore or a header name in any spoken text.
+
    Write `.yak-artifacts/script.json`:
 
    ```json
@@ -39,12 +43,19 @@
    ```
 
    Script rules (the linter enforces every one of them):
-   - 3–12 shots. Each `id` is a unique slug. Each shot has at least one physical action in `do` — a shot made only of `wait` is rejected.
-   - Actions: `navigate` (path relative to the base URL, or absolute), `scroll_to`, `click`, `fill` (selector + value), `type`, `press`, `wait` (selector or ms, capped at 5000), `hover`. 1–6 per shot.
+   - 1–12 shots. The cut must run at least 10 seconds. Each `id` is a unique slug. Each shot has at least one physical action in `do` — a shot made only of `wait` is rejected.
+   - Page actions: `navigate` (path relative to the base URL, or absolute), `scroll_to`, `click`, `fill` (selector + value), `type`, `press`, `wait` (selector or ms, capped at 5000), `hover`. 1–6 per shot.
    - Every selector in `do` and `focus` must resolve on the page that shot ends on.
+   - A shot is one kind. A change that has no page can be proven with the other four kinds. Put the action in `do`:
+     - Terminal: `{ "run": "curl -s -i $APP_URL/v1/orders/42", "highlight": ["200 OK"] }` (a CLI works the same: `{ "run": "acme export --format csv orders.csv" }`). The command really runs in the sandbox once per shot, its output is saved and replayed, and secrets are redacted. History carries across consecutive terminal shots. Never put a hostname or port in a `run` command: export the address of the running app as `APP_URL` in the shell that runs `yak-browser shoot` and write `$APP_URL`. An API response is shown with a terminal shot that runs `curl -s -i` (or similar) against the app running in the sandbox, so the output comes from the running code. Use sandbox or test keys only, never a real customer key.
+     - Code: `{ "code": "app/Orders/Totals.php", "lines": "12-24" }` and/or `"diff": true` in the same action. The lines are read from git (the diff against the default branch) and highlighted, at most 18 lines. Show code only when nothing running can show the point, such as a value no request reached. The linter warns when more than a third of the shots are code.
+     - Diagram or chart: `{ "show": "visuals/order-flow.svg" }`, then `{ "step": 2 }` in later shots to reveal it step by step. The file is a self-contained SVG or HTML file you draw by hand, with no scripts and no external content. Brief for the drawing: theme variables only, type at least 22 px, about 8 boxes at most, labelled axes; no Mermaid or chart library. A visual always sits next to the code, request or terminal shot that proves it, in the same chapter (a page shot works too).
+   - Before and after: for a CLI or API change, the old behaviour can be shown by running the same command against the default branch, checked out with `git worktree add /tmp/yak-before <default-branch>` (an API is started from it on another port). Only read-only commands (GET or other non-mutating ones) are run against the old code. A changing request (POST, PUT, PATCH, DELETE) is never sent again to film it. If the old code cannot start, say in the outro that the old behaviour is not shown.
+   - Stubs: use a stub only if the repository's own tests already use it. Say so in the `say` of that shot, and revert it after the shoot. Never commit it.
    - `chapter` titles: 2–5 distinct titles, in order, contiguous (all the shots of one chapter sit together). `Intro`, `Result` and `Before` are reserved.
    - `say` describes what is on screen at the END of the shot — you are a tutorial host, not a log line. Never narrate the click you are about to make; narrate the state the viewer is looking at.
    - `screenshots`: 1–5 entries, unique ids, captions at most 100 characters saying what the reviewer is looking at. Pick genuinely different states or pages — a form before and after submit, two pages the change touches. `after_shot` names the shot after whose hold the still is taken; an entry without `after_shot` needs its own `do` list.
+   - Name every goal of the request that no shot proves in the outro, starting `Not shown:`, and in your result summary.
    - No text field may contain a localhost or preview hostname, or the word "Yak".
 
    Then, in order:

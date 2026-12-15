@@ -16,7 +16,7 @@ Inline comments are tagged `[c:<id>]`. Read the relevant code before you answer 
 Every reply is posted on that comment's thread, so write each one as a direct answer to that reviewer, in one to three sentences{{ $answerOnly ? '' : ', naming the commit when you changed something' }}.
 @if (! $answerOnly)
 
-If your change alters anything the existing screenshots or walkthrough show, call `request_walkthrough` after you commit. If nothing visible changed, call nothing.
+If your change alters anything the existing screenshots or walkthrough show (a page, what an API or CLI returns, or logic a reviewer should confirm), call `request_walkthrough` after you commit. If nothing of that changed, call nothing.
 @endif
 
 **Final summary format:** This run's final summary is parsed by Yak. Produce exactly these sections, in this order, with these exact headings:

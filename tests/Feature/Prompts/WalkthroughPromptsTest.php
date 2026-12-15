@@ -1,0 +1,76 @@
+<?php
+
+use App\Models\Thread;
+use App\Models\YakTask;
+use App\Services\Threads\Contracts\SessionFileSync;
+use App\YakPromptBuilder;
+use Tests\Support\FakeSessionFileSync;
+
+require_once __DIR__ . '/../../Support/PlanHelpers.php';
+
+beforeEach(function () {
+    app()->instance(SessionFileSync::class, new FakeSessionFileSync);
+});
+
+function walkthroughCodingTurn(): string
+{
+    $thread = planParent(['title' => 'Add the export']);
+    $task = YakTask::query()->where('thread_id', $thread->id)->sole();
+    $task->update(['repo' => 'acme/app', 'source' => 'dashboard', 'description' => 'Add a CSV export.']);
+
+    return YakPromptBuilder::threadSystemPrompt($task->fresh(), Thread::query()->findOrFail($thread->id)) . "\n\n" . YakPromptBuilder::taskPrompt($task->fresh());
+}
+
+it('the coding turn asks for a walkthrough of browser, API, CLI and logic changes only', function () {
+    $prompt = walkthroughCodingTurn();
+
+    expect($prompt)
+        ->toContain('call the `request_walkthrough` tool once, after your work is committed, when the change can be seen in a browser, changes what an API or CLI returns, or changes logic or rules a reviewer should confirm (billing, limits, calculations, permissions). Not for a refactor, a dependency bump, or a change to tests or docs only.')
+        ->not->toContain('Do not call it for a change nobody can see')
+        ->not->toContain('PHASE B')
+        ->not->toContain('Not shown:');
+});
+
+it('the follow-up turn asks for a new walkthrough when a shot would change', function () {
+    expect(YakPromptBuilder::followUpPrompt('Rename the field'))
+        ->toContain('call `request_walkthrough` after you commit')
+        ->toContain('API');
+});
+
+it('the recording turn tells Claude to record in plain words and to prove what the change does', function () {
+    expect(YakPromptBuilder::recordWalkthroughPrompt())
+        ->toContain('The people who watch this include marketing, sales and support. Say what changed for a customer in plain words. Never read out code identifiers, underscores or header names; describe what they mean.')
+        ->toContain('Show code only when nothing running can show the point, such as a value no request reached.')
+        ->toContain('Start from `git diff` against the default branch: list what the change actually does. Then match each item to a goal of the request. Each shot proves one item, and its `say` states only what is on screen.')
+        ->toContain('For each behaviour show the new behaviour, the unchanged case, and one refusal or edge case where there is one.')
+        ->toContain('Name every goal of the request that no shot proves in the outro, starting `Not shown:`, and in your result summary.')
+        ->toContain('Use as many shots as the change has behaviours to prove, no more.')
+        ->toContain('If the change has nothing a reviewer needs to confirm (a refactor, a dependency bump, tests or docs only), record nothing, say so in one sentence and end with the `skipped` status line.')
+        ->not->toContain('has no visible surface');
+});
+
+it('the recording turn teaches page, terminal, code and diagram shots as the linter accepts them', function () {
+    $prompt = YakPromptBuilder::recordWalkthroughPrompt();
+
+    expect($prompt)
+        ->toContain('{ "run": "curl -s -i $APP_URL/v1/orders/42"')
+        ->toContain('"highlight"')
+        ->toContain('{ "code": "app/Orders/Totals.php", "lines": "12-24" }')
+        ->toContain('"diff": true')
+        ->toContain('{ "show": "visuals/order-flow.svg" }')
+        ->toContain('{ "step": 2 }')
+        ->toContain('at most 18 lines')
+        ->toContain('1–12 shots')
+        ->toContain('at least 10 seconds')
+        ->toContain('An API response is shown with a terminal shot that runs `curl -s -i`')
+        ->toContain('git worktree add /tmp/yak-before')
+        ->toContain('Only read-only')
+        ->toContain('the old behaviour is not shown')
+        ->toContain('only if the repository\'s own tests already use it')
+        ->toContain('Say so in the `say` of that shot')
+        ->toContain('theme variables only, type at least 22 px, about 8 boxes at most, labelled axes; no Mermaid or chart library')
+        ->toContain('A visual always sits next to the code, request or terminal shot that proves it')
+        ->toContain('more than a third')
+        ->not->toContain('3–12 shots')
+        ->not->toContain('"request":');
+});
