@@ -16,7 +16,7 @@ it('groups entries by day with features before fixes', function (): void {
     $this->actingAs(User::factory()->create())
         ->get(route('changelog'))
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Changelog/Index', false)
+            ->component('Changelog/Index')
             ->where('days.0.date', '2026-12-12')
             ->where('days.0.label', 'Today')
             ->where('days.0.detail', 'Saturday, 12 Dec')

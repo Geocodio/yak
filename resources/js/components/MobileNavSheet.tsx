@@ -1,6 +1,6 @@
 import { BrandMarkIcon, Sheet } from '@geocodio/console-ui';
-import { router, usePage } from '@inertiajs/react';
-import { LogOut, X } from 'lucide-react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { LogOut, Sparkles, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { MobileSectionSwitcher } from '@/components/shell/MobileSectionSwitcher';
 import { SectionPanel } from '@/components/shell/SectionPanel';
@@ -8,7 +8,7 @@ import { sectionForUrl, type RailSection } from '@/components/shell/sections';
 import { ThreadListPanel } from '@/components/shell/ThreadListPanel';
 import { VersionLine } from '@/components/shell/VersionLine';
 import { YAK_MARK } from '@/lib/brand';
-import { logout } from '@/routes';
+import { changelog, logout } from '@/routes';
 import type { SharedProps } from '@/types/shared';
 
 /**
@@ -69,6 +69,15 @@ export function MobileNavSheet() {
             <div className="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto">
                 {active === 'threads' ? <ThreadListPanel touch /> : <SectionPanel section={active} touch onNavigate={() => setOpen(false)} />}
             </div>
+            <Link
+                href={changelog.url()}
+                className="mt-2 flex h-11 items-center gap-2 rounded-control px-2 text-[15px] text-muted hover:bg-panel-2 hover:text-body"
+                data-testid="mobile-nav-changelog"
+            >
+                <Sparkles size={18} />
+                <span className="flex-1">What's new</span>
+                {props.changelogUnread && url.split(/[?#]/)[0] !== changelog.url() ? <span className="size-2 rounded-full bg-accent" data-testid="mobile-nav-changelog-dot" /> : null}
+            </Link>
             {user ? (
                 <div className="mt-2 flex items-center gap-2 border-t border-hair px-2 pt-3" data-testid="mobile-nav-user">
                     <span className="flex h-8 w-8 items-center justify-center rounded-pill bg-panel-2 text-[11px] font-medium">{user.initials}</span>

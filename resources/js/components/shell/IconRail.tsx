@@ -1,10 +1,10 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { BrandMarkIcon, Menu, Tooltip, cn } from '@geocodio/console-ui';
-import { BookOpen, Layers, PanelLeftOpen, LayoutList, LogOut, Settings as SettingsIcon, Gauge, Zap } from 'lucide-react';
+import { BookOpen, Layers, PanelLeftOpen, LayoutList, LogOut, Settings as SettingsIcon, Gauge, Sparkles, Zap } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { RailSection } from '@/components/shell/sections';
 import { YAK_MARK } from '@/lib/brand';
-import { home, logout } from '@/routes';
+import { changelog, home, logout } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
 import type { SharedProps } from '@/types/shared';
 
@@ -49,8 +49,9 @@ function RailButton({ section, active, badge, onSelect }: { section: RailSection
 
 /** `active` is null on a page that has no section panel, such as Automations. */
 export function IconRail({ active, isAutomations = false, onSelect, onShowThreads }: { active: RailSection | null; isAutomations?: boolean; onSelect: (section: RailSection) => void; onShowThreads?: () => void }) {
-    const { props } = usePage<SharedProps>();
+    const { props, url } = usePage<SharedProps>();
     const user = props.auth.user;
+    const isChangelog = url.split(/[?#]/)[0] === changelog.url();
 
     return (
         <div className="flex w-[52px] shrink-0 flex-col items-center gap-2 border-r border-hair py-3" data-testid="icon-rail">
@@ -79,6 +80,14 @@ export function IconRail({ active, isAutomations = false, onSelect, onShowThread
             </Tooltip>
             <RailButton section="insights" active={active === 'insights'} onSelect={onSelect} />
             <div className="mt-auto flex flex-col items-center gap-2">
+                <Tooltip label="What's new" side="right">
+                    <Link href={changelog.url()} aria-label="What's new" aria-current={isChangelog ? 'page' : undefined} className={railControl(isChangelog)} data-testid="rail-changelog">
+                        <Sparkles size={18} />
+                        {props.changelogUnread && !isChangelog ? (
+                            <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-accent ring-2 ring-sidebar" data-testid="rail-changelog-dot" />
+                        ) : null}
+                    </Link>
+                </Tooltip>
                 <RailButton section="settings" active={active === 'settings'} onSelect={onSelect} />
                 {user ? (
                     <Menu
