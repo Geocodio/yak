@@ -1712,6 +1712,206 @@
           }
         }
       }
+    },
+    "Settings…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings…"
+          }
+        }
+      }
+    },
+    "New task hotkey" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New task hotkey"
+          }
+        }
+      }
+    },
+    "Opens the window over any app" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the window over any app"
+          }
+        }
+      }
+    },
+    "Open at login" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open at login"
+          }
+        }
+      }
+    },
+    "Keeps the hotkey ready. The main window stays closed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps the hotkey ready. The main window stays closed."
+          }
+        }
+      }
+    },
+    "Installations" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installations"
+          }
+        }
+      }
+    },
+    "Add" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add"
+          }
+        }
+      }
+    },
+    "Sign out" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign out"
+          }
+        }
+      }
+    },
+    "Default for hotkey" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default for hotkey"
+          }
+        }
+      }
+    },
+    "Press the new hotkey" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press the new hotkey"
+          }
+        }
+      }
+    },
+    "Press to choose a different hotkey" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press to choose a different hotkey"
+          }
+        }
+      }
+    },
+    "Sign out of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign out of %@"
+          }
+        }
+      }
+    },
+    "Sign out of %@?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign out of %@?"
+          }
+        }
+      }
+    },
+    "1 task has not started yet. Signing out loses it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 task has not started yet. Signing out loses it."
+          }
+        }
+      }
+    },
+    "%lld tasks have not started yet. Signing out loses them." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld tasks have not started yet. Signing out loses them."
+          }
+        }
+      }
+    },
+    "Another app uses this hotkey. Pick a different one." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another app uses this hotkey. Pick a different one."
+          }
+        }
+      }
+    },
+    "macOS did not allow it. Check System Settings, General, Login Items." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS did not allow it. Check System Settings, General, Login Items."
+          }
+        }
+      }
+    },
+    "Allow Yak Quick in System Settings, General, Login Items." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Yak Quick in System Settings, General, Login Items."
+          }
+        }
+      }
+    },
+    "Removed from this Mac. You can also remove it in Yak under Settings, Devices." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed from this Mac. You can also remove it in Yak under Settings, Devices."
+          }
+        }
+      }
+    },
+    "Could not sign out. Try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not sign out. Try again."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

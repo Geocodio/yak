@@ -3,7 +3,6 @@ import Foundation
 /// What the person chose in the settings of the app, kept in `UserDefaults`.
 public struct QuickSettings {
     public static let hotkeyKey = "hotkey"
-    public static let opensAtLoginKey = "opensAtLogin"
     public static let lastShownInstallationKey = "lastShownInstallation"
 
     private let defaults: UserDefaults
@@ -31,10 +30,5 @@ public struct QuickSettings {
     public var lastShownInstallation: UUID? {
         get { defaults.string(forKey: Self.lastShownInstallationKey).flatMap(UUID.init(uuidString:)) }
         nonmutating set { defaults.set(newValue?.uuidString, forKey: Self.lastShownInstallationKey) }
-    }
-
-    public var opensAtLogin: Bool {
-        get { defaults.bool(forKey: Self.opensAtLoginKey) }
-        nonmutating set { defaults.set(newValue, forKey: Self.opensAtLoginKey) }
     }
 }

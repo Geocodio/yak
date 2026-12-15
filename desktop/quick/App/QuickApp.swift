@@ -14,8 +14,10 @@ struct QuickApp: App {
             .commands {
                 // Command-? would show a system alert and close the hotkey window.
                 CommandGroup(replacing: .help) {}
-                // No Settings window yet; Command-comma would open an empty one.
-                CommandGroup(replacing: .appSettings) {}
+                CommandGroup(replacing: .appSettings) {
+                    Button("Settings…") { delegate.showSettings() }
+                        .keyboardShortcut(",")
+                }
             }
     }
 }
@@ -25,6 +27,7 @@ struct QuickApp: App {
 final class QuickAppDelegate: NSObject, NSApplicationDelegate {
     private var services: AppServices?
     private var connectWindow: ConnectWindowController?
+    private var settingsWindow: SettingsWindowController?
     private var panel: TaskPanel?
     private var taskMessages: TaskMessages?
     private var messagePanel: MessagePanel?
@@ -72,6 +75,12 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
         let sessions = services.sessions
         self.services = services
         connectWindow = ConnectWindowController(makeModel: { services.makeConnectModel() })
+        let hotkeyCenter = hotkeyCenter
+        settingsWindow = SettingsWindowController(
+            model: SettingsModel(
+                sessions: sessions, settings: QuickSettings(), loginItem: MainAppLoginItem(),
+                registerHotkey: { hotkeyCenter.register($0) }),
+            addInstallation: { [weak self] in self?.showConnect() })
         hotkeyCenter.onPress = { [weak self] in self?.hotkeyPressed() }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
@@ -101,8 +110,9 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func registerHotkey() {
-        guard let problem = hotkeyCenter.register(QuickSettings().hotkey) else { return }
-        // Settings will show the problem; until then the log is the only place.
+        let problem = hotkeyCenter.register(QuickSettings().hotkey)
+        settingsWindow?.model.reportHotkeyProblem(problem)
+        guard let problem else { return }
         Logger(subsystem: Bundle.main.bundleIdentifier ?? "quick", category: "hotkey")
             .error("hotkey not registered: \(String(describing: problem), privacy: .public)")
     }
@@ -112,7 +122,9 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
     private func makePanelIfNeeded() {
         guard panel == nil, let services, let installation = services.sessions.defaultInstallation else { return }
         let model = TaskPanelModel(sessions: services.sessions, files: services.files, installation: installation)
-        panel = TaskPanel(source: model, openConnect: { [weak self] in self?.showConnect(for: $0) })
+        panel = TaskPanel(
+            source: model, openConnect: { [weak self] in self?.showConnect(for: $0) },
+            openSettings: { [weak self] in self?.showSettings() })
         taskMessages?.restorer = model
     }
 
@@ -120,7 +132,7 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
         MenuBarController.Actions(
             newTask: { [weak self] in self?.openNewTask() },
             openYak: { [weak self] in self?.openYak() },
-            openSettings: nil,
+            openSettings: { [weak self] in self?.showSettings() },
             open: { [weak self] row in self?.open(row) },
             solve: { [weak self] problem in self?.solve(problem, tasks: tasks) },
             showAll: { [weak self] in self?.openHome(of: $0) },
@@ -250,6 +262,9 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
             panel?.show()
         }
     }
+
+    /// Opens the Settings window, or brings the open one to the front.
+    func showSettings() { settingsWindow?.show() }
 
     /// Opens the Connect window, or brings the open one to the front.
     func showConnect() { connectWindow?.show() }

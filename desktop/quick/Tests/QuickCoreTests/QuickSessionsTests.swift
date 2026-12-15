@@ -588,3 +588,94 @@ private let twoHost = "two.example.test"
         _ = try? await removing.value
     }
 }
+
+@MainActor private final class StillLoginItem: LoginItemControl {
+    var state = LoginItemState.disabled
+    func enable() throws { state = .enabled }
+    func disable() throws { state = .disabled }
+}
+
+@MainActor @Suite struct SignOutTests {
+    private func makeModel(_ harness: Harness) -> SettingsModel {
+        let defaults = UserDefaults(suiteName: "sign-out-\(UUID().uuidString)")!
+        return SettingsModel(
+            sessions: harness.sessions, settings: QuickSettings(defaults: defaults), loginItem: StillLoginItem(),
+            registerHotkey: { _ in nil })
+    }
+
+    private func queueWaitingTask(_ harness: Harness, _ installation: Instance) async throws {
+        let session = try #require(harness.sessions.session(installation.id))
+        harness.transport.setOthers(oneHost, .fail)
+        _ = try await session.send(OutboxDraft(target: .thread("t1"), text: "waiting task"))
+        await waitUntil("waiting") { await session.outbox()?.items().first?.state == .waiting }
+    }
+
+    @Test func signingOutWithNothingWaitingRemovesTheInstallationAtOnce() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        let model = makeModel(harness)
+        await model.signOut(one.id)
+        #expect(model.signOutQuestion == nil)
+        #expect(harness.sessions.installations.isEmpty)
+        #expect(harness.transport.requests.contains("DELETE \(oneHost)"))
+        #expect(model.notice == nil)
+    }
+
+    @Test func signingOutWithWaitingTasksAsksFirstAndNamesHowManyAreLost() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        try await queueWaitingTask(harness, one)
+        let model = makeModel(harness)
+        await model.signOut(one.id)
+        #expect(harness.sessions.installations.map(\.id) == [one.id])
+        let question = try #require(model.signOutQuestion)
+        #expect(question.waitingCount == 1)
+        #expect(question.message == "1 task has not started yet. Signing out loses it.")
+        model.cancelSignOut()
+        #expect(model.signOutQuestion == nil)
+        #expect(harness.sessions.installations.map(\.id) == [one.id])
+    }
+
+    @Test func confirmingTheQuestionSignsOut() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        try await queueWaitingTask(harness, one)
+        let model = makeModel(harness)
+        await model.signOut(one.id)
+        await model.confirmSignOut()
+        #expect(model.signOutQuestion == nil)
+        #expect(harness.sessions.installations.isEmpty)
+    }
+
+    @Test func theQuestionCountsEveryWaitingTask() {
+        let question = SignOutQuestion(installation: UUID(), name: "Example", waitingCount: 3)
+        #expect(question.message == "3 tasks have not started yet. Signing out loses them.")
+    }
+
+    @Test func signingOutOfflineRemovesTheMacHereAndPointsToYak() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        await harness.sessions.networkChanged(isOnline: false)
+        let model = makeModel(harness)
+        await model.signOut(one.id)
+        #expect(harness.sessions.installations.isEmpty)
+        #expect(
+            model.notice
+                == "Removed from this Mac. You can also remove it in Yak under Settings, Devices.")
+    }
+
+    @Test func aFailedRemovalKeepsTheRowAndSaysSo() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        harness.tokens.refuseRemoval(true)
+        let model = makeModel(harness)
+        await model.signOut(one.id)
+        #expect(harness.sessions.installations.map(\.id) == [one.id])
+        #expect(model.notice == "Could not sign out. Try again.")
+    }
+}

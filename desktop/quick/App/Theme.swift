@@ -44,6 +44,18 @@ enum Theme {
     static let quickAccentInk = nsColor(light: 0xA8552F, dark: 0xD58F71)
     static let quickBadgeFill = nsColor(light: 0xEEF0F2, dark: 0xFFFFFF, darkAlpha: 0.08)
     static let quickAvatar = nsColor(light: 0x41586A, dark: 0x41586A)
+
+    /// The square of an installation in Settings, by its tint (board "Settings").
+    static func installationTint(_ tint: String?) -> Color {
+        switch tint {
+        case "green": Color(nsColor: nsColor(light: 0x5F7A40, dark: 0x5F7A40))
+        case "blue": Color(nsColor: nsColor(light: 0x3D6FA8, dark: 0x3D6FA8))
+        case "purple": Color(nsColor: nsColor(light: 0x7A5A99, dark: 0x7A5A99))
+        case "teal": Color(nsColor: nsColor(light: 0x3F7F7D, dark: 0x3F7F7D))
+        case "gold": Color(nsColor: nsColor(light: 0x9A7A2C, dark: 0x9A7A2C))
+        default: Color(nsColor: nsColor(light: 0x4A6580, dark: 0x4A6580))
+        }
+    }
     static let quickSkeleton = nsColor(light: 0xE6E8EC, dark: 0xFFFFFF, darkAlpha: 0.07)
     static let quickWarningFill = nsColor(light: 0xFBEADB, dark: 0xE8985A, darkAlpha: 0.14)
     static let quickFailureFill = nsColor(light: 0xF9E3E2, dark: 0xE0655F, darkAlpha: 0.14)

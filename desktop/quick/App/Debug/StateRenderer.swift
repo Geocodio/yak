@@ -23,7 +23,9 @@
             UserDefaults.standard.string(forKey: "renderStates").map { URL(fileURLWithPath: $0, isDirectory: true) }
         }
 
-        static var all: [DebugScene] { ConnectScenes.all + StateGallery.scenes + MessageScenes.all + MenuScenes.all }
+        static var all: [DebugScene] {
+            ConnectScenes.all + StateGallery.scenes + MessageScenes.all + MenuScenes.all + SettingsScenes.all
+        }
 
         static func render(into folder: URL) {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -161,6 +163,65 @@
                             address: .constant(entry.address), state: entry.state, isFieldLocked: entry.isLocked,
                             actions: ConnectActions())))
             }
+        }
+    }
+
+    private struct FixedLoginItem: LoginItemControl {
+        var state: LoginItemState
+        func enable() throws {}
+        func disable() throws {}
+    }
+
+    @MainActor private enum SettingsScenes {
+        /// Two installations in a store that lives in memory, read by spinning the run loop until the load is done.
+        private static func sessions(names: [(String, String)]) -> QuickSessions {
+            let suite = "settings-scenes-\(UUID().uuidString)"
+            let defaults = UserDefaults(suiteName: suite)!
+            defaults.removePersistentDomain(forName: suite)
+            let tokens = InMemoryTokenStore()
+            let instances = InstanceStore(defaults: defaults, tokens: tokens, now: { Date() })
+            let folder = FileManager.default.temporaryDirectory.appending(path: suite)
+            let environment = SessionEnvironment(
+                http: URLSessionTransport(), webSockets: URLSessionWebSocketConnector(),
+                files: DiskFileStore(root: folder), clock: SystemClock(), makeID: UUID.init, appVersion: "1",
+                systemDescription: "render", allowsInsecureRealtime: false)
+            let sessions = QuickSessions(
+                instances: instances, tokens: tokens, defaults: defaults, makeEnvironment: { environment },
+                networkUpdates: { AsyncStream { _ in } })
+            var isLoaded = false
+            Task { @MainActor in
+                for (name, host) in names {
+                    _ = try? await instances.add(
+                        url: URL(string: "https://\(host)")!, name: name, userName: "Sam", token: "x")
+                }
+                await sessions.loadInstallations()
+                isLoaded = true
+            }
+            while !isLoaded { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            return sessions
+        }
+
+        static var all: [DebugScene] {
+            let two = sessions(names: [("Example", "yak.example.com"), ("Side project", "side.example.com")])
+            let one = sessions(names: [("Example", "yak.example.com")])
+            func scene(
+                _ name: String, _ sessions: QuickSessions, login: LoginItemState = .enabled,
+                problem: HotkeyProblem? = nil
+            ) -> DebugScene {
+                let model = SettingsModel(
+                    sessions: sessions, settings: QuickSettings(defaults: UserDefaults(suiteName: "settings-scenes")!),
+                    loginItem: FixedLoginItem(state: login), registerHotkey: { _ in nil })
+                model.reportHotkeyProblem(problem)
+                let view = SettingsView(model: model, addInstallation: {})
+                let height = NSHostingView(rootView: view).fittingSize.height
+                return DebugScene(
+                    name: name, size: CGSize(width: SettingsView.width, height: height), view: AnyView(view))
+            }
+            return [
+                scene("settings", two), scene("settings-one", one),
+                scene("settings-hotkey-taken", two, problem: .takenByAnotherApp),
+                scene("settings-login-approval", two, login: .needsApproval),
+            ]
         }
     }
 #endif

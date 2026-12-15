@@ -9,7 +9,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     struct Actions {
         var newTask: () -> Void
         var openYak: () -> Void
-        /// Nil until there is a Settings window; the item is then disabled.
+        /// Nil disables the item.
         var openSettings: (() -> Void)?
         var open: (ActiveTaskRow) -> Void
         var solve: (InstallationProblem) -> Void

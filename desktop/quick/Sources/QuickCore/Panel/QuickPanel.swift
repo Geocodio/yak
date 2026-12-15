@@ -10,6 +10,8 @@ public final class QuickPanel: NSPanel {
     /// Command-Q, also with Option or Shift, does nothing here (quitting is in the menu bar): it is swallowed with its
     /// repeats, so it never reaches the app behind.
     public var onCloseShortcut: (() -> Void)?
+    /// Command-comma opens Settings; the owner closes the panel first.
+    public var onSettingsShortcut: (() -> Void)?
     /// The card in window coordinates. A click in the window outside it (shadow or margin) is a click outside.
     public var cardFrame: (() -> NSRect)?
     public var onClickOutside: (() -> Void)?
@@ -52,6 +54,9 @@ public final class QuickPanel: NSPanel {
     override public func performKeyEquivalent(with event: NSEvent) -> Bool {
         switch CommandKey.shortcut(for: event) {
         case .quit?: return true
+        case .settings? where onSettingsShortcut != nil:
+            if !event.isARepeat { onSettingsShortcut?() }
+            return true
         case .closeWindow? where onCloseShortcut != nil:
             if !event.isARepeat { onCloseShortcut?() }
             return true

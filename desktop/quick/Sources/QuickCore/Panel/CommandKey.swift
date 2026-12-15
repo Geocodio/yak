@@ -5,6 +5,7 @@ public enum CommandKey {
     public enum Shortcut: Equatable {
         case quit
         case closeWindow
+        case settings
     }
 
     /// The letter the key types with Command down, which is Latin on Greek, Hebrew, Bulgarian and "Dvorak - QWERTY
@@ -27,6 +28,7 @@ public enum CommandKey {
     public static func shortcut(for event: NSEvent) -> Shortcut? {
         guard event.type == .keyDown else { return nil }
         let flags = event.modifierFlags.intersection([.shift, .control, .option, .command])
+        if flags == .command, event.characters == "," { return .settings }
         switch letter(of: event) {
         case "w" where flags == .command: return .closeWindow
         case "q" where flags.contains(.command) && !flags.contains(.control): return .quit

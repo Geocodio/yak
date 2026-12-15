@@ -3,6 +3,7 @@ import Foundation
 import Testing
 
 @testable import QuickCore
+@testable import YakKit
 
 struct QuickSettingsTests {
     private func makeDefaults() -> UserDefaults {
@@ -15,7 +16,6 @@ struct QuickSettingsTests {
     @Test func nothingStoredGivesTheDefaults() {
         let settings = QuickSettings(defaults: makeDefaults())
         #expect(settings.hotkey == .default)
-        #expect(!settings.opensAtLogin)
     }
 
     @Test func aHotkeyIsStoredAndRead() {
@@ -48,10 +48,121 @@ struct QuickSettingsTests {
         settings.hotkey = Hotkey(keyCode: 16, modifiers: 0)
         #expect(settings.hotkey == valid)
     }
+}
 
-    @Test func opensAtLoginIsStored() {
+@MainActor private final class FakeLoginItem: LoginItemControl {
+    var state: LoginItemState
+    var failure: (any Error)?
+    private(set) var calls: [String] = []
+
+    init(_ state: LoginItemState) { self.state = state }
+
+    func enable() throws {
+        calls.append("enable")
+        if let failure { throw failure }
+        state = .enabled
+    }
+
+    func disable() throws {
+        calls.append("disable")
+        if let failure { throw failure }
+        state = .disabled
+    }
+}
+
+private struct LoginRefused: Error {}
+
+@MainActor struct SettingsModelTests {
+    private let control = UInt32(controlKey)
+
+    private func makeDefaults() -> UserDefaults {
+        let suite = "settings-model-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return defaults
+    }
+
+    private func makeModel(
+        defaults: UserDefaults, loginItem: FakeLoginItem = FakeLoginItem(.disabled),
+        register: @escaping (Hotkey) -> HotkeyProblem? = { _ in nil }
+    ) -> SettingsModel {
+        let sessions = QuickSessions(
+            instances: InstanceStore(defaults: Memory(), tokens: InMemoryTokenStore(), now: { Date() }),
+            tokens: InMemoryTokenStore(), defaults: Memory(),
+            makeEnvironment: { fatalError("no session starts here") }, networkUpdates: { AsyncStream { _ in } })
+        return SettingsModel(
+            sessions: sessions, settings: QuickSettings(defaults: defaults), loginItem: loginItem,
+            registerHotkey: register)
+    }
+
+    @Test func aNewHotkeyIsRegisteredAndStored() {
         let defaults = makeDefaults()
-        QuickSettings(defaults: defaults).opensAtLogin = true
-        #expect(QuickSettings(defaults: defaults).opensAtLogin)
+        let model = makeModel(defaults: defaults)
+        let hotkey = Hotkey(keyCode: 49, modifiers: control)
+        model.chooseHotkey(hotkey)
+        #expect(model.hotkey == hotkey)
+        #expect(model.hotkeyProblem == nil)
+        #expect(QuickSettings(defaults: defaults).hotkey == hotkey)
+    }
+
+    @Test func aHotkeyThatCannotBeRegisteredKeepsTheOldOne() {
+        let defaults = makeDefaults()
+        let model = makeModel(defaults: defaults, register: { _ in .takenByAnotherApp })
+        model.chooseHotkey(Hotkey(keyCode: 49, modifiers: control))
+        #expect(model.hotkey == .default)
+        #expect(QuickSettings(defaults: defaults).hotkey == .default)
+        #expect(model.hotkeyProblem == .takenByAnotherApp)
+        #expect(model.hotkeyMessage == "Another app uses this hotkey. Pick a different one.")
+    }
+
+    @Test func aGoodHotkeyClearsTheProblem() {
+        var answers: [HotkeyProblem?] = [.takenByAnotherApp, nil]
+        let model = makeModel(defaults: makeDefaults(), register: { _ in answers.removeFirst() })
+        model.chooseHotkey(Hotkey(keyCode: 49, modifiers: control))
+        model.chooseHotkey(Hotkey(keyCode: 50, modifiers: control))
+        #expect(model.hotkeyProblem == nil)
+        #expect(model.hotkeyMessage == nil)
+        #expect(model.hotkey.keyCode == 50)
+    }
+
+    @Test func aHotkeyThatIsNotAllowedSaysSo() {
+        let model = makeModel(defaults: makeDefaults())
+        model.chooseHotkey(Hotkey(keyCode: 16, modifiers: 0))
+        #expect(model.hotkeyProblem == .notAllowed)
+        #expect(model.hotkey == .default)
+    }
+
+    @Test func openAtLoginShowsTheStateOfTheSystem() {
+        let item = FakeLoginItem(.enabled)
+        let model = makeModel(defaults: makeDefaults(), loginItem: item)
+        #expect(model.opensAtLogin)
+        item.state = .disabled
+        model.refreshLoginItem()
+        #expect(!model.opensAtLogin)
+    }
+
+    @Test func switchingOpenAtLoginCallsTheSystem() {
+        let item = FakeLoginItem(.disabled)
+        let model = makeModel(defaults: makeDefaults(), loginItem: item)
+        model.setOpensAtLogin(true)
+        #expect(model.opensAtLogin)
+        model.setOpensAtLogin(false)
+        #expect(!model.opensAtLogin)
+        #expect(item.calls == ["enable", "disable"])
+    }
+
+    @Test func aRefusedLoginItemShowsWhatTheSystemHas() {
+        let item = FakeLoginItem(.disabled)
+        item.failure = LoginRefused()
+        let model = makeModel(defaults: makeDefaults(), loginItem: item)
+        model.setOpensAtLogin(true)
+        #expect(!model.opensAtLogin)
+        #expect(model.loginItemMessage == "macOS did not allow it. Check System Settings, General, Login Items.")
+    }
+
+    @Test func aLoginItemThatNeedsApprovalIsOffAndSaysWhere() {
+        let model = makeModel(defaults: makeDefaults(), loginItem: FakeLoginItem(.needsApproval))
+        #expect(!model.opensAtLogin)
+        #expect(model.loginItemMessage == "Allow Yak Quick in System Settings, General, Login Items.")
     }
 }

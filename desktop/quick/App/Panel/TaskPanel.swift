@@ -25,6 +25,7 @@ final class TaskPanel: NSObject, NSWindowDelegate {
     private let ui = PanelUIState()
     private let files: PanelFiles
     private let openConnect: (Instance) -> Void
+    private let openSettings: () -> Void
     private var isTrackingMenu = false
     /// True from the moment the file dialog opens until it has ended, however it ended.
     private var isChoosingFiles = false
@@ -37,9 +38,13 @@ final class TaskPanel: NSObject, NSWindowDelegate {
     private let signposter = OSSignposter(subsystem: Bundle.main.bundleIdentifier ?? "quick", category: "panel")
     private var openingInterval: OSSignpostIntervalState?
 
-    init(source: any PanelSource, openConnect: @escaping (Instance) -> Void = { _ in }) {
+    init(
+        source: any PanelSource, openConnect: @escaping (Instance) -> Void = { _ in },
+        openSettings: @escaping () -> Void = {}
+    ) {
         self.source = source
         self.openConnect = openConnect
+        self.openSettings = openSettings
         panel = QuickPanel(size: Self.size)
         files = PanelFiles(sink: source)
         content = QuickPanelContent(source: source, ui: ui, files: files, cardHeight: Self.cardHeight)
@@ -48,6 +53,10 @@ final class TaskPanel: NSObject, NSWindowDelegate {
         panel.delegate = self
         panel.onEscape = { [weak self] in self?.escape() }
         panel.onCloseShortcut = { [weak self] in self?.close() }
+        panel.onSettingsShortcut = { [weak self] in
+            self?.close()
+            self?.openSettings()
+        }
         panel.cardFrame = { [weak content] in content?.cardFrame ?? .zero }
         panel.onClickOutside = { [weak self] in self?.close() }
         ui.onFirstKey = { [weak self] in self?.endOpeningInterval() }

@@ -87,6 +87,15 @@ struct QuickPanelTests {
         #expect(closed == 0)
     }
 
+    @Test func commandCommaOpensSettingsOnceAndIsNotRepeated() {
+        let panel = makePanel()
+        var opened = 0
+        panel.onSettingsShortcut = { opened += 1 }
+        #expect(panel.performKeyEquivalent(with: commandKey(",", keyCode: 43, in: panel)))
+        #expect(panel.performKeyEquivalent(with: commandKey(",", keyCode: 43, in: panel, isARepeat: true)))
+        #expect(opened == 1)
+    }
+
     @Test func otherShortcutsAreNotTaken() {
         let panel = makePanel()
         panel.onCloseShortcut = {}

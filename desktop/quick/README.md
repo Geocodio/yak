@@ -62,22 +62,87 @@ What the number leaves out: the Carbon event delivery before `onPress`; key focu
 
 Three runs of 20 on that Mac, a release build, the panel became the key window in all 60 runs: every run is under 100 ms. The first run after launch is the slowest (about 30 ms); the other 19 are between 10 and 15 ms. The run an hour after start is made by the person who ships the build: start the app normally, leave it for an hour, then run the command above from a second shell (the measurement ignores the single-instance check) and add the numbers to the table.
 
+## Settings
+
+`App/Settings/SettingsWindow.swift` is the Settings window (board "Settings", without the notifications row); Command-comma and the menu item open it, also from the hotkey window, which closes first (its text waits in the draft). `SettingsModel` (QuickCore) holds the logic:
+
+- The hotkey field (`HotkeyField`) listens for the next key with Command, Option or Control (or a function key). `HotkeyCenter.register` tries it; when the system refuses it, the old hotkey stays registered and stored, and "Another app uses this hotkey. Pick a different one." shows under the field. A stored hotkey that did not register at launch shows the same line.
+- "Open at login" shows `SMAppService.mainApp.status` each time the window opens or the app becomes active, so a switch made in System Settings is shown as it is. Nothing is stored in the app's defaults.
+- "Sign out" asks first when the installation still holds tasks that have not started, and names how many are lost. It uses `QuickSessions.remove`: the Mac forgets the sign-in first, then tells the server. When the server could not be told (no network, no answer) the window says that the Mac can also be removed in Yak under Settings, Devices.
+- "Add" opens the Connect window. There is no update feed in this app.
+
 ## Check by hand
 
-These need a person at the Mac; the automated checks cannot show them.
+These need a person at the Mac; the automated checks cannot show them. Go through the list on a local Yak, in light and dark appearance, and tick each line. Write the time from hotkey to ready in the table above.
+
+Set-ups to repeat the state rows with: the server running; the server stopped (not answering); the Mac's network off; the Mac removed in Yak under Settings, Devices; the repository deactivated in Yak; a full disk (a small disk image as the file store in a debug build); two installations; VoiceOver on; larger text (System Settings, Accessibility, Display).
+
+### The hotkey window
 
 - Over a full-screen app (a full-screen Safari or Xcode window): the hotkey opens the panel over it, on that space, and Escape closes it.
 - On a second display: with the pointer on each display, the panel opens on that one, centered a quarter from the top, inside the free area below the menu bar and above the Dock.
-- Keyboard layouts US and Danish: the hotkey label in settings shows the right character for the key, and the hotkey still fires on the key that carries the letter.
+- Keyboard layouts US and Danish: the hotkey label in Settings shows the right character for the key, and the hotkey still fires on the key that carries the letter.
 - The former app has the focus again after closing: type in a text field of another app, press the hotkey, press Escape, and keep typing in the same field with no click.
 - Click outside the panel (on another app, on the desktop): it closes, and the click goes through to what was clicked.
 - Press and hold the hotkey: the panel opens once and stays open; press it again during the fade: it opens again at once.
-- Real keys: press the hotkey and type at once, ten times, then read the `open` interval in Instruments (os_signpost): each should be under 100 ms, also the first one after the app has been idle for an hour.
+- Real keys: press the hotkey and type at once, ten times, then read the `open` interval in Instruments (os_signpost): each should be under 100 ms. Write the time from hotkey to ready in the table.
+- The hotkey after an hour: leave the app running for an hour, press the hotkey and type at once; the interval is still under 100 ms.
 - Keys typed while the panel fades (right after Escape) arrive in the former app, not in the panel.
 - Command-W closes the panel and Command-Q does nothing in it; the app keeps running. Hold Command-Q over another app: it never quits. Hold Command-W over a window of another app with several tabs: a long hold may repeat into the former app once the panel is gone (accepted); check that a normal press closes only the panel. Also on a Russian, Greek and Hebrew layout.
-- Command-H with the panel open: the app has no windows to hide in the sense of the former app; check that it does not hide the former app or leave the panel stuck. Command-? does nothing (the Help menu is removed). Command-W closes the Connect window too.
+- Command-H with the panel open does not hide the former app or leave the panel stuck. Command-? does nothing (the Help menu is removed). Command-W closes the Connect window and the Settings window too.
 - A click on the shadow or margin around the card (up to 84 points below it) closes the panel and does not reach the app behind.
+- The installation menu is open while you click another app: the panel stays or closes as designed and nothing is stuck.
+- The panel's shadow does not move when its height changes (type several lines, then delete them).
+- A Japanese input method: compose text, close the panel, open it again, press Command-Z; the composed text and the undo behave.
+- The real file dialog (the attach button), paste of files and images, drop from Finder, Mail and Photos. Quick Look opens on Space and closes on Space, on Escape and when the window closes; the panel stays open while Quick Look is up.
 - Dark and light appearance against boards W1 and W2 (the debug renderer draws `quick-window-empty-*.png` on the backdrop of the boards, with the shadow).
+
+### The state table (hotkey window and after Start)
+
+For each row, check both columns of the spec's table, with the set-up named:
+
+- Very first opening, lists not loaded (server running, a fresh install): placeholders, Start off, after a few seconds "Still loading your repositories".
+- Later openings: last known lists at once, refreshed quietly, no spinner.
+- Mac is offline (network off): "You are offline", the button says "Start later"; after Start "Saved, not started yet".
+- Mac is online, Yak does not answer (server stopped): the line names which Yak, the button says "Start later"; "Saved, not started yet".
+- Offline before the lists ever loaded: the text is kept, Start is off.
+- Signed out or removed (remove the Mac in Yak under Settings, Devices): "Sign in" button, text and waiting tasks kept; after Start "Sign in to start it"; Sign in opens Connect with the address filled in.
+- App or Yak too old: the line says which of the two and the next step.
+- Picked repository, branch or account is gone (deactivate the repository in Yak): it is named and another one is asked for; after Start "Fix and retry".
+- File preparing, too large, unreadable: shown on the file itself; "Sending 2 files" with progress after Start.
+- Yak takes longer than a second: "Starting".
+- It is not known whether Yak got the task (stop the server right after Start): the task is sent again with the same `send_key` and never starts twice.
+- Yak refuses the task: "Could not start the task" with the reason, until the person acts.
+- Disk is full (file store on a small disk image): the window stays open with "Copy text".
+- Connection returns: the line disappears and one message says "Back online, 2 tasks started".
+- Network off, two tasks started, sleep the Mac, wake it, network on: both tasks start once, one message.
+- Two installations: the installation menu changes it for this task; drafts, waiting tasks and choices stay per installation; one installation down does not change the other.
+
+### Connect
+
+- Connect brought to the front from the browser after approving; Return starts the sign-in; the focus is in the address field after Cancel.
+- Command-W closes Connect; Command-? does nothing.
+
+### Settings
+
+- Change the hotkey: the new key works at once and the old one no longer does; it is kept after a restart.
+- Pick a key that another app or macOS holds (for example Command-Space): the line "Another app uses this hotkey. Pick a different one." shows and the old hotkey still works.
+- Open at login: switch it on, check System Settings, General, Login Items shows Yak Quick; switch it off in System Settings and bring Yak Quick's Settings forward: the switch shows off. Use a throwaway copy of the build, not your real login item.
+- Command-comma while the hotkey panel is open closes the panel and opens Settings; the typed text is in the draft when the panel opens again.
+- Sign out of an installation with waiting tasks: the question names how many are lost; Cancel keeps everything, Sign out removes the installation, its menu rows and messages.
+- Sign out with the network off: the row goes and the window says the Mac can also be removed in Yak under Settings, Devices; check it is still listed there, then remove it.
+- Sign out of the default installation with two installed: the other becomes the default for the hotkey.
+- Add opens Connect.
+- The Mac shown in Yak under Settings, Devices, with the name of the Mac; gone after a sign-out with the network on.
+
+### The menu bar
+
+- The icon and the menu in light and dark, against boards A2 to A3d.
+- Settings in the menu opens the Settings window.
+- CPU use of the menu over ten minutes with the menu closed and then open: it stays near idle.
+- The message panel's shadow margin passes clicks through to the app below.
+- VoiceOver: the icon's label, the rows of the menu, the messages (announced when they appear), the hotkey window's controls and the Settings window (the hotkey field reads its value and the hint).
+- Larger text: the hotkey window, Connect and Settings still show everything, nothing is cut off.
 
 ## Notes
 

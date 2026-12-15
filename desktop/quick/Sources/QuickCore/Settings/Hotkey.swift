@@ -138,3 +138,9 @@ public struct HotkeyHoldFilter: Sendable {
 
     public mutating func release() { lastPress = nil }
 }
+
+/// Why the system did not take a hotkey.
+public enum HotkeyProblem: Equatable, Sendable {
+    case takenByAnotherApp
+    case notAllowed
+}

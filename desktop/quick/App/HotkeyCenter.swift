@@ -3,11 +3,6 @@ import Carbon.HIToolbox
 import Foundation
 import QuickCore
 
-enum HotkeyProblem: Equatable {
-    case takenByAnotherApp
-    case notAllowed
-}
-
 private let hotkeySignature: OSType = 0x5951_484B  // "YQHK"
 private let hotkeyIdentifier: UInt32 = 1
 
