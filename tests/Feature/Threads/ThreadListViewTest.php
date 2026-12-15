@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\Repositories\RenameRepositorySlug;
+use App\Models\Repository;
 use App\Models\ThreadListView;
 use App\Models\User;
 
@@ -85,4 +87,28 @@ test('a person cannot hide their own view or a private one', function () {
 
     $this->actingAs($mine->user)->post(route('threads.views.hidden', $mine))->assertNotFound();
     $this->actingAs($mine->user)->post(route('threads.views.hidden', $private))->assertNotFound();
+});
+
+test('deleting an account keeps the views it shared and removes its personal ones', function () {
+    $maker = User::factory()->create(['password' => 'password']);
+    $shared = ThreadListView::factory()->shared()->for($maker)->create();
+    $personal = ThreadListView::factory()->for($maker)->create();
+
+    $this->actingAs($maker)->delete(route('account.destroy'), ['password' => 'password'])->assertRedirect('/');
+
+    expect($personal->fresh())->toBeNull()
+        ->and($shared->fresh()->user_id)->toBeNull();
+    $this->actingAs(User::factory()->create())->getJson(route('threads.list'))
+        ->assertJsonPath('views.0.id', $shared->id)
+        ->assertJsonPath('views.0.ownerName', 'a former teammate');
+});
+
+test('renaming a repository points saved views at the new slug', function () {
+    $repository = Repository::factory()->create(['slug' => 'acme/old']);
+    $view = ThreadListView::factory()->create(['repos' => ['acme/old', 'acme/docs']]);
+    $other = ThreadListView::factory()->create(['repos' => ['acme/docs']]);
+
+    expect(app(RenameRepositorySlug::class)->handle($repository, 'acme/new'))->toBeTrue()
+        ->and($view->fresh()->repos)->toBe(['acme/new', 'acme/docs'])
+        ->and($other->fresh()->repos)->toBe(['acme/docs']);
 });

@@ -86,6 +86,11 @@
                         "key": "acme/app",
                         "count": 1,
                         "workingCount": 0
+                    },
+                    {
+                        "key": "acme/web",
+                        "count": 1,
+                        "workingCount": 0
                     }
                 ]
             },

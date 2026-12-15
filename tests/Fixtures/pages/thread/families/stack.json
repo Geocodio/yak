@@ -338,7 +338,7 @@
                     {
                         "key": "acme/app",
                         "count": 1,
-                        "workingCount": 0
+                        "workingCount": 1
                     }
                 ]
             },

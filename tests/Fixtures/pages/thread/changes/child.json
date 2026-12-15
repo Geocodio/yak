@@ -151,6 +151,11 @@
                         "key": "acme/app",
                         "count": 1,
                         "workingCount": 0
+                    },
+                    {
+                        "key": "acme/widgets",
+                        "count": 1,
+                        "workingCount": 0
                     }
                 ]
             },

@@ -10,7 +10,8 @@ return new class extends Migration
     {
         Schema::create('thread_list_views', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            // A shared view belongs to the team: it outlives the account of the person who made it.
+            $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
             $table->string('name', 60);
             $table->string('filter', 32);
             $table->json('sources');

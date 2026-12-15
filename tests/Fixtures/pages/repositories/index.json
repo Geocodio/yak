@@ -235,6 +235,11 @@
                 ],
                 "repos": [
                     {
+                        "key": "acme/site",
+                        "count": 4,
+                        "workingCount": 1
+                    },
+                    {
                         "key": "acme/widgets",
                         "count": 4,
                         "workingCount": 1
@@ -429,6 +434,11 @@
                     }
                 ],
                 "repos": [
+                    {
+                        "key": "acme/site",
+                        "count": 4,
+                        "workingCount": 1
+                    },
                     {
                         "key": "acme/widgets",
                         "count": 4,

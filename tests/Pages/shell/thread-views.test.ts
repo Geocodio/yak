@@ -125,3 +125,24 @@ test('my own view offers to share it, and has no hide', async ({ yak, page }) =>
     await expect(page.getByTestId('thread-view-share-1')).toContainText('Share with the team');
     await expect(page.getByTestId('thread-view-hide-1')).toHaveCount(0);
 });
+
+test('a second Enter while the view is saving sends it once', async ({ yak, page }) => {
+    await openWithViews(yak, page, [mineView]);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    yak.answer('POST', '/threads/views', async () => {
+        await held;
+    });
+
+    await page.getByTestId('thread-view-new').click();
+    await page.getByTestId('thread-view-name').fill('Docs');
+    await page.getByTestId('thread-view-name').press('Enter');
+    await page.getByTestId('thread-view-name').press('Enter');
+    await yak.waitForSent('POST', '/threads/views');
+    release();
+
+    await expect(page.getByTestId('thread-view-name')).toHaveCount(0);
+    expect(yak.sentTo('POST', '/threads/views')).toHaveLength(1);
+});

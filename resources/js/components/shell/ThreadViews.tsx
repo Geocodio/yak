@@ -2,7 +2,7 @@ import { router } from '@inertiajs/react';
 import { Button, Checkbox, ConfirmDialog, Dialog, Field, Menu, TextInput, cn } from '@geocodio/console-ui';
 import type { MenuItemSpec } from '@geocodio/console-ui';
 import { EyeOff, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { isShowing, splitViews, type ListState } from '@/components/shell/savedViews';
 import { refreshThreadList } from '@/lib/threadStar';
 import { destroy, hidden, store, update } from '@/routes/threads/views';
@@ -19,12 +19,21 @@ function ViewNameDialog({ editing, current, hiddenViews, onClose }: { editing: E
     const [isShared, setIsShared] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [isSaving, setIsSaving] = useState(false);
+    // The state updates on the next render; the ref stops a second Enter pressed before that.
+    const isSendingRef = useRef(false);
 
     const save = () => {
+        if (isSendingRef.current || name.trim() === '') {
+            return;
+        }
+        isSendingRef.current = true;
         const options = {
             ...REQUEST,
             onStart: () => setIsSaving(true),
-            onFinish: () => setIsSaving(false),
+            onFinish: () => {
+                isSendingRef.current = false;
+                setIsSaving(false);
+            },
             onSuccess: () => {
                 refreshThreadList();
                 onClose();
@@ -44,7 +53,7 @@ function ViewNameDialog({ editing, current, hiddenViews, onClose }: { editing: E
             open={editing !== null}
             onOpenChange={(open) => !open && onClose()}
             title={renaming ? 'Rename view' : 'Save view'}
-            description={renaming?.isShared ? 'This view is shared with the team. The new name is for everyone.' : renaming ? undefined : 'Saves this tab and its filters under a name.'}
+            description={renaming?.isShared ? 'Shared with the team: the new name is for everyone.' : undefined}
             footer={
                 <>
                     <Button variant="secondary" onClick={onClose}>Cancel</Button>
@@ -58,9 +67,7 @@ function ViewNameDialog({ editing, current, hiddenViews, onClose }: { editing: E
                 className="flex flex-col gap-3"
                 onSubmit={(event) => {
                     event.preventDefault();
-                    if (name.trim() !== '') {
-                        save();
-                    }
+                    save();
                 }}
             >
                 <Field label="Name" error={error ?? undefined}>
@@ -162,7 +169,7 @@ export function ThreadViews({ views, current, onApply, onClear, canSave }: { vie
                 <button
                     type="button"
                     aria-label="Save view"
-                    title="Save this tab and its filters as a view"
+                    title="Save view"
                     onClick={() => setEditing({ kind: 'new' })}
                     className="inline-flex h-6 items-center gap-1 rounded-pill border border-dashed border-hair-strong px-1.5 text-[12px] text-muted hover:text-body"
                     data-testid="thread-view-new"

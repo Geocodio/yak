@@ -239,7 +239,7 @@
                     {
                         "key": "acme/website",
                         "count": 1,
-                        "workingCount": 0
+                        "workingCount": 1
                     }
                 ]
             },

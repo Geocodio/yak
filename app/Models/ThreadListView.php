@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * sharing it. Anyone can hide a shared view of somebody else for themselves.
  *
  * @property int $id
- * @property int $user_id
+ * @property ?int $user_id
  * @property string $name
  * @property string $filter
  * @property list<string> $sources
@@ -58,6 +58,16 @@ class ThreadListView extends Model
         return $this->belongsToMany(User::class, 'thread_list_view_hides')->withTimestamps();
     }
 
+    /**
+     * Points every saved view that filters on the old slug at the new one.
+     */
+    public static function renameRepo(string $oldSlug, string $newSlug): void
+    {
+        self::query()->whereJsonContains('repos', $oldSlug)->get()->each(function (self $view) use ($oldSlug, $newSlug): void {
+            $view->update(['repos' => array_values(array_unique(array_map(fn (string $repo): string => $repo === $oldSlug ? $newSlug : $repo, $view->repos)))]);
+        });
+    }
+
     public function isVisibleTo(User $user): bool
     {
         return $this->is_shared || $this->user_id === $user->id;
@@ -86,7 +96,7 @@ class ThreadListView extends Model
                 'repos' => $view->repos,
                 'isShared' => $view->is_shared,
                 'isMine' => $view->user_id === $user->id,
-                'ownerName' => (string) $view->user?->name,
+                'ownerName' => $view->user->name ?? 'a former teammate',
                 'isHidden' => in_array($view->id, $hidden, true),
             ])
             ->all());
