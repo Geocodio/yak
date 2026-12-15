@@ -49,4 +49,12 @@ describe('isPermissionAllowed', () => {
         expect(isPermissionAllowed('geolocation', APP, APP)).toBe(false);
         expect(isPermissionAllowed('notifications', '', APP)).toBe(false);
     });
+
+    it('allowsFullscreenForTheAppOriginAndItsPreviewHostsOnly', () => {
+        const suffix = 'preview.example.test';
+        expect(isPermissionAllowed('fullscreen', `${APP}/thread`, APP, suffix)).toBe(true);
+        expect(isPermissionAllowed('fullscreen', 'https://one.preview.example.test/', APP, suffix)).toBe(true);
+        expect(isPermissionAllowed('fullscreen', 'https://one.preview.example.test/', APP, null)).toBe(false);
+        expect(isPermissionAllowed('fullscreen', 'https://evil.example/', APP, suffix)).toBe(false);
+    });
 });

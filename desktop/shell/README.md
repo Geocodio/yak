@@ -85,6 +85,7 @@ Not yet run. These need your own account and Mac settings.
 - [ ] The Open at login switch in Yak Quick and System Settings, Login Items agree.
 - [ ] Three signed-out tabs restored at once all sign in.
 - [ ] Every Cmd key in the app menu (`src/main/menu.ts`) does what its label says.
+- [ ] A walkthrough video's fullscreen button fills the screen, and Escape returns to the tab.
 - [ ] Cmd+W on the last tab hides the window, and the Dock icon brings it back.
 - [ ] A thread that needs you gets a dot in its tab.
 - [ ] "Restart to update" appears when an update is ready.

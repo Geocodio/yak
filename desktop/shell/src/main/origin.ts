@@ -17,9 +17,14 @@ export function isSafeExternalUrl(url: string): boolean {
     }
 }
 
+import { decideLink } from './links/linkRules';
+
 const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write', 'notifications']);
 
-/** Deny by default; two permissions, same-origin requesters only. */
-export function isPermissionAllowed(permission: string, requestingUrl: string, appUrl: string): boolean {
+/** Deny by default; two permissions for the app origin only, and fullscreen also for the installation's preview hosts. */
+export function isPermissionAllowed(permission: string, requestingUrl: string, appUrl: string, previewHostSuffix: string | null = null): boolean {
+    if (permission === 'fullscreen') {
+        return decideLink(requestingUrl, { origin: appUrl, previewHostSuffix }) !== 'external';
+    }
     return ALLOWED_PERMISSIONS.has(permission) && isSameOrigin(requestingUrl, appUrl);
 }
