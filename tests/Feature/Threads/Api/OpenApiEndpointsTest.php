@@ -37,22 +37,22 @@ beforeEach(function (): void {
 
 afterEach(fn () => File::deleteDirectory($this->tempDir));
 
-const GEOCODE_SPEC = <<<'YAML'
+const WIDGETS_SPEC = <<<'YAML'
 openapi: 3.0.3
 servers:
   - url: https://api.example.com/v2
 paths:
-  /geocode:
+  /widgets:
     parameters:
       - $ref: '#/components/parameters/ApiKey'
     get:
-      summary: Geocode an address
+      summary: List widgets
       parameters:
         - name: q
           in: query
           required: true
-          description: The address.
-          schema: { type: string, minLength: 3, example: 1 Main St }
+          description: The search text.
+          schema: { type: string, minLength: 3, example: red }
         - name: fields
           in: query
           explode: false
@@ -114,14 +114,14 @@ components:
         owner:
           type: object
           properties:
-            address:
+            contact:
               type: object
               properties:
-                street: { type: string }
-                geo:
+                label: { type: string }
+                place:
                   type: object
                   properties:
-                    lat: { type: number }
+                    width: { type: number }
     Node:
       type: object
       properties:
@@ -133,11 +133,11 @@ components:
           schema: { $ref: '#/components/schemas/Widget' }
 YAML;
 
-function geocodeSpec(): string
+function widgetsSpec(): string
 {
     $fields = implode(', ', array_map(fn (int $number): string => "field_{$number}", range(1, 114)));
 
-    return str_replace('__FIELDS__', $fields, GEOCODE_SPEC);
+    return str_replace('__FIELDS__', $fields, WIDGETS_SPEC);
 }
 
 function endpointNamed(array $answer, string $method, string $path): array
@@ -146,20 +146,20 @@ function endpointNamed(array $answer, string $method, string $path): array
 }
 
 it('reads a YAML file with references, path-level parameters, enums, lists and the path of the first server', function () {
-    ($this->write)('openapi.yml', geocodeSpec());
+    ($this->write)('openapi.yml', widgetsSpec());
 
     $answer = ($this->endpoints)();
-    $geocode = endpointNamed($answer, 'GET', '/v2/geocode');
-    $parameters = collect($geocode['parameters'])->keyBy('name');
+    $widgets = endpointNamed($answer, 'GET', '/v2/widgets');
+    $parameters = collect($widgets['parameters'])->keyBy('name');
 
     expect($answer['state'])->toBe('ready')
         ->and($answer['file'])->toBe('openapi.yml')
         ->and($answer['error'])->toBeNull()
-        ->and($geocode['summary'])->toBe('Geocode an address')
+        ->and($widgets['summary'])->toBe('List widgets')
         ->and($parameters->keys()->all())->toBe(['X-Trace', 'q', 'fields', 'tags', 'format'])
         ->and($parameters['X-Trace']['in'])->toBe('header')
-        ->and($parameters['q'])->toMatchArray(['isRequired' => true, 'description' => 'The address.', 'isList' => false, 'isRepeated' => false, 'options' => []])
-        ->and($parameters['q']['hint'])->toBe('string, shortest 3, example 1 Main St')
+        ->and($parameters['q'])->toMatchArray(['isRequired' => true, 'description' => 'The search text.', 'isList' => false, 'isRepeated' => false, 'options' => []])
+        ->and($parameters['q']['hint'])->toBe('string, shortest 3, example red')
         ->and($parameters['format'])->toMatchArray(['options' => ['json', 'xml'], 'isRequired' => false])
         ->and($parameters['format']['hint'])->toBe('string, default json')
         ->and($parameters['tags'])->toMatchArray(['isList' => false, 'isRepeated' => true, 'options' => ['a', 'b']])
@@ -171,7 +171,7 @@ it('reads a YAML file with references, path-level parameters, enums, lists and t
 });
 
 it('adds path parameters as required rows and resolves a referenced body', function () {
-    ($this->write)('openapi.yml', geocodeSpec());
+    ($this->write)('openapi.yml', widgetsSpec());
 
     $widget = endpointNamed(($this->endpoints)(), 'PUT', '/v2/widgets/{id}');
 
@@ -184,14 +184,14 @@ it('adds path parameters as required rows and resolves a referenced body', funct
 });
 
 it('builds a skeleton three levels deep and stops at what is deeper', function () {
-    ($this->write)('openapi.yml', geocodeSpec());
+    ($this->write)('openapi.yml', widgetsSpec());
 
     $example = endpointNamed(($this->endpoints)(), 'PUT', '/v2/widgets/{id}')['bodyExamples'][0]['value'];
 
     expect(json_decode($example, true))->toBe([
         'name' => '',
         'size' => 0,
-        'owner' => ['address' => ['street' => '', 'geo' => []]],
+        'owner' => ['contact' => ['label' => '', 'place' => []]],
     ]);
 });
 
@@ -220,7 +220,7 @@ YAML);
 });
 
 it('lists every named body example in file order and never multipart', function () {
-    ($this->write)('openapi.yml', geocodeSpec());
+    ($this->write)('openapi.yml', widgetsSpec());
 
     $answer = ($this->endpoints)();
     $mixed = endpointNamed($answer, 'POST', '/v2/mixed');
@@ -323,14 +323,14 @@ it('answers invalid for a file over 5 MB without reading it into the answer', fu
 });
 
 it('marks an operation as changed only when it differs from the file at the merge base, references resolved', function () {
-    ($this->write)('openapi.yml', geocodeSpec());
+    ($this->write)('openapi.yml', widgetsSpec());
     ($this->mergeBase)(($this->commit)());
 
     $unchanged = ($this->endpoints)();
     expect(collect($unchanged['endpoints'])->pluck('isChanged')->unique()->all())->toBe([false]);
 
     // A schema that one operation reaches through a reference, a new parameter, and a new endpoint.
-    $changed = str_replace('size: { type: integer }', 'size: { type: string }', geocodeSpec());
+    $changed = str_replace('size: { type: integer }', 'size: { type: string }', widgetsSpec());
     $changed = str_replace("        - name: format\n", "        - name: extra\n          in: query\n          schema: { type: string }\n        - name: format\n", $changed);
     $changed .= '';
     $changed = str_replace("  /uploads:\n", "  /fresh:\n    get:\n      summary: New\n  /uploads:\n", $changed);
@@ -340,7 +340,7 @@ it('marks an operation as changed only when it differs from the file at the merg
     $flags = collect($answer['endpoints'])->mapWithKeys(fn (array $endpoint): array => ["{$endpoint['method']} {$endpoint['path']}" => $endpoint['isChanged']])->all();
 
     expect($flags)->toBe([
-        'GET /v2/geocode' => true,
+        'GET /v2/widgets' => true,
         'PUT /v2/widgets/{id}' => true,
         'GET /v2/fresh' => true,
         'POST /v2/uploads' => false,
@@ -384,7 +384,7 @@ it('marks nothing as changed for a new file, without a diff and when the base fi
 it('never wakes a sandbox that is not running', function (ThreadSandboxState $state) {
     $this->thread->forceFill(['sandbox_state' => $state])->save();
     $this->git->calls = [];
-    ($this->write)('openapi.yml', geocodeSpec());
+    ($this->write)('openapi.yml', widgetsSpec());
 
     expect(($this->endpoints)())->toBe(['state' => 'asleep', 'file' => null, 'error' => null, 'isCut' => false, 'endpoints' => []])
         ->and($this->git->calls)->toBe([]);
@@ -392,7 +392,7 @@ it('never wakes a sandbox that is not running', function (ThreadSandboxState $st
 
 it('runs every read in the sandbox under a time limit', function () {
     ($this->manifest)();
-    ($this->write)('openapi.yml', geocodeSpec());
+    ($this->write)('openapi.yml', widgetsSpec());
     ($this->mergeBase)(($this->commit)());
     $this->git->calls = [];
 
@@ -417,7 +417,7 @@ it('answers invalid with a sentence when the read hits its limit', function () {
 });
 
 it('answers the same for the same files again', function () {
-    ($this->write)('openapi.yml', geocodeSpec());
+    ($this->write)('openapi.yml', widgetsSpec());
 
     expect(($this->endpoints)())->toBe(($this->endpoints)());
 });
@@ -567,7 +567,7 @@ it('reads a 5 MB file of maps within a memory bound', function () {
 });
 
 it('gives the same answer for the same files in two threads and another for another merge base', function () {
-    ($this->write)('openapi.yml', geocodeSpec());
+    ($this->write)('openapi.yml', widgetsSpec());
     $first = ($this->commit)();
     ($this->mergeBase)($first);
     $answer = ($this->endpoints)();
@@ -576,12 +576,12 @@ it('gives the same answer for the same files in two threads and another for anot
 
     expect(app(OpenApiEndpoints::class)->for($other))->toBe($answer);
 
-    ($this->write)('openapi.yml', str_replace('summary: Geocode an address', 'summary: Geocode', geocodeSpec()));
+    ($this->write)('openapi.yml', str_replace('summary: List widgets', 'summary: List', widgetsSpec()));
     $second = ($this->commit)();
     ThreadDiff::query()->where('thread_id', $this->thread->id)->update(['base_sha' => $second]);
 
     expect(collect(($this->endpoints)()['endpoints'])->pluck('isChanged')->unique()->all())->toBe([false])
-        ->and(collect(app(OpenApiEndpoints::class)->for($other)['endpoints'])->pluck('isChanged', 'path')['/v2/geocode'])->toBeTrue();
+        ->and(collect(app(OpenApiEndpoints::class)->for($other)['endpoints'])->pluck('isChanged', 'path')['/v2/widgets'])->toBeTrue();
 });
 
 it('reads servers and variables that are not what they should be', function (mixed $servers) {

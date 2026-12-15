@@ -218,16 +218,16 @@ class ThreadPreviewDevServer
 
             if ($probe->successful()) {
                 $this->remember($thread, 'ready', port: $manifest->defaultPort());
-                $this->captureLog($thread, $manifest);
+                $this->captureLog($thread);
 
                 return;
             }
 
-            $this->captureLog($thread, $manifest, $this->probeLine($manifest, $probe, $attempt));
+            $this->captureLog($thread, $this->probeLine($manifest, $probe, $attempt));
             Sleep::for(1)->second();
         } while (now()->lessThan($deadline));
 
-        $this->captureLog($thread, $manifest, $this->probeLine($manifest, $probe, $attempt));
+        $this->captureLog($thread, $this->probeLine($manifest, $probe, $attempt));
         $this->remember($thread, 'failing', trim($probe->errorOutput() . "\n" . $probe->output()) ?: 'The dev server never answered the health probe.');
     }
 
@@ -249,22 +249,19 @@ class ThreadPreviewDevServer
 
     /**
      * Saves the dev server log tail, with an optional status line after it, for the waking card. An app
-     * can log a query string, so with test keys in the manifest the stored keys are removed from the tail.
+     * can log a query string, so the stored test keys are removed from the tail, whether or not the manifest names keys.
      * When they cannot be read the tail is replaced by one line that says so: it is never shown unchecked.
      */
-    private function captureLog(Thread $thread, PreviewManifest $manifest, ?string $statusLine = null): void
+    private function captureLog(Thread $thread, ?string $statusLine = null): void
     {
         $output = rtrim($this->sandboxes->exec($thread, ['tail', '-n', (string) self::LOG_LINES, self::LOG_PATH])->output());
 
-        if ($manifest->hasTestKeys()) {
-            try {
-                // The stored keys go first: the general patterns could otherwise replace a part of a key and leave the rest readable.
-                $output = SecretRedactor::redactExact($output, array_merge([], ...array_map(SecretRedactor::forms(...), app(ApiTestKey::class)->allStored($thread))));
-            } catch (TestKeyUnavailable|SandboxCommandFailed) {
-                $output = 'The log is not shown: the test keys could not be read to hide them.';
-            }
-        } else {
-            $output = SecretRedactor::redact($output);
+        try {
+            // The stored keys go first: the general patterns could otherwise replace a part of a key and leave the rest readable.
+            // A branch switch can leave key files behind, so they are read whether or not this manifest names keys.
+            $output = SecretRedactor::redactExact($output, array_merge([], ...array_map(SecretRedactor::forms(...), app(ApiTestKey::class)->allStored($thread))));
+        } catch (TestKeyUnavailable|SandboxCommandFailed) {
+            $output = 'The log is not shown: the test keys could not be read to hide them.';
         }
 
         $lines = $output === '' ? [] : array_slice(explode("\n", $output), -self::LOG_LINES);

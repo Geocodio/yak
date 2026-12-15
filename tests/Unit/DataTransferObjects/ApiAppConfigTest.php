@@ -11,7 +11,7 @@ const API_BLOCK = <<<'YAML'
   openapi: resources/openapi.yml
   base_path: /v2
   test_keys:
-    - label: Geocoding key
+    - label: Widgets key
       command: docker compose exec -T app php artisan app:test-key
       in: query
       name: api_key
@@ -41,8 +41,8 @@ it('parses the full block into the implicit default app', function () {
     expect($api->openApiPath)->toBe('resources/openapi.yml')
         ->and($api->basePath)->toBe('/v2')
         ->and($api->testKeys)->toHaveCount(2)
-        ->and($api->testKey('Geocoding key')->placement)->toBe('query')
-        ->and($api->testKey('Geocoding key')->name)->toBe('api_key')
+        ->and($api->testKey('Widgets key')->placement)->toBe('query')
+        ->and($api->testKey('Widgets key')->name)->toBe('api_key')
         ->and($api->testKey('Lists key')->name)->toBeNull()
         ->and($api->testKey('Nope'))->toBeNull()
         ->and($manifest->toArray()['api'])->toBe($result['data']['api'])

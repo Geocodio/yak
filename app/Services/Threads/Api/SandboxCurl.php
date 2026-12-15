@@ -33,7 +33,17 @@ class SandboxCurl
 
     private const MAXIMUM_URL_BYTES = 65536;
 
-    private const GRACE_SECONDS = 5;
+    /** Host seconds beyond curl's own limit before the send exec is given up. */
+    public const GRACE_SECONDS = 5;
+
+    /** Host seconds for putting the body in the sandbox. */
+    public const PREPARE_SECONDS = 10;
+
+    /** Host seconds for reading the answer back. */
+    public const READ_SECONDS = 15;
+
+    /** Host seconds for stopping a call and removing its directory. */
+    public const STOP_SECONDS = 10;
 
     private const CALL_ID = '/\A[A-Za-z0-9-]{1,64}\z/D';
 
@@ -143,7 +153,7 @@ BASH;
         try {
             if ($input->body !== '') {
                 try {
-                    $prepared = $this->run($thread, 'prepare', 'umask 077; mkdir -p "$1" "$1/$2" && cat > "$1/$2/request-body"', [$this->directory, $callId], $input->body);
+                    $prepared = $this->run($thread, 'prepare', 'umask 077; mkdir -p "$1" "$1/$2" && cat > "$1/$2/request-body"', [$this->directory, $callId], $input->body, self::PREPARE_SECONDS);
                 } catch (ProcessTimedOutException|SandboxCommandFailed) {
                     throw new ApiRequestNotSent('Sandbox prepare request failed: the sandbox did not take the body.');
                 }
@@ -168,10 +178,10 @@ BASH;
     }
 
     /** Marks the call as canceled and stops its curl. A cancel that comes before the send made its directory makes it, so the send then does not run. */
-    public function cancel(Thread $thread, string $callId): void
+    public function cancel(Thread $thread, string $callId, int $stopSeconds = self::STOP_SECONDS): void
     {
         $this->assertCallId($callId);
-        $this->stop($thread, $callId, 'cancel');
+        $this->stop($thread, $callId, 'cancel', $stopSeconds);
     }
 
     private function assertCallId(string $callId): void
@@ -182,16 +192,16 @@ BASH;
     }
 
     /** The sandbox may be gone by now; then so is the directory. */
-    private function stop(Thread $thread, string $callId, string $mode): void
+    private function stop(Thread $thread, string $callId, string $mode, int $seconds = self::STOP_SECONDS): void
     {
         try {
-            $this->run($thread, 'stop', self::STOP_SCRIPT, [$this->directory, $callId, $mode], null, 15);
+            $this->run($thread, 'stop', self::STOP_SCRIPT, [$this->directory, $callId, $mode], null, $seconds);
         } catch (SandboxCommandFailed|ProcessTimedOutException) {
         }
     }
 
     /** @param  list<string>  $arguments */
-    private function run(Thread $thread, string $operation, string $script, array $arguments, #[\SensitiveParameter] ?string $stdin = null, ?int $timeout = 30): ProcessResult
+    private function run(Thread $thread, string $operation, string $script, array $arguments, #[\SensitiveParameter] ?string $stdin = null, int $timeout = self::READ_SECONDS): ProcessResult
     {
         return $this->sandboxes->exec($thread, ['bash', '-c', $script, "yak-api-{$operation}", ...$arguments], $stdin, [], $timeout);
     }

@@ -163,7 +163,7 @@ it('fails waiting and sending rows when the thread closes', function () {
     $waiting = $this->requests->send($thread, apiInput(), $this->person, 'waiting');
     $sending = apiRow($thread, ApiResponseState::Sending, ['method' => 'POST']);
 
-    $this->mock(SandboxCurl::class)->shouldReceive('cancel')->once()->with(Mockery::type(Thread::class), $sending->public_id)->andThrow(new RuntimeException('sandbox gone'));
+    $this->mock(SandboxCurl::class)->shouldReceive('cancel')->once()->with(Mockery::type(Thread::class), $sending->public_id, 5)->andThrow(new RuntimeException('sandbox gone'));
 
     app(ThreadCloser::class)->close($thread->fresh(), 'manual');
 
@@ -188,7 +188,7 @@ it('ends every row and still stops curl when closing cannot broadcast', function
     $queued = apiRow($thread, ApiResponseState::Queued);
     $sending = apiRow($thread, ApiResponseState::Sending);
     $this->mock(ThreadEventPublisher::class)->shouldReceive('append')->andThrow(new RuntimeException('redis down'));
-    $this->mock(SandboxCurl::class)->shouldReceive('cancel')->once()->with(Mockery::type(Thread::class), $sending->public_id);
+    $this->mock(SandboxCurl::class)->shouldReceive('cancel')->once()->with(Mockery::type(Thread::class), $sending->public_id, 5);
 
     app(ApiRequests::class)->failForClosedThread($thread);
 

@@ -423,3 +423,16 @@ it('treats an empty request id as none', function () {
 
     expect(ThreadApiRequest::count())->toBe(1);
 });
+
+it('stores the name of the default app when a send names no app', function () {
+    $thread = apiThread(['apps' => [
+        ['name' => 'web', 'default' => true, 'port' => 3000],
+        ['name' => 'api', 'port' => 4000],
+    ], 'api' => null]);
+    $thread->forceFill(['owner_user_id' => $this->owner->id])->save();
+    $payload = array_diff_key(($this->payload)(['keyLabel' => null]), ['app' => true]);
+
+    $id = $this->actingAs($this->owner)->postJson(route('threads.api-requests.store', $thread), $payload)->assertCreated()->json('requestId');
+
+    expect(ThreadApiRequest::query()->where('public_id', $id)->value('app'))->toBe('web');
+});

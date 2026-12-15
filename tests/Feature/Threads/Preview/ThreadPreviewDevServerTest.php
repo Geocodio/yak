@@ -52,7 +52,9 @@ it('runs cold_start in the background and becomes ready once the probe answers',
     queueSandboxOutput('', 7);
     queueSandboxOutput("booting\n");
     queueSandboxOutput('');
+    queueSandboxOutput('');
     queueSandboxOutput("listening\n");
+    queueSandboxOutput('');
 
     app(ThreadPreviewDevServer::class)->runColdStart($thread);
 
@@ -69,10 +71,13 @@ it('saves the log tail after every failed probe so the waking card shows live ou
     queueSandboxOutput('');
     queueSandboxOutput('', 7);
     queueSandboxOutput("booting\n");
+    queueSandboxOutput('');
     queueSandboxOutput('', 7);
     queueSandboxOutput("booting\ncompiling\n");
     queueSandboxOutput('');
+    queueSandboxOutput('');
     queueSandboxOutput("listening\n");
+    queueSandboxOutput('');
 
     app(ThreadPreviewDevServer::class)->runColdStart($thread);
 
@@ -90,8 +95,10 @@ it('ends the log tail with the failed health check so the waking card shows what
     foreach ([1, 2] as $attempt) {
         app(SandboxManager::class)->queueExecResult(Process::result(errorOutput: "curl: (56) Recv failure: Connection reset by peer\n", exitCode: 56));
         queueSandboxOutput("Container app-1 Running\n");
+        queueSandboxOutput('');
     }
     queueSandboxOutput("Container app-1 Running\n");
+    queueSandboxOutput('');
 
     app(ThreadPreviewDevServer::class)->runColdStart($thread);
 
@@ -255,18 +262,18 @@ it('replaces the log tail with one line when the stored test keys cannot be read
     expect(app(ThreadPreviewDevServer::class)->logTail($thread))->toBe(['The log is not shown: the test keys could not be read to hide them.']);
 });
 
-it('reads no test keys for a log of a manifest without them', function () {
+it('removes stored test keys from the log of a manifest that names none', function () {
     Sleep::fake();
     $thread = previewSandboxThread();
     queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\n");
     queueSandboxOutput('');
     queueSandboxOutput('');
-    queueSandboxOutput('log line');
+    queueSandboxOutput('GET /x?k=left-over-key-123 200');
+    queueSandboxOutput(base64_encode('left-over-key-123') . "\n");
 
     app(ThreadPreviewDevServer::class)->runColdStart($thread);
 
-    expect(app(ThreadPreviewDevServer::class)->logTail($thread))->toBe(['log line'])
-        ->and(app(SandboxManager::class)->calls)->toHaveCount(4);
+    expect(app(ThreadPreviewDevServer::class)->logTail($thread))->toBe(['GET /x?k=[redacted] 200']);
 });
 
 it('removes a stored key before the general patterns can take a piece of it', function () {

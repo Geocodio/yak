@@ -7,6 +7,7 @@ use App\DataTransferObjects\ApiRequestInput;
 use App\DataTransferObjects\PreviewManifest;
 use App\Enums\ApiRequestSender;
 use App\Enums\ApiResponseState;
+use App\Enums\ThreadSandboxState;
 use App\Exceptions\ApiRequestNotSent;
 use App\Exceptions\ApiRequestRefused;
 use App\Exceptions\SandboxCommandFailed;
@@ -34,16 +35,22 @@ use Throwable;
  *
  * Time budget of one run: the job may take 340 seconds (the worker allows 360). A request gets the limit of its
  * sender, 300 seconds for a person and 100 for Claude, but never more than what is left of the 340 after the steps
- * before curl and a reserve of 40 seconds for the calls around curl. A key that exists costs one read; a key that is
- * made can cost up to about 215 seconds (a read of 20, a wait for the lock of 90, a second read of 20, the command
- * with 65 including the host's reserve of 5, and a store of 20). Reading every stored key to redact the answer
- * follows and may take up to 20 seconds more. The code fingerprint comes next and may take up to 35 seconds (10
- * waiting for another fingerprint of the thread, 20 for its own work and 5 of the host's reserve:
- * `CodeFingerprint::LOCK_WAIT_SECONDS` and `TIMEOUT_SECONDS`). The worst case before curl is 270 seconds, which
- * leaves a person's request 30 seconds. A failure or a timeout of the fingerprint gives no value, the response
- * keeps none, and the request goes on. A person's request has its 300 seconds when no key was made and the
- * fingerprint was quick, and the sentence for a timeout names the seconds that were used. A worker that is killed
- * leaves the row to the sweep, which ends rows that are still sending after 400 seconds.
+ * before curl and a reserve of 40 seconds for the calls around curl: the host's grace for the send exec (5), putting
+ * the body in the sandbox (10), reading the answer (15) and stopping the call (10), that is
+ * `SandboxCurl::GRACE_SECONDS`, `PREPARE_SECONDS`, `READ_SECONDS` and `STOP_SECONDS`.
+ *
+ * The steps before curl, in order: the preview settings are read only when they are not cached, with a limit of 20
+ * seconds (25 for the host). A key that exists costs one read; a key that is made can cost up to about 215 seconds
+ * (a read of 20, a wait for the lock of 90, a second read of 20, the command with 65 including the host's reserve of
+ * 5, and a store of 20). Reading every stored key to redact the answer follows and may take up to 20 seconds more.
+ * The code fingerprint comes next and may take up to 35 seconds (10 waiting for another fingerprint of the thread,
+ * 20 for its own work and 5 of the host's reserve: `CodeFingerprint::LOCK_WAIT_SECONDS` and `TIMEOUT_SECONDS`).
+ * Without the settings read the worst case before curl is 270 seconds, which leaves a person's request 30 seconds;
+ * with it the worst case is 295 and less than the minimum of 10 seconds is left, so the row ends with a sentence and
+ * nothing is sent. A failure or a timeout of the fingerprint gives no value, the response keeps none, and the request
+ * goes on. A person's request has its 300 seconds when the steps were quick, and the sentence for a timeout names the
+ * seconds that were used. A worker that is killed leaves the row to the sweep, which ends rows that are still sending
+ * after 400 seconds.
  */
 class SendApiRequestJob implements ShouldQueue
 {
@@ -82,6 +89,12 @@ class SendApiRequestJob implements ShouldQueue
 
         $requests->publishQuietly($thread);
 
+        if ($thread->refresh()->sandbox_state !== ThreadSandboxState::Running) {
+            $this->waitForSandbox($requests, $thread, $response);
+
+            return;
+        }
+
         try {
             $outcome = $this->send($requests, $thread, $response, $startedAt);
         } catch (ApiRequestNotSent) {
@@ -117,11 +130,29 @@ class SendApiRequestJob implements ShouldQueue
         $requests->publishQuietly($thread);
     }
 
-    /** The row must not stay sending: a second failure is left to the sweep. */
-    private function failQuietly(ApiRequests $requests, ThreadApiResponse $response, string $sentence): void
+    /** The sandbox went to sleep between the queue and the claim: the row waits for it like a new one, or ends with a sentence. */
+    private function waitForSandbox(ApiRequests $requests, Thread $thread, ThreadApiResponse $response): void
     {
         try {
-            $requests->conclude($response, ApiResponseState::Sending, ApiResponseState::Failed, ['error' => $sentence], trim: false);
+            if ($requests->returnToWaiting($response)) {
+                $requests->advance($thread);
+            }
+        } catch (Throwable $exception) {
+            Log::warning('An API request could not wait for its sandbox.', ['exception' => $exception::class, 'responseId' => $response->id]);
+
+            foreach ([ApiResponseState::Waiting, ApiResponseState::Sending] as $state) {
+                $this->failQuietly($requests, $response, 'The sandbox was asleep, so the request was not sent.', $state);
+            }
+        }
+
+        $requests->publishQuietly($thread);
+    }
+
+    /** The row must not stay sending: a second failure is left to the sweep. */
+    private function failQuietly(ApiRequests $requests, ThreadApiResponse $response, string $sentence, ApiResponseState $from = ApiResponseState::Sending): void
+    {
+        try {
+            $requests->conclude($response, $from, ApiResponseState::Failed, ['error' => $sentence], trim: false);
         } catch (Throwable $exception) {
             Log::warning('An API request could not be ended.', ['exception' => $exception::class, 'responseId' => $response->id]);
         }
@@ -132,9 +163,14 @@ class SendApiRequestJob implements ShouldQueue
      */
     private function send(ApiRequests $requests, Thread $thread, ThreadApiResponse $response, int $startedAt): ApiCallResult|array|null
     {
-        $manifest = app(ThreadPreviewDevServer::class)->cachedManifest($thread) ?? app(ThreadPreviewManifestReader::class)->read($thread)->manifest;
+        $manifest = app(ThreadPreviewDevServer::class)->cachedManifest($thread) ?? app(ThreadPreviewManifestReader::class)->read($thread, 20)->manifest;
         $apiRequest = $response->request;
         $previewApp = $manifest?->app($apiRequest->app ?? 'default');
+
+        // A request stored before the manifest declared apps carries the name `default`; it belongs to the default app.
+        if ($previewApp === null && $manifest !== null && ($apiRequest->app ?? 'default') === 'default') {
+            $previewApp = $manifest->app(null);
+        }
 
         if ($manifest === null || $previewApp === null) {
             return ['The app of this request is not in the preview settings of this branch.', false];
@@ -169,7 +205,7 @@ class SendApiRequestJob implements ShouldQueue
         $seconds = $this->seconds = $this->secondsFor($response, $startedAt);
 
         if ($seconds < self::MINIMUM_SECONDS) {
-            return ['Making the test key took too long to send the request.', false];
+            return ['Preparing the request took too long, so it was not sent.', false];
         }
 
         $input = ApiRequestInput::fromArray([
@@ -242,7 +278,7 @@ class SendApiRequestJob implements ShouldQueue
             'body_bytes' => $result->bodyBytes,
             'cut_bytes' => $result->isBodyCut && $result->body !== null ? max(0, $result->bodyBytes - strlen($result->body)) : 0,
             'is_body_cut' => $result->isBodyCut,
-            'content_type' => $result->contentType === null ? null : mb_substr($result->contentType, 0, 255),
+            'content_type' => $result->contentType === null ? null : mb_substr(mb_scrub($result->contentType), 0, 255),
             'duration_ms' => $result->durationMilliseconds,
             'error' => $error,
         ]);

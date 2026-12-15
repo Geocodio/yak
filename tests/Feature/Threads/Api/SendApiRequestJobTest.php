@@ -1,7 +1,9 @@
 <?php
 
 use App\DataTransferObjects\ApiCallResult;
+use App\DataTransferObjects\PreviewWakeOutcome;
 use App\Enums\ApiResponseState;
+use App\Enums\ThreadSandboxState;
 use App\Exceptions\ApiRequestNotSent;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\TestKeyUnavailable;
@@ -10,7 +12,10 @@ use App\Models\ThreadApiResponse;
 use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Api\ApiTestKey;
 use App\Services\Threads\Api\SandboxCurl;
+use App\Services\Threads\Api\TimeLimit;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewHosts;
+use App\Services\Threads\Preview\ThreadPreviewWaker;
 use App\Services\Threads\ThreadEventPublisher;
 use App\Support\PreviewHost;
 use Illuminate\Support\Facades\Process;
@@ -244,6 +249,7 @@ it('does nothing for a row that is gone or ended', function () {
 });
 
 it('leaves the request only what is left of the job time after making a key', function (int $keySeconds, ?int $expected) {
+    $this->freezeTime();
     $response = apiRow($this->thread, ApiResponseState::Queued, ['key_label' => 'Main']);
     $this->keys->shouldReceive('value')->andReturnUsing(function () use ($keySeconds) {
         $this->travel($keySeconds)->seconds();
@@ -261,3 +267,76 @@ it('leaves the request only what is left of the job time after making a key', fu
 
     expect($response->fresh()->state)->toBe($expected === null ? ApiResponseState::Failed : ApiResponseState::Answered);
 })->with([[0, 300], [170, 130], [295, null]]);
+
+it('ends a send that ran out of time before curl with a sentence about the preparation', function () {
+    $this->freezeTime();
+    $response = apiRow($this->thread, ApiResponseState::Queued, ['key_label' => 'Main']);
+    $this->keys->shouldReceive('value')->andReturnUsing(function () {
+        $this->travel(295)->seconds();
+
+        return TEST_KEY;
+    });
+    $this->curl->shouldNotReceive('send');
+
+    ($this->run)($response);
+
+    expect($response->fresh()->error)->toBe('Preparing the request took too long, so it was not sent.');
+});
+
+it('reads the preview settings under a time limit when they are not cached', function () {
+    $thread = previewSandboxThread();
+    $response = apiRow($thread, ApiResponseState::Queued, [], ['thread_id' => $thread->id]);
+    $sandbox = app(SandboxManager::class);
+    queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\n");
+    $this->curl->shouldReceive('send')->once()->andReturn(answered());
+
+    ($this->run)($response);
+
+    $first = collect($sandbox->calls)->firstWhere('operation', 'exec');
+
+    expect($response->fresh()->error)->toBeNull()->and($response->fresh()->state)->toBe(ApiResponseState::Answered)
+        ->and($first['arguments']['command'][2])->toBe(TimeLimit::SCRIPT)
+        ->and($first['arguments']['command'][5])->toBe('cat')
+        ->and($first['arguments']['timeout'])->toBe(TimeLimit::hostSeconds(20));
+});
+
+it('sends to the default app when a request of an older send stored the name default', function () {
+    $thread = apiThread(['apps' => [['name' => 'web', 'default' => true, 'port' => 3100], ['name' => 'api', 'port' => 4000]], 'api' => null]);
+    $response = apiRow($thread, ApiResponseState::Queued, [], ['app' => 'default']);
+    $this->curl->shouldReceive('send')->once()->withArgs(fn ($t, $id, $port) => $port === 3100)->andReturn(answered());
+
+    ($this->run)($response);
+
+    expect($response->fresh()->state)->toBe(ApiResponseState::Answered);
+});
+
+it('puts a claimed row back to waiting when the sandbox is not running, and asks the waker', function () {
+    $this->thread->forceFill(['sandbox_state' => ThreadSandboxState::Paused])->save();
+    $response = apiRow($this->thread, ApiResponseState::Queued);
+    wakerAnswers(PreviewWakeOutcome::waking());
+    $this->curl->shouldNotReceive('send');
+
+    ($this->run)($response);
+
+    expect($response->fresh()->state)->toBe(ApiResponseState::Waiting)->and($response->fresh()->error)->toBeNull();
+});
+
+it('ends a claimed row with a sentence when the sandbox is asleep and cannot be woken', function () {
+    $this->thread->forceFill(['sandbox_state' => ThreadSandboxState::Stopped])->save();
+    $response = apiRow($this->thread, ApiResponseState::Queued);
+    $this->mock(ThreadPreviewWaker::class)->shouldReceive('wake')->andThrow(new RuntimeException('no host'));
+    $this->curl->shouldNotReceive('send');
+
+    ($this->run)($response);
+
+    expect($response->fresh()->state)->toBe(ApiResponseState::Failed)->and($response->fresh()->error)->toBe('The sandbox was asleep, so the request was not sent.');
+});
+
+it('stores a Content-Type that is not valid UTF-8 as text', function () {
+    $response = apiRow($this->thread, ApiResponseState::Queued);
+    $this->curl->shouldReceive('send')->once()->andReturn(answered(['contentType' => "text/plain; x=\xFF\xFE"]));
+
+    ($this->run)($response);
+
+    expect($response->fresh()->state)->toBe(ApiResponseState::Answered)->and($response->fresh()->content_type)->toBe('text/plain; x=??');
+});

@@ -4,6 +4,7 @@ use App\DataTransferObjects\ApiRequestInput;
 use App\DataTransferObjects\ApiTestKeyConfig;
 use App\Exceptions\ApiRequestNotSent;
 use App\Exceptions\SandboxCommandFailed;
+use App\Jobs\Threads\SendApiRequestJob;
 use App\Models\Thread;
 use App\Services\Threads\Api\SandboxCurl;
 use App\Services\Threads\FakeSandboxManager;
@@ -25,9 +26,13 @@ class LocalCurlSandbox extends FakeSandboxManager
 
     public ?string $failOperation = null;
 
+    /** @var array<string, int|null> the host timeout of the last command of each operation */
+    public array $timeouts = [];
+
     public function exec(Thread $thread, array $command, #[SensitiveParameter] ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResultContract
     {
         $this->commands[] = implode(' ', $command);
+        $this->timeouts[substr((string) ($command[3] ?? ''), strlen('yak-api-'))] = $timeout;
 
         if ($this->failOperation !== null && ($command[3] ?? '') === "yak-api-{$this->failOperation}") {
             throw SandboxCommandFailed::for('test', ProcessFacade::result(exitCode: 1));
@@ -482,4 +487,24 @@ it('marks every parameter that can hold the key or an unredacted answer as sensi
     }
 
     expect((new ReflectionMethod(ApiRequestInput::class, 'url'))->getParameters()[1]->getAttributes(SensitiveParameter::class))->not->toBeEmpty();
+});
+
+it('keeps the host timeouts of the calls around curl inside the 40 second reserve of the job', function (): void {
+    $port = ($this->server)();
+
+    ($this->send)($port, '/echo', 'POST', 'body', seconds: 10);
+    $this->curl->cancel($this->thread, 'call-cancel');
+
+    $timeouts = $this->sandbox->timeouts;
+
+    expect($timeouts['prepare'])->toBe(SandboxCurl::PREPARE_SECONDS)
+        ->and($timeouts['read'])->toBe(SandboxCurl::READ_SECONDS)
+        ->and($timeouts['stop'])->toBe(SandboxCurl::STOP_SECONDS)
+        ->and(SandboxCurl::GRACE_SECONDS + SandboxCurl::PREPARE_SECONDS + SandboxCurl::READ_SECONDS + SandboxCurl::STOP_SECONDS)->toBe(SendApiRequestJob::RESERVE_SECONDS);
+});
+
+it('stops a call with the seconds it is given', function (): void {
+    $this->curl->cancel($this->thread, 'call-short', 5);
+
+    expect($this->sandbox->timeouts['stop'])->toBe(5);
 });

@@ -13,6 +13,7 @@ use App\Models\Thread;
 use App\Models\ThreadApiRequest;
 use App\Models\ThreadApiResponse;
 use App\Models\User;
+use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\Preview\ThreadPreviewWaker;
 use App\Services\Threads\ThreadEventPublisher;
 use Closure;
@@ -40,6 +41,9 @@ class ApiRequests
     /** The job runs 340 seconds at most; a row still sending after this was lost with its worker. */
     public const LOST_AFTER_SECONDS = 400;
 
+    /** Closing a thread stops each call with this many host seconds, so a sandbox that is going away does not hold it up. */
+    public const CLOSING_STOP_SECONDS = 5;
+
     public const MAYBE_DONE = 'The app may still have done the work.';
 
     public const CLOSED = 'This thread is closed. You can read the responses, but not send.';
@@ -57,8 +61,10 @@ class ApiRequests
      *
      * @throws ApiRequestRefused
      */
-    public function send(Thread $thread, ApiRequestInput $input, ?User $person, string $clientKey, ?ThreadApiRequest $request = null, ?ThreadApiRequest $source = null, string $app = 'default'): ThreadApiResponse
+    public function send(Thread $thread, ApiRequestInput $input, ?User $person, string $clientKey, ?ThreadApiRequest $request = null, ?ThreadApiRequest $source = null, ?string $app = null): ThreadApiResponse
     {
+        $app = $this->appNamed($thread, $app);
+
         return $this->create($thread, $input, $clientKey, [
             'sent_by' => ApiRequestSender::Person->value,
             'sent_by_user_id' => $person?->id,
@@ -83,8 +89,10 @@ class ApiRequests
      *
      * @throws ApiRequestRefused
      */
-    public function sendForYak(Thread $thread, ApiRequestInput $input, string $name, int $expectedStatus, int $taskRunId, string $clientKey, string $app = 'default'): ThreadApiResponse
+    public function sendForYak(Thread $thread, ApiRequestInput $input, string $name, int $expectedStatus, int $taskRunId, string $clientKey, ?string $app = null): ThreadApiResponse
     {
+        $app = $this->appNamed($thread, $app);
+
         return $this->create($thread, $input, $clientKey, [
             'sent_by' => ApiRequestSender::Yak->value,
             'task_run_id' => $taskRunId,
@@ -115,6 +123,13 @@ class ApiRequests
             $this->startNext($thread);
             $this->publish($thread);
         }
+    }
+
+    /** Gives a claimed row back to waiting. False when the row is no longer sending. */
+    public function returnToWaiting(ThreadApiResponse $response): bool
+    {
+        return ThreadApiResponse::query()->whereKey($response->id)->where('state', ApiResponseState::Sending->value)
+            ->update(['state' => ApiResponseState::Waiting->value, 'sent_at' => null, 'updated_at' => now()]) === 1;
     }
 
     /** Ends every row that still waits for the app or for a free place. */
@@ -150,7 +165,7 @@ class ApiRequests
 
         foreach ($stopped as $callId) {
             try {
-                $this->curl->cancel($thread, $callId);
+                $this->curl->cancel($thread, $callId, self::CLOSING_STOP_SECONDS);
             } catch (Throwable $exception) {
                 Log::warning('An API request could not be stopped while its thread closed.', ['exception' => $exception::class]);
             }
@@ -504,7 +519,13 @@ class ApiRequests
             && $latest->key_label === $input->keyLabel;
     }
 
-    /** The path and what is set, for example `/v2/geocode, min_accuracy 0.5`. */
+    /** The app a send names; none means the default app, which is named in the settings when they declare apps. */
+    private function appNamed(Thread $thread, ?string $app): string
+    {
+        return $app ?? app(ThreadPreviewDevServer::class)->cachedManifest($thread)?->app(null)->name ?? 'default';
+    }
+
+    /** The path and what is set, for example `/v1/widgets, color red`. */
     private function nameFor(ApiRequestInput $input): string
     {
         $set = array_map(fn (array $row): string => "{$row['name']} {$row['value']}", array_filter($input->parameters, fn (array $row): bool => $row['isOn']));

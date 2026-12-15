@@ -44,7 +44,7 @@ class ThreadApiRequestController extends Controller
                 'keyLabel' => $request->validated('keyLabel'),
             ]);
 
-            $response = $requests->send($thread, $input, $request->user(), (string) $request->validated('clientKey'), $existing, null, (string) ($request->validated('app') ?? 'default'));
+            $response = $requests->send($thread, $input, $request->user(), (string) $request->validated('clientKey'), $existing, null, $request->validated('app'));
         } catch (ApiRequestRefused $exception) {
             throw ValidationException::withMessages(['request' => $exception->getMessage()]);
         }

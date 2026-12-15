@@ -259,6 +259,8 @@ apps:
 
 A test key is made in the thread's sandbox, for data in that sandbox. Claude runs as the same user and can read it.
 
+Yak hides the key and its common encoded forms in answers and logs. This catches accidental repeats, not an app that transforms the key.
+
 ### Which preview.yml a preview uses
 
 Config normally comes from the default branch only, but previews are the exception:

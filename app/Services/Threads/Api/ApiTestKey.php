@@ -54,7 +54,12 @@ class ApiTestKey
         }
     }
 
-    /** Deletes every stored key of the thread. */
+    /**
+     * Deletes every stored key of the thread.
+     *
+     * @throws SandboxCommandFailed when the delete exits with an error
+     * @throws TestKeyUnavailable when the sandbox cannot run or answer the command
+     */
     public function forgetAll(Thread $thread): void
     {
         $result = $this->run($thread, 'rm -rf -- ' . escapeshellarg(self::DIRECTORY));
