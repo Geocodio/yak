@@ -21,6 +21,7 @@ use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadShell;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\WarmSandboxes;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Log;
 
@@ -103,6 +104,8 @@ trait StartsThreadTurns
             if ($run->kind !== $kind) {
                 $run->forceFill(['kind' => $kind])->save();
             }
+
+            app(WarmSandboxes::class)->recordAdoption($thread, $run);
 
             return true;
         } catch (ThreadBusy) {

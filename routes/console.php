@@ -54,6 +54,7 @@ Schedule::command('yak:check-stack-usage')->everyFiveMinutes()->withoutOverlappi
 Schedule::command('yak:run-automations')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:sweep-api-requests')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:thread-sandboxes')->everyMinute()->withoutOverlapping(15);
+Schedule::command('yak:warm-sandboxes')->everyFifteenSeconds()->withoutOverlapping(1);
 Schedule::command('yak:report-stuck-turns')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:reap-account-slots')->everyMinute()->withoutOverlapping(15);
 Schedule::command('model:prune', ['--model' => [DeviceAuthorization::class, DevicePairingCode::class, CiJobFailure::class]])->daily();
