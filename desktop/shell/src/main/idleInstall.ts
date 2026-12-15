@@ -52,7 +52,13 @@ export function startIdleInstallWatcher(options: { systemIdleSeconds: () => numb
     let windowHiddenSince: number | null = Date.now();
     const timer = setInterval(() => {
         if (decideIdleInstall({ updateReadyAt, windowHiddenSince, systemIdleSeconds: options.systemIdleSeconds(), now: Date.now() })) {
-            options.install();
+            // A failed install is logged; the next check retries.
+            const logFailure = (error: unknown) => console.error('Idle install failed', error);
+            try {
+                void Promise.resolve(options.install()).catch(logFailure);
+            } catch (error) {
+                logFailure(error);
+            }
         }
     }, CHECK_INTERVAL_MS);
     return {

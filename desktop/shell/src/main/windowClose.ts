@@ -23,6 +23,7 @@ export function decideWindowVisibility(options: { installationsState: Installati
 /** Remembers that the app is quitting, so closing the window then closes it for real. */
 export class QuitGuard {
     private isQuitting = false;
+    private isQuitStartedByPerson = false;
 
     /** `flush` writes the last change of the window; it runs once the flag is set. */
     constructor(private readonly flush: () => void) {}
@@ -32,9 +33,15 @@ export class QuitGuard {
         this.flush();
     }
 
-    /** The quit was called off, so closing the window hides it again. */
+    /** A quit that did not come from the idle install (Cmd+Q, the menu, the system); it is never called off. */
+    quitStarted(): void {
+        this.isQuitStartedByPerson = true;
+        this.prepareToQuit();
+    }
+
+    /** The idle install was called off, so closing the window hides it again; a quit the person started stays. */
     cancelQuit(): void {
-        this.isQuitting = false;
+        if (!this.isQuitStartedByPerson) this.isQuitting = false;
     }
 
     closeDecision(platform: string): 'hide' | 'close' {
@@ -53,10 +60,20 @@ export async function restartToUpdate(options: {
 }): Promise<void> {
     if (!options.isAllowed) return;
     options.guard.prepareToQuit();
-    await options.prepareUpdateInstall();
+    try {
+        await options.prepareUpdateInstall();
+    } catch (error) {
+        options.guard.cancelQuit();
+        throw error;
+    }
     if (options.isStillAllowed?.() === false) {
         options.guard.cancelQuit();
         return;
     }
     options.restart();
+}
+
+/** A downloaded update installs on quit, so the first quit waits for the preparation and quits again; later quits go through. */
+export function decideBeforeQuit(options: { isUpdateReady: boolean; isUpdatePrepared: boolean }): 'prepare-then-quit' | 'quit' {
+    return options.isUpdateReady && !options.isUpdatePrepared ? 'prepare-then-quit' : 'quit';
 }

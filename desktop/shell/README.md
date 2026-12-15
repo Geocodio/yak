@@ -128,4 +128,4 @@ Not yet run. These need your own account and Mac settings.
 - [ ] Cmd+W on the last tab hides the window, and the Dock icon brings it back.
 - [ ] A thread that needs you gets a dot in its tab.
 - [ ] "Restart to update" appears when an update is ready.
-- [ ] Restart to update restarts into the new version.
+- [ ] Restart to update restarts into the new version (once a release exists, install the previous release and update from the `mac-latest` feed).

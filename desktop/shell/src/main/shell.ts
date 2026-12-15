@@ -8,7 +8,7 @@ import { HtmlFullscreen } from './htmlFullscreen';
 import { decideFullscreenLayout } from './fullscreenLayout';
 import { decideKeptHidden, startIdleInstallWatcher, writeAfterUpdateMarker } from './idleInstall';
 import { prepareUpdateInstall } from './updater';
-import { decideShowWindow, decideWindowVisibility, QuitGuard, restartToUpdate } from './windowClose';
+import { decideBeforeQuit, decideShowWindow, decideWindowVisibility, QuitGuard, restartToUpdate } from './windowClose';
 import { LoadWatcher } from './connection/LoadWatcher';
 import { decideCrash } from './connection/retrySchedule';
 import { handleNoticeAction, Notices } from './notices/Notices';
@@ -305,8 +305,8 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         isUpdatePrepared = true;
     }
     app.on('before-quit', (event) => {
-        quitGuard.prepareToQuit();
-        if (updateReadyVersion !== null && !isUpdatePrepared) {
+        quitGuard.quitStarted();
+        if (decideBeforeQuit({ isUpdateReady: updateReadyVersion !== null, isUpdatePrepared }) === 'prepare-then-quit') {
             event.preventDefault();
             void prepareForUpdate().then(() => app.quit());
         }

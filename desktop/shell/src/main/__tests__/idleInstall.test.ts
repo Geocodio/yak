@@ -93,3 +93,23 @@ describe('installing again after a failed attempt', () => {
         expect(install.mock.calls.length).toBe(first + 1);
     });
 });
+
+describe('a failing install', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('logsTheFailureAndTriesAgainAtTheNextCheck', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const install = vi.fn(() => Promise.reject(new Error('boom')));
+        const watcher = startIdleInstallWatcher({ systemIdleSeconds: () => 9999, install });
+        watcher.updateReady();
+        await vi.advanceTimersByTimeAsync(24 * HOUR + 10 * 60 * 1000);
+        const first = install.mock.calls.length;
+        await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+        expect(first).toBeGreaterThan(0);
+        expect(install.mock.calls.length).toBe(first + 1);
+        expect(log).toHaveBeenCalled();
+        watcher.stop();
+        log.mockRestore();
+    });
+});

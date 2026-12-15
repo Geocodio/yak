@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { decideShowWindow, decideWindowClose, decideWindowVisibility, QuitGuard, restartToUpdate } from '../windowClose';
+import { decideBeforeQuit, decideShowWindow, decideWindowClose, decideWindowVisibility, QuitGuard, restartToUpdate } from '../windowClose';
 
 it('hides the window on macOS unless the app is quitting', () => {
     expect(decideWindowClose(false, 'darwin')).toBe('hide');
@@ -52,6 +52,34 @@ describe('restartToUpdate after the preparation', () => {
         const restart = vi.fn();
         await restartToUpdate({ isAllowed: true, guard, prepareUpdateInstall: async () => {}, restart, isStillAllowed: () => false });
         expect(restart).not.toHaveBeenCalled();
+        expect(guard.closeDecision('darwin')).toBe('hide');
+    });
+});
+
+describe('quit edge cases', () => {
+    it('decidesWhetherTheFirstQuitWaitsForTheUpdatePreparation', () => {
+        expect(decideBeforeQuit({ isUpdateReady: true, isUpdatePrepared: false })).toBe('prepare-then-quit');
+        expect(decideBeforeQuit({ isUpdateReady: true, isUpdatePrepared: true })).toBe('quit');
+        expect(decideBeforeQuit({ isUpdateReady: false, isUpdatePrepared: false })).toBe('quit');
+    });
+
+    it('keepsAQuitThePersonStartedDuringTheIdleInstallPreparation', async () => {
+        const guard = new QuitGuard(() => {});
+        await restartToUpdate({
+            isAllowed: true,
+            guard,
+            prepareUpdateInstall: async () => guard.quitStarted(),
+            restart: vi.fn(),
+            isStillAllowed: () => false,
+        });
+        expect(guard.closeDecision('darwin')).toBe('close');
+    });
+
+    it('callsOffTheQuitWhenThePreparationFails', async () => {
+        const guard = new QuitGuard(() => {});
+        await expect(
+            restartToUpdate({ isAllowed: true, guard, prepareUpdateInstall: async () => Promise.reject(new Error('boom')), restart: vi.fn() }),
+        ).rejects.toThrow('boom');
         expect(guard.closeDecision('darwin')).toBe('hide');
     });
 });

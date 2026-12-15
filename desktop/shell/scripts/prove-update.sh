@@ -2,7 +2,7 @@
 # Proves a signed build updates itself: builds 0.0.1 and 0.0.2, serves 0.0.2 locally,
 # launches 0.0.1 and waits for it to download and install the update on quit.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 
 for name in YAK_SIGNING_IDENTITY YAK_DESKTOP_BUNDLE_ID YAK_QUICK_BUNDLE_ID YAK_TEAM_ID; do
     if [ -z "${!name:-}" ]; then
@@ -27,7 +27,7 @@ cleanup() {
     # The updated app relaunches itself and starts its own Yak Quick, both from the temporary
     # folder and both outliving the first app: stop everything that runs from there until
     # nothing is left, so no late Yak Quick registers a login item after the default is reset.
-    for attempt in $(seq 1 20); do
+    for _ in $(seq 1 20); do
         leftover=$(pgrep -f "$work/" 2>/dev/null)
         [ -z "$leftover" ] && break
         for leftoverPid in $leftover; do kill "$leftoverPid" 2>/dev/null; done
