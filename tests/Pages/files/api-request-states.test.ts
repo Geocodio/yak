@@ -52,7 +52,7 @@ test('waking: the waiting sentence, the steps, Cancel request, and the earlier r
     await open(yak, page, 'apireq01', () => change(yak, 'apireq01', { state: 'waiting', status: null, durationMs: null, hasBody: false, bodyBytes: 0, finishedAt: null, sentAt: null }));
 
     await expect(page.getByText('Waking your preview. Your request is sent when the app answers.')).toBeVisible();
-    await expect(page.getByTestId('preview-step')).toHaveCount(3);
+    await expect(page.getByTestId('preview-progress-current')).toHaveText('Waking the sandbox');
     await page.getByRole('button', { name: 'Cancel request' }).click();
     await yak.waitForSent('POST', cancelPath('apireq01new'));
     await expectEarlierResponse(page);
@@ -63,7 +63,7 @@ test('queued: one plain line and Cancel request, no wake steps', async ({ yak, p
     await open(yak, page, 'apireq01', () => change(yak, 'apireq01', { state: 'queued', status: null, durationMs: null, hasBody: false, bodyBytes: 0, finishedAt: null, sentAt: null }));
 
     await expect(page.getByTestId('api-waiting')).toContainText('Waiting for the requests sent before it.');
-    await expect(page.getByTestId('preview-step')).toHaveCount(0);
+    await expect(page.getByTestId('preview-progress')).toHaveCount(0);
     await expect(page.getByText(/free sandbox/)).toHaveCount(0);
     await page.getByRole('button', { name: 'Cancel request' }).click();
     await yak.waitForSent('POST', cancelPath('apireq01new'));
@@ -214,7 +214,7 @@ test('a waiting request follows the sandbox even when the page said it was ready
     yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'starting_dev_server', steps: [], log: [], error: null, url: null } });
     await open(yak, page, 'apireq01', () => change(yak, 'apireq01', { state: 'waiting', status: null, durationMs: null, hasBody: false, bodyBytes: 0, finishedAt: null, sentAt: null }));
 
-    await expect(page.getByTestId('preview-step').nth(1)).toHaveAttribute('data-status', 'active');
+    await expect(page.getByTestId('preview-progress-current')).toHaveText('Starting the dev server');
 });
 
 test('the thread is closed: the sentence, Start a new thread, and no send', async ({ yak, page }) => {
