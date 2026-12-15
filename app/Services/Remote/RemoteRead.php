@@ -73,6 +73,21 @@ final class RemoteRead
         self::store($key, ['data' => $data, 'fetchedAt' => now()->toIso8601String(), 'failedAt' => null, 'error' => null]);
     }
 
+    /**
+     * Marks the cached data as due for a refresh and keeps it on screen. The next read queues the fetcher
+     * and answers `refreshing`; a failed last attempt stays failed until the refresh succeeds.
+     */
+    public static function invalidate(string $key): void
+    {
+        $entry = self::entry($key);
+
+        if ($entry !== null) {
+            self::store($key, [...$entry, 'fetchedAt' => $entry['fetchedAt'] === null ? null : Carbon::createFromTimestamp(0)->toIso8601String(), 'failedAt' => null, 'error' => null]);
+        }
+
+        Cache::forget(self::refreshingKey($key));
+    }
+
     public static function forget(string $key): void
     {
         Cache::forget(self::cacheKey($key));

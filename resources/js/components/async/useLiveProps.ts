@@ -4,6 +4,9 @@ import { getEcho } from '@/threads/realtime/echo';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
 import { WAITING_POLL_MS } from './asyncState';
 
+/** Several components on one page may listen on the same channel; it is left only when the last one goes. */
+const listenersByChannel = new Map<string, number>();
+
 type Options = {
     /** `user.{id}` or `repository.{id}`; null on a thread page, which already reloads on thread events. */
     channel: string | null;
@@ -33,16 +36,25 @@ export function useLiveProps({ channel, props, isWaiting }: Options): void {
             return undefined;
         }
 
-        const subscription = echo.private(channel).listen('.remote.changed', (event: { props?: string[] }) => {
+        const onChanged = (event: { props?: string[] }) => {
             const changed = (event.props ?? []).filter((name) => propsRef.current.includes(name));
             const only = changed.length > 0 ? changed : propsRef.current;
 
             router.reload({ only });
-        });
+        };
+        const subscription = echo.private(channel).listen('.remote.changed', onChanged);
+        listenersByChannel.set(channel, (listenersByChannel.get(channel) ?? 0) + 1);
 
         return () => {
-            subscription.stopListening('.remote.changed');
-            echo.leave(channel);
+            subscription.stopListening('.remote.changed', onChanged);
+            const remaining = (listenersByChannel.get(channel) ?? 1) - 1;
+
+            if (remaining <= 0) {
+                listenersByChannel.delete(channel);
+                echo.leave(channel);
+            } else {
+                listenersByChannel.set(channel, remaining);
+            }
         };
     }, [channel]);
 

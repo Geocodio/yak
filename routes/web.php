@@ -101,6 +101,8 @@ use App\Http\Controllers\Threads\PullRequests\PullRequestsShowController;
 use App\Http\Controllers\Threads\RepositoryAccessController;
 use App\Http\Controllers\Threads\RepositorySetupStatusController;
 use App\Http\Controllers\Threads\RestoreRetryController;
+use App\Http\Controllers\Threads\RetryExistingWorkController;
+use App\Http\Controllers\Threads\SkipExistingWorkController;
 use App\Http\Controllers\Threads\Stack\ChildDiffController;
 use App\Http\Controllers\Threads\Stack\ChildOverrideController;
 use App\Http\Controllers\Threads\Stack\PublicTextCheckController;
@@ -428,6 +430,8 @@ Route::middleware(['auth'])->group(function () {
         Route::patch('threads/{thread}/checklist/{position}', [ThreadChecklistController::class, 'update'])->whereNumber('position')->name('threads.checklist.update');
         Route::post('threads/{thread}/repository-answer', ThreadRepositoryAnswerController::class)->name('threads.repository-answer.store');
         Route::post('threads/{thread}/retry', [ThreadTaskActionController::class, 'retry'])->name('threads.retry');
+        Route::post('threads/{thread}/continue-work/retry', RetryExistingWorkController::class)->name('threads.continue-work.retry');
+        Route::post('threads/{thread}/continue-work/skip', SkipExistingWorkController::class)->name('threads.continue-work.skip');
         Route::post('threads/{thread}/ci/rerun', ThreadCiRerunController::class)->name('threads.ci.rerun');
         Route::post('threads/{thread}/run-next', ThreadRunNextController::class)->name('threads.run-next');
         Route::post('threads/{thread}/cancel', [ThreadTaskActionController::class, 'cancel'])->name('threads.cancel');

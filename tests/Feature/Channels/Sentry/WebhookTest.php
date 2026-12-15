@@ -614,7 +614,7 @@ it('ignores events missing the required tag when one is configured', function ()
         'HTTP_Sentry-Hook-Signature' => $signature,
         'CONTENT_TYPE' => 'application/json',
     ])->assertSuccessful()
-        ->assertJson(['filtered' => 'missing_tag:yak-eligible']);
+        ->assertWebhookJson(['filtered' => 'missing_tag:yak-eligible']);
 
     expect(YakTask::count())->toBe(0);
     Queue::assertNotPushed(RunYakJob::class);
@@ -769,7 +769,7 @@ it('answers an alert but opens no task while the job is turned off', function ()
     $body = sentryAlertPayload(['issueId' => '99001', 'projectSlug' => 'my-sentry-project']);
 
     $this->call('POST', '/webhooks/sentry', content: $body, server: ['HTTP_Sentry-Hook-Signature' => signSentryPayload($body, $secret), 'CONTENT_TYPE' => 'application/json'])
-        ->assertOk()->assertJson(['skipped' => 'turned off']);
+        ->assertOk()->assertWebhookJson(['skipped' => 'turned off']);
 
     expect(YakTask::count())->toBe(0)
         ->and(ObservationKind::of(Observation::where('kind', 'sentry.turned_off')->where('subject', '99001')->sole())->label)->toBe('Turned off');

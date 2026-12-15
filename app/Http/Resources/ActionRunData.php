@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\ActionRun;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * An action run as a page sees it. The array shape is the source of truth for the `ActionRun` type in
@@ -28,5 +29,35 @@ final class ActionRunData
             'startedAt' => $run->created_at->toIso8601String(),
             'finishedAt' => $run->finished_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * The latest run of each kind on a subject, keyed by kind. A kind ending in `*` matches a prefix, so
+     * `review-pr:*` returns every `review-pr:{number}` run.
+     *
+     * @param  list<string>  $kinds
+     * @param  ?int  $finishedWithinMinutes  Leaves out a finished run older than this, so an old result does not greet the next visit.
+     * @return array<string, array{id: int, kind: string, status: 'pending'|'done'|'failed', message: ?string, result: array<string, mixed>|null, startedAt: string, finishedAt: ?string}>
+     */
+    public static function forKinds(Model $subject, array $kinds, ?int $finishedWithinMinutes = null): array
+    {
+        $runs = ActionRun::query()
+            ->where('subject_type', $subject->getMorphClass())
+            ->where('subject_id', $subject->getKey())
+            ->where(function ($query) use ($kinds): void {
+                foreach ($kinds as $kind) {
+                    str_ends_with($kind, '*') ? $query->orWhere('kind', 'like', substr($kind, 0, -1) . '%') : $query->orWhere('kind', $kind);
+                }
+            })
+            ->when($finishedWithinMinutes !== null, fn ($query) => $query->where(fn ($inner) => $inner->where('status', 'pending')->orWhere('finished_at', '>=', now()->subMinutes((int) $finishedWithinMinutes))))
+            ->orderBy('id')
+            ->get();
+
+        $latest = [];
+        foreach ($runs as $run) {
+            $latest[$run->kind] = self::for($run);
+        }
+
+        return $latest;
     }
 }

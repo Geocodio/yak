@@ -1,6 +1,10 @@
 import { router, useForm } from '@inertiajs/react';
-import { CircleAlert, ExternalLink } from 'lucide-react';
+import { Button } from '@geocodio/console-ui';
+import { CircleAlert, ExternalLink, RefreshCw, WifiOff } from 'lucide-react';
+import repos from '@/routes/repos';
 import { useState, type ReactNode } from 'react';
+import { JobFailure } from '@/components/async/JobFailure';
+import { PendingAction } from '@/components/async/PendingAction';
 import { Callout } from '@/components/approvals/Callout';
 import { approvedCountsByLevel } from '@/components/approvals/levels';
 import { LaunchControl } from '@/components/approvals/LaunchControl';
@@ -14,14 +18,17 @@ import { StandDown } from '@/components/approvals/StandDown';
 import { AppLayout } from '@/layouts/AppLayout';
 import { RepositorySettingsLayout } from '@/layouts/RepositorySettingsLayout';
 import { useLeaveGuard } from '@/lib/useLeaveGuard';
-import { useRetained } from '@/lib/useRetained';
 import type { RepositorySettingsHeader } from '@/types/repositorySettings';
+import type { ActionRun, Fetched } from '@/types/async';
 import type { YakConfig } from '@/types/repositories';
 import type { PageProps } from '@/types/shared';
 import type { ApprovalLevel, ApprovalMode, ApprovalsPage } from '@/types/approvals';
 
-export default function Approvals({ header, yakConfig: loadedYakConfig, repository, approval, concerns, shadow, github, openPullRequests, repositoryHolds }: PageProps<ApprovalsPage & { header: RepositorySettingsHeader; yakConfig?: YakConfig }>) {
-    const yakConfig = useRetained(`yak-config:${header.slug}`, loadedYakConfig);
+export default function Approvals({ header, yakConfig: fetchedYakConfig, actionRuns, repository, approval, concerns, shadow, openPullRequests, requiredChecks, concernsPullRequest, repositoryHolds: fetchedHolds }: PageProps<ApprovalsPage & { header: RepositorySettingsHeader; yakConfig: Fetched<YakConfig> }>) {
+    const yakConfig = fetchedYakConfig.data ?? undefined;
+    const repositoryHolds = fetchedHolds.data ?? undefined;
+    const pullRequest = concernsPullRequest.data?.pullRequest ?? null;
+    const armRun = actionRuns['arm-approvals'] ?? null;
     const form = useForm<{ level: ApprovalLevel; mode: ApprovalMode }>({ level: approval.level, mode: approval.mode });
     const [isStandingDown, setIsStandingDown] = useState(false);
     const live = { level: approval.level, mode: approval.mode };
@@ -45,8 +52,13 @@ export default function Approvals({ header, yakConfig: loadedYakConfig, reposito
         form.put(repository.updateUrl, {
             preserveScroll: true,
             onSuccess: (page) => {
-                const next = (page.props as unknown as ApprovalsPage).approval;
-                form.setData({ level: next.level, mode: next.mode });
+                const props = page.props as unknown as ApprovalsPage;
+
+                // Arming waits for the background check of branch protection, so the draft stays until it answers.
+                if (props.actionRuns['arm-approvals']?.status !== 'pending') {
+                    form.setData({ level: props.approval.level, mode: props.approval.mode });
+                }
+
                 form.clearErrors();
             },
         });
@@ -60,7 +72,7 @@ export default function Approvals({ header, yakConfig: loadedYakConfig, reposito
     };
 
     return (
-        <RepositorySettingsLayout header={header} yakConfig={yakConfig} active="approvals" dirtySections={isDirty ? ['approvals'] : []} branch={repository.defaultBranch}>
+        <RepositorySettingsLayout header={header} yakConfig={fetchedYakConfig} actionRuns={actionRuns} reads={[requiredChecks, concernsPullRequest, fetchedHolds]} liveProps={['requiredChecks', 'concernsPullRequest', 'repositoryHolds', 'approval', 'header']} active="approvals" dirtySections={isDirty ? ['approvals'] : []} branch={repository.defaultBranch}>
             {dialog}
             <div className="flex flex-col gap-5">
                 <header>
@@ -77,9 +89,9 @@ export default function Approvals({ header, yakConfig: loadedYakConfig, reposito
                             <ul className="list-disc pl-[18px]">
                                 {repositoryHolds.map((hold) => <li key={hold}>{hold}</li>)}
                             </ul>
-                            {concerns.state !== 'ready' && github?.concernsPullRequest && (
-                                <a href={github.concernsPullRequest.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold underline">
-                                    Review PR #{github.concernsPullRequest.number} <ExternalLink size={13} aria-hidden="true" />
+                            {concerns.state !== 'ready' && pullRequest && (
+                                <a href={pullRequest.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold underline">
+                                    Review PR #{pullRequest.number} <ExternalLink size={13} aria-hidden="true" />
                                 </a>
                             )}
                         </Callout>
@@ -87,17 +99,29 @@ export default function Approvals({ header, yakConfig: loadedYakConfig, reposito
                 )}
                 <div className="flex flex-wrap items-start gap-5">
                     <LevelLever liveLevel={live.level} draftLevel={draft.level} isArmed={isArmed} openCounts={openCounts} onPick={pickLevel} />
-                    <LaunchControl repository={repository} github={github} concerns={concerns} shadow={shadow} draftLevel={draft.level} isArmed={isArmed} onArmedChange={setArmed}>
+                    <LaunchControl repository={repository} requiredChecks={requiredChecks} concerns={concerns} shadow={shadow} draftLevel={draft.level} isArmed={isArmed} onArmedChange={setArmed}>
+                        {armRun?.status === 'pending' && <PendingAction run={armRun} status="Checking required status checks on GitHub before arming" />}
+                        {armRun?.status === 'failed' && <JobFailure title="Could not arm" message={armRun.message} onRetry={save} isRetrying={form.processing} />}
                         <StandDown isAlreadyDown={live.level === 1} isPending={isStandingDown} isBusy={form.processing} onStandDown={standDown} />
                     </LaunchControl>
                 </div>
                 {repositoryHolds === undefined ? (
-                    <p data-testid="open-prs-loading" className="text-[14px] text-muted">Reading the repository-wide rules from GitHub.</p>
+                    fetchedHolds.state === 'unreachable' ? (
+                        <div data-testid="open-prs-unreachable" role="status" className="flex items-center gap-2 rounded-card border border-hair bg-warn-soft px-4 py-3 text-[13px] text-warn">
+                            <WifiOff size={14} className="shrink-0" aria-hidden="true" />
+                            <span className="min-w-0 flex-1">Could not reach GitHub to read the repository-wide rules.</span>
+                            <Button icon={<RefreshCw size={13} />} onClick={() => router.post(repos.config.refresh.url(repository.slug), {}, { preserveScroll: true })}>
+                                Retry
+                            </Button>
+                        </div>
+                    ) : (
+                        <p data-testid="open-prs-loading" className="text-[14px] text-muted">Reading the repository-wide rules from GitHub.</p>
+                    )
                 ) : (
                     <OpenPullRequests repository={repository} data={openPullRequests} repositoryHolds={repositoryHolds} level={draft.level} />
                 )}
                 <ShadowLog shadow={shadow} liveLevel={live.level} />
-                <ProtectedAssets repository={repository} concerns={concerns} github={github} />
+                <ProtectedAssets repository={repository} concerns={concerns} pullRequest={pullRequest} />
                 {isDirty && (
                     <OrderBar live={live} draft={draft} slug={repository.slug} isSaving={form.processing || isStandingDown} approvedDelta={openCounts ? countsByLevel[draft.level - 1] - countsByLevel[live.level - 1] : undefined} error={form.errors.mode ?? form.errors.level} onDiscard={() => { form.setData(live); form.clearErrors(); }} onTransmit={save} />
                 )}

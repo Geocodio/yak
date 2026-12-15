@@ -1,6 +1,8 @@
 <?php
 
 use App\Jobs\RunYakJob;
+use App\Jobs\Threads\ResolveExistingWorkJob;
+use App\Models\ActionRun;
 use App\Models\ClaudeAccount;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
@@ -9,6 +11,7 @@ use App\Models\ThreadDraft;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\PullRequestDescription\OwnedPullRequest;
+use App\Services\Remote\ActionRuns;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Http;
@@ -38,9 +41,18 @@ function existingPullRequest(array $overrides = []): array
     ], $overrides);
 }
 
+/** The request only creates the thread: GitHub is asked by the queued job, which {@see resolveExistingWork()} runs. */
 function startOnExistingWork(array $input): TestResponse
 {
     return test()->actingAs(test()->user)->post(route('threads.store'), ['repo' => 'acme/website', 'mode' => 'fix', 'description' => 'Finish the table', 'claude_account_id' => test()->account->id, ...$input]);
+}
+
+function resolveExistingWork(): ActionRun
+{
+    $job = Queue::pushed(ResolveExistingWorkJob::class)->last();
+    app()->call([$job, 'handle']);
+
+    return ActionRuns::latest(Thread::query()->latest('id')->firstOrFail(), ResolveExistingWorkJob::KIND);
 }
 
 it('makes a pull request the thread\'s own', function () {
@@ -50,6 +62,14 @@ it('makes a pull request the thread\'s own', function () {
 
     startOnExistingWork(['pull_request' => 482])->assertSessionHasNoErrors()->assertRedirect();
 
+    // The thread exists at once, without asking GitHub, and waits for the job.
+    Http::assertNothingSent();
+    Queue::assertNotPushed(RunYakJob::class);
+    Queue::assertPushed(ResolveExistingWorkJob::class, 1);
+    expect(Thread::query()->latest('id')->firstOrFail()->branch)->toBeNull()
+        ->and(ActionRuns::latest(Thread::query()->latest('id')->firstOrFail(), ResolveExistingWorkJob::KIND)->status)->toBe('pending');
+
+    expect(resolveExistingWork()->status)->toBe('done');
     $thread = Thread::query()->latest('id')->firstOrFail();
     $task = YakTask::query()->where('thread_id', $thread->id)->sole();
     $row = $thread->primaryRepository;
@@ -78,6 +98,7 @@ it('continues a branch without a pull request', function () {
     ]);
 
     startOnExistingWork(['branch' => 'try/new-footer'])->assertSessionHasNoErrors();
+    resolveExistingWork();
 
     $thread = Thread::query()->latest('id')->firstOrFail();
     expect($thread->branch)->toBe('try/new-footer')
@@ -93,27 +114,33 @@ it('takes the open pull request of a branch', function () {
     ]);
 
     startOnExistingWork(['branch' => 'pricing-table'])->assertSessionHasNoErrors();
+    resolveExistingWork();
 
     expect(Thread::query()->latest('id')->firstOrFail()->started_from_pull_request)->toBe(482);
 });
 
-it('refuses a branch when GitHub does not answer about its pull request', function () {
+it('shows on the thread that GitHub did not answer about the pull request of a branch', function () {
     Http::fake([
         'api.github.com/repos/acme/website/branches/*' => Http::response(['commit' => ['sha' => str_repeat('a', 40)]]),
         'api.github.com/repos/acme/website/pulls?*' => Http::response([], 500),
     ]);
 
-    startOnExistingWork(['branch' => 'pricing-table'])->assertSessionHasErrors(['branch' => 'GitHub did not answer. Try again in a moment.']);
+    startOnExistingWork(['branch' => 'pricing-table'])->assertSessionHasNoErrors();
+    $run = resolveExistingWork();
 
-    expect(Thread::query()->count())->toBe(0);
+    expect($run->status)->toBe('failed')->and($run->message)->toBe('GitHub did not answer. Try again in a moment.');
+    Queue::assertNotPushed(RunYakJob::class);
 });
 
-it('refuses a pull request that Yak cannot continue', function (array $pullRequest, int $status, string $message) {
+it('fails the thread start on a pull request that Yak cannot continue', function (array $pullRequest, int $status, string $message) {
     Http::fake(['api.github.com/repos/acme/website/pulls/482' => Http::response($pullRequest, $status)]);
 
-    startOnExistingWork(['pull_request' => 482])->assertSessionHasErrors(['pull_request' => $message]);
+    startOnExistingWork(['pull_request' => 482])->assertSessionHasNoErrors();
+    $run = resolveExistingWork();
 
-    expect(Thread::query()->count())->toBe(0);
+    expect($run->status)->toBe('failed')->and($run->message)->toBe($message)
+        ->and(Thread::query()->latest('id')->firstOrFail()->branch)->toBeNull();
+    Queue::assertNotPushed(RunYakJob::class);
 })->with([
     'closed' => [fn () => existingPullRequest(['state' => 'closed']), 200, 'Pull request #482 is not open.'],
     'from a fork' => [fn () => existingPullRequest(['head' => ['repo' => ['full_name' => 'someone/website']]]), 200, 'Pull request #482 comes from a fork, and Yak cannot push to a fork.'],
@@ -123,14 +150,33 @@ it('refuses a pull request that Yak cannot continue', function (array $pullReque
     'when GitHub fails' => [[], 500, 'GitHub did not answer. Try again in a moment.'],
 ]);
 
-it('refuses a branch that is not on GitHub and a branch beside a pull request', function () {
+it('fails the thread start on a branch that is not on GitHub or is the default branch, and refuses a branch beside a pull request', function () {
     Http::fake(['api.github.com/repos/acme/website/branches/*' => Http::response([], 404)]);
 
-    startOnExistingWork(['branch' => 'gone'])->assertSessionHasErrors(['branch' => 'The branch gone does not exist in acme/website.']);
-    startOnExistingWork(['branch' => 'main'])->assertSessionHasErrors('branch');
+    startOnExistingWork(['branch' => 'gone'])->assertSessionHasNoErrors();
+    expect(resolveExistingWork()->message)->toBe('The branch gone does not exist in acme/website.');
+    startOnExistingWork(['branch' => 'main'])->assertSessionHasNoErrors();
+    expect(resolveExistingWork()->message)->toBe('Yak does not push to main. Start from a new branch instead.');
+    $threads = Thread::query()->count();
     startOnExistingWork(['branch' => 'x', 'pull_request' => 1])->assertSessionHasErrors('branch');
 
-    expect(Thread::query()->count())->toBe(0);
+    expect(Thread::query()->count())->toBe($threads);
+});
+
+it('asks GitHub again when Retry is pressed on a failed start, and starts the thread when it answers', function () {
+    Http::fake(['api.github.com/repos/acme/website/pulls/482' => Http::sequence()->push([], 500)->push(existingPullRequest())]);
+
+    startOnExistingWork(['pull_request' => 482]);
+    expect(resolveExistingWork()->status)->toBe('failed');
+    $thread = Thread::query()->latest('id')->firstOrFail();
+
+    $this->post(route('threads.continue-work.retry', $thread))->assertRedirect();
+    $this->post(route('threads.continue-work.retry', $thread))->assertRedirect();
+
+    Queue::assertPushed(ResolveExistingWorkJob::class, 2);
+    expect(resolveExistingWork()->status)->toBe('done')
+        ->and($thread->refresh()->branch)->toBe('pricing-table');
+    Queue::assertPushed(RunYakJob::class, 1);
 });
 
 it('gives the feedback on the pull request to the thread that was started from it', function () {
@@ -139,6 +185,7 @@ it('gives the feedback on the pull request to the thread that was started from i
     expect(YakTask::followUpRootForPr($guest->pr_url)?->id)->toBe($guest->id);
 
     startOnExistingWork(['pull_request' => 482]);
+    resolveExistingWork();
 
     expect(YakTask::followUpRootForPr($guest->pr_url)?->thread_id)->toBe(Thread::query()->latest('id')->value('id'));
 });

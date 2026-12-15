@@ -20,12 +20,12 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Teleport up, last step: verify the push and the session, prepare the sandbox, move ownership.
+ * Teleport up, last step: check the upload, claim the teleport and queue the job that verifies the push, prepares the
+ * sandbox and moves ownership. The request answers at once; the CLI polls the teleport.
  */
 class TeleportUpCompleter
 {
     public function __construct(
-        private readonly BranchHeadVerifier $heads,
         private readonly ClaudeAccountResolver $accounts,
         private readonly OwnershipMover $mover,
         private readonly HeldEventDelivery $held,
@@ -54,26 +54,14 @@ class TeleportUpCompleter
         }
 
         $thread = Thread::query()->withoutGlobalScopes()->findOrFail($teleport->thread_id);
-        $heads = $this->verifyPush($thread, $validated['repos']);
+        $pushed = $this->pushedBranches($thread, $validated['repos']);
         $this->verifySession($thread, (string) $teleport->session_id);
 
-        if (! $this->claim($teleport, $thread, $validated, $heads)) {
+        if (! $this->claim($teleport, $thread, $validated, $pushed)) {
             return $this->respond($teleport->refresh());
         }
 
         dispatch(new PrepareTeleportUpJob($teleport->id));
-
-        $deadline = now()->addSeconds((int) config('yak.teleport.complete_wait_seconds'));
-
-        while (now()->lt($deadline)) {
-            $teleport->refresh();
-
-            if ($teleport->state !== TeleportState::Preparing) {
-                break;
-            }
-
-            usleep(250_000);
-        }
 
         return $this->respond($teleport->refresh());
     }
@@ -116,14 +104,14 @@ class TeleportUpCompleter
     }
 
     /**
-     * Only context repos may omit branch and head_sha; every other repo must be visible on GitHub.
+     * Only context repos may omit branch and head_sha. The pushed branches are checked on GitHub later, in the prepare job.
      *
      * @param  list<array<string, mixed>>  $repos
-     * @return array<string, string>
+     * @return list<array{repo: string, branch: string, head_sha: string}>
      */
-    private function verifyPush(Thread $thread, array $repos): array
+    private function pushedBranches(Thread $thread, array $repos): array
     {
-        $heads = [];
+        $pushed = [];
         $contextRepos = ThreadRepository::query()
             ->where('thread_id', $thread->id)
             ->where('role', RepositoryRole::Context)
@@ -148,14 +136,10 @@ class TeleportUpCompleter
                 throw new TeleportError('default_branch_not_allowed', 'Teleport never pushes the default branch.', 409, ['repo' => $entry['repo'], 'branch' => $entry['branch']]);
             }
 
-            if ($this->heads->headOf($entry['repo'], $entry['branch']) !== $entry['head_sha']) {
-                throw new TeleportError('push_not_visible', "{$entry['branch']} on GitHub is not at {$entry['head_sha']} yet.", 409, ['repo' => $entry['repo'], 'branch' => $entry['branch']]);
-            }
-
-            $heads[$entry['repo']] = $entry['head_sha'];
+            $pushed[] = ['repo' => $entry['repo'], 'branch' => $entry['branch'], 'head_sha' => $entry['head_sha']];
         }
 
-        return $heads;
+        return $pushed;
     }
 
     private function verifySession(Thread $thread, string $sessionId): void
@@ -171,11 +155,13 @@ class TeleportUpCompleter
      * Fixes the account and branch, then moves the teleport to preparing. False when another call won.
      *
      * @param  array<string, mixed>  $validated
-     * @param  array<string, string>  $heads
+     * @param  list<array{repo: string, branch: string, head_sha: string}>  $pushed
      */
-    private function claim(Teleport $teleport, Thread $thread, array $validated, array $heads): bool
+    private function claim(Teleport $teleport, Thread $thread, array $validated, array $pushed): bool
     {
-        return DB::transaction(function () use ($teleport, $thread, $validated, $heads): bool {
+        $heads = array_column($pushed, 'head_sha', 'repo');
+
+        return DB::transaction(function () use ($teleport, $thread, $validated, $heads, $pushed): bool {
             $locked = Teleport::query()->lockForUpdate()->findOrFail($teleport->id);
 
             if ($locked->state !== TeleportState::Open) {
@@ -205,7 +191,7 @@ class TeleportUpCompleter
                 'state' => TeleportState::Preparing,
                 'branch_heads' => $heads,
                 'message' => $validated['message'] ?? null,
-                'payload' => [...($locked->payload ?? []), 'deliver_held_events' => (bool) ($validated['deliver_held_events'] ?? true), 'prepare_started_at' => now()->toIso8601String()],
+                'payload' => [...($locked->payload ?? []), 'pushed_branches' => $pushed, 'deliver_held_events' => (bool) ($validated['deliver_held_events'] ?? true), 'prepare_started_at' => now()->toIso8601String()],
             ])->save();
             $teleport->setRawAttributes($locked->getAttributes(), true);
 

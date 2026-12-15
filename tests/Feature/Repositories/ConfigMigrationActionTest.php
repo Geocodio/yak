@@ -1,12 +1,15 @@
 <?php
 
 use App\Actions\OpenConfigMigrationPullRequest;
+use App\Jobs\Repositories\OpenConfigMigrationPullRequestJob;
+use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\RepositoryConfig;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 function migrationBody(array $checksLostAppPin): string
 {
@@ -38,23 +41,40 @@ it('refuses to migrate a repository that already has .yak/ files', function () {
     app(OpenConfigMigrationPullRequest::class)->handle($repository);
 })->throws(RuntimeException::class, 'api already has .yak/ files');
 
-it('flashes the opened pull request', function () {
+it('answers at once and queues the migration without calling GitHub', function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+    $repository = Repository::factory()->create();
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->post(route('repos.config.migrate', $repository))->assertRedirect();
+    $this->actingAs($user)->post(route('repos.config.migrate', $repository))->assertRedirect();
+
+    Queue::assertPushed(OpenConfigMigrationPullRequestJob::class, 1);
+    Http::assertNothingSent();
+    expect(ActionRun::where('kind', 'migrate-config')->value('status'))->toBe('pending');
+});
+
+it('records the opened pull request on the run', function () {
     $repository = Repository::factory()->create();
     $this->mock(OpenConfigMigrationPullRequest::class)->shouldReceive('handle')->once()
         ->andReturn(['number' => 12, 'url' => 'https://github.com/acme/api/pull/12', 'created' => true]);
 
-    $this->actingAs(User::factory()->create())->post(route('repos.config.migrate', $repository))
-        ->assertRedirect()
-        ->assertSessionHas('success', 'Opened #12 https://github.com/acme/api/pull/12');
+    $this->actingAs(User::factory()->create())->post(route('repos.config.migrate', $repository))->assertRedirect();
+
+    $run = ActionRun::where('kind', 'migrate-config')->firstOrFail();
+    expect($run->status)->toBe('done')
+        ->and($run->result)->toBe(['number' => 12, 'url' => 'https://github.com/acme/api/pull/12', 'created' => true]);
 });
 
-it('flashes an error when the action throws', function () {
+it('fails the run with the reason when the action throws', function () {
     $repository = Repository::factory()->create();
     $this->mock(OpenConfigMigrationPullRequest::class)->shouldReceive('handle')->once()->andThrow(new RuntimeException('GitHub App is not configured'));
 
-    $this->actingAs(User::factory()->create())->post(route('repos.config.migrate', $repository))
-        ->assertRedirect()
-        ->assertSessionHas('error', 'GitHub App is not configured');
+    $this->actingAs(User::factory()->create())->post(route('repos.config.migrate', $repository))->assertRedirect();
+
+    $run = ActionRun::where('kind', 'migrate-config')->firstOrFail();
+    expect($run->status)->toBe('failed')->and($run->message)->toBe('GitHub App is not configured');
 });
 
 it('refuses to migrate and writes nothing when .yak/ could not be read', function () {

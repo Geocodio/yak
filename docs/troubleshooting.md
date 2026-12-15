@@ -151,7 +151,7 @@ Common causes: a large backlog of unprocessed jobs (workers down), or a thread c
 
 - "Please add a .yak/preview.yml": the primary repository has no manifest. See [Repo config](repo-config.md).
 - Waiting for a free slot: the sandbox cannot wake because of the capacity limits above.
-- The app did not answer: the dev server started but the health probe failed within `YAK_THREADS_PREVIEW_HOLD_SECONDS` plus the manifest's timeouts. Open the Terminal panel and start the dev server by hand.
+- The app did not answer: the dev server started but the health probe failed within the manifest's timeouts. Open the Terminal panel and start the dev server by hand.
 - Cannot be restored: the sandbox was destroyed and the rebuild failed (see [Rebuilding fails](#rebuilding-fails-at-a-step)).
 - The thread is closed or on your computer: Yak never wakes a sandbox for a preview in those cases.
 

@@ -78,6 +78,8 @@ final class AppEmbedRoutes
         'threads.access-requests.approve',
         'threads.access-requests.decline',
         'threads.retry',
+        'threads.continue-work.retry',
+        'threads.continue-work.skip',
         'threads.cancel',
         'threads.move',
         'threads.setup-and-continue',

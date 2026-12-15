@@ -1,7 +1,9 @@
-import { Deferred, Head, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { Button, ConfirmDialog, EmptyState, PageHeader } from '@geocodio/console-ui';
-import { Loader2, Lock, Plug, Plus } from 'lucide-react';
+import { Lock, Plug, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { FetchedSection } from '@/components/async/FetchedSection';
+import { useUserActionRuns } from '@/components/async/useUserActionRuns';
 import { ConnectionDialog } from '@/components/connections/ConnectionDialog';
 import { ConnectionItem, YakConnectionItem } from '@/components/connections/ConnectionItem';
 import { LegacyServers } from '@/components/connections/LegacyServers';
@@ -14,6 +16,10 @@ import type { PageProps } from '@/types/shared';
 
 const RELOAD = ['connections', 'people', 'flash'];
 
+function LegacyServersSkeleton() {
+    return <div className="mt-3 space-y-2" aria-hidden="true"><div className="h-10 animate-pulse rounded-control bg-panel-2 motion-reduce:animate-none" /><div className="h-10 animate-pulse rounded-control bg-panel-2 motion-reduce:animate-none" /></div>;
+}
+
 export default function Connections({ connections, people, canManage, legacyServers, docsUrl }: PageProps<ConnectionsPageProps>) {
     const [openSlug, setOpenSlug] = useState<string | null>(null);
     const [isAdding, setIsAdding] = useState(false);
@@ -22,6 +28,8 @@ export default function Connections({ connections, people, canManage, legacyServ
     const [removing, setRemoving] = useState<ConnectionRow | null>(null);
     const [removingLegacy, setRemovingLegacy] = useState<LegacyMcpServer | null>(null);
     const [isBusy, setIsBusy] = useState(false);
+    const { runs } = useUserActionRuns(['connections', 'legacyServers'], legacyServers.state !== 'ready');
+    const removingNames = Object.entries(runs).filter(([kind, run]) => kind.startsWith('skills.mcp-remove:') && run.status === 'pending').map(([kind]) => kind.slice('skills.mcp-remove:'.length));
     const toggle = (slug: string) => setOpenSlug((current) => (current === slug ? null : slug));
     const done = () => setIsBusy(false);
 
@@ -79,9 +87,16 @@ export default function Connections({ connections, people, canManage, legacyServ
 
                     <p className="mt-3 flex items-center gap-2 text-[12px] text-faint"><Lock className="size-3.5 shrink-0" aria-hidden />Tokens of connections stay in Yak. Sandboxes never get them.</p>
 
-                    <Deferred data="legacyServers" fallback={<p className="mt-6 flex items-center gap-2 text-[12px] text-faint" role="status"><Loader2 className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />Looking for servers outside connections</p>}>
-                        <LegacyServers servers={legacyServers ?? []} onRemove={setRemovingLegacy} />
-                    </Deferred>
+                    <div className="mt-6">
+                        <FetchedSection fetched={legacyServers} label="Looking for servers outside connections" skeleton={<LegacyServersSkeleton />} source="the Claude command line tool" onRetry={() => router.reload({ only: ['legacyServers'] })} testId="legacy-servers-fetched">
+                            {(data) => (
+                                <>
+                                    {data.warning && <p className="mb-2 text-[12px] text-warn" role="status">{data.warning}</p>}
+                                    <LegacyServers servers={data.servers} onRemove={setRemovingLegacy} removing={removingNames} />
+                                </>
+                            )}
+                        </FetchedSection>
+                    </div>
                 </div>
             </div>
 

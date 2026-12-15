@@ -2,27 +2,28 @@
 
 namespace App\Http\Controllers\Settings;
 
-use App\DataTransferObjects\McpServer;
 use App\Enums\ConnectionAccountMode;
 use App\Enums\ConnectionAuth;
 use App\Enums\ConnectionKind;
 use App\Enums\ThreadStatus;
-use App\Exceptions\ClaudeCliException;
 use App\Exceptions\ConnectionRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\StoreConnectionRequest;
 use App\Http\Requests\Settings\UpdateConnectionRequest;
 use App\Http\Resources\Redesign\ConnectionsPageData;
+use App\Jobs\Settings\CheckConnectionToolsJob;
 use App\Models\Connection;
 use App\Models\ConnectionCredential;
 use App\Models\Thread;
 use App\Models\ThreadConnectionRequest;
 use App\Models\User;
 use App\Services\Connections\ConnectionAccess as ConnectionAccessCheck;
-use App\Services\Connections\ConnectionToolsChecker;
 use App\Services\Connections\LinearConnectionRow;
 use App\Services\Connections\SafeAddress;
-use App\Services\McpServerReader;
+use App\Services\LegacyMcpServers;
+use App\Services\Remote\ActionRuns;
+use App\Services\Remote\RemoteAudience;
+use App\Services\Remote\RemoteRead;
 use App\Support\Docs;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,9 +37,9 @@ use Inertia\Response;
  */
 class ConnectionController extends Controller
 {
-    public function __construct(private readonly ConnectionToolsChecker $checker, private readonly SafeAddress $safeAddress) {}
+    public function __construct(private readonly SafeAddress $safeAddress) {}
 
-    public function index(Request $request, McpServerReader $legacy): Response
+    public function index(Request $request): Response
     {
         $viewer = $request->user() ?? abort(401);
         app(LinearConnectionRow::class)->ensure();
@@ -47,7 +48,7 @@ class ConnectionController extends Controller
             'connections' => ConnectionsPageData::rows($viewer),
             'people' => ConnectionsPageData::people(),
             'canManage' => $viewer->isAdmin(),
-            'legacyServers' => Inertia::defer(fn (): array => $this->legacyServers($legacy), 'legacy'),
+            'legacyServers' => RemoteRead::read(LegacyMcpServers::CACHE_KEY, 120, static fn (): array => app(LegacyMcpServers::class)->read(), RemoteAudience::forUser($viewer, ['legacyServers'])),
             'docsUrl' => Docs::url('connections'),
         ]);
     }
@@ -86,13 +87,9 @@ class ConnectionController extends Controller
             return Inertia::location(route('connections.sign-in', $connection));
         }
 
-        if ($this->checker->check($connection, $viewer)) {
-            $this->checker->allowReadOnly($connection);
+        $this->queueCheck($connection, $viewer);
 
-            return back()->with('success', $connection->name . ' is connected.');
-        }
-
-        return back()->with('error', (string) $connection->last_error);
+        return back()->with('success', $connection->name . ' is saved. Yak is checking it.');
     }
 
     public function update(UpdateConnectionRequest $request, Connection $connection): RedirectResponse
@@ -183,15 +180,15 @@ class ConnectionController extends Controller
         $viewer = $request->user() ?? abort(401);
         abort_unless($viewer->isAdmin(), 403);
 
-        if ($this->checker->check($connection, $viewer)) {
-            if ($connection->allowed_tools === null) {
-                $this->checker->allowReadOnly($connection);
-            }
+        $this->queueCheck($connection, $viewer);
 
-            return back()->with('success', $connection->name . ' answered with ' . count($connection->tools ?? []) . ' tools.');
-        }
+        return back();
+    }
 
-        return back()->with('error', (string) $connection->last_error);
+    private function queueCheck(Connection $connection, User $viewer): void
+    {
+        $run = ActionRuns::start($viewer, CheckConnectionToolsJob::runKind($connection), $viewer);
+        CheckConnectionToolsJob::dispatch($connection->id, $viewer->id, $run->id);
     }
 
     /**
@@ -235,27 +232,5 @@ class ConnectionController extends Controller
             ['connection_id' => $connection->id, 'user_id' => $connection->account_mode === ConnectionAccountMode::Personal ? $person->id : null],
             ['secret' => ['token' => $token], 'expires_at' => null, 'broken_at' => null],
         );
-    }
-
-    /**
-     * Servers of the host file and of the command line tool whose tokens still reach sandboxes.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function legacyServers(McpServerReader $reader): array
-    {
-        try {
-            $servers = $reader->deployServers()->concat($reader->userServers());
-        } catch (ClaudeCliException $exception) {
-            session()->flash('error', $exception->getMessage());
-            $servers = $reader->deployServers();
-        }
-
-        $reaching = $reader->reachingSandbox(array_values($servers->map(fn (McpServer $server): string => $server->name)->all()));
-
-        return array_values($servers
-            ->filter(fn (McpServer $server): bool => in_array($server->name, $reaching, true))
-            ->map(fn (McpServer $server): array => $server->toArray())
-            ->all());
     }
 }

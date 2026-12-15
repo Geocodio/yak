@@ -128,7 +128,7 @@
         },
         "connections": [
             {
-                "id": "tdwjsy6h",
+                "id": "31cf45s1",
                 "name": "Analytics",
                 "slug": "analytics",
                 "description": "Reads numbers from a dashboard.",
@@ -169,26 +169,16 @@
             }
         ],
         "canManage": false,
-        "docsUrl": "https://geocodio.github.io/yak/connections/",
-        "legacyServers": [
-            {
-                "name": "playwright",
-                "displayName": "playwright",
-                "target": "npx @playwright/mcp@latest",
-                "transport": "stdio",
-                "source": "user",
-                "pluginName": null,
-                "status": "connected",
-                "detail": null,
-                "canConnect": false,
-                "canLogout": false,
-                "canRemove": true,
-                "loginCommand": "yak-mcp login playwright"
-            }
-        ]
+        "legacyServers": {
+            "state": "loading",
+            "data": null,
+            "updatedAt": null,
+            "error": null
+        },
+        "docsUrl": "https://geocodio.github.io/yak/connections/"
     },
     "url": "/settings/connections",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "ad899e54e48c493efc936a45387ea1ee",
     "sharedProps": [
         "errors",
         "auth",

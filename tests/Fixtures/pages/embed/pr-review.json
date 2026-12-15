@@ -38,9 +38,11 @@
         "pr": {
             "repoSlug": "acme/app",
             "number": 17,
+            "repositoryId": null,
             "title": "Sint laboriosam et aut.",
             "url": "https://github.com/acme/app/pull/17"
         },
+        "actionRun": null,
         "runs": [],
         "pullRequest": {
             "repository": "acme/app",

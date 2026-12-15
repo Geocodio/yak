@@ -4,28 +4,23 @@ namespace App\Http\Controllers\Settings;
 
 use App\Enums\ClaudeAccountKind;
 use App\Enums\ClaudeAccountStatus;
-use App\Enums\RunnerState;
-use App\Enums\TurnState;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\RotateClaudeAccountRequest;
 use App\Http\Requests\Settings\StoreClaudeAccountRequest;
 use App\Http\Requests\Settings\UpdateClaudeAccountRequest;
 use App\Http\Resources\AwakeShareData;
 use App\Http\Resources\ClaudeAccountData;
+use App\Jobs\Settings\DeleteClaudeAccountJob;
+use App\Jobs\Settings\ValidateClaudeAccountJob;
 use App\Models\ClaudeAccount;
-use App\Models\Thread;
-use App\Services\ClaudeAccounts\ClaudeAccountValidator;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
-use App\Services\Threads\ThreadBlockClearer;
-use App\Services\Threads\ThreadCommands;
-use App\Services\Threads\ThreadTurns;
+use App\Services\Remote\ActionRuns;
 use App\Support\Docs;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -47,68 +42,47 @@ class ClaudeAccountController extends Controller
         ]);
     }
 
-    public function store(StoreClaudeAccountRequest $request, ClaudeAccountValidator $validator): RedirectResponse
+    public function store(StoreClaudeAccountRequest $request): RedirectResponse
     {
-        $user = $request->user();
+        $user = $request->user() ?? abort(401);
         $kind = ClaudeAccountKind::from($request->string('kind')->toString());
         $isSystem = $request->boolean('is_system');
 
-        $this->assertValid($validator, $kind, $request->string('secret')->toString());
-
         $account = ClaudeAccount::query()->create([
-            'owner_user_id' => $isSystem ? null : $user?->id,
+            'owner_user_id' => $isSystem ? null : $user->id,
             'name' => $request->string('name')->toString(),
             'kind' => $kind,
             'secret' => $request->string('secret')->toString(),
             'default_model' => $request->input('default_model'),
             'default_effort' => $request->input('default_effort'),
             ...$request->safe()->only(['icon', 'color']),
-            'status' => ClaudeAccountStatus::Active,
-            'validated_at' => now(),
+            'status' => ClaudeAccountStatus::Checking,
+            'validated_at' => null,
             'expires_at' => $this->expiryFor($request, $kind),
         ]);
 
-        dispatch(fn () => app(ClaudeModelCatalog::class)->refresh())->afterResponse();
-
-        $isFirstPersonalAccount = ! $isSystem
-            && ClaudeAccount::query()->where('owner_user_id', $user?->id)->whereKeyNot($account->id)->doesntExist();
-
-        $currentSystemDefault = ClaudeAccount::globalSystemAccount();
-        $isFirstUsableSystemAccount = $isSystem
-            && ($currentSystemDefault === null || ! $currentSystemDefault->isUsable());
-
-        if ($request->boolean('make_default') || $isFirstPersonalAccount || $isFirstUsableSystemAccount) {
-            $account->markDefaultFor($account->owner);
-        }
+        $run = ActionRuns::start($user, ValidateClaudeAccountJob::runKind($account), $user);
+        ValidateClaudeAccountJob::dispatch($account->id, $run->id, $request->boolean('make_default'));
 
         return redirect()->route('settings.claude-accounts')
-            ->with('success', 'Account added.')
-            ->with('connectedAccount', [
-                'name' => $account->name,
-                'kind' => $account->kind->value,
-                'defaultModel' => $account->default_model,
-                'defaultEffort' => $account->default_effort,
-                'expiresAt' => $account->expires_at?->toIso8601String(),
-            ]);
+            ->with('success', 'Account added. Yak is checking the key.')
+            ->with('claudeAccountRunKind', ValidateClaudeAccountJob::runKind($account));
     }
 
-    public function rotate(RotateClaudeAccountRequest $request, ClaudeAccount $account, ClaudeAccountValidator $validator): RedirectResponse
+    public function rotate(RotateClaudeAccountRequest $request, ClaudeAccount $account): RedirectResponse
     {
-        $this->assertValid($validator, $account->kind, $request->string('secret')->toString());
+        $user = $request->user() ?? abort(401);
+        $run = ActionRuns::start($user, ValidateClaudeAccountJob::runKind($account), $user);
+        ValidateClaudeAccountJob::dispatch(
+            $account->id,
+            $run->id,
+            replacementSecret: $request->string('secret')->toString(),
+            replacementExpiresAt: $this->expiryFor($request, $account->kind)?->toIso8601String(),
+        );
 
-        $account->forceFill([
-            'secret' => $request->string('secret')->toString(),
-            'status' => ClaudeAccountStatus::Active,
-            'validated_at' => now(),
-            'last_error' => null,
-            'last_expiry_warning_at' => null,
-            'expires_at' => $this->expiryFor($request, $account->kind),
-        ])->save();
-
-        app(ThreadBlockClearer::class)->clearForAccount($account);
-        app(ThreadTurns::class)->resumeWaiting();
-
-        return redirect()->route('settings.claude-accounts')->with('success', 'Secret replaced.');
+        return redirect()->route('settings.claude-accounts')
+            ->with('success', 'Yak is checking the new secret.')
+            ->with('claudeAccountRunKind', ValidateClaudeAccountJob::runKind($account));
     }
 
     public function update(UpdateClaudeAccountRequest $request, ClaudeAccount $account): RedirectResponse
@@ -124,36 +98,15 @@ class ClaudeAccountController extends Controller
         return redirect()->route('settings.claude-accounts');
     }
 
-    public function destroy(Request $request, ClaudeAccount $account, ThreadCommands $commands): RedirectResponse
+    public function destroy(Request $request, ClaudeAccount $account): RedirectResponse
     {
         Gate::authorize('manage', $account);
 
-        $activeStates = [TurnState::Pending, TurnState::WaitingForAccount, TurnState::WaitingForSandbox, TurnState::Running];
+        $user = $request->user() ?? abort(401);
+        $run = ActionRuns::start($user, DeleteClaudeAccountJob::runKind($account), $user);
+        DeleteClaudeAccountJob::dispatch($account->id, $run->id);
 
-        // A resting runner would otherwise stay warm on a secret that no longer exists.
-        Thread::query()
-            ->withoutVisibilityScope()
-            ->where('claude_account_id', $account->id)
-            ->where('runner_state', '!=', RunnerState::None)
-            ->whereDoesntHave('runs', fn ($runs) => $runs->whereIn('turn_state', $activeStates))
-            ->get()
-            ->each(function (Thread $thread) use ($commands): void {
-                $commands->kill($thread);
-                $thread->forceFill(['runner_state' => RunnerState::None])->save();
-            });
-
-        $account->delete();
-
-        return redirect()->route('settings.claude-accounts')->with('success', 'Account removed.');
-    }
-
-    private function assertValid(ClaudeAccountValidator $validator, ClaudeAccountKind $kind, string $secret): void
-    {
-        $validation = $validator->validate($kind, $secret);
-
-        if (! $validation->valid) {
-            throw ValidationException::withMessages(['secret' => $validation->error ?? 'Claude rejected the credential.']);
-        }
+        return redirect()->route('settings.claude-accounts');
     }
 
     private function expiryFor(Request $request, ClaudeAccountKind $kind): ?CarbonImmutable

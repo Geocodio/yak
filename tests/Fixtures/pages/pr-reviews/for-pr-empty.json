@@ -146,9 +146,11 @@
         "pr": {
             "repoSlug": "acme/widgets",
             "number": 483,
+            "repositoryId": null,
             "title": "PR #483",
             "url": "https://github.com/acme/widgets/pull/483"
         },
+        "actionRun": null,
         "runs": [],
         "pullRequest": {
             "repository": "acme/widgets",

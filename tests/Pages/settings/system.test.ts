@@ -121,7 +121,7 @@ test.describe('the review settings of a repository', () => {
 
     test('says that the gate is off', async ({ yak, page }) => {
         await yak.open('settings/repository-review', (props) => {
-            props.coOwnerGate.mode = 'off';
+            props.coOwnerGate.data.mode = 'off';
         });
 
         const status = page.getByTestId('co-owner-gate-status');

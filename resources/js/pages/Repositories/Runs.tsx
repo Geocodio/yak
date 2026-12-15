@@ -10,8 +10,8 @@ import { RepositorySettingsLayout } from '@/layouts/RepositorySettingsLayout';
 import { AppLayout } from '@/layouts/AppLayout';
 import { rowLinkHandlers } from '@/lib/visitRow';
 import { formatMs, formatUsd, formatWhen } from '@/lib/format';
-import { useRetained } from '@/lib/useRetained';
 import { useRouterAction } from '@/lib/useRouterAction';
+import type { ActionRun, Fetched } from '@/types/async';
 import type { YakConfig } from '@/types/repositories';
 import type { RepositoryRunDetail, RepositoryRunKind, RepositoryRunRow, RepositoryRunStatus } from '@/types/repositoryRuns';
 import type { RepositorySettingsHeader } from '@/types/repositorySettings';
@@ -32,7 +32,8 @@ type Props = PageProps<{
     settingsUrl: string;
     listUrl: string;
     canResearch: boolean;
-    yakConfig?: YakConfig;
+    yakConfig: Fetched<YakConfig>;
+    actionRuns?: Record<string, ActionRun>;
 }>;
 
 const STATUS: Record<RepositoryRunStatus, { label: string; tone: 'ok' | 'fail' | 'info' | 'idle'; live?: boolean }> = {
@@ -332,8 +333,8 @@ function RunDetail({ run, modelLabels, settingsUrl, onOpenLog }: { run: Reposito
     );
 }
 
-export default function Runs({ header, runs, totalCount, selected, selectedUrl, shouldPoll, filters, isRunOpen, modelLabels, rerunSetupUrl, researchUrl, settingsUrl, listUrl, canResearch, yakConfig: loadedYakConfig }: Props) {
-    const yakConfig = useRetained(`yak-config:${header.slug}`, loadedYakConfig);
+export default function Runs({ header, runs, totalCount, selected, selectedUrl, shouldPoll, filters, isRunOpen, modelLabels, rerunSetupUrl, researchUrl, settingsUrl, listUrl, canResearch, yakConfig: fetchedYakConfig, actionRuns }: Props) {
+    const yakConfig = fetchedYakConfig.data ?? undefined;
     const action = useRouterAction();
     const [isListView, setIsListView] = useState(!isRunOpen);
     const [logTarget, setLogTarget] = useState<RunLogTarget | null>(null);
@@ -372,7 +373,7 @@ export default function Runs({ header, runs, totalCount, selected, selectedUrl, 
     );
 
     return (
-        <RepositorySettingsLayout header={header} yakConfig={yakConfig} active="runs" actions={buttons}>
+        <RepositorySettingsLayout header={header} yakConfig={fetchedYakConfig} actionRuns={actionRuns} active="runs" actions={buttons}>
             {!hasAnyRun ? (
                 <div className="rounded-card border border-hair bg-panel px-5 py-12 text-center text-[13px] text-muted shadow-card" data-testid="runs-empty">
                     <Search className="mx-auto mb-2 text-faint" size={18} aria-hidden />

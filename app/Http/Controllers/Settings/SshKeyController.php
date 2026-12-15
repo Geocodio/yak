@@ -6,9 +6,10 @@ use App\Enums\SshKeySource;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\StoreSshKeyRequest;
 use App\Http\Resources\SshKeysPageData;
+use App\Jobs\Settings\RefreshGitHubKeysJob;
 use App\Models\SshKey;
 use App\Models\User;
-use App\Services\Ssh\GitHubKeyDirectory;
+use App\Services\Remote\ActionRuns;
 use App\Services\Ssh\InvalidSshKey;
 use App\Services\Ssh\SshKeyDirectory;
 use Illuminate\Http\RedirectResponse;
@@ -44,9 +45,11 @@ class SshKeyController extends Controller
         return back()->with('success', 'SSH key removed.');
     }
 
-    public function refresh(Request $request, GitHubKeyDirectory $github): RedirectResponse
+    public function refresh(Request $request): RedirectResponse
     {
-        $github->refresh($this->user($request), true);
+        $user = $this->user($request);
+        $run = ActionRuns::start($user, RefreshGitHubKeysJob::RUN_KIND, $user);
+        RefreshGitHubKeysJob::dispatch($user->id, $run->id);
 
         return back();
     }

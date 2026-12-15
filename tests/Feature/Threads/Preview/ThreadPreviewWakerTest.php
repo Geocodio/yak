@@ -1,13 +1,17 @@
 <?php
 
+use App\DataTransferObjects\PreviewManifest;
 use App\Enums\ThreadSandboxState;
 use App\Jobs\Threads\StartThreadPreviewJob;
+use App\Jobs\Threads\WakeThreadPreviewJob;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\DeploymentContainerManager;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\Preview\ThreadPreviewWaker;
 use App\Services\Threads\SandboxCapacity;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
@@ -28,17 +32,17 @@ it('is ready without sleeping when the dev server is healthy', function () {
     $thread = previewSandboxThread();
     queueHealthyPreview();
 
-    $outcome = app(ThreadPreviewWaker::class)->wake($thread, 10);
+    $outcome = app(ThreadPreviewWaker::class)->wake($thread);
 
     expect($outcome->state)->toBe('ready')->and($outcome->host)->toBe('10.0.0.7')->and($outcome->port)->toBe(3000);
     Sleep::assertNeverSlept();
 });
 
-it('resumes a paused sandbox within the hold', function () {
+it('resumes a paused sandbox', function () {
     $thread = Thread::factory()->paused()->create();
     queueHealthyPreview();
 
-    $outcome = app(ThreadPreviewWaker::class)->wake($thread, 10);
+    $outcome = app(ThreadPreviewWaker::class)->wake($thread);
 
     expect($outcome->state)->toBe('ready')->and(wakeOperations())->toContain('resume');
 });
@@ -47,24 +51,23 @@ it('starts a stopped sandbox once for five concurrent calls', function () {
     $thread = Thread::factory()->stopped()->create();
     queueHealthyPreview(6);
 
-    $outcomes = collect(range(1, 5))->map(fn () => app(ThreadPreviewWaker::class)->wake(Thread::withoutGlobalScopes()->find($thread->id), 10));
+    $outcomes = collect(range(1, 5))->map(fn () => app(ThreadPreviewWaker::class)->wake(Thread::withoutGlobalScopes()->find($thread->id)));
 
     expect($outcomes->pluck('state')->unique()->all())->toBe(['ready'])
         ->and(array_count_values(wakeOperations())['start'])->toBe(1);
 });
 
-it('returns waking past the hold limit', function () {
+it('returns waking without sleeping while the dev server starts', function () {
     Queue::fake();
-    Sleep::fake(syncWithCarbon: true);
-    $this->travelTo(now()->startOfSecond());
+    Sleep::fake();
     $thread = previewSandboxThread();
     queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\n");
     queueSandboxOutput('refused', 7);
 
-    $outcome = app(ThreadPreviewWaker::class)->wake($thread, 2);
+    $outcome = app(ThreadPreviewWaker::class)->wake($thread);
 
     expect($outcome->state)->toBe('waking')->and($outcome->steps)->toContain('Starting the dev server');
-    Sleep::assertSleptTimes(8);
+    Sleep::assertNeverSlept();
     Queue::assertPushed(StartThreadPreviewJob::class, fn (StartThreadPreviewJob $job): bool => $job->queue === 'yak-deployments' && $job->timeout === 900);
 });
 
@@ -73,7 +76,7 @@ it('returns waiting_for_slot at the cap with nothing to evict', function () {
     previewSandboxThread();
     $thread = Thread::factory()->stopped()->create();
 
-    expect(app(ThreadPreviewWaker::class)->wake($thread, 1)->state)->toBe('waiting_for_slot');
+    expect(app(ThreadPreviewWaker::class)->wake($thread)->state)->toBe('waiting_for_slot');
 });
 
 it('wakes on the owner share even when a teammate asks', function () {
@@ -81,7 +84,7 @@ it('wakes on the owner share even when a teammate asks', function () {
     $thread = Thread::factory()->stopped()->create(['owner_user_id' => $owner->id]);
     queueHealthyPreview(2);
 
-    $outcome = app(ThreadPreviewWaker::class)->wake($thread, 10);
+    $outcome = app(ThreadPreviewWaker::class)->wake($thread);
 
     expect($outcome->state)->toBe('ready')->and(app(SandboxCapacity::class)->awakeCountFor($owner->id))->toBe(1);
 });
@@ -89,7 +92,7 @@ it('wakes on the owner share even when a teammate asks', function () {
 it('does not restore a destroyed sandbox of an open thread', function () {
     $thread = Thread::factory()->destroyed()->create();
 
-    $outcome = app(ThreadPreviewWaker::class)->wake($thread, 10);
+    $outcome = app(ThreadPreviewWaker::class)->wake($thread);
 
     expect($outcome->state)->toBe('destroyed')->and(wakeOperations())->toBe([])
         ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed);
@@ -98,7 +101,7 @@ it('does not restore a destroyed sandbox of an open thread', function () {
 it('never wakes a closed or local machine thread', function (string $state, string $factoryState) {
     $thread = Thread::factory()->stopped()->{$factoryState}()->create();
 
-    expect(app(ThreadPreviewWaker::class)->wake($thread, 10)->state)->toBe($state)->and(wakeOperations())->toBe([]);
+    expect(app(ThreadPreviewWaker::class)->wake($thread)->state)->toBe($state)->and(wakeOperations())->toBe([]);
 })->with([['closed', 'closed'], ['local_machine', 'ownedByDevice']]);
 
 it('answers ready from the recorded sandbox ip without running incus', function () {
@@ -106,7 +109,7 @@ it('answers ready from the recorded sandbox ip without running incus', function 
     $thread = previewSandboxThread(['sandbox_ip' => '10.0.0.5']);
     queueHealthyPreview();
 
-    $outcome = app(ThreadPreviewWaker::class)->wake($thread, 10);
+    $outcome = app(ThreadPreviewWaker::class)->wake($thread);
 
     expect($outcome->state)->toBe('ready')->and($outcome->host)->toBe('10.0.0.5');
     Process::assertNothingRan();
@@ -116,8 +119,53 @@ it('resolves and records the ip once when the record has none', function () {
     $thread = previewSandboxThread();
     queueHealthyPreview(2);
 
-    app(ThreadPreviewWaker::class)->wake($thread, 10);
-    app(ThreadPreviewWaker::class)->wake($thread, 10);
+    app(ThreadPreviewWaker::class)->wake($thread);
+    app(ThreadPreviewWaker::class)->wake($thread);
 
     expect($thread->fresh()->sandbox_ip)->toBe('10.0.0.7');
+});
+
+it('answers a visit at once and queues the wake when the preview is not ready', function () {
+    Queue::fake();
+    Process::preventStrayProcesses();
+    $thread = Thread::factory()->stopped()->create();
+
+    $outcome = app(ThreadPreviewWaker::class)->requestWake($thread);
+
+    expect($outcome->state)->toBe('waking')->and($outcome->steps)->toBe(['Waking the sandbox'])
+        ->and(wakeOperations())->toBe([]);
+    Queue::assertPushed(WakeThreadPreviewJob::class, fn (WakeThreadPreviewJob $job): bool => $job->threadId === $thread->id && $job->retryFailure === false);
+});
+
+it('serves a ready preview without queueing anything', function () {
+    Queue::fake();
+    $thread = previewSandboxThread(['sandbox_ip' => '10.0.0.5']);
+    app(ThreadPreviewDevServer::class)->cacheManifest($thread, PreviewManifest::fromArray(['port' => 3000, 'health_probe_path' => '/up']));
+    queueHealthyPreview();
+    app(ThreadPreviewWaker::class)->wake($thread);
+    Process::preventStrayProcesses();
+
+    expect(app(ThreadPreviewWaker::class)->requestWake($thread)->state)->toBe('ready');
+    Queue::assertNothingPushed();
+});
+
+it('does not queue a failed start again unless a person retries', function () {
+    Queue::fake();
+    $thread = previewSandboxThread();
+    Cache::put("thread-preview:state:{$thread->id}", 'failing', 600);
+
+    expect(app(ThreadPreviewWaker::class)->requestWake($thread)->state)->toBe('failing');
+    Queue::assertNothingPushed();
+
+    app(ThreadPreviewWaker::class)->requestWake($thread, true);
+    Queue::assertPushed(WakeThreadPreviewJob::class, fn (WakeThreadPreviewJob $job): bool => $job->retryFailure === true);
+});
+
+it('wakes the sandbox and starts the dev server in the queued job', function () {
+    $thread = Thread::factory()->paused()->create();
+    queueHealthyPreview();
+
+    (new WakeThreadPreviewJob($thread->id))->handle(app(ThreadPreviewWaker::class));
+
+    expect(wakeOperations())->toContain('resume');
 });

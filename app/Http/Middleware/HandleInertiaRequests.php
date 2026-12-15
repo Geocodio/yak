@@ -7,6 +7,7 @@ use App\Enums\TaskStatus;
 use App\Http\Resources\NewThreadData;
 use App\Http\Resources\OperationsPanelData;
 use App\Http\Resources\SetupData;
+use App\Http\Resources\UserActionRunsData;
 use App\Http\Resources\VersionData;
 use App\Models\User;
 use App\Models\YakTask;
@@ -72,8 +73,12 @@ class HandleInertiaRequests extends Middleware
         $isEmbed = Auth::getDefaultDriver() === 'app-embed';
         $threadList = fn (): ?array => $user instanceof User ? $this->threadList ??= ThreadList::for($user) : null;
 
+        $actionRuns = ! $isEmbed && $user instanceof User ? UserActionRunsData::for($user) : [];
+
         return [
             ...parent::share($request),
+            // The signed-in person's recent settings actions by kind ("Checking…", "Connecting…"); absent while there are none.
+            ...($actionRuns !== [] ? ['userActionRuns' => $actionRuns] : []),
             'auth' => [
                 'user' => $user === null ? null : [
                     'id' => $user->id,
@@ -92,6 +97,7 @@ class HandleInertiaRequests extends Middleware
                     'error' => $error,
                     'link' => $request->session()->get('flashLink'),
                     'connectedAccount' => $request->session()->get('connectedAccount'),
+                    ...($request->session()->has('claudeAccountRunKind') ? ['claudeAccountRunKind' => $request->session()->get('claudeAccountRunKind')] : []),
                     'startedThreadId' => $request->session()->get('startedThreadId'),
                     'id' => ($success !== null || $error !== null) ? (string) Str::uuid() : null,
                 ];

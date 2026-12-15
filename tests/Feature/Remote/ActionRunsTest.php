@@ -50,3 +50,17 @@ it('reports a pending run silent for two minutes as failed, and starts a fresh o
 
     expect(ActionRuns::start($repository, 'migrate')->id)->not->toBe($run->id);
 });
+
+it('returns the latest run of each kind, matching a prefix with a star', function (): void {
+    $repository = Repository::factory()->create();
+    ActionRuns::start($repository, 'migrate-config')->succeed();
+    $first = ActionRuns::start($repository, 'review-pr:7');
+    $first->fail('x');
+    $second = ActionRuns::start($repository, 'review-pr:7');
+    ActionRuns::start($repository, 'review-pr:8');
+
+    $runs = ActionRunData::forKinds($repository, ['migrate-config', 'review-pr:*']);
+
+    expect(array_keys($runs))->toBe(['migrate-config', 'review-pr:7', 'review-pr:8'])
+        ->and($runs['review-pr:7']['id'])->toBe($second->id);
+});

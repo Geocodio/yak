@@ -1,16 +1,18 @@
 import { Badge, Button } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
+import { JobFailure } from '@/components/async/JobFailure';
+import { useUserActionRuns } from '@/components/async/useUserActionRuns';
 import { KeyRound, RefreshCw } from 'lucide-react';
-import { useState } from 'react';
 import { refresh } from '@/routes/settings/ssh-keys';
 import type { SshKeysPageData } from '@/types/sshKeys';
 import { KeyList } from './KeyList';
 import { StaleNotice } from './StaleNotice';
 
 export function GithubKeysSection({ keys, github }: { keys: SshKeysPageData['githubKeys']; github: SshKeysPageData['github'] }) {
-    const [isRefreshing, setIsRefreshing] = useState(false);
-    const refreshNow = () =>
-        router.post(refresh.url(), {}, { preserveScroll: true, onStart: () => setIsRefreshing(true), onFinish: () => setIsRefreshing(false) });
+    const { runOf } = useUserActionRuns(['githubKeys', 'github', 'uploadedKeys']);
+    const run = runOf('ssh-keys.refresh');
+    const isRefreshing = run?.status === 'pending';
+    const refreshNow = () => router.post(refresh.url(), {}, { preserveScroll: true });
 
     const empty = !github.linked ? (
         <>No GitHub account is linked to your Yak user. Link one in your profile and Yak will pick up its public keys, or add a key below.</>
@@ -50,6 +52,7 @@ export function GithubKeysSection({ keys, github }: { keys: SshKeysPageData['git
                     </Button>
                 )}
             </div>
+            {run?.status === 'failed' && <JobFailure title="Could not reach GitHub" message={run.message} onRetry={refreshNow} />}
             {github.isStale && <StaleNotice checkedAt={github.checkedAt} />}
             <KeyList keys={keys} empty={empty} testId="ssh-github-keys" />
         </section>

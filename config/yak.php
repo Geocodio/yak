@@ -54,7 +54,9 @@ return [
     'teleport' => [
         'marketplace' => env('YAK_TELEPORT_MARKETPLACE', 'Geocodio/yak'),
         'expiry_minutes' => (int) env('YAK_TELEPORT_EXPIRY_MINUTES', 30),
-        'complete_wait_seconds' => (int) env('YAK_TELEPORT_COMPLETE_WAIT_SECONDS', 30),
+        // The prepare job asks GitHub for the pushed heads this many times, this many seconds apart.
+        'push_check_attempts' => (int) env('YAK_TELEPORT_PUSH_CHECK_ATTEMPTS', 6),
+        'push_check_seconds' => (int) env('YAK_TELEPORT_PUSH_CHECK_SECONDS', 5),
         'slot_wait_minutes' => (int) env('YAK_TELEPORT_SLOT_WAIT_MINUTES', 20),
         'slot_poll_seconds' => (int) env('YAK_TELEPORT_SLOT_POLL_SECONDS', 5),
         'held_event_tint_hours' => (int) env('YAK_TELEPORT_HELD_EVENT_TINT_HOURS', 24),
@@ -843,8 +845,6 @@ return [
 
         // Address of the auth proxy on the Incus bridge (10.100.0.1, see the incus Ansible role).
         'auth_proxy_url' => env('YAK_THREADS_AUTH_PROXY_URL', 'http://10.100.0.1:8787'),
-
-        'preview_hold_seconds' => (int) env('YAK_THREADS_PREVIEW_HOLD_SECONDS', 10),
 
         'preview_activity_minutes' => (int) env('YAK_THREADS_PREVIEW_ACTIVITY_MINUTES', 5),
 

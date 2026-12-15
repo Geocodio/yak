@@ -146,12 +146,14 @@
         "pr": {
             "repoSlug": "acme/widgets",
             "number": 482,
+            "repositoryId": null,
             "title": "Sort by due date",
             "url": "https://github.com/acme/widgets/pull/482"
         },
+        "actionRun": null,
         "runs": [
             {
-                "id": "x0z1y9m9",
+                "id": "x9y7azpn",
                 "status": "reviewed",
                 "scope": "full",
                 "startedAt": "2026-03-02T09:10:00+00:00",
@@ -186,7 +188,7 @@
                 "errorIsTruncated": false,
                 "errorDetails": null,
                 "canRerun": true,
-                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/x0z1y9m9/log",
+                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/x9y7azpn/log",
                 "isLive": false,
                 "latestActivity": null,
                 "pipeline": {

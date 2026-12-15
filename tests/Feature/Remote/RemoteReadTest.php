@@ -82,7 +82,7 @@ it('keeps the last good data, reports unreachable and retries at most once a min
     Queue::fake();
     $fetched = readChecks();
     expect($fetched['state'])->toBe('unreachable')->and($fetched['data'])->toBe(['old'])
-        ->and($fetched['error'])->toBe('boom');
+        ->and($fetched['error'])->toBe('The read failed.')->not->toContain('secret');
     Queue::assertNothingPushed();
 
     $this->travel(61)->seconds();
@@ -125,4 +125,16 @@ it('bumps the thread page revision for a thread audience', function (): void {
     RemoteAudience::forThread($thread)->notify();
 
     expect($thread->fresh()->page_revision)->toBe($thread->page_revision + 1);
+});
+
+it('invalidates a read so it refreshes and keeps its data', function (): void {
+    Queue::fake();
+    $audience = RemoteAudience::forUser(1);
+    RemoteRead::put('invalidate-key', ['a' => 1]);
+
+    RemoteRead::invalidate('invalidate-key');
+    $read = RemoteRead::read('invalidate-key', 60, static fn () => ['a' => 2], $audience);
+
+    expect($read['state'])->toBe('refreshing')->and($read['data'])->toBe(['a' => 1]);
+    Queue::assertPushed(RefreshRemoteReadJob::class);
 });

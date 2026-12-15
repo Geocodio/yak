@@ -29,6 +29,6 @@ class ThreadPreviewWarmController extends Controller
 
         $activity->record($thread);
 
-        return response()->json(['state' => $waker->wake($thread, 0, $isRetry)->state]);
+        return response()->json(['state' => $waker->requestWake($thread, $isRetry)->state]);
     }
 }

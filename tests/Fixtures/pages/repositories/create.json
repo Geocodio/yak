@@ -365,7 +365,6 @@
                     "label": "Drone"
                 }
             ],
-            "sentryProjects": [],
             "users": [
                 {
                     "value": "1",
@@ -383,6 +382,12 @@
                 ".idea/**",
                 ".vscode/**"
             ]
+        },
+        "sentryProjects": {
+            "state": "ready",
+            "data": [],
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
         },
         "docsLinks": {
             "guide": "https://geocodio.github.io/yak/repositories/",

@@ -3,6 +3,7 @@
 use App\Jobs\HandleCiJobFailureJob;
 use App\Jobs\RecordCiJobGreenJob;
 use App\Jobs\SyncThreadCiChecksJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\CiDefaultBranchGreen;
 use App\Models\CiJobFailure;
 use App\Models\Repository;
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     config()->set('yak.channels.github', ['app_id' => '123', 'private_key' => 'key', 'webhook_secret' => 'secret']);
     (new ChannelServiceProvider(app()))->boot();
 

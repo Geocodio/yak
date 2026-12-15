@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\ProcessCIResultJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -9,7 +10,7 @@ use App\Providers\ChannelServiceProvider;
 use Illuminate\Support\Facades\Queue;
 
 it('skips a check_suite for a repository whose .yak/config.yml says drone', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $secret = 'github-webhook-secret';
     config()->set('yak.channels.github', array_merge(
         (array) config('yak.channels.github'),
@@ -30,13 +31,13 @@ it('skips a check_suite for a repository whose .yak/config.yml says drone', func
     $this->postJson('/webhooks/ci/github', $payload, [
         'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), $secret),
         'X-GitHub-Event' => 'check_suite',
-    ])->assertOk()->assertJson(['skipped' => 'wrong CI system']);
+    ])->assertOk()->assertWebhookJson(['skipped' => 'wrong CI system']);
 
     Queue::assertNotPushed(ProcessCIResultJob::class);
 });
 
 it('ignores a check_suite without a commit for a thread that has a pushed commit', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $secret = 'github-webhook-secret';
     config()->set('yak.channels.github', array_merge((array) config('yak.channels.github'), ['app_id' => '123', 'private_key' => 'key', 'webhook_secret' => $secret]));
     (new ChannelServiceProvider(app()))->boot();
@@ -52,7 +53,7 @@ it('ignores a check_suite without a commit for a thread that has a pushed commit
     $this->postJson('/webhooks/ci/github', $payload, [
         'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), $secret),
         'X-GitHub-Event' => 'check_suite',
-    ])->assertOk()->assertJson(['skipped' => 'the branch has another commit now']);
+    ])->assertOk()->assertWebhookJson(['skipped' => 'the branch has another commit now']);
 
     Queue::assertNotPushed(ProcessCIResultJob::class);
 });

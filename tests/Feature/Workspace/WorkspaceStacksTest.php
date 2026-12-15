@@ -10,6 +10,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Remote\RemoteAudience;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Stacks\StackRules;
 use App\Services\Threads\Repos\RepositoryAccess;
@@ -22,6 +23,11 @@ beforeEach(function () {
     app()->instance(RepositoryAccess::class, new class extends RepositoryAccess
     {
         public function __construct() {}
+
+        public function lookup(string $slug, RemoteAudience $audience): array
+        {
+            return ['result' => $this->check($slug), 'state' => 'ready'];
+        }
 
         public function check(string $slug): RepositoryAccessResult
         {
