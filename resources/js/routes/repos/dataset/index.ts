@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryDatasetController::enable
-* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:18
+* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:20
 * @route '/repos/{repository}/dataset/enable'
 */
 export const enable = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ enable.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryDatasetController::enable
-* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:18
+* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:20
 * @route '/repos/{repository}/dataset/enable'
 */
 enable.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ enable.url = (args: { repository: string | number | { slug: string | number } } 
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryDatasetController::enable
-* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:18
+* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:20
 * @route '/repos/{repository}/dataset/enable'
 */
 enable.post = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -59,7 +59,7 @@ enable.post = (args: { repository: string | number | { slug: string | number } }
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryDatasetController::disable
-* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:41
+* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:50
 * @route '/repos/{repository}/dataset/disable'
 */
 export const disable = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -74,7 +74,7 @@ disable.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryDatasetController::disable
-* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:41
+* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:50
 * @route '/repos/{repository}/dataset/disable'
 */
 disable.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
@@ -107,7 +107,7 @@ disable.url = (args: { repository: string | number | { slug: string | number } }
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryDatasetController::disable
-* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:41
+* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:50
 * @route '/repos/{repository}/dataset/disable'
 */
 disable.post = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -117,7 +117,7 @@ disable.post = (args: { repository: string | number | { slug: string | number } 
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryDatasetController::retry
-* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:54
+* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:63
 * @route '/repos/{repository}/dataset/retry'
 */
 export const retry = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -132,7 +132,7 @@ retry.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryDatasetController::retry
-* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:54
+* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:63
 * @route '/repos/{repository}/dataset/retry'
 */
 retry.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
@@ -165,7 +165,7 @@ retry.url = (args: { repository: string | number | { slug: string | number } } |
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryDatasetController::retry
-* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:54
+* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:63
 * @route '/repos/{repository}/dataset/retry'
 */
 retry.post = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
