@@ -27,8 +27,8 @@ type Props = PageProps<{
     filters: { kind: string | null; status: string | null };
     isRunOpen: boolean;
     modelLabels: Record<string, string>;
-    rerunSetupUrl: string;
-    researchUrl: string;
+    rerunSetupUrl: string | null;
+    researchUrl: string | null;
     settingsUrl: string;
     listUrl: string;
     canResearch: boolean;
@@ -361,16 +361,17 @@ export default function Runs({ header, runs, totalCount, selected, selectedUrl, 
     const hasAnyRun = totalCount > 0 || filters.kind !== null || filters.status !== null;
     const showDetailOnPhone = !isListView && selected !== null;
 
-    const buttons = (
-        <div className="flex items-center gap-2">
-            <Button variant="secondary" disabled={!canResearch} pending={action.isPending('research')} pendingLabel="Starting…" onClick={() => action.run('research', 'post', researchUrl)} data-testid="research-again">
-                Research again
-            </Button>
-            <Button variant="primary" icon={<RefreshCw size={13} />} pending={action.isPending('rerun-setup')} pendingLabel="Dispatching…" onClick={() => action.run('rerun-setup', 'post', rerunSetupUrl)} data-testid="run-setup-again">
-                {hasAnyRun ? 'Run setup again' : 'Run setup'}
-            </Button>
-        </div>
-    );
+    const buttons =
+        rerunSetupUrl === null || researchUrl === null ? undefined : (
+            <div className="flex items-center gap-2">
+                <Button variant="secondary" disabled={!canResearch} pending={action.isPending('research')} pendingLabel="Starting…" onClick={() => action.run('research', 'post', researchUrl)} data-testid="research-again">
+                    Research again
+                </Button>
+                <Button variant="primary" icon={<RefreshCw size={13} />} pending={action.isPending('rerun-setup')} pendingLabel="Dispatching…" onClick={() => action.run('rerun-setup', 'post', rerunSetupUrl)} data-testid="run-setup-again">
+                    {hasAnyRun ? 'Run setup again' : 'Run setup'}
+                </Button>
+            </div>
+        );
 
     return (
         <RepositorySettingsLayout header={header} yakConfig={fetchedYakConfig} actionRuns={actionRuns} active="runs" actions={buttons}>

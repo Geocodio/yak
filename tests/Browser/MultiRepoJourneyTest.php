@@ -18,6 +18,7 @@ it('starts a thread with three repositories and shows per-repo progress', functi
     config()->set('yak.channels.github.installation_id', 42);
     Http::fake([
         'api.github.com/app/installations/42/access_tokens' => fn (Request $request) => Http::response(['token' => 'ghs_x', 'expires_at' => now()->addHour()->toIso8601String()], 201),
+        'api.github.com/repos/*/installation' => Http::response(['id' => 42]),
         'api.github.com/repos/*' => Http::response(['description' => null, 'topics' => []]),
     ]);
     // The access check of each added repository is a background read.

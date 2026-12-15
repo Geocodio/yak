@@ -9,7 +9,7 @@
                 "name": "Jane Cooper",
                 "email": "jane@example.com",
                 "initials": "JC",
-                "isAdmin": false
+                "isAdmin": true
             }
         },
         "flash": {
@@ -30,8 +30,10 @@
             "hasAnyThreads": false,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -53,7 +55,7 @@
             "brokenAccount": null,
             "hasDevice": false,
             "latestDeviceName": null,
-            "needsYakAccount": false,
+            "needsYakAccount": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -145,6 +147,7 @@
             "isPublic": false,
             "isVisibilityUnknown": false,
             "isActive": true,
+            "canEdit": true,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,
             "approval": {
@@ -321,7 +324,7 @@
         "actionRuns": []
     },
     "url": "/repos/acme/site/runs/rsrch001",
-    "version": "4adde56f26004a95b2e6606c9921da87",
+    "version": "7b5dfc63b0a1a7d3d9d21d494a13ec4f",
     "sharedProps": [
         "errors",
         "userActionRuns",

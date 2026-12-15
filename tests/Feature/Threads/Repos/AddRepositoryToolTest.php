@@ -7,6 +7,7 @@ use App\Enums\ThreadSandboxState;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Http\Client\Request;
@@ -41,6 +42,7 @@ function fakeReachableRepositories(array $reachable = ['acme/docs']): void
 
     foreach ($reachable as $slug) {
         $fakes["api.github.com/repos/{$slug}"] = Http::response(['description' => null, 'topics' => []]);
+        $fakes["api.github.com/repos/{$slug}/installation"] = Http::response(['id' => 42]);
     }
 
     Http::fake([...$fakes, 'api.github.com/repos/*' => Http::response([], 404)]);
@@ -83,6 +85,16 @@ it('adds a changes repository and returns its path', function () {
         ->and($row->setup_status)->toBe(RepositorySetupStatus::Ready);
 });
 
+it('stores the Yak slug of a repository named by its GitHub name', function () {
+    Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/Docs-Renamed']);
+    fakeReachableRepositories();
+    queueSetup();
+
+    app(YakToolRouter::class)->handle($this->thread, addRepositoryCall(['repo' => 'ACME/docs-renamed', 'reason' => 'Needs the docs']));
+
+    expect($this->thread->repositories()->pluck('repo')->all())->toBe(['acme/app', 'acme/docs']);
+});
+
 it('gives a repository with a colliding short name an owner-prefixed path', function () {
     ThreadRepository::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/docs', 'role' => RepositoryRole::Changes, 'sandbox_path' => '/home/yak/extras/docs']);
     Repository::factory()->create(['slug' => 'acme/docs']);
@@ -123,11 +135,27 @@ it('creates no row and reports no access for an unreachable repository', functio
     $result = app(YakToolRouter::class)->handle($this->thread, addRepositoryCall(['repo' => 'acme/docs']));
 
     expect($result->isError)->toBeTrue()
-        ->and($result->content)->toContain('Yak cannot access acme/docs.')
+        ->and($result->content)->toContain('Yak cannot reach acme/docs.')->toContain('Yak continues this request by itself')
         ->and($this->thread->repositories()->count())->toBe(1)
         ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'exec'))->toBeEmpty()
         ->and(repositoryCards($this->thread))->toHaveCount(1)
         ->and(repositoryCards($this->thread)[0]['state'])->toBe('no_access');
+});
+
+it('publishes a card for a repository the GitHub app can see but Yak has not connected, with the admins to ask', function () {
+    $admin = User::factory()->create(['is_admin' => true, 'name' => 'Ada Admin']);
+    User::factory()->create(['is_admin' => false]);
+    fakeReachableRepositories(['acme/docs']);
+
+    $result = app(YakToolRouter::class)->handle($this->thread, addRepositoryCall(['repo' => 'acme/docs', 'role' => 'context']));
+
+    $card = repositoryCards($this->thread)[0];
+    expect($result->isError)->toBeTrue()
+        ->and($result->content)->toContain('not connected to Yak yet')
+        ->and($card['cause'])->toBe('not_in_yak')
+        ->and($card['github'])->toBe(['description' => null, 'isPrivate' => false, 'language' => null, 'defaultBranch' => null, 'pushedAt' => null])
+        ->and($card['admins'])->toBe([['id' => $admin->id, 'name' => 'Ada Admin']])
+        ->and($card['askedBy'])->toBeNull();
 });
 
 it('keeps a repository whose setup failed and tells Claude to stop and ask', function () {

@@ -22,9 +22,10 @@ test.describe('on a wide screen', () => {
             await expect(line).toBeInViewport({ ratio: 1 });
         }
         await expect(line).toHaveAttribute('title', /^Deployed Monday, March 2, 2026/);
-        await expect(line.getByRole('link')).toHaveAttribute('href', version.url);
+        await expect(line.getByRole('link', { name: /on GitHub/ })).toHaveAttribute('href', version.url);
+        await expect(line.getByRole('link', { name: /deployed/ })).toHaveAttribute('href', '/changelog');
         // A drawer that is longer than the screen scrolls above the line.
-        await line.getByRole('link').click({ trial: true });
+        await line.getByRole('link', { name: /on GitHub/ }).click({ trial: true });
 
         await page.getByTestId('section-panel-collapse').click();
         await expect(page.getByTestId('sidebar-panel')).toHaveAttribute('aria-hidden', 'true');

@@ -37,6 +37,7 @@ use App\Services\TaskAttachmentStager;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Notes\NoteSetText;
+use App\Services\Threads\Repos\RepositoryConnection;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
@@ -273,8 +274,8 @@ class ThreadTurns
                 $thread->standing_instructions_delivered_at = now();
             }
 
-            // The steps belong to one request. A retry, the checks, a recording, a connection that is ready and "Continue." carry on the same one.
-            $isConnectionReady = $request !== null && ConnectionReadyTurn::isFor($request);
+            // The steps belong to one request. A retry, the checks, a recording, a connection that is ready, a repository that is connected and "Continue." carry on the same one.
+            $isConnectionReady = $request !== null && (ConnectionReadyTurn::isFor($request) || RepositoryConnection::isFor($request));
 
             if ($thread->steps !== null && ! $isConnectionReady && ($answersQuestion || $noteSet !== null || $shownText === '' || ! TaskRun::query()->where('yak_task_id', $task->id)->exists())) {
                 $thread->steps = null;

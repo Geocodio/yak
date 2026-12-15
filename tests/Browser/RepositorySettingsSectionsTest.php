@@ -10,7 +10,7 @@ it('adds a repository from the list, sees its setup, and saves a change on Gener
     // The .yak/ files are a background read; it runs, and the reload below stands in for the broadcast that tells the page.
     Bus::fake()->except(RefreshRemoteReadJob::class);
     fakeYakFiles([]);
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->admin()->create());
 
     config(['yak.channels.github.installation_id' => 42]);
     RemoteRead::put('github-installation-repos:42', [['id' => 7, 'full_name' => 'acme/widget-shop', 'name' => 'Widget Shop', 'description' => null, 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/widget-shop.git', 'pushed_at' => now()->subDay()->toIso8601String(), 'private' => true, 'language' => 'PHP', 'archived' => false]]);

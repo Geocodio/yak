@@ -13,6 +13,7 @@ use App\Jobs\Threads\ExpireApiRequestToolCallJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadApiRequest;
+use App\Models\ThreadApiResponse;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\ThreadTurns;
@@ -121,7 +122,7 @@ class ApiRequestToolRouter implements YakToolRouter
     {
         return ThreadApiRequest::query()
             ->where(['thread_id' => $thread->id, 'app' => app(ApiRequests::class)->appNamed($thread, $app), 'created_by' => ApiRequestSender::Yak->value, 'name' => $name, 'is_kept' => true])
-            ->whereHas('responses', fn ($query) => $query->notBaseBranch()->where('state', ApiResponseState::Answered->value))
+            ->whereIn('id', ThreadApiResponse::query()->notBaseBranch()->where('state', ApiResponseState::Answered->value)->select('thread_api_request_id'))
             ->exists();
     }
 

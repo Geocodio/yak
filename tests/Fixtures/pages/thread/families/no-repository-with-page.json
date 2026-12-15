@@ -80,8 +80,10 @@
                         "avatarUrl": null,
                         "count": 1
                     }
-                ]
-            }
+                ],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 1,

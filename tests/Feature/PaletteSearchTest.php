@@ -184,8 +184,8 @@ test('runs a fixed number of queries for 10 thread rows', function () {
         DB::enableQueryLog();
         $urls = collect(paletteSearch('perf')->assertOk()->json('threads'))->pluck('previewUrl');
         expect($urls)->toHaveCount($rows)->each->toStartWith('https://t-perf');
-        // Telemetry reads its settings from the cache at its own pace.
-        $queries = collect(DB::getQueryLog())->reject(fn (array $query): bool => str_contains((string) json_encode($query['bindings']), 'telemetry:directives'))->count();
+        // Telemetry reads its settings, and the shell reads the changelog, from the cache at their own pace.
+        $queries = collect(DB::getQueryLog())->reject(fn (array $query): bool => str_contains((string) json_encode($query['bindings']), 'telemetry:directives') || str_contains((string) json_encode($query['bindings']), 'changelog:'))->count();
         DB::disableQueryLog();
 
         return $queries;

@@ -903,4 +903,9 @@ return [
         'enabled' => (bool) env('YAK_E2E', false),
     ],
 
+    'changelog' => [
+        'path' => env('YAK_CHANGELOG_PATH', base_path('changelog')),
+        'images_path' => public_path('images/changelog'),
+    ],
+
 ];

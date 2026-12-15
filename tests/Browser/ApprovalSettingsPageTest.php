@@ -14,7 +14,7 @@ it('loosens the level after confirming, then stands down in one click', function
         'api.github.com/repos/*/branches/*' => Http::response(['protection' => ['enabled' => true, 'required_status_checks' => ['enforcement_level' => 'everyone', 'checks' => [['context' => 'ci']], 'contexts' => ['ci']]]]),
         'api.github.com/repos/*/pulls*' => Http::response([]),
     ]);
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->admin()->create());
 
     $page = visit(route('repos.approvals.show', $repository))
         ->click('[data-testid="approvals-level-3"]')

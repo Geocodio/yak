@@ -42,6 +42,19 @@ func anUnsafePathOpensTheInstanceInstead(path: String) throws {
     #expect(PushDestination.make(try accountPayload(path: path), instances: [home]) == .instance(home))
 }
 
+@Test(arguments: [
+    "/repos/create?repo=acme%2Fdocs&thread=abc123", "/repos/create", "/repos/docs/edit", "/repos/acme/docs/edit",
+])
+func aRepositoryPushOpensItsPageOnThatInstance(path: String) throws {
+    let url = URL(string: "https://yak.example.com" + path)!
+    #expect(PushDestination.make(try accountPayload(path: path), instances: [home]) == .webPage(home, url))
+}
+
+@Test(arguments: ["/repos/create/x", "/repos/create?a=b c", "/repos/../edit", "/repos/a/b/c/edit", "/repos//edit"])
+func anUnsafeRepositoryPathOpensTheInstanceInstead(path: String) throws {
+    #expect(PushDestination.make(try accountPayload(path: path), instances: [home]) == .instance(home))
+}
+
 @Test func aTestPushOpensTheInstance() throws {
     #expect(PushDestination.make(try payload("scenario-push-alert-test"), instances: [home]) == .instance(home))
 }

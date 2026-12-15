@@ -15,6 +15,7 @@ use App\Services\Tasks\TaskActions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -30,6 +31,7 @@ class RepositoryRunController extends Controller
 
         $filters = ['kind' => $this->filter($request, 'kind'), 'status' => $this->filter($request, 'status')];
         $built = null;
+        $canManage = Gate::allows('manageRepositories');
         $page = function () use (&$built, $repository, $filters, $task): array {
             if ($built !== null) {
                 return $built;
@@ -51,11 +53,11 @@ class RepositoryRunController extends Controller
             'filters' => $filters,
             'isRunOpen' => $task !== null,
             'modelLabels' => fn () => app(ClaudeModelCatalog::class)->labels(),
-            'rerunSetupUrl' => route('repos.rerun-setup', $repository),
-            'researchUrl' => route('repos.concerns.draft', $repository),
+            'rerunSetupUrl' => $canManage ? route('repos.rerun-setup', $repository) : null,
+            'researchUrl' => $canManage ? route('repos.concerns.draft', $repository) : null,
             'settingsUrl' => RepositorySettingsData::sectionUrl($repository, 'sandbox'),
             'listUrl' => route('repos.runs.index', ['repository' => $repository, ...array_filter($filters)]),
-            'canResearch' => (bool) $repository->is_active,
+            'canResearch' => $canManage && $repository->is_active,
             ...RepositorySettingsData::yakConfigProp($repository),
         ]);
     }

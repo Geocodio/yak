@@ -19,7 +19,7 @@ beforeEach(function () {
     config()->set('yak.channels.github.installation_id', 12345);
     config()->set('yak.channels.github.app_bot_login', 'yak-bot[bot]');
     config()->set('yak.pr_review.self_review_enabled', false);
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->create(['is_admin' => true]));
 });
 
 test('toggle active deactivates an active repository', function () {

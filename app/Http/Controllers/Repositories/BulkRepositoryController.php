@@ -12,6 +12,7 @@ use App\Jobs\SweepSentryBacklogJob;
 use App\Jobs\SyncSentryAlertsJob;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Repositories\RepositoryConnectLink;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -23,7 +24,7 @@ use Inertia\Response;
  */
 class BulkRepositoryController extends Controller
 {
-    public function store(BulkStoreRepositoriesRequest $request, DispatchRepositorySetupTask $dispatchSetup): RedirectResponse
+    public function store(BulkStoreRepositoriesRequest $request, DispatchRepositorySetupTask $dispatchSetup, RepositoryConnectLink $link): RedirectResponse
     {
         $batch = $request->validated();
         $errors = [];
@@ -49,10 +50,11 @@ class BulkRepositoryController extends Controller
         }
 
         if ($errors === []) {
-            return redirect()->route('repos.adding', ['ids' => $created]);
+            return $link->threadRedirect($request, count($created) === 1 ? "{$created[0]} is being set up. Yak continues the request when it is ready." : 'Your repositories are being set up. Yak continues the request when they are ready.')
+                ?? redirect()->route('repos.adding', ['ids' => $created]);
         }
 
-        return redirect()->route('repos.create')->withErrors($errors)->with('added', $created);
+        return redirect()->route('repos.create', array_filter(['thread' => $batch['thread'] ?? null]))->withErrors($errors)->with('added', $created);
     }
 
     public function adding(Request $request): Response

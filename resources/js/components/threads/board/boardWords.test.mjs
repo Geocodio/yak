@@ -96,8 +96,8 @@ test('steps are counted, and a long list keeps the part around the active step',
     const steps = (done, total) => Array.from({ length: total }, (_, index) => ({ title: `Step ${index + 1}`, state: index < done ? 'done' : index === done ? 'active' : 'pending' }));
 
     assert.equal(stepsWords([]), null);
-    assert.equal(stepsWords(steps(4, 6)), '4 of 6 steps');
-    assert.equal(stepsWords(steps(0, 1)), '0 of 1 step');
+    assert.equal(stepsWords(steps(4, 6)), 'Plan · 4 of 6 done');
+    assert.equal(stepsWords(steps(0, 1)), 'Plan · 0 of 1 done');
     assert.equal(visibleSteps(steps(4, 6)).hidden, 0);
     assert.deepEqual(visibleSteps(steps(12, 30)).steps.map(({ title }) => title), ['Step 11', 'Step 12', 'Step 13', 'Step 14', 'Step 15', 'Step 16', 'Step 17', 'Step 18']);
     assert.equal(visibleSteps(steps(12, 30)).hidden, 22);

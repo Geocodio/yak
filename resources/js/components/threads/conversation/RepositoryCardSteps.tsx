@@ -34,7 +34,7 @@ const seconds = (value: number | null): string | null => (value === null ? null 
 
 /** The clone and setup steps of an added repository, with the setup output folded away. */
 export function RepositoryCardSteps({ card }: { card: RepositoryCardData }) {
-    if (card.state === 'no_access') {
+    if (card.state === 'no_access' || card.state === 'connected') {
         return null;
     }
 
