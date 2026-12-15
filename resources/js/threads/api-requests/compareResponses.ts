@@ -24,18 +24,25 @@ const sortKeys = (value: unknown): unknown => {
     return value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).sort(([first], [second]) => (first < second ? -1 : first > second ? 1 : 0)).map(([key, inner]) => [key, sortKeys(inner)])) : value;
 };
 
-/** JSON printed with two spaces and its keys sorted, so that another key order is the same body; anything else as it came. */
-export function comparableBody(body: string, contentType: string | null): string {
+/** JSON printed with two spaces in the app's own key order, for reading; anything else, or JSON that does not parse, as it came. */
+export function readableBody(body: string, contentType: string | null, isSorted = false): string {
     if (!/json/i.test(contentType ?? '')) {
         return body;
     }
 
     // ponytail: integer-like keys reorder and integers above 2^53 lose precision through JSON.parse; a lossless printer if that matters.
     try {
-        return JSON.stringify(sortKeys(JSON.parse(body)), null, 2);
+        const value: unknown = JSON.parse(body);
+
+        return JSON.stringify(isSorted ? sortKeys(value) : value, null, 2);
     } catch {
         return body;
     }
+}
+
+/** JSON printed with two spaces and its keys sorted, so that another key order is the same body; anything else as it came. */
+export function comparableBody(body: string, contentType: string | null): string {
+    return readableBody(body, contentType, true);
 }
 
 type Header = { name: string; value: string };

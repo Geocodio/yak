@@ -4,7 +4,7 @@ import { THREAD_GROUP } from '@/commandPalette/threadPageActions';
 import type { PaletteAction } from '@/commandPalette/types';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import { CodeViewer } from '@/components/editor/CodeViewer';
-import { baselineFor, comparableBody } from '@/threads/api-requests/compareResponses';
+import { baselineFor, comparableBody, readableBody } from '@/threads/api-requests/compareResponses';
 import { isTextType, responseExtension } from '@/threads/api-requests/responseFile';
 import { announce, askWhyMessage, keyWords, sizeWords, stateLabel, stateWords, type ResponseContext } from '@/threads/api-requests/responseWords';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
@@ -261,7 +261,7 @@ export function ResponseView({ request, requests, response, context, isChanged, 
                             ) : (
                                 response.hasBody && (
                                     <div className={cn('h-80 overflow-hidden rounded-chip border border-hair bg-app', isFaded && 'opacity-50')} data-testid="api-response-body">
-                                        <CodeViewer value={body?.body ?? ''} fileName={`response.${extension === 'html' ? 'txt' : extension}`} hasFolding hasSearch />
+                                        <CodeViewer value={readableBody(body?.body ?? '', body?.contentType ?? null)} fileName={`response.${extension === 'html' ? 'txt' : extension}`} hasFolding hasSearch />
                                     </div>
                                 )
                             )}

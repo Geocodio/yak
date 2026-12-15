@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { baselineFor, changedHeaders, comparableBody } from './compareResponses.ts';
+import { baselineFor, changedHeaders, comparableBody, readableBody } from './compareResponses.ts';
 
 const response = (id, state = 'answered') => ({ id, state });
 const request = (id, responses, sourceRequestId = null) => ({ id, responses, sourceRequestId });
@@ -41,3 +41,9 @@ for (const { name, first, second, isSame } of cases) {
         assert.equal(isSameHere, isSame);
     });
 }
+
+test('a json body is shown with two spaces in its own key order', () => {
+    assert.equal(readableBody('{"b":1,"a":"x\\/y"}', 'application/json'), '{\n  "b": 1,\n  "a": "x/y"\n}');
+    assert.equal(readableBody('{"cut":', 'application/json'), '{"cut":');
+    assert.equal(readableBody('<p>{"a":1}</p>', 'text/html'), '<p>{"a":1}</p>');
+});
