@@ -119,11 +119,10 @@ export function GitHubRepoPicker({
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
-        if (debounceRef.current) {
-            clearTimeout(debounceRef.current);
-        }
+        let isCancelled = false;
 
-        debounceRef.current = setTimeout(() => {
+        // The list of repositories is read by a job: while it has not answered yet, ask again shortly.
+        const search = () => {
             setSearching(true);
 
             fetch(repos.githubSearch.url({ query: { q: query } }), {
@@ -136,21 +135,37 @@ export function GitHubRepoPicker({
 
                     return response.json();
                 })
-                .then((data: { repos: GitHubSearchRepo[]; error: string | null }) => {
+                .then((data: { repos: GitHubSearchRepo[]; error: string | null; state?: string }) => {
+                    if (isCancelled) {
+                        return;
+                    }
+                    if (data.state === 'loading') {
+                        debounceRef.current = setTimeout(search, 1500);
+
+                        return;
+                    }
                     setResults(data.repos ?? []);
                     setSearchError(data.error ?? null);
+                    setSearching(false);
                 })
                 .catch(() => {
+                    if (isCancelled) {
+                        return;
+                    }
                     // Reporting a failed search as "no matches" reads as "that
                     // repository does not exist", which sends people looking in
                     // the wrong place. Say which one it is.
                     setResults([]);
                     setSearchError('Could not reach GitHub. Check the GitHub App credentials on the health page, then try again.');
-                })
-                .finally(() => setSearching(false));
-        }, 300);
+                    setSearching(false);
+                });
+        };
+
+        // Waits 300 ms after the last keystroke.
+        debounceRef.current = setTimeout(search, 300);
 
         return () => {
+            isCancelled = true;
             if (debounceRef.current) {
                 clearTimeout(debounceRef.current);
             }

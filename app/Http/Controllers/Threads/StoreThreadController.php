@@ -2,13 +2,17 @@
 
 namespace App\Http\Controllers\Threads;
 
+use App\DataTransferObjects\PendingExistingWork;
 use App\Enums\TaskMode;
 use App\Enums\ThreadVisibility;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Threads\StoreThreadRequest;
+use App\Jobs\Threads\ResolveExistingWorkJob;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
-use App\Services\Threads\ExistingWork\ExistingWorkResolver;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Remote\ActionRuns;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Http\RedirectResponse;
@@ -17,11 +21,14 @@ use Throwable;
 
 class StoreThreadController extends Controller
 {
-    public function __invoke(StoreThreadRequest $request, ThreadStarter $starter, ExistingWorkResolver $existingWork): RedirectResponse
+    public function __invoke(StoreThreadRequest $request, ThreadStarter $starter): RedirectResponse
     {
         $validated = $request->validated();
 
-        $continues = $existingWork->resolve($validated['repo'], isset($validated['pull_request']) ? (int) $validated['pull_request'] : null, $validated['branch'] ?? null);
+        // Whether the pull request or branch can be continued is checked with GitHub by a job, after the thread exists.
+        $pullRequest = isset($validated['pull_request']) ? (int) $validated['pull_request'] : null;
+        $branch = $validated['branch'] ?? null;
+        $continues = $pullRequest === null && $branch === null ? null : new PendingExistingWork($pullRequest, $branch);
 
         $attachments = TaskAttachment::storeFromRequest($request);
 
@@ -39,7 +46,7 @@ class StoreThreadController extends Controller
                 $validated['repositories'] ?? [],
                 effort: $validated['effort'] ?? null,
                 follows: $follows,
-                existingWork: $continues,
+                pendingExistingWork: $continues,
                 visibility: $follows?->isPrivate() === true ? ThreadVisibility::Private : ThreadVisibility::Team,
             );
         } catch (Throwable $exception) {
@@ -50,12 +57,24 @@ class StoreThreadController extends Controller
                 : $exception;
         }
 
+        if ($continues !== null) {
+            $this->resolveInBackground($thread, $continues, $request->user());
+        }
+
         // With extra repositories the dialog stays open to show per-repo progress.
         if (! empty($validated['repositories'])) {
             return back()->with('startedThreadId', $thread->public_id);
         }
 
         return redirect()->route('threads.show', $thread);
+    }
+
+    private function resolveInBackground(Thread $thread, PendingExistingWork $continues, ?User $by): void
+    {
+        $run = ActionRuns::start($thread, ResolveExistingWorkJob::KIND, $by);
+        $run->forceFill(['result' => ['pullRequest' => $continues->pullRequest, 'branch' => $continues->branch]])->save();
+
+        ResolveExistingWorkJob::dispatch($thread->id, (int) YakTask::query()->where('thread_id', $thread->id)->value('id'), $run->id, $continues->pullRequest, $continues->branch);
     }
 
     /**

@@ -109,7 +109,7 @@ newMethod.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\RepositoryAccessController::__invoke
-* @see app/Http/Controllers/Threads/RepositoryAccessController.php:15
+* @see app/Http/Controllers/Threads/RepositoryAccessController.php:16
 * @route '/api/app/v1/threads/new/repository-access'
 */
 export const repositoryAccess = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -124,7 +124,7 @@ repositoryAccess.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\RepositoryAccessController::__invoke
-* @see app/Http/Controllers/Threads/RepositoryAccessController.php:15
+* @see app/Http/Controllers/Threads/RepositoryAccessController.php:16
 * @route '/api/app/v1/threads/new/repository-access'
 */
 repositoryAccess.url = (options?: RouteQueryOptions) => {
@@ -133,7 +133,7 @@ repositoryAccess.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\RepositoryAccessController::__invoke
-* @see app/Http/Controllers/Threads/RepositoryAccessController.php:15
+* @see app/Http/Controllers/Threads/RepositoryAccessController.php:16
 * @route '/api/app/v1/threads/new/repository-access'
 */
 repositoryAccess.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -143,7 +143,7 @@ repositoryAccess.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => 
 
 /**
 * @see \App\Http\Controllers\Threads\RepositoryAccessController::__invoke
-* @see app/Http/Controllers/Threads/RepositoryAccessController.php:15
+* @see app/Http/Controllers/Threads/RepositoryAccessController.php:16
 * @route '/api/app/v1/threads/new/repository-access'
 */
 repositoryAccess.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -153,7 +153,7 @@ repositoryAccess.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::existingWork
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:23
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:29
 * @route '/api/app/v1/threads/new/existing-work'
 */
 export const existingWork = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -168,7 +168,7 @@ existingWork.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::existingWork
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:23
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:29
 * @route '/api/app/v1/threads/new/existing-work'
 */
 existingWork.url = (options?: RouteQueryOptions) => {
@@ -177,7 +177,7 @@ existingWork.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::existingWork
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:23
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:29
 * @route '/api/app/v1/threads/new/existing-work'
 */
 existingWork.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -187,7 +187,7 @@ existingWork.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::existingWork
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:23
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:29
 * @route '/api/app/v1/threads/new/existing-work'
 */
 existingWork.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

@@ -3,6 +3,7 @@ import { ChevronDown, Loader2, Plus, TriangleAlert } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { RepositoryAvatar } from '@/components/threads/RepositoryAvatar';
+import { readRemote } from '@/lib/readRemote';
 import { repositoryAccess } from '@/routes/threads';
 import type { StartRepository, StartRepositoryRole } from '@/types/threads';
 import { CHIP_TAG, CHIP_TAG_ACCENT, CHIP_TRIGGER } from './chipStyles';
@@ -18,8 +19,8 @@ export type PickerRepository = StartRepository & { blocked?: string };
 
 /** Asks the server whether Yak can use the repository, and returns it as an extra that makes changes. */
 export async function checkRepositoryAccess(repo: string): Promise<PickerRepository> {
-    const response = await fetch(repositoryAccess.url({ query: { repo } }), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-    const result: { allowed: boolean; reason: string | null } = await response.json();
+    // A job asks GitHub; the answer is `loading` until it is back.
+    const result = await readRemote<{ allowed: boolean; reason: string | null; state: 'loading' | 'ready' | 'refreshing' | 'unreachable' }>(repositoryAccess.url({ query: { repo } }));
 
     return result.allowed ? { repo, role: 'changes' } : { repo, role: 'changes', blocked: result.reason ?? 'Yak has no access to this repository.' };
 }

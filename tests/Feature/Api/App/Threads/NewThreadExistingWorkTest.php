@@ -186,8 +186,13 @@ it('lists open work for the app', function () {
         'refs' => ['totalCount' => 1, 'nodes' => [['name' => 'spare', 'associatedPullRequests' => ['totalCount' => 0]]]],
     ]]])]);
 
+    // The first answer only queues the read; the app asks again.
+    $this->getJson('/api/app/v1/threads/new/existing-work?repo=example/web', $this->headers)->assertOk()->assertJsonPath('state', 'loading')->assertJsonPath('pullRequests', []);
+    Http::assertNothingSent();
+    runRemoteReads();
+
     $this->getJson('/api/app/v1/threads/new/existing-work?repo=example/web', $this->headers)->assertOk()
-        ->assertJsonStructure(['defaultBranch', 'pullRequests', 'branches', 'hasMore'])
+        ->assertJsonStructure(['defaultBranch', 'pullRequests', 'branches', 'hasMore', 'state'])
         ->assertJsonPath('pullRequests.0.number', 1)
         ->assertJsonPath('branches.0.name', 'spare');
 });
@@ -201,6 +206,8 @@ it('hides a private thread\'s title in the list', function () {
     $hidden = Thread::factory()->create(['repo' => 'example/web', 'title' => 'Secret plan', 'visibility' => ThreadVisibility::Private, 'owner_user_id' => User::factory()->create(['name' => 'Priya Shah'])->id, 'last_activity_at' => now()]);
     ThreadRepository::factory()->create(['thread_id' => $hidden->id, 'repo' => 'example/web', 'pull_request_number' => 1]);
 
+    $this->getJson('/api/app/v1/threads/new/existing-work?repo=example/web', $this->headers)->assertOk();
+    runRemoteReads();
     $response = $this->getJson('/api/app/v1/threads/new/existing-work?repo=example/web', $this->headers)->assertOk()
         ->assertJsonPath('pullRequests.0.thread.title', null)
         ->assertJsonPath('pullRequests.0.thread.isVisible', false);
@@ -211,6 +218,8 @@ it('hides a private thread\'s title in the list', function () {
 it('answers 503 with a code when GitHub does not answer for the list', function () {
     Http::fake(['api.github.com/graphql' => Http::response([], 502)]);
 
+    $this->getJson('/api/app/v1/threads/new/existing-work?repo=example/web', $this->headers)->assertOk();
+    runRemoteReads();
     $this->getJson('/api/app/v1/threads/new/existing-work?repo=example/web', $this->headers)->assertStatus(503)
         ->assertJsonPath('error', 'github_unavailable')
         ->assertJsonPath('message', ExistingWorkUnavailable::MESSAGE);

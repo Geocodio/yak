@@ -89,7 +89,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\GitHubRepoSearchController::__invoke
-* @see app/Http/Controllers/Repositories/GitHubRepoSearchController.php:15
+* @see app/Http/Controllers/Repositories/GitHubRepoSearchController.php:17
 * @route '/repos/github-search'
 */
 export const githubSearch = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -104,7 +104,7 @@ githubSearch.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\GitHubRepoSearchController::__invoke
-* @see app/Http/Controllers/Repositories/GitHubRepoSearchController.php:15
+* @see app/Http/Controllers/Repositories/GitHubRepoSearchController.php:17
 * @route '/repos/github-search'
 */
 githubSearch.url = (options?: RouteQueryOptions) => {
@@ -113,7 +113,7 @@ githubSearch.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Repositories\GitHubRepoSearchController::__invoke
-* @see app/Http/Controllers/Repositories/GitHubRepoSearchController.php:15
+* @see app/Http/Controllers/Repositories/GitHubRepoSearchController.php:17
 * @route '/repos/github-search'
 */
 githubSearch.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -123,7 +123,7 @@ githubSearch.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\GitHubRepoSearchController::__invoke
-* @see app/Http/Controllers/Repositories/GitHubRepoSearchController.php:15
+* @see app/Http/Controllers/Repositories/GitHubRepoSearchController.php:17
 * @route '/repos/github-search'
 */
 githubSearch.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
