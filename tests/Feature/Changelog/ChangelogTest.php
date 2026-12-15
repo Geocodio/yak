@@ -1,0 +1,89 @@
+<?php
+
+use App\Support\Changelog\Changelog;
+use App\Support\Changelog\ChangelogEntryParser;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Exceptions;
+
+beforeEach(function (): void {
+    config([
+        'yak.changelog.path' => base_path('tests/Fixtures/changelog/valid'),
+        'yak.changelog.images_path' => base_path('tests/Fixtures/changelog/images'),
+    ]);
+});
+
+it('reads entries newest first', function (): void {
+    expect(Changelog::entries()->pluck('slug')->all())->toBe(['beta', 'gamma', 'alpha']);
+});
+
+it('renders bullets to html', function (): void {
+    $alpha = Changelog::entries()->firstWhere('slug', 'alpha');
+
+    expect($alpha->bulletsHtml)->toHaveCount(2)
+        ->and($alpha->bulletsHtml[0])->toContain('<strong>bold</strong>')
+        ->and($alpha->bulletsHtml[0])->not->toContain('<p>')
+        ->and($alpha->bulletsHtml[0])->not->toContain('<ul>');
+});
+
+it('builds the image url', function (): void {
+    expect(Changelog::entries()->firstWhere('slug', 'alpha')->imageUrl)->toBe(asset('images/changelog/alpha.webp'));
+});
+
+it('finds the latest feature', function (): void {
+    expect(Changelog::latestFeature()->slug)->toBe('gamma');
+});
+
+it('skips and reports an invalid entry', function (): void {
+    Exceptions::fake();
+    config(['yak.changelog.path' => base_path('tests/Fixtures/changelog/mixed')]);
+
+    expect(Changelog::entries()->pluck('slug')->all())->toBe(['ok']);
+    Exceptions::assertReported(InvalidArgumentException::class);
+});
+
+it('validates the rules', function (string $file): void {
+    expect(ChangelogEntryParser::validate(base_path("tests/Fixtures/changelog/invalid/{$file}")))->not->toBeEmpty();
+})->with(array_map('basename', glob(__DIR__ . '/../../Fixtures/changelog/invalid/*.md')));
+
+it('takes the release date from front matter, then released.json, then the file time', function (): void {
+    $directory = sys_get_temp_dir() . '/changelog-dates-' . uniqid();
+    mkdir($directory);
+    $entry = "---\ntitle: Example\nkind: fix\n---\n";
+    file_put_contents("{$directory}/a.md", "---\ntitle: Example\nkind: fix\nreleased: 2026-12-09\n---\n");
+    file_put_contents("{$directory}/b.md", $entry);
+    file_put_contents("{$directory}/c.md", $entry);
+    file_put_contents("{$directory}/released.json", '{"b": "2026-12-11T10:00:00+00:00"}');
+    touch("{$directory}/c.md", CarbonImmutable::parse('2026-12-05 08:00:00 UTC')->getTimestamp());
+    config(['yak.changelog.path' => $directory]);
+
+    $dates = Changelog::entries()->mapWithKeys(fn ($entry): array => [$entry->slug => $entry->releasedAt]);
+
+    expect($dates['a']->toDateString())->toBe('2026-12-09')
+        ->and($dates['b']->utc()->format('Y-m-d H:i'))->toBe('2026-12-11 10:00')
+        ->and($dates['c']->getTimestamp())->toBe(CarbonImmutable::parse('2026-12-05 08:00:00 UTC')->getTimestamp());
+
+    array_map('unlink', glob("{$directory}/*"));
+    rmdir($directory);
+});
+
+it('validates the real changelog', function (): void {
+    config(['yak.changelog.images_path' => public_path('images/changelog')]);
+
+    $problems = collect(Changelog::files(base_path('changelog')))
+        ->mapWithKeys(fn (string $file): array => [basename($file) => ChangelogEntryParser::validate($file)])
+        ->filter();
+
+    expect($problems->all())->toBe([]);
+});
+
+it('fails the check command on a broken entry', function (): void {
+    config(['yak.changelog.path' => base_path('tests/Fixtures/changelog/mixed')]);
+
+    $this->artisan('changelog:check')->expectsOutputToContain('broken.md')->assertExitCode(1);
+});
+
+it('passes the check command on the real changelog', function (): void {
+    config(['yak.changelog.path' => base_path('changelog'), 'yak.changelog.images_path' => public_path('images/changelog')]);
+
+    $this->artisan('changelog:check')->assertExitCode(0);
+});

@@ -1,0 +1,1 @@
+Each change to Yak gets one Markdown file in this folder: front matter with a title, a kind (feature or fix) and, for a feature, an icon and 1 to 3 bullets. See the "Changelog" section in AGENTS.md for the format. `php artisan changelog:check` validates every entry.
