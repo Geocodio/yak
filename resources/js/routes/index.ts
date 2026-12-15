@@ -470,6 +470,50 @@ observations.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
+* @see \App\Http\Controllers\ChangelogController::changelog
+* @see app/Http/Controllers/ChangelogController.php:20
+* @route '/changelog'
+*/
+export const changelog = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: changelog.url(options),
+    method: 'get',
+})
+
+changelog.definition = {
+    methods: ["get","head"],
+    url: '/changelog',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\ChangelogController::changelog
+* @see app/Http/Controllers/ChangelogController.php:20
+* @route '/changelog'
+*/
+changelog.url = (options?: RouteQueryOptions) => {
+    return changelog.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\ChangelogController::changelog
+* @see app/Http/Controllers/ChangelogController.php:20
+* @route '/changelog'
+*/
+changelog.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: changelog.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\ChangelogController::changelog
+* @see app/Http/Controllers/ChangelogController.php:20
+* @route '/changelog'
+*/
+changelog.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: changelog.url(options),
+    method: 'head',
+})
+
+/**
 * @see \App\Http\Controllers\HealthController::health
 * @see app/Http/Controllers/HealthController.php:38
 * @route '/health'

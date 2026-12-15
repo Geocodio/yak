@@ -1029,3 +1029,53 @@ details[open] > summary > .activity-chevron {
     border-radius: 7px;
     background: var(--accent);
 }
+
+/*
+ * The new version card rises in (on a phone it drops from the top), its
+ * sparkle pops a beat later, and "Later" folds it into a pill that pops in.
+ */
+@keyframes new-version-in {
+    from {
+        opacity: 0;
+        transform: translateY(var(--new-version-rise, 14px)) scale(0.96);
+    }
+}
+
+@keyframes new-version-out {
+    to {
+        opacity: 0;
+        transform: translateY(6px) scale(0.98);
+    }
+}
+
+@keyframes new-version-sparkle {
+    0% {
+        opacity: 0;
+        transform: scale(0.4) rotate(-30deg);
+    }
+
+    60% {
+        opacity: 1;
+        transform: scale(1.15) rotate(6deg);
+    }
+}
+
+@keyframes new-version-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.85);
+    }
+}
+
+@keyframes new-version-fade {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes whats-new-in {
+    from {
+        opacity: 0;
+        transform: translateX(-8px);
+    }
+}

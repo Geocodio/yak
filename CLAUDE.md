@@ -253,6 +253,10 @@ This project has domain-specific skills available. You MUST activate the relevan
 - `docker/supervisord.conf` -- production config, do not modify without approval
 - `.chief/` -- local working files, never commit
 
+## Changelog
+
+- A change a person using Yak sees gets an entry in `changelog/`. The rules are in the "Changelog" section of AGENTS.md.
+
 ## Writing about Yak
 
 Yak is an end-to-end development tool. It works through whole issues, fixes and features: it reads the task, writes and tests the code, records a walkthrough, and opens a PR for human review. It also serves branch *preview* deployments. It never merges or deploys on its own, and never releases on its own initiative. It pushes the default branch or a new tag only when a person in the thread explicitly asks for that push and everyone who asked has write access to the repository. When writing any Yak copy (README, docs, landing pages, social posts, slides, PR descriptions, commit messages, marketing), describe its work with phrasings like "works the issue end to end", "develops the feature and opens a PR", "opens a PR for review", "serves a preview". Avoid:

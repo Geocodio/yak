@@ -15,6 +15,7 @@ import UsageLimitsController from './UsageLimitsController'
 import AnalyticsController from './AnalyticsController'
 import Repositories from './Repositories'
 import ObservationController from './ObservationController'
+import ChangelogController from './ChangelogController'
 import HealthController from './HealthController'
 import SystemController from './SystemController'
 import ChannelController from './ChannelController'
@@ -52,6 +53,7 @@ const Controllers = {
     AnalyticsController: Object.assign(AnalyticsController, AnalyticsController),
     Repositories: Object.assign(Repositories, Repositories),
     ObservationController: Object.assign(ObservationController, ObservationController),
+    ChangelogController: Object.assign(ChangelogController, ChangelogController),
     HealthController: Object.assign(HealthController, HealthController),
     SystemController: Object.assign(SystemController, SystemController),
     ChannelController: Object.assign(ChannelController, ChannelController),
