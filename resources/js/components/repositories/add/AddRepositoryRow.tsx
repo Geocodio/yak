@@ -88,7 +88,7 @@ export function AddRepositoryRow({ repository, choice, errors, options, sentryPr
                     <Field label="Default branch">
                         <TextInput className="font-mono text-[12px]" value={choice.defaultBranch} onChange={(event) => onChange({ defaultBranch: event.target.value })} />
                     </Field>
-                    <Field className="sm:col-span-2" label="Description" description="Used to route natural-language tasks to the right repository.">
+                    <Field className="sm:col-span-2" label="Description">
                         <Textarea rows={2} value={choice.description} onChange={(event) => onChange({ description: event.target.value })} />
                     </Field>
                     <Field label="CI system">

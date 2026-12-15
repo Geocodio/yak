@@ -91,7 +91,6 @@ export default function Adding({ repositories }: Props) {
                     <h1 className="mb-1 text-[20px] font-semibold tracking-tight" data-testid="added-title">
                         {addedTitle(repositories.length)}
                     </h1>
-                    <p className="mb-5 text-[13px] leading-relaxed text-muted">Yak sets each one up in a sandbox, two at a time. You can leave this page; setup carries on.</p>
 
                     {repositories.length > 0 && (
                         <div className="mb-4 flex flex-col gap-2" data-testid="setup-summary">
