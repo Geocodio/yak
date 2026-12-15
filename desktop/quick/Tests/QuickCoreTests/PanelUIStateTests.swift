@@ -121,6 +121,46 @@ struct PanelUIStateTests {
         #expect(ui.openList == nil && ui.focus == .model)
     }
 
+    @Test func theWorkListKeepsItsFilterFocusedAndWorksLikeTheOthers() {
+        let ui = PanelUIState()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled], backing: .buffered,
+            defer: false)
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 50))
+        let filter = NSTextField(frame: NSRect(x: 0, y: 60, width: 300, height: 20))
+        window.contentView?.addSubview(textView)
+        window.contentView?.addSubview(filter)
+        ui.textView = textView
+        ui.open(.work, from: .branch)
+        window.makeFirstResponder(filter)
+        ui.claimKeyboardForText()
+        #expect(window.firstResponder !== textView)
+        var picked: [String] = []
+        ui.rowIDs = ["a", "b"]
+        ui.pick = { picked.append($0) }
+        ui.move(by: 1)
+        #expect(ui.pickActive() && picked == ["b"])
+        #expect(ui.escape() && ui.openList == nil && ui.focus == .branch)
+    }
+
+    @Test func filesAndImagesOfAPasteboardGoToTheirHooks() {
+        let ui = PanelUIState()
+        var urls: [URL] = []
+        var images: [Data] = []
+        ui.onAddFiles = { urls += $0 }
+        ui.onAddImage = { images.append($0) }
+        let board = NSPasteboard(name: NSPasteboard.Name("quick-ui-\(UUID().uuidString)"))
+        board.clearContents()
+        board.setString("words", forType: .string)
+        #expect(!ui.addContent(of: board))
+        board.clearContents()
+        board.writeObjects([URL(fileURLWithPath: "/tmp/a.txt") as NSURL])
+        #expect(ui.addContent(of: board) && urls == [URL(fileURLWithPath: "/tmp/a.txt")] && images.isEmpty)
+        board.clearContents()
+        board.setData(Data([1, 2, 3]), forType: .png)
+        #expect(ui.addContent(of: board) && images == [Data([1, 2, 3])])
+    }
+
     @Test func theTextTakesTheKeyboardBackFromTheFilterWhenTheRepositoryListCloses() {
         let ui = PanelUIState()
         let window = NSWindow(

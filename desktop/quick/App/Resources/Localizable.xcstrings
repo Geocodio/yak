@@ -820,6 +820,356 @@
           }
         }
       }
+    },
+    "Yak could not load the pull requests and branches." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yak could not load the pull requests and branches."
+          }
+        }
+      }
+    },
+    "%@ is not in this Yak" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is not in this Yak"
+          }
+        }
+      }
+    },
+    "New branch from %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New branch from %@"
+          }
+        }
+      }
+    },
+    "Your pull requests" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your pull requests"
+          }
+        }
+      }
+    },
+    "Other pull requests" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other pull requests"
+          }
+        }
+      }
+    },
+    "Branches without a pull request" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Branches without a pull request"
+          }
+        }
+      }
+    },
+    "Yak cannot push to a fork" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yak cannot push to a fork"
+          }
+        }
+      }
+    },
+    "by %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "by %@"
+          }
+        }
+      }
+    },
+    "all checks passed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "all checks passed"
+          }
+        }
+      }
+    },
+    "1 check failed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 check failed"
+          }
+        }
+      }
+    },
+    "%lld checks failed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld checks failed"
+          }
+        }
+      }
+    },
+    "Fork" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fork"
+          }
+        }
+      }
+    },
+    "Draft" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draft"
+          }
+        }
+      }
+    },
+    "Has a thread" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Has a thread"
+          }
+        }
+      }
+    },
+    "Private thread" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private thread"
+          }
+        }
+      }
+    },
+    "Loading open pull requests" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading open pull requests"
+          }
+        }
+      }
+    },
+    "No open pull requests or other branches yet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No open pull requests or other branches yet."
+          }
+        }
+      }
+    },
+    "No open pull request or branch matches." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No open pull request or branch matches."
+          }
+        }
+      }
+    },
+    "%@ already has a thread" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ already has a thread"
+          }
+        }
+      }
+    },
+    "A private thread of %@ works on this" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A private thread of %@ works on this"
+          }
+        }
+      }
+    },
+    "someone" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "someone"
+          }
+        }
+      }
+    },
+    "Open thread" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open thread"
+          }
+        }
+      }
+    },
+    "%@, started by %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, started by %@"
+          }
+        }
+      }
+    },
+    "Start another thread" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start another thread"
+          }
+        }
+      }
+    },
+    "Preparing" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing"
+          }
+        }
+      }
+    },
+    "Too large for this Yak" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too large for this Yak"
+          }
+        }
+      }
+    },
+    "Cannot be read" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cannot be read"
+          }
+        }
+      }
+    },
+    "A task takes up to %lld files. %@ was not added." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A task takes up to %lld files. %@ was not added."
+          }
+        }
+      }
+    },
+    "A task takes up to %lld files. %lld files were not added: %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A task takes up to %lld files. %lld files were not added: %@."
+          }
+        }
+      }
+    },
+    "A task takes 1 file. %@ was not added." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A task takes 1 file. %@ was not added."
+          }
+        }
+      }
+    },
+    "A task takes 1 file. %lld files were not added: %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A task takes 1 file. %lld files were not added: %@."
+          }
+        }
+      }
+    },
+    "Branch to work on" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Branch to work on"
+          }
+        }
+      }
+    },
+    "Pull requests and branches" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pull requests and branches"
+          }
+        }
+      }
+    },
+    "Find by title, number or branch, or paste a link" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find by title, number or branch, or paste a link"
+          }
+        }
+      }
+    },
+    "Remove %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

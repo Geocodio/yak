@@ -25,6 +25,7 @@ public enum PanelNotice: Equatable, Sendable {
     case refusedRepository(String, reason: String?)
     case refusedByYak(String)
     case filesNotMoved, filesMissing, windowChanged
+    case tooManyFiles(names: [String], maximum: Int)
     case notSaved
 
     public var text: String {
@@ -56,6 +57,20 @@ public enum PanelNotice: Equatable, Sendable {
         case .filesNotMoved: String(localized: "Your files could not be moved. Add them again.")
         case .filesMissing: String(localized: "Some of your files are missing. Add them again.")
         case .windowChanged: String(localized: "The window changed before Start. Press Start again.")
+        case .tooManyFiles(let names, let maximum):
+            switch (maximum, names.count) {
+            case (1, 1): String(localized: "A task takes 1 file. \(names[0]) was not added.")
+            case (1, _):
+                String(
+                    localized:
+                        "A task takes 1 file. \(names.count) files were not added: \(names.joined(separator: ", ")).")
+            case (_, 1): String(localized: "A task takes up to \(maximum) files. \(names[0]) was not added.")
+            default:
+                String(
+                    localized:
+                        "A task takes up to \(maximum) files. \(names.count) files were not added: \(names.joined(separator: ", "))."
+                )
+            }
         case .notSaved: String(localized: "There is no space left on this Mac, so the task could not be saved.")
         }
     }
@@ -78,7 +93,7 @@ public enum PanelNotice: Equatable, Sendable {
         case .serverTooOld: .checkAgain
         case .notSaved: .copyText
         case .stillLoading, .offline, .notAnswering, .missingText, .setupFailed, .refusedByYak, .filesNotMoved,
-            .filesMissing, .windowChanged:
+            .filesMissing, .windowChanged, .tooManyFiles:
             nil
         }
     }

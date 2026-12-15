@@ -191,9 +191,24 @@ final class ListKeyTextView: NSTextView {
         ui?.onFirstKey()
     }
 
-    /// Whatever is on the pasteboard, the text of it goes in as plain text.
+    /// Files and images on the pasteboard are added to the task; otherwise the text of it goes in as plain text.
     override func paste(_ sender: Any?) {
+        if ui?.addContent(of: .general) == true { return }
         pasteAsPlainText(sender)
+    }
+
+    // A drop of files or an image is the task's, not text: the path of a file never lands in the text.
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        PasteboardContent.read(sender.draggingPasteboard) == nil ? super.draggingEntered(sender) : .copy
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        PasteboardContent.read(sender.draggingPasteboard) == nil ? super.draggingUpdated(sender) : .copy
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        if ui?.addContent(of: sender.draggingPasteboard) == true { return true }
+        return super.performDragOperation(sender)
     }
 
     override func draw(_ dirtyRect: NSRect) {

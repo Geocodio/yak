@@ -1,4 +1,5 @@
 import AppKit
+import QuickLookUI
 
 /// The window of the hotkey: a transparent panel that takes typing without making the app active, so the app the
 /// person came from stays active and has the focus again when the panel closes. It floats over full-screen apps and
@@ -12,6 +13,10 @@ public final class QuickPanel: NSPanel {
     /// The card in window coordinates. A click in the window outside it (shadow or margin) is a click outside.
     public var cardFrame: (() -> NSRect)?
     public var onClickOutside: (() -> Void)?
+    /// What Quick Look shows and asks while a preview of a file of the task is open.
+    public weak var previewSource: (any QLPreviewPanelDataSource & QLPreviewPanelDelegate)?
+    /// Quick Look let go of the window: the preview was closed.
+    public var onPreviewEnded: (() -> Void)?
 
     public init(size: CGSize) {
         super.init(
@@ -51,6 +56,25 @@ public final class QuickPanel: NSPanel {
             if !event.isARepeat { onCloseShortcut?() }
             return true
         default: return super.performKeyEquivalent(with: event)
+        }
+    }
+
+    override public func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        MainActor.assumeIsolated { previewSource != nil }
+    }
+
+    override public func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated {
+            panel.dataSource = previewSource
+            panel.delegate = previewSource
+        }
+    }
+
+    override public func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated {
+            panel.dataSource = nil
+            panel.delegate = nil
+            onPreviewEnded?()
         }
     }
 

@@ -1025,6 +1025,105 @@ public final class TaskPanelModel {
         saveTask = nil
     }
 
+    // MARK: Files
+
+    /// The most files and bytes this Yak takes; nil while it has not said.
+    public func attachmentLimits() async -> FileLimits? {
+        guard let limits = await sessions.session(installation.id)?.me()?.attachments else { return nil }
+        return FileLimits(maxFiles: limits.maxFiles, maxFileBytes: limits.maxFileBytes)
+    }
+
+    /// Stores a file with the draft, under its key, and adds it to the window in the same step. The files and the text
+    /// of the draft are written together, so the file survives closing the window and a restart.
+    public func attach(
+        _ data: Data, fileName: String, contentType: String, isImage: Bool,
+        stored onStored: @escaping @MainActor (OutboxAttachment) -> Void
+    ) async -> AttachResult {
+        await run { model in
+            await model.performAttach(
+                data, fileName: fileName, contentType: contentType, isImage: isImage, onStored: onStored)
+        }
+    }
+
+    private func performAttach(
+        _ data: Data, fileName: String, contentType: String, isImage: Bool,
+        onStored: @MainActor (OutboxAttachment) -> Void
+    ) async -> AttachResult {
+        await ensureLoaded()
+        guard !isRemoved, let session = sessions.session(installation.id) else { return .notSaved }
+        if let limits = await session.me()?.attachments {
+            guard attachments.count < limits.maxFiles else { return .tooMany(limits.maxFiles) }
+            guard data.count <= limits.maxFileBytes else { return .tooLarge(limits.maxFileBytes) }
+        }
+        // The number follows the highest one in use, so a removed file never makes two files share a reference.
+        let used = attachments.compactMap { $0.reference.split(separator: "#").last.flatMap { Int($0) } }
+        let reference = ComposerAttachments.references(isImage: [isImage], next: (used.max() ?? 0) + 1)[0]
+        let key = sendKey ?? UUID()
+        let attachment: OutboxAttachment
+        do {
+            attachment = try await session.storeAttachment(
+                data, fileName: fileName, contentType: contentType, reference: reference, sendKey: key)
+        } catch {
+            saveFailed = true
+            return .notSaved
+        }
+        // Nothing awaits from here: the file is in the window the moment it is stored. A start that is already waiting
+        // takes the file too, because it reads the window when its turn comes.
+        guard installation.id == session.instance.id else {
+            try? files.remove(attachment.path)
+            return .notSaved
+        }
+        sendKey = key
+        isApplying = true
+        attachments.append(attachment)
+        isApplying = false
+        forgetRefusalByYak()
+        scheduleSave()
+        onStored(attachment)
+        return .stored
+    }
+
+    /// Takes a file out of the window and off the disk.
+    public func removeAttachment(_ attachment: OutboxAttachment) async {
+        await run { model in
+            guard !model.isLocked, model.attachments.contains(attachment) else { return }
+            model.attachments.removeAll { $0 == attachment }
+            try? model.files.remove(attachment.path)
+        }
+    }
+
+    /// The bytes of a stored file, for a preview.
+    public func attachmentData(_ attachment: OutboxAttachment) -> Data? {
+        (try? files.read(attachment.path)) ?? nil
+    }
+
+    /// The question about open pull requests and branches of one repository, for the list behind the branch button.
+    /// It asks the installation of the window at the moment of the question and tells the sessions how it went; a
+    /// GitHub that does not answer is not a Yak that does not answer.
+    public func workLoader(repo: String) -> (String, Int?) async throws(APIFailure) -> OpenWorkList {
+        let id = installation.id
+        return { [weak self] search, number throws(APIFailure) in
+            guard let self, let session = self.sessions.session(id) else { throw .network(.notConnectedToInternet) }
+            do throws(APIFailure) {
+                let list = try await session.openWork(repo: repo, search: search, number: number)
+                self.sessions.noteRequest(id, failed: false)
+                return list
+            } catch {
+                if error != .network(.cancelled) {
+                    let isGitHubDown: Bool
+                    if case .server(let refusal) = error {
+                        isGitHubDown = refusal.code == "github_unavailable"
+                    } else {
+                        isGitHubDown = false
+                    }
+                    let isDown = Self.isUnanswered(error) && !isGitHubDown
+                    self.sessions.noteRequest(id, failed: isDown && self.sessions.health(id) != .starting)
+                }
+                throw error
+            }
+        }
+    }
+
     // MARK: Restore
 
     /// Puts a waiting or refused task of the current installation back into the window. Nothing happens when the

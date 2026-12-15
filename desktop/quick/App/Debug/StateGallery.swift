@@ -71,7 +71,13 @@
             var withoutRepository = false
             var longNames = false
             var list: ((PanelUIState, FixedPanelSource) -> Void)?
+            /// Adds files to the window; the scene waits a moment so they are read.
+            var files: (@MainActor (PanelFiles, FixedPanelSource) -> Void)?
+            var work: WorkAnswer?
         }
+
+        /// What the list of work gets from Yak in a scene.
+        private enum WorkAnswer { case list, never, failure }
 
         private static var entries: [Entry] {
             [
@@ -117,10 +123,74 @@
                     name: "x-long-text",
                     text: (1...10).map { "Line \($0) of a long description of the problem." }.joined(separator: "\n")),
                 Entry(name: "x-repositories-from-button", list: { ui, _ in ui.open(.repositories) }),
+                Entry(name: "w4-work", list: { ui, _ in ui.open(.work) }, work: .list),
+                Entry(
+                    name: "x-work-picked",
+                    list: { ui, source in
+                        var form = source.form
+                        form.selectWork(
+                            ContinuedWork(pullRequest: 412, branch: "fix-footer-links", title: "Fix the footer links"))
+                        source.form = form
+                        ui.open(.work)
+                    }, work: .list),
+                Entry(name: "x-work-loading", list: { ui, _ in ui.open(.work) }, work: .never),
+                Entry(name: "x-work-failed", list: { ui, _ in ui.open(.work) }, work: .failure),
+                Entry(name: "w6-files", files: { files, _ in addSampleFiles(to: files) }),
+                Entry(
+                    name: "x-files-too-many",
+                    files: { files, source in
+                        source.fileLimits = FileLimits(maxFiles: 1, maxFileBytes: 10_485_760)
+                        files.add([sampleFile("notes.txt", bytes: 3_000), sampleFile("log.txt", bytes: 5_000)])
+                    }),
             ]
         }
 
+        private static let sampleWork = """
+            {"defaultBranch":"main","branches":[{"name":"try-new-hero","thread":null}],"hasMore":false,
+             "pullRequests":[
+              {"repo":"example/web","number":412,"title":"Fix the footer links","url":"https://example.test/pull/412",
+               "branch":"fix-footer-links","isDraft":false,"isMine":true,"isFork":false,"author":"sam",
+               "failedChecks":0,"thread":null},
+              {"repo":"example/web","number":408,"title":"Move the sign-up form","url":"https://example.test/pull/408",
+               "branch":"move-sign-up","isDraft":false,"isMine":true,"isFork":false,"author":"sam","failedChecks":1,
+               "thread":{"id":"t1","isVisible":true,"title":"Sign-up form","lastActiveAt":null,
+                         "owner":{"name":"Sam Lee","firstName":"Sam"},"request":"none"}}]}
+            """
+
+        /// A file of this size in the temporary folder; it is sparse, so a large one costs no disk.
+        private static func sampleFile(_ name: String, bytes: Int) -> URL {
+            let folder = FileManager.default.temporaryDirectory.appending(path: "yak-quick-gallery")
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appending(path: name)
+            FileManager.default.createFile(atPath: url.path, contents: nil)
+            if let handle = try? FileHandle(forWritingTo: url) {
+                try? handle.truncate(atOffset: UInt64(bytes))
+                try? handle.close()
+            }
+            return url
+        }
+
+        /// The chips of board W6: a file that is ready, one that is too large and one that is being prepared. The files
+        /// are read one after the other, and the one that never finishes comes last.
+        private static func addSampleFiles(to files: PanelFiles) {
+            files.add([
+                sampleFile("screenshot.png", bytes: 1_200_000), sampleFile("export.zip", bytes: 12_000_000),
+                sampleFile("recording.mov", bytes: 2_000_000),
+            ])
+        }
+
         private static func source(for entry: Entry) -> FixedPanelSource {
+            let fixed = makeSource(for: entry)
+            switch entry.work {
+            case .list?: fixed.workList = try? JSONDecoder().decode(OpenWorkList.self, from: Data(sampleWork.utf8))
+            case .failure?: fixed.workFailure = .network(.timedOut)
+            case .never?, nil: break
+            }
+            fixed.heldFileNames = ["recording.mov"]
+            return fixed
+        }
+
+        private static func makeSource(for entry: Entry) -> FixedPanelSource {
             let lists = options(longNames: entry.longNames)
             return FixedPanelSource(
                 text: entry.text, options: entry.hasLists ? lists : nil,
@@ -134,7 +204,7 @@
 
         static var scenes: [DebugScene] {
             entries.map { entry in
-                let view = GalleryPanelView(source: source(for: entry), configure: entry.list)
+                let view = GalleryPanelView(source: source(for: entry), configure: entry.list, files: entry.files)
                 return DebugScene(
                     name: "quick-window-\(entry.name)",
                     size: PanelCardView.windowSize(cardHeight: TaskPanel.cardHeight),
@@ -256,7 +326,7 @@
             stack.spacing = 0
             for entry in entries {
                 for appearance in [NSAppearance.Name.aqua, .darkAqua] {
-                    let view = GalleryPanelView(source: source(for: entry), configure: entry.list)
+                    let view = GalleryPanelView(source: source(for: entry), configure: entry.list, files: entry.files)
                     view.appearance = NSAppearance(named: appearance)
                     view.translatesAutoresizingMaskIntoConstraints = false
                     stack.addArrangedSubview(view)
@@ -278,19 +348,25 @@
     /// One state of the window on the desktop of the boards. It sizes itself from its content, as the window does.
     final class GalleryPanelView: NSView {
         private let ui = PanelUIState()
+        private let files: PanelFiles
         private let content: QuickPanelContent
         private var cardHeight = TaskPanel.cardHeight
         private var widthConstraint: NSLayoutConstraint?
         private var heightConstraint: NSLayoutConstraint?
 
         @MainActor
-        init(source: FixedPanelSource, configure: ((PanelUIState, FixedPanelSource) -> Void)?) {
-            content = QuickPanelContent(source: source, ui: ui, cardHeight: cardHeight)
+        init(
+            source: FixedPanelSource, configure: ((PanelUIState, FixedPanelSource) -> Void)?,
+            files addFiles: (@MainActor (PanelFiles, FixedPanelSource) -> Void)? = nil
+        ) {
+            files = PanelFiles(sink: source)
+            content = QuickPanelContent(source: source, ui: ui, files: files, cardHeight: cardHeight)
             super.init(frame: content.frame)
             wantsLayer = true
             content.frame = bounds
             addSubview(content)
             configure?(ui, source)
+            addFiles?(files, source)
             ui.onHeight = { [weak self] height in
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.heightChanged(height) } }
             }
@@ -315,6 +391,8 @@
 
         /// Runs the main loop until the content has reported its height, and returns the size of the window.
         @MainActor func settle() -> CGSize {
+            // Files are read and lists are asked for off the main thread; give them a moment.
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
             var previous: CGFloat = -1
             for _ in 0..<20 {
                 layoutSubtreeIfNeeded()

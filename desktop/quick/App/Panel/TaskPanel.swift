@@ -1,6 +1,7 @@
 import AppKit
 import OSLog
 import QuickCore
+import QuickLookUI
 import SwiftUI
 import YakKit
 
@@ -22,8 +23,14 @@ final class TaskPanel: NSObject, NSWindowDelegate {
     private let content: QuickPanelContent
     private let source: any PanelSource
     private let ui = PanelUIState()
+    private let files: PanelFiles
     private let openConnect: (Instance) -> Void
     private var isTrackingMenu = false
+    /// True from the moment the file dialog opens until it has ended, however it ended.
+    private var isChoosingFiles = false
+    private var preview: FilePreview?
+    /// The app was made active for the file dialog, so it gives that back when the window closes.
+    private var didActivateForDialog = false
     private var lifecycle = PanelLifecycle()
     private var ghost: NSPanel?
     private var visibleFrame: CGRect?
@@ -34,7 +41,8 @@ final class TaskPanel: NSObject, NSWindowDelegate {
         self.source = source
         self.openConnect = openConnect
         panel = QuickPanel(size: Self.size)
-        content = QuickPanelContent(source: source, ui: ui, cardHeight: Self.cardHeight)
+        files = PanelFiles(sink: source)
+        content = QuickPanelContent(source: source, ui: ui, files: files, cardHeight: Self.cardHeight)
         super.init()
         panel.contentView = content
         panel.delegate = self
@@ -45,10 +53,19 @@ final class TaskPanel: NSObject, NSWindowDelegate {
         ui.onFirstKey = { [weak self] in self?.endOpeningInterval() }
         ui.onStart = { [weak self] in self?.startPressed() }
         ui.onNoticeAction = { [weak self] in self?.perform($0) }
+        ui.onAttach = { [weak self] in self?.chooseFiles() }
+        ui.onAddFiles = { [weak self] in self?.files.add($0) }
+        ui.onAddImage = { [weak self] in self?.files.add(image: $0) }
+        ui.onOpenThread = { [weak self] in self?.openThread($0) }
+        ui.onPreview = { [weak self] in self?.show(preview: $0) }
+        panel.onPreviewEnded = { [weak self] in self?.previewEnded() }
         ui.onHeight = { [weak self] height in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.contentHeightChanged(height) } }
         }
-        keepsOpenWhenResigned = { [weak self] in self?.isTrackingMenu ?? false }
+        keepsOpenWhenResigned = { [weak self] in
+            guard let self else { return false }
+            return self.isTrackingMenu || self.isChoosingFiles || self.preview != nil
+        }
         // The installation menu is a native menu: while it is open the panel is not the key window. Only a menu that a
         // click in the panel opened counts, not the one of the status item.
         let center = NotificationCenter.default
@@ -122,6 +139,7 @@ final class TaskPanel: NSObject, NSWindowDelegate {
     /// Writes the content to disk before the app quits.
     func flush() async {
         commitComposition()
+        await files.waitUntilPrepared()
         await source.flush()
     }
 
@@ -136,7 +154,13 @@ final class TaskPanel: NSObject, NSWindowDelegate {
         guard !EscapeKey.isComposing(panel.firstResponder) else { return }
         guard source.canStart, !source.isLocked else { return }
         Task { @MainActor in
-            if case .started = await source.start() { close() }
+            // Files that are still being read are waited for; one that cannot be sent stops the start.
+            await files.waitUntilPrepared()
+            guard !files.hasProblem, source.canStart, !source.isLocked else { return }
+            if case .started = await source.start() {
+                files.reset()
+                close()
+            }
         }
     }
 
@@ -151,6 +175,79 @@ final class TaskPanel: NSObject, NSWindowDelegate {
             NSPasteboard.general.setString(source.text, forType: .string)
         case .updateApp: NSWorkspace.shared.open(QuickLinks.downloadPage)
         }
+    }
+
+    // MARK: Files
+
+    /// The dialog of the button. The window stays open while it is up, and the keyboard goes back to the text when it
+    /// ends, whichever way it ended.
+    private func chooseFiles() {
+        guard !isChoosingFiles else { return }
+        let dialog = NSOpenPanel()
+        dialog.allowsMultipleSelection = true
+        dialog.canChooseFiles = true
+        dialog.canChooseDirectories = false
+        dialog.level = .modalPanel
+        isChoosingFiles = true
+        activateForDialog()
+        dialog.begin { [weak self] response in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.isChoosingFiles = false
+                if response == .OK { self.files.add(dialog.urls) }
+                self.returnToText()
+            }
+        }
+    }
+
+    private func activateForDialog() {
+        guard !NSApp.isActive else { return }
+        didActivateForDialog = true
+        NSApp.activate()
+    }
+
+    /// The window gets the keyboard back after a dialog or a preview, if it is still open.
+    private func returnToText() {
+        if isOpen {
+            panel.makeKeyAndOrderFront(nil)
+            ui.focusText()
+        } else {
+            giveBackActivation()
+        }
+    }
+
+    private func giveBackActivation() {
+        guard didActivateForDialog else { return }
+        didActivateForDialog = false
+        NSApp.deactivate()
+    }
+
+    private func openThread(_ id: String) {
+        let url = source.installation.url.appending(path: "threads/\(id)")
+        NSWorkspace.shared.open(url)
+        close()
+    }
+
+    /// Shows a stored file in Quick Look. The window stays open until the preview is closed.
+    private func show(preview file: PanelFile) {
+        guard preview == nil, let attachment = file.attachment, let data = source.attachmentData(attachment),
+            let shown = FilePreview(name: attachment.fileName, data: data)
+        else { return }
+        preview = shown
+        panel.previewSource = shown
+        activateForDialog()
+        guard let quickLook = QLPreviewPanel.shared() else {
+            previewEnded()
+            return
+        }
+        quickLook.makeKeyAndOrderFront(nil)
+    }
+
+    private func previewEnded() {
+        panel.previewSource = nil
+        preview?.discard()
+        preview = nil
+        returnToText()
     }
 
     /// The list that fits what the notice says is wrong.
@@ -178,6 +275,7 @@ final class TaskPanel: NSObject, NSWindowDelegate {
         let outcome = lifecycle.close(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         guard outcome != .none else { return }
         abandonOpeningInterval()
+        giveBackActivation()
         commitComposition()
         ui.reset()
         ui.isVisible = false
@@ -281,19 +379,33 @@ enum QuickLinks {
 /// The card of boards W1 to W8 with the views of the window inside it.
 final class QuickPanelContent: NSView {
     private let cardView: PanelCardView
+    private let ui: PanelUIState
 
-    init(source: any PanelSource, ui: PanelUIState, cardHeight: CGFloat) {
+    init(source: any PanelSource, ui: PanelUIState, files: PanelFiles, cardHeight: CGFloat) {
+        self.ui = ui
         cardView = PanelCardView(
             cardHeight: cardHeight, fill: Theme.quickCard, ring: Theme.quickRing, shadow: Theme.quickShadow)
         super.init(frame: cardView.frame)
         autoresizingMask = [.width, .height]
         cardView.frame = bounds
         addSubview(cardView)
-        let hosting = NSHostingView(rootView: TaskPanelView(source: source, ui: ui))
+        let hosting = NSHostingView(rootView: TaskPanelView(source: source, ui: ui, files: files))
         hosting.sizingOptions = []
         hosting.frame = cardView.card.bounds
         hosting.autoresizingMask = [.width, .height]
         cardView.card.addSubview(hosting)
+        registerForDraggedTypes([.fileURL, .png, .tiff])
+    }
+
+    // Files and images dropped anywhere on the window are added to the task; text drops are left to the text.
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation { operation(for: sender) }
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation { operation(for: sender) }
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        ui.addContent(of: sender.draggingPasteboard)
+    }
+
+    private func operation(for sender: any NSDraggingInfo) -> NSDragOperation {
+        PasteboardContent.read(sender.draggingPasteboard) == nil ? [] : .copy
     }
 
     /// The card in window coordinates.
@@ -302,4 +414,28 @@ final class QuickPanelContent: NSView {
     func setCardHeight(_ height: CGFloat) { cardView.setCardHeight(height) }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+}
+
+/// One file in Quick Look: a copy of its bytes in a folder of its own, removed when the preview ends.
+final class FilePreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
+    private let folder: URL
+    let url: URL
+
+    init?(name: String, data: Data) {
+        folder = FileManager.default.temporaryDirectory.appending(path: "yak-quick-preview-\(UUID().uuidString)")
+        url = folder.appending(path: name)
+        super.init()
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: url)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            return nil
+        }
+    }
+
+    func discard() { try? FileManager.default.removeItem(at: folder) }
+
+    func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { 1 }
+    func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! { url as NSURL }
 }

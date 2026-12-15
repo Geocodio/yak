@@ -9,6 +9,12 @@ struct PickerRow: Identifiable, Equatable {
         case check
         /// Keeps the title in line with the rows that have a check.
         case space
+        /// A symbol in the color of its tone, for rows that stand for a pull request or a branch.
+        case symbol(String, Tone)
+    }
+
+    enum Tone: Equatable {
+        case accent, success, muted
     }
 
     enum Trailing: Equatable {
@@ -16,6 +22,8 @@ struct PickerRow: Identifiable, Equatable {
         case text(String)
         case badge(String)
         case spinner(String)
+        /// The row that is picked now.
+        case check
         case warning
         /// A small button of the row that does not pick it.
         case action(String)
@@ -216,6 +224,20 @@ private struct PickerRowView: View {
                 .foregroundStyle(Color(nsColor: Theme.quickAccentInk))
                 .frame(width: 16)
         case .space: Color.clear.frame(width: 16, height: 1)
+        case .symbol(let name, let tone):
+            Image(systemName: name)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Self.color(of: tone))
+                .frame(width: 16)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private static func color(of tone: PickerRow.Tone) -> Color {
+        switch tone {
+        case .accent: Color(nsColor: Theme.quickAccentInk)
+        case .success: Theme.ok
+        case .muted: Color(nsColor: Theme.quickMuted)
         }
     }
 
@@ -237,6 +259,11 @@ private struct PickerRowView: View {
                 Text(verbatim: text)
             }
             .foregroundStyle(muted)
+        case .check:
+            Image(systemName: "checkmark")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color(nsColor: Theme.quickAccentInk))
+                .accessibilityHidden(true)
         case .warning:
             Image(systemName: "exclamationmark.triangle")
                 .font(.system(size: 15))

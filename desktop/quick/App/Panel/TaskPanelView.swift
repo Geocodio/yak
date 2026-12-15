@@ -7,18 +7,22 @@ import YakKit
 struct TaskPanelView: View {
     let source: any PanelSource
     let ui: PanelUIState
+    let files: PanelFiles
     @FocusState private var controlFocus: PanelFocus?
 
     private var availableFocus: Set<PanelFocus> {
         var available: Set<PanelFocus> = [.text, .attach, .start]
-        if let notice = source.notice, notice.isProblem, notice.action != nil { available.insert(.notice) }
+        if let notice, notice.isProblem, notice.action != nil { available.insert(.notice) }
         if source.options != nil {
             available.formUnion([.mode, .repository, .branch, .model])
-        } else if source.notice?.action == .tryAgain {
+        } else if notice?.action == .tryAgain {
             available.insert(.mode)
         }
         return available
     }
+
+    /// The one line of the window: what the task says, else what the files say.
+    private var notice: PanelNotice? { source.notice ?? files.notice }
 
     private var isSleeping: Bool {
         switch source.notice {
@@ -30,8 +34,9 @@ struct TaskPanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             topRow
+            FileStrip(files: files, ui: ui)
             list
-            if let notice = source.notice {
+            if let notice {
                 NoticeLine(notice: notice, focus: $controlFocus, ui: ui)
             }
             toolbar
@@ -80,6 +85,7 @@ struct TaskPanelView: View {
         switch ui.openList {
         case .mention?, .repositories?:
             RepositoryPicker(source: source, ui: ui, retry: { ui.onNoticeAction(.tryAgain) })
+        case .work?: ExistingWorkPicker(source: source, ui: ui)
         case .accountAndModel?: AccountModelPicker(source: source, ui: ui)
         case nil: EmptyView()
         }
@@ -114,15 +120,9 @@ struct TaskPanelView: View {
         if let options = source.options {
             modeButton
             repositoryButton
-            Button {
-                ui.focusText()
-            } label: {
-                chipLabel(icon: "arrow.triangle.branch", title: Text("New branch"), hasChevron: true)
-            }
-            .buttonStyle(PanelChipStyle())
-            .panelFocus(.branch, in: $controlFocus, ui: ui, action: {})
+            branchButton
             modelButton(options)
-        } else if source.notice?.action == .tryAgain {
+        } else if notice?.action == .tryAgain {
             modeButton
         } else {
             ForEach([92.0, 150, 132, 146], id: \.self) { width in
@@ -177,6 +177,35 @@ struct TaskPanelView: View {
         .accessibilityValue(slug.map { Text(verbatim: $0) } ?? Text("None"))
     }
 
+    private var branchButton: some View {
+        let work = source.form.work
+        return Button {
+            toggleWork()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: work?.pullRequest == nil ? "arrow.triangle.branch" : "arrow.triangle.pull")
+                    .font(.system(size: 14)).foregroundStyle(Color(nsColor: Theme.quickAccentInk))
+                if let work {
+                    cappedTitle(
+                        work.pullRequest.map { "#\($0) \(work.title ?? work.branch)" } ?? work.branch, cap: 250)
+                } else {
+                    Text("New branch")
+                }
+                chevron
+            }
+        }
+        .buttonStyle(PanelChipStyle())
+        .panelFocus(.branch, in: $controlFocus, ui: ui, action: { toggleWork(from: .branch) })
+        .accessibilityLabel(Text("Branch to work on"))
+        .accessibilityValue(work.map { Text(verbatim: $0.branch) } ?? Text("New branch"))
+    }
+
+    /// The list of work needs a repository to ask about.
+    private func toggleWork(from control: PanelFocus? = nil) {
+        guard source.form.repo != nil else { return }
+        ui.toggle(.work, from: control)
+    }
+
     private func modelButton(_ options: NewThreadOptions) -> some View {
         let form = source.form
         let model = ModelChoices.label(for: form.model, in: options.models)
@@ -229,7 +258,7 @@ struct TaskPanelView: View {
     }
 
     private var startButton: some View {
-        let isReady = source.canStart && !source.text.allSatisfy(\.isWhitespace)
+        let isReady = source.canStart && !source.text.allSatisfy(\.isWhitespace) && !files.hasProblem
         return Button {
             ui.onStart()
             ui.focusText()

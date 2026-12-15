@@ -9,6 +9,8 @@ public final class PanelUIState {
         /// The `@` in the text: the list follows the text.
         case mention(RepositoryMention.Mention)
         case repositories
+        /// The pull requests and branches of the repository, behind the branch button.
+        case work
         case accountAndModel
     }
 
@@ -39,6 +41,12 @@ public final class PanelUIState {
     @ObservationIgnored public var onStart: () -> Void = {}
     @ObservationIgnored public var onNoticeAction: (PanelAction) -> Void = { _ in }
     @ObservationIgnored public var onAttach: () -> Void = {}
+    @ObservationIgnored public var onAddFiles: ([URL]) -> Void = { _ in }
+    @ObservationIgnored public var onAddImage: (Data) -> Void = { _ in }
+    /// Opens the thread with this id of the installation in the window, in the browser.
+    @ObservationIgnored public var onOpenThread: (String) -> Void = { _ in }
+    /// Shows a stored file in Quick Look.
+    @ObservationIgnored public var onPreview: (PanelFile) -> Void = { _ in }
     @ObservationIgnored public var onFirstKey: () -> Void = {}
     @ObservationIgnored public var onHeight: (CGFloat) -> Void = { _ in }
 
@@ -84,11 +92,12 @@ public final class PanelUIState {
         claimKeyboardForText()
     }
 
-    /// Makes the text view the first responder of its window. While the repository list is open its filter keeps the
+    /// Makes the text view the first responder of its window. While a list with a filter is open its filter keeps the
     /// keyboard; once the list closed the text takes it back from the filter at once, before the filter leaves the
     /// window and the keyboard would fall to the window itself.
     public func claimKeyboardForText() {
-        guard focus == .text, openList != .repositories, let textView, let window = textView.window else { return }
+        guard focus == .text, openList != .repositories, openList != .work, let textView, let window = textView.window
+        else { return }
         window.makeFirstResponder(textView)
     }
 
@@ -118,6 +127,17 @@ public final class PanelUIState {
         textView.undoManager?.removeAllActions(withTarget: storage)
         textView.setSelectedRange(NSRange(location: NSMaxRange(marked), length: 0))
         return composed as String
+    }
+
+    /// Takes the files or the image of a paste or a drop. False when the pasteboard holds only text.
+    @discardableResult
+    public func addContent(of pasteboard: NSPasteboard) -> Bool {
+        switch PasteboardContent.read(pasteboard) {
+        case .files(let urls)?: onAddFiles(urls)
+        case .image(let data)?: onAddImage(data)
+        case nil: return false
+        }
+        return true
     }
 
     /// The text was typed into: a mention that was closed may open again.
