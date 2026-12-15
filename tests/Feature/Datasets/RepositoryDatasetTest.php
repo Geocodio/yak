@@ -84,7 +84,7 @@ it('refuses logins for a public repository or one with an unknown visibility', f
     $this->actingAs($this->admin)
         ->postJson(route('repos.dataset.enable', $this->repository), ['secret_names' => ['STORE_PASSWORD'], 'size_gb' => 50])
         ->assertStatus(422)
-        ->assertJsonPath('errors.settings.0', 'A public repository cannot use a login for its data.');
+        ->assertJsonPath('errors.settings.0', $visibility === null ? 'Yak does not know yet whether this repository is public, so it cannot use data downloaded with a login. Try again after the next repository sync.' : 'A public repository cannot use a login for its data.');
 
     expect(Dataset::sole()->enabled_at)->toBeNull();
     Queue::assertNothingPushed();

@@ -11,6 +11,7 @@ use App\Services\Datasets\DatasetUpdates;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 
 #[Signature('yak:dataset-fetch {repository : Repository slug or GitHub name, such as acme/app} {--status : Only show the state of the newest update; change and start nothing}')]
 #[Description('Turn on updates for a repository dataset when needed and start an update now, or show its state with --status')]
@@ -22,8 +23,24 @@ class DatasetFetchCommand extends Command
     {
         $name = $this->stringArgument('repository');
         $repository = Repository::where('slug', $name)->orWhere('github_full_name', $name)->first();
-        $dataset = $repository === null ? null : $updates->sync($repository);
+        $isStatus = (bool) $this->option('status');
         $config = $repository === null ? null : DatasetConfig::fromRepository($repository);
+
+        if ($isStatus && $repository !== null && $config !== null) {
+            $dataset = $repository->dataset;
+
+            if ($dataset === null) {
+                $this->line("{$name} has no dataset yet.");
+
+                return self::SUCCESS;
+            }
+
+            $this->showState($dataset, $config);
+
+            return self::SUCCESS;
+        }
+
+        $dataset = $repository === null ? null : $updates->sync($repository);
 
         if ($dataset === null || $config === null) {
             $this->error($repository === null ? 'Unknown repository.' : "{$name} declares no data.");
@@ -32,10 +49,6 @@ class DatasetFetchCommand extends Command
         }
 
         $this->showState($dataset, $config);
-
-        if ($this->option('status')) {
-            return self::SUCCESS;
-        }
 
         if ($dataset->needsApproval($config)) {
             $refusal = $updates->enable($dataset, null);
@@ -73,7 +86,15 @@ class DatasetFetchCommand extends Command
         $secrets = DatasetSecrets::for($config);
 
         $this->line("Newest update: {$update->status->value}");
-        $this->line('Error: ' . ($update->error === null ? 'none' : $secrets->redact($update->error)));
-        $this->line('Last output line: ' . ($lines === [] ? 'none' : $secrets->redact((string) end($lines))));
+        $this->line('Error: ' . ($update->error === null ? 'none' : $this->printable($secrets->redact($update->error))));
+        $this->line('Last output line: ' . ($lines === [] ? 'none' : $this->printable($secrets->redact((string) end($lines)))));
+    }
+
+    /** Text from a repository's command: no control characters, at most 300 characters, no console tags. */
+    private function printable(string $text): string
+    {
+        $clean = (string) preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/', '', $text);
+
+        return OutputFormatter::escape(mb_substr($clean, 0, 300));
     }
 }

@@ -56,6 +56,8 @@ class DatasetUpdates
 {
     public const PUBLIC_LOGIN = 'A public repository cannot use a login for its data.';
 
+    public const UNKNOWN_VISIBILITY_LOGIN = 'Yak does not know yet whether this repository is public, so it cannot use data downloaded with a login. Try again after the next repository sync.';
+
     private const PUBLIC_HAD_LOGIN = 'This repository is public and its data was downloaded with a login, so sandboxes get none of it. Yak keeps the data; make the repository private to use it again.';
 
     private const LOCK_SECONDS = 1200;
@@ -126,12 +128,12 @@ class DatasetUpdates
 
     /**
      * Approves what the row asks for now (logins and size) and makes the dataset due. Returns the sentence that
-     * says why it refused, or null. A public repository, or one whose visibility is unknown, gets no login.
+     * says why it refused, or null. A public repository, or one whose visibility is unknown, gets no login; the unknown case is named, because the hourly visibility sync fills it.
      */
     public function enable(Dataset $dataset, ?User $user): ?string
     {
         if (($dataset->secret_names ?? []) !== [] && $dataset->repository->isPublicOnGitHub()) {
-            return self::PUBLIC_LOGIN;
+            return $dataset->repository->github_visibility === null ? self::UNKNOWN_VISIBILITY_LOGIN : self::PUBLIC_LOGIN;
         }
 
         $dataset->update([

@@ -72,7 +72,7 @@ it('queues nothing when the delete itself is stopped', function () {
 
 it('retries with a growing wait and logs an error naming the volume when it gives up', function () {
     Log::shouldReceive('channel')->with('yak')->andReturnSelf();
-    Log::shouldReceive('error')->once()->withArgs(fn (string $message, array $context) => $context['volume'] === 'yak-data-1-demo');
+    Log::shouldReceive('error')->once()->withArgs(fn (string $message, array $context) => $context['volume'] === 'yak-data-1-demo' && str_contains($message, 'by hand'));
 
     $job = new RemoveDatasetDataJob('yak-data-1-demo', []);
     $job->failed(new RuntimeException('boom'));

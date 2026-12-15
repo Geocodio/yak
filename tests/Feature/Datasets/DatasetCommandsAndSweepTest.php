@@ -113,6 +113,47 @@ it('reads the state of the newest update without starting one, with the output r
     putenv('YAK_DATASET_SECRET_STORE_PASSWORD');
 });
 
+it('says the repository has no dataset yet for --status, and creates no row', function () {
+    Queue::fake();
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  command: .yak/data.sh\n"]);
+
+    $this->artisan('yak:dataset-fetch acme/app --status')->expectsOutputToContain('has no dataset yet')->assertExitCode(0);
+
+    expect(Dataset::count())->toBe(0);
+    Queue::assertNothingPushed();
+});
+
+it('changes no field of an existing row for --status', function () {
+    Queue::fake();
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: other name\n  mount_path: /data/other\n  command: .yak/other.sh\n  size_gb: 5\n"]);
+    $dataset = Dataset::factory()->command()->create(['repository_id' => $this->repository->id]);
+    $before = Dataset::find($dataset->id)->getAttributes();
+
+    $this->artisan('yak:dataset-fetch acme/app --status')->assertExitCode(0);
+
+    expect(Dataset::find($dataset->id)->getAttributes())->toBe($before);
+});
+
+it('cuts the output line of --status, hides control characters and escapes console tags', function () {
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  command: .yak/data.sh\n"]);
+    $dataset = Dataset::factory()->command()->create(['repository_id' => $this->repository->id, 'secret_names' => []]);
+    DatasetUpdate::factory()->create(['dataset_id' => $dataset->id, 'status' => DatasetUpdateStatus::Failed, 'output_tail' => "\e[31m<error>red</error>\x07\t" . str_repeat('x', 400) . "\n"]);
+
+    $this->artisan('yak:dataset-fetch acme/app --status')
+        ->expectsOutputToContain('<error>red</error>')
+        ->doesntExpectOutputToContain("\e[31m")
+        ->doesntExpectOutputToContain(str_repeat('x', 301))
+        ->assertExitCode(0);
+});
+
+it('says when the visibility is not known yet', function () {
+    Queue::fake();
+    $this->repository->update(['github_visibility' => null]);
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  command: .yak/data.sh\n  secrets: [STORE_PASSWORD]\n"]);
+
+    $this->artisan('yak:dataset-fetch acme/app')->expectsOutputToContain('Yak does not know yet whether this repository is public')->assertExitCode(1);
+});
+
 it('fails for an unknown repository and for one without a data block', function () {
     Queue::fake();
     fakeYakFiles(['config.yml' => "version: 1\n"]);

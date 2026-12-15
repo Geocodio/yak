@@ -9,6 +9,7 @@ use App\Models\DatasetVersion;
 use App\Models\Thread;
 use App\Services\DeploymentContainerManager;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -78,8 +79,8 @@ class DatasetSweep
 
     /**
      * Clone volumes of an owner, older than an hour, that no live row names. One that is in use stays. A list
-     * that cannot be read deletes nothing. A main data volume that no dataset names is only reported, once per
-     * sweep: a restored database or a second install on the pool must never lose hours of download.
+     * that cannot be read deletes nothing. A main data volume that no dataset names is only reported, once a day
+     * for each volume older than an hour: a restored database or a second install on the pool must never lose hours of download.
      */
     private function deleteLeftOverVolumes(): int
     {
@@ -95,7 +96,10 @@ class DatasetSweep
 
         foreach ($volumes as $volume) {
             if (preg_match(self::MAIN_VOLUME_PATTERN, $volume['name']) && ! in_array($volume['name'], $mainNames, true)) {
-                Log::warning('A main data volume exists and no dataset names it; remove it by hand when no repository uses it', ['volume' => $volume['name']]);
+                // A volume that a deleted repository's removal job may still be working on is young or retried within the hour; an older one is reported once a day.
+                if ($volume['created_at']->isBefore(now()->subHour()) && Cache::add('yak:dataset-unnamed-volume:' . $volume['name'], true, now()->addDay())) {
+                    Log::warning('A main data volume exists and no dataset names it; remove it by hand when no repository uses it', ['volume' => $volume['name']]);
+                }
 
                 continue;
             }

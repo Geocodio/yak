@@ -463,7 +463,7 @@ it('enables with what the row asks for now and makes the dataset due', function 
     $this->dataset->update(['enabled_at' => null, 'approved_secret_names' => null, 'size_cap_gb' => null, 'next_check_at' => now()->addDay()]);
     $this->dataset->update(['declared_size_gb' => 900]);
 
-    ($this->updates)()->enable($this->dataset->fresh(), null);
+    expect(($this->updates)()->enable($this->dataset->fresh(), null))->toBeNull();
 
     $dataset = $this->dataset->fresh();
     expect($dataset->isEnabled())->toBeTrue()

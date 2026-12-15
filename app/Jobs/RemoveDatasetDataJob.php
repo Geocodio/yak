@@ -46,6 +46,6 @@ class RemoveDatasetDataJob implements ShouldQueue
 
     public function failed(Throwable $failure): void
     {
-        Log::channel('yak')->error('Could not remove the data of a deleted repository; the sweep removes the volume when it is old and not in use', ['volume' => $this->volumeName, 'error' => $failure->getMessage()]);
+        Log::channel('yak')->error('Could not remove the data of a deleted repository; remove the volume by hand when no repository uses it (incus storage volume delete)', ['volume' => $this->volumeName, 'error' => $failure->getMessage()]);
     }
 }
