@@ -3,6 +3,10 @@ import Testing
 
 @testable import YakKit
 
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
+
 private final class MemoryDefaults: KeyValueStore, @unchecked Sendable {
     private let lock = NSLock()
     private var values: [String: Data] = [:]
