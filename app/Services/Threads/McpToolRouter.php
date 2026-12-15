@@ -12,8 +12,8 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 
 /**
- * Runs the tool classes of the catalog for a thread's runner, in the name of the person of the running turn, and
- * passes every other tool to the router it wraps.
+ * Runs the tool classes of the catalog for a thread's runner, in the name of the person of the running turn. A
+ * thread-only tool, one hidden in the thread and an unknown tool go to the router it wraps.
  */
 class McpToolRouter implements YakToolRouter
 {
@@ -23,7 +23,7 @@ class McpToolRouter implements YakToolRouter
     {
         $tool = YakToolCatalog::find($call->tool);
 
-        if ($tool === null || $tool->hiddenIn($thread)) {
+        if ($tool === null || $tool->threadOnly() || $tool->hiddenIn($thread)) {
             return $this->inner->handle($thread, $call);
         }
 

@@ -25,7 +25,21 @@ class WhoAmITestTool extends YakTool
     }
 }
 
-beforeEach(fn () => YakToolCatalog::fake([WhoAmITestTool::class]));
+#[Name('thread_only_test')]
+class ThreadOnlyTestTool extends YakTool
+{
+    public function threadOnly(): bool
+    {
+        return true;
+    }
+
+    protected function run(Request $request, ToolCaller $caller): Response
+    {
+        return Response::text('ran in the catalog');
+    }
+}
+
+beforeEach(fn () => YakToolCatalog::fake([WhoAmITestTool::class, ThreadOnlyTestTool::class]));
 
 afterEach(fn () => YakToolCatalog::fake(null));
 
@@ -46,6 +60,12 @@ it('passes a tool it does not know to the inner router', function () {
     $result = mcpCall(Thread::factory()->create(), 'x');
 
     expect($result->content)->toBe('The x tool is not available yet.');
+});
+
+it('passes a thread-only tool to the inner router', function () {
+    $result = mcpCall(Thread::factory()->create(), 'thread_only_test');
+
+    expect($result->content)->toBe('The thread_only_test tool is not available yet.');
 });
 
 it('binds a fresh caller for every call', function () {
@@ -72,6 +92,6 @@ it('refuses a steer tool when the turn works for nobody', function () {
 it('lists the tools a thread gets, without the hidden ones', function () {
     $listing = YakToolCatalog::forThread(Thread::factory()->create());
 
-    expect($listing)->toHaveCount(1)
+    expect($listing)->toHaveCount(2)
         ->and($listing[0])->toMatchArray(['name' => 'whoami_test', 'description' => 'Names the person behind the call.', 'alwaysLoad' => false]);
 });
