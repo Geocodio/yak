@@ -42,6 +42,22 @@ struct MenuTasksModelTests {
 
     private func settle() async { for _ in 0..<60 { await Task.yield() } }
 
+    @Test func theDiskListIsOnlyReadForAnInstallationWithoutASignIn() async throws {
+        let harness = PanelHarness()
+        let instance = try await harness.pair("one.example.test")
+        let item = OutboxItem(
+            id: UUID(), target: .newThread(NewThreadDraft(repo: "example/web", mode: "fix")), text: "Add an FAQ",
+            model: nil, delivery: .steer, attachments: [], state: .waiting, mayHaveReachedServer: false,
+            createdAt: Date())
+        try harness.files.write(
+            try JSONEncoder().encode([item]), to: OutboxInbox.itemsPath(instance.id), protection: .untilFirstUnlock)
+        await harness.sessions.loadInstallations()
+        // The sign-in is there and no outbox is built yet: nothing is known, so nothing is shown.
+        #expect(await harness.sessions.waitingTasks(instance.id) == nil)
+        try harness.tokens.removeToken(for: instance.id)
+        #expect(await harness.sessions.waitingTasks(instance.id)?.map(\.id) == [item.id])
+    }
+
     @Test func aSignedOutRelaunchShowsTheWaitingTasksFromDiskWithASignInAction() async throws {
         let harness = PanelHarness()
         let instance = try await harness.pair("one.example.test")

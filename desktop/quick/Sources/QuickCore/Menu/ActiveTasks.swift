@@ -297,10 +297,13 @@ public struct ActiveTasks: Equatable, Sendable {
             let title = firstLine(of: item.text)
             switch item.state {
             case .refused(let refusal):
+                // Fixing a task needs the sign-in of its installation first.
+                let isSignedOut = source.health == .signedOut
                 rows.append(
                     make(
-                        item.id.uuidString, title, refusal.reason ?? refusal.message, .refused, .fix(item: item.id),
-                        String(localized: "Fix")))
+                        item.id.uuidString, title, refusal.reason ?? refusal.message, .refused,
+                        isSignedOut ? .signIn : .fix(item: item.id),
+                        isSignedOut ? String(localized: "Sign in") : String(localized: "Fix")))
             case .waiting, .queued:
                 if source.health == .signedOut {
                     rows.append(

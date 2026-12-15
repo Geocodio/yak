@@ -212,6 +212,23 @@ private final class UploadWorld: @unchecked Sendable {
         #expect(world.session.started.map(\.description.item) == [item.id, item.id])
     }
 
+    @Test func cancelSendingRetriesAtOnceWhenTheFailureWasAppliedBeforeTheCheck() async throws {
+        let world = UploadWorld()
+        await world.outbox.load()
+        let item = try await world.outbox.enqueue(world.draft("Last byte", files: ["a.jpg"]))
+        await waitUntil { world.session.started.count == 1 }
+        await world.waitForUploading(item.id)
+        let description = world.session.started[0].description
+        let ledger = world.ledger
+        world.session.duringCancel = { [world] _ in
+            await ledger.sent(description, bytes: 100, of: 100)
+            await world.answer(item.id, failed: true)
+            await waitUntil { await world.outbox.items().first?.state == .waiting }
+        }
+        #expect(await world.outbox.cancelSending(item.id) == .mayHaveStarted)
+        await waitUntil { world.session.started.count == 2 }
+    }
+
     @Test func anErrorAnswerDuringTheCancelDoesNotForgetThatTheBodyWasSent() async throws {
         let world = UploadWorld()
         await world.outbox.load()
@@ -223,7 +240,8 @@ private final class UploadWorld: @unchecked Sendable {
         world.session.duringCancel = { [world] _ in
             await ledger.sent(description, bytes: 100, of: 100)
             await world.answer(item.id, status: 503, body: "{}")
-            await world.settle()
+            // The error answer is applied, and its record renewed, before the cancel looks again.
+            await waitUntil { await world.outbox.items().first?.state == .waiting }
         }
         #expect(await world.outbox.cancelSending(item.id) == .mayHaveStarted)
         #expect(await world.outbox.items().map(\.id) == [item.id])

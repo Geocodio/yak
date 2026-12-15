@@ -396,10 +396,13 @@ public final class TaskMessages {
         }
         let saved = String(localized: "Saved, not started yet")
         if case .refused(let refusal) = item.state {
+            let isSignedOut = sessions.health(installation) == .signedOut
             return TaskMessage(
                 id: id, kind: .refused, title: String(localized: "Could not start the task"),
                 detail: refusal.reason ?? refusal.message,
-                action: action(.fixAndRetry, String(localized: "Fix and retry")))
+                action: isSignedOut
+                    ? action(.signIn, String(localized: "Sign in"))
+                    : action(.fixAndRetry, String(localized: "Fix and retry")))
         }
         let installationHealth = sessions.health(installation)
         if installationHealth == .appTooOld || installationHealth == .serverTooOld, !isOnItsWay(item) {

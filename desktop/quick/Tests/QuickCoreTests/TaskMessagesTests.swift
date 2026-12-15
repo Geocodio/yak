@@ -307,6 +307,25 @@ private func draftText(_ files: HeldFiles, _ path: String) -> String? {
         #expect(message.detail == "This task may have started already" && message.action == nil)
     }
 
+    @Test func aRefusedTaskOfASignedOutInstallationOffersSignInNotFix() async throws {
+        let harness = PanelHarness()
+        let instance = try await harness.pair(oneHost)
+        let item = OutboxItem(
+            id: UUID(), target: .newThread(NewThreadDraft(repo: "example/web", mode: "fix")), text: "Add an FAQ",
+            model: nil, delivery: .steer, attachments: [],
+            state: .refused(OutboxRefusal(code: "validation_failed", message: "Nope")), createdAt: Date())
+        try harness.files.write(
+            try JSONEncoder().encode([item]), to: OutboxInbox.itemsPath(instance.id), protection: .untilFirstUnlock)
+        try harness.tokens.removeToken(for: instance.id)
+        await harness.sessions.start()
+        let messages = TaskMessages(sessions: harness.sessions, files: harness.files, clock: SteppedClock())
+        messages.start()
+        defer { messages.stop() }
+        await waitUntil("the card from disk") { messages.messages.map(\.kind) == [.refused] }
+        #expect(messages.messages.first?.action?.kind == .signIn)
+        #expect(messages.messages.first?.action?.title == "Sign in")
+    }
+
     @Test func aSignedOutRelaunchShowsTheSavedCardFromDisk() async throws {
         let harness = PanelHarness()
         let instance = try await harness.pair(oneHost)

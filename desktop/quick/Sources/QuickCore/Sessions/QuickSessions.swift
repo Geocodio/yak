@@ -195,10 +195,15 @@ public final class QuickSessions {
         return OutboxInbox.storedItemCount(instance: id, files: makeEnvironment().files)
     }
 
-    /// The tasks of the installation that have not started: those in its outbox, or, with no outbox in memory (a
-    /// session that has no sign-in), those stored on disk. Nil when the stored list cannot be read.
+    /// The tasks of the installation that have not started: those in its outbox, or, for an installation that has no
+    /// sign-in (so no outbox will be built), those stored on disk. Nil while the outbox is not built yet and when the
+    /// stored list cannot be read: nothing is known, and the outbox says so when it is ready.
     public func waitingTasks(_ id: UUID) async -> [OutboxItem]? {
         if let items = await sessions[id]?.outbox()?.items() { return items }
+        // A token that cannot be read is not a missing one: the session may still sign in.
+        let token: String?
+        do { token = try tokens.token(for: id) } catch { return nil }
+        guard token?.isEmpty ?? true else { return nil }
         return OutboxInbox.storedItems(instance: id, files: makeEnvironment().files)
     }
 

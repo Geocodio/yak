@@ -345,7 +345,13 @@ public actor Outbox {
             await uploads.session.cancel(item: id)
             // The last byte may have gone while the cancel was asked: the task may have started, so it stays.
             if await uploads.ledger.record(for: id)?.bodySent == true {
-                retryWhenFailed.insert(id)
+                if case .failed? = await uploads.ledger.record(for: id)?.phase {
+                    // The cancelled task's failure was applied already: nothing else will start it again.
+                    cancelling.remove(id)
+                    await retryFailedUploads()
+                } else {
+                    retryWhenFailed.insert(id)
+                }
                 return .mayHaveStarted
             }
             if case .answered? = await uploads.ledger.record(for: id)?.phase { await applyUploadState(id) }
@@ -894,6 +900,7 @@ public actor Outbox {
     }
 
     private func finishWaiting(_ id: UUID) {
+        retryWhenFailed.remove(id)
         slowTimers.removeValue(forKey: id)?.cancel()
         sendTasks[id] = nil
         waitingOnUpload.remove(id)

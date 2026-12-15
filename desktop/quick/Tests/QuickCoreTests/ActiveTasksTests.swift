@@ -168,7 +168,9 @@ struct ActiveTasksTests {
         #expect(row?.actionTitle == "Sign in")
         #expect(row?.opening == .signIn)
         #expect(row?.marker == .waitingOffline)
-        #expect(tasks.waiting.rows.first { $0.title == "Fix the footer" }?.opening == .fix(item: refused.id))
+        let fix = tasks.waiting.rows.first { $0.title == "Fix the footer" }
+        #expect(fix?.opening == .signIn && fix?.actionTitle == "Sign in" && fix?.marker == .refused)
+        #expect(fix?.subtitle == "No")
         #expect(tasks.problems.map(\.kind) == [.signedOut])
     }
 
