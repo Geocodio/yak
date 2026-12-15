@@ -807,6 +807,7 @@ public final class TaskPanelModel {
         else { return }
         guard await write(id, { nil }), submittedDigest == digest, digest == digestOfContent else { return }
         emptyWindow()
+        if hasSetAside { await returnSetAside() }
     }
 
     private func emptyWindow() {

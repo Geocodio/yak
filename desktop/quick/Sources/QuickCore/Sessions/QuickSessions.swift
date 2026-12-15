@@ -91,7 +91,13 @@ public final class QuickSessions {
 
     /// A request to this installation answered, or did not. Only a request the person made counts.
     public func noteRequest(_ id: UUID, failed: Bool) {
-        if failed { failedRequests.insert(id) } else { failedRequests.remove(id) }
+        if failed {
+            failedRequests.insert(id)
+        } else if failedRequests.remove(id) != nil {
+            // The installation answers again: the uploads that failed meanwhile start again.
+            let session = sessions[id]
+            Task { await session?.retryFailedUploads() }
+        }
     }
 
     /// Reads the stored installations from disk and erases the folders of replaced sign-ins; no network, no session.
@@ -189,6 +195,13 @@ public final class QuickSessions {
         return OutboxInbox.storedItemCount(instance: id, files: makeEnvironment().files)
     }
 
+    /// The tasks of the installation that have not started: those in its outbox, or, with no outbox in memory (a
+    /// session that has no sign-in), those stored on disk. Nil when the stored list cannot be read.
+    public func waitingTasks(_ id: UUID) async -> [OutboxItem]? {
+        if let items = await sessions[id]?.outbox()?.items() { return items }
+        return OutboxInbox.storedItems(instance: id, files: makeEnvironment().files)
+    }
+
     /// True when the installation holds text that was typed or set aside, or files that were added, and not started.
     public func hasDraft(_ id: UUID) async -> Bool {
         let cache = Cache(instance: id, files: makeEnvironment().files, clock: clock)
@@ -209,6 +222,7 @@ public final class QuickSessions {
                 await session.start()
                 await session.enterForeground()
                 await session.outbox()?.networkReturned()
+                await session.retryFailedUploads()
             }
         }
         await refreshNames()
@@ -244,6 +258,7 @@ public final class QuickSessions {
                 await self.restart(id, session)
             } else {
                 await session.networkPathChanged(isSatisfied: isOnline)
+                if isOnline { await session.retryFailedUploads() }
             }
         }
     }
@@ -334,6 +349,7 @@ public final class QuickSessions {
             for await status in stream {
                 guard let self, self.sessions[id] === session else { return }
                 self.statuses[id] = status
+                if status == .active { Task { await session.retryFailedUploads() } }
                 self.announceChange(id)
                 if isCurrentValue {
                     isCurrentValue = false

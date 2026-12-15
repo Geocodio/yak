@@ -163,9 +163,11 @@ public actor UploadLedger {
     /// Writes a fresh body and a `.prepared` record for an item whose answer asked for another attempt. The attempt
     /// count carries over, so the next task has the next description.
     public func renew(_ item: OutboxItem) throws(MultipartFileProblem) -> UploadRecord {
-        let attempts = load(item.id)?.attempts ?? 0
+        let known = load(item.id)
         var record = try prepare(item, origin: .app)
-        record.attempts = attempts
+        record.attempts = known?.attempts ?? 0
+        // A body that went out stays known as sent until the next attempt starts, so a cancel cannot take the task.
+        record.bodySent = known?.bodySent
         persist(record)
         return record
     }

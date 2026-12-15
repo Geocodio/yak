@@ -307,6 +307,24 @@ private func draftText(_ files: HeldFiles, _ path: String) -> String? {
         #expect(message.detail == "This task may have started already" && message.action == nil)
     }
 
+    @Test func aSignedOutRelaunchShowsTheSavedCardFromDisk() async throws {
+        let harness = PanelHarness()
+        let instance = try await harness.pair(oneHost)
+        let item = OutboxItem(
+            id: UUID(), target: .newThread(NewThreadDraft(repo: "example/web", mode: "fix")), text: "Add an FAQ",
+            model: nil, delivery: .steer, attachments: [], state: .waiting, mayHaveReachedServer: false,
+            createdAt: Date())
+        try harness.files.write(
+            try JSONEncoder().encode([item]), to: OutboxInbox.itemsPath(instance.id), protection: .untilFirstUnlock)
+        try harness.tokens.removeToken(for: instance.id)
+        await harness.sessions.start()
+        let messages = TaskMessages(sessions: harness.sessions, files: harness.files, clock: SteppedClock())
+        messages.start()
+        defer { messages.stop() }
+        await waitUntil("the card from disk") { messages.messages.map(\.kind) == [.savedSignedOut] }
+        #expect(messages.messages.first?.action?.title == "Sign in")
+    }
+
     @Test func aSavedTaskThatMayHaveReachedYakOffersNoEditOnTheCardAndSaysSoInTheMenu() async throws {
         let world = try await world()
         defer { world.messages.stop() }
@@ -556,13 +574,51 @@ private func draftText(_ files: HeldFiles, _ path: String) -> String? {
         await waitUntil("no Cancel") { world.messages.messages.first?.detail == "This task may have started already" }
         await rig.fail(key, on: world.instance.id)
         await waitUntil("held") { await world.harness.outboxItems(world.instance).first?.state == .waiting }
-        await world.harness.sessions.session(world.instance.id)?.retryFailedUploads()
+        await world.harness.sessions.wake()
         await waitUntil("attempt two") { rig.session.started.count == 2 }
         await waitUntil("recorded") { await rig.isUploading(key, on: world.instance.id) }
         await rig.progress(key, on: world.instance.id, attempt: 2, bytes: 30, of: 100)
         await waitUntil("the second is counted") { world.clock.sleeperCount >= 1 }
         await world.clock.advance(by: .seconds(1))
         await waitUntil("Cancel is back") { world.messages.messages.first?.action?.title == "Cancel" }
+    }
+
+    /// A task with a file whose upload failed and waits for a trigger.
+    private func failedUpload() async throws -> (World, UploadRig) {
+        let world = try await world(uploads: true)
+        let rig = try #require(world.harness.uploads)
+        _ = await world.model.attach(
+            Data(repeating: 1, count: 10), fileName: "a.txt", contentType: "text/plain", isImage: false,
+            stored: { _ in })
+        let key = try #require(await started(world, "Fix"))
+        await waitUntil("the upload runs") { await rig.isUploading(key, on: world.instance.id) }
+        await rig.fail(key, on: world.instance.id)
+        await waitUntil("held") { await world.harness.outboxItems(world.instance).first?.state == .waiting }
+        return (world, rig)
+    }
+
+    @Test func aFailedUploadStartsAgainWhenTheMacWakes() async throws {
+        let (world, rig) = try await failedUpload()
+        defer { world.messages.stop() }
+        #expect(rig.session.started.count == 1)
+        await world.harness.sessions.wake()
+        await waitUntil("attempt two") { rig.session.started.count == 2 }
+    }
+
+    @Test func aFailedUploadStartsAgainWhenTheNetworkReturns() async throws {
+        let (world, rig) = try await failedUpload()
+        defer { world.messages.stop() }
+        await world.harness.sessions.networkChanged(isOnline: true)
+        await waitUntil("attempt two") { rig.session.started.count == 2 }
+    }
+
+    @Test func aFailedUploadStartsAgainWhenTheInstallationAnswersAgain() async throws {
+        let (world, rig) = try await failedUpload()
+        defer { world.messages.stop() }
+        world.harness.sessions.noteRequest(world.instance.id, failed: true)
+        #expect(rig.session.started.count == 1)
+        world.harness.sessions.noteRequest(world.instance.id, failed: false)
+        await waitUntil("attempt two") { rig.session.started.count == 2 }
     }
 
     @Test func aRelaunchWhileTheSystemHoldsTheUploadShowsNoCancel() async throws {

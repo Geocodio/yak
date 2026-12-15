@@ -346,6 +346,17 @@ public struct ActiveTasks: Equatable, Sendable {
 
     // MARK: Problems
 
+    /// True when the menu lists tasks of this installation that wait on this Mac.
+    private static func hasWaitingRows(_ source: InstallationTasks) -> Bool {
+        source.outbox.contains { item in
+            guard case .newThread = item.target else { return false }
+            switch item.state {
+            case .sending, .slow: return false
+            case .waiting, .queued, .refused: return true
+            }
+        }
+    }
+
     private static func problems(of sources: [InstallationTasks]) -> [InstallationProblem] {
         var problems: [InstallationProblem] = []
         var hasOfflineLine = false
@@ -367,7 +378,10 @@ public struct ActiveTasks: Equatable, Sendable {
                 problems.append(
                     problem(
                         .signedOut, String(localized: "\(name) is signed out"),
-                        String(localized: "Its tasks are not shown"), String(localized: "Sign in")))
+                        hasWaitingRows(source)
+                            ? String(localized: "Sign in again to start these tasks.")
+                            : String(localized: "Its tasks are not shown"),
+                        String(localized: "Sign in")))
             case .offline:
                 // The Mac is offline for every installation at once: one line.
                 guard !hasOfflineLine else { continue }

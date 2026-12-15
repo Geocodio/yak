@@ -46,6 +46,9 @@ public actor Outbox {
     /// Items whose background upload failed: waiting with no timer until a launch, a return to the foreground,
     /// a background refresh or Retry.
     private var failedUploads: Set<UUID> = []
+    /// Items whose upload was cancelled with the last byte out: they start again, under the same key, as soon as the
+    /// failure of the cancelled task is applied.
+    private var retryWhenFailed: Set<UUID> = []
     /// Items that are sending only in the sense that a background task holds their upload.
     private var waitingOnUpload: Set<UUID> = []
     /// Items whose failed upload may start at the next attempt: set at launch and by an explicit retry.
@@ -341,7 +344,10 @@ public actor Outbox {
         if let uploads {
             await uploads.session.cancel(item: id)
             // The last byte may have gone while the cancel was asked: the task may have started, so it stays.
-            if await uploads.ledger.record(for: id)?.bodySent == true { return .mayHaveStarted }
+            if await uploads.ledger.record(for: id)?.bodySent == true {
+                retryWhenFailed.insert(id)
+                return .mayHaveStarted
+            }
             if case .answered? = await uploads.ledger.record(for: id)?.phase { await applyUploadState(id) }
         }
         // Nothing awaits from here to the removal, so the item is judged as it stands now.
@@ -830,6 +836,7 @@ public actor Outbox {
             stored[index].state = .waiting
             publish()
             pump()
+            if retryWhenFailed.remove(id) != nil { await retryFailedUploads() }
         case .answered:
             guard let outcome = await ledger.outcome(for: id) else { return }
             await applyUploadOutcome(outcome, id: id, ledger: ledger)

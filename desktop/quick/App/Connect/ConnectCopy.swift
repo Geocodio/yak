@@ -15,7 +15,9 @@ enum ConnectCopy {
         case .tooOld:
             LocalizedStringResource(
                 "This Yak needs an update before this app works with it. Ask the person who runs it.")
-        case .appTooOld: LocalizedStringResource("This app is too old for this Yak. Update the app, then try again.")
+        case .appTooOld:
+            LocalizedStringResource(
+                "This app is too old for this Yak. Install the newest version of this app, then try again.")
         case .opening: LocalizedStringResource("Opening your browser")
         case .waiting(let code):
             LocalizedStringResource("Approve this Mac in your browser. The code there must be **\(code)**.")

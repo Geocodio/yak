@@ -26,6 +26,25 @@ public enum OutboxInbox {
         }
     }
 
+    /// The items an instance has stored on disk, read without an outbox: its saved list plus the items waiting in the
+    /// inbox. Nil when either cannot be read.
+    public static func storedItems(instance: UUID, files: any FileStore) -> [OutboxItem]? {
+        do {
+            var items: [OutboxItem] = []
+            if let data = try files.read(itemsPath(instance)) {
+                items += try JSONDecoder().decode([OutboxItem].self, from: data)
+            }
+            let decoder = JSONDecoder()
+            for name in try files.list(folder(instance)) where name.hasSuffix(".json") {
+                guard let data = try files.read("\(folder(instance))/\(name)") else { continue }
+                items.append(try decoder.decode(OutboxItem.self, from: data))
+            }
+            return items
+        } catch {
+            return nil
+        }
+    }
+
     /// The folder name (the item id) inside `files/` that holds an attachment path, or nil for any other path.
     public static func attachmentFolderName(of path: String) -> String? {
         let parts = path.split(separator: "/").map(String.init)

@@ -181,7 +181,7 @@ public final class TaskMessages {
                 })
         }
         subscriptions[id] = (session, tasks)
-        if let items = await session.outbox()?.items() { receive(.items(items), installation: id) }
+        if let items = await sessions.waitingTasks(id) { receive(.items(items), installation: id) }
         await refreshSent(installation: id, session: session)
     }
 

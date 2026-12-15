@@ -145,7 +145,7 @@ public final class MenuTasksModel {
         }
         // The stream is taken before the list is read, so nothing falls between them.
         let updates = await session.outboxUpdates()
-        let items = await session.outbox()?.items() ?? []
+        let items = await sessions.waitingTasks(id) ?? []
         known[id]?.outbox = items
         known[id]?.sentBodies = await Self.sentBodies(of: items, session)
         known[id]?.outboxTask = Task { [weak self] in

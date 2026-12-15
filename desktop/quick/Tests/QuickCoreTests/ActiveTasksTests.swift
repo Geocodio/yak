@@ -151,7 +151,7 @@ struct ActiveTasksTests {
         let tasks = ActiveTasks.make(sources: [source], now: Self.now)
         #expect(tasks.problems.count == 1)
         #expect(tasks.problems.first?.title == "Weekend is signed out")
-        #expect(tasks.problems.first?.detail == "Its tasks are not shown")
+        #expect(tasks.problems.first?.detail == "Sign in again to start these tasks.")
         #expect(tasks.problems.first?.actionTitle == "Sign in")
         #expect(tasks.problems.first?.letter == "W")
         #expect(tasks.working.rows.isEmpty)
@@ -170,6 +170,13 @@ struct ActiveTasksTests {
         #expect(row?.marker == .waitingOffline)
         #expect(tasks.waiting.rows.first { $0.title == "Fix the footer" }?.opening == .fix(item: refused.id))
         #expect(tasks.problems.map(\.kind) == [.signedOut])
+    }
+
+    @Test func aSignedOutInstallationWithoutWaitingTasksSaysItsTasksAreNotShown() {
+        let source = Self.installation(
+            "Weekend", health: .signedOut, list: Self.list(threads: [Self.row("a", "Hidden")]))
+        let tasks = ActiveTasks.make(sources: [source], now: Self.now)
+        #expect(tasks.problems.first?.detail == "Its tasks are not shown")
     }
 
     @Test func offlineKeepsTheLastRowsUnderTheirOwnHeading() {

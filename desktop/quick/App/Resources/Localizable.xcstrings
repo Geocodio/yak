@@ -331,12 +331,12 @@
         }
       }
     },
-    "This app is too old for this Yak. Update the app, then try again." : {
+    "This app is too old for this Yak. Install the newest version of this app, then try again." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This app is too old for this Yak. Update the app, then try again."
+            "value" : "This app is too old for this Yak. Install the newest version of this app, then try again."
           }
         }
       }
@@ -1949,6 +1949,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Start a task from this menu."
+          }
+        }
+      }
+    },
+    "Sign in again to start these tasks." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in again to start these tasks."
           }
         }
       }
