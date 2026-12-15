@@ -389,6 +389,7 @@ class ThreadRecapData
                 NoteSurface::Code => basename($note->codeAnchor()['path']),
                 NoteSurface::SharedFile => $note->sharedFileAnchor()['fileName'],
                 NoteSurface::App => 'the running app',
+                NoteSurface::ApiResponse => 'an API response',
             } . ': “' . Str::limit(SecretRedactor::redact(trim((string) preg_replace('/\s+/', ' ', $note->body))), self::EXCERPT_LIMIT, '…') . '”',
             'sequence' => (int) $note->event_sequence,
         ])->all());

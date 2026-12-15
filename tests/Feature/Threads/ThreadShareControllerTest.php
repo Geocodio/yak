@@ -2,6 +2,8 @@
 
 use App\Enums\ThreadVisibility;
 use App\Models\Thread;
+use App\Models\ThreadApiRequest;
+use App\Models\ThreadApiResponse;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Services\Threads\ThreadSecretFiles;
@@ -25,6 +27,28 @@ test('the owner reads the share state with secret file names', function () {
             'memoryFolder' => 'memory/',
             'memoryFiles' => ['notes.md'],
         ]);
+});
+
+test('the share state says whether the thread has API responses', function () {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->private($owner)->create();
+    $this->mock(ThreadSecretFiles::class)->shouldReceive('for')->andReturn(['files' => [], 'memoryFolder' => null, 'memoryFiles' => []]);
+
+    $this->actingAs($owner)->getJson("/threads/{$thread->public_id}/share")->assertOk()->assertJson(['hasApiResponses' => false]);
+
+    ThreadApiResponse::factory()->create(['thread_api_request_id' => ThreadApiRequest::factory()->create(['thread_id' => $thread->id])->id]);
+
+    $this->getJson("/threads/{$thread->public_id}/share")->assertOk()->assertJson(['hasApiResponses' => true]);
+});
+
+test('the share state counts the API responses of a sub-thread', function () {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->private($owner)->create();
+    $child = Thread::factory()->create(['parent_thread_id' => $thread->id]);
+    $this->mock(ThreadSecretFiles::class)->shouldReceive('for')->andReturn(['files' => [], 'memoryFolder' => null, 'memoryFiles' => []]);
+    ThreadApiResponse::factory()->create(['thread_api_request_id' => ThreadApiRequest::factory()->create(['thread_id' => $child->id])->id]);
+
+    $this->actingAs($owner)->getJson("/threads/{$thread->public_id}/share")->assertOk()->assertJson(['hasApiResponses' => true]);
 });
 
 test('a teammate and an admin get 404 for a private thread, the same as for a missing id', function () {

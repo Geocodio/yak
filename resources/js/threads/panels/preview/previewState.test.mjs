@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { addressFor, previewReferrerPolicy, previewSandbox, isDesktopSafari, isTransitional, stepStatuses, widthFor, APP_NOTES_READY_MS, appNotesUnavailableReason } from './previewState.ts';
+import { addressFor, previewReferrerPolicy, previewSandbox, isDesktopSafari, isTransitional, stepStatuses, widthFor, APP_NOTES_READY_MS, appNotesUnavailableReason, previewViewFor } from './previewState.ts';
 
 const macSafari = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15';
 const macChrome = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -73,4 +73,12 @@ test('appNotesUnavailableReason names Safari first, then a script that did not s
     assert.equal(appNotesUnavailableReason({ isSafari: false, isReady: true, hasTimedOut: true }), null);
     assert.equal(appNotesUnavailableReason({ isSafari: false, isReady: false, hasTimedOut: true }), 'not_ready');
     assert.equal(appNotesUnavailableReason({ isSafari: false, isReady: false, hasTimedOut: false }), null);
+});
+
+test('the preview view comes from the address, else from what was remembered', () => {
+    assert.equal(previewViewFor('?view=requests', null), 'requests');
+    assert.equal(previewViewFor('', 'requests'), 'requests');
+    assert.equal(previewViewFor('?view=page', 'requests'), 'page');
+    assert.equal(previewViewFor('', null), 'page');
+    assert.equal(previewViewFor('?view=other', null), 'page');
 });

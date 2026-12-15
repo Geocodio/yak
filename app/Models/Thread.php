@@ -603,6 +603,16 @@ class Thread extends Model
     }
 
     /**
+     * This thread's id and the ids of its direct sub-threads only (no deeper levels): the threads whose API responses a note on this thread may point at.
+     *
+     * @return list<int>
+     */
+    public function idsWithSubThreads(): array
+    {
+        return array_values([$this->id, ...array_map(intval(...), self::query()->withoutGlobalScopes()->where('parent_thread_id', $this->id)->pluck('id')->all())]);
+    }
+
+    /**
      * @return HasMany<Thread, $this>
      */
     public function children(): HasMany
