@@ -90,6 +90,17 @@ The old agent path is gone, so a rollback is a redeploy of the previous image, n
 
 If the database itself is damaged, restore the dump from step 1.
 
+## Later changes
+
+### Yak sets up Sentry alerts itself
+
+Installs that use the Sentry channel do this once. Nothing else needs to change, and no alert rule has to be made by hand any more.
+
+1. Give the Sentry internal integration the **Alerts: Read & Write** permission, next to Issue & Event, Project and Organization read.
+2. Add `sentry_app_slug` (the integration's slug, not a secret) and `sentry_sandbox_auth_token` (a second integration's token with only the three read permissions) to the vault. See [Channels > Sentry](channels.md#sentry-optional).
+3. Run the full playbook once. A quick app deploy does not rewrite the environment file or `mcp-config.json`. Until you set `sentry_sandbox_auth_token`, sandboxes get no Sentry MCP server.
+4. Yak then creates an alert for every linked project, and deletes any hand-made alert that points at its integration (each one appears on the Observations page).
+
 ## Checklist
 
 - `https://yak.example.com/health` shows Queue Worker, Redis, Incus Daemon and Sandbox Base Template green.

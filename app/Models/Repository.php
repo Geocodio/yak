@@ -6,6 +6,7 @@ use App\DataTransferObjects\RepositorySettings;
 use App\Enums\GitHubVisibility;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Jobs\DeleteSentryWorkflowsJob;
 use App\Jobs\RemoveDatasetDataJob;
 use App\Services\RepositoryConfig;
 use App\Services\Tasks\TaskActions;
@@ -32,6 +33,8 @@ use InvalidArgumentException;
  * @property string|null $preview_manifest_hash
  * @property string|null $test_command
  * @property array<int, string>|null $pr_review_path_excludes
+ * @property array<int, string>|null $sentry_projects
+ * @property array<string, mixed>|null $sentry_policy
  * @property int $pr_reviews_30d_count
  * @property int $tasks_count
  * @property int $tasks_recent_count
@@ -112,6 +115,25 @@ class Repository extends Model
         return $query->where($query->getModel()->getTable() . '.is_workspace', false);
     }
 
+    /**
+     * Repositories that link the given Sentry project slug.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeForSentryProject(Builder $query, string $slug): Builder
+    {
+        return $query->whereJsonContains('sentry_projects', $slug);
+    }
+
+    /**
+     * @return HasMany<SentryAlert, $this>
+     */
+    public function sentryAlerts(): HasMany
+    {
+        return $this->hasMany(SentryAlert::class);
+    }
+
     protected static function booted(): void
     {
         static::saving(function (self $repository): void {
@@ -122,6 +144,13 @@ class Repository extends Model
 
         static::deleting(function (self $repository): void {
             $repository->load('dataset.versions');
+
+            // The alert rows cascade away with the repository, so the job carries the workflow ids.
+            $workflowIds = $repository->sentryAlerts()->whereNotNull('workflow_id')->get()->map(fn (SentryAlert $alert): string => (string) $alert->workflow_id)->values()->all();
+
+            if ($workflowIds !== []) {
+                DeleteSentryWorkflowsJob::dispatch(array_values($workflowIds))->afterCommit();
+            }
         });
 
         static::deleted(function (self $repository): void {
@@ -173,6 +202,8 @@ class Repository extends Model
             'sandbox_built_limited' => 'boolean',
             'pr_review_enabled' => 'boolean',
             'pr_review_deep_enabled' => 'boolean',
+            'sentry_projects' => 'array',
+            'sentry_policy' => 'array',
             'slash_commands' => 'array',
             'slash_commands_captured_at' => 'immutable_datetime',
             'pr_review_path_excludes' => 'array',

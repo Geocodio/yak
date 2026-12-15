@@ -89,11 +89,11 @@ test('saving a single field redirects back with a saved message', function () {
 });
 
 test('a blank optional text field clears the column', function () {
-    $repo = Repository::factory()->create(['description' => 'Hello', 'sentry_project' => 'x']);
+    $repo = Repository::factory()->create(['description' => 'Hello', 'sentry_projects' => ['x']]);
 
-    $this->patch(route('repos.update', $repo), ['description' => '', 'sentry_project' => null])->assertSessionHasNoErrors();
+    $this->patch(route('repos.update', $repo), ['description' => '', 'sentry_projects' => null])->assertSessionHasNoErrors();
 
-    expect($repo->fresh()->description)->toBeNull()->and($repo->fresh()->sentry_project)->toBeNull();
+    expect($repo->fresh()->description)->toBeNull()->and($repo->fresh()->sentry_projects)->toBeNull();
 });
 
 test('turning pr review on without apply_to_open_prs enqueues nothing', function () {
@@ -199,4 +199,38 @@ test('a partial preview manifest fails validation', function () {
         ->assertSessionHasErrors(['manifest.port', 'manifest.health_probe_path']);
 
     expect($repo->fresh()->preview_manifest)->toBeNull();
+});
+
+it('saves several sentry projects, trimmed and de-duplicated', function () {
+    $repo = Repository::factory()->create(['sentry_projects' => null]);
+
+    $this->patch(route('repos.update', $repo), ['sentry_projects' => [' yak ', 'yak-ios', '']])->assertSessionHasNoErrors();
+
+    expect($repo->fresh()->sentry_projects)->toBe(['yak', 'yak-ios']);
+});
+
+it('refuses a sentry project that another repository links', function () {
+    Repository::factory()->create(['name' => 'Geocodio/website', 'sentry_projects' => ['yak-docs']]);
+    $repo = Repository::factory()->create(['sentry_projects' => null]);
+
+    $this->patch(route('repos.update', $repo), ['sentry_projects' => ['yak-docs']])
+        ->assertSessionHasErrors(['sentry_projects.0' => '"yak-docs" is already linked to Geocodio/website.']);
+
+    expect($repo->fresh()->sentry_projects)->toBeNull();
+});
+
+it('keeps a sentry project the same repository already links', function () {
+    $repo = Repository::factory()->create(['sentry_projects' => ['yak']]);
+
+    $this->patch(route('repos.update', $repo), ['sentry_projects' => ['yak', 'yak-ios']])->assertSessionHasNoErrors();
+
+    expect($repo->fresh()->sentry_projects)->toBe(['yak', 'yak-ios']);
+});
+
+it('clears the sentry projects with an empty list', function () {
+    $repo = Repository::factory()->create(['sentry_projects' => ['yak']]);
+
+    $this->patch(route('repos.update', $repo), ['sentry_projects' => []])->assertSessionHasNoErrors();
+
+    expect($repo->fresh()->sentry_projects)->toBeNull();
 });

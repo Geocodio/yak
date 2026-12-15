@@ -1,0 +1,303 @@
+{
+    "component": "UsageLimits/Index",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": true
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": true,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "version": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "now": "2026-03-02T09:30:00+00:00",
+        "historyDays": 35,
+        "firstSampleAt": "2026-02-26T09:20:00+00:00",
+        "hasOwnAccount": false,
+        "accounts": [
+            {
+                "id": 1,
+                "name": "Yak",
+                "icon": "bot",
+                "color": "slate",
+                "isShared": true,
+                "status": "active",
+                "blockedThreads": 0,
+                "readAt": "2026-03-01T19:00:00+00:00",
+                "hasFiveHour": true,
+                "current": {
+                    "fiveHour": {
+                        "percent": 0,
+                        "resetsAt": "2026-03-01T20:00:00+00:00",
+                        "status": "allowed",
+                        "recordedAt": "2026-03-01T19:00:00+00:00",
+                        "isReset": true
+                    },
+                    "sevenDay": {
+                        "percent": 30,
+                        "resetsAt": "2026-03-05T09:00:00+00:00",
+                        "status": "allowed",
+                        "recordedAt": "2026-03-01T19:00:00+00:00",
+                        "isReset": false
+                    }
+                },
+                "pace": {
+                    "runsOutAt": null,
+                    "endPercent": 50
+                },
+                "weeks": [
+                    {
+                        "startsAt": "2026-02-26T09:00:00+00:00",
+                        "endsAt": "2026-03-05T09:00:00+00:00",
+                        "peak": 30,
+                        "isCurrent": true,
+                        "limitReached": false,
+                        "waitMinutes": 0
+                    }
+                ],
+                "windows": [
+                    {
+                        "startsAt": "2026-02-26T09:00:00+00:00",
+                        "endsAt": "2026-02-26T14:00:00+00:00",
+                        "lastReadAt": "2026-02-26T13:00:00+00:00",
+                        "peak": 25,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 4
+                    },
+                    {
+                        "startsAt": "2026-02-26T15:00:00+00:00",
+                        "endsAt": "2026-02-26T20:00:00+00:00",
+                        "lastReadAt": "2026-02-26T19:00:00+00:00",
+                        "peak": 50,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 8
+                    },
+                    {
+                        "startsAt": "2026-02-27T09:00:00+00:00",
+                        "endsAt": "2026-02-27T14:00:00+00:00",
+                        "lastReadAt": "2026-02-27T13:00:00+00:00",
+                        "peak": 33,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 11
+                    },
+                    {
+                        "startsAt": "2026-02-27T15:00:00+00:00",
+                        "endsAt": "2026-02-27T20:00:00+00:00",
+                        "lastReadAt": "2026-02-27T19:00:00+00:00",
+                        "peak": 55,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 15
+                    },
+                    {
+                        "startsAt": "2026-02-28T09:00:00+00:00",
+                        "endsAt": "2026-02-28T14:00:00+00:00",
+                        "lastReadAt": "2026-02-28T13:00:00+00:00",
+                        "peak": 28,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 19
+                    },
+                    {
+                        "startsAt": "2026-02-28T15:00:00+00:00",
+                        "endsAt": "2026-02-28T20:00:00+00:00",
+                        "lastReadAt": "2026-02-28T19:00:00+00:00",
+                        "peak": 44,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 22
+                    },
+                    {
+                        "startsAt": "2026-03-01T09:00:00+00:00",
+                        "endsAt": "2026-03-01T14:00:00+00:00",
+                        "lastReadAt": "2026-03-01T13:00:00+00:00",
+                        "peak": 17,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 26
+                    },
+                    {
+                        "startsAt": "2026-03-01T15:00:00+00:00",
+                        "endsAt": "2026-03-01T20:00:00+00:00",
+                        "lastReadAt": "2026-03-01T19:00:00+00:00",
+                        "peak": 39,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 30
+                    }
+                ],
+                "weeklySeries": [
+                    {
+                        "at": "2026-02-26T13:00:00+00:00",
+                        "percent": 4
+                    },
+                    {
+                        "at": "2026-02-26T19:00:00+00:00",
+                        "percent": 8
+                    },
+                    {
+                        "at": "2026-02-27T13:00:00+00:00",
+                        "percent": 11
+                    },
+                    {
+                        "at": "2026-02-27T19:00:00+00:00",
+                        "percent": 15
+                    },
+                    {
+                        "at": "2026-02-28T13:00:00+00:00",
+                        "percent": 19
+                    },
+                    {
+                        "at": "2026-02-28T19:00:00+00:00",
+                        "percent": 22
+                    },
+                    {
+                        "at": "2026-03-01T13:00:00+00:00",
+                        "percent": 26
+                    },
+                    {
+                        "at": "2026-03-01T19:00:00+00:00",
+                        "percent": 30
+                    }
+                ]
+            }
+        ]
+    },
+    "url": "/usage",
+    "version": "2112fefd4d0376b58b5fa627ffecae0e",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "version",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

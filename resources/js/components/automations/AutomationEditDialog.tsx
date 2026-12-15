@@ -8,6 +8,7 @@ import { teamAccount, whoChange, writeToolsOf } from './automationText';
 import { homeZone } from './schedule';
 import { SchedulePicker } from './SchedulePicker';
 import { WhoIsItFor } from './WhoIsItFor';
+import { WritePicker } from './WritePicker';
 
 const TRIGGERS: { value: AutomationTrigger; label: string }[] = [
     { value: 'time', label: 'At a time' },
@@ -76,7 +77,6 @@ export function AutomationEditDialog({ row, page, onClose, onDelete }: { row: Au
     const change = whoChange(row, form.data.isPrivate, teamAccount(page.picker, page.teamAccountIds, form.data.repository));
     const setCheck = (next: Partial<FormData['check']>) => form.setData('check', { ...form.data.check, ...next });
     const toggleTell = (id: number, isOn: boolean) => form.setData('tellUserIds', isOn ? [...form.data.tellUserIds, id] : form.data.tellUserIds.filter((each) => each !== id));
-    const toggleWrite = (name: string, isOn: boolean) => form.setData('allowedWrites', isOn ? [...form.data.allowedWrites, name] : form.data.allowedWrites.filter((each) => each !== name));
 
     const save = () => {
         form.transform((data) => ({
@@ -208,12 +208,7 @@ export function AutomationEditDialog({ row, page, onClose, onDelete }: { row: Au
                 {writes.length > 0 && (
                     <fieldset className="m-0 min-w-0 border-0 p-0" data-testid="automation-writes">
                         <legend className="mb-1.5 text-[13px] font-medium text-body">It may change things</legend>
-                        <p className="mb-2 text-[12.5px] text-muted">Everything else in a connection is read only. A tool that is not ticked is refused.</p>
-                        <div className="grid gap-1.5">
-                            {writes.map((tool) => (
-                                <Checkbox key={tool.name} label={tool.label} checked={form.data.allowedWrites.includes(tool.name)} onCheckedChange={(isOn) => toggleWrite(tool.name, isOn)} />
-                            ))}
-                        </div>
+                        <WritePicker tools={writes} allowed={form.data.allowedWrites} onChange={(allowed) => form.setData('allowedWrites', allowed)} />
                     </fieldset>
                 )}
             </div>

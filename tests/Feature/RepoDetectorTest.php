@@ -48,7 +48,7 @@ test('explicit mention via --repo= flag in body', function (): void {
 test('sentry project mapping resolves repo', function (): void {
     Repository::factory()->withSentry()->create([
         'slug' => 'backend',
-        'sentry_project' => 'backend-prod',
+        'sentry_projects' => ['backend-prod'],
     ]);
 
     $description = new TaskDescription(
@@ -68,7 +68,7 @@ test('sentry project mapping resolves repo', function (): void {
 test('explicit mention takes priority over sentry mapping', function (): void {
     Repository::factory()->withSentry()->create([
         'slug' => 'backend',
-        'sentry_project' => 'backend-prod',
+        'sentry_projects' => ['backend-prod'],
     ]);
     Repository::factory()->create(['slug' => 'frontend']);
 
@@ -125,7 +125,7 @@ test('inactive repo is skipped for explicit mention', function (): void {
 test('inactive repo is skipped for sentry mapping', function (): void {
     Repository::factory()->inactive()->withSentry()->create([
         'slug' => 'archived',
-        'sentry_project' => 'archived-prod',
+        'sentry_projects' => ['archived-prod'],
     ]);
 
     $description = new TaskDescription(
@@ -255,7 +255,7 @@ test('detection priority: explicit over sentry over default', function (): void 
     Repository::factory()->create(['slug' => 'explicit']);
     Repository::factory()->withSentry()->create([
         'slug' => 'sentry-repo',
-        'sentry_project' => 'my-sentry',
+        'sentry_projects' => ['my-sentry'],
     ]);
     Repository::factory()->default()->create(['slug' => 'default-repo']);
 

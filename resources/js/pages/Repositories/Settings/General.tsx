@@ -5,7 +5,9 @@ import type { ReactNode } from 'react';
 import { ExpandableCodeField } from '@/components/editor/ExpandableCodeField';
 import { ConfigSourceBadge, LockedField, ProposeChangeLink } from '@/components/repositories/ConfigSourceBadge';
 import { InfoTip } from '@/components/repositories/settings/InfoTip';
-import { InstantSelectRow, InstantToggle } from '@/components/repositories/settings/InstantToggle';
+import { RepositoryStatusCard } from '@/components/repositories/settings/RepositoryStatusCard';
+import { InstantSelectRow, InstantSentryProjectsRow, InstantToggle } from '@/components/repositories/settings/InstantToggle';
+import { SentryPolicyRows } from '@/components/repositories/settings/SentryPolicyRows';
 import { SectionSaveBar } from '@/components/repositories/settings/SectionSaveBar';
 import { FieldSkeleton, FieldStack, SectionIntro, SettingRow, SettingsCard } from '@/components/repositories/settings/SettingsCard';
 import { SetupChecklist } from '@/components/repositories/settings/SetupChecklist';
@@ -17,7 +19,7 @@ import { PublicRepoLimits, type PublicLimits } from '@/threads/panels/environmen
 import repos from '@/routes/repos';
 import type { PageProps } from '@/types/shared';
 import type { RepositoryDocsLinks, RepositoryOptions, SandboxData, YakConfig } from '@/types/repositories';
-import type { GeneralRepository, RepositorySettingsHeader } from '@/types/repositorySettings';
+import type { GeneralRepository, GeneralSentryProps, RepositorySettingsHeader } from '@/types/repositorySettings';
 
 type Props = PageProps<{
     header: RepositorySettingsHeader;
@@ -30,7 +32,7 @@ type Props = PageProps<{
     publicLimits: PublicLimits | null;
     concernsPullRequest?: { number: number; url: string } | null;
     yakConfig?: YakConfig;
-}>;
+} & GeneralSentryProps>;
 
 /** Fields on the General page that can hold a setting: name, branch, Git URL, public site URL, Sentry, description, instructions, default repository, responsible and CI. */
 const SETTING_COUNT = 10;
@@ -60,7 +62,7 @@ function PublicRepoLimitsCard({ limits, isUnknown }: { limits: PublicLimits; isU
     );
 }
 
-export default function General({ header, repository, options, sandbox, docsLinks, shadowDays, publicLimits, concernsPullRequest: loadedConcernsPullRequest, yakConfig: loadedYakConfig }: Props) {
+export default function General({ header, repository, options, sandbox, docsLinks, shadowDays, publicLimits, concernsPullRequest: loadedConcernsPullRequest, yakConfig: loadedYakConfig, sentryDefaults, sentryAlerts, sentryToday }: Props) {
     const yakConfig = useRetained(`yak-config:${header.slug}`, loadedYakConfig);
     const concernsPullRequest = useRetained(`concerns-pull-request:${header.slug}`, loadedConcernsPullRequest);
     const fileValues = yakConfig?.values;
@@ -82,7 +84,7 @@ export default function General({ header, repository, options, sandbox, docsLink
         default_branch: repository.defaultBranch,
         git_url: repository.gitUrl ?? '',
         public_site_url: repository.publicSiteUrl ?? '',
-        sentry_project: repository.sentryProject ?? '',
+        sentry_projects: repository.sentryProjects.join('\n'),
         description: repository.description ?? '',
         agent_instructions: repository.agentInstructions ?? '',
     });
@@ -90,14 +92,14 @@ export default function General({ header, repository, options, sandbox, docsLink
 
     const save = () => {
         form.transform((data) => {
-            const { public_site_url, description, agent_instructions, sentry_project, ...rest } = data;
+            const { public_site_url, description, agent_instructions, sentry_projects, ...rest } = data;
 
             return {
                 ...rest,
                 ...(isPublicSiteUrlLocked ? {} : { public_site_url }),
                 ...(isDescriptionLocked ? {} : { description }),
                 ...(isInstructionsLocked ? {} : { agent_instructions }),
-                ...(isSentryListed ? {} : { sentry_project }),
+                ...(isSentryListed ? {} : { sentry_projects: sentry_projects.split('\n').map((line) => line.trim()).filter((line) => line !== '') }),
             };
         });
         form.patch(repos.update.url(repository.slug), { preserveScroll: true, onSuccess: () => form.setDefaults() });
@@ -122,6 +124,8 @@ export default function General({ header, repository, options, sandbox, docsLink
                     </>
                 }
             />
+
+            <RepositoryStatusCard slug={header.slug} isActive={header.isActive} />
 
             {publicLimits !== null && <PublicRepoLimitsCard limits={publicLimits} isUnknown={header.isVisibilityUnknown} />}
 
@@ -168,8 +172,12 @@ export default function General({ header, repository, options, sandbox, docsLink
                             </Field>
                         )}
                         {!isSentryListed && (
-                            <Field label="Sentry project slug" description="Maps incoming Sentry webhooks to this repository.">
-                                <TextInput placeholder="my-project" value={form.data.sentry_project} onChange={(e) => form.setData('sentry_project', e.target.value)} />
+                            <Field
+                                label="Sentry project slugs"
+                                description="Maps incoming Sentry webhooks to this repository. One slug per line."
+                                error={Object.entries(form.errors).find(([key]) => key.startsWith('sentry_projects'))?.[1]}
+                            >
+                                <Textarea rows={2} placeholder="my-project" value={form.data.sentry_projects} onChange={(e) => form.setData('sentry_projects', e.target.value)} />
                             </Field>
                         )}
                     </div>
@@ -256,14 +264,10 @@ export default function General({ header, repository, options, sandbox, docsLink
                     />
                 )}
                 {isSentryListed && (
-                    <InstantSelectRow
-                        slug={repository.slug}
-                        field="sentry_project"
-                        label="Sentry project"
-                        description="Maps incoming Sentry alerts for this project to this repository."
-                        value={repository.sentryProject ?? ''}
-                        options={[{ value: '', label: 'None' }, ...options.sentryProjects]}
-                    />
+                    <InstantSentryProjectsRow slug={repository.slug} projects={repository.sentryProjects} options={options.sentryProjects} alerts={sentryAlerts} />
+                )}
+                {repository.sentryProjects.length > 0 && (
+                    <SentryPolicyRows slug={repository.slug} policy={repository.sentryPolicy} defaults={sentryDefaults} startedToday={sentryToday.started} />
                 )}
             </SettingsCard>
 
