@@ -1,7 +1,7 @@
 <?php
 
+use App\Jobs\RefreshGitHubKeysJob;
 use App\Jobs\Settings\CheckConnectionToolsJob;
-use App\Jobs\Settings\RefreshGitHubKeysJob;
 use App\Jobs\Settings\SendPushTestJob;
 use App\Models\ActionRun;
 use App\Models\Connection;

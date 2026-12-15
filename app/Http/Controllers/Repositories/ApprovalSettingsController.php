@@ -11,6 +11,7 @@ use App\Jobs\CheckOpenPullRequestApprovalsJob;
 use App\Jobs\Repositories\ArmApprovalsJob;
 use App\Jobs\Repositories\OpenConfigMigrationPullRequestJob;
 use App\Jobs\Repositories\ReviewPullRequestJob;
+use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Services\Remote\ActionRuns;
 use App\Services\Repositories\RepositoryRemoteReads;
@@ -39,7 +40,7 @@ class ApprovalSettingsController extends Controller
             'requiredChecks' => $requiredChecks,
             'repositoryHolds' => RepositoryRemoteReads::repositoryHolds($repository, $requiredChecks),
             'concernsPullRequest' => RepositoryRemoteReads::concernsPullRequest($repository),
-            'actionRuns' => ActionRunData::forKinds($repository, [ArmApprovalsJob::KIND, OpenConfigMigrationPullRequestJob::KIND, 'review-pr:*'], 10),
+            'actionRuns' => ActionRunData::forKinds($repository, [ArmApprovalsJob::KIND . ':*', OpenConfigMigrationPullRequestJob::KIND, 'review-pr:*'], 10),
         ]);
     }
 
@@ -49,11 +50,7 @@ class ApprovalSettingsController extends Controller
         $mode = $level === 1 ? 'shadow' : $request->string('mode')->toString();
 
         if ($mode === 'enforce' && $repository->approvalMode() !== 'enforce') {
-            $run = ActionRuns::start($repository, ArmApprovalsJob::KIND, $request->user());
-
-            if ($run->wasRecentlyCreated) {
-                ArmApprovalsJob::dispatch($run->id, $level);
-            }
+            $run = ActionRuns::startAndDispatch($repository, ArmApprovalsJob::kind($level), $request->user(), fn (ActionRun $run) => ArmApprovalsJob::dispatch($run->id, $level, ArmApprovalsJob::settingsOf($repository)));
 
             return back();
         }
@@ -82,11 +79,7 @@ class ApprovalSettingsController extends Controller
 
     public function review(Request $request, Repository $repository, int $number): RedirectResponse
     {
-        $run = ActionRuns::start($repository, ReviewPullRequestJob::kind($number), $request->user());
-
-        if ($run->wasRecentlyCreated) {
-            ReviewPullRequestJob::dispatch($run->id, $number);
-        }
+        $run = ActionRuns::startAndDispatch($repository, ReviewPullRequestJob::kind($number), $request->user(), fn (ActionRun $run) => ReviewPullRequestJob::dispatch($run->id, $number));
 
         return back();
     }

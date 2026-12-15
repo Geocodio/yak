@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../wayfinder'
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::index
-* @see app/Http/Controllers/Settings/ConnectionController.php:42
+* @see app/Http/Controllers/Settings/ConnectionController.php:43
 * @route '/settings/connections'
 */
 export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ index.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::index
-* @see app/Http/Controllers/Settings/ConnectionController.php:42
+* @see app/Http/Controllers/Settings/ConnectionController.php:43
 * @route '/settings/connections'
 */
 index.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ index.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::index
-* @see app/Http/Controllers/Settings/ConnectionController.php:42
+* @see app/Http/Controllers/Settings/ConnectionController.php:43
 * @route '/settings/connections'
 */
 index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::index
-* @see app/Http/Controllers/Settings/ConnectionController.php:42
+* @see app/Http/Controllers/Settings/ConnectionController.php:43
 * @route '/settings/connections'
 */
 index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::store
-* @see app/Http/Controllers/Settings/ConnectionController.php:56
+* @see app/Http/Controllers/Settings/ConnectionController.php:57
 * @route '/settings/connections'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -60,7 +60,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::store
-* @see app/Http/Controllers/Settings/ConnectionController.php:56
+* @see app/Http/Controllers/Settings/ConnectionController.php:57
 * @route '/settings/connections'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -69,7 +69,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::store
-* @see app/Http/Controllers/Settings/ConnectionController.php:56
+* @see app/Http/Controllers/Settings/ConnectionController.php:57
 * @route '/settings/connections'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -79,7 +79,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionSignInController::callback
-* @see app/Http/Controllers/Settings/ConnectionSignInController.php:56
+* @see app/Http/Controllers/Settings/ConnectionSignInController.php:57
 * @route '/settings/connections/callback'
 */
 export const callback = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -94,7 +94,7 @@ callback.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionSignInController::callback
-* @see app/Http/Controllers/Settings/ConnectionSignInController.php:56
+* @see app/Http/Controllers/Settings/ConnectionSignInController.php:57
 * @route '/settings/connections/callback'
 */
 callback.url = (options?: RouteQueryOptions) => {
@@ -103,7 +103,7 @@ callback.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionSignInController::callback
-* @see app/Http/Controllers/Settings/ConnectionSignInController.php:56
+* @see app/Http/Controllers/Settings/ConnectionSignInController.php:57
 * @route '/settings/connections/callback'
 */
 callback.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -113,7 +113,7 @@ callback.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionSignInController::callback
-* @see app/Http/Controllers/Settings/ConnectionSignInController.php:56
+* @see app/Http/Controllers/Settings/ConnectionSignInController.php:57
 * @route '/settings/connections/callback'
 */
 callback.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -123,7 +123,7 @@ callback.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::update
-* @see app/Http/Controllers/Settings/ConnectionController.php:95
+* @see app/Http/Controllers/Settings/ConnectionController.php:96
 * @route '/settings/connections/{connection}'
 */
 export const update = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -138,7 +138,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::update
-* @see app/Http/Controllers/Settings/ConnectionController.php:95
+* @see app/Http/Controllers/Settings/ConnectionController.php:96
 * @route '/settings/connections/{connection}'
 */
 update.url = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -171,7 +171,7 @@ update.url = (args: { connection: string | { public_id: string } } | [connection
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::update
-* @see app/Http/Controllers/Settings/ConnectionController.php:95
+* @see app/Http/Controllers/Settings/ConnectionController.php:96
 * @route '/settings/connections/{connection}'
 */
 update.patch = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -181,7 +181,7 @@ update.patch = (args: { connection: string | { public_id: string } } | [connecti
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::destroy
-* @see app/Http/Controllers/Settings/ConnectionController.php:159
+* @see app/Http/Controllers/Settings/ConnectionController.php:160
 * @route '/settings/connections/{connection}'
 */
 export const destroy = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -196,7 +196,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::destroy
-* @see app/Http/Controllers/Settings/ConnectionController.php:159
+* @see app/Http/Controllers/Settings/ConnectionController.php:160
 * @route '/settings/connections/{connection}'
 */
 destroy.url = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -229,7 +229,7 @@ destroy.url = (args: { connection: string | { public_id: string } } | [connectio
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::destroy
-* @see app/Http/Controllers/Settings/ConnectionController.php:159
+* @see app/Http/Controllers/Settings/ConnectionController.php:160
 * @route '/settings/connections/{connection}'
 */
 destroy.delete = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -239,7 +239,7 @@ destroy.delete = (args: { connection: string | { public_id: string } } | [connec
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::check
-* @see app/Http/Controllers/Settings/ConnectionController.php:178
+* @see app/Http/Controllers/Settings/ConnectionController.php:179
 * @route '/settings/connections/{connection}/check'
 */
 export const check = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -254,7 +254,7 @@ check.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::check
-* @see app/Http/Controllers/Settings/ConnectionController.php:178
+* @see app/Http/Controllers/Settings/ConnectionController.php:179
 * @route '/settings/connections/{connection}/check'
 */
 check.url = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -287,7 +287,7 @@ check.url = (args: { connection: string | { public_id: string } } | [connection:
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::check
-* @see app/Http/Controllers/Settings/ConnectionController.php:178
+* @see app/Http/Controllers/Settings/ConnectionController.php:179
 * @route '/settings/connections/{connection}/check'
 */
 check.post = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -297,7 +297,7 @@ check.post = (args: { connection: string | { public_id: string } } | [connection
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionSignInController::signIn
-* @see app/Http/Controllers/Settings/ConnectionSignInController.php:34
+* @see app/Http/Controllers/Settings/ConnectionSignInController.php:35
 * @route '/settings/connections/{connection}/sign-in'
 */
 export const signIn = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -312,7 +312,7 @@ signIn.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionSignInController::signIn
-* @see app/Http/Controllers/Settings/ConnectionSignInController.php:34
+* @see app/Http/Controllers/Settings/ConnectionSignInController.php:35
 * @route '/settings/connections/{connection}/sign-in'
 */
 signIn.url = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -345,7 +345,7 @@ signIn.url = (args: { connection: string | { public_id: string } } | [connection
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionSignInController::signIn
-* @see app/Http/Controllers/Settings/ConnectionSignInController.php:34
+* @see app/Http/Controllers/Settings/ConnectionSignInController.php:35
 * @route '/settings/connections/{connection}/sign-in'
 */
 signIn.get = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -355,7 +355,7 @@ signIn.get = (args: { connection: string | { public_id: string } } | [connection
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionSignInController::signIn
-* @see app/Http/Controllers/Settings/ConnectionSignInController.php:34
+* @see app/Http/Controllers/Settings/ConnectionSignInController.php:35
 * @route '/settings/connections/{connection}/sign-in'
 */
 signIn.head = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({

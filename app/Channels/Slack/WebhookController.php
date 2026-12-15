@@ -82,7 +82,7 @@ class WebhookController extends Controller
             return response()->json(['ok' => true]);
         }
 
-        // Replies in one thread run in the order they arrived.
+        // Replies in one thread never run at the same time; a waiting one is retried every two seconds, so the order is not guaranteed.
         $threadKey = ($event['channel'] ?? '') . ':' . ($event['thread_ts'] ?? $event['ts'] ?? '');
 
         ProcessWebhookJob::dispatch(

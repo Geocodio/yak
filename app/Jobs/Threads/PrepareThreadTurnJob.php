@@ -37,7 +37,7 @@ class PrepareThreadTurnJob implements ShouldQueue
 
     public function __construct(public readonly int $taskRunId, public readonly int $actionRunId)
     {
-        $this->onQueue('yak-claude');
+        $this->onQueue('yak-interactive');
     }
 
     public function handle(ThreadTurns $turns): void

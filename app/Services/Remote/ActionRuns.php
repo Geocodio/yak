@@ -4,8 +4,10 @@ namespace App\Services\Remote;
 
 use App\Models\ActionRun;
 use App\Models\User;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Starts and finds {@see ActionRun}s. A request starts a run and queues the job that does the work.
@@ -13,27 +15,53 @@ use Illuminate\Database\Eloquent\Model;
 final class ActionRuns
 {
     /**
-     * The pending run of this kind on this subject, or a new one. A second click joins the first run.
+     * The pending run of this kind on this subject, or a new one. A second click joins the first run, also from
+     * another tab: the check and the insert happen under a lock on the subject and kind. A pending run is
+     * replaced only when it is silent for longer than its job's timeout, so the old job is gone by then.
+     *
+     * @param  array<string, mixed>  $result  stored on a run that is created, not on one that is joined
      */
-    public static function start(Model $subject, string $kind, ?User $by = null): ActionRun
+    public static function start(Model $subject, string $kind, ?User $by = null, array $result = []): ActionRun
     {
-        $pending = self::query($subject, $kind)->where('status', 'pending')->latest('id')->first();
+        $lockKey = 'action-run-start:' . md5($subject->getMorphClass() . ':' . $subject->getKey() . ':' . $kind);
 
-        if ($pending !== null && ! $pending->isStale()) {
-            return $pending;
+        return Cache::lock($lockKey, 10)->block(5, function () use ($subject, $kind, $by, $result): ActionRun {
+            $pending = self::query($subject, $kind)->where('status', 'pending')->latest('id')->first();
+
+            if ($pending !== null && ! $pending->isStale()) {
+                return $pending;
+            }
+
+            $pending?->fail('Yak stopped hearing from this job. Try again.');
+
+            $run = ActionRun::create([
+                'subject_type' => $subject->getMorphClass(),
+                'subject_id' => $subject->getKey(),
+                'kind' => $kind,
+                'status' => 'pending',
+                'result' => $result === [] ? null : $result,
+                'started_by_user_id' => $by?->id,
+                'heartbeat_at' => now(),
+            ]);
+            $run->notifyAudience();
+
+            return $run;
+        });
+    }
+
+    /**
+     * Starts the run and queues its job, once: a click that joins a pending run queues nothing.
+     *
+     * @param  Closure(ActionRun): mixed  $dispatch  queues the job for the run it is given
+     * @param  array<string, mixed>  $result  stored on a run that is created
+     */
+    public static function startAndDispatch(Model $subject, string $kind, ?User $by, Closure $dispatch, array $result = []): ActionRun
+    {
+        $run = self::start($subject, $kind, $by, $result);
+
+        if ($run->wasRecentlyCreated) {
+            $dispatch($run);
         }
-
-        $pending?->fail('Yak stopped hearing from this job. Try again.');
-
-        $run = ActionRun::create([
-            'subject_type' => $subject->getMorphClass(),
-            'subject_id' => $subject->getKey(),
-            'kind' => $kind,
-            'status' => 'pending',
-            'started_by_user_id' => $by?->id,
-            'heartbeat_at' => now(),
-        ]);
-        $run->notifyAudience();
 
         return $run;
     }

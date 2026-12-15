@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Threads;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\Threads\CloseThreadJob;
+use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Services\Remote\ActionRuns;
 use Illuminate\Http\RedirectResponse;
@@ -25,11 +26,7 @@ class ThreadCloseController extends Controller
         $parent = $thread->parent_thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($thread->parent_thread_id);
         $redirectTo = ! $isOnThreadPage ? null : ($parent === null ? route('home') : route('threads.show', $parent));
 
-        $run = ActionRuns::start($thread, self::KIND, $request->user());
-
-        if ($run->wasRecentlyCreated) {
-            CloseThreadJob::dispatch($run->id, $thread->id, $redirectTo);
-        }
+        $run = ActionRuns::startAndDispatch($thread, self::KIND, $request->user(), fn (ActionRun $run) => CloseThreadJob::dispatch($run->id, $thread->id, $redirectTo));
 
         return back();
     }

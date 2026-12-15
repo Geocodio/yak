@@ -138,3 +138,42 @@ it('invalidates a read so it refreshes and keeps its data', function (): void {
     expect($read['state'])->toBe('refreshing')->and($read['data'])->toBe(['a' => 1]);
     Queue::assertPushed(RefreshRemoteReadJob::class);
 });
+
+it('peeks at the copy without queueing a refresh', function (): void {
+    Queue::fake();
+
+    expect(RemoteRead::peek('checks:1', 60))->toBeNull();
+
+    RemoteRead::put('checks:1', ['ok' => true]);
+    expect(RemoteRead::peek('checks:1', 60))->toMatchArray(['state' => 'ready', 'data' => ['ok' => true]]);
+
+    $this->travel(61)->seconds();
+    expect(RemoteRead::peek('checks:1', 60))->toBeNull();
+
+    RemoteRead::putFailure('checks:1', 'down');
+    expect(RemoteRead::peek('checks:1', 60))->toMatchArray(['state' => 'unreachable']);
+
+    $this->travel(RemoteRead::RETRY_SECONDS)->seconds();
+    expect(RemoteRead::peek('checks:1', 60))->toBeNull();
+    Queue::assertNothingPushed();
+});
+
+it('keeps the last good data on screen when a retry forces a fresh read, and starts from loading when there is none', function (): void {
+    Queue::fake();
+    RemoteRead::put('checks:1', ['ok' => true]);
+    RemoteRead::putFailure('checks:1', 'down');
+    $unreachable = readChecks();
+
+    RemoteRead::retry('checks:1', $unreachable);
+    $retried = readChecks();
+
+    expect($retried)->toMatchArray(['state' => 'refreshing', 'data' => ['ok' => true]]);
+    Queue::assertPushed(RefreshRemoteReadJob::class, 1);
+
+    RemoteRead::forget('checks:1');
+    RemoteRead::putFailure('checks:1', 'down');
+    $none = readChecks();
+    RemoteRead::retry('checks:1', $none);
+
+    expect(readChecks())->toMatchArray(['state' => 'loading', 'data' => null]);
+});

@@ -59,7 +59,7 @@ beforeEach(function () {
 
 function decisionRun(string $kind): ActionRun
 {
-    return ActionRun::query()->where('kind', $kind)->latest('id')->firstOrFail();
+    return ActionRun::query()->where('kind', 'like', "{$kind}:%")->latest('id')->firstOrFail();
 }
 
 it('answers 202 with the run and makes no GitHub call in the request', function () {
@@ -68,7 +68,7 @@ it('answers 202 with the run and makes no GitHub call in the request', function 
 
     $response = $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertStatus(202)
         ->assertJsonPath('status', 'queued')
-        ->assertJsonPath('run.kind', 'co-owner.approve')
+        ->assertJson(fn ($json) => $json->where('run.kind', fn (string $kind): bool => str_starts_with($kind, 'co-owner.approve:u'))->etc())
         ->assertJsonPath('run.status', 'pending');
     $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertStatus(202)->assertJsonPath('run.id', $response->json('run.id'));
 

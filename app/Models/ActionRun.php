@@ -2,15 +2,21 @@
 
 namespace App\Models;
 
+use App\Jobs\Settings\RunSkillActionJob;
+use App\Jobs\Settings\ValidateClaudeAccountJob;
 use App\Jobs\Threads\PrepareThreadTurnJob;
+use App\Jobs\Threads\ThreadActionJob;
 use App\Services\Remote\RemoteAudience;
 use Database\Factories\ActionRunFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * One run of a user-started action (close, approve, open a pull request) whose work happens in a queued job.
@@ -33,14 +39,44 @@ use Illuminate\Support\Carbon;
 class ActionRun extends Model
 {
     /** @use HasFactory<ActionRunFactory> */
-    use HasFactory;
+    use HasFactory, MassPrunable;
 
-    public const STALE_AFTER_SECONDS = 120;
+    public const PRUNE_AFTER_DAYS = 30;
 
-    /** A job that waits on a slow sandbox is silent for as long as its own timeout, so its kind is stale only after that. */
-    public const STALE_AFTER_SECONDS_BY_KIND = [PrepareThreadTurnJob::KIND => PrepareThreadTurnJob::TIMEOUT_SECONDS];
+    /** Covers every job with a timeout of two minutes or less, and the margin a worker needs to report a timeout. */
+    public const STALE_AFTER_SECONDS = 150;
+
+    private const STALE_MARGIN_SECONDS = 30;
+
+    /**
+     * The timeout of the jobs whose timeout is longer than two minutes, by the start of the run kind. A run is
+     * stale only after its job's own timeout, so a second click joins a job that is still working.
+     *
+     * @var array<string, int>
+     */
+    public const JOB_TIMEOUT_SECONDS_BY_KIND_PREFIX = [
+        PrepareThreadTurnJob::KIND => PrepareThreadTurnJob::TIMEOUT_SECONDS,
+        'thread.' => ThreadActionJob::TIMEOUT_SECONDS,
+        'pull-request.' => ThreadActionJob::TIMEOUT_SECONDS,
+        'ci.' => ThreadActionJob::TIMEOUT_SECONDS,
+        'task.' => ThreadActionJob::TIMEOUT_SECONDS,
+        'co-owner.' => ThreadActionJob::TIMEOUT_SECONDS,
+        'early-warning.' => ThreadActionJob::TIMEOUT_SECONDS,
+        'skills.' => RunSkillActionJob::TIMEOUT_SECONDS,
+        'claude-account.validate:' => ValidateClaudeAccountJob::TIMEOUT_SECONDS,
+    ];
 
     protected $guarded = [];
+
+    /**
+     * Runs older than thirty days: the pages show a run for a day at most.
+     *
+     * @return Builder<ActionRun>
+     */
+    public function prunable(): Builder
+    {
+        return static::query()->where('created_at', '<', now()->subDays(self::PRUNE_AFTER_DAYS));
+    }
 
     /**
      * @return array<string, string>
@@ -67,22 +103,35 @@ class ActionRun extends Model
     }
 
     /**
-     * A pending run nobody has heard from for two minutes (its job's timeout, for a kind with a longer one) is treated as failed.
+     * How long a pending run may stay silent before it is treated as failed: its job's timeout and a margin.
      */
+    public static function staleAfterSeconds(string $kind): int
+    {
+        foreach (self::JOB_TIMEOUT_SECONDS_BY_KIND_PREFIX as $prefix => $timeout) {
+            if (str_starts_with($kind, $prefix)) {
+                return max(self::STALE_AFTER_SECONDS, $timeout + self::STALE_MARGIN_SECONDS);
+            }
+        }
+
+        return self::STALE_AFTER_SECONDS;
+    }
+
     public function isStale(): bool
     {
         return $this->status === 'pending'
-            && ($this->heartbeat_at ?? $this->created_at)->lt(now()->subSeconds(self::STALE_AFTER_SECONDS_BY_KIND[$this->kind] ?? self::STALE_AFTER_SECONDS));
+            && ($this->heartbeat_at ?? $this->created_at)->lt(now()->subSeconds(self::staleAfterSeconds($this->kind)));
     }
 
+    /**
+     * A run that already ended stays as it ended: a late job cannot reopen or overwrite it.
+     */
     public function heartbeat(?string $message = null): void
     {
-        if ($this->status !== 'pending') {
-            return;
-        }
+        $changed = $this->updateWhilePending(['heartbeat_at' => now(), 'message' => $message ?? $this->message]);
 
-        $this->forceFill(['heartbeat_at' => now(), 'message' => $message ?? $this->message])->save();
-        $this->notifyAudience();
+        if ($changed) {
+            $this->notifyAudience();
+        }
     }
 
     /**
@@ -90,14 +139,45 @@ class ActionRun extends Model
      */
     public function succeed(array $result = []): void
     {
-        $this->forceFill(['status' => 'done', 'result' => $result, 'message' => null, 'finished_at' => now()])->save();
-        $this->notifyAudience();
+        $this->finish(['status' => 'done', 'result' => $result, 'message' => null]);
     }
 
     public function fail(string $message): void
     {
-        $this->forceFill(['status' => 'failed', 'message' => $message, 'finished_at' => now()])->save();
-        $this->notifyAudience();
+        $this->finish(['status' => 'failed', 'message' => $message]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function finish(array $attributes): void
+    {
+        if ($this->updateWhilePending([...$attributes, 'finished_at' => now()])) {
+            $this->notifyAudience();
+        }
+    }
+
+    /**
+     * Writes the attributes only if the stored row is still pending, under a row lock.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function updateWhilePending(array $attributes): bool
+    {
+        return DB::transaction(function () use ($attributes): bool {
+            $stored = static::query()->lockForUpdate()->find($this->id);
+
+            if ($stored === null || $stored->status !== 'pending') {
+                $this->forceFill($stored?->getAttributes() ?? [])->syncOriginal();
+
+                return false;
+            }
+
+            $stored->forceFill($attributes)->save();
+            $this->setRawAttributes($stored->getAttributes(), true);
+
+            return true;
+        });
     }
 
     public function notifyAudience(): void

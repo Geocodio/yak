@@ -163,6 +163,18 @@ class ClaudeAccount extends Model
      */
     public function scopeChecked(Builder $query): Builder
     {
+        return $query->whereNotNull('validated_at');
+    }
+
+    /**
+     * The accounts the settings page lists: the checked ones and those still being checked. Pickers use
+     * {@see scopeChecked()}, so an account whose key was never proven is never offered.
+     *
+     * @param  Builder<ClaudeAccount>  $query
+     * @return Builder<ClaudeAccount>
+     */
+    public function scopeListed(Builder $query): Builder
+    {
         return $query->where(fn (Builder $inner) => $inner->whereNotNull('validated_at')->orWhere('status', ClaudeAccountStatus::Checking));
     }
 

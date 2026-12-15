@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\StorePushDeviceRequest;
 use App\Jobs\Settings\SendPushTestJob;
+use App\Models\ActionRun;
 use App\Models\PushDevice;
 use App\Models\User;
 use App\Services\Remote\ActionRuns;
@@ -60,8 +61,7 @@ class PushDeviceController extends Controller
 
         /** @var User $user */
         $user = $request->user();
-        $run = ActionRuns::start($user, SendPushTestJob::runKind($pushDevice), $user);
-        SendPushTestJob::dispatch($pushDevice->id, $run->id);
+        ActionRuns::startAndDispatch($user, SendPushTestJob::runKind($pushDevice), $user, fn (ActionRun $run) => SendPushTestJob::dispatch($pushDevice->id, $run->id));
 
         return back();
     }

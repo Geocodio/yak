@@ -142,20 +142,44 @@ it('answers an arm request at once and queues the branch protection check', func
     Http::assertNothingSent();
     Queue::assertPushed(ArmApprovalsJob::class, fn (ArmApprovalsJob $job): bool => $job->level === 2);
     expect($repository->refresh()->approval_level)->toBe(1)
-        ->and(ActionRun::query()->where('kind', 'arm-approvals')->value('status'))->toBe('pending');
+        ->and(ActionRun::query()->where('kind', 'arm-approvals:2')->value('status'))->toBe('pending');
 });
 
-it('joins a pending arm run instead of queuing a second job', function () {
+it('joins a pending arm run of the same level and gives another level its own run', function () {
     $repository = Repository::factory()->create();
     Queue::fake();
     $user = User::factory()->create();
 
     $this->actingAs($user)->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce']);
-    $this->actingAs($user)->put(route('repos.approvals.update', $repository), ['level' => 3, 'mode' => 'enforce'])
-        ->assertSessionHasNoErrors()
-        ->assertSessionMissing('error');
+    $this->actingAs($user)->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
+        ->assertSessionHasNoErrors();
 
     Queue::assertPushed(ArmApprovalsJob::class, 1);
+
+    $this->actingAs($user)->put(route('repos.approvals.update', $repository), ['level' => 3, 'mode' => 'enforce'])
+        ->assertSessionHasNoErrors();
+
+    Queue::assertPushed(ArmApprovalsJob::class, 2);
+    expect(ActionRun::query()->pluck('kind')->sort()->values()->all())->toBe(['arm-approvals:2', 'arm-approvals:3']);
+});
+
+it('does not arm when the approval settings changed while the job waited on GitHub', function () {
+    $repository = Repository::factory()->create();
+    fakeBranchProtection(true);
+    Queue::fake();
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce']);
+    $job = Queue::pushed(ArmApprovalsJob::class)->firstOrFail();
+    $repository->setApproval(3, 'shadow', $user);
+
+    $job->handle();
+    $run = ActionRun::query()->firstOrFail();
+
+    expect($run->status)->toBe('failed')
+        ->and($run->message)->toBe('The approval settings changed meanwhile.')
+        ->and($repository->refresh()->approval_level)->toBe(3)
+        ->and($repository->approval_mode)->toBe('shadow');
 });
 
 it('arms when the branch has required checks', function () {
@@ -166,7 +190,7 @@ it('arms when the branch has required checks', function () {
     $this->actingAs($user)->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce'])
         ->assertSessionHasNoErrors();
 
-    $run = ActionRun::query()->where('kind', 'arm-approvals')->firstOrFail();
+    $run = ActionRun::query()->where('kind', 'arm-approvals:2')->firstOrFail();
     expect($repository->refresh()->approval_mode)->toBe('enforce')
         ->and($repository->approval_changed_by_user_id)->toBe($user->id)
         ->and($run->status)->toBe('done')
@@ -179,7 +203,7 @@ it('refuses to arm without required checks', function () {
 
     $this->actingAs(User::factory()->create())->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce']);
 
-    $run = ActionRun::query()->where('kind', 'arm-approvals')->firstOrFail();
+    $run = ActionRun::query()->where('kind', 'arm-approvals:2')->firstOrFail();
     expect($run->status)->toBe('failed')
         ->and($run->message)->toBe('Arming is locked: main has no required status checks.')
         ->and($repository->refresh()->approval_level)->toBe(1)
@@ -204,7 +228,7 @@ it('treats a 403 from the branch as an unreadable protection, not missing checks
 
     $this->actingAs(User::factory()->create())->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce']);
 
-    expect(ActionRun::query()->where('kind', 'arm-approvals')->value('message'))->toBe('Could not check branch protection on GitHub. Try again.');
+    expect(ActionRun::query()->where('kind', 'arm-approvals:2')->value('message'))->toBe('Could not check branch protection on GitHub. Try again.');
 });
 
 it('refuses to arm when GitHub fails and lets a retry start a new run', function () {
@@ -216,14 +240,14 @@ it('refuses to arm when GitHub fails and lets a retry start a new run', function
     $this->actingAs($user)->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce']);
 
     expect($repository->refresh()->approval_level)->toBe(1)
-        ->and(ActionRun::query()->where('kind', 'arm-approvals')->value('status'))->toBe('failed');
+        ->and(ActionRun::query()->where('kind', 'arm-approvals:2')->value('status'))->toBe('failed');
 
     Http::swap(new Factory);
     fakeBranchProtection(true);
     $this->actingAs($user)->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce']);
 
     expect($repository->refresh()->approval_mode)->toBe('enforce')
-        ->and(ActionRun::query()->where('kind', 'arm-approvals')->count())->toBe(2);
+        ->and(ActionRun::query()->where('kind', 'arm-approvals:2')->count())->toBe(2);
 });
 
 it('stores level 1 as shadow', function () {

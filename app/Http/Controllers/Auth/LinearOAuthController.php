@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Channels\Linear\OAuthService as LinearOAuthService;
 use App\Http\Controllers\Controller;
 use App\Jobs\Settings\ConnectLinearJob;
+use App\Models\ActionRun;
 use App\Services\Remote\ActionRuns;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -52,8 +53,7 @@ class LinearOAuthController extends Controller
             abort(401);
         }
 
-        $run = ActionRuns::start($user, ConnectLinearJob::RUN_KIND, $user);
-        ConnectLinearJob::dispatch($code, $user->id, $run->id);
+        ActionRuns::startAndDispatch($user, ConnectLinearJob::RUN_KIND, $user, fn (ActionRun $run) => ConnectLinearJob::dispatch($code, $user->id, $run->id));
 
         return redirect()->route('settings.linear');
     }

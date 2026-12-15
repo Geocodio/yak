@@ -172,7 +172,7 @@ class OpenWorkList
         $fetched = RemoteRead::read($key, self::MY_PULL_REQUESTS_FRESH_SECONDS, $fetch, $audience);
 
         if ($isRetry && $fetched['state'] === 'unreachable') {
-            RemoteRead::forget($key);
+            RemoteRead::retry($key, $fetched);
             $fetched = RemoteRead::read($key, self::MY_PULL_REQUESTS_FRESH_SECONDS, $fetch, $audience);
         }
 

@@ -117,7 +117,7 @@ close.post = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadManagementController::destroy
-* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:60
+* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:56
 * @route '/api/app/v1/threads/{thread}'
 */
 export const destroy = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -132,7 +132,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadManagementController::destroy
-* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:60
+* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:56
 * @route '/api/app/v1/threads/{thread}'
 */
 destroy.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -165,7 +165,7 @@ destroy.url = (args: { thread: string | { public_id: string } } | [thread: strin
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadManagementController::destroy
-* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:60
+* @see app/Http/Controllers/Api/App/Threads/ThreadManagementController.php:56
 * @route '/api/app/v1/threads/{thread}'
 */
 destroy.delete = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({

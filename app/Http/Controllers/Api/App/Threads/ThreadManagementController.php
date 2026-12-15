@@ -45,11 +45,7 @@ class ThreadManagementController extends Controller
      */
     public function close(Request $request, Thread $thread): JsonResponse
     {
-        $run = ActionRuns::start($thread, 'thread.close', $request->user() ?? abort(401));
-
-        if ($run->wasRecentlyCreated) {
-            CloseThreadJob::dispatch($run->id, $thread->id, null);
-        }
+        $run = ActionRuns::startAndDispatch($thread, 'thread.close', $request->user() ?? abort(401), fn (ActionRun $run) => CloseThreadJob::dispatch($run->id, $thread->id, null));
 
         return $this->row($request, $thread->refresh(), $run);
     }
@@ -60,11 +56,7 @@ class ThreadManagementController extends Controller
     public function destroy(Request $request, Thread $thread): JsonResponse
     {
         $user = $request->user() ?? abort(401);
-        $run = ActionRuns::start($user, ThreadActionRunsData::deleteKind($thread), $user);
-
-        if ($run->wasRecentlyCreated) {
-            DeleteThreadJob::dispatch($run->id, $thread->id, null);
-        }
+        $run = ActionRuns::startAndDispatch($user, ThreadActionRunsData::deleteKind($thread), $user, fn (ActionRun $run) => DeleteThreadJob::dispatch($run->id, $thread->id, null));
 
         return response()->json(['id' => $thread->public_id, 'status' => 'deleting', 'run' => ActionRunData::for($run)], 202);
     }

@@ -6,6 +6,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Threads\OpenThreadPullRequestRequest;
 use App\Jobs\Threads\OpenThreadPullRequestJob;
+use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Services\Remote\ActionRuns;
 use App\Services\Threads\PullRequests\OpenPullRequest;
@@ -34,11 +35,7 @@ class ThreadPullRequestController extends Controller
             abort(409, $refused->getMessage());
         }
 
-        $run = ActionRuns::start($thread, self::KIND, $user);
-
-        if ($run->wasRecentlyCreated) {
-            OpenThreadPullRequestJob::dispatch($run->id, $thread->id, $user->id, $request->acknowledgedPrivatePublish());
-        }
+        $run = ActionRuns::startAndDispatch($thread, self::KIND, $user, fn (ActionRun $run) => OpenThreadPullRequestJob::dispatch($run->id, $thread->id, $user->id, $request->acknowledgedPrivatePublish()));
 
         return back();
     }

@@ -23,10 +23,10 @@ use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
+use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadFactory;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -410,12 +410,12 @@ describe('co-owner decisions', function () {
     });
 
     it('forgets the cached write access on check again', function () {
-        $key = "co-owner:write-access:{$this->repository->id}:4242";
-        Cache::put($key, 'read', now()->addMinutes(10));
+        $key = "co-owner-write-access:{$this->repository->id}:4242";
+        RemoteRead::put($key, 'read');
 
         $this->postJson(appThreadPath($this->thread, '/co-owner/check-access'), [], $this->coOwnerHeaders)->assertOk()->assertJsonPath('status', 'checked');
 
-        expect(Cache::get($key))->toBeNull();
+        expect(RemoteRead::peek($key, 600))->toBeNull();
     });
 
     it('decides on the task holding the latest request, not the head task', function () {
@@ -435,7 +435,7 @@ describe('early warning', function () {
         $this->warned = YakTask::factory()->create(['repo' => 'o-r', 'started_by_user_id' => $this->user->id, 'early_warning' => ['areas' => [['name' => 'Billing', 'risk' => 'high']], 'state' => 'shown']]);
         $this->warnedThread = appActionThread($this->warned);
         $this->writer = User::factory()->withGitHub(1, 'a')->create(['name' => 'Wanda Writer']);
-        Cache::put("co-owner:write-access:{$this->repository->id}:1", 'write', now()->addMinutes(10));
+        RemoteRead::put("co-owner-write-access:{$this->repository->id}:1", 'write');
     });
 
     it('lists the candidates', function () {
@@ -565,7 +565,7 @@ describe('the installed app keeps its task routes for a task whose thread is ope
             $this->repository = Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'o/r']);
             $this->warned = YakTask::factory()->create(['repo' => 'o-r', 'started_by_user_id' => $this->user->id, 'early_warning' => ['areas' => [['name' => 'Billing', 'risk' => 'high']], 'state' => 'shown']]);
             $this->writer = User::factory()->withGitHub(1, 'a')->create(['name' => 'Wanda Writer']);
-            Cache::put("co-owner:write-access:{$this->repository->id}:1", 'write', now()->addMinutes(10));
+            RemoteRead::put("co-owner-write-access:{$this->repository->id}:1", 'write');
             expect(appActionThread($this->warned)->isOpen())->toBeTrue();
         });
 

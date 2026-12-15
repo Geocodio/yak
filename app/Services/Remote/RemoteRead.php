@@ -66,6 +66,37 @@ final class RemoteRead
     }
 
     /**
+     * What is cached, without queueing a refresh: for a caller that is itself a job and fetches on a miss. Null when
+     * nothing usable is cached (never read, stale, or the last failure is older than the retry wait). A recent
+     * failure answers `unreachable`, so the caller does not hit the service again at once.
+     *
+     * @return FetchedData|null
+     */
+    public static function peek(string $key, int $freshSeconds): ?array
+    {
+        $entry = self::entry($key);
+
+        if ($entry === null) {
+            return null;
+        }
+
+        $fetchedAt = $entry['fetchedAt'] === null ? null : Carbon::parse($entry['fetchedAt']);
+        $failedAt = $entry['failedAt'] === null ? null : Carbon::parse($entry['failedAt']);
+
+        if ($failedAt !== null && ($fetchedAt === null || $failedAt->greaterThan($fetchedAt))) {
+            return $failedAt->diffInSeconds(now(), true) >= self::RETRY_SECONDS
+                ? null
+                : ['state' => 'unreachable', 'data' => $entry['data'], 'updatedAt' => $fetchedAt?->toIso8601String(), 'error' => $entry['error']];
+        }
+
+        if ($fetchedAt === null || $fetchedAt->diffInSeconds(now(), true) >= $freshSeconds) {
+            return null;
+        }
+
+        return ['state' => 'ready', 'data' => $entry['data'], 'updatedAt' => $fetchedAt->toIso8601String(), 'error' => null];
+    }
+
+    /**
      * Stores data a job already has, as a fresh successful read.
      */
     public static function put(string $key, mixed $data): void
@@ -86,6 +117,24 @@ final class RemoteRead
         }
 
         Cache::forget(self::refreshingKey($key));
+    }
+
+    /**
+     * Makes the next read fetch again after an `unreachable` answer (a person pressed Retry). The last good data
+     * stays on screen while the fetch runs; with none, the next read starts from `loading`.
+     *
+     * @param  FetchedData  $fetched  the unreachable answer the person saw
+     */
+    public static function retry(string $key, array $fetched): void
+    {
+        if ($fetched['data'] === null) {
+            self::forget($key);
+            self::clearRefreshing($key);
+
+            return;
+        }
+
+        self::invalidate($key);
     }
 
     public static function forget(string $key): void

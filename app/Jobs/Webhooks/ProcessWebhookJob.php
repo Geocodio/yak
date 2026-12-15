@@ -18,10 +18,16 @@ class ProcessWebhookJob implements ShouldQueue
 {
     use Queueable;
 
-    /** Unlimited attempts, so releases while waiting for the overlap lock never end the job; one exception fails it. */
+    /** Unlimited attempts, so releases while waiting for the overlap lock never end the job; the exception limit ends it. */
     public int $tries = 0;
 
+    /** One exception fails a delivery whose handler is not safe to run twice; a retried one gets {@see self::IDEMPOTENT_EXCEPTIONS}. */
     public int $maxExceptions = 1;
+
+    private const IDEMPOTENT_EXCEPTIONS = 3;
+
+    /** @var list<int> Seconds to wait before a retry after an exception. */
+    public array $backoff = [5, 30];
 
     /** The `default` worker stops a job after 30 seconds. */
     public int $timeout = 25;
@@ -31,6 +37,7 @@ class ProcessWebhookJob implements ShouldQueue
      * @param  array<string, mixed>  $payload
      * @param  list<mixed>  $arguments
      * @param  array{channel: string, event: string, properties?: array<string, mixed>}|null  $telemetry
+     * @param  bool  $isIdempotent  the handler can run again after a failure without doing its work twice (it checks what it already recorded, as the inbound email does by Message-ID); the other channels dedupe in the request only, and their handlers create tasks and post replies, so they get one try
      */
     public function __construct(
         public readonly string $handler,
@@ -39,8 +46,13 @@ class ProcessWebhookJob implements ShouldQueue
         public readonly array $arguments = [],
         public readonly ?string $lockKey = null,
         public readonly ?array $telemetry = null,
+        public readonly bool $isIdempotent = false,
     ) {
         $this->onQueue('default');
+
+        if ($isIdempotent) {
+            $this->maxExceptions = self::IDEMPOTENT_EXCEPTIONS;
+        }
     }
 
     /** @return list<object> */
@@ -60,6 +72,10 @@ class ProcessWebhookJob implements ShouldQueue
             'error' => $exception->getMessage(),
         ]);
         report($exception);
+
+        if (method_exists($this->handler, 'discardFailedDelivery')) {
+            app($this->handler)->discardFailedDelivery($this->method, $this->arguments);
+        }
     }
 
     public function handle(): void

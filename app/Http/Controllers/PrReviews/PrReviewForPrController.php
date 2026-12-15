@@ -8,6 +8,7 @@ use App\Http\Resources\ActionRunData;
 use App\Http\Resources\PrReviewRunData;
 use App\Http\Resources\ThreadRunLogData;
 use App\Jobs\Repositories\RerunPullRequestReviewJob;
+use App\Models\ActionRun;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\YakTask;
@@ -81,11 +82,7 @@ class PrReviewForPrController extends Controller
                 ->with('error', 'Repository not found.');
         }
 
-        $run = ActionRuns::start($repository, RerunPullRequestReviewJob::kind($prNumber), $request->user());
-
-        if ($run->wasRecentlyCreated) {
-            RerunPullRequestReviewJob::dispatch($run->id, $prNumber);
-        }
+        $run = ActionRuns::startAndDispatch($repository, RerunPullRequestReviewJob::kind($prNumber), $request->user(), fn (ActionRun $run) => RerunPullRequestReviewJob::dispatch($run->id, $prNumber));
 
         return redirect()->route('pr-reviews.for-pr', [$repoSlug, $prNumber]);
     }

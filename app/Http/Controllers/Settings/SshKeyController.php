@@ -6,7 +6,8 @@ use App\Enums\SshKeySource;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\StoreSshKeyRequest;
 use App\Http\Resources\SshKeysPageData;
-use App\Jobs\Settings\RefreshGitHubKeysJob;
+use App\Jobs\RefreshGitHubKeysJob;
+use App\Models\ActionRun;
 use App\Models\SshKey;
 use App\Models\User;
 use App\Services\Remote\ActionRuns;
@@ -48,8 +49,7 @@ class SshKeyController extends Controller
     public function refresh(Request $request): RedirectResponse
     {
         $user = $this->user($request);
-        $run = ActionRuns::start($user, RefreshGitHubKeysJob::RUN_KIND, $user);
-        RefreshGitHubKeysJob::dispatch($user->id, $run->id);
+        ActionRuns::startAndDispatch($user, RefreshGitHubKeysJob::RUN_KIND, $user, fn (ActionRun $run) => RefreshGitHubKeysJob::dispatch($user->id, $run->id));
 
         return back();
     }

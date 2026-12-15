@@ -33,19 +33,24 @@ class CheckConnectionToolsJob implements ShouldQueue
 
     public function handle(ConnectionToolsChecker $checker): void
     {
-        $run = $this->run();
+        $run = $this->pendingRun();
+
+        if ($run === null) {
+            return;
+        }
+
         $connection = Connection::query()->find($this->connectionId);
 
         if ($connection === null) {
-            $run?->fail('The connection was removed before the check finished.');
+            $run->fail('The connection was removed before the check finished.');
 
             return;
         }
 
-        $run?->heartbeat("Asking {$connection->name} for its tools…");
+        $run->heartbeat("Asking {$connection->name} for its tools…");
 
         if (! $checker->check($connection, User::query()->find($this->userId))) {
-            $run?->fail((string) $connection->last_error);
+            $run->fail((string) $connection->last_error);
 
             return;
         }
@@ -54,6 +59,6 @@ class CheckConnectionToolsJob implements ShouldQueue
             $checker->allowReadOnly($connection);
         }
 
-        $run?->succeed(['toolCount' => count($connection->tools ?? [])]);
+        $run->succeed(['toolCount' => count($connection->tools ?? [])]);
     }
 }

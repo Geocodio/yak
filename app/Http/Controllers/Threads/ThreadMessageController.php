@@ -9,6 +9,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Threads\SendThreadMessageRequest;
 use App\Jobs\Threads\PrepareThreadTurnJob;
+use App\Models\ActionRun;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
@@ -106,7 +107,7 @@ class ThreadMessageController extends Controller
             return response()->json(['message' => 'This message is no longer waiting to be sent.'], 422);
         }
 
-        PrepareThreadTurnJob::dispatch($run->id, ActionRuns::start($thread, PrepareThreadTurnJob::KIND, request()->user())->id);
+        ActionRuns::startAndDispatch($thread, PrepareThreadTurnJob::KIND, request()->user(), fn (ActionRun $actionRun) => PrepareThreadTurnJob::dispatch($run->id, $actionRun->id));
 
         return response()->json(['status' => 'retrying']);
     }

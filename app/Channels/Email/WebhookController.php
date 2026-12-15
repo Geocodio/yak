@@ -111,6 +111,7 @@ class WebhookController extends Controller
             [$path],
             'email-inbound:' . ($email->messageId ?? $path),
             ['channel' => 'email', 'event' => 'inbound'],
+            isIdempotent: true,
         );
 
         return response()->json(['ok' => true, 'queued' => true]);
@@ -119,11 +120,29 @@ class WebhookController extends Controller
     /** Runs the rest of an inbound email from the payload stored by the request. */
     public function processStored(Request $request, string $path): JsonResponse
     {
-        try {
-            $payload = json_decode((string) Storage::disk('local')->get($path), true);
-        } finally {
-            Storage::disk('local')->delete($path);
+        $response = $this->handleStored($path);
+
+        // The file stays while the job can still be retried: an exception above skips this line.
+        Storage::disk('local')->delete($path);
+
+        return $response;
+    }
+
+    /**
+     * Removes the stored payload of a delivery whose job ended without finishing.
+     *
+     * @param  list<mixed>  $arguments
+     */
+    public function discardFailedDelivery(string $method, array $arguments): void
+    {
+        if ($method === 'processStored' && is_string($arguments[0] ?? null)) {
+            Storage::disk('local')->delete($arguments[0]);
         }
+    }
+
+    private function handleStored(string $path): JsonResponse
+    {
+        $payload = json_decode((string) Storage::disk('local')->get($path), true);
 
         $email = $this->inputDriver->parsePayload(is_array($payload) ? $payload : []);
 

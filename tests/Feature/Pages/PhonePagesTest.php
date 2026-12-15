@@ -135,7 +135,7 @@ it('saves a thread that stopped, beside one that waits for a co-owner', function
         'deletions' => 2,
         'file_count' => 3,
     ]);
-    cache()->put("co-owner:write-access:{$request->repository_id}:{$this->jane->github_id}", 'write', now()->addMinutes(10));
+    cache()->put("co-owner-write-access:{$request->repository_id}:{$this->jane->github_id}", 'write', now()->addMinutes(10));
 
     SavedPage::thread('thread/phone/stopped', $stopped);
     SavedPage::thread('thread/phone/co-owner', $held);

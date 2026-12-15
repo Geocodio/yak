@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountController::store
-* @see app/Http/Controllers/Settings/ClaudeAccountController.php:45
+* @see app/Http/Controllers/Settings/ClaudeAccountController.php:46
 * @route '/settings/claude-accounts'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountController::store
-* @see app/Http/Controllers/Settings/ClaudeAccountController.php:45
+* @see app/Http/Controllers/Settings/ClaudeAccountController.php:46
 * @route '/settings/claude-accounts'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountController::store
-* @see app/Http/Controllers/Settings/ClaudeAccountController.php:45
+* @see app/Http/Controllers/Settings/ClaudeAccountController.php:46
 * @route '/settings/claude-accounts'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -93,7 +93,7 @@ rotate.post = (args: { account: string | number | { id: string | number } } | [a
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountController::update
-* @see app/Http/Controllers/Settings/ClaudeAccountController.php:88
+* @see app/Http/Controllers/Settings/ClaudeAccountController.php:87
 * @route '/settings/claude-accounts/{account}'
 */
 export const update = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -108,7 +108,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountController::update
-* @see app/Http/Controllers/Settings/ClaudeAccountController.php:88
+* @see app/Http/Controllers/Settings/ClaudeAccountController.php:87
 * @route '/settings/claude-accounts/{account}'
 */
 update.url = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions) => {
@@ -141,7 +141,7 @@ update.url = (args: { account: string | number | { id: string | number } } | [ac
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountController::update
-* @see app/Http/Controllers/Settings/ClaudeAccountController.php:88
+* @see app/Http/Controllers/Settings/ClaudeAccountController.php:87
 * @route '/settings/claude-accounts/{account}'
 */
 update.patch = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -151,7 +151,7 @@ update.patch = (args: { account: string | number | { id: string | number } } | [
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountController::destroy
-* @see app/Http/Controllers/Settings/ClaudeAccountController.php:101
+* @see app/Http/Controllers/Settings/ClaudeAccountController.php:100
 * @route '/settings/claude-accounts/{account}'
 */
 export const destroy = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -166,7 +166,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountController::destroy
-* @see app/Http/Controllers/Settings/ClaudeAccountController.php:101
+* @see app/Http/Controllers/Settings/ClaudeAccountController.php:100
 * @route '/settings/claude-accounts/{account}'
 */
 destroy.url = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions) => {
@@ -199,7 +199,7 @@ destroy.url = (args: { account: string | number | { id: string | number } } | [a
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountController::destroy
-* @see app/Http/Controllers/Settings/ClaudeAccountController.php:101
+* @see app/Http/Controllers/Settings/ClaudeAccountController.php:100
 * @route '/settings/claude-accounts/{account}'
 */
 destroy.delete = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({

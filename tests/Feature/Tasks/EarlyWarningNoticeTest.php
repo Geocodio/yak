@@ -5,12 +5,12 @@ use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
-use Illuminate\Support\Facades\Cache;
+use App\Services\Remote\RemoteRead;
 use Illuminate\Support\Facades\Http;
 
 function grantAccess(Repository $repository, User $user, string $access = 'write'): void
 {
-    Cache::put("co-owner:write-access:{$repository->id}:{$user->github_id}", $access, now()->addMinutes(10));
+    RemoteRead::put("co-owner-write-access:{$repository->id}:{$user->github_id}", $access);
 }
 
 beforeEach(function () {

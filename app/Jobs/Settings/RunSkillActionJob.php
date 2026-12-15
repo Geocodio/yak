@@ -26,11 +26,13 @@ class RunSkillActionJob implements ShouldQueue
 {
     use Queueable, ReportsToActionRun;
 
-    public const MAX_SUFFIX = 48;
+    public const MAX_SUFFIX = 120;
 
     public int $tries = 1;
 
-    public int $timeout = 300;
+    public const TIMEOUT_SECONDS = 300;
+
+    public int $timeout = self::TIMEOUT_SECONDS;
 
     /**
      * @param  array<string, string|null>  $parameters
@@ -41,7 +43,7 @@ class RunSkillActionJob implements ShouldQueue
         public readonly int $actionRunId,
         public readonly bool $isQuiet = false,
     ) {
-        $this->onQueue('default');
+        $this->onQueue('yak-interactive');
     }
 
     /**
@@ -65,6 +67,7 @@ class RunSkillActionJob implements ShouldQueue
         try {
             $message = $this->perform($skills);
         } catch (ClaudeCliException $exception) {
+            // The message is the command's own error text, shown to the admin who runs the skills page.
             $this->isQuiet ? $this->finish(fn ($run) => $run->succeed()) : $this->finish(fn ($run) => $run->fail($exception->getMessage()));
 
             return;

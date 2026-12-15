@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\RetryExistingWorkController::__invoke
-* @see app/Http/Controllers/Threads/RetryExistingWorkController.php:18
+* @see app/Http/Controllers/Threads/RetryExistingWorkController.php:19
 * @route '/threads/{thread}/continue-work/retry'
 */
 const RetryExistingWorkController = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ RetryExistingWorkController.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\RetryExistingWorkController::__invoke
-* @see app/Http/Controllers/Threads/RetryExistingWorkController.php:18
+* @see app/Http/Controllers/Threads/RetryExistingWorkController.php:19
 * @route '/threads/{thread}/continue-work/retry'
 */
 RetryExistingWorkController.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ RetryExistingWorkController.url = (args: { thread: string | { public_id: string 
 
 /**
 * @see \App\Http\Controllers\Threads\RetryExistingWorkController::__invoke
-* @see app/Http/Controllers/Threads/RetryExistingWorkController.php:18
+* @see app/Http/Controllers/Threads/RetryExistingWorkController.php:19
 * @route '/threads/{thread}/continue-work/retry'
 */
 RetryExistingWorkController.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

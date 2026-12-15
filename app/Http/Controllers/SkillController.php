@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\Skills\InstallSkillRequest;
 use App\Jobs\Settings\RunSkillActionJob;
+use App\Models\ActionRun;
 use App\Services\Remote\ActionRuns;
 use App\Services\SkillsCatalog;
 use Carbon\Carbon;
@@ -107,8 +108,7 @@ class SkillController extends Controller
     private function queue(Request $request, string $action, array $parameters, ?string $name, bool $isQuiet = false): RedirectResponse
     {
         $user = $request->user() ?? abort(401);
-        $run = ActionRuns::start($user, RunSkillActionJob::runKind($action, $name), $user);
-        RunSkillActionJob::dispatch($action, $parameters, $run->id, $isQuiet);
+        ActionRuns::startAndDispatch($user, RunSkillActionJob::runKind($action, $name), $user, fn (ActionRun $run) => RunSkillActionJob::dispatch($action, $parameters, $run->id, $isQuiet));
 
         return back();
     }
