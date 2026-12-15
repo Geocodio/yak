@@ -346,9 +346,12 @@ private struct Harness {
             repo: "example/api", mode: "fix", repositories: [.init(repo: "example/web", role: "context")],
             claudeAccountId: 3, pullRequest: 7, branch: "topic", workTitle: "New hero")
         let copy = draft.replacing(model: "opus", effort: .high)
-        #expect(copy == NewThreadDraft(
-            repo: "example/api", mode: "fix", repositories: [.init(repo: "example/web", role: "context")],
-            claudeAccountId: 3, model: "opus", effort: .high, pullRequest: 7, branch: "topic", workTitle: "New hero"))
+        #expect(
+            copy
+                == NewThreadDraft(
+                    repo: "example/api", mode: "fix", repositories: [.init(repo: "example/web", role: "context")],
+                    claudeAccountId: 3, model: "opus", effort: .high, pullRequest: 7, branch: "topic",
+                    workTitle: "New hero"))
     }
 
     @Test func aQueuedAnswerLeavesTheOutbox() async throws {
@@ -379,7 +382,8 @@ private struct Harness {
 
     @Test func aRefusalKeepsTheReasonOfTheFieldAndOldFilesStillDecode() throws {
         let errors: JSONValue = .object(["repo": .array([.string("No access to this repository.")])])
-        let refused = APIError(status: 422, code: "validation_failed", message: "Not valid", details: ["errors": errors])
+        let refused = APIError(
+            status: 422, code: "validation_failed", message: "Not valid", details: ["errors": errors])
         #expect(
             OutboxRetryPolicy.decision(for: .server(refused), attempt: 1)
                 == .refuse(

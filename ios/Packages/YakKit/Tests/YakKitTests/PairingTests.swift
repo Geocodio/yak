@@ -215,7 +215,8 @@ private final class MemoryDefaults: KeyValueStore, @unchecked Sendable {
     func pollingSurvivesAGatewayError(status: Int) async throws {
         let harness = Harness([
             "device/token": [
-                .json(status, "<html>Bad Gateway</html>"), .json(status, #"{"error":"busy","message":"","details":{}}"#),
+                .json(status, "<html>Bad Gateway</html>"),
+                .json(status, #"{"error":"busy","message":"","details":{}}"#),
                 refusal("authorization_pending"), .json(200, pairOK),
             ],
             "me": [.json(200, meOK)],

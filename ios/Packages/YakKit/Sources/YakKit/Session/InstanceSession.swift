@@ -787,7 +787,11 @@ public actor InstanceSession {
         runningUnpair = task
         defer { runningUnpair = nil }
         // Cancelling the caller that started the unpair cancels its server call; a caller that only waits does not.
-        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+        return try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     private func unpairLocalFirstOnce() async throws -> Bool {

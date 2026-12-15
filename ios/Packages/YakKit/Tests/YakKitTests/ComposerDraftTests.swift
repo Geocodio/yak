@@ -42,7 +42,8 @@ struct ComposerDraftTests {
         let old = try JSONDecoder().decode(ComposerDraft.self, from: Data(#"{"text":"Hi","attachments":[]}"#.utf8))
         #expect(old.submittedDigest == nil && old.text == "Hi")
         let marked = ComposerDraft(
-            text: "Hi", model: nil, effort: nil, sendKey: UUID(), attachments: [], newThread: nil, submittedDigest: "abc")
+            text: "Hi", model: nil, effort: nil, sendKey: UUID(), attachments: [], newThread: nil,
+            submittedDigest: "abc")
         #expect(try JSONDecoder().decode(ComposerDraft.self, from: JSONEncoder().encode(marked)) == marked)
     }
 

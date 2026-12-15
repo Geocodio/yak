@@ -506,8 +506,8 @@ public actor Outbox {
     private func pump() {
         guard pauseState == nil, !isShutDown else { return }
         var seen: Set<String> = []
-        for item in stored where seen.insert(item.queueKey).inserted && item.state == .queued && !cancelling.contains(item.id)
-        {
+        for item in stored
+        where seen.insert(item.queueKey).inserted && item.state == .queued && !cancelling.contains(item.id) {
             start(item.id)
         }
     }
