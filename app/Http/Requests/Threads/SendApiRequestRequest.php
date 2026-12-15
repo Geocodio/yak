@@ -47,8 +47,7 @@ class SendApiRequestRequest extends FormRequest
     }
 
     /**
-     * The request's own app, or an app of the manifest. While the manifest is not cached any plain app name passes,
-     * and the send itself ends with a sentence when the app is not there.
+     * The request's own app, or an app of the manifest.
      */
     private function isKnownApp(mixed $thread, mixed $app): bool
     {
@@ -60,9 +59,7 @@ class SendApiRequestRequest extends FormRequest
             return true;
         }
 
-        $manifest = app(ThreadPreviewDevServer::class)->cachedManifest($thread);
-
-        return $manifest === null ? preg_match('/\A[a-z0-9]+(-[a-z0-9]+)*\z/', $app) === 1 : $manifest->app($app) !== null;
+        return app(ThreadPreviewDevServer::class)->declaresApp($thread, $app);
     }
 
     /**

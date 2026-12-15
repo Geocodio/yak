@@ -94,7 +94,7 @@ class ApiRequestCards
             ->whereIn('state', ['answered', 'failed', 'canceled'])
             ->whereHas('request', fn ($query) => $query->where('is_kept', true))
             ->select(['id', 'public_id', 'thread_api_request_id', 'thread_id', 'task_run_id', 'method', 'path', 'expected_status', 'state', 'status', 'content_type', 'body_bytes', 'is_body_cut', 'code_fingerprint', 'shown_paths'])
-            ->with('request:id,public_id,name');
+            ->with('request:id,public_id,name,app');
     }
 
     /**
@@ -122,6 +122,7 @@ class ApiRequestCards
             'requestId' => $request->public_id,
             'responseId' => $newest->public_id,
             'name' => $request->name,
+            'app' => $request->app,
             'method' => $newest->method,
             'path' => $newest->path,
             'expectedStatus' => $newest->expected_status,

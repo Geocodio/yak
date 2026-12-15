@@ -57,6 +57,13 @@ it('gives one card with a line per kept request of the turn', function (): void 
         ->and($card['lines'][2])->toMatchArray(['method' => 'GET', 'path' => '/v1/orders', 'expectedStatus' => 422, 'status' => 422, 'state' => 'answered', 'comparison' => null, 'earlierResponseId' => null]);
 });
 
+it('carries the app of each request on its line', function (): void {
+    $send = yakSend($this, 'Lists orders', 200, 200);
+    $send->request->update(['app' => 'storefront']);
+
+    expect(cardOf($this)['lines'][0]['app'])->toBe('storefront');
+});
+
 it('leaves hidden requests off the card', function (): void {
     yakSend($this, 'Lists orders', 200, 200);
     $hidden = yakSend($this, 'Explores', 200, 200);

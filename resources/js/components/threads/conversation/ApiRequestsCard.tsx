@@ -36,7 +36,7 @@ export function ApiRequestsCard({ card, threadId, missing = null }: { card: ApiR
                             {isDeleted ? (
                                 <div className="flex w-full items-center gap-2.5 px-3 py-2 text-muted" data-testid="api-requests-deleted">{head}</div>
                             ) : (
-                                <button type="button" className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left hover:bg-panel-2" onClick={() => open(line.requestId, line.responseId, threadId)}>
+                                <button type="button" className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left hover:bg-panel-2" onClick={() => open(line.requestId, line.responseId, threadId, line.app)}>
                                     {head}
                                 </button>
                             )}
@@ -48,7 +48,7 @@ export function ApiRequestsCard({ card, threadId, missing = null }: { card: ApiR
                                         <span key={shown.path} className="break-words font-mono text-[11.5px]" data-testid="api-requests-shown">{shownText(shown)}</span>
                                     ))}
                                     {line.comparison !== null && !isDeleted && (
-                                        <button type="button" className="w-fit cursor-pointer text-left text-body underline decoration-hair underline-offset-2" data-testid="api-requests-compare" onClick={() => open(line.requestId, line.responseId, threadId, line.earlierResponseId ?? undefined)}>
+                                        <button type="button" className="w-fit cursor-pointer text-left text-body underline decoration-hair underline-offset-2" data-testid="api-requests-compare" onClick={() => open(line.requestId, line.responseId, threadId, line.app, line.earlierResponseId ?? undefined)}>
                                             {comparisonText(line.comparison)}
                                         </button>
                                     )}
