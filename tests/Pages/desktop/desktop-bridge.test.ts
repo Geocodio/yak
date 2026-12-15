@@ -3,12 +3,19 @@ import { expect, test } from '../support/yak.ts';
 const fakeBridge = () => {
     const calls: string[] = [];
     let announce: (version: string) => void = () => {};
+    let shownCallback: (isShown: boolean) => void = () => {};
+    (window as unknown as { __shown: (isShown: boolean) => void }).__shown = (isShown) => shownCallback(isShown);
     (window as unknown as { __calls: string[]; __announce: (version: string) => void }).__calls = calls;
     (window as unknown as { __announce: (version: string) => void }).__announce = (version) => announce(version);
     (window as unknown as { yakDesktop: unknown }).yakDesktop = {
         version: '0.1.0',
         setTabStatus: (status: string) => calls.push(`status:${status}`),
         restartToUpdate: () => calls.push('restart'),
+        onShownChange: (callback: (isShown: boolean) => void) => {
+            shownCallback = callback;
+
+            return () => {};
+        },
         onUpdateReady: (callback: (version: string) => void) => {
             announce = callback;
 
@@ -73,4 +80,21 @@ test('a changed fragment on an open thread scrolls to the card, also when it is 
         window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     await expect(page.locator('#card-question')).toBeInViewport();
+});
+
+test('a tab the app reports as not shown leaves the thread after a minute, and joins again when shown', async ({ yak, page }) => {
+    const channel = 'presence-thread-presence.thread01';
+    const tellShown = (isShown: boolean) => page.evaluate((value) => (window as unknown as { __shown: (isShown: boolean) => void }).__shown(value), isShown);
+    await page.addInitScript(fakeBridge);
+    await yak.open('thread/live/team');
+    await expect.poll(() => yak.live.hasSubscriber(channel)).toBe(true);
+
+    await tellShown(false);
+    await page.clock.runFor(59_000);
+    expect(yak.live.hasSubscriber(channel)).toBe(true);
+    await page.clock.runFor(1_000);
+    await expect.poll(() => yak.live.hasSubscriber(channel)).toBe(false);
+
+    await tellShown(true);
+    await expect.poll(() => yak.live.hasSubscriber(channel)).toBe(true);
 });

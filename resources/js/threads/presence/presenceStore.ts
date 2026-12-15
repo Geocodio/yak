@@ -23,6 +23,8 @@ export function createThreadPresence(joinChannel: JoinChannel) {
     let rawMembers: PersonRef[] = [];
     let knownPeople: PersonRef[] = [];
     let snapshot: PresenceSnapshot = { threadId: null, members: [] };
+    let wantedThreadId: string | null = null;
+    let isAway = false;
     let current: { threadId: string; channel: PresenceChannelLike; leave: () => void; listening: Set<string> } | null = null;
     const listeners = new Set<() => void>();
     const handlers = new Map<string, Set<WhisperHandler>>();
@@ -63,47 +65,69 @@ export function createThreadPresence(joinChannel: JoinChannel) {
         rawMembers = [];
     };
 
+    const connect = (): void => {
+        leaveCurrent();
+
+        if (wantedThreadId === null) {
+            return;
+        }
+
+        const threadId = wantedThreadId;
+        const joined = isAway ? null : joinChannel(`thread-presence.${threadId}`);
+
+        if (joined !== null) {
+            const entry = { threadId, ...joined, listening: new Set<string>() };
+            current = entry;
+            joined.channel
+                .here((members) => {
+                    if (current === entry) {
+                        rawMembers = members;
+                        publish();
+                    }
+                })
+                .joining((member) => {
+                    if (current === entry) {
+                        rawMembers = [...rawMembers, member];
+                        publish();
+                    }
+                })
+                .leaving((member) => {
+                    if (current === entry) {
+                        rawMembers = rawMembers.filter((known) => known.id !== member.id);
+                        publish();
+                    }
+                });
+            handlers.forEach((_, name) => listenFor(name));
+        }
+
+        // Without a channel the snapshot still names the thread, with nobody in it.
+        snapshot = { threadId, members: [] };
+        listeners.forEach((listener) => listener());
+    };
+
     return {
         join(threadId: string): () => void {
-            leaveCurrent();
-            const joined = joinChannel(`thread-presence.${threadId}`);
-
-            if (joined !== null) {
-                const entry = { threadId, ...joined, listening: new Set<string>() };
-                current = entry;
-                joined.channel
-                    .here((members) => {
-                        if (current === entry) {
-                            rawMembers = members;
-                            publish();
-                        }
-                    })
-                    .joining((member) => {
-                        if (current === entry) {
-                            rawMembers = [...rawMembers, member];
-                            publish();
-                        }
-                    })
-                    .leaving((member) => {
-                        if (current === entry) {
-                            rawMembers = rawMembers.filter((known) => known.id !== member.id);
-                            publish();
-                        }
-                    });
-                handlers.forEach((_, name) => listenFor(name));
-            }
-
-            // Without a channel the snapshot still names the thread, with nobody in it.
-            snapshot = { threadId, members: [] };
-            listeners.forEach((listener) => listener());
+            wantedThreadId = threadId;
+            connect();
 
             return () => {
-                if (snapshot.threadId === threadId) {
+                if (wantedThreadId === threadId) {
+                    wantedThreadId = null;
                     leaveCurrent();
                     snapshot = { threadId: null, members: [] };
                     listeners.forEach((listener) => listener());
                 }
             };
+        },
+
+        /** A page that has been out of sight leaves the channel and joins again, with its whisper handlers, when it is back. */
+        setAway(away: boolean): void {
+            if (away === isAway) {
+                return;
+            }
+
+            isAway = away;
+            connect();
         },
 
         /** Forgets who is here while the socket is down; the channel's next `here` fills the list again. */

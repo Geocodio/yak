@@ -36,3 +36,8 @@ export function acceptTabStatus(sender: BridgeSender, raw: unknown): { tabId: nu
 export function withTabStatuses<Tab extends { id: number }>(tabs: Tab[], statuses: ReadonlyMap<number, TabStatus>): (Tab & { status: TabStatus })[] {
     return tabs.map((tab) => ({ ...tab, status: statuses.get(tab.id) ?? 'none' }));
 }
+
+/** Electron reports a tab's page as hidden whatever the window shows, so the shell says whether the person can see the tab: it is the active tab of a window that is shown and not minimized. */
+export function isTabShown(state: { isActive: boolean; isWindowVisible: boolean; isWindowMinimized: boolean }): boolean {
+    return state.isActive && state.isWindowVisible && !state.isWindowMinimized;
+}

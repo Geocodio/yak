@@ -4,6 +4,8 @@ import type { PersonRef } from '@/types/people';
 import type { SharedProps } from '@/types/shared';
 import type { ThreadData } from '@/types/threads';
 import { getEcho } from '../realtime/echo';
+import { desktopBridge } from '@/lib/desktop';
+import { bridgeVisibility, watchPageAway } from './pageAway';
 import { othersOf } from './people';
 import { createThreadPresence, type PresenceChannelLike, type PresenceSnapshot } from './presenceStore';
 
@@ -39,6 +41,19 @@ export function useJoinThreadPresence(threadId: string | null, knownPeople: Pers
     }, [stablePeople]);
 
     useEffect(() => (threadId === null ? undefined : threadPresence.join(threadId)), [threadId]);
+
+    // A page out of sight for a minute stops counting as viewing, so the server may notify the person.
+    // The Mac app's page always reports hidden, so the app says whether the tab is on screen.
+    useEffect(() => {
+        const bridge = desktopBridge();
+        const source = bridge === null ? null : bridgeVisibility(bridge);
+        const stopWatching = watchPageAway(source ?? document, (away) => threadPresence.setAway(away));
+
+        return () => {
+            stopWatching();
+            source?.stop();
+        };
+    }, []);
 }
 
 export function useThreadPresence(): PresenceSnapshot {

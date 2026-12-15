@@ -182,3 +182,40 @@ test('forgets everyone when the socket is down and fills again on here', () => {
 
     assert.deepEqual(ids(store), [1, 3]);
 });
+
+test('leaves while away and joins again with the whisper handlers once back', () => {
+    const fake = fakeJoin();
+    const store = createThreadPresence(fake.joinChannel);
+    const seen = [];
+    store.on('typing', (payload) => seen.push(payload));
+    store.join('a');
+    fake.channels[0].here([v(1), v(2)]);
+
+    store.setAway(true);
+    assert.deepEqual(fake.calls.left, ['thread-presence.a']);
+    assert.deepEqual(ids(store), []);
+    assert.equal(store.getSnapshot().threadId, 'a');
+
+    store.setAway(false);
+    assert.deepEqual(fake.calls.joined, ['thread-presence.a', 'thread-presence.a']);
+    fake.channels[1].here([v(1), v(2)]);
+    fake.channels[1].whispers.typing({ x: 1 }, { user_id: 2 });
+    assert.deepEqual(seen, [{ x: 1 }]);
+    assert.deepEqual(ids(store), [1, 2]);
+});
+
+test('a thread opened while away joins when the page is back, and leaving while away joins nothing', () => {
+    const fake = fakeJoin();
+    const store = createThreadPresence(fake.joinChannel);
+    store.setAway(true);
+    const leave = store.join('a');
+    assert.deepEqual(fake.calls.joined, []);
+
+    store.setAway(false);
+    assert.deepEqual(fake.calls.joined, ['thread-presence.a']);
+
+    leave();
+    store.setAway(true);
+    store.setAway(false);
+    assert.equal(fake.calls.joined.length, 1);
+});

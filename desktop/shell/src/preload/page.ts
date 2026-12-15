@@ -10,6 +10,13 @@ if (location.origin === argument('yak-origin')) {
         restartToUpdate: (): void => {
             if (navigator.userActivation.isActive) ipcRenderer.send('desktop:restart-to-update');
         },
+        /** Calls back with whether the person can see this tab, now and at every change; returns the unsubscribe. */
+        onShownChange(callback: (isShown: boolean) => void): () => void {
+            const listener = (_event: IpcRendererEvent, isShown: boolean): void => callback(isShown);
+            ipcRenderer.on('desktop:shown', listener);
+            void ipcRenderer.invoke('desktop:is-shown').then((isShown: boolean) => callback(isShown));
+            return () => ipcRenderer.removeListener('desktop:shown', listener);
+        },
         onUpdateReady(callback: (version: string) => void): () => void {
             const listener = (_event: IpcRendererEvent, version: string): void => callback(version);
             ipcRenderer.on('desktop:update-ready', listener);
