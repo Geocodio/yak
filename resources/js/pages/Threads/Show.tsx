@@ -49,6 +49,7 @@ import { panelLayout } from '@/threads/dock/panelLayout';
 import { isPanelFrameUrl, subThreadIdOfPanel, subThreadPanelId } from '@/threads/dock/panelFrame';
 import { PanelFrameBridge } from '@/threads/dock/PanelFrameBridge';
 import { canOpenBesideParent, OpenSubThreadContext, SubThreadPanel } from '@/threads/dock/SubThreadPanel';
+import { OpenApiRequestContext } from '@/threads/panels/preview/requests/OpenApiRequestContext';
 import { useViewportWidth } from '@/threads/dock/useViewportWidth';
 import { dockPanelsFor, type Panel, type PanelProps } from '@/threads/panels';
 import { AgentsProvider } from '@/threads/panels/agents/AgentsContext';
@@ -370,12 +371,6 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         selectDock('preview');
         setPhoneTab('preview');
     };
-    useEffect(() => {
-        const onOpen = (event: Event) => typeof (event as CustomEvent).detail === 'string' && openApiRequest((event as CustomEvent<string>).detail);
-        window.addEventListener('yak:open-api-request', onOpen);
-
-        return () => window.removeEventListener('yak:open-api-request', onOpen);
-    });
     /** Opens Preview on the running app at a page, on a note's pin. */
     const openRunningApp = (path: string, noteNumber: number, app: string | null = null) => {
         previewRequestCounter.current += 1;
@@ -635,6 +630,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
 
     return (
         <OpenSubThreadContext.Provider value={openSubThread}>
+        <OpenApiRequestContext.Provider value={openApiRequest}>
         <AgentsProvider threadId={thread.id} canDrive={canDrive} loaded={agents} live={liveAgents} liveChildren={liveChildren} selectedId={selectedAgentId} onSelect={setSelectedAgentId} openPanel={openAgentsPanel} openFullLog={openAgentLog}>
             <Head title={thread.title} />
             {isEmbed && <EmbedAgentsReporter />}
@@ -730,6 +726,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
                 <TeleportToComputerDialog thread={thread} teleport={teleport} open={isTeleportOpen} onClose={() => setIsTeleportOpen(false)} />
             )}
         </AgentsProvider>
+        </OpenApiRequestContext.Provider>
         </OpenSubThreadContext.Provider>
     );
 }

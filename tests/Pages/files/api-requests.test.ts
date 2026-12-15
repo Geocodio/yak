@@ -346,19 +346,6 @@ test('Enter in the name of a request renames it and sends nothing', async ({ yak
     expect(yak.sentTo('POST', list)).toHaveLength(1);
 });
 
-test('a card that opens another request while Requests is shown selects it', async ({ yak, page }) => {
-    await openRequests(yak, page);
-    await item(page, 'apireq01').click();
-    await expect(item(page, 'apireq01')).toHaveAttribute('aria-current', 'true');
-
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('yak:open-api-request', { detail: 'apireq03' })));
-    await expect(item(page, 'apireq03')).toHaveAttribute('aria-current', 'true');
-    await expect(value(page, 'min_accuracy')).toHaveValue('1.5');
-
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('yak:open-api-request', { detail: 'apireq02' })));
-    await expect(item(page, 'apireq02')).toHaveAttribute('aria-current', 'true');
-});
-
 test('the parts of a request are tabs that the arrow keys move between', async ({ yak, page }) => {
     await openRequests(yak, page);
     await item(page, 'apireq01').click();
