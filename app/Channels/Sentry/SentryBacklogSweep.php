@@ -34,6 +34,7 @@ class SentryBacklogSweep
 
         $remaining = $policy->values['dailyLimit'] - $this->intake->startedToday($repository);
         $started = 0;
+        $skipped = 0;
 
         try {
             $streams = $remaining > 0 ? $this->streams($repository, $policy) : [];
@@ -46,6 +47,8 @@ class SentryBacklogSweep
                     $remaining--;
                 } elseif (in_array($outcome, ['over_daily_limit', 'turned_off'], true)) {
                     $remaining = 0;
+                } elseif (in_array($outcome, ['duplicate', 'rejected'], true)) {
+                    $skipped++;
                 }
             }
         } catch (SentryApiException|ConnectionException $exception) {
@@ -59,11 +62,13 @@ class SentryBacklogSweep
                 ? "Checked the Sentry backlog of {$repository->slug} and started {$started} " . ($started === 1 ? 'thread' : 'threads') . ($remaining <= 0 ? '. The daily limit is used up, so the rest waits for the next day.' : '.')
                 : "Checked the Sentry backlog of {$repository->slug} and started no threads.",
             repo: $repository->slug,
-            metadata: ['started' => $started, 'dailyLimit' => $policy->values['dailyLimit']],
+            metadata: ['started' => $started, 'skipped' => $skipped, 'dailyLimit' => $policy->values['dailyLimit']],
         );
     }
 
     /**
+     * Filtered and already covered issues are skipped without an observation of their own, so a daily run does not repeat them.
+     *
      * @param  array<string, mixed>  $issue
      */
     private function start(Repository $repository, string $projectSlug, array $issue): string

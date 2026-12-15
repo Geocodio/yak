@@ -4,6 +4,7 @@ use App\Channels\Sentry\SentryAlertSync;
 use App\Channels\Sentry\SentryPolicy;
 use App\Enums\BuiltInAutomation;
 use App\Models\Observation;
+use App\Models\Repository;
 use App\Models\SentryAlert;
 use App\Services\Automations\BuiltInAutomations;
 use Illuminate\Support\Facades\Http;
@@ -139,3 +140,32 @@ it('leaves hand-made alerts alone when Yak has no alert of its own to put in the
 
     expect(sentrySent('DELETE', '/workflows/'))->toHaveCount(0);
 });
+
+it('deletes the alerts in Sentry when a repository is deleted', function () {
+    fakeSentryWorkflows();
+    $repository = linkedRepository();
+    app(SentryAlertSync::class)->sync($repository);
+
+    $repository->delete();
+
+    expect(sentrySent('DELETE', '/workflows/777/'))->toHaveCount(1)->and(SentryAlert::count())->toBe(0);
+});
+
+it('keeps one alert for a project that moves to another repository, whichever repository syncs first', function (bool $oldRepositoryFirst) {
+    fakeSentryWorkflows();
+    $old = linkedRepository();
+    app(SentryAlertSync::class)->sync($old);
+    $new = Repository::factory()->create();
+
+    $old->update(['sentry_projects' => null]);
+    $new->update(['sentry_projects' => ['backend']]);
+
+    foreach ($oldRepositoryFirst ? [$old, $new] : [$new, $old] as $repository) {
+        app(SentryAlertSync::class)->sync($repository->fresh());
+    }
+
+    $alert = SentryAlert::sole();
+    expect($alert->repository_id)->toBe($new->id)->and($alert->status)->toBe('active')
+        // Either the alert was re-pointed (one create in all) or replaced (one delete, one more create); never two alive.
+        ->and(count(sentrySent('POST', '/workflows/')) - count(sentrySent('DELETE', '/workflows/')))->toBe(1);
+})->with([true, false]);

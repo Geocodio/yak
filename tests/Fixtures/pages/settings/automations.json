@@ -138,7 +138,7 @@
         },
         "automations": [
             {
-                "id": "7s2ht3yd",
+                "id": "wbc88gq6",
                 "revision": "9b34cdb4988ab795819a01f068fc0c7dc90cbecb",
                 "name": "Weekly report",
                 "prompt": "Read the numbers and tell me what changed.",
@@ -188,7 +188,7 @@
                 "canEdit": true
             },
             {
-                "id": "z8zepvsa",
+                "id": "0ybbqyzx",
                 "revision": "2ae7b8314d06b2bcd6cec7b0e094eedb93981b1d",
                 "name": "A very long name for an automation that watches a number and tells the whole team",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -242,7 +242,7 @@
                 "canEdit": true
             },
             {
-                "id": "t50h8nk8",
+                "id": "e8me8pan",
                 "revision": "d9a10a87fecad523f80b48bf30e68f62e6c10a87",
                 "name": "Monday digest",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -287,14 +287,14 @@
                 "canEdit": true
             },
             {
-                "id": "8g450vpz",
+                "id": "8222k7za",
                 "name": "My review list",
                 "isActive": true,
                 "createdBy": "Priya Shah",
                 "isNameOnly": true
             },
             {
-                "id": "57kyzr3j",
+                "id": "nzxyczeb",
                 "revision": "2962f50c49ab980c009cec841c6bf5ce5a999fe1",
                 "name": "Stuck issues",
                 "prompt": "Find my issues that had no update for 5 days.",
@@ -378,14 +378,14 @@
                         "state": "result",
                         "headline": "PR #482: Pin the Node version in the build job",
                         "at": "2026-03-02T09:30:00+00:00",
-                        "threadId": "z3p0czwm"
+                        "threadId": "b6sh15y6"
                     },
                     {
                         "id": 1,
                         "state": "quiet",
                         "headline": "No PR: Fix the cache key of the lint job",
                         "at": "2026-03-02T09:30:00+00:00",
-                        "threadId": "44aaxbda"
+                        "threadId": "dfj1vsr8"
                     }
                 ],
                 "lastResult": {
@@ -393,9 +393,11 @@
                     "state": "result",
                     "headline": "PR #482: Pin the Node version in the build job",
                     "at": "2026-03-02T09:30:00+00:00",
-                    "threadId": "z3p0czwm"
+                    "threadId": "b6sh15y6"
                 },
-                "canEdit": true
+                "canEdit": true,
+                "sentryPolicy": null,
+                "sentryAlertSummary": null
             },
             {
                 "id": "flaky-test",
@@ -422,7 +424,9 @@
                 ],
                 "runs": [],
                 "lastResult": null,
-                "canEdit": true
+                "canEdit": true,
+                "sentryPolicy": null,
+                "sentryAlertSummary": null
             },
             {
                 "id": "sentry",
@@ -440,7 +444,20 @@
                 "repositories": [],
                 "runs": [],
                 "lastResult": null,
-                "canEdit": true
+                "canEdit": true,
+                "sentryPolicy": {
+                    "minimumLevel": "error",
+                    "eventCount": 5,
+                    "window": "1d",
+                    "dailyLimit": 5,
+                    "includeBacklog": true
+                },
+                "sentryAlertSummary": {
+                    "activeCount": 0,
+                    "failedCount": 0,
+                    "repositoryCount": 0,
+                    "isConfigured": false
+                }
             },
             {
                 "id": "preview-repair",
@@ -458,7 +475,9 @@
                 "repositories": [],
                 "runs": [],
                 "lastResult": null,
-                "canEdit": true
+                "canEdit": true,
+                "sentryPolicy": null,
+                "sentryAlertSummary": null
             }
         ],
         "picker": {
@@ -608,7 +627,7 @@
         "callUrl": null
     },
     "url": "/automations",
-    "version": "41d0ee6c2c80c6389e9a481f126241e0",
+    "version": "8cacf2aabcd952767bc4a61817bc8a68",
     "sharedProps": [
         "errors",
         "auth",

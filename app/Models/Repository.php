@@ -6,6 +6,7 @@ use App\DataTransferObjects\RepositorySettings;
 use App\Enums\GitHubVisibility;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Jobs\DeleteSentryWorkflowsJob;
 use App\Jobs\RemoveDatasetDataJob;
 use App\Services\RepositoryConfig;
 use App\Services\Tasks\TaskActions;
@@ -143,6 +144,13 @@ class Repository extends Model
 
         static::deleting(function (self $repository): void {
             $repository->load('dataset.versions');
+
+            // The alert rows cascade away with the repository, so the job carries the workflow ids.
+            $workflowIds = $repository->sentryAlerts()->whereNotNull('workflow_id')->get()->map(fn (SentryAlert $alert): string => (string) $alert->workflow_id)->values()->all();
+
+            if ($workflowIds !== []) {
+                DeleteSentryWorkflowsJob::dispatch(array_values($workflowIds))->afterCommit();
+            }
         });
 
         static::deleted(function (self $repository): void {

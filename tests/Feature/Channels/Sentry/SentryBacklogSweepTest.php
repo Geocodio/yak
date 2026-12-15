@@ -117,3 +117,34 @@ it('sweeps every linked repository from the scheduled job', function () {
 
     expect(YakTask::where('source', 'sentry')->count())->toBe(1);
 });
+
+it('skips filtered and covered issues without an observation of their own and counts them in the sweep', function () {
+    YakTask::factory()->create(['source' => 'sentry', 'repo' => $this->repository->slug, 'external_id' => '1']);
+    $this->repository->update(['sentry_policy' => ['dailyLimit' => 5]]);
+    $csp = backlogIssue('2', 40, 'Blocked by CSP');
+    $csp['culprit'] = 'script-src-elem';
+    fakeBacklog(['11' => [backlogIssue('1', 50), $csp, backlogIssue('3', 5)], '12' => []]);
+
+    app(SentryBacklogSweep::class)->sweep($this->repository);
+
+    expect(YakTask::where('source', 'sentry')->pluck('external_id')->sort()->values()->all())->toBe(['1', '3'])
+        ->and(Observation::whereIn('kind', ['sentry.duplicate', 'sentry.csp_violation'])->count())->toBe(0)
+        ->and(Observation::where('kind', 'sentry.backlog_swept')->sole()->metadata['skipped'])->toBe(2);
+});
+
+it('starts a thread for an issue whose latest event has no stack trace', function () {
+    $this->repository->update(['sentry_policy' => ['dailyLimit' => 1]]);
+    Http::fake(function (Request $request) {
+        $url = $request->url();
+
+        return match (true) {
+            str_contains($url, '/projects/') => Http::response([['id' => '11', 'slug' => 'backend', 'name' => 'Backend']]),
+            str_contains($url, '/events/latest/') => Http::response(['entries' => [['type' => 'message', 'data' => []], ['type' => 'csp', 'data' => []], ['type' => 'request', 'data' => []]]]),
+            default => Http::response([backlogIssue('1', 50)]),
+        };
+    });
+
+    app(SentryBacklogSweep::class)->sweep($this->repository);
+
+    expect(YakTask::where('external_id', '1')->sole()->description)->not->toContain('Stacktrace');
+});
