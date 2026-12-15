@@ -5,8 +5,7 @@ const HIDDEN_BEFORE_INSTALL_MS = 24 * 60 * 60 * 1000;
 const IDLE_BEFORE_INSTALL_SECONDS = 600;
 const CHECK_INTERVAL_MS = 10 * 60 * 1000;
 
-export const AFTER_UPDATE_ARGUMENT = '--yak-after-update';
-const MARKER_FILE = 'after-update';
+export type UpdateMarker = 'after-update' | 'quit-after-update';
 const MARKER_MAX_AGE_MS = 2 * 60 * 1000;
 
 /** The start after an idle install keeps the window hidden only until the first show that is not required; an error or onboarding clears it. */
@@ -21,27 +20,33 @@ export function decideIdleInstall(options: { updateReadyAt: number | null; windo
     return options.now - options.windowHiddenSince >= HIDDEN_BEFORE_INSTALL_MS && options.systemIdleSeconds >= IDLE_BEFORE_INSTALL_SECONDS;
 }
 
-/** quitAndInstall cannot carry relaunch arguments, so the install leaves a marker in userData for the next start. */
-export function writeAfterUpdateMarker(userDataPath: string, now: number = Date.now()): void {
+/**
+ * quitAndInstall cannot carry relaunch arguments, so an install leaves a marker in userData for the next start:
+ * 'after-update' follows an idle install (the window stays hidden), 'quit-after-update' follows the person's own quit
+ * (Yak Quick starts again and the app quits at once).
+ */
+export function writeUpdateMarker(userDataPath: string, kind: UpdateMarker, now: number = Date.now()): void {
     try {
-        fs.writeFileSync(path.join(userDataPath, MARKER_FILE), String(now));
+        fs.writeFileSync(path.join(userDataPath, kind), String(now));
     } catch {
         // A marker that cannot be written only means the window shows after the update.
     }
 }
 
-/** True when this start follows an idle install, by marker or relaunch argument; the marker is deleted so it counts once. */
-export function consumeAfterUpdateMarker(userDataPath: string, argv: string[], now: number = Date.now()): boolean {
-    const markerPath = path.join(userDataPath, MARKER_FILE);
-    let isFresh = false;
-    try {
-        const writtenAt = Number(fs.readFileSync(markerPath, 'utf8'));
-        isFresh = now - writtenAt >= 0 && now - writtenAt <= MARKER_MAX_AGE_MS;
-        fs.rmSync(markerPath, { force: true });
-    } catch {
-        // No marker, or one that cannot be read.
+/** The fresh marker of this start, if any; every marker file is deleted so it counts once. A quit marker wins over an idle one. */
+export function consumeUpdateMarker(userDataPath: string, now: number = Date.now()): UpdateMarker | null {
+    let found: UpdateMarker | null = null;
+    for (const kind of ['after-update', 'quit-after-update'] as const) {
+        const markerPath = path.join(userDataPath, kind);
+        try {
+            const writtenAt = Number(fs.readFileSync(markerPath, 'utf8'));
+            fs.rmSync(markerPath, { force: true });
+            if (now - writtenAt >= 0 && now - writtenAt <= MARKER_MAX_AGE_MS && found !== 'quit-after-update') found = kind;
+        } catch {
+            // No marker, or one that cannot be read.
+        }
     }
-    return isFresh || argv.includes(AFTER_UPDATE_ARGUMENT);
+    return found;
 }
 
 export type IdleInstallWatcher = { updateReady(): void; windowShown(): void; windowHidden(): void; stop(): void };

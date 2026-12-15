@@ -49,6 +49,21 @@ export class QuitGuard {
     }
 }
 
+/** An install that has not quit the app after this long has failed. */
+export const INSTALL_QUIT_TIMEOUT_MS = 60_000;
+
+/** Runs the restart; `recover` runs when it throws or when the app is still running after a minute. */
+export function startInstall(restart: () => void, recover: () => void): void {
+    const timer = setTimeout(recover, INSTALL_QUIT_TIMEOUT_MS);
+    try {
+        restart();
+    } catch (error) {
+        clearTimeout(timer);
+        recover();
+        throw error;
+    }
+}
+
 /** The installer closes every window before before-quit fires, so the app is marked as quitting before it runs. */
 export async function restartToUpdate(options: {
     isAllowed: boolean;
@@ -57,6 +72,8 @@ export async function restartToUpdate(options: {
     restart: () => void;
     /** Checked again after the preparation; false skips the restart. */
     isStillAllowed?: () => boolean;
+    /** Runs when the install is called off or fails, to undo the preparation (Yak Quick runs again, the preparation is forgotten). */
+    recover?: () => void;
 }): Promise<void> {
     if (!options.isAllowed) return;
     options.guard.prepareToQuit();
@@ -64,16 +81,21 @@ export async function restartToUpdate(options: {
         await options.prepareUpdateInstall();
     } catch (error) {
         options.guard.cancelQuit();
+        options.recover?.();
         throw error;
     }
     if (options.isStillAllowed?.() === false) {
         options.guard.cancelQuit();
+        options.recover?.();
         return;
     }
-    options.restart();
+    startInstall(options.restart, () => {
+        options.guard.cancelQuit();
+        options.recover?.();
+    });
 }
 
-/** A downloaded update installs on quit, so the first quit waits for the preparation and quits again; later quits go through. */
-export function decideBeforeQuit(options: { isUpdateReady: boolean; isUpdatePrepared: boolean }): 'prepare-then-quit' | 'quit' {
-    return options.isUpdateReady && !options.isUpdatePrepared ? 'prepare-then-quit' : 'quit';
+/** A quit with an update waiting prepares, then installs with quitAndInstall so the app relaunches; later quits go through. */
+export function decideBeforeQuit(options: { isUpdateReady: boolean; isUpdatePrepared: boolean }): 'prepare-then-install' | 'quit' {
+    return options.isUpdateReady && !options.isUpdatePrepared ? 'prepare-then-install' : 'quit';
 }

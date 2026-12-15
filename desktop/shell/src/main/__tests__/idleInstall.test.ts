@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { decideKeptHidden, consumeAfterUpdateMarker, decideIdleInstall, startIdleInstallWatcher, writeAfterUpdateMarker } from '../idleInstall';
+import { decideKeptHidden, consumeUpdateMarker, decideIdleInstall, startIdleInstallWatcher, writeUpdateMarker } from '../idleInstall';
 
 const HOUR = 60 * 60 * 1000;
 const now = 100 * HOUR;
@@ -23,25 +23,33 @@ describe('after update marker', () => {
     });
     afterEach(() => fs.rmSync(directory, { recursive: true, force: true }));
 
-    it('keepsTheWindowHiddenOnceAndDeletesTheMarker', () => {
-        writeAfterUpdateMarker(directory);
-        expect(consumeAfterUpdateMarker(directory, [])).toBe(true);
-        expect(consumeAfterUpdateMarker(directory, [])).toBe(false);
+    it('reportsTheMarkerOnceAndDeletesIt', () => {
+        writeUpdateMarker(directory, 'after-update');
+        expect(consumeUpdateMarker(directory)).toBe('after-update');
+        expect(consumeUpdateMarker(directory)).toBeNull();
     });
-    it('keepsTheWindowHiddenWithTheRelaunchArgument', () => {
-        expect(consumeAfterUpdateMarker(directory, ['Yak', '--yak-after-update'])).toBe(true);
+    it('tellsTheQuitMarkerApart', () => {
+        writeUpdateMarker(directory, 'quit-after-update');
+        expect(consumeUpdateMarker(directory)).toBe('quit-after-update');
+        expect(fs.readdirSync(directory)).toEqual([]);
+    });
+    it('prefersTheQuitMarkerAndDeletesBoth', () => {
+        writeUpdateMarker(directory, 'after-update');
+        writeUpdateMarker(directory, 'quit-after-update');
+        expect(consumeUpdateMarker(directory)).toBe('quit-after-update');
+        expect(fs.readdirSync(directory)).toEqual([]);
     });
     it('ignoresAMarkerOlderThanTwoMinutes', () => {
-        writeAfterUpdateMarker(directory, 1000);
-        expect(consumeAfterUpdateMarker(directory, [], 1000 + 2 * 60 * 1000 + 1)).toBe(false);
+        writeUpdateMarker(directory, 'quit-after-update', 1000);
+        expect(consumeUpdateMarker(directory, 1000 + 2 * 60 * 1000 + 1)).toBeNull();
         expect(fs.readdirSync(directory)).toEqual([]);
     });
     it('usesAMarkerFromTheLastTwoMinutes', () => {
-        writeAfterUpdateMarker(directory, 1000);
-        expect(consumeAfterUpdateMarker(directory, [], 1000 + 60 * 1000)).toBe(true);
+        writeUpdateMarker(directory, 'after-update', 1000);
+        expect(consumeUpdateMarker(directory, 1000 + 60 * 1000)).toBe('after-update');
     });
-    it('neverThrowsWhenTheMarkerCannotBeWritten', () => expect(() => writeAfterUpdateMarker(path.join(directory, 'missing', 'deeper'))).not.toThrow());
-    it('startsNormallyWithNeither', () => expect(consumeAfterUpdateMarker(directory, ['Yak'])).toBe(false));
+    it('neverThrowsWhenTheMarkerCannotBeWritten', () => expect(() => writeUpdateMarker(path.join(directory, 'missing', 'deeper'), 'after-update')).not.toThrow());
+    it('startsNormallyWithNoMarker', () => expect(consumeUpdateMarker(directory)).toBeNull());
 });
 
 describe('startIdleInstallWatcher', () => {

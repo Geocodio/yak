@@ -24,8 +24,8 @@ hadOffered="untouched"
 cleanup() {
     [ -n "$serverPid" ] && kill "$serverPid" 2>/dev/null
     [ -n "$appPid" ] && kill "$appPid" 2>/dev/null
-    # The updated app relaunches itself and starts its own Yak Quick, both from the temporary
-    # folder and both outliving the first app: stop everything that runs from there until
+    # Squirrel installs on quit and does not relaunch the app (only quitAndInstall does), yet a late
+    # Yak Quick or a relaunched copy can still run from the temporary folder and outlive the first app: stop everything that runs from there until
     # nothing is left, so no late Yak Quick registers a login item after the default is reset.
     for _ in $(seq 1 20); do
         leftover=$(pgrep -f "$work/" 2>/dev/null)

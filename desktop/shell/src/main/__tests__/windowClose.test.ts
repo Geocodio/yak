@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { decideBeforeQuit, decideShowWindow, decideWindowClose, decideWindowVisibility, QuitGuard, restartToUpdate } from '../windowClose';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { decideBeforeQuit, decideShowWindow, decideWindowClose, decideWindowVisibility, QuitGuard, restartToUpdate, startInstall } from '../windowClose';
 
 it('hides the window on macOS unless the app is quitting', () => {
     expect(decideWindowClose(false, 'darwin')).toBe('hide');
@@ -58,7 +58,7 @@ describe('restartToUpdate after the preparation', () => {
 
 describe('quit edge cases', () => {
     it('decidesWhetherTheFirstQuitWaitsForTheUpdatePreparation', () => {
-        expect(decideBeforeQuit({ isUpdateReady: true, isUpdatePrepared: false })).toBe('prepare-then-quit');
+        expect(decideBeforeQuit({ isUpdateReady: true, isUpdatePrepared: false })).toBe('prepare-then-install');
         expect(decideBeforeQuit({ isUpdateReady: true, isUpdatePrepared: true })).toBe('quit');
         expect(decideBeforeQuit({ isUpdateReady: false, isUpdatePrepared: false })).toBe('quit');
     });
@@ -81,5 +81,50 @@ describe('quit edge cases', () => {
             restartToUpdate({ isAllowed: true, guard, prepareUpdateInstall: async () => Promise.reject(new Error('boom')), restart: vi.fn() }),
         ).rejects.toThrow('boom');
         expect(guard.closeDecision('darwin')).toBe('hide');
+    });
+});
+
+describe('a failed or called-off install', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('recoversWhenTheInstallIsCalledOff', async () => {
+        const recover = vi.fn();
+        await restartToUpdate({ isAllowed: true, guard: new QuitGuard(() => {}), prepareUpdateInstall: async () => {}, restart: vi.fn(), isStillAllowed: () => false, recover });
+        expect(recover).toHaveBeenCalledTimes(1);
+    });
+
+    it('recoversWhenThePreparationFails', async () => {
+        const recover = vi.fn();
+        await expect(
+            restartToUpdate({ isAllowed: true, guard: new QuitGuard(() => {}), prepareUpdateInstall: async () => Promise.reject(new Error('boom')), restart: vi.fn(), recover }),
+        ).rejects.toThrow('boom');
+        expect(recover).toHaveBeenCalledTimes(1);
+    });
+
+    it('recoversWhenTheAppHasNotQuitAfterAMinute', async () => {
+        const recover = vi.fn();
+        const guard = new QuitGuard(() => {});
+        await restartToUpdate({ isAllowed: true, guard, prepareUpdateInstall: async () => {}, restart: vi.fn(), recover });
+        vi.advanceTimersByTime(59_999);
+        expect(recover).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(recover).toHaveBeenCalledTimes(1);
+        expect(guard.closeDecision('darwin')).toBe('hide');
+    });
+
+    it('keepsAQuitThePersonStartedWhenRecovering', async () => {
+        const guard = new QuitGuard(() => {});
+        await restartToUpdate({ isAllowed: true, guard, prepareUpdateInstall: async () => guard.quitStarted(), restart: vi.fn(), recover: vi.fn() });
+        vi.advanceTimersByTime(60_000);
+        expect(guard.closeDecision('darwin')).toBe('close');
+    });
+
+    it('recoversWhenTheRestartThrows', () => {
+        const recover = vi.fn();
+        expect(() => startInstall(() => { throw new Error('no'); }, recover)).toThrow('no');
+        expect(recover).toHaveBeenCalledTimes(1);
+        vi.advanceTimersByTime(60_000);
+        expect(recover).toHaveBeenCalledTimes(1);
     });
 });

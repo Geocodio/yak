@@ -6,9 +6,9 @@ import { InstallationSet } from './installations/InstallationSet';
 import { InstallationsController } from './installations/InstallationsController';
 import { HtmlFullscreen } from './htmlFullscreen';
 import { decideFullscreenLayout } from './fullscreenLayout';
-import { decideKeptHidden, startIdleInstallWatcher, writeAfterUpdateMarker } from './idleInstall';
+import { consumeUpdateMarker, decideKeptHidden, startIdleInstallWatcher, writeUpdateMarker } from './idleInstall';
 import { prepareUpdateInstall } from './updater';
-import { decideBeforeQuit, decideShowWindow, decideWindowVisibility, QuitGuard, restartToUpdate } from './windowClose';
+import { decideBeforeQuit, decideShowWindow, decideWindowVisibility, QuitGuard, restartToUpdate, startInstall } from './windowClose';
 import { LoadWatcher } from './connection/LoadWatcher';
 import { decideCrash } from './connection/retrySchedule';
 import { handleNoticeAction, Notices } from './notices/Notices';
@@ -297,18 +297,38 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         clearTimeout(saveTimer);
         saveNow();
     });
-    // A downloaded update installs when the app quits, so Yak Quick is asked to save and quit first; the quit resumes after.
+    // A downloaded update installs through quitAndInstall, so Yak Quick is asked to save and quit first.
     let updatePreparation: Promise<void> | null = null;
     let isUpdatePrepared = false;
     async function prepareForUpdate(): Promise<void> {
-        await (updatePreparation ??= prepareUpdateInstall(quickLink));
+        try {
+            await (updatePreparation ??= prepareUpdateInstall(quickLink));
+        } catch (error) {
+            updatePreparation = null;
+            throw error;
+        }
         isUpdatePrepared = true;
+    }
+    // An install that was called off or never quit the app leaves Yak Quick running again and the preparation forgotten.
+    function recoverFromInstall(): void {
+        updatePreparation = null;
+        isUpdatePrepared = false;
+        consumeUpdateMarker(app.getPath('userData'));
+        quitGuard.cancelQuit();
+        void ensureQuickRunning(quickLink, options.startQuick).catch(() => {});
     }
     app.on('before-quit', (event) => {
         quitGuard.quitStarted();
-        if (decideBeforeQuit({ isUpdateReady: updateReadyVersion !== null, isUpdatePrepared }) === 'prepare-then-quit') {
+        if (decideBeforeQuit({ isUpdateReady: updateReadyVersion !== null, isUpdatePrepared }) === 'prepare-then-install') {
             event.preventDefault();
-            void prepareForUpdate().then(() => app.quit());
+            // A Yak Quick that does not answer must not swallow the person's quit; its quit marker brings it back after the install.
+            void prepareForUpdate()
+                .catch(() => {})
+                .then(() => {
+                    isUpdatePrepared = true;
+                    writeUpdateMarker(app.getPath('userData'), 'quit-after-update');
+                    startInstall(options.restartToUpdate, recoverFromInstall);
+                });
         }
     });
     const idleInstall = startIdleInstallWatcher({
@@ -320,8 +340,9 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
                 prepareUpdateInstall: prepareForUpdate,
                 // The person may have opened the window while Yak Quick was saving; then the install waits for a later check.
                 isStillAllowed: () => !window.isDestroyed() && !window.isVisible(),
+                recover: recoverFromInstall,
                 restart: () => {
-                    writeAfterUpdateMarker(app.getPath('userData'));
+                    writeUpdateMarker(app.getPath('userData'), 'after-update');
                     options.restartToUpdate();
                 },
             }),
@@ -536,6 +557,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             isAllowed: isBridgeSender(senderOf(event)) && updateReadyVersion !== null,
             guard: quitGuard,
             prepareUpdateInstall: prepareForUpdate,
+            recover: recoverFromInstall,
             restart: options.restartToUpdate,
         });
     });
