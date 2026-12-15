@@ -198,6 +198,6 @@ describe('signed pull request images', function () {
         $this->actingAs($this->user)->get(route('tasks.pr-images.show', [$this->reviewTask, MEDIA_PR_ASSET]))->assertOk();
 
         expect($recorded['https://api.github.com/markdown']['timeout'] ?? null)->not->toBe(3)
-            ->and(collect($recorded)->last()['timeout'])->toBe(15);
+            ->and(collect($recorded)->last()['timeout'])->toBe(8);
     });
 });
