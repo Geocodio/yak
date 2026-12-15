@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Artisan;
 return new class extends Migration
 {
     /**
-     * Links the ticket of every open Linear-started thread, so those threads keep getting updates. Running it again
+     * Links the ticket of every Linear-started thread, open or closed, so a prompt in a ticket's session always reaches its thread. Running it again
      * leaves the rows as they are.
      */
     public function up(): void

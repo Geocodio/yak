@@ -37,6 +37,7 @@ use App\Services\ResponsiblePersonResolver;
 use App\Services\TaskLogger;
 use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Threads\PublicRepos\PublicRepoSentence;
+use App\Services\Threads\ThreadAccess;
 use App\Services\YakPersonality;
 use App\Support\ChannelCard;
 use Illuminate\Http\JsonResponse;
@@ -432,7 +433,17 @@ class WebhookController extends Controller
     {
         $row = ThreadLinearIssue::query()->where('agent_session_id', $sessionId)->first();
 
-        return $row?->thread->tasks()->withoutGlobalScopes()->latest('id')->first();
+        return $row?->threadOrFail()->tasks()->withoutGlobalScopes()->latest('id')->first();
+    }
+
+    /**
+     * Whether the person may steer the task's thread. A task without a thread has no access rules to apply.
+     */
+    private function mayDrive(User $actor, YakTask $task): bool
+    {
+        $thread = $task->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($task->thread_id);
+
+        return $thread === null || app(ThreadAccess::class)->canDrive($actor, $thread);
     }
 
     /**
@@ -507,7 +518,17 @@ class WebhookController extends Controller
             return $this->refuseUnknownPerson($sessionId);
         }
 
-        $task = $this->headTaskOfSession($sessionId) ?? YakTask::where('linear_agent_session_id', $sessionId)->latest()->first();
+        $task = $this->headTaskOfSession($sessionId);
+
+        if ($task === null) {
+            // A thread the ticket started before tickets were linked has no row yet: the starting task links it now.
+            $task = YakTask::where('linear_agent_session_id', $sessionId)->latest()->first();
+
+            if ($task !== null) {
+                $this->linkStartingIssue($task, (array) json_decode((string) $task->context, true));
+                $task = $this->headTaskOfSession($sessionId) ?? $task;
+            }
+        }
 
         if ($task === null) {
             app(NotificationDriver::class)->postAgentActivity(
@@ -517,6 +538,16 @@ class WebhookController extends Controller
             );
 
             return response()->json(['ok' => true]);
+        }
+
+        if (! $this->mayDrive($actor, $task)) {
+            app(NotificationDriver::class)->postAgentActivity(
+                $sessionId,
+                type: 'response',
+                body: "You don't have access to this thread in Yak, so I can't take instructions from you here. Ask someone on the thread to add you.",
+            );
+
+            return response()->json(['ok' => true, 'skipped' => 'no thread access']);
         }
 
         // Immediate ack within the 10-second SLA — use same personality

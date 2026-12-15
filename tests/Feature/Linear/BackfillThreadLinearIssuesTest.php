@@ -19,18 +19,18 @@ function linearTaskOn(Thread $thread, string $issueId): void
     ]);
 }
 
-it('backfills open Linear threads and skips closed ones', function () {
+it('backfills open and closed Linear threads, and counts only new rows', function () {
     $open = Thread::factory()->create();
     $closed = Thread::factory()->closed()->create();
     linearTaskOn($open, 'issue-open');
     linearTaskOn($closed, 'issue-closed');
 
-    $this->artisan('yak:backfill-thread-linear-issues')->assertSuccessful();
-    $this->artisan('yak:backfill-thread-linear-issues')->assertSuccessful();
+    $this->artisan('yak:backfill-thread-linear-issues')->expectsOutputToContain('Linked 2 Linear tickets.')->assertSuccessful();
+    $this->artisan('yak:backfill-thread-linear-issues')->expectsOutputToContain('Linked 0 Linear tickets.')->assertSuccessful();
 
-    $row = ThreadLinearIssue::query()->sole();
+    $row = ThreadLinearIssue::query()->where('thread_id', $open->id)->sole();
 
-    expect($row->thread_id)->toBe($open->id)
+    expect(ThreadLinearIssue::query()->where('thread_id', $closed->id)->count())->toBe(1)
         ->and($row->linear_issue_id)->toBe('issue-open')
         ->and($row->identifier)->toBe('ENG-1')
         ->and($row->title)->toBe('Fix auth')

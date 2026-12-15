@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\DataTransferObjects\LinearIssueSnapshot;
-use App\Enums\ThreadStatus;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Linear\ThreadLinearIssues;
@@ -12,7 +11,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('yak:backfill-thread-linear-issues')]
-#[Description('Link the Linear ticket that started each open Linear thread')]
+#[Description('Link the Linear ticket that started each Linear thread, open or closed')]
 class BackfillThreadLinearIssues extends Command
 {
     public function handle(ThreadLinearIssues $links): int
@@ -21,7 +20,6 @@ class BackfillThreadLinearIssues extends Command
 
         Thread::query()
             ->withoutGlobalScopes()
-            ->where('status', ThreadStatus::Open)
             ->whereHas('tasks', fn ($tasks) => $tasks->withoutGlobalScopes()->where('source', 'linear'))
             ->each(function (Thread $thread) use ($links, &$count): void {
                 $task = $thread->tasks()->withoutGlobalScopes()->where('source', 'linear')->orderBy('id')->first();
@@ -31,13 +29,13 @@ class BackfillThreadLinearIssues extends Command
                     return;
                 }
 
-                $links->link($thread, new LinearIssueSnapshot(
+                $row = $links->link($thread, new LinearIssueSnapshot(
                     id: (string) $context['linear_issue_id'],
                     identifier: (string) ($context['linear_issue_identifier'] ?? ''),
                     title: (string) ($context['title'] ?? ''),
                     url: (string) ($context['linear_issue_url'] ?? ''),
                 ), 'started_thread', null, $this->headSessionId($thread));
-                $count++;
+                $count += $row->wasRecentlyCreated ? 1 : 0;
             });
 
         $this->components->info("Linked {$count} Linear tickets.");
