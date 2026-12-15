@@ -15,10 +15,6 @@ export type FoldOptions = {
     lastReadSequence: number | null;
     /** The items the person opened, or that the address names. */
     openKeys: ReadonlySet<string>;
-    /** The newest reply, which keeps its conclusion on screen. */
-    newestReplyKey: string | null;
-    /** The reply to the newest request, when later turns replied after it; it keeps its conclusion too. */
-    requestReplyKey?: string | null;
     runs?: ReadonlyArray<Run>;
     /** The turns the person watched: their steps stay one line while the turn runs and after it ends. */
     watched?: ReadonlyArray<WatchedRange>;
@@ -40,14 +36,14 @@ const runKeyOf = (runs: ReadonlyArray<Run>, sequence: number): string => runOfRe
 /**
  * Folds what the person has already seen, so a long thread reads as its requests and answers:
  * - the steps of a turn, with the short words between them, become one `steps` item; the words that end the turn stay;
- * - the newest reply and the reply to the newest request keep their conclusion, an older long reply becomes one line;
+ * - a long reply keeps its opening paragraph, with "Show all" for the rest, so a reply never collapses to one line;
  * - briefs sent together, and a report with the line about it, become one row.
  * Nothing after the read position folds, except the steps of a turn the person watches: they are one line with the live
  * step. People, comments, decisions, questions, reports and stopped replies never fold.
  * An item keeps its key and the sequence of its first event, so everything placed by sequence keeps its place.
  */
 export function foldConversation(entries: ConversationEntry[], options: FoldOptions): ConversationEntry[] {
-    const { lastReadSequence, openKeys, newestReplyKey, requestReplyKey = null, runs = [], watched = [], isWorking = false, keepShown } = options;
+    const { lastReadSequence, openKeys, runs = [], watched = [], isWorking = false, keepShown } = options;
     const isRead = (sequence: number): boolean => lastReadSequence !== null && sequence <= lastReadSequence;
     const modeOf = (sequence: number): 'watched' | 'read' | 'new' =>
         watched.some((range) => sequence > range.after && sequence <= range.until) ? 'watched' : isRead(sequence) ? 'read' : 'new';
@@ -84,8 +80,7 @@ export function foldConversation(entries: ConversationEntry[], options: FoldOpti
 
         if (entry.type === 'event' && isLongReply(entry.item) && isRead(entry.item.sequence)) {
             const { item } = entry;
-            const isKept = item.key === newestReplyKey || item.key === requestReplyKey;
-            folded.push({ type: 'event', item: { ...item, fold: isKept ? 'conclusion' : 'line', ...(openKeys.has(item.key) ? { isOpen: true } : {}) } });
+            folded.push({ type: 'event', item: { ...item, fold: 'conclusion', ...(openKeys.has(item.key) ? { isOpen: true } : {}) } });
 
             return;
         }
@@ -234,19 +229,6 @@ function joinStackLines(entries: ConversationEntry[]): ConversationEntry[] {
     });
 
     return joined;
-}
-
-/** The newest reply, and the last reply of the turn that the newest request started. */
-export function newestReplies(entries: ConversationEntry[], runs: ReadonlyArray<Run>): { newestReplyKey: string | null; requestReplyKey: string | null } {
-    const requestAt = lastIndexWhere(entries, (entry) => entry.type === 'person' && !entry.pending);
-    const after = entries.slice(requestAt + 1).flatMap((entry) => (entry.type === 'event' ? [entry.item] : []));
-    const run = after.length === 0 ? null : runKeyOf(runs, after[0].sequence);
-    const newest = entries.filter((entry) => entry.type === 'event' && isReply(entry.item)).at(-1);
-
-    return {
-        newestReplyKey: newest?.type === 'event' ? newest.item.key : null,
-        requestReplyKey: after.filter((item) => isReply(item) && runKeyOf(runs, item.sequence) === run).at(-1)?.key ?? null,
-    };
 }
 
 /**

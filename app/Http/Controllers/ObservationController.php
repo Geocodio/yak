@@ -75,7 +75,7 @@ class ObservationController extends Controller
         ]);
 
         $followUps = $foldsFollowUps ? ObservationQuery::followUps($page->getCollection()) : [];
-        $shown = $page->getCollection()->concat(collect($followUps)->pluck('rows')->flatten(1));
+        $shown = $page->getCollection()->concat(collect($followUps)->flatMap(fn (array $followUp): array => $followUp['rows']->all()));
 
         /** @var array<int, int> $taskIds */
         $taskIds = $shown->pluck('yak_task_id')->filter()->unique()->values()->all();

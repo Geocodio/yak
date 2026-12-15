@@ -65,7 +65,7 @@ final class ObservationData
             'repo' => $observation->repo === 'unknown' ? null : $observation->repo,
             'sourceGroup' => ObservationSource::group($observation->source),
             'ciSystem' => self::ciSystem($observation, $ciSystems),
-            'followUps' => $followUps === null ? [] : $followUps['rows']->map(fn (Observation $followUp): array => self::followUp($followUp, $tasks, $ciSystems))->values()->all(),
+            'followUps' => $followUps === null ? [] : array_values($followUps['rows']->map(fn (Observation $followUp): array => self::followUp($followUp, $tasks, $ciSystems))->all()),
             'followUpTotal' => $followUps['total'] ?? 0,
             'taskId' => $task?->id,
             'title' => $story->title(),
