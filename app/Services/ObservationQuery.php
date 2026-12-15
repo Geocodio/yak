@@ -99,16 +99,22 @@ class ObservationQuery
 
         self::withholdHiddenPreviews($declined);
 
+        // Every opening row of these tasks, also those on other pages, so a row goes to the opening it follows and no other.
+        $allOpenings = Observation::query()
+            ->where('outcome', Observation::OUTCOME_ACTED)
+            ->whereIn('yak_task_id', $openings->pluck('yak_task_id')->unique())
+            ->get(['id', 'yak_task_id', 'created_at']);
+        $shownIds = $openings->pluck('id')->flip();
         $attached = [];
 
         foreach ($declined as $followUp) {
-            $parent = $openings
+            $parent = $allOpenings
                 ->where('yak_task_id', $followUp->yak_task_id)
                 ->where('created_at', '<=', $followUp->created_at)
                 ->sortByDesc('created_at')
                 ->first();
 
-            if ($parent !== null) {
+            if ($parent !== null && $shownIds->has($parent->id)) {
                 $attached[$parent->id] ??= new Collection;
                 $attached[$parent->id]->push($followUp);
             }

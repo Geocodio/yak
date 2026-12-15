@@ -312,6 +312,20 @@ test('gives a row on an older page its follow-ups from the newer ones', function
         ->has('observations.data', ObservationQuery::PER_PAGE));
 });
 
+test('attaches a row of no action only to the latest opening of its thread, even when that opening is on another page', function () {
+    $task = YakTask::factory()->pending()->create();
+    $first = Observation::factory()->create(['yak_task_id' => $task->id, 'created_at' => now()->subDays(5)]);
+    Observation::factory()->count(ObservationQuery::PER_PAGE)->create(['created_at' => now()->subDays(3)]);
+    $again = Observation::factory()->create(['yak_task_id' => $task->id, 'created_at' => now()->subDay()]);
+    $followUp = Observation::factory()->declined()->create(['yak_task_id' => $task->id, 'created_at' => now()]);
+
+    $this->get(route('observations'))->assertInertia(fn (Assert $page) => $page
+        ->where('observations.data.0.id', $again->id)
+        ->where('observations.data.0.followUps', fn ($followUps) => collect($followUps)->pluck('id')->all() === [$followUp->id]));
+    $this->get(route('observations', ['page' => 2]))->assertInertia(fn (Assert $page) => $page
+        ->where('observations.data', fn ($data) => collect($data)->firstWhere('id', $first->id)['followUps'] === []));
+});
+
 test('keeps the rows of no action flat when filtering to them', function () {
     $task = YakTask::factory()->pending()->create();
     Observation::factory()->create(['yak_task_id' => $task->id, 'created_at' => now()->subDay()]);
