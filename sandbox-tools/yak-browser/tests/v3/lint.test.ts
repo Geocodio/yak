@@ -422,7 +422,7 @@ test('rejects code identifiers in spoken text', () => {
 });
 
 test('warns when most shots are code', () => {
-  const codeShot = (i: number) => ({ do: [{ code: `app/F${i}.php` }] });
+  const codeShot = (i: number) => ({ do: [{ code: `app/F${i}.php`, lines: '1-5' }] });
   const warned = lintScriptWarnings(withShots([codeShot(0), codeShot(1), { do: [{ scroll_to: 'body' }] }]));
   assert.deepStrictEqual(warned, ['most shots are code; prove the change with requests, pages or the terminal and keep code for points nothing running can show']);
   assert.deepStrictEqual(lintScriptWarnings(withShots([codeShot(0), { do: [{ scroll_to: 'body' }] }, { do: [{ run: 'ls' }] }])), []);
@@ -448,7 +448,7 @@ test('context: unknown request, compare and diff checks', () => {
   const lint = (action: any) => lintScriptStatic(withShots([{ do: [action] }]), ctx);
   assert.ok(lint({ request: 'X' }).includes('shots[0].do[0]: request "X" is not in requests.json'));
   assert.ok(lint({ request: 'Known', compare: true }).includes('shots[0].do[0]: request "Known" has no response from other code to compare'));
-  assert.ok(lint({ code: 'app/X.php' }).includes('shots[0].do[0]: code: app/X.php is not in the diff'));
+  assert.ok(lint({ code: 'app/X.php', lines: '1-5' }).includes('shots[0].do[0]: code: app/X.php is not in the diff'));
   assert.ok(lint({ code: 'app/Y.php', lines: '10-20' }).includes('shots[0].do[0]: code: app/Y.php 10-20 is not in the diff'));
   assert.deepStrictEqual(lint({ code: 'app/Y.php', lines: '3-9' }), []);
 });
@@ -461,7 +461,12 @@ test('context: show file must exist and be self-contained', () => {
   writeFileSync(join(dir, 'visuals/ext.html'), '<img src="https://x.test/a.png">');
   const lint = (file: string) => lintScriptStatic(withShots([{ do: [{ request: 'A' }] }, { do: [{ show: file }] }]), { artifactsDir: dir });
   assert.ok(lint('visuals/t.html').includes('shots[1].do[0]: show: visuals/t.html does not exist'));
-  assert.ok(lint('visuals/bad.html').includes('shots[1].do[0]: show: visuals/bad.html must be self-contained (no script, no external src or href)'));
+  assert.ok(lint('visuals/bad.html').includes('shots[1].do[0]: show: visuals/bad.html must be self-contained (no script, iframe, foreignObject or @import)'));
   assert.ok(lint('visuals/ext.html').some((e) => e.includes('must be self-contained')));
   assert.deepStrictEqual(lint('visuals/ok.html'), []);
+});
+
+test('code needs lines', () => {
+  const s = withShots([{ do: [{ code: 'app/X.php' }] }]);
+  assert.ok(lintScriptStatic(s).includes('shots[0].do[0]: code needs lines, at most 30'));
 });

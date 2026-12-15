@@ -60,18 +60,21 @@ export async function runAction(page: Page, action: Action, base: string, ctx?: 
   }
   if (action.code !== undefined) {
     if (!ctx) throw new Error('code needs a shoot context');
-    const [from, to] = (action.lines ?? '1-40').split('-').map(Number);
+    const [from, to] = (action.lines ?? '').split('-').map(Number);
     await page.setContent(await codeViewHtml({ path: action.code, lines: [from, to ?? from], diff: action.diff ?? true, projectRoot: ctx.projectRoot, theme: ctx.data.theme }));
     await sleep(SETTLE_MS);
     return;
   }
   if (action.show !== undefined) {
     if (!ctx) throw new Error('show needs a shoot context');
+    await page.route('**/*', (r) => (/^(data|about|blob):/.test(r.request().url()) ? r.continue() : r.abort()));
     await page.setContent(visualViewHtml(resolve(ctx.artifactsDir, action.show), ctx.data.theme));
     await sleep(SETTLE_MS);
     return;
   }
   if (action.step !== undefined) {
+    if (!ctx) throw new Error('step needs a shoot context');
+    if ((await page.locator('[data-testid=visual]').count()) === 0) throw new Error('step needs a visual on the page: use show first');
     await page.locator('[data-testid=visual]').evaluate((el, n) => el.setAttribute('data-revealed', String(n)), action.step);
     await sleep(FADE_MS);
     return;

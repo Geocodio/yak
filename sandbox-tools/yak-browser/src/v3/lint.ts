@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ACTION_KEYS, PHYSICAL_ACTION_KEYS, shotKind, type Action, type Script } from './types.ts';
+import { visualProblem } from './views/visual.ts';
 import { estimatedCutSeconds } from './readingTime.ts';
 
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -28,6 +29,9 @@ function lintNewActionKinds(ref: string, action: Action, errors: string[], ctx?:
     errors.push(`${ref}: run contains a hostname`);
   }
   let range: [number, number] | null = null;
+  if (typeof action.code === 'string' && action.lines === undefined) {
+    errors.push(`${ref}: code needs lines, at most ${MAX_CODE_LINES}`);
+  }
   if (action.lines !== undefined) {
     const match = typeof action.lines === 'string' ? /^(\d+)-(\d+)$/.exec(action.lines) : null;
     const [from, to] = match ? [Number(match[1]), Number(match[2])] : [0, 0];
@@ -58,8 +62,8 @@ function lintNewActionKinds(ref: string, action: Action, errors: string[], ctx?:
     const file = join(ctx.artifactsDir, action.show);
     if (!existsSync(file)) {
       errors.push(`${ref}: show: ${action.show} does not exist`);
-    } else if (/<script|\b(?:src|href)\s*=\s*["']?https?:/i.test(readFileSync(file, 'utf8'))) {
-      errors.push(`${ref}: show: ${action.show} must be self-contained (no script, no external src or href)`);
+    } else if ((visualProblem(readFileSync(file, 'utf8')))) {
+      errors.push(`${ref}: show: ${action.show} must be self-contained (${visualProblem(readFileSync(file, 'utf8'))})`);
     }
   }
 }

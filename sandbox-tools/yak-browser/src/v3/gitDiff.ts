@@ -2,18 +2,31 @@ import { execFileSync } from 'node:child_process';
 
 const git = (cwd: string, args: string[]): string => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
 
-/** The remote's default branch name, `main` when origin/HEAD is not set. */
+const refExists = (cwd: string, ref: string): boolean => {
+  try {
+    git(cwd, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** The default branch name: origin/HEAD, else main, else master (local or on origin). Falls back to `main`. */
 export function defaultBranch(projectRoot: string): string {
   try {
-    return git(projectRoot, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).trim().replace(/^origin\//, '') || 'main';
+    const name = git(projectRoot, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).trim().replace(/^origin\//, '');
+    if (name) return name;
   } catch {
-    return 'main';
+    // no origin/HEAD
   }
+  return ['main', 'master'].find((n) => refExists(projectRoot, n) || refExists(projectRoot, `origin/${n}`)) ?? 'main';
 }
 
 /** New-side line ranges (inclusive) per file from `git diff -U0 <base>...HEAD`. Pure deletions add no range. */
 export function diffHunks(projectRoot: string, base: string): Map<string, [number, number][]> {
-  const out = git(projectRoot, ['diff', '-U0', '--no-color', '--no-ext-diff', `${base}...HEAD`]);
+  const ref = [`origin/${base}`, base].find((r) => refExists(projectRoot, r));
+  if (!ref) throw new Error(`cannot diff against ${base}`);
+  const out = git(projectRoot, ['diff', '-U0', '--no-color', '--no-ext-diff', `${ref}...HEAD`]);
   const files = new Map<string, [number, number][]>();
   let current: [number, number][] | null = null;
   for (const line of out.split('\n')) {

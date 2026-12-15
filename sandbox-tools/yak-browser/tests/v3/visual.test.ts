@@ -22,6 +22,8 @@ test('visual wraps the file in a frame with the testid and hides stepped element
   assert.ok(html.includes('[data-step]{opacity:0') && html.includes('[data-revealed="12"] [data-step="12"]'));
 });
 
+const ctx = { artifactsDir: '', shotId: 's', projectRoot: '', data: { theme: DEFAULT_THEME }, transcript: [], runIndex: 0, rerun: false } as any;
+
 test('step reveals data-step elements up to n', { skip: skipWithoutChromium }, async () => {
   const browser = await launchChromium();
   const page = await (await browser.newContext()).newPage();
@@ -29,10 +31,34 @@ test('step reveals data-step elements up to n', { skip: skipWithoutChromium }, a
     await page.setContent(visualViewHtml(write(), DEFAULT_THEME));
     const opacity = (n: number) => page.locator(`[data-step="${n}"]`).evaluate((el: Element) => getComputedStyle(el).opacity);
     assert.strictEqual(await opacity(2), '0');
-    await runAction(page, { step: 2 }, 'http://localhost');
+    await runAction(page, { step: 2 }, 'http://localhost', ctx);
     assert.strictEqual(await opacity(1), '1');
     assert.strictEqual(await opacity(2), '1');
   } finally {
     await browser.close();
   }
+});
+
+test('step without a context or without a visual fails fast', { skip: skipWithoutChromium }, async () => {
+  const browser = await launchChromium();
+  const page = await (await browser.newContext()).newPage();
+  try {
+    await assert.rejects(runAction(page, { step: 1 }, 'http://localhost'), /step needs a shoot context/);
+    await assert.rejects(runAction(page, { step: 1 }, 'http://localhost', ctx), /step needs a visual/);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('visualViewHtml refuses anything that loads or runs', () => {
+  const bad = ['<script>1</script>', '<svg onload="x()"></svg>', '<iframe></iframe>', '<svg><foreignObject/></svg>',
+    '<style>@import "a.css";</style>', '<div style="background:url(http://x/y.png)"></div>', '<img src="a.png">', '<a href="/x">x</a>'];
+  for (const html of bad) {
+    const file = join(mkdtempSync(join(tmpdir(), 'yak-visual-')), 'bad.html');
+    writeFileSync(file, html);
+    assert.throws(() => visualViewHtml(file, DEFAULT_THEME), /self-contained/, html);
+  }
+  const ok = join(mkdtempSync(join(tmpdir(), 'yak-visual-')), 'ok.html');
+  writeFileSync(ok, '<svg><defs><linearGradient id="g"/></defs><rect fill="url(#g)"/><use href="#g"/></svg>');
+  assert.doesNotThrow(() => visualViewHtml(ok, DEFAULT_THEME));
 });

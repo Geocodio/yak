@@ -5,7 +5,9 @@ import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { codeViewHtml } from '../../src/v3/views/code.ts';
-import { diffHunks } from '../../src/v3/gitDiff.ts';
+import { skipWithoutChromium } from '../support/browser.ts';
+import { launchChromium } from '../../src/v3/playwright.ts';
+import { diffHunks, defaultBranch } from '../../src/v3/gitDiff.ts';
 import { DEFAULT_THEME } from '../../src/v3/views/frame.ts';
 
 const git = (cwd: string, ...args: string[]) =>
@@ -73,4 +75,49 @@ test('line numbers show and long lines wrap with a hanging indent', async () => 
   assert.ok(html.includes('white-space:pre-wrap'));
   assert.ok(html.includes('class="no"') && html.includes('>2<'));
   assert.ok(html.includes('padding-left:8ch;text-indent:-4ch'));
+});
+
+test('code is clamped to 30 lines and leaves the lower third for the caption', async () => {
+  const { dir } = makeRepo();
+  writeFileSync(join(dir, 'big.php'), Array.from({ length: 60 }, (_, i) => `$a${i} = ${i};`).join('\n') + '\n');
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-q', '-m', 'big');
+  const html = await codeViewHtml({ path: 'big.php', lines: [1, 60], diff: false, projectRoot: dir, theme: DEFAULT_THEME });
+  assert.strictEqual(html.split('class="row').length - 1, 30);
+  assert.ok(html.includes('data-testid="caption-space"') && html.includes('height:66vh'));
+});
+
+test('30 lines fit in the top two thirds of the viewport', { skip: skipWithoutChromium }, async () => {
+  const { dir } = makeRepo();
+  writeFileSync(join(dir, 'big.php'), Array.from({ length: 40 }, (_, i) => `$a${i} = ${i};`).join('\n') + '\n');
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-q', '-m', 'big');
+  const html = await codeViewHtml({ path: 'big.php', lines: [1, 30], diff: false, projectRoot: dir, theme: DEFAULT_THEME });
+  const browser = await launchChromium();
+  try {
+    for (const [width, height] of [[1280, 720], [1440, 900]]) {
+      const page = await (await browser.newContext({ viewport: { width, height } })).newPage();
+      await page.setContent(html);
+      const box = await page.locator('[data-testid=code]').boundingBox();
+      const scroll = await page.locator('.src').evaluate((el) => el.scrollHeight - el.clientHeight);
+      assert.ok(box!.height < (height * 2) / 3, `box ${box!.height} at ${height}`);
+      assert.ok(scroll <= 1, `code overflows by ${scroll}px at ${height}`);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('diffHunks works in a repo whose only branch is master', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'yak-master-'));
+  git(dir, 'init', '-q', '-b', 'master');
+  writeFileSync(join(dir, 'a.txt'), 'one\n');
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-q', '-m', 'base');
+  git(dir, 'checkout', '-q', '-b', 'change');
+  writeFileSync(join(dir, 'a.txt'), 'one\ntwo\n');
+  git(dir, 'commit', '-q', '-am', 'change');
+  assert.strictEqual(defaultBranch(dir), 'master');
+  assert.deepStrictEqual(diffHunks(dir, defaultBranch(dir)).get('a.txt'), [[2, 2]]);
+  assert.throws(() => diffHunks(dir, 'nope'), /cannot diff against nope/);
 });

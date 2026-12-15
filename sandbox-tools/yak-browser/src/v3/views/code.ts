@@ -78,9 +78,9 @@ async function highlighterFor(theme: Theme, lang: string | null): Promise<Highli
 }
 
 const CSS = `
-.code{min-height:100vh;display:flex;flex-direction:column}
-.bar{padding:16px 28px;background:#fff;border-bottom:1px solid #ddd5c7;font-family:var(--yak-font-mono);font-size:17px;color:var(--yak-muted)}
-.src{flex:1;padding:20px 0;background:#fff;font-family:var(--yak-font-mono);font-size:17px;line-height:1.6}
+.code{height:66vh;display:flex;flex-direction:column}.spacer{height:34vh}
+.bar{padding:10px 28px;background:#fff;border-bottom:1px solid #ddd5c7;font-family:var(--yak-font-mono);font-size:17px;color:var(--yak-muted)}
+.src{flex:1;min-height:0;overflow:auto;padding:12px 0;background:#fff;font-family:var(--yak-font-mono);line-height:1.45}
 .row{display:flex;gap:16px;padding:0 28px;border-left:4px solid transparent}
 .row.added{background:rgba(196,116,74,.24);border-left-color:var(--yak-accent)}
 .no{flex:none;width:4ch;text-align:right;color:var(--yak-muted);opacity:.7;user-select:none}
@@ -89,11 +89,14 @@ const CSS = `
 const TAB = 4;
 const indentOf = (line: string): number => (line.match(/^[ \t]*/)![0].replace(/\t/g, ' '.repeat(TAB))).length;
 
+export const MAX_CODE_LINES = 30;
+
 export type CodeViewOptions = { path: string; lines: [number, number]; diff: boolean; projectRoot: string; theme: Theme };
 
 /** Lines a..b of the committed file, highlighted, with added lines marked when `diff` is on. */
 export async function codeViewHtml(opts: CodeViewOptions): Promise<string> {
-  const { path, lines: [from, to], projectRoot, theme } = opts;
+  const { path, lines: [from], projectRoot, theme } = opts;
+  const to = Math.min(opts.lines[1], from + MAX_CODE_LINES - 1);
   const sha = git(projectRoot, ['rev-parse', 'HEAD']).trim().slice(0, 9);
   const source = git(projectRoot, ['show', `HEAD:${path}`]).replace(/\n$/, '');
   const lang = languageFor(path);
@@ -119,6 +122,6 @@ export async function codeViewHtml(opts: CodeViewOptions): Promise<string> {
     return `<div class="row${mark}" data-line="${n}"${testid}><span class="no">${n}</span><span class="txt" style="white-space:pre-wrap;padding-left:${indent + TAB}ch;text-indent:-${TAB}ch">${code}</span></div>`;
   });
   const title = `${path} · read from git at ${sha}`;
-  const body = `<div class="code" data-testid="code"><div class="bar">${escapeHtml(title)}</div><div class="src">${rows.join('')}</div></div>`;
+  const body = `<div class="code" data-testid="code"><div class="bar">${escapeHtml(title)}</div><div class="src" style="font-size:min(17px,calc(52vh / ${Math.max(rows.length, 1) * 1.45}))">${rows.join('')}</div></div><div class="spacer" data-testid="caption-space"></div>`;
   return frameHtml({ title, theme, css: CSS, body });
 }
