@@ -140,6 +140,7 @@ it('names the full cap while waiting for a slot', function (?EvictionReason $rea
 it('hands a push right refusal from the wake job to the next request, once', function () {
     $thread = Thread::factory()->paused()->create();
     $sandbox = Mockery::mock(ThreadSandbox::class);
+    $sandbox->shouldReceive('markSessionOpen');
     $sandbox->shouldReceive('ensureAwake')->once()->andThrow(new PushRightNotTaken);
     app()->instance(ThreadSandbox::class, $sandbox);
 

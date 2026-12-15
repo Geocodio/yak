@@ -68,7 +68,7 @@ class ThreadGitHubCredentials
         }
 
         $this->exclusively($thread, function (Thread $holder): void {
-            if (Cache::get($this->freshKey($holder)) !== $this->gitAccess($holder)) {
+            if (Cache::get($this->freshKey($holder)) !== $this->preparedFor($holder)) {
                 $this->write($holder);
             }
         });
@@ -148,6 +148,28 @@ class ThreadGitHubCredentials
         return $this->livePushTokens($holder) !== [] || $this->liveGhTokens($holder) !== [];
     }
 
+    /**
+     * Whether the tokens in the sandbox were last prepared for what the thread may do now: the same git access and the
+     * same private-access state, without a failed or missing preparation in between. Reads only local state, so a request
+     * can refuse to open a shell until a queued renew has finished.
+     */
+    public function isCurrent(Thread $thread): bool
+    {
+        if (! $this->sandboxes instanceof IncusThreadSandboxManager || (int) config('yak.channels.github.installation_id') === 0) {
+            return true;
+        }
+
+        $holder = $this->holder($thread);
+
+        return Cache::get($this->freshKey($holder)) === $this->preparedFor($holder);
+    }
+
+    /** What a finished preparation records: the git access and whether the private access was lost. */
+    private function preparedFor(Thread $thread): string
+    {
+        return $this->gitAccess($thread) . ($thread->lostPrivateAccess() ? ':private-access-lost' : '');
+    }
+
     /** Makes the next ensureFresh mint new tokens, so a permission granted since the last mint takes effect. */
     public function expire(Thread $thread): void
     {
@@ -181,6 +203,8 @@ class ThreadGitHubCredentials
 
         // A thread that works only in the workspace has no repository to give tokens for.
         if ($slugs === []) {
+            Cache::put($this->freshKey($thread), $this->preparedFor($thread), self::FRESH_SECONDS);
+
             return;
         }
 
@@ -229,7 +253,7 @@ class ThreadGitHubCredentials
             throw new RuntimeException('Could not configure the git credential helper in the sandbox');
         }
 
-        Cache::put($this->freshKey($thread), $access, self::FRESH_SECONDS);
+        Cache::put($this->freshKey($thread), $this->preparedFor($thread), self::FRESH_SECONDS);
     }
 
     /**

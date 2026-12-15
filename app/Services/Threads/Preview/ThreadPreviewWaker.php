@@ -52,6 +52,7 @@ class ThreadPreviewWaker
 
         // A failed start stays failed until a person retries it, so a visit does not queue the same failure again.
         if ($state !== 'failing' || $retryFailure) {
+            $this->sandbox->markSessionOpen($thread);
             WakeThreadPreviewJob::dispatch($thread->id, $retryFailure);
         }
 

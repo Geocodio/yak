@@ -6,6 +6,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\PushRightNotTaken;
 use App\Models\Thread;
+use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -44,12 +45,16 @@ class WakeThreadSandboxJob implements ShouldBeUnique, ShouldQueue
      */
     public static function request(Thread $thread): void
     {
+        // A person is waiting on this sandbox, so an idle pause must not take it back while it wakes.
+        app(ThreadSandbox::class)->markSessionOpen($thread);
         self::dispatch($thread->id);
     }
 
     /**
-     * Whether a sandbox can be used right now without waking, restarting or restoring anything. A thread that
-     * shares its parent's sandbox is as awake as the parent.
+     * Whether a person may be let into the sandbox right now: it runs without a restart or a failed restore, and its
+     * GitHub tokens were last prepared for what the thread may do now. A sandbox whose tokens are not current is
+     * not entered until this job has finished preparing them. A thread that shares its parent's sandbox is as
+     * ready as the parent.
      */
     public static function isAwake(Thread $thread): bool
     {
@@ -59,7 +64,8 @@ class WakeThreadSandboxJob implements ShouldBeUnique, ShouldQueue
 
         return $holder->sandbox_state === ThreadSandboxState::Running
             && ! $holder->needs_sandbox_restart
-            && $holder->blocked_reason !== ThreadBlockReason::RestoreFailed;
+            && $holder->blocked_reason !== ThreadBlockReason::RestoreFailed
+            && app(ThreadGitHubCredentials::class)->isCurrent($holder);
     }
 
     /**
