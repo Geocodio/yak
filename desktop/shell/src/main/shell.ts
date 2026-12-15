@@ -59,17 +59,17 @@ const NOTICE_PAGE = path.join(__dirname, '../pages/notice.html');
 const preparedPartitions = new Set<string>();
 
 /** Permission handlers and the user agent suffix the server's redeem route requires, set when a partition is first used. */
-function preparePartition(partition: string, allowedUrl: () => string, previewHostSuffix: () => string | null): void {
+function preparePartition(partition: string, allowedUrl: () => string): void {
     if (preparedPartitions.has(partition)) return;
     preparedPartitions.add(partition);
     const appSession = session.fromPartition(partition);
     appSession.setUserAgent(`${appSession.getUserAgent()} YakDesktop/${app.getVersion()}`);
     // Deny by default; the decision lives in isPermissionAllowed.
     appSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
-        callback(isPermissionAllowed(permission, details.requestingUrl, allowedUrl(), previewHostSuffix()));
+        callback(isPermissionAllowed(permission, details.requestingUrl, allowedUrl()));
     });
     appSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) =>
-        isPermissionAllowed(permission, requestingOrigin, allowedUrl(), previewHostSuffix()),
+        isPermissionAllowed(permission, requestingOrigin, allowedUrl()),
     );
     appSession.setDevicePermissionHandler(() => false);
     for (const event of ['select-hid-device', 'select-serial-port', 'select-usb-device'] as const) {
@@ -210,12 +210,16 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     /** The tab whose page is in HTML fullscreen, and whether the window was in full screen before. */
     let htmlFullscreen: { tabId: number; wasWindowFullScreen: boolean } | null = null;
 
+    function exitPageFullscreen(view: WebContentsView): void {
+        void view.webContents.executeJavaScript('document.fullscreenElement && document.exitFullscreen()').catch(() => undefined);
+    }
+
     function enterHtmlFullscreen(tabId: number): void {
         const view = views.get(tabId);
         if (view === undefined) return;
         // Only the active tab fills the window; another tab's page is told to leave fullscreen again.
         if (tabId !== activeTabId || htmlFullscreen !== null) {
-            void view.webContents.executeJavaScript('document.fullscreenElement && document.exitFullscreen()').catch(() => undefined);
+            exitPageFullscreen(view);
             return;
         }
         htmlFullscreen = { tabId, wasWindowFullScreen: window.isFullScreen() };
@@ -317,11 +321,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         const partition = installationPartition(installationId);
         // Previews share the installation's partition (the server's bounce trades the session for a cookie of the preview host) but never get the bridge.
         // An installation tab loads the page preload, which exposes the bridge only on pages of the installation's origin, at every load.
-        preparePartition(
-            partition,
-            () => installationSet.get(installationId)?.url ?? 'about:blank',
-            () => installationSet.get(installationId)?.previewHostSuffix ?? null,
-        );
+        preparePartition(partition, () => installationSet.get(installationId)?.url ?? 'about:blank');
         const view = new WebContentsView({
             webPreferences: isPreview
                 ? { partition }
@@ -341,7 +341,8 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         const routeOf = (trigger: 'redirect' | 'click' | 'open', url: string) =>
             routeLink(kind, trigger, url, { origin: current().url, previewHostSuffix: current().previewHostSuffix });
 
-        view.webContents.on('enter-html-full-screen', () => enterHtmlFullscreen(tab.id));
+        // A preview page runs branch code: it never takes over the window.
+        view.webContents.on('enter-html-full-screen', () => (isPreview ? exitPageFullscreen(view) : enterHtmlFullscreen(tab.id)));
         view.webContents.on('leave-html-full-screen', () => {
             if (htmlFullscreen?.tabId === tab.id) leaveHtmlFullscreen();
         });
@@ -425,7 +426,8 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
 
         onActiveChanged(id) {
             if (htmlFullscreen !== null && htmlFullscreen.tabId !== id) {
-                void views.get(htmlFullscreen.tabId)?.webContents.executeJavaScript('document.fullscreenElement && document.exitFullscreen()').catch(() => undefined);
+                const fullscreenView = views.get(htmlFullscreen.tabId);
+                if (fullscreenView !== undefined) exitPageFullscreen(fullscreenView);
                 leaveHtmlFullscreen();
             }
             activeTabId = id;
