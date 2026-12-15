@@ -6,7 +6,6 @@ import { ChevronDown, Ellipsis, ExternalLink, Loader2, Plus, Search, SquareCheck
 import { useEffect, useState } from 'react';
 import { JobFailure } from '@/components/async/JobFailure';
 import { PendingAction } from '@/components/async/PendingAction';
-import { useLiveProps } from '@/components/async/useLiveProps';
 import { useThreadRuns } from '@/components/threads/actions/threadActionRuns';
 import { stateDotClass, ticketCountLabel } from '@/lib/linearIssues';
 import { create, destroy, search, store } from '@/routes/threads/linear-issues';
@@ -14,6 +13,7 @@ import type { LinearIssueLink, LinearIssueLinks, LinearIssueSearch, LinearIssueS
 
 const SEARCH_DEBOUNCE_MS = 250;
 const SEARCH_RETRY_MS = 1500;
+const SEARCH_MAX_TRIES = 10;
 const LINK_KIND = 'linear-issue.link';
 
 function StateDot({ stateType }: { stateType: string | null }) {
@@ -34,19 +34,25 @@ function useLinearSearch(threadId: string, text: string): { answer: LinearIssueS
         }
 
         let isCurrent = true;
+        let tries = 0;
         let timer: ReturnType<typeof setTimeout>;
+        const controller = new AbortController();
         const ask = () => {
-            fetch(search.url(threadId, { query: { q: query } }), { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+            tries += 1;
+            fetch(search.url(threadId, { query: { q: query } }), { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: controller.signal })
                 .then((response) => response.json() as Promise<LinearIssueSearch>)
                 .then((next) => {
                     if (!isCurrent) {
                         return;
                     }
 
-                    setAnswer(next);
+                    const isWaiting = next.state === 'loading' || (next.state === 'refreshing' && next.data === null);
 
-                    if (next.state === 'loading' || (next.state === 'refreshing' && next.data === null)) {
-                        timer = setTimeout(ask, SEARCH_RETRY_MS);
+                    if (isWaiting && tries >= SEARCH_MAX_TRIES) {
+                        setAnswer({ state: 'unreachable', data: null, updatedAt: null, error: null });
+                    } else {
+                        setAnswer(next);
+                        isWaiting && (timer = setTimeout(ask, SEARCH_RETRY_MS));
                     }
                 })
                 .catch(() => isCurrent && setAnswer({ state: 'unreachable', data: null, updatedAt: null, error: null }));
@@ -56,6 +62,7 @@ function useLinearSearch(threadId: string, text: string): { answer: LinearIssueS
 
         return () => {
             isCurrent = false;
+            controller.abort();
             clearTimeout(timer);
         };
     }, [threadId, query, attempt]);
@@ -146,6 +153,7 @@ function TicketRow({ threadId, issue, canEdit }: { threadId: string; issue: Line
                     </span>
                     <ExternalLink size={13} aria-hidden className="text-faint" />
                 </a>
+                {/* The raw Base UI Menu: console-ui's Menu positioner has no z-index, so it would render under this popover. */}
                 {canEdit && run?.status !== 'pending' && (
                     <BaseMenu.Root>
                         <BaseMenu.Trigger
@@ -194,9 +202,6 @@ export function LinearTicketsButton({ data, threadId, className, testId = 'threa
     const label = ticketCountLabel(issues.length);
     const [number, noun] = issues.length === 0 ? [null, label] : label.split(/ (?=tickets?$)/);
     const isSearching = canEdit && (issues.length === 0 || isLinkingAnother);
-    const isWaiting = Object.entries(runs).some(([kind, run]) => run.status === 'pending' && kind.startsWith('linear-issue.'));
-
-    useLiveProps({ channel: null, props: ['actionRuns', 'familyLinearIssues', 'linearIssueCheck'], isWaiting });
 
     const createTicket = () => {
         setIsOpen(false);
@@ -216,7 +221,7 @@ export function LinearTicketsButton({ data, threadId, className, testId = 'threa
                 data-testid={testId}
                 className={cn('inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body transition-colors duration-150 hover:bg-panel-2 motion-reduce:transition-none', className)}
             >
-                <SquareCheck size={13} aria-hidden />
+                {issues.length === 0 ? <Plus size={13} aria-hidden data-testid="linear-plus-icon" /> : <SquareCheck size={13} aria-hidden />}
                 <span className="tnum whitespace-nowrap">
                     {number ?? noun}
                     {number !== null && noun !== undefined && <span className="sm:@max-[50rem]:hidden"> {noun}</span>}

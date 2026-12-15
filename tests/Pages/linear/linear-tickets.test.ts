@@ -13,6 +13,7 @@ test('shows "Linear ticket" with no tickets and opens search', async ({ yak, pag
 
     const button = page.getByTestId('thread-header-linear-tickets');
     await expect(button).toContainText('Linear ticket');
+    await expect(button.getByTestId('linear-plus-icon')).toBeVisible();
     await button.click();
     await page.getByLabel('Search Linear tickets').fill('invite');
     await expect(page.getByTestId('linear-result-ENG-101')).toContainText('Invite teammates by email');
@@ -86,4 +87,12 @@ test('the phone shows the button full width', async ({ yak, page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await yak.open('thread/families/linear-tickets');
     await expect(page.getByTestId('thread-header-linear-tickets-phone')).toContainText('2 tickets');
+});
+
+test('the check card shows on the phone', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await yak.open('thread/families/linear-check');
+    await expect(page.getByTestId('linear-check-card')).toContainText('ENG-102 is Done in Linear');
+    await page.getByRole('button', { name: 'Leave it as it is' }).click();
+    expect((await yak.waitForSent('POST', /\/answer$/)).body).toEqual({ move: false });
 });
