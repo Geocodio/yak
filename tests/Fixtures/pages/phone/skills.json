@@ -126,18 +126,12 @@
             "maxFiles": 8,
             "maxFileBytes": 10485760
         },
-        "installed": [],
-        "bundled": [],
-        "available": {
-            "items": [],
-            "page": 1,
-            "lastPage": 1,
-            "total": 0,
-            "perPage": 24
+        "catalog": {
+            "state": "loading",
+            "data": null,
+            "updatedAt": null,
+            "error": null
         },
-        "categories": [],
-        "recommended": [],
-        "marketplaces": [],
         "filters": {
             "search": "",
             "filter": "all",
@@ -145,7 +139,7 @@
         }
     },
     "url": "/skills",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "ad899e54e48c493efc936a45387ea1ee",
     "sharedProps": [
         "errors",
         "auth",
