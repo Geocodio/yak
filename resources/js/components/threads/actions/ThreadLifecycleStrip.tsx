@@ -4,9 +4,9 @@ import { JobFailure } from '@/components/async/JobFailure';
 import { PendingAction } from '@/components/async/PendingAction';
 import { refreshThreadList } from '@/lib/threadStar';
 import { closeThread, deleteThread } from '@/lib/threadLifecycle';
-import { home } from '@/routes';
-import { show } from '@/routes/threads';
 import { getEcho } from '@/threads/realtime/echo';
+import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
+import { WAITING_POLL_MS } from '@/components/async/asyncState';
 import { RUN_KIND, deleteRunKind, useRunOutcome, useThreadRun } from './threadActionRuns';
 
 /** Where a finished close or delete sends the person: the run's own target, or nowhere when they were reading something else. */
@@ -19,37 +19,36 @@ function goTo(result: Record<string, unknown> | null): void {
 }
 
 /**
- * While a delete runs, the thread page cannot reload (the thread may already be gone), so the person's own channel
- * is watched: a 404 from the thread means the delete finished, anything else shows the run's outcome.
+ * While a delete runs, the person's own channel is watched. Reloading after the thread is gone is safe: the server
+ * answers a deleted thread with a redirect home that carries the delete's outcome, so the page never loops on a 404.
  */
-function useDeleteWatcher(threadId: string, isPending: boolean): void {
+function useDeleteWatcher(isPending: boolean): void {
     const userId = usePage<{ auth?: { user?: { id: number } | null } }>().props.auth?.user?.id;
 
     useEffect(() => {
         const echo = getEcho();
 
-        if (!isPending || userId === undefined || echo === null) {
+        if (!isPending) {
             return undefined;
         }
 
-        const channel = `user.${userId}`;
-        const check = async () => {
-            const response = await fetch(show.url(threadId), { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } }).catch(() => null);
+        const reload = () => router.reload({ only: ['actionRuns'] });
+        // The poll is the fallback for a socket that never connects.
+        const stopPolling = pollWhileVisible(reload, { intervalMs: WAITING_POLL_MS });
 
-            if (response?.status === 404) {
-                refreshThreadList();
-                router.visit(home.url());
-            } else if (response !== null) {
-                router.reload({ only: ['actionRuns'] });
-            }
-        };
-        const subscription = echo.private(channel).listen('.remote.changed', () => void check());
+        if (userId === undefined || echo === null) {
+            return stopPolling;
+        }
+
+        const channel = `user.${userId}`;
+        const subscription = echo.private(channel).listen('.remote.changed', reload);
 
         return () => {
+            stopPolling();
             subscription.stopListening('.remote.changed');
             echo.leave(channel);
         };
-    }, [threadId, isPending, userId]);
+    }, [isPending, userId]);
 }
 
 /** The strip under the thread header while the thread closes or deletes in the background, and the reason when either fails. */
@@ -62,7 +61,7 @@ export function ThreadLifecycleStrip({ threadId }: { threadId: string }) {
         goTo(run.result);
     });
     useRunOutcome(deleteRun, (run) => goTo(run.result));
-    useDeleteWatcher(threadId, deleteRun?.status === 'pending');
+    useDeleteWatcher(deleteRun?.status === 'pending');
 
     if (deleteRun?.status === 'pending') {
         return (
