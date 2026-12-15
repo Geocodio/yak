@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::show
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:25
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:27
 * @route '/app/embed/pr-reviews/{repoSlug}/{prNumber}'
 */
 const show985ae47b97aafc398becb570fe8ff6b0 = (args: { repoSlug: string | number, prNumber: string | number } | [repoSlug: string | number, prNumber: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ show985ae47b97aafc398becb570fe8ff6b0.definition = {
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::show
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:25
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:27
 * @route '/app/embed/pr-reviews/{repoSlug}/{prNumber}'
 */
 show985ae47b97aafc398becb570fe8ff6b0.url = (args: { repoSlug: string | number, prNumber: string | number } | [repoSlug: string | number, prNumber: string | number ], options?: RouteQueryOptions) => {
@@ -42,7 +42,7 @@ show985ae47b97aafc398becb570fe8ff6b0.url = (args: { repoSlug: string | number, p
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::show
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:25
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:27
 * @route '/app/embed/pr-reviews/{repoSlug}/{prNumber}'
 */
 show985ae47b97aafc398becb570fe8ff6b0.get = (args: { repoSlug: string | number, prNumber: string | number } | [repoSlug: string | number, prNumber: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -52,7 +52,7 @@ show985ae47b97aafc398becb570fe8ff6b0.get = (args: { repoSlug: string | number, p
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::show
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:25
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:27
 * @route '/app/embed/pr-reviews/{repoSlug}/{prNumber}'
 */
 show985ae47b97aafc398becb570fe8ff6b0.head = (args: { repoSlug: string | number, prNumber: string | number } | [repoSlug: string | number, prNumber: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -62,7 +62,7 @@ show985ae47b97aafc398becb570fe8ff6b0.head = (args: { repoSlug: string | number, 
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::show
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:25
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:27
 * @route '/pr-reviews/for/{repoSlug}/{prNumber}'
 */
 const showefbb4b9273f03868efa251b52ecf8ff7 = (args: { repoSlug: string | number, prNumber: string | number } | [repoSlug: string | number, prNumber: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -77,7 +77,7 @@ showefbb4b9273f03868efa251b52ecf8ff7.definition = {
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::show
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:25
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:27
 * @route '/pr-reviews/for/{repoSlug}/{prNumber}'
 */
 showefbb4b9273f03868efa251b52ecf8ff7.url = (args: { repoSlug: string | number, prNumber: string | number } | [repoSlug: string | number, prNumber: string | number ], options?: RouteQueryOptions) => {
@@ -103,7 +103,7 @@ showefbb4b9273f03868efa251b52ecf8ff7.url = (args: { repoSlug: string | number, p
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::show
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:25
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:27
 * @route '/pr-reviews/for/{repoSlug}/{prNumber}'
 */
 showefbb4b9273f03868efa251b52ecf8ff7.get = (args: { repoSlug: string | number, prNumber: string | number } | [repoSlug: string | number, prNumber: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -113,7 +113,7 @@ showefbb4b9273f03868efa251b52ecf8ff7.get = (args: { repoSlug: string | number, p
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::show
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:25
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:27
 * @route '/pr-reviews/for/{repoSlug}/{prNumber}'
 */
 showefbb4b9273f03868efa251b52ecf8ff7.head = (args: { repoSlug: string | number, prNumber: string | number } | [repoSlug: string | number, prNumber: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -133,7 +133,7 @@ export const show = {
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::rerun
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:73
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:76
 * @route '/pr-reviews/for/{repoSlug}/{prNumber}/rerun'
 */
 export const rerun = (args: { repoSlug: string | number, prNumber: string | number } | [repoSlug: string | number, prNumber: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -148,7 +148,7 @@ rerun.definition = {
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::rerun
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:73
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:76
 * @route '/pr-reviews/for/{repoSlug}/{prNumber}/rerun'
 */
 rerun.url = (args: { repoSlug: string | number, prNumber: string | number } | [repoSlug: string | number, prNumber: string | number ], options?: RouteQueryOptions) => {
@@ -174,7 +174,7 @@ rerun.url = (args: { repoSlug: string | number, prNumber: string | number } | [r
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::rerun
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:73
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:76
 * @route '/pr-reviews/for/{repoSlug}/{prNumber}/rerun'
 */
 rerun.post = (args: { repoSlug: string | number, prNumber: string | number } | [repoSlug: string | number, prNumber: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -184,7 +184,7 @@ rerun.post = (args: { repoSlug: string | number, prNumber: string | number } | [
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::runLog
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:41
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:44
 * @route '/pr-reviews/for/{repoSlug}/{prNumber}/runs/{task}/log'
 */
 export const runLog = (args: { repoSlug: string | number, prNumber: string | number, task: string | { public_id: string } } | [repoSlug: string | number, prNumber: string | number, task: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -199,7 +199,7 @@ runLog.definition = {
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::runLog
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:41
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:44
 * @route '/pr-reviews/for/{repoSlug}/{prNumber}/runs/{task}/log'
 */
 runLog.url = (args: { repoSlug: string | number, prNumber: string | number, task: string | { public_id: string } } | [repoSlug: string | number, prNumber: string | number, task: string | { public_id: string } ], options?: RouteQueryOptions) => {
@@ -230,7 +230,7 @@ runLog.url = (args: { repoSlug: string | number, prNumber: string | number, task
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::runLog
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:41
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:44
 * @route '/pr-reviews/for/{repoSlug}/{prNumber}/runs/{task}/log'
 */
 runLog.get = (args: { repoSlug: string | number, prNumber: string | number, task: string | { public_id: string } } | [repoSlug: string | number, prNumber: string | number, task: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -240,7 +240,7 @@ runLog.get = (args: { repoSlug: string | number, prNumber: string | number, task
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::runLog
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:41
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:44
 * @route '/pr-reviews/for/{repoSlug}/{prNumber}/runs/{task}/log'
 */
 runLog.head = (args: { repoSlug: string | number, prNumber: string | number, task: string | { public_id: string } } | [repoSlug: string | number, prNumber: string | number, task: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -250,7 +250,7 @@ runLog.head = (args: { repoSlug: string | number, prNumber: string | number, tas
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::rerunRun
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:54
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:57
 * @route '/pr-reviews/for/{repoSlug}/{prNumber}/runs/{task}/rerun'
 */
 export const rerunRun = (args: { repoSlug: string | number, prNumber: string | number, task: string | { public_id: string } } | [repoSlug: string | number, prNumber: string | number, task: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -265,7 +265,7 @@ rerunRun.definition = {
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::rerunRun
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:54
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:57
 * @route '/pr-reviews/for/{repoSlug}/{prNumber}/runs/{task}/rerun'
 */
 rerunRun.url = (args: { repoSlug: string | number, prNumber: string | number, task: string | { public_id: string } } | [repoSlug: string | number, prNumber: string | number, task: string | { public_id: string } ], options?: RouteQueryOptions) => {
@@ -296,7 +296,7 @@ rerunRun.url = (args: { repoSlug: string | number, prNumber: string | number, ta
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::rerunRun
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:54
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:57
 * @route '/pr-reviews/for/{repoSlug}/{prNumber}/runs/{task}/rerun'
 */
 rerunRun.post = (args: { repoSlug: string | number, prNumber: string | number, task: string | { public_id: string } } | [repoSlug: string | number, prNumber: string | number, task: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

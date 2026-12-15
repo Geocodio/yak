@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Mail\EmailNotHandledMail;
 use App\Models\EmailMessage;
 use App\Models\PendingSteeringMessage;
@@ -27,7 +28,7 @@ beforeEach(function (): void {
     app('router')->getRoutes()->refreshNameLookups();
 
     Mail::fake();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Storage::fake('artifacts');
     Process::fake(['*' => Process::result('["cc", "from", "subject", "to"]')]);
 
@@ -48,9 +49,9 @@ function forwardFrom(string $address, string $messageId, array $overrides = []):
 }
 
 it('answers a second forward by the same person with a link and starts nothing', function () {
-    forwardFrom('jane@sender.test', 'one@sender.test')->assertCreated();
+    forwardFrom('jane@sender.test', 'one@sender.test')->assertOk();
 
-    forwardFrom('jane@sender.test', 'two@sender.test')->assertOk()->assertJson(['skipped' => 'duplicate_forward']);
+    forwardFrom('jane@sender.test', 'two@sender.test')->assertOk()->assertWebhookJson(['skipped' => 'duplicate_forward']);
 
     expect(YakTask::query()->count())->toBe(1)->and(Thread::query()->count())->toBe(1)
         ->and(EmailMessage::seen(['two@sender.test']))->toBeTrue();
@@ -63,7 +64,7 @@ it('answers a second forward by the same person with a link and starts nothing',
 
 it('a forward that arrives while the same mail is being handled waits for it and starts nothing', function () {
     Sleep::fake(syncWithCarbon: true);
-    forwardFrom('jane@sender.test', 'one@sender.test')->assertCreated();
+    forwardFrom('jane@sender.test', 'one@sender.test')->assertOk();
     $lock = Cache::lock('email-forward:' . EmailMessage::query()->whereNotNull('forward_fingerprint')->value('forward_fingerprint'), 60);
     expect($lock->get())->toBeTrue();
 
@@ -73,46 +74,46 @@ it('a forward that arrives while the same mail is being handled waits for it and
         ->and(YakTask::query()->count())->toBe(1);
 
     $lock->release();
-    forwardFrom('jane@sender.test', 'three@sender.test')->assertOk()->assertJson(['skipped' => 'duplicate_forward']);
+    forwardFrom('jane@sender.test', 'three@sender.test')->assertOk()->assertWebhookJson(['skipped' => 'duplicate_forward']);
 });
 
 it('adds the note of a second forward to the first thread', function () {
-    forwardFrom('jane@sender.test', 'one@sender.test')->assertCreated();
+    forwardFrom('jane@sender.test', 'one@sender.test')->assertOk();
     $note = 'One more thing: also check the staging project';
 
-    forwardFrom('jane@sender.test', 'two@sender.test', ['TextBody' => forwardedEmailBody('gmail', $note)])->assertOk()->assertJson(['handled' => 'forward_note_added']);
+    forwardFrom('jane@sender.test', 'two@sender.test', ['TextBody' => forwardedEmailBody('gmail', $note)])->assertOk()->assertWebhookJson(['handled' => 'forward_note_added']);
 
     expect(YakTask::query()->count())->toBe(1)
         ->and(PendingSteeringMessage::query()->sole())->text->toBe($note)->author_user_id->toBe($this->user->id);
 
-    forwardFrom('jane@sender.test', 'three@sender.test', ['TextBody' => forwardedEmailBody('gmail', $note)])->assertOk()->assertJson(['skipped' => 'duplicate_forward']);
+    forwardFrom('jane@sender.test', 'three@sender.test', ['TextBody' => forwardedEmailBody('gmail', $note)])->assertOk()->assertWebhookJson(['skipped' => 'duplicate_forward']);
     expect(PendingSteeringMessage::query()->count())->toBe(1);
 });
 
 it('starts a new thread when the sender lost access to the first one', function () {
-    forwardFrom('jane@sender.test', 'one@sender.test')->assertCreated();
+    forwardFrom('jane@sender.test', 'one@sender.test')->assertOk();
     Thread::query()->update(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id]);
 
-    forwardFrom('jane@sender.test', 'two@sender.test', ['TextBody' => forwardedEmailBody('gmail', 'A new note')])->assertCreated();
+    forwardFrom('jane@sender.test', 'two@sender.test', ['TextBody' => forwardedEmailBody('gmail', 'A new note')])->assertOk();
 
     expect(YakTask::query()->count())->toBe(2)->and(PendingSteeringMessage::query()->count())->toBe(0);
     Mail::assertNotQueued(EmailNotHandledMail::class);
 });
 
 it('starts a thread when the same mail is forwarded by another person', function () {
-    forwardFrom('jane@sender.test', 'one@sender.test')->assertCreated();
+    forwardFrom('jane@sender.test', 'one@sender.test')->assertOk();
     UserEmailAddress::factory()->confirmed()->for(User::factory()->create(['name' => 'Priya Shah']))->create(['email' => 'priya@sender.test']);
 
-    forwardFrom('priya@sender.test', 'two@sender.test')->assertCreated();
+    forwardFrom('priya@sender.test', 'two@sender.test')->assertOk();
 
     expect(YakTask::query()->count())->toBe(2)->and(Thread::query()->count())->toBe(2);
 });
 
 it('starts two threads for two different mails with the same subject', function () {
-    forwardFrom('jane@sender.test', 'one@sender.test')->assertCreated();
+    forwardFrom('jane@sender.test', 'one@sender.test')->assertOk();
 
     $different = str_replace(['Errors 1,718,278 / 100,000', 'Sun, Nov 9, 2026 at 8:31 PM'], ['Errors 52 / 100,000', 'Mon, Nov 10, 2026 at 9:02 AM'], forwardedEmailBody('gmail'));
-    forwardFrom('jane@sender.test', 'two@sender.test', ['TextBody' => $different])->assertCreated();
+    forwardFrom('jane@sender.test', 'two@sender.test', ['TextBody' => $different])->assertOk();
 
     expect(YakTask::query()->count())->toBe(2);
 });
@@ -127,7 +128,7 @@ it('stores an inline image where the mail put it and leaves other files to the e
             ['Name' => 'Other Shot.png', 'Content' => $big, 'ContentType' => 'image/png', 'ContentID' => 'ii_other'],
             ['Name' => 'unlinked.png', 'Content' => $big, 'ContentType' => 'image/png', 'ContentID' => 'ii_unknown'],
         ],
-    ])->assertCreated();
+    ])->assertOk();
 
     $references = TaskAttachment::query()->orderBy('id')->pluck('reference', 'original_name')->all();
 
@@ -139,7 +140,7 @@ it('matches an inline image by its content id', function () {
     forwardFrom('jane@sender.test', 'one@sender.test', [
         'TextBody' => "See [cid:ii_abc123] now\n",
         'Attachments' => [['Name' => 'image001.png', 'Content' => base64_encode(str_repeat('a', 12 * 1024)), 'ContentType' => 'image/png', 'ContentID' => 'ii_abc123']],
-    ])->assertCreated();
+    ])->assertOk();
 
     expect(TaskAttachment::query()->sole()->reference)->toBe('Image #1')
         ->and(YakTask::query()->sole()->description)->toContain('See [Image #1] now');
@@ -154,7 +155,7 @@ it('keeps a small image that the text points at and drops one it does not', func
             ['Name' => 'icon.png', 'Content' => $small, 'ContentType' => 'image/png'],
             ['Name' => 'logo.png', 'Content' => $small, 'ContentType' => 'image/png'],
         ],
-    ])->assertCreated();
+    ])->assertOk();
 
     expect(TaskAttachment::query()->pluck('reference', 'original_name')->all())->toBe(['icon.png' => 'Image #1'])
         ->and(YakTask::query()->sole()->description)->toContain('See [Image #1] now');

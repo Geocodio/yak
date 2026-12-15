@@ -1,4 +1,5 @@
 // Mirrors the array shapes of app/Http/Resources/Redesign/ConnectionsPageData.php and the legacy server rows of Settings, Connections.
+import type { Fetched } from './async';
 import type { McpServerRow } from './settings';
 
 
@@ -39,7 +40,7 @@ export type ConnectionsPageProps = {
   connections: ConnectionRow[];
   people: ConnectionPerson[];
   canManage: boolean;
-  legacyServers: LegacyMcpServer[] | undefined;
+  legacyServers: Fetched<{ servers: LegacyMcpServer[]; warning: string | null }>;
   docsUrl: string | null;
 };
 

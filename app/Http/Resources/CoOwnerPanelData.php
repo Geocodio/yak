@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\CoOwner\TaskRequester;
+use App\Services\Remote\RemoteAudience;
 
 /**
  * The `coOwner` prop of `Tasks/Show`: the latest co-owner request of the
@@ -34,7 +35,7 @@ use App\Services\CoOwner\TaskRequester;
  *     asked: list<string>,
  *     attempts: list<array{entry: string, kind: string, outcome: string}>,
  *     fallbackOwner: string|null,
- *     viewer: array{isRequester: bool, isLinked: bool, login: string|null, access: 'write'|'read'|'unlinked'|'error'},
+ *     viewer: array{isRequester: bool, isLinked: bool, login: string|null, access: 'write'|'read'|'unlinked'|'error'|'checking'},
  *     connectUrl: string,
  *     requesterName: string,
  *     linkError: array{kind: 'taken'|'failed', code: string|null, ownerName: string|null, ownerLogin: string|null}|null,
@@ -63,7 +64,7 @@ final class CoOwnerPanelData
      *
      * @return Panel|null
      */
-    public static function forRequest(?CoOwnerRequest $request, User $viewer, bool $isTimeBounded = false): ?array
+    public static function forRequest(?CoOwnerRequest $request, User $viewer, bool $isTimeBounded = false, ?RemoteAudience $audience = null): ?array
     {
         if ($request === null) {
             return null;
@@ -106,20 +107,21 @@ final class CoOwnerPanelData
                 'isRequester' => app(TaskRequester::class)->isRequester($heldTask, $viewer, $viewer->slack_user_id),
                 'isLinked' => $isLinked,
                 'login' => $viewer->github_login,
-                'access' => self::access($request, $repository, $viewer, $isTimeBounded),
+                'access' => self::access($request, $repository, $viewer, $isTimeBounded, $audience),
             ],
             'connectUrl' => GitHubAccountController::connectUrl(route('tasks.show', ['task' => YakTask::query()->withoutGlobalScopes()->whereKey($request->root_task_id)->value('public_id')], false)),
             'requesterName' => $requester->name ?? $heldTask->author_name ?? 'Someone',
-            'linkError' => self::linkError(),
+            'linkError' => self::linkError($viewer),
         ];
     }
 
     /**
-     * Checked only for a linked viewer of a pending request; a resolved request needs no access.
+     * Checked only for a linked viewer of a pending request; a resolved request needs no access. With an audience
+     * the page does not wait on GitHub: 'checking' stands in until the first answer arrives.
      *
-     * @return 'write'|'read'|'unlinked'|'error'
+     * @return 'write'|'read'|'unlinked'|'error'|'checking'
      */
-    private static function access(CoOwnerRequest $request, Repository $repository, User $viewer, bool $isTimeBounded = false): string
+    private static function access(CoOwnerRequest $request, Repository $repository, User $viewer, bool $isTimeBounded = false, ?RemoteAudience $audience = null): string
     {
         if (! $viewer->hasLinkedGitHub()) {
             return 'unlinked';
@@ -127,6 +129,10 @@ final class CoOwnerPanelData
 
         if ($request->status->isResolved()) {
             return 'read';
+        }
+
+        if ($audience !== null) {
+            return app(GitHubWriteAccess::class)->forPage($repository, $viewer, $audience);
         }
 
         return match (app(GitHubWriteAccess::class)->check($repository, $viewer, $isTimeBounded)) {
@@ -139,13 +145,16 @@ final class CoOwnerPanelData
     /**
      * @return array{kind: 'taken'|'failed', code: string|null, ownerName: string|null, ownerLogin: string|null}|null
      */
-    private static function linkError(): ?array
+    private static function linkError(User $viewer): ?array
     {
-        $errors = session('errors')?->getBag('default');
+        $run = UserActionRunsData::for($viewer)['github.connect'] ?? null;
+        $taken = $run !== null && $run['status'] === 'failed' && ! $viewer->hasLinkedGitHub() ? ($run['result']['taken'] ?? null) : null;
 
-        if ($errors?->has('github_taken') === true) {
-            return ['kind' => 'taken', 'code' => null, 'ownerName' => $errors->first('github_taken'), 'ownerLogin' => $errors->first('github_taken_login') ?: null];
+        if (is_array($taken)) {
+            return ['kind' => 'taken', 'code' => null, 'ownerName' => $taken['name'] ?? null, 'ownerLogin' => $taken['login'] ?? null];
         }
+
+        $errors = session('errors')?->getBag('default');
 
         if ($errors?->has('github') === true) {
             return ['kind' => 'failed', 'code' => preg_replace('/^error=/', '', $errors->first('github')), 'ownerName' => null, 'ownerLogin' => null];

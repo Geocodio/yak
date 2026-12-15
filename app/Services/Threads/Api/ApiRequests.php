@@ -272,12 +272,12 @@ class ApiRequests
     }
 
     /**
-     * Wakes the preview for a thread that has waiting rows, and queues them when it answers. Used after a row is
+     * Asks for the preview of a thread that has waiting rows, without waiting on the sandbox, and queues them when it is ready. Used after a row is
      * created and by the sweep. Never runs inside a transaction.
      */
     public function advance(Thread $thread): void
     {
-        $outcome = app(ThreadPreviewWaker::class)->wake($thread, 0);
+        $outcome = app(ThreadPreviewWaker::class)->requestWake($thread);
 
         match ($outcome->state) {
             'ready' => $this->resumeWaiting($thread),

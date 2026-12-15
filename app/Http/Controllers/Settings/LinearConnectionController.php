@@ -2,14 +2,13 @@
 
 namespace App\Http\Controllers\Settings;
 
-use App\Channels\Linear\OAuthService as LinearOAuthService;
 use App\Http\Controllers\Controller;
+use App\Jobs\Settings\RevokeLinearAccessTokenJob;
 use App\Models\LinearOauthConnection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Throwable;
 
 class LinearConnectionController extends Controller
 {
@@ -33,7 +32,7 @@ class LinearConnectionController extends Controller
         return redirect()->route('settings.linear');
     }
 
-    public function disconnect(LinearOAuthService $service): RedirectResponse
+    public function disconnect(): RedirectResponse
     {
         $connection = $this->connection();
 
@@ -41,15 +40,14 @@ class LinearConnectionController extends Controller
             return redirect()->route('settings.linear');
         }
 
-        try {
-            $service->revoke($connection);
-        } catch (Throwable) {
-            // Even if Linear's revoke endpoint fails we still want to
-            // clear the local row so the user can reconnect.
-            $connection->markDisconnected();
-        }
-
+        // Linear's revoke call runs in a job; the local row is cleared at once so the person can reconnect.
+        $accessToken = (string) $connection->access_token;
+        $connection->markDisconnected();
         $connection->delete();
+
+        if ($accessToken !== '') {
+            RevokeLinearAccessTokenJob::dispatch($accessToken);
+        }
 
         return redirect()->route('settings.linear')->with('success', 'Linear disconnected.');
     }

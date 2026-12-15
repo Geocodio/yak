@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -481,13 +482,13 @@
                         "threadId": "sct00001",
                         "title": "Scout the API",
                         "kind": "implement",
-                        "url": "https://t-fgkitevose.yak.example.com/",
+                        "url": "https://t-kkzoqtxo2t.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-fgkitevose.yak.example.com/",
+                                "url": "https://t-kkzoqtxo2t.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true
                             }
@@ -786,6 +787,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -1237,6 +1239,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -1247,9 +1250,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

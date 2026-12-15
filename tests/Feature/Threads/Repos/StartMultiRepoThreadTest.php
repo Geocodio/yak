@@ -8,6 +8,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -30,6 +31,7 @@ beforeEach(function () {
         'api.github.com/repos/acme/hidden' => Http::response([], 404),
         'api.github.com/repos/*' => Http::response(['description' => null, 'topics' => []]),
     ]);
+    warmRepositoryAccess($this->user, 'acme/app', 'acme/web', 'acme/docs', 'acme/hidden');
 });
 
 function startPayload(array $overrides = []): array
@@ -55,6 +57,7 @@ it('creates a primary, a changes and a context row', function () {
 
 it('gives extras with the same short name distinct sandbox paths', function () {
     Repository::factory()->create(['slug' => 'other/web']);
+    warmRepositoryAccess($this->user, 'other/web');
     $this->actingAs($this->user)->post(route('threads.store'), startPayload([
         'repositories' => [['repo' => 'acme/web', 'role' => 'changes'], ['repo' => 'other/web', 'role' => 'changes']],
     ]));
@@ -105,9 +108,19 @@ it('keeps the redirect for a single repository', function () {
     $response->assertRedirect(route('threads.show', Thread::query()->latest('id')->firstOrFail()));
 });
 
-it('answers the repository access check as JSON', function () {
+it('answers the repository access check as JSON from what a job read, without asking GitHub', function () {
+    Cache::flush();
+    Http::fake();
+
     $this->actingAs($this->user)->getJson(route('threads.repository-access', ['repo' => 'acme/web']))
-        ->assertOk()->assertExactJson(['allowed' => true, 'reason' => null]);
+        ->assertOk()->assertExactJson(['allowed' => false, 'reason' => 'Yak is still checking whether it can reach acme/web. Try again in a moment.', 'state' => 'loading']);
+    Http::assertNothingSent();
+
+    Http::fake(['api.github.com/app/installations/42/access_tokens' => Http::response(['token' => 'ghs_x', 'expires_at' => now()->addHour()->toIso8601String()], 201), 'api.github.com/repos/acme/hidden' => Http::response([], 404), 'api.github.com/repos/*' => Http::response([])]);
+    runRemoteReads();
+
+    $this->actingAs($this->user)->getJson(route('threads.repository-access', ['repo' => 'acme/web']))
+        ->assertOk()->assertExactJson(['allowed' => true, 'reason' => null, 'state' => 'ready']);
 
     $this->actingAs($this->user)->getJson(route('threads.repository-access', ['repo' => 'acme/hidden']))
         ->assertOk()->assertJson(['allowed' => false, 'reason' => 'Install the Yak GitHub app on acme/hidden, or ask an admin.']);
@@ -139,4 +152,20 @@ it('hides progress of a private thread from other users and admins', function ()
 
     $this->actingAs(User::factory()->create())->getJson(route('threads.repositories.progress', $thread))->assertNotFound();
     $this->actingAs($admin)->getJson(route('threads.repositories.progress', $thread))->assertNotFound();
+});
+
+it('lets a registered repository nobody has checked yet through, without asking GitHub, and still refuses one GitHub cannot reach', function () {
+    Repository::factory()->create(['slug' => 'acme/fresh']);
+    Http::fake(['*' => Http::response(['message' => 'must not be called'], 500)]);
+
+    $this->actingAs($this->user)->post(route('threads.store'), startPayload([
+        'repositories' => [['repo' => 'acme/fresh', 'role' => 'changes']],
+    ]))->assertSessionHasNoErrors();
+
+    expect(Thread::query()->latest('id')->firstOrFail()->repositories()->pluck('repo')->all())->toContain('acme/fresh');
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/repos/acme/fresh'));
+
+    $this->actingAs($this->user)->post(route('threads.store'), startPayload([
+        'repositories' => [['repo' => 'acme/hidden', 'role' => 'changes']],
+    ]))->assertSessionHasErrors('repositories.0.repo');
 });

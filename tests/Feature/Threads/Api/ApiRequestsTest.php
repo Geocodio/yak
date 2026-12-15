@@ -134,6 +134,8 @@ it('sends a waiting POST that is 59 seconds old and fails one that is 61 seconds
     $this->travel(2)->seconds();
     $old = $this->requests->send($thread, apiInput(['method' => 'POST']), $this->person, '00000000-0000-4000-8000-000000000202');
     $this->travelBack();
+    // A slow runner must not let the 59 seconds pass the minute before the check.
+    $this->freezeTime();
     ThreadApiResponse::query()->whereKey($old->id)->update(['created_at' => now()->subSeconds(61)]);
     ThreadApiResponse::query()->whereKey($recent->id)->update(['created_at' => now()->subSeconds(59)]);
 

@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -128,7 +129,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "vitae-id-fugit",
+            "name": "qui-itaque-voluptatem-quis",
             "title": "Remove the old importer",
             "repo": "acme/app",
             "kind": "general",
@@ -179,12 +180,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -192,7 +187,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -235,7 +236,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "2f7b24f9-098c-3632-b436-a7cc5c621425",
+                "uuid": "ff8b3bc8-a74e-364e-b4bb-1a718b848132",
                 "text": "Remove the importer that nobody uses any more.",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -243,7 +244,7 @@
                     "key": "linear",
                     "label": "Linear",
                     "reference": "ENG-42",
-                    "url": "https://hill.com/quod-et-officia-possimus-dolor-illum-assumenda-nam.html"
+                    "url": "http://www.white.com/ipsum-possimus-consequuntur-aliquam-fugiat-sit-ratione"
                 },
                 "isReply": false,
                 "author": {
@@ -424,10 +425,10 @@
         "progress": null,
         "runDetails": {
             "runCount": 1,
-            "stepCount": 62,
+            "stepCount": 56,
             "attempts": null,
-            "durationSeconds": 730,
-            "costUsd": 4.4923,
+            "durationSeconds": 835,
+            "costUsd": 0.4852,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:25:00+00:00",
@@ -449,10 +450,11 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-2f7b24f9-098c-3632-b436-a7cc5c621425"
+            "task0001": "message-ff8b3bc8-a74e-364e-b4bb-1a718b848132"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -461,8 +463,8 @@
             {
                 "runId": "1",
                 "afterSequence": 4,
-                "durationSeconds": 730,
-                "stepCount": 62,
+                "durationSeconds": 835,
+                "stepCount": 56,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -502,6 +504,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -515,9 +518,10 @@
         }
     },
     "url": "/threads/thread01?log=4",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -598,7 +602,7 @@
             },
             "branch": "yak/LINEAR-ENG-42",
             "pullRequest": {
-                "number": 3105,
+                "number": 1205,
                 "url": "https://github.com/acme/app/pull/1205",
                 "state": "open"
             },

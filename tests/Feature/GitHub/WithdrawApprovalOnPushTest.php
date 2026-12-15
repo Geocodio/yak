@@ -2,6 +2,8 @@
 
 use App\Enums\TaskMode;
 use App\Jobs\DismissYakApprovalJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
+use App\Jobs\WithdrawApprovalsOnPushJob;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\YakTask;
@@ -17,7 +19,7 @@ beforeEach(function () {
     configureFakeGitHubApp();
     config()->set('yak.channels.github.webhook_secret', 'secret');
     (new ChannelServiceProvider(app()))->boot();
-    Queue::fake();
+    Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
     Http::fake(gitHubTokenFake() + ['api.github.com/*' => Http::response([])]);
     $this->repository = Repository::factory()->create([
         'slug' => 'app',

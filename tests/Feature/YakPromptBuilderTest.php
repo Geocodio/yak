@@ -56,6 +56,27 @@ test('system prompt lists the tools an installation adds, also when the prompt i
         ->toContain('INSTALLATION TOOLS: Every sandbox of this installation also has: `ogr2ogr` to convert shapefiles.');
 });
 
+test('system prompt names the variables the installation forwards, so the agent keeps the package token', function () {
+    config()->set('yak.agent_passthrough_env', 'NODE_AUTH_TOKEN, NPM_TOKEN');
+
+    expect(YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create()))
+        ->toContain('INSTALLATION VARIABLES: The sandbox environment already holds `NODE_AUTH_TOKEN`, `NPM_TOKEN`.')
+        ->toContain('never replace them with `gh auth token`');
+});
+
+test('a run on a public repository without a thread is not told about the forwarded variables, which its sandbox lacks', function () {
+    config()->set('yak.agent_passthrough_env', 'NODE_AUTH_TOKEN');
+    $repository = Repository::factory()->public()->create(['slug' => 'acme-widgets']);
+
+    expect(YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create(['repo' => $repository->slug])))->not->toContain('INSTALLATION VARIABLES');
+});
+
+test('system prompt has no installation variables section when the installation forwards none', function () {
+    config()->set('yak.agent_passthrough_env', '');
+
+    expect(YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create()))->not->toContain('INSTALLATION VARIABLES');
+});
+
 test('system prompt has no installation tools section when the installation adds none', function () {
     expect(YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create()))->not->toContain('INSTALLATION TOOLS');
 });

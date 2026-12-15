@@ -4,6 +4,7 @@ use App\Ai\Agents\SameCauseCheck;
 use App\Channels\GitHub\AppService;
 use App\Jobs\HandleCiJobFailureJob;
 use App\Jobs\RunYakJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\CiFailureClaim;
 use App\Models\CiJobFailure;
 use App\Models\Repository;
@@ -15,7 +16,7 @@ use Laravel\Ai\Ai;
 
 it('turns two red branches into one ci-failure task end to end', function () {
     // Only RunYakJob is faked: HandleCiJobFailureJob runs on the sync test queue, straight from the webhook.
-    Queue::fake([RunYakJob::class]);
+    Queue::fake([RunYakJob::class])->except(ProcessWebhookJob::class);
     Cache::flush();
     config()->set('yak.channels.github', ['app_id' => '123', 'private_key' => 'key', 'webhook_secret' => 'secret', 'installation_id' => 99]);
     (new ChannelServiceProvider(app()))->boot();

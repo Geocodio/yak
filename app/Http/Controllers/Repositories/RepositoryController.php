@@ -2,18 +2,22 @@
 
 namespace App\Http\Controllers\Repositories;
 
-use App\Actions\ApplyPrReviewToOpenPulls;
 use App\Actions\DispatchRepositorySetupTask;
 use App\Channels\Sentry\SentryPolicy;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Repositories\SaveRepositoryRequest;
 use App\Http\Resources\RepositorySettingsData;
 use App\Http\Resources\RepositorySummaryData;
+use App\Jobs\Repositories\RefreshRepositoryVisibilityJob;
+use App\Jobs\Repositories\ReviewOpenPullRequestsJob;
 use App\Jobs\SweepSentryBacklogJob;
 use App\Jobs\SyncSentryAlertsJob;
+use App\Models\ActionRun;
 use App\Models\PrReview;
 use App\Models\Repository;
-use App\Services\Repositories\RepositoryVisibility;
+use App\Models\User;
+use App\Services\Remote\ActionRuns;
+use App\Services\Repositories\RepositoryRemoteReads;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -33,11 +37,12 @@ class RepositoryController extends Controller
     {
         return Inertia::render('Repositories/Create', [
             'options' => fn () => RepositorySettingsData::options(),
+            'sentryProjects' => fn (): array => RepositoryRemoteReads::sentryProjects(auth()->user()),
             'docsLinks' => RepositorySettingsData::docsLinks(),
         ]);
     }
 
-    public function store(SaveRepositoryRequest $request, ApplyPrReviewToOpenPulls $applyPrReview, DispatchRepositorySetupTask $dispatchSetup, RepositoryVisibility $visibility): RedirectResponse
+    public function store(SaveRepositoryRequest $request, DispatchRepositorySetupTask $dispatchSetup): RedirectResponse
     {
         $validated = $request->validated();
 
@@ -60,7 +65,7 @@ class RepositoryController extends Controller
         $repository = Repository::create($data);
 
         if ($selectedGithubRepo !== '') {
-            $visibility->ensureKnown($repository);
+            RefreshRepositoryVisibilityJob::dispatch($repository->id);
         }
 
         $dispatchSetup($repository, $request->user());
@@ -68,7 +73,7 @@ class RepositoryController extends Controller
         $this->queueSentryWork($repository, [], $repository->sentry_policy);
 
         if (($validated['pr_review_enabled'] ?? false) && ($validated['apply_to_open_prs'] ?? false)) {
-            $applyPrReview($repository);
+            $this->queueReviewOfOpenPullRequests($repository, $request->user());
         }
 
         return redirect()->route('repos.edit', $repository)->with('success', 'Repository created. Setup task dispatched.');
@@ -79,7 +84,7 @@ class RepositoryController extends Controller
         return Inertia::render('Repositories/Settings/General', RepositorySettingsData::section($repository, 'general', $request->user()));
     }
 
-    public function update(SaveRepositoryRequest $request, Repository $repository, ApplyPrReviewToOpenPulls $applyPrReview, RepositoryVisibility $visibility): RedirectResponse
+    public function update(SaveRepositoryRequest $request, Repository $repository): RedirectResponse
     {
         $validated = $request->validated();
 
@@ -109,10 +114,10 @@ class RepositoryController extends Controller
 
         $this->queueSentryWork($repository, $previousProjects, $previousPolicy, $previousIsActive);
 
-        $visibility->ensureKnown($repository);
+        RefreshRepositoryVisibilityJob::dispatch($repository->id);
 
         if (($validated['pr_review_enabled'] ?? false) && ! $wasEnabled && ($validated['apply_to_open_prs'] ?? false)) {
-            $applyPrReview($repository);
+            $this->queueReviewOfOpenPullRequests($repository, $request->user());
         }
 
         return back()->with('success', 'Saved.');
@@ -127,6 +132,11 @@ class RepositoryController extends Controller
         $repository->delete();
 
         return redirect()->route('repos')->with('success', 'Repository deleted.');
+    }
+
+    private function queueReviewOfOpenPullRequests(Repository $repository, ?User $user): void
+    {
+        $run = ActionRuns::startAndDispatch($repository, ReviewOpenPullRequestsJob::KIND, $user, fn (ActionRun $run) => ReviewOpenPullRequestsJob::dispatch($run->id));
     }
 
     /**

@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 3,
@@ -229,12 +230,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +237,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -302,7 +303,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "e8c19aab-7874-4a93-934f-6e2bbb7181c4",
+                "uuid": "ad2d73ca-c680-4a0a-95fe-70e05fda508e",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -538,10 +539,11 @@
             "canRetryRender": false
         },
         "card": "stopped",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "wd774mz6": "message-e8c19aab-7874-4a93-934f-6e2bbb7181c4"
+            "d5tnfv6w": "message-ad2d73ca-c680-4a0a-95fe-70e05fda508e"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -591,6 +593,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -601,9 +604,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -647,7 +651,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "e8c19aab-7874-4a93-934f-6e2bbb7181c4",
+                        "uuid": "ad2d73ca-c680-4a0a-95fe-70e05fda508e",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -708,7 +712,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "e8c19aab-7874-4a93-934f-6e2bbb7181c4",
+                        "uuid": "ad2d73ca-c680-4a0a-95fe-70e05fda508e",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -744,8 +748,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "c47fe0016208c94a44552047362e5b89cb406315",
-                "headSha": "9154ee718b20f4a6d77b81742fd6b41abfb96439",
+                "baseSha": "0315a5f225d62d7f06c93d1edcce4f17a98a2da9",
+                "headSha": "49dec81bad41637280e14e07d741258468d11f24",
                 "capturedAt": "2026-03-02T09:30:31+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -758,8 +762,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "c47fe0016208c94a44552047362e5b89cb406315",
-                        "headSha": "9154ee718b20f4a6d77b81742fd6b41abfb96439",
+                        "baseSha": "0315a5f225d62d7f06c93d1edcce4f17a98a2da9",
+                        "headSha": "49dec81bad41637280e14e07d741258468d11f24",
                         "filesCount": 1,
                         "additions": 3,
                         "deletions": 0,

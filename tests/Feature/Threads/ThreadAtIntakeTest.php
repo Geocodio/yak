@@ -3,6 +3,7 @@
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadSource;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\YakTask;
@@ -35,7 +36,7 @@ function postSlackMention(string $text): void
 }
 
 it('creates a thread for a slack task with a known repository', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
     Repository::factory()->default()->create(['slug' => 'acme/api']);
 
@@ -51,7 +52,7 @@ it('creates a thread for a slack task with a known repository', function () {
 });
 
 it('creates a repository-less thread for a slack task that needs a repository answer, then attaches it', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
     Repository::factory()->create(['slug' => 'other-repo']);
     Repository::factory()->default()->create(['slug' => 'default-repo']);

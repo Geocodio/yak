@@ -2,6 +2,7 @@
 
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskStatus;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\PrReview;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -17,7 +18,7 @@ const SYNC_PR_URL = 'https://github.com/acme/api/pull/9';
 beforeEach(function () {
     config()->set('yak.channels.github', ['app_id' => '123', 'private_key' => 'key', 'webhook_secret' => 'secret', 'app_bot_login' => 'yak-bot[bot]', 'installation_id' => 0]);
     (new ChannelServiceProvider(app()))->boot();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake();
     $this->withoutVite();
 

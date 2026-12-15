@@ -9,7 +9,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\CoOwnerDecisions;
-use Illuminate\Support\Facades\Cache;
+use App\Services\Remote\RemoteRead;
 
 /**
  * @return array{0: Thread, 1: CoOwnerRequest}
@@ -36,7 +36,7 @@ function heldThreadForCoOwner(?User $requester = null, array $askedUserIds = [])
 
 function grantThreadWriteAccess(CoOwnerRequest $request, User $user, string $access = 'write'): void
 {
-    Cache::put("co-owner:write-access:{$request->repository_id}:{$user->github_id}", $access, now()->addMinutes(10));
+    RemoteRead::put("co-owner-write-access:{$request->repository_id}:{$user->github_id}", $access);
 }
 
 it('lets an asked co-owner approve from the card and turns the pull request button into the pull request', function () {

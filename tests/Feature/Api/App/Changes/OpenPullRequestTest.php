@@ -2,6 +2,8 @@
 
 use App\Enums\CoOwnerRequestStatus;
 use App\Jobs\CreatePullRequestJob;
+use App\Jobs\Threads\OpenThreadPullRequestJob;
+use App\Models\ActionRun;
 use App\Models\CoOwnerRequest;
 use App\Models\ThreadEvent;
 use App\Models\User;
@@ -24,22 +26,38 @@ beforeEach(function () {
     $this->headers = phoneHeadersFor($this->owner);
 });
 
+/**
+ * Runs the queued opening job of a 202 answer and returns the run as it ended.
+ */
+function openedPullRequestRun($response): ActionRun
+{
+    $response->assertStatus(202)->assertJsonPath('status', 'opening');
+    runPushedJobs(OpenThreadPullRequestJob::class);
+
+    return ActionRun::query()->findOrFail($response->json('run.id'));
+}
+
 it('starts opening a pull request', function () {
-    $response = $this->postJson(appThreadPath($this->thread, '/pull-request'), [], $this->headers)->assertStatus(202)->assertExactJson(['status' => 'opening']);
+    $response = $this->postJson(appThreadPath($this->thread, '/pull-request'), [], $this->headers)->assertStatus(202)
+        ->assertJsonPath('status', 'opening')->assertJsonPath('run.status', 'pending');
+    Queue::assertNotPushed(CreatePullRequestJob::class);
+
+    expect(openedPullRequestRun($response)->status)->toBe('done');
 
     Queue::assertPushed(CreatePullRequestJob::class, 1);
     expect(app(PullRequestOpening::class)->stateFor($this->thread)['state'])->toBe('opening')
         ->and(ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'thread')->latest('sequence')->first()->payload['pullRequestOpening'])->toBe('opening');
-    ContractFixture::assertMatches('app', 'pull-request-opening', $response->json());
+    ContractFixture::assertMatches('app', 'pull-request-opening', $response->json(), ['run.id', 'run.startedAt', 'run.finishedAt']);
 });
 
 it('starts one job for two requests and none once the pull request is open', function () {
     Http::fake();
     $path = appThreadPath($this->thread, '/pull-request');
 
-    $this->postJson($path, [], $this->headers)->assertStatus(202)->assertJsonPath('status', 'opening');
+    $first = $this->postJson($path, [], $this->headers);
     Cache::flush();
-    $this->postJson($path, [], $this->headers)->assertStatus(202)->assertJsonPath('status', 'opening');
+    $second = $this->postJson($path, [], $this->headers)->assertStatus(202)->assertJsonPath('status', 'opening')->assertJsonPath('run.id', $first->json('run.id'));
+    openedPullRequestRun($first);
 
     $this->thread->repositories()->where('repo', 'example/api')->update(['pull_request_number' => 41, 'pull_request_url' => 'https://github.com/example/api/pull/41']);
     $response = $this->postJson($path, [], $this->headers)->assertOk()->assertExactJson(['status' => 'open']);
@@ -70,7 +88,7 @@ it('answers held while a co-owner decides', function () {
 it('starts again after a failure and after a stale opening', function (string $state, int $secondsAgo, int $jobs) {
     $this->thread->update(['pull_request_opening_state' => $state, 'pull_request_opening_at' => now()->subSeconds($secondsAgo)]);
 
-    $this->postJson(appThreadPath($this->thread, '/pull-request'), [], $this->headers)->assertStatus(202);
+    openedPullRequestRun($this->postJson(appThreadPath($this->thread, '/pull-request'), [], $this->headers));
 
     Queue::assertPushed(CreatePullRequestJob::class, $jobs);
 })->with([
@@ -87,7 +105,7 @@ it('asks for the acknowledgement on a private thread', function () {
     Queue::assertNothingPushed();
     ContractFixture::assertMatches('app', 'error-private-publish', $response->json());
 
-    $this->postJson(appThreadPath($thread, '/pull-request'), ['acknowledged_private_publish' => true], $this->headers)->assertStatus(202);
+    openedPullRequestRun($this->postJson(appThreadPath($thread, '/pull-request'), ['acknowledged_private_publish' => true], $this->headers));
     Queue::assertPushed(CreatePullRequestJob::class, 1);
 });
 
@@ -106,44 +124,52 @@ it('answers open and held on a private thread without the acknowledgement', func
 
 it('records the opening and its event together', function () {
     $this->mock(ThreadEventPublisher::class, fn ($mock) => $mock->shouldReceive('recordThreadState')->andThrow(new RuntimeException('event store down')));
-    $this->withoutExceptionHandling();
 
-    expect(fn () => $this->postJson(appThreadPath($this->thread, '/pull-request'), [], $this->headers))->toThrow(RuntimeException::class);
-    expect(app(PullRequestOpening::class)->stateFor($this->thread))->toBeNull()
+    $run = openedPullRequestRun($this->postJson(appThreadPath($this->thread, '/pull-request'), [], $this->headers));
+
+    expect($run->status)->toBe('failed')->and($run->message)->not->toContain('event store down')
+        ->and(app(PullRequestOpening::class)->stateFor($this->thread))->toBeNull()
         ->and(ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'thread')->exists())->toBeFalse();
-    Queue::assertNothingPushed();
+    Queue::assertNotPushed(CreatePullRequestJob::class);
 
     $this->app->singleton(ThreadEventPublisher::class);
 
-    $this->postJson(appThreadPath($this->thread, '/pull-request'), [], $this->headers)->assertStatus(202);
+    expect(openedPullRequestRun($this->postJson(appThreadPath($this->thread, '/pull-request'), [], $this->headers))->status)->toBe('done');
     Queue::assertPushed(CreatePullRequestJob::class, 1);
-    expect(ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'thread')->count())->toBe(1);
+    expect(ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'thread')->where('payload->pullRequestOpening', 'opening')->exists())->toBeTrue();
 });
 
-it('releases the claim and answers 503 when the job cannot be queued', function () {
-    Queue::shouldReceive('push')->andThrow(new RuntimeException('redis down'));
-    Queue::shouldReceive('connection')->andReturnSelf();
+it('releases the claim and fails the run when the job cannot be queued', function () {
     $path = appThreadPath($this->thread, '/pull-request');
+    $first = $this->postJson($path, [], $this->headers)->assertStatus(202);
+    $jobs = Queue::pushed(OpenThreadPullRequestJob::class);
+    Queue::shouldReceive('push')->andThrow(new RuntimeException('redis down secret'));
+    Queue::shouldReceive('connection')->andReturnSelf();
+    $jobs->each->handle();
 
-    $this->postJson($path, [], $this->headers)->assertStatus(503)->assertExactJson([
-        'error' => 'unavailable',
-        'message' => 'Yak could not start the pull request. Try again in a moment.',
-    ]);
-
-    expect(app(PullRequestOpening::class)->stateFor($this->thread))->toBeNull()
+    $run = ActionRun::query()->findOrFail($first->json('run.id'));
+    expect($run->status)->toBe('failed')->and($run->message)->not->toContain('redis down secret')
+        ->and(app(PullRequestOpening::class)->stateFor($this->thread))->toBeNull()
         ->and(app(PullRequestOpening::class)->flag($this->thread->id))->toBeNull();
 
     Queue::clearResolvedInstances();
     Queue::fake();
-    $this->postJson($path, [], $this->headers)->assertStatus(202);
+    expect(openedPullRequestRun($this->postJson($path, [], $this->headers))->status)->toBe('done');
     Queue::assertPushed(CreatePullRequestJob::class, 1);
 });
 
-it('stores exactly one thread event for a claim', function () {
-    $this->postJson(appThreadPath($this->thread, '/pull-request'), [], $this->headers)->assertStatus(202);
-    $this->postJson(appThreadPath($this->thread, '/pull-request'), [], $this->headers)->assertStatus(202);
+it('makes no GitHub call while the request runs', function () {
+    Http::preventStrayRequests();
 
-    expect(ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'thread')->count())->toBe(1);
+    $this->postJson(appThreadPath($this->thread, '/pull-request'), [], $this->headers)->assertStatus(202)->assertJsonPath('run.status', 'pending');
+});
+
+it('claims once for a repeated request', function () {
+    $path = appThreadPath($this->thread, '/pull-request');
+    openedPullRequestRun($this->postJson($path, [], $this->headers));
+    openedPullRequestRun($this->postJson($path, [], $this->headers));
+
+    Queue::assertPushed(CreatePullRequestJob::class, 1);
 });
 
 it('refuses a thread with nothing to publish', function () {
@@ -176,13 +202,10 @@ it('waits at most five seconds for the thread lock', function (string $failingQu
         }
     });
 
-    $this->postJson(appThreadPath($this->thread, '/pull-request'), [], $this->headers)->assertStatus(503)->assertExactJson([
-        'error' => 'unavailable',
-        'message' => 'Yak is still handling another request for this thread. Try again in a moment.',
-    ]);
+    $run = openedPullRequestRun($this->postJson(appThreadPath($this->thread, '/pull-request'), [], $this->headers));
 
-    expect(app(PullRequestOpening::class)->stateFor($this->thread))->toBeNull();
-    Queue::assertNothingPushed();
+    expect($run->status)->toBe('failed')->and(app(PullRequestOpening::class)->stateFor($this->thread))->toBeNull();
+    Queue::assertNotPushed(CreatePullRequestJob::class);
 })->with([
     'conditional update' => ['update threads set pull_request_opening_state'],
     'event lock' => ['select event_sequence from threads'],

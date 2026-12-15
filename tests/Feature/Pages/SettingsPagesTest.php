@@ -19,6 +19,9 @@ use App\Models\YakTask;
 use App\Services\Automations\BuiltInAutomations;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Devices\DeviceFlow;
+use App\Services\LegacyMcpServers;
+use App\Services\Remote\RemoteRead;
+use App\Services\SkillsCatalog;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -86,7 +89,7 @@ it('saves the approvals page with open pull requests', function (): void {
     YakTask::factory()->create(['mode' => TaskMode::Review, 'status' => 'running', 'external_id' => $url, 'context' => json_encode(['head_sha' => str_repeat('b', 40)])]);
     $repository->update(['approval_checked_at' => now()]);
 
-    SavedPage::matches('settings/approvals', $this->get(route('repos.approvals.show', $repository)));
+    SavedPage::matches('settings/approvals', primedRepositoryGet(route('repos.approvals.show', $repository)));
 });
 
 it('saves the approvals page of a repository without concerns or required checks', function (): void {
@@ -96,7 +99,7 @@ it('saves the approvals page of a repository without concerns or required checks
     savedApprovalsGitHub(hasRequiredChecks: false);
     cache()->forever("approval-check-error:{$repository->id}", 'Could not list open pull requests on GitHub.');
 
-    SavedPage::matches('settings/approvals-bare', $this->get(route('repos.approvals.show', $repository)));
+    SavedPage::matches('settings/approvals-bare', primedRepositoryGet(route('repos.approvals.show', $repository)));
 });
 
 it('saves the review settings of a repository with an enforced gate and no fallback owner', function (): void {
@@ -109,7 +112,7 @@ it('saves the review settings of a repository with an enforced gate and no fallb
     fakeRiskMapGitHub([]);
     Cache::flush();
 
-    SavedPage::matches('settings/repository-review', $this->get(route('repos.settings.show', ['repository' => $repository, 'section' => 'review'])));
+    SavedPage::matches('settings/repository-review', primedRepositoryGet(route('repos.settings.show', ['repository' => $repository, 'section' => 'review'])));
 });
 
 it('saves the review settings of a repository with a fallback owner', function (): void {
@@ -123,7 +126,7 @@ it('saves the review settings of a repository with a fallback owner', function (
     fakeRiskMapGitHub([]);
     Cache::flush();
 
-    SavedPage::matches('settings/repository-review-fallback', $this->get(route('repos.settings.show', ['repository' => $repository, 'section' => 'review'])));
+    SavedPage::matches('settings/repository-review-fallback', primedRepositoryGet(route('repos.settings.show', ['repository' => $repository, 'section' => 'review'])));
 });
 
 it('saves the automations of a team', function (): void {
@@ -172,12 +175,16 @@ it('saves the connections of an admin', function (): void {
     Connection::factory()->create(['name' => 'Analytics', 'slug' => 'analytics', 'tools' => $tools, 'allowed_tools' => ['run_query'], 'tools_checked_at' => now()]);
     Connection::factory()->create(['name' => 'A connection with a long name that goes on and on', 'slug' => 'long', 'access' => ConnectionAccess::Chosen]);
 
+    RemoteRead::put(LegacyMcpServers::CACHE_KEY, app(LegacyMcpServers::class)->read());
+
     SavedPage::matches('settings/connections', $this->get(route('connections.index')));
 });
 
 it('saves the connections of a member', function (): void {
     Connection::factory()->create(['name' => 'Analytics', 'slug' => 'analytics']);
     $this->actingAs($this->priya);
+
+    RemoteRead::put(LegacyMcpServers::CACHE_KEY, app(LegacyMcpServers::class)->read());
 
     SavedPage::matches('settings/connections-member', $this->get(route('connections.index')));
 });
@@ -314,6 +321,8 @@ it('saves the skills page', function (): void {
     config()->set('yak.plugins_dir', $directory);
     config()->set('yak.skills_dir', $directory . '/bundled');
     Process::fake(['*' => Process::result(output: 'ok', exitCode: 0)]);
+
+    SkillsCatalog::refreshStored();
 
     SavedPage::matches('settings/skills', $this->get(route('skills')));
     File::deleteDirectory($directory);

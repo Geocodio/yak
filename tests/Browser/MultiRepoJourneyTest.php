@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -19,7 +20,8 @@ it('starts a thread with three repositories and shows per-repo progress', functi
         'api.github.com/app/installations/42/access_tokens' => fn (Request $request) => Http::response(['token' => 'ghs_x', 'expires_at' => now()->addHour()->toIso8601String()], 201),
         'api.github.com/repos/*' => Http::response(['description' => null, 'topics' => []]),
     ]);
-    Queue::fake();
+    // The access check of each added repository is a background read.
+    Queue::fake()->except(RefreshRemoteReadJob::class);
 
     $user = User::factory()->create();
     Repository::factory()->create(['slug' => 'acme/api', 'is_default' => true]);

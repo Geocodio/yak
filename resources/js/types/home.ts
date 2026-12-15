@@ -1,3 +1,4 @@
+import type { Fetched } from './async';
 import type { OpenPullRequest } from './existing-work';
 import type { NewThreadPageData } from './threads';
 
@@ -10,7 +11,7 @@ export type WelcomeData = {
     channelsUrl: string;
 };
 
-/** The viewer's open pull requests as GitHub last gave them, or null when it was never asked; mirrors `OpenWorkList::rememberedMine`. */
-export type StartScreenPageData = { myPullRequests: OpenPullRequest[] | null };
+/** The viewer's open pull requests as a job last read them from GitHub; mirrors `OpenWorkList::readMine`. */
+export type StartScreenPageData = { myPullRequests: Fetched<OpenPullRequest[]> };
 
 export type WelcomePageData = NewThreadPageData & StartScreenPageData & { welcome: WelcomeData };
