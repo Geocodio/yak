@@ -5,6 +5,7 @@ namespace App\Mcp;
 use App\Mcp\Tools\AddRepository;
 use App\Mcp\Tools\FindThreads;
 use App\Mcp\Tools\FinishRun;
+use App\Mcp\Tools\ListDecisions;
 use App\Mcp\Tools\ListThreads;
 use App\Mcp\Tools\OfferChoice;
 use App\Mcp\Tools\ProposeAutomation;
@@ -20,6 +21,8 @@ use App\Mcp\Tools\SendMessage;
 use App\Mcp\Tools\SetChecklist;
 use App\Mcp\Tools\SetMergeOrder;
 use App\Mcp\Tools\SpawnThread;
+use App\Mcp\Tools\ThreadPullRequest;
+use App\Mcp\Tools\ThreadStatus;
 use App\Mcp\Tools\UpdateSteps;
 use App\Mcp\Tools\YakTool;
 use App\Models\Thread;
@@ -40,6 +43,7 @@ class YakToolCatalog
         AddRepository::class, FindThreads::class, ProposeAutomation::class, ReadThread::class,
         SendMessage::class, ListThreads::class, SetMergeOrder::class, RequestRefresh::class, RaiseDecision::class,
         ReportNoteOutcome::class, UpdateSteps::class, RequestWalkthrough::class, OfferChoice::class,
+        ThreadStatus::class, ThreadPullRequest::class, ListDecisions::class,
     ];
 
     /** @var list<class-string<YakTool>>|null */

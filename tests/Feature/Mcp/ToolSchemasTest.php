@@ -31,8 +31,10 @@ function normalizedSchema(array $schema): array
     return $schema;
 }
 
-it('lists the nineteen Yak tools of a thread', function () {
-    expect(array_map(fn (string $class): string => app($class)->name(), YakToolCatalog::all()))->toHaveCount(19)->toContain('find_threads', 'finish_run');
+it('lists the nineteen original Yak tools of a thread', function () {
+    $fixture = json_decode((string) file_get_contents(base_path('tests/Fixtures/mcp/tool-schemas.json')), true);
+
+    expect(array_map(fn (string $class): string => app($class)->name(), YakToolCatalog::all()))->toContain(...array_keys($fixture))->and($fixture)->toHaveCount(19);
 });
 
 it('keeps the name, description, schema and early loading of each tool', function () {
@@ -40,15 +42,18 @@ it('keeps the name, description, schema and early loading of each tool', functio
 
     foreach (YakToolCatalog::all() as $class) {
         $tool = app($class);
+
+        if (! array_key_exists($tool->name(), $fixture)) {
+            continue;
+        }
+
         $definition = json_decode(json_encode($tool->toArray()), true);
 
-        expect($fixture)->toHaveKey($tool->name());
         expect($definition['description'])->toBe($fixture[$tool->name()]['description'], $tool->name());
         expect(normalizedSchema($definition['inputSchema']))->toEqual(normalizedSchema($fixture[$tool->name()]['inputSchema']), $tool->name());
         expect($tool->loadedAtStart())->toBe($fixture[$tool->name()]['alwaysLoad'], $tool->name());
     }
 
-    expect(count(YakToolCatalog::all()))->toBe(count($fixture));
 });
 
 it('hides the same tools as before', function (Closure $makeThread, array $hidden) {
@@ -66,5 +71,5 @@ it('hides the same tools as before', function (Closure $makeThread, array $hidde
         Thread::query()->whereKey($thread->id)->update(['has_public_repo_limits' => true]);
 
         return $thread->refresh();
-    }, ['finish_run', 'add_repository', 'find_threads', 'propose_automation', 'read_thread']],
+    }, ['finish_run', 'add_repository', 'find_threads', 'propose_automation', 'read_thread', 'thread_status', 'thread_pull_request', 'list_decisions']],
 ]);

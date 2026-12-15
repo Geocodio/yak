@@ -1,0 +1,113 @@
+<?php
+
+namespace App\Mcp\Tools;
+
+use App\Mcp\ThreadTarget;
+use App\Mcp\ThreadText;
+use App\Mcp\ToolCaller;
+use App\Mcp\ToolRefused;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadParticipant;
+use App\Services\Stacks\StackListing;
+use App\Services\Threads\ThreadTasks;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\JsonSchema\Types\Type;
+use Laravel\Mcp\Request;
+use Laravel\Mcp\Response;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Name;
+
+#[Name('thread_status')]
+#[Description('Where one thread stands: its state, current step, plan with the state of each part, the question it waits on, model, cost so far and the people in it. Read only. Use the id that find_threads or list_threads returned.')]
+class ThreadStatus extends YakTool
+{
+    /**
+     * @return array<string, Type>
+     */
+    public function schema(JsonSchema $schema): array
+    {
+        return ['thread' => $schema->string()->required()];
+    }
+
+    protected function run(Request $request, ToolCaller $caller): Response
+    {
+        $reference = $request->get('thread');
+
+        try {
+            $target = ThreadTarget::read($caller, is_string($reference) ? $reference : '');
+        } catch (ToolRefused $refusal) {
+            return Response::text(ThreadText::answer($refusal->getMessage()));
+        }
+
+        return Response::text(ThreadText::answer(implode("\n", array_filter([
+            'Title: ' . ThreadText::oneLine($target->title !== '' ? $target->title : $target->name),
+            'State: ' . StackListing::state($target),
+            $target->current_step !== null ? 'Now: ' . ThreadText::oneLine($target->current_step) : null,
+            ...$this->stepLines($target),
+            ...$this->planLines($target),
+            ...$this->questionLines($target),
+            'Model: ' . ($target->getAttribute('runner_model') ?? 'default') . ', effort ' . ($target->runner_effort ?? $target->effort ?? 'default'),
+            $this->cost($target),
+            ...$this->peopleLines($target),
+        ])), $target, $caller->thread));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function stepLines(Thread $thread): array
+    {
+        return array_map(fn (array $step): string => "Step ({$step['state']}): " . ThreadText::oneLine($step['title']), $thread->steps ?? []);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function planLines(Thread $thread): array
+    {
+        $parts = $thread->plan?->parts()->with('childThread')->orderBy('position')->get() ?? collect();
+
+        return $parts->map(fn ($part): string => 'Plan part ' . $part->name . ' (' . $part->repo . '): ' . match (true) {
+            $part->left_out_at !== null => 'left out',
+            $part->childThread === null => 'not started',
+            default => StackListing::state($part->childThread),
+        })->all();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function questionLines(Thread $thread): array
+    {
+        $lines = [];
+
+        foreach ($thread->open_questions ?? [] as $round) {
+            foreach ($round['questions'] as $question) {
+                $lines[] = 'Waiting on a question: ' . ThreadText::oneLine($question['text']);
+                $lines[] = 'Choices: ' . ($question['options'] === [] ? 'free text' : implode(' | ', array_map(ThreadText::oneLine(...), $question['options'])));
+            }
+        }
+
+        return $lines;
+    }
+
+    private function cost(Thread $thread): string
+    {
+        $runs = (float) TaskRun::query()->where('thread_id', $thread->id)->sum('cost_usd');
+        $api = ThreadTasks::apiSpendUsd($thread->tasks()->select('tasks.id'));
+
+        return sprintf('Cost so far: $%.2f in runs, $%.2f in API spend', $runs, $api);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function peopleLines(Thread $thread): array
+    {
+        $names = ThreadParticipant::query()->where('thread_id', $thread->id)->orderBy('position')->with('user')->get()
+            ->map(fn (ThreadParticipant $participant): string => (string) $participant->user?->name)->filter()->all();
+
+        return $names === [] ? [] : ['People: ' . implode(', ', $names)];
+    }
+}

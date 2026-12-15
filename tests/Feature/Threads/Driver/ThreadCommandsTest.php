@@ -10,6 +10,7 @@ use App\Services\Connections\ThreadConnections;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
 use App\Services\Threads\RunnerDelivery;
 use App\Services\Threads\ThreadCommands;
 use Illuminate\Support\Facades\Process;
@@ -92,7 +93,7 @@ it('sends the Yak tools of this kind of thread and leaves out the ones that refu
         Thread::query()->whereKey($thread->id)->update(['has_public_repo_limits' => true]);
 
         return $thread->refresh();
-    }, ['finish_run', 'add_repository', 'find_threads', 'propose_automation', 'read_thread']],
+    }, ['finish_run', ...PublicRepoToolRouter::HIDDEN_TOOLS]],
 ]);
 
 it('starts the runner without partial messages when streaming is switched off', function () {
