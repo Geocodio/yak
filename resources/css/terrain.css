@@ -1,0 +1,186 @@
+/*
+ * The terrain of a sandbox wait (TerrainWait): the start screen's contour rings
+ * in a band. They breathe and drift with CSS transforms only; each finished
+ * step raises a ring that sends a ripple out. Once the wait is over the rings
+ * shrink into a small mark and the band folds into one line. A hidden tab
+ * pauses everything, and reduced motion keeps the rings still.
+ */
+.terrain-band {
+    position: relative;
+    height: 140px;
+    overflow: hidden;
+    border-radius: 10px;
+    color: var(--accent-text);
+    container-type: inline-size;
+    transition: height 0.55s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+.terrain-band.is-settled {
+    height: 36px;
+}
+
+.terrain-svg {
+    position: absolute;
+    left: -10px;
+    top: 0;
+    fill: none;
+    stroke: currentColor;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 18%, transparent 70%);
+    mask-image: linear-gradient(90deg, #000 0, #000 18%, transparent 70%);
+}
+
+.terrain-settle,
+.terrain-breathe,
+.terrain-drift {
+    transform-origin: 70px 70px;
+}
+
+.terrain-settle {
+    transition: transform 0.7s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+.terrain-breathe {
+    animation: terrain-breathe 4s ease-in-out infinite alternate;
+}
+
+.terrain-drift {
+    animation: terrain-drift 90s linear infinite;
+    transition: opacity 0.35s ease-out;
+}
+
+.terrain-dot {
+    fill: currentColor;
+    stroke: none;
+}
+
+.terrain-step,
+.terrain-wave {
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+.terrain-step {
+    animation: terrain-rise 0.9s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+.terrain-wave {
+    opacity: 0;
+    animation: terrain-wave 1.6s cubic-bezier(0.25, 0.6, 0.4, 1) both;
+}
+
+.terrain-band.is-settled .terrain-settle {
+    transform: translate(-52px, -52px) scale(0.24);
+}
+
+.terrain-band.is-settled .terrain-breathe {
+    animation: none;
+}
+
+.terrain-band.is-settled .terrain-drift {
+    opacity: 0;
+}
+
+.terrain-labels {
+    position: absolute;
+    inset: 0 24px 0 150px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 24px;
+}
+
+.terrain-ready {
+    position: absolute;
+    inset: 0 0 0 40px;
+    display: flex;
+    align-items: center;
+}
+
+.terrain-fade {
+    animation: terrain-fade 0.35s ease-out both;
+}
+
+/* A narrow band, on a phone or beside an open view, puts the clock under the words. */
+@container (max-width: 520px) {
+    .terrain-labels {
+        inset: 0 12px 0 128px;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+    }
+}
+
+/* The mark of the step that runs now. */
+.terrain-mark {
+    flex: none;
+    fill: none;
+    stroke: var(--accent-text);
+    transform-origin: center;
+    animation: terrain-mark 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes terrain-breathe {
+    to {
+        transform: scale(1.035);
+    }
+}
+
+@keyframes terrain-drift {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes terrain-rise {
+    0% {
+        transform: scale(0);
+        opacity: 0;
+    }
+    60% {
+        transform: scale(1.18);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+@keyframes terrain-wave {
+    0% {
+        transform: scale(0.2);
+        opacity: 0.9;
+    }
+    100% {
+        transform: scale(3.2);
+        opacity: 0;
+    }
+}
+
+@keyframes terrain-fade {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+}
+
+@keyframes terrain-mark {
+    to {
+        transform: scale(1.12);
+    }
+}
+
+.terrain-band.is-paused,
+.terrain-band.is-paused * {
+    animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .terrain-band,
+    .terrain-band *,
+    .terrain-mark {
+        animation: none !important;
+        transition: none !important;
+    }
+}
