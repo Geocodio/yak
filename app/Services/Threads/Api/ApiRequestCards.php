@@ -13,7 +13,9 @@ use Throwable;
 /**
  * Puts the API requests that Claude sent and kept in a turn into the thread's conversation as a stored
  * `api_requests.card` event; the page keeps the latest event per turn as one card. Every word on the card comes from
- * Yak's rows. The only text from Claude is the name of a request.
+ * Yak's rows. The only text from Claude is the name of a request. A card is drawn when a send of its turn ends and
+ * again when the thread's code fingerprint changes, for the newest turn only: the cards of older turns keep the state
+ * they were drawn with.
  */
 class ApiRequestCards
 {
@@ -65,13 +67,15 @@ class ApiRequestCards
             ->get()
             ->groupBy('thread_api_request_id');
 
+        // Grouping keeps the order of each request's first send in the turn.
+
         if ($responses->isEmpty()) {
             return null;
         }
 
         $stored = Thread::withoutGlobalScopes()->whereKey($thread->id)->value('code_fingerprint');
         $fingerprint = is_string($stored) ? $stored : null;
-        $lines = $responses->map(fn ($sends) => $this->line($sends->sortByDesc('id')->values()->all()))->sortKeys()->values()->all();
+        $lines = $responses->map(fn ($sends) => $this->line($sends->sortByDesc('id')->values()->all()))->values()->all();
         $isStale = $fingerprint !== null && collect($lines)->contains(fn (array $line): bool => $line['codeFingerprint'] !== null && $line['codeFingerprint'] !== $fingerprint);
 
         return ['turnId' => $turnId, 'lines' => $lines, 'fingerprint' => $fingerprint, 'isStale' => $isStale];
@@ -87,6 +91,7 @@ class ApiRequestCards
             ->where('sent_by', ApiRequestSender::Yak->value)
             ->whereIn('state', ['answered', 'failed', 'canceled'])
             ->whereHas('request', fn ($query) => $query->where('is_kept', true))
+            ->select(['id', 'public_id', 'thread_api_request_id', 'thread_id', 'task_run_id', 'method', 'path', 'expected_status', 'state', 'status', 'content_type', 'body_bytes', 'is_body_cut', 'code_fingerprint', 'shown_paths'])
             ->with('request:id,public_id,name');
     }
 
@@ -96,10 +101,20 @@ class ApiRequestCards
      */
     private function line(array $sends): array
     {
-        $newest = $sends[0];
-        $request = $newest->request;
+        $request = $sends[0]->request;
         assert($request !== null);
-        $earlier = collect(array_slice($sends, 1))->first(fn (ThreadApiResponse $send): bool => $this->comparison->canCompare($newest, $send));
+        $newest = $this->withBody($sends[0]);
+        $earlier = null;
+
+        foreach (array_slice($sends, 1) as $send) {
+            $candidate = $this->withBody($send);
+
+            if ($this->comparison->canCompare($newest, $candidate)) {
+                $earlier = $candidate;
+
+                break;
+            }
+        }
 
         return [
             'requestId' => $request->public_id,
@@ -117,6 +132,12 @@ class ApiRequestCards
         ];
     }
 
+    /** The list reads no body; the newest send and the one it is compared with are read whole. */
+    private function withBody(ThreadApiResponse $response): ThreadApiResponse
+    {
+        return ThreadApiResponse::query()->findOrFail($response->id);
+    }
+
     /**
      * @return list<array{path: string, value: string|null}>
      */
@@ -127,8 +148,9 @@ class ApiRequestCards
         return array_map(fn (string $path): array => ['path' => $path, 'value' => is_array($body) ? $this->valueAt($body, $path) : null], $response->shown_paths ?? []);
     }
 
-    /** The value at a dotted path as the page shows it, cut at 120 characters; null when the path is not there. */
     /**
+     * The value at a dotted path as the page shows it, cut at 120 characters; null when the path is not there.
+     *
      * @param  array<mixed>  $body
      */
     private function valueAt(array $body, string $path): ?string

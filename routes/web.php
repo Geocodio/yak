@@ -429,6 +429,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('threads/{thread}/api-responses/{apiResponse}/cancel', [ThreadApiResponseController::class, 'cancel'])->name('threads.api-requests.responses.cancel');
         });
         Route::get('threads/{thread}/api-requests', [ThreadApiRequestController::class, 'index'])->name('threads.api-requests.index');
+        Route::get('threads/{thread}/api-requests-missing', [ThreadApiRequestController::class, 'missing'])->name('threads.api-requests.missing');
         Route::post('threads/{thread}/api-requests', [ThreadApiRequestController::class, 'store'])->name('threads.api-requests.store');
         Route::get('threads/{thread}/api-endpoints', [ThreadApiRequestController::class, 'endpoints'])->name('threads.api-requests.endpoints');
         Route::post('threads/{thread}/api-test-keys/reset', [ThreadApiRequestController::class, 'resetKeys'])->name('threads.api-requests.keys.reset');

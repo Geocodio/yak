@@ -436,3 +436,14 @@ it('stores the name of the default app when a send names no app', function () {
 
     expect(ThreadApiRequest::query()->where('public_id', $id)->value('app'))->toBe('web');
 });
+
+it('names the requests of a list that are not in the thread any more', function (): void {
+    $kept = ThreadApiRequest::factory()->byYak()->create(['thread_id' => $this->thread->id]);
+    $hidden = ThreadApiRequest::factory()->byYak()->create(['thread_id' => $this->thread->id, 'is_kept' => false]);
+    $other = ThreadApiRequest::factory()->byYak()->create();
+
+    $answer = $this->actingAs($this->owner)->getJson(route('threads.api-requests.missing', ['thread' => $this->thread->public_id, 'ids' => [$kept->public_id, $hidden->public_id, $other->public_id, 'gone']]));
+
+    expect($answer->assertOk()->json('missing'))->toBe([$hidden->public_id, $other->public_id, 'gone']);
+    $this->actingAs($this->stranger)->getJson(route('threads.api-requests.missing', ['thread' => $this->thread->public_id, 'ids' => ['gone']]))->assertNotFound();
+});

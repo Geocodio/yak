@@ -54,7 +54,7 @@ class ApiRequests
 
     public const SANDBOX_REMOVED = 'Restoring starts with fresh data, so old ids may not work.';
 
-    public function __construct(private ThreadEventPublisher $publisher, private SandboxCurl $curl) {}
+    public function __construct(private ThreadEventPublisher $publisher, private SandboxCurl $curl, private ApiRequestCards $cards) {}
 
     /**
      * A person's send. With `$request` the person edited that request: the server decides whether the send is a new
@@ -370,7 +370,7 @@ class ApiRequests
 
         if ($isConcluded && $response->sent_by === ApiRequestSender::Yak) {
             $this->answerClaude($response->id);
-            app(ApiRequestCards::class)->publishQuietly($response->thread_id, $response->task_run_id);
+            $this->cards->publishQuietly($response->thread_id, $response->task_run_id);
         }
 
         return $isConcluded;

@@ -1,42 +1,15 @@
 import { cn } from '@geocodio/console-ui';
 import { Check, ChevronRight, Minus } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { show } from '@/routes/threads/api-requests';
 import { cardSummary, cardTitle, comparisonText, differenceOf, gaveExpectedStatus, shownText } from '@/threads/api-requests/requestsCard';
 import { useOpenApiRequest } from '@/threads/panels/preview/requests/OpenApiRequestContext';
 import type { ApiRequestsCardData } from '@/types/thread-events';
 
-/** The ids of the card's requests that no longer exist: a deleted request leaves its line in place, without a link. */
-function useDeletedRequests(threadId: string, requestIds: string[], version: number): Set<string> {
-    const [deleted, setDeleted] = useState<Set<string>>(new Set());
-    const key = requestIds.join(',');
-
-    useEffect(() => {
-        let isCurrent = true;
-
-        Promise.all(
-            requestIds.map((requestId) =>
-                fetch(show.url([threadId, requestId]), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-                    .then((response) => (response.status === 404 ? requestId : null))
-                    .catch(() => null),
-            ),
-        ).then((gone) => isCurrent && setDeleted(new Set(gone.filter((id): id is string => id !== null))));
-
-        return () => {
-            isCurrent = false;
-        };
-    }, [threadId, key, version]);
-
-    return deleted;
-}
-
 /**
  * The API requests Claude sent and kept in one turn, with each status against the status it expected. A click opens
- * the request in Preview on Requests; the line about an earlier response opens Compare. Every word comes from Yak's rows.
+ * the request in Preview on Requests, a deleted one only says so, as the thread's one list of missing requests tells; the line about an earlier response opens Compare. Every word comes from Yak's rows.
  */
-export function ApiRequestsCard({ card, threadId, version = 0 }: { card: ApiRequestsCardData; threadId: string; version?: number }) {
+export function ApiRequestsCard({ card, threadId, missing = null }: { card: ApiRequestsCardData; threadId: string; missing?: Set<string> | null }) {
     const open = useOpenApiRequest();
-    const deleted = useDeletedRequests(threadId, card.lines.map((line) => line.requestId), version);
 
     return (
         <div className="ml-9 overflow-hidden rounded-card border border-hair bg-panel text-[13px]" data-testid="api-requests-card">
@@ -46,7 +19,7 @@ export function ApiRequestsCard({ card, threadId, version = 0 }: { card: ApiRequ
             </div>
             <ul>
                 {card.lines.map((line) => {
-                    const isDeleted = deleted.has(line.requestId);
+                    const isDeleted = missing?.has(line.requestId) ?? false;
                     const difference = differenceOf(line);
                     const isExpected = gaveExpectedStatus(line);
                     const head = (
@@ -75,7 +48,7 @@ export function ApiRequestsCard({ card, threadId, version = 0 }: { card: ApiRequ
                                         <span key={shown.path} className="break-words font-mono text-[11.5px]" data-testid="api-requests-shown">{shownText(shown)}</span>
                                     ))}
                                     {line.comparison !== null && !isDeleted && (
-                                        <button type="button" className="w-fit cursor-pointer text-left text-body underline decoration-hair underline-offset-2" data-testid="api-requests-compare" onClick={() => open(line.requestId, line.responseId, threadId, true)}>
+                                        <button type="button" className="w-fit cursor-pointer text-left text-body underline decoration-hair underline-offset-2" data-testid="api-requests-compare" onClick={() => open(line.requestId, line.responseId, threadId, line.earlierResponseId ?? undefined)}>
                                             {comparisonText(line.comparison)}
                                         </button>
                                     )}

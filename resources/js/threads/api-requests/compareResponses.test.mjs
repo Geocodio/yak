@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { baselineFor, changedHeaders, comparableBody } from './compareResponses.ts';
 
@@ -14,8 +15,9 @@ test('the baseline is the answered response before, else the latest of the sourc
     assert.equal(baselineFor(copy, copy.responses[0], [copy]), null);
 });
 
-test('json is printed with two spaces and its key order kept', () => {
-    assert.equal(comparableBody('{"b":1,"a":[1,2]}', 'application/json; charset=utf-8'), '{\n  "b": 1,\n  "a": [\n    1,\n    2\n  ]\n}');
+test('json is printed with two spaces and its keys sorted', () => {
+    assert.equal(comparableBody('{"b":1,"a":[1,2]}', 'application/json; charset=utf-8'), '{\n  "a": [\n    1,\n    2\n  ],\n  "b": 1\n}');
+    assert.equal(comparableBody('{"b":{"y":1,"x":2},"a":0}', 'application/json'), comparableBody('{"a":0,"b":{"x":2,"y":1}}', 'application/json'));
     assert.equal(comparableBody('{"b":', 'application/json'), '{"b":');
     assert.equal(comparableBody('{"b":1}', 'text/plain'), '{"b":1}');
 });
@@ -29,3 +31,13 @@ test('changed, added and missing headers are listed without the ones that differ
         { name: 'X-New', before: null, after: 'n' },
     ]);
 });
+
+// The server decides the same way: tests/Feature/Threads/Api/ApiRequestCardsTest.php reads this file too.
+const cases = JSON.parse(readFileSync(new URL('../../../../tests/Fixtures/api-response-comparisons.json', import.meta.url), 'utf8'));
+
+for (const { name, first, second, isSame } of cases) {
+    test(`the same response as the server says: ${name}`, () => {
+        const isSameHere = first.status === second.status && comparableBody(first.body, first.type) === comparableBody(second.body, second.type);
+        assert.equal(isSameHere, isSame);
+    });
+}

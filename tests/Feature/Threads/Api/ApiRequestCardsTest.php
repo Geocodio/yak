@@ -121,19 +121,11 @@ it('makes no statement for a response that is the only one', function (): void {
     expect(cardOf($this)['lines'][0]['comparison'])->toBeNull();
 });
 
-it('compares text bodies as they are and JSON by content', function (): void {
-    $one = new ThreadApiResponse(['response_body' => '[1,2]', 'content_type' => 'application/json', 'status' => 200]);
-    $two = new ThreadApiResponse(['response_body' => '[2,1]', 'content_type' => 'application/json', 'status' => 200]);
-    $nested = new ThreadApiResponse(['response_body' => '{"a":{"x":1,"y":[1]}}', 'content_type' => 'application/json', 'status' => 200]);
-    $reordered = new ThreadApiResponse(['response_body' => '{"a":{"y":[1],"x":1}}', 'content_type' => 'application/json', 'status' => 200]);
-    $text = new ThreadApiResponse(['response_body' => 'a b', 'content_type' => 'text/plain', 'status' => 200]);
-    $textOther = new ThreadApiResponse(['response_body' => 'a  b', 'content_type' => 'text/plain', 'status' => 200]);
-    $comparison = app(ApiResponseComparison::class);
+it('decides sameness as the page does', function (array $case): void {
+    $response = fn (array $side): ThreadApiResponse => new ThreadApiResponse(['response_body' => $side['body'], 'content_type' => $side['type'], 'status' => $side['status'], 'body_bytes' => strlen($side['body'])]);
 
-    expect($comparison->isSame($one, $two))->toBeFalse()
-        ->and($comparison->isSame($nested, $reordered))->toBeTrue()
-        ->and($comparison->isSame($text, $textOther))->toBeFalse();
-});
+    expect(app(ApiResponseComparison::class)->isSame($response($case['first']), $response($case['second'])))->toBe($case['isSame']);
+})->with(fn (): array => array_column(array_map(fn (array $case): array => ['name' => $case['name'], 'case' => [$case]], json_decode(file_get_contents(__DIR__ . '/../../../Fixtures/api-response-comparisons.json'), true)), 'case', 'name'));
 
 it('shows the stored values of the named paths, cut at 120 characters, and says when a path is missing', function (): void {
     yakSend($this, 'Lists orders', 200, 200, [
@@ -187,4 +179,15 @@ it('does not publish a card for a send of a person', function (): void {
     app(ApiRequests::class)->conclude($response, ApiResponseState::Sending, ApiResponseState::Answered, ['status' => 200]);
 
     expect(DB::table('thread_events')->where('thread_id', $this->thread->id)->where('type', 'api_requests.card')->count())->toBe(0);
+});
+
+it('orders the lines by the first send of each request in the turn', function (): void {
+    ThreadApiRequest::factory()->byYak()->create(['thread_id' => $this->thread->id, 'name' => 'Created first']);
+    ThreadApiRequest::factory()->byYak()->create(['thread_id' => $this->thread->id, 'name' => 'Created second']);
+
+    yakSend($this, 'Created second', 200, 200);
+    yakSend($this, 'Created first', 200, 200);
+    yakSend($this, 'Created second', 200, 200);
+
+    expect(array_column(cardOf($this)['lines'], 'name'))->toBe(['Created second', 'Created first']);
 });

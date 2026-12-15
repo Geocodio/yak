@@ -28,6 +28,15 @@ class ThreadApiRequestController extends Controller
         return response()->json(ThreadApiRequestsData::for($thread, $this->appName($request)));
     }
 
+    /** Which of the given request ids are not kept requests of this thread: the cards in the conversation mark those lines as deleted. */
+    public function missing(Request $request, Thread $thread): JsonResponse
+    {
+        $ids = array_values(array_filter(array_slice((array) $request->query('ids', []), 0, 200), 'is_string'));
+        $found = ThreadApiRequest::query()->where('thread_id', $thread->id)->where('is_kept', true)->whereIn('public_id', $ids)->pluck('public_id')->all();
+
+        return response()->json(['missing' => array_values(array_diff($ids, $found))]);
+    }
+
     public function store(SendApiRequestRequest $request, Thread $thread, ApiRequests $requests): JsonResponse
     {
         $existing = $request->validated('requestId') === null

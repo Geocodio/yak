@@ -11,6 +11,7 @@ use App\Http\Resources\ThreadApiRequestsData;
 use App\Jobs\Threads\SendApiRequestJob;
 use App\Models\Thread;
 use App\Models\ThreadApiResponse;
+use App\Services\Threads\Api\ApiRequestCards;
 use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Api\ApiTestKey;
 use App\Services\Threads\Api\SandboxCurl;
@@ -197,7 +198,7 @@ it('reads the stored keys even when the manifest names none', function () {
 it('ends the row when storing the answer fails and never leaves it sending', function (string $method, string $sentence) {
     $response = apiRow($this->thread, ApiResponseState::Queued, ['method' => $method]);
     $this->curl->shouldReceive('send')->once()->andReturn(answered());
-    $requests = Mockery::mock(ApiRequests::class, [app(ThreadEventPublisher::class), $this->curl])->makePartial();
+    $requests = Mockery::mock(ApiRequests::class, [app(ThreadEventPublisher::class), $this->curl, app(ApiRequestCards::class)])->makePartial();
     $requests->shouldReceive('conclude')->withArgs(fn ($row, $from, $to) => $to === ApiResponseState::Answered)->once()->andThrow(new RuntimeException('disk full ' . TEST_KEY));
     $requests->shouldReceive('conclude')->passthru();
 
