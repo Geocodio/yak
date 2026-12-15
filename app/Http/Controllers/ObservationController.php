@@ -14,6 +14,7 @@ use App\Support\TaskPageUrl;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 use Inertia\ScrollProp;
@@ -75,7 +76,7 @@ class ObservationController extends Controller
         ]);
 
         $followUps = $foldsFollowUps ? ObservationQuery::followUps($page->getCollection()) : [];
-        $shown = $page->getCollection()->concat(collect($followUps)->pluck('rows')->flatten(1));
+        $shown = $page->getCollection()->concat(collect($followUps)->flatMap(fn (array $group): Collection => $group['rows']));
 
         /** @var array<int, int> $taskIds */
         $taskIds = $shown->pluck('yak_task_id')->filter()->unique()->values()->all();
