@@ -2,9 +2,11 @@
 
 use App\Models\BranchDeployment;
 use App\Models\Observation;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ObservationQuery;
 use App\Support\ObservationKind;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -279,3 +281,82 @@ test('takes the finding from the summary of the task as plain text', function (s
     [str_repeat('word ', 35) . 'ends. ' . 'and goes on for longer', trim(str_repeat('word ', 35)) . ' ends…'],
     ['', null],
 ]);
+
+test('attaches the rows of no action on a thread to the row that opened it', function () {
+    $task = YakTask::factory()->pending()->create();
+    $parent = Observation::factory()->create(['yak_task_id' => $task->id, 'created_at' => now()->subDay()]);
+    $older = Observation::factory()->declined()->create(['yak_task_id' => $task->id, 'kind' => 'flaky_test.already_claimed', 'created_at' => now()->subHours(3)]);
+    $newer = Observation::factory()->declined()->create(['yak_task_id' => $task->id, 'kind' => 'flaky_test.already_claimed', 'created_at' => now()->subHour(), 'reference_url' => 'https://github.com/acme/widgets/actions/runs/1']);
+    $alone = Observation::factory()->declined()->create(['yak_task_id' => YakTask::factory()->create()->id, 'created_at' => now()->subHours(2)]);
+    $before = Observation::factory()->declined()->create(['yak_task_id' => $task->id, 'created_at' => now()->subDays(2)]);
+
+    $this->get(route('observations'))->assertInertia(fn (Assert $page) => $page
+        ->where('observations.data', fn ($data) => collect($data)->pluck('id')->all() === [$alone->id, $parent->id, $before->id])
+        ->where('observations.data.1.followUps', fn ($followUps) => collect($followUps)->pluck('id')->all() === [$newer->id, $older->id])
+        ->where('observations.data.1.followUps.0.kindLabel', 'Already on it')
+        ->where('observations.data.1.followUps.0.referenceUrl', 'https://github.com/acme/widgets/actions/runs/1')
+        ->where('observations.data.1.followUps.0.sourceGroup', 'ci')
+        ->where('observations.data.0.followUps', []));
+});
+
+test('gives a row on an older page its follow-ups from the newer ones', function () {
+    $task = YakTask::factory()->pending()->create();
+    $parent = Observation::factory()->create(['yak_task_id' => $task->id, 'created_at' => now()->subDays(3)]);
+    Observation::factory()->count(ObservationQuery::PER_PAGE)->create(['created_at' => now()->subDay()]);
+    Observation::factory()->declined()->create(['yak_task_id' => $task->id, 'created_at' => now()]);
+
+    $this->get(route('observations', ['page' => 2]))->assertInertia(fn (Assert $page) => $page
+        ->where('observations.data.0.id', $parent->id)
+        ->has('observations.data.0.followUps', 1));
+    $this->get(route('observations'))->assertInertia(fn (Assert $page) => $page
+        ->has('observations.data', ObservationQuery::PER_PAGE));
+});
+
+test('keeps the rows of no action flat when filtering to them', function () {
+    $task = YakTask::factory()->pending()->create();
+    Observation::factory()->create(['yak_task_id' => $task->id, 'created_at' => now()->subDay()]);
+    $followUp = Observation::factory()->declined()->create(['yak_task_id' => $task->id]);
+
+    $this->get(route('observations', ['outcome' => 'declined']))->assertInertia(fn (Assert $page) => $page
+        ->where('observations.data', fn ($data) => collect($data)->pluck('id')->all() === [$followUp->id])
+        ->where('observations.data.0.followUps', []));
+});
+
+test('names the CI system of a CI row and the source after it', function () {
+    Repository::factory()->create(['slug' => 'acme/widgets', 'ci_system' => 'github_actions']);
+    Repository::factory()->create(['slug' => 'acme/drone', 'ci_system' => 'drone']);
+    Observation::factory()->create(['repo' => 'acme/drone', 'created_at' => now()->subMinute()]);
+    Observation::factory()->create(['repo' => 'acme/widgets']);
+    Observation::factory()->create(['repo' => 'acme/widgets', 'source' => 'sentry', 'created_at' => now()->subMinutes(2)]);
+
+    $this->get(route('observations'))->assertInertia(fn (Assert $page) => $page
+        ->where('observations.data.0.ciSystem', 'github_actions')
+        ->where('observations.data.0.sourceLabel', 'GitHub Actions')
+        ->where('observations.data.1.ciSystem', 'drone')
+        ->where('observations.data.1.sourceLabel', 'CI')
+        ->where('observations.data.2.ciSystem', null)
+        ->where('observations.data.2.sourceLabel', 'Sentry'));
+});
+
+test('reads the follow-ups and repositories of a page at once', function () {
+    $queries = function (): int {
+        $this->get(route('observations'))->assertOk();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->get(route('observations'))->assertOk();
+
+        return count(DB::getQueryLog());
+    };
+    $seed = function (): void {
+        $task = YakTask::factory()->create();
+        Observation::factory()->create(['yak_task_id' => $task->id, 'repo' => Repository::factory()->create()->slug, 'created_at' => now()->subDay()]);
+        Observation::factory()->declined()->create(['yak_task_id' => $task->id]);
+    };
+
+    $seed();
+    $one = $queries();
+    $seed();
+    $seed();
+
+    expect($queries())->toBe($one);
+});

@@ -1,13 +1,13 @@
 import { Link } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import { ArrowUpRight, Check, ChevronRight, CodeXml, ExternalLink } from 'lucide-react';
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { formatFullTimestamp, formatWhen } from '@/lib/format';
-import type { ObservationFact, ObservationRow, ObservationThread } from '@/types/observations';
-import { reasonIcon, sourceIcon, THREAD_STATES } from './presentation';
-import { repeatLabel, type TimelineEntry } from './timeline';
+import type { ObservationFact, ObservationFollowUp, ObservationRow, ObservationThread } from '@/types/observations';
+import { reasonIcon, sourceMark, THREAD_STATES } from './presentation';
+import { clock, followUpWhen, repeatLabel, sourceLinkLabel, type TimelineEntry } from './timeline';
 
-const clock = (iso: string): string => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const FOLLOW_UPS_SHOWN = 2;
 
 function ThreadState({ thread }: { thread: ObservationThread }) {
     const { label, icon: Icon, ink, pill } = THREAD_STATES[thread.state];
@@ -22,14 +22,70 @@ function ThreadState({ thread }: { thread: ObservationThread }) {
     );
 }
 
-function Where({ row }: { row: ObservationRow }) {
-    const SourceIcon = sourceIcon(row.sourceGroup);
+/** The source as a link to the page it came from, or its name when there is none. It stays clickable above the row's own button. */
+function SourceLink({ sourceGroup, sourceLabel, url }: { sourceGroup: string; sourceLabel: string; url: string | null }) {
+    if (url === null) {
+        return <span>{sourceLabel}</span>;
+    }
 
     return (
+        <a href={url} target="_blank" rel="noopener noreferrer" className="pointer-events-auto relative z-[1] inline-flex items-center gap-1 text-accent-text hover:underline">
+            {sourceLinkLabel(sourceGroup, url, sourceLabel)}
+            <ExternalLink size={11} className="shrink-0" aria-hidden />
+        </a>
+    );
+}
+
+function Where({ row }: { row: ObservationRow }) {
+    return (
         <>
-            <span className="inline-flex items-center gap-1.5"><SourceIcon size={12} className="shrink-0" aria-hidden />{row.sourceLabel}</span>
+            <SourceLink sourceGroup={row.sourceGroup} sourceLabel={row.sourceLabel} url={row.referenceUrl} />
             {row.repo !== null && <span className="inline-flex min-w-0 items-center gap-1.5"><CodeXml size={12} className="shrink-0" aria-hidden /><span className="truncate" title={row.repo}>{row.repo}</span></span>}
         </>
+    );
+}
+
+function FollowUp({ followUp, parent }: { followUp: ObservationFollowUp; parent: ObservationRow }) {
+    const when = followUpWhen(followUp.createdAt, parent.createdAt);
+
+    return (
+        <li
+            className="relative grid grid-cols-[56px_32px_minmax(0,1fr)] items-baseline gap-x-3 py-1 pr-3 text-[12.5px] before:absolute before:top-[13px] before:left-[84px] before:h-px before:w-5 before:bg-hair-strong @max-2xl:grid-cols-[32px_minmax(0,1fr)] @max-2xl:gap-x-2.5 @max-2xl:pr-2 @max-2xl:pl-2 @max-2xl:before:left-[24px] @max-2xl:before:w-[18px]"
+            data-testid="observation-follow-up"
+        >
+            <time dateTime={followUp.createdAt} title={followUp.createdTooltip} className="tnum text-right text-[12px] leading-tight text-muted @max-2xl:hidden">{when}</time>
+            <span className="col-start-3 flex min-w-0 items-baseline gap-x-3 @max-2xl:col-start-2">
+                <span className="min-w-0 truncate text-muted" title={`${followUp.kindLabel}. ${followUp.why}`}>
+                    <time dateTime={followUp.createdAt} title={followUp.createdTooltip} className="tnum mr-1.5 @2xl:hidden">{when}</time>
+                    <span className="font-medium text-body">{followUp.kindLabel}.</span> {followUp.why}
+                </span>
+                <span className="shrink-0 text-[12px] text-muted"><SourceLink sourceGroup={followUp.sourceGroup} sourceLabel={followUp.sourceLabel} url={followUp.referenceUrl} /></span>
+            </span>
+        </li>
+    );
+}
+
+/** The times Yak found the same thing again after it opened the thread, under the row that opened it. The newest few show; the rest open in place. */
+function FollowUps({ row }: { row: ObservationRow }) {
+    const [isExpanded, setIsExpanded] = useState(false);
+    const shown = isExpanded ? row.followUps : row.followUps.slice(0, FOLLOW_UPS_SHOWN);
+    const hidden = row.followUps.length - shown.length;
+
+    if (row.followUps.length === 0) {
+        return null;
+    }
+
+    return (
+        <ul className="relative -mt-1 pb-2.5 before:absolute before:top-0 before:bottom-[calc(0.625rem+13px)] before:left-[84px] before:w-px before:bg-hair-strong @max-2xl:before:left-[24px]" data-testid="observation-follow-ups">
+            {shown.map((followUp) => <FollowUp key={followUp.id} followUp={followUp} parent={row} />)}
+            {hidden > 0 && (
+                <li className="grid grid-cols-[56px_32px_minmax(0,1fr)] gap-x-3 pt-0.5 pr-3 @max-2xl:grid-cols-[32px_minmax(0,1fr)] @max-2xl:gap-x-2.5 @max-2xl:pl-2">
+                    <button type="button" aria-expanded={false} onClick={() => setIsExpanded(true)} className="col-start-3 cursor-pointer justify-self-start rounded-control text-[12px] text-accent-text hover:underline @max-2xl:col-start-2">
+                        Show {hidden} more {hidden === 1 ? 'follow-up' : 'follow-ups'}
+                    </button>
+                </li>
+            )}
+        </ul>
     );
 }
 
@@ -113,7 +169,7 @@ function Details({ entry }: { entry: TimelineEntry }) {
     const button = 'inline-flex h-8 items-center gap-1.5 rounded-control border px-3 text-[12.5px] font-medium max-md:h-10';
 
     return (
-        <div className="space-y-4 pr-4 pb-4 pl-[106px] text-[13px] @max-2xl:pr-3 @max-2xl:pl-[44px]" data-testid="observation-details">
+        <div className="space-y-4 pr-4 pb-4 pl-[112px] text-[13px] @max-2xl:pr-3 @max-2xl:pl-[50px]" data-testid="observation-details">
             <section>
                 <h3 className="mb-2 text-[12.5px] font-semibold">How Yak decided</h3>
                 <Checks row={latest} />
@@ -158,43 +214,48 @@ function Details({ entry }: { entry: TimelineEntry }) {
     );
 }
 
-/** One decision on the timeline. A filled mark is a thread Yak opened; an outlined one carries the icon of why it did not. */
+/**
+ * One decision on the timeline. The circle carries the mark of its source: filled in the source's colour where Yak opened
+ * a thread, dashed and grey where it took no action. A button under the row opens it, so the links above it stay links.
+ */
 export function ObservationEntry({ entry, isOpen, onToggle, className }: { entry: TimelineEntry; isOpen: boolean; onToggle: () => void; className?: string }) {
     const { latest } = entry;
     const isActed = latest.outcome === 'acted';
-    const ReasonIcon = reasonIcon(latest.reason);
+    const mark = sourceMark(latest);
     const repeats = repeatLabel(entry);
     const detailsId = useId();
     const time = <time dateTime={latest.createdAt} title={formatFullTimestamp(latest.createdAt)}>{clock(latest.createdAt)}</time>;
 
     return (
         <li className={cn('relative rounded-card', isOpen && 'my-1.5 bg-panel shadow-card ring-1 ring-hair-strong', className)} data-testid="observation-row">
-            <button
-                type="button"
-                aria-expanded={isOpen}
-                aria-controls={detailsId}
-                onClick={onToggle}
-                className={cn(
-                    'group grid w-full cursor-pointer grid-cols-[56px_26px_minmax(0,1fr)_190px_14px] items-start gap-x-3 rounded-card py-2.5 pr-3 text-left @max-2xl:grid-cols-[26px_minmax(0,1fr)_14px] @max-2xl:gap-x-2.5 @max-2xl:pr-2 @max-2xl:pl-2 @6xl:grid-cols-[56px_26px_minmax(0,1fr)_230px_200px_14px]',
-                    !isOpen && 'hover:bg-panel-2/60',
-                )}
-            >
-                <span className="tnum text-right text-[12px] leading-[26px] text-muted @max-2xl:hidden">{time}</span>
-                <span className={cn('relative z-[1] grid size-[26px] place-items-center rounded-pill border', isActed ? 'border-ok bg-ok text-panel' : 'border-hair-strong bg-app text-muted')}>
-                    <ReasonIcon size={13} aria-hidden />
-                </span>
-                <span className="min-w-0 pt-0.5">
-                    <span className="block text-[14px] leading-[21px] font-medium wrap-anywhere">
-                        <span className="line-clamp-2 inline">{latest.title}</span>
-                        {repeats !== null && <span className="ml-1.5 text-[12.5px] font-normal whitespace-nowrap text-muted" data-testid="observation-repeats">{repeats}</span>}
+            <div className={cn('group relative rounded-card', !isOpen && 'hover:bg-panel-2/60')}>
+                <button
+                    type="button"
+                    aria-label={latest.title}
+                    aria-expanded={isOpen}
+                    aria-controls={detailsId}
+                    onClick={onToggle}
+                    className="absolute inset-0 size-full cursor-pointer rounded-card"
+                />
+                <div className="pointer-events-none relative grid grid-cols-[56px_32px_minmax(0,1fr)_190px_14px] items-start gap-x-3 py-2.5 pr-3 @max-2xl:grid-cols-[32px_minmax(0,1fr)_14px] @max-2xl:gap-x-2.5 @max-2xl:pr-2 @max-2xl:pl-2 @6xl:grid-cols-[56px_32px_minmax(0,1fr)_230px_200px_14px]">
+                    <span className="tnum text-right text-[12px] leading-8 text-muted @max-2xl:hidden">{time}</span>
+                    <span className={cn('relative z-[1] grid size-8 place-items-center rounded-pill', isActed ? mark.fill : 'border-[1.5px] border-dashed border-hair-strong bg-app text-muted')} data-testid="observation-mark">
+                        <mark.icon size={16} aria-hidden />
                     </span>
-                    <span className="mt-0.5 block text-[13px] text-muted wrap-anywhere"><span className={cn('font-medium', isActed ? 'text-ok' : 'text-body')}>{latest.kindLabel}.</span> {latest.why}</span>
-                    <span className="mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-[12px] text-muted @6xl:hidden"><span className="tnum @2xl:hidden">{time}</span><Where row={latest} /></span>
-                </span>
-                <span className="hidden min-w-0 items-center gap-3 pt-[3px] text-[12.5px] text-muted @6xl:flex"><Where row={latest} /></span>
-                <span className="pt-0.5 @max-2xl:col-start-2 @max-2xl:row-start-2 @max-2xl:empty:hidden">{latest.thread !== null && <ThreadState thread={latest.thread} />}</span>
-                <ChevronRight size={14} aria-hidden className={cn('mt-1.5 text-faint transition duration-150 motion-reduce:transition-none @max-2xl:col-start-3 @max-2xl:row-start-1', isOpen ? 'rotate-90' : 'md:opacity-0 md:group-hover:opacity-100 md:group-focus-visible:opacity-100')} />
-            </button>
+                    <span className="min-w-0 pt-1">
+                        <span className="block text-[14px] leading-[21px] font-medium wrap-anywhere">
+                            <span className="line-clamp-2 inline">{latest.title}</span>
+                            {repeats !== null && <span className="ml-1.5 text-[12.5px] font-normal whitespace-nowrap text-muted" data-testid="observation-repeats">{repeats}</span>}
+                        </span>
+                        <span className="mt-0.5 block text-[13px] text-muted wrap-anywhere"><span className={cn('font-medium', isActed ? 'text-ok' : 'text-body')}>{latest.kindLabel}.</span> {latest.why}</span>
+                        <span className="mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-[12px] text-muted @6xl:hidden"><span className="tnum @2xl:hidden">{time}</span><Where row={latest} /></span>
+                    </span>
+                    <span className="hidden min-w-0 items-center gap-3 pt-[5px] text-[12.5px] text-muted @6xl:flex"><Where row={latest} /></span>
+                    <span className="pt-1 @max-2xl:col-start-2 @max-2xl:row-start-2 @max-2xl:empty:hidden">{latest.thread !== null && <ThreadState thread={latest.thread} />}</span>
+                    <ChevronRight size={14} aria-hidden className={cn('mt-2 text-faint transition duration-150 motion-reduce:transition-none @max-2xl:col-start-3 @max-2xl:row-start-1', isOpen ? 'rotate-90' : 'md:opacity-0 md:group-hover:opacity-100 md:group-has-focus-visible:opacity-100')} />
+                </div>
+            </div>
+            <FollowUps row={latest} />
             <div id={detailsId} hidden={!isOpen}>{isOpen && <Details entry={entry} />}</div>
         </li>
     );

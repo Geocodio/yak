@@ -72,13 +72,13 @@ class HandleCiJobFailureJob implements ShouldQueue
         $run = $github->getWorkflowRun($installationId, $repository->github_full_name, (int) ($job['run_id'] ?? 0));
 
         if ($run['head_repository_full_name'] !== $repository->github_full_name) {
-            $this->declined($repository, 'ci_failure.fork_run', $run['path'] . ':' . $jobName, "{$jobName} failed in a run from a fork, so it is ignored.", self::jobUrl($job));
+            $this->declined($repository, 'ci_failure.fork_run', $run['path'] . ':' . $jobName, "{$jobName} failed in a run from a fork, so it is ignored.", self::jobUrl($repository, $job));
 
             return;
         }
 
         if (! in_array($run['event'], CiFailureIntake::TRUSTED_EVENTS, true)) {
-            $this->declined($repository, 'ci_failure.untrusted_event', $run['path'] . ':' . $jobName, "{$jobName} failed in a run triggered by a {$run['event']} event, so it is ignored.", self::jobUrl($job), metadata: ['event' => $run['event']]);
+            $this->declined($repository, 'ci_failure.untrusted_event', $run['path'] . ':' . $jobName, "{$jobName} failed in a run triggered by a {$run['event']} event, so it is ignored.", self::jobUrl($repository, $job), metadata: ['event' => $run['event']]);
 
             return;
         }
@@ -112,7 +112,7 @@ class HandleCiJobFailureJob implements ShouldQueue
 
         // The failure stays recorded, so the job has its evidence when an admin turns it on again.
         if (! $builtIns->allows(BuiltInAutomation::CiFailures, $repository)) {
-            $builtIns->recordStopped(BuiltInAutomation::CiFailures, $repository, "{$failure->job_name} is failing", $failure->job_name, $failure->job_url ?: null, self::details($failure));
+            $builtIns->recordStopped(BuiltInAutomation::CiFailures, $repository, "{$failure->job_name} is failing", $failure->job_name, self::failureUrl($repository, $failure), self::details($failure));
 
             return;
         }
@@ -191,7 +191,7 @@ class HandleCiJobFailureJob implements ShouldQueue
             'head_sha' => (string) ($job['head_sha'] ?? ''),
             'job_id' => (int) $job['id'],
             'run_id' => (int) ($job['run_id'] ?? 0),
-            'job_url' => (string) ($job['html_url'] ?? ''),
+            'job_url' => (string) self::jobUrl($repository, $job),
             'actor_login' => (string) data_get($this->workflowJobPayload, 'sender.login', ''),
             'failed_at' => $job['completed_at'] ?? now(),
         ]);
@@ -343,7 +343,7 @@ class HandleCiJobFailureJob implements ShouldQueue
 
     private function declinedFailure(Repository $repository, CiJobFailure $failure, string $kind, string $summary, ?YakTask $task = null, ?string $referenceUrl = null): void
     {
-        $this->declined($repository, $kind, $failure->job_name, $summary, $referenceUrl ?? ($failure->job_url ?: null), $task, self::details($failure));
+        $this->declined($repository, $kind, $failure->job_name, $summary, $referenceUrl ?: self::failureUrl($repository, $failure), $task, self::details($failure));
     }
 
     /**
@@ -359,13 +359,27 @@ class HandleCiJobFailureJob implements ShouldQueue
     }
 
     /**
+     * The job's page on GitHub: the payload's own link, or the one built from the run and job ids when the payload has none.
+     *
      * @param  array<string, mixed>  $job
      */
-    private static function jobUrl(array $job): ?string
+    private static function jobUrl(Repository $repository, array $job): ?string
     {
         $url = (string) ($job['html_url'] ?? '');
 
-        return $url === '' ? null : $url;
+        if ($url !== '') {
+            return $url;
+        }
+
+        $runId = (int) ($job['run_id'] ?? 0);
+        $jobId = (int) ($job['id'] ?? 0);
+
+        return $runId > 0 && $jobId > 0 ? "https://github.com/{$repository->github_full_name}/actions/runs/{$runId}/job/{$jobId}" : null;
+    }
+
+    private static function failureUrl(Repository $repository, CiJobFailure $failure): ?string
+    {
+        return self::jobUrl($repository, ['html_url' => $failure->job_url, 'run_id' => $failure->run_id, 'id' => $failure->job_id]);
     }
 
     /**
