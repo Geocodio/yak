@@ -38,7 +38,7 @@ beforeEach(function (): void {
 
 function toolInput(array $input = []): array
 {
-    return ['name' => 'Rejects a bad zip', 'expected_status' => 422, 'path' => '/v2/geocode', ...$input];
+    return ['name' => 'Rejects a bad zip', 'expected_status' => 422, 'path' => '/v1/orders', ...$input];
 }
 
 function routeApi(Thread $thread, array $input = [], ?string $callId = null): array
@@ -186,7 +186,7 @@ it('an app that is not ready waits and, past 100 seconds, answers to call again 
     [, $callId] = routeApi($this->thread);
     $row = ThreadApiResponse::query()->where('client_key', $callId)->first();
     expect($row->state)->toBe(ApiResponseState::Waiting);
-    Queue::assertPushed(ExpireApiRequestToolCallJob::class, fn ($job) => $job->queue === 'yak-api-requests' && $job->delay->diffInSeconds(now(), true) >= 89 && $job->delay->diffInSeconds(now(), true) <= 90);
+    Queue::assertPushed(ExpireApiRequestToolCallJob::class, fn ($job) => $job->queue === 'yak-api-requests' && $job->delay->diffInSeconds(now(), true) >= 99 && $job->delay->diffInSeconds(now(), true) <= 100);
 
     (new ExpireApiRequestToolCallJob($this->thread->id, $callId))->handle(app(YakToolAnswers::class), app(ApiRequests::class), app(ApiToolAnswer::class));
 
@@ -259,15 +259,65 @@ it('removes a hidden request after failWaiting and after the expire cancel', fun
 });
 
 it('keep false has the same limits and redaction', function () {
-    [$result] = routeApi($this->thread, ['keep' => false, 'path' => 'no-slash']);
-    expect($result->isError)->toBeTrue();
+    expect(routeApi($this->thread, ['keep' => false, 'path' => 'no-slash'])[0]->isError)->toBeTrue()
+        ->and(routeApi($this->thread, ['keep' => false, 'body' => str_repeat('a', 1048577)])[0]->isError)->toBeTrue();
 
-    [, $callId] = routeApi($this->thread, ['keep' => false]);
+    [, $callId] = routeApi($this->thread, ['keep' => false, 'method' => 'POST', 'headers' => [['name' => 'X-Api-Key', 'value' => 'sk-test-key-123456']]]);
     $row = ThreadApiResponse::query()->where('client_key', $callId)->first();
-    expect(app(ApiToolAnswer::class)->resultFor($row->forceFill(['state' => ApiResponseState::Answered, 'status' => 200, 'response_body' => 'ok [redacted]', 'body_bytes' => 13]))->content)->toContain('[redacted]');
+    $row->forceFill(['state' => ApiResponseState::Queued])->save();
+    $captured = null;
+    $this->mock(ApiTestKey::class)->shouldReceive('value')->andReturn('sk-test-key-123456')->shouldReceive('allStored')->andReturn(['sk-test-key-123456']);
+    $this->mock(SandboxCurl::class)->shouldReceive('send')->once()->andReturnUsing(function (...$arguments) use (&$captured) {
+        $captured = $arguments;
+
+        return answered(['status' => 422, 'body' => str_repeat('x', 20) . ' [redacted]', 'bodyBytes' => 2000000, 'isBodyCut' => true]);
+    });
+
+    (new SendApiRequestJob($row->id))->handle(app(ApiRequests::class));
+
+    // The row goes through the same job and sender as a kept one: the stored keys are handed over for redaction.
+    expect($captured[6])->toBe(['sk-test-key-123456'])
+        ->and($captured[3]->headers[0]['name'])->toBe('X-Api-Key');
+    $content = toolResults($this->thread)[0]['content'];
+    expect($content)->toContain('[redacted]', 'Body, 2000000 bytes')->not->toContain('sk-test-key-123456')
+        ->and(ThreadApiRequest::count())->toBe(0);
 });
 
-it('hidden requests do not count toward the 200 cap or the code fingerprint check', function () {
+it('a hidden request cannot be reached by its id', function () {
+    $hidden = ThreadApiRequest::factory()->byYak()->create(['thread_id' => $this->thread->id, 'is_kept' => false]);
+
+    expect(ThreadApiRequest::query()->where('public_id', $hidden->public_id)->count())->toBe(1)
+        ->and((new ThreadApiRequest)->resolveRouteBinding($hidden->public_id, 'public_id'))->toBeNull();
+});
+
+it('the expire job cancels a waiting row even when its answer cannot be sent', function () {
+    [, $callId] = routeApi($this->thread);
+    $this->mock(ThreadCommands::class)->shouldReceive('toolResult')->andThrow(new RuntimeException('down'));
+
+    expect(fn () => (new ExpireApiRequestToolCallJob($this->thread->id, $callId))->handle(app(YakToolAnswers::class), app(ApiRequests::class), app(ApiToolAnswer::class)))->toThrow(RuntimeException::class);
+
+    expect(ThreadApiResponse::query()->where('client_key', $callId)->first()->state)->toBe(ApiResponseState::Canceled);
+});
+
+it('hidden requests do not count toward the 200 cap', function () {
+    ThreadApiRequest::factory()->count(200)->create(['thread_id' => $this->thread->id]);
+    ThreadApiRequest::factory()->count(3)->byYak()->create(['thread_id' => $this->thread->id, 'is_kept' => false]);
+
+    expect(routeApi($this->thread, ['keep' => false])[0]->isPending)->toBeTrue();
+    expect(ThreadApiRequest::query()->where('is_kept', true)->count())->toBe(200);
+
+    [$kept] = routeApi($this->thread, ['name' => 'One more']);
+    expect($kept->isError)->toBeTrue()->and($kept->content)->toContain('200');
+});
+
+it('a hidden row does not block a new kept request while the kept ones are under the cap', function () {
+    ThreadApiRequest::factory()->count(199)->create(['thread_id' => $this->thread->id]);
+    ThreadApiRequest::factory()->count(5)->byYak()->create(['thread_id' => $this->thread->id, 'is_kept' => false]);
+
+    expect(routeApi($this->thread, ['name' => 'Fits'])[0]->isPending)->toBeTrue();
+});
+
+it('hidden requests do not count toward the code fingerprint check', function () {
     routeApi($this->thread, ['keep' => false]);
 
     expect($this->thread->apiRequests()->exists())->toBeFalse();

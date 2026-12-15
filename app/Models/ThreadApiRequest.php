@@ -48,6 +48,12 @@ class ThreadApiRequest extends Model
         ];
     }
 
+    /** A request that was not kept cannot be reached by its id. */
+    public function resolveRouteBindingQuery($query, $value, $field = null)
+    {
+        return parent::resolveRouteBindingQuery($query, $value, $field)->where('is_kept', true);
+    }
+
     /**
      * @return BelongsTo<Thread, $this>
      */

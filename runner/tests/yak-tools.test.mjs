@@ -199,7 +199,7 @@ test('request_details sends its source and need to Yak and is hidden by name', a
 test('send_api_request defaults to GET and keep, and limits its lists', () => {
   const { byName } = setup();
   const { schema } = byName('send_api_request');
-  const parsed = schema.parse({ name: 'rejects a bad zip', expected_status: 422, path: '/v2/geocode' });
+  const parsed = schema.parse({ name: 'rejects a bad zip', expected_status: 422, path: '/v1/orders' });
   assert.equal(parsed.method, 'GET');
   assert.equal(parsed.keep, true);
   assert.throws(() => schema.parse({ name: 'n', expected_status: 99, path: '/' }));

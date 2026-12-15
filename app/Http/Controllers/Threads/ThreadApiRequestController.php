@@ -32,7 +32,7 @@ class ThreadApiRequestController extends Controller
     {
         $existing = $request->validated('requestId') === null
             ? null
-            : ThreadApiRequest::query()->where('thread_id', $thread->id)->where('public_id', $request->validated('requestId'))->first();
+            : ThreadApiRequest::query()->where('thread_id', $thread->id)->where('public_id', $request->validated('requestId'))->where('is_kept', true)->first();
 
         try {
             $input = ApiRequestInput::fromArray([

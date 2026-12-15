@@ -56,7 +56,7 @@ class SendApiRequestRequest extends FormRequest
             return true;
         }
 
-        if (is_string($this->input('requestId')) && ThreadApiRequest::query()->where('thread_id', $thread->id)->where('public_id', $this->input('requestId'))->where('app', $app)->exists()) {
+        if (is_string($this->input('requestId')) && ThreadApiRequest::query()->where('thread_id', $thread->id)->where('public_id', $this->input('requestId'))->where('is_kept', true)->where('app', $app)->exists()) {
             return true;
         }
 

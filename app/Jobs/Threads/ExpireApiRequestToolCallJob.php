@@ -23,8 +23,8 @@ class ExpireApiRequestToolCallJob implements ShouldQueue
 
     public const SECONDS = 100;
 
-    /** The job runs a little before the 100 seconds so that a busy queue still answers before the runner gives up at 120. */
-    public const DELAY_SECONDS = 90;
+    /** The job has its own queue, so it runs on time and answers before the runner gives up at 120. */
+    public const DELAY_SECONDS = 100;
 
     public int $tries = 1;
 
@@ -51,13 +51,16 @@ class ExpireApiRequestToolCallJob implements ShouldQueue
 
         $isSending = $response->state === ApiResponseState::Sending;
 
-        $answers->answer($thread, $this->callId, new YakToolResult(true, $isSending
-            ? 'The request is still being sent, and the app has not answered after ' . self::SECONDS . ' seconds. Read its answer in the request list, or call send_api_request again.'
-            : 'The app was not ready after ' . self::SECONDS . ' seconds, so the request was not sent. Wait a moment, then call send_api_request again.'));
-
-        if (! $isSending) {
-            $requests->cancel($response);
-            $toolAnswer->send($response->fresh(), isLastTry: true);
+        try {
+            $answers->answer($thread, $this->callId, new YakToolResult(true, $isSending
+                ? 'The request is still being sent, and the app has not answered after ' . self::SECONDS . ' seconds. Read its answer in the request list, or call send_api_request again.'
+                : 'The app was not ready after ' . self::SECONDS . ' seconds, so the request was not sent. Wait a moment, then call send_api_request again.'));
+        } finally {
+            // The row is canceled even when the answer could not be sent, so it is never sent after the call ended.
+            if (! $isSending) {
+                $requests->cancel($response);
+                $toolAnswer->send($response->fresh(), isLastTry: true);
+            }
         }
     }
 }
