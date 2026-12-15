@@ -854,3 +854,24 @@ public actor InstanceSession {
         statusBroadcast.send(.needsPairing)
     }
 }
+
+extension InstanceSession: SandboxWarmupService {
+    public func askForWarmSandbox(repo: String, holder: String) async -> SandboxWarmupAnswer {
+        guard let client else { return .other }
+        do {
+            let answer = try await client.send(.askForWarmSandbox(repo: repo, holder: holder))
+            return answer.state == "off" ? .off : .other
+        } catch {
+            // A validation error will repeat for this repository; a busy server (429) and the rest may pass.
+            if case .server(let failure) = error, (400..<500).contains(failure.status), failure.status != 429 {
+                return .rejected
+            }
+            return .other
+        }
+    }
+
+    public func releaseWarmSandbox(holder: String) async {
+        guard let client else { return }
+        _ = try? await client.send(.releaseWarmSandbox(holder: holder))
+    }
+}

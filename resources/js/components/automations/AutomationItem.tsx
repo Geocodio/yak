@@ -73,7 +73,7 @@ export function AutomationItem({ row, page, onChange, onHistory }: Props) {
             )}
 
             {isOpen && (
-                <div id={bodyId} className="grid gap-x-6 gap-y-4 px-3.5 pb-4 text-[13.5px] @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] @3xl:pl-[58px]">
+                <div id={bodyId} className="grid gap-x-6 gap-y-4 px-3.5 pb-4 pt-2 text-[13.5px] @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] @3xl:pl-[58px]">
                     <div className="min-w-0">
                         <h4 className="mb-0.5 text-[12.5px] font-semibold text-body">What it does</h4>
                         <p className="whitespace-pre-line text-body wrap-anywhere">{row.prompt}</p>

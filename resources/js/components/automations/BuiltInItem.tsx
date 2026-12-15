@@ -59,7 +59,7 @@ export function BuiltInItem({ row, onHistory }: { row: BuiltInAutomationRow; onH
 
             {isOpen && (
                 <div id={bodyId}>
-                    <div className="grid gap-x-6 gap-y-4 px-3.5 pb-4 text-[13.5px] @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] @3xl:pl-[58px]">
+                    <div className="grid gap-x-6 gap-y-4 px-3.5 pb-4 pt-2 text-[13.5px] @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] @3xl:pl-[58px]">
                         <div className="min-w-0">
                             <h3 className="mb-0.5 text-[12.5px] font-semibold text-body">What it does</h3>
                             <p className="text-body">{row.description}</p>

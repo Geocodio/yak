@@ -63,6 +63,34 @@ test.describe('the automations of a team', () => {
         await expect(page.getByTestId('automation-draft')).toBeVisible();
     });
 
+    test('a draft allows changes from a picker that searches and filters by connection', async ({ yak, page }) => {
+        await yak.open('settings/automations', (props) => {
+            props.connections = [
+                { id: 1, name: 'Linear', slug: 'linear', tools: [{ name: 'save_comment', description: '', isRead: false }, { name: 'delete_comment', description: '', isRead: false }, { name: 'save_issue', description: '', isRead: false }] },
+                { id: 2, name: 'Slack (Mathias)', slug: 'slack', tools: [{ name: 'slack_send_message', description: '', isRead: false }] },
+            ];
+        });
+        const draft = rowNamed(yak, 'Weekly report');
+        yak.answer('POST', `/automations/${draft.id}/toggle`, () => {});
+        const picker = page.getByTestId('automation-draft').getByTestId('write-picker');
+
+        await expect(picker.getByTestId('write-picker-summary')).toHaveText('Changes nothing');
+        await picker.getByTestId('write-picker-toggle').click();
+        await picker.getByTestId('write-picker-search').fill('comment');
+        await expect(picker.getByTestId('write-picker-tool')).toHaveText(['Delete commentRemoves', 'Save comment']);
+        await picker.getByTestId('write-picker-all').click();
+        await picker.getByTestId('write-picker-search').fill('');
+        await picker.getByTestId('write-picker-filter-Slack (Mathias)').click();
+        await picker.getByRole('checkbox', { name: 'Send message' }).click();
+        await picker.getByTestId('write-picker-filter-allowed').click();
+        await expect(picker.getByTestId('write-picker-tool')).toHaveCount(3);
+        await picker.getByTestId('write-picker-toggle').click();
+        await expect(picker.getByTestId('write-picker-summary')).toHaveText('May change things: Linear 2, Slack 1');
+
+        await page.getByTestId('draft-turn-on').click();
+        expect((await yak.waitForSent('POST', `/automations/${draft.id}/toggle`)).body.allowedWrites.sort()).toEqual(['linear.delete_comment', 'linear.save_comment', 'slack.slack_send_message']);
+    });
+
     test('shows the notice in place of the switch of a call automation that is off, in a Mac session', async ({ yak, page }) => {
         await yak.open('settings/automations', (props) => {
             props.isDesktopSession = true;
