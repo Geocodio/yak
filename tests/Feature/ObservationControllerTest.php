@@ -326,6 +326,28 @@ test('attaches a row of no action only to the latest opening of its thread, even
         ->where('observations.data', fn ($data) => collect($data)->firstWhere('id', $first->id)['followUps'] === []));
 });
 
+test('keeps the rows of no action flat and shown once when searching', function () {
+    $task = YakTask::factory()->pending()->create();
+    $parent = Observation::factory()->create(['yak_task_id' => $task->id, 'subject' => 'Billing job', 'created_at' => now()->subDay()]);
+    $followUp = Observation::factory()->declined()->create(['yak_task_id' => $task->id, 'subject' => 'Billing job']);
+
+    $this->get(route('observations', ['search' => 'Billing']))->assertInertia(fn (Assert $page) => $page
+        ->where('observations.data', fn ($data) => collect($data)->pluck('id')->all() === [$followUp->id, $parent->id])
+        ->where('observations.data.1.followUps', []));
+});
+
+test('sends the newest follow-ups of a row and how many there are in all', function () {
+    $task = YakTask::factory()->pending()->create();
+    $parent = Observation::factory()->create(['yak_task_id' => $task->id, 'created_at' => now()->subDays(2)]);
+    $followUps = collect(range(1, ObservationQuery::FOLLOW_UPS_PER_OPENING + 5))
+        ->map(fn (int $minutes) => Observation::factory()->declined()->create(['yak_task_id' => $task->id, 'created_at' => now()->subMinutes($minutes)]));
+
+    $this->get(route('observations'))->assertInertia(fn (Assert $page) => $page
+        ->where('observations.data.0.id', $parent->id)
+        ->where('observations.data.0.followUpTotal', ObservationQuery::FOLLOW_UPS_PER_OPENING + 5)
+        ->where('observations.data.0.followUps', fn ($sent) => collect($sent)->pluck('id')->all() === $followUps->take(ObservationQuery::FOLLOW_UPS_PER_OPENING)->pluck('id')->all()));
+});
+
 test('keeps the rows of no action flat when filtering to them', function () {
     $task = YakTask::factory()->pending()->create();
     Observation::factory()->create(['yak_task_id' => $task->id, 'created_at' => now()->subDay()]);

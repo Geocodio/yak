@@ -64,16 +64,18 @@ class ObservationController extends Controller
      */
     private function paginated(array $filters, ObservationWeek $week): ScrollProp
     {
+        // Only the plain timeline nests rows under the thread they follow; a filter or a search shows every row by itself.
+        $foldsFollowUps = $filters['outcome'] === '' && $filters['reason'] === '' && $filters['thread'] === '' && $filters['search'] === '';
         $page = ObservationQuery::page($filters['repo'], $filters['outcome'], search: $filters['search'], narrowing: [
             'source' => $filters['source'],
             'reason' => $filters['reason'],
             'until' => $filters['until'] === '' ? null : CarbonImmutable::parse($filters['until'])->setTimezone(config('app.timezone')),
             'ids' => $filters['thread'] === '' ? null : $week->idsWithThread($filters['thread']),
-            'foldFollowUps' => $filters['outcome'] === '' && $filters['reason'] === '' && $filters['thread'] === '' && $filters['search'] === '',
+            'foldFollowUps' => $foldsFollowUps,
         ]);
 
-        $followUps = $filters['outcome'] === '' ? ObservationQuery::followUps($page->getCollection()) : [];
-        $shown = $page->getCollection()->concat(collect($followUps)->flatten(1));
+        $followUps = $foldsFollowUps ? ObservationQuery::followUps($page->getCollection()) : [];
+        $shown = $page->getCollection()->concat(collect($followUps)->pluck('rows')->flatten(1));
 
         /** @var array<int, int> $taskIds */
         $taskIds = $shown->pluck('yak_task_id')->filter()->unique()->values()->all();

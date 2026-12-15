@@ -75,52 +75,63 @@ class ObservationQuery
             ->when($source !== '', fn (Builder $query) => $query->whereIn('opened.source', ObservationSource::sourcesIn($source)));
     }
 
+    /** How many follow-ups each opening row carries at most; the page names how many more there are. */
+    public const FOLLOW_UPS_PER_OPENING = 20;
+
     /**
      * The rows where Yak took no action on a thread it had opened, newest first, by the id of the row that opened it.
-     * A row belongs to the latest opening row that is no newer than it.
+     * A row belongs to the latest opening row of its thread that is no newer than it, also when that opening is on
+     * another page. Each opening carries its newest {@see self::FOLLOW_UPS_PER_OPENING} rows and the count of all.
      *
      * @param  Collection<int, Observation>  $openings
-     * @return array<int, Collection<int, Observation>>
+     * @return array<int, array{rows: Collection<int, Observation>, total: int}>
      */
     public static function followUps(Collection $openings): array
     {
-        $openings = $openings->where('outcome', Observation::OUTCOME_ACTED)->whereNotNull('yak_task_id');
+        $openingIds = $openings->where('outcome', Observation::OUTCOME_ACTED)->whereNotNull('yak_task_id')->pluck('id');
 
-        if ($openings->isEmpty()) {
+        if ($openingIds->isEmpty()) {
             return [];
         }
 
-        $declined = Observation::query()
+        $openingOf = Observation::query()
+            ->from('observations as opened')
+            ->select('opened.id')
+            ->where('opened.outcome', Observation::OUTCOME_ACTED)
+            ->whereColumn('opened.yak_task_id', 'observations.yak_task_id')
+            ->whereColumn('opened.created_at', '<=', 'observations.created_at')
+            ->orderByDesc('opened.created_at')
+            ->orderByDesc('opened.id')
+            ->limit(1);
+
+        $followUps = Observation::query()
+            ->select('observations.*')
+            ->selectSub($openingOf, 'opening_id')
             ->where('outcome', Observation::OUTCOME_DECLINED)
-            ->whereIn('yak_task_id', $openings->pluck('yak_task_id')->unique())
+            ->whereIn('yak_task_id', $openings->whereIn('id', $openingIds)->pluck('yak_task_id')->unique());
+
+        $ranked = Observation::query()
+            ->fromSub($followUps, 'follow_ups')
+            ->select('follow_ups.*')
+            ->selectRaw('row_number() over (partition by opening_id order by created_at desc, id desc) as follow_up_rank')
+            ->selectRaw('count(*) over (partition by opening_id) as follow_up_total')
+            ->whereIn('opening_id', $openingIds);
+
+        $rows = Observation::query()
+            ->fromSub($ranked, 'observations')
+            ->where('follow_up_rank', '<=', self::FOLLOW_UPS_PER_OPENING)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->get();
 
-        self::withholdHiddenPreviews($declined);
+        self::withholdHiddenPreviews($rows);
 
-        // Every opening row of these tasks, also those on other pages, so a row goes to the opening it follows and no other.
-        $allOpenings = Observation::query()
-            ->where('outcome', Observation::OUTCOME_ACTED)
-            ->whereIn('yak_task_id', $openings->pluck('yak_task_id')->unique())
-            ->get(['id', 'yak_task_id', 'created_at']);
-        $shownIds = $openings->pluck('id')->flip();
-        $attached = [];
-
-        foreach ($declined as $followUp) {
-            $parent = $allOpenings
-                ->where('yak_task_id', $followUp->yak_task_id)
-                ->where('created_at', '<=', $followUp->created_at)
-                ->sortByDesc('created_at')
-                ->first();
-
-            if ($parent !== null && $shownIds->has($parent->id)) {
-                $attached[$parent->id] ??= new Collection;
-                $attached[$parent->id]->push($followUp);
-            }
-        }
-
-        return $attached;
+        return $rows->groupBy('opening_id')
+            ->map(fn (Collection $group): array => [
+                'rows' => $group->values(),
+                'total' => (int) $group->first()->getAttribute('follow_up_total'),
+            ])
+            ->all();
     }
 
     /**

@@ -78,10 +78,15 @@ function FollowUps({ row }: { row: ObservationRow }) {
     return (
         <ul className="relative -mt-1 pb-2.5 before:absolute before:top-0 before:bottom-[calc(0.625rem+13px)] before:left-[84px] before:w-px before:bg-hair-strong @max-2xl:before:left-[24px]" data-testid="observation-follow-ups">
             {shown.map((followUp) => <FollowUp key={followUp.id} followUp={followUp} parent={row} />)}
+            {hidden === 0 && row.followUpTotal > row.followUps.length && (
+                <li className="grid grid-cols-[56px_32px_minmax(0,1fr)] gap-x-3 pt-0.5 pr-3 text-[12px] text-muted @max-2xl:grid-cols-[32px_minmax(0,1fr)] @max-2xl:gap-x-2.5 @max-2xl:pl-2" data-testid="observation-follow-ups-older">
+                    <span className="col-start-3 @max-2xl:col-start-2">and {row.followUpTotal - row.followUps.length} older</span>
+                </li>
+            )}
             {hidden > 0 && (
                 <li className="grid grid-cols-[56px_32px_minmax(0,1fr)] gap-x-3 pt-0.5 pr-3 @max-2xl:grid-cols-[32px_minmax(0,1fr)] @max-2xl:gap-x-2.5 @max-2xl:pl-2">
                     <button type="button" aria-expanded={false} onClick={() => setIsExpanded(true)} className="col-start-3 cursor-pointer justify-self-start rounded-control text-[12px] text-accent-text hover:underline @max-2xl:col-start-2">
-                        Show {hidden} more {hidden === 1 ? 'follow-up' : 'follow-ups'}
+                        Show {hidden + row.followUpTotal - row.followUps.length} more {hidden + row.followUpTotal - row.followUps.length === 1 ? 'follow-up' : 'follow-ups'}
                     </button>
                 </li>
             )}

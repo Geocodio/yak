@@ -22,7 +22,7 @@ final class ObservationData
      * @param  array<int, ?string>  $taskUrls  task id to page url, from {@see TaskPageUrl::forVisibleTaskIds()}
      * @param  array<int, string>  $previewBranches  from {@see ObservationStory::previewBranches()}
      * @param  array<string, ?string>  $ciSystems  repository slug to its `ci_system`
-     * @param  ?Collection<int, Observation>  $followUps  the rows of no action on the thread this one opened, newest first
+     * @param  ?array{rows: Collection<int, Observation>, total: int}  $followUps  the newest rows of no action on the thread this one opened, and how many there are in all
      * @return array{
      *     id: int,
      *     repo: ?string,
@@ -40,6 +40,7 @@ final class ObservationData
      *     sourceGroup: string,
      *     ciSystem: ?string,
      *     followUps: list<array{id: int, kindLabel: string, why: string, createdAt: string, createdTooltip: string, referenceUrl: ?string, sourceGroup: string, sourceLabel: string}>,
+     *     followUpTotal: int,
      *     taskId: ?int,
      *     title: string,
      *     reason: string,
@@ -50,7 +51,7 @@ final class ObservationData
      *     thread: ?array{url: ?string, state: string, pullRequest: ?array{number: ?int, url: string}, finding: ?string, openedAt: ?string, pullRequestOpenedAt: ?string, mergedAt: ?string, finishedAt: ?string},
      * }
      */
-    public static function from(Observation $observation, array $tasks = [], array $taskUrls = [], array $previewBranches = [], array $ciSystems = [], ?Collection $followUps = null): array
+    public static function from(Observation $observation, array $tasks = [], array $taskUrls = [], array $previewBranches = [], array $ciSystems = [], ?array $followUps = null): array
     {
         $kind = ObservationKind::of($observation);
         $story = new ObservationStory($observation, $previewBranches);
@@ -64,7 +65,8 @@ final class ObservationData
             'repo' => $observation->repo === 'unknown' ? null : $observation->repo,
             'sourceGroup' => ObservationSource::group($observation->source),
             'ciSystem' => self::ciSystem($observation, $ciSystems),
-            'followUps' => $followUps === null ? [] : $followUps->map(fn (Observation $followUp): array => self::followUp($followUp, $tasks, $ciSystems))->values()->all(),
+            'followUps' => $followUps === null ? [] : $followUps['rows']->map(fn (Observation $followUp): array => self::followUp($followUp, $tasks, $ciSystems))->values()->all(),
+            'followUpTotal' => $followUps['total'] ?? 0,
             'taskId' => $task?->id,
             'title' => $story->title(),
             'reason' => $kind->reason(),

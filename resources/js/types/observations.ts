@@ -36,6 +36,8 @@ export type ObservationRow = {
     /** `github_actions`, `drone` or `none` for a CI row, else null. */
     ciSystem: string | null;
     followUps: ObservationFollowUp[];
+    /** All the follow-ups of this row; `followUps` holds only the newest of them. */
+    followUpTotal: number;
     kind: string;
     kindLabel: string;
     outcome: 'acted' | 'declined' | string;
