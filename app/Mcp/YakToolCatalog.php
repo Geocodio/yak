@@ -2,6 +2,25 @@
 
 namespace App\Mcp;
 
+use App\Mcp\Tools\AddRepository;
+use App\Mcp\Tools\FindThreads;
+use App\Mcp\Tools\FinishRun;
+use App\Mcp\Tools\ListThreads;
+use App\Mcp\Tools\OfferChoice;
+use App\Mcp\Tools\ProposeAutomation;
+use App\Mcp\Tools\ProposePlan;
+use App\Mcp\Tools\RaiseDecision;
+use App\Mcp\Tools\ReadThread;
+use App\Mcp\Tools\ReportJointTest;
+use App\Mcp\Tools\ReportNoteOutcome;
+use App\Mcp\Tools\RequestDetails;
+use App\Mcp\Tools\RequestRefresh;
+use App\Mcp\Tools\RequestWalkthrough;
+use App\Mcp\Tools\SendMessage;
+use App\Mcp\Tools\SetChecklist;
+use App\Mcp\Tools\SetMergeOrder;
+use App\Mcp\Tools\SpawnThread;
+use App\Mcp\Tools\UpdateSteps;
 use App\Mcp\Tools\YakTool;
 use App\Models\Thread;
 use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
@@ -11,6 +30,18 @@ use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
  */
 class YakToolCatalog
 {
+    /**
+     * The order is the order of the hidden list a runner gets.
+     *
+     * @var list<class-string<YakTool>>
+     */
+    private const array TOOLS = [
+        SpawnThread::class, ProposePlan::class, SetChecklist::class, ReportJointTest::class, FinishRun::class, RequestDetails::class,
+        AddRepository::class, FindThreads::class, ProposeAutomation::class, ReadThread::class,
+        SendMessage::class, ListThreads::class, SetMergeOrder::class, RequestRefresh::class, RaiseDecision::class,
+        ReportNoteOutcome::class, UpdateSteps::class, RequestWalkthrough::class, OfferChoice::class,
+    ];
+
     /** @var list<class-string<YakTool>>|null */
     private static ?array $fake = null;
 
@@ -29,7 +60,7 @@ class YakToolCatalog
      */
     public static function all(): array
     {
-        return self::$fake ?? [];
+        return self::$fake ?? self::TOOLS;
     }
 
     public static function find(string $name): ?YakTool
@@ -50,13 +81,12 @@ class YakToolCatalog
      */
     public static function forThread(Thread $thread): array
     {
-        $isLimited = $thread->hasPublicRepoLimits();
         $listing = [];
 
         foreach (self::all() as $class) {
             $tool = app($class);
 
-            if ($tool->hiddenIn($thread) || ($isLimited && in_array($tool->name(), PublicRepoToolRouter::HIDDEN_TOOLS, true))) {
+            if (self::isHidden($tool, $thread)) {
                 continue;
             }
 
@@ -70,5 +100,30 @@ class YakToolCatalog
         }
 
         return $listing;
+    }
+
+    /**
+     * The names of the tools that the runner of this thread does not get, in catalog order.
+     *
+     * @return list<string>
+     */
+    public static function hiddenFor(Thread $thread): array
+    {
+        $hidden = [];
+
+        foreach (self::all() as $class) {
+            $tool = app($class);
+
+            if (self::isHidden($tool, $thread)) {
+                $hidden[] = $tool->name();
+            }
+        }
+
+        return $hidden;
+    }
+
+    private static function isHidden(YakTool $tool, Thread $thread): bool
+    {
+        return $tool->hiddenIn($thread) || ($thread->hasPublicRepoLimits() && in_array($tool->name(), PublicRepoToolRouter::HIDDEN_TOOLS, true));
     }
 }

@@ -2,6 +2,8 @@
 
 namespace App\Mcp\Tools;
 
+use App\DataTransferObjects\YakToolResult;
+use App\Exceptions\StackRuleViolation;
 use App\Mcp\ToolCaller;
 use App\Mcp\ToolRefused;
 use App\Models\Thread;
@@ -51,9 +53,16 @@ abstract class YakTool extends Tool
             return $this->run($request, $caller);
         } catch (ToolRefused $refusal) {
             return Response::error($refusal->getMessage());
+        } catch (StackRuleViolation $violation) {
+            return Response::error($violation->getMessage());
         } catch (ValidationException $invalid) {
             return Response::error(implode(' ', $invalid->validator->errors()->all()));
         }
+    }
+
+    protected function response(YakToolResult $result): Response
+    {
+        return $result->isError ? Response::error($result->content) : Response::text($result->content);
     }
 
     abstract protected function run(Request $request, ToolCaller $caller): Response;

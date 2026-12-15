@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Serves the `request_refresh` tool: runs the refresh commands the changed
+ * Runs (for the `request_refresh` tool class and for a call that reaches this router)  the refresh commands the changed
  * files call for, with build credentials in the exec environment only.
  */
 class RefreshToolRouter implements YakToolRouter
@@ -30,7 +30,7 @@ class RefreshToolRouter implements YakToolRouter
         };
     }
 
-    private function refresh(Thread $thread): YakToolResult
+    public function refresh(Thread $thread): YakToolResult
     {
         try {
             $results = $this->refresh->run($thread);

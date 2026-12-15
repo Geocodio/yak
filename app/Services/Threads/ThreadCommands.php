@@ -4,6 +4,7 @@ namespace App\Services\Threads;
 
 use App\Enums\RunnerState;
 use App\Enums\ThreadKind;
+use App\Mcp\YakToolCatalog;
 use App\Models\ClaudeAccount;
 use App\Models\Thread;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
@@ -11,7 +12,6 @@ use App\Services\Connections\ThreadConnections;
 use App\Services\IncusSandboxManager;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
-use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 
 /**
@@ -122,13 +122,7 @@ class ThreadCommands
      */
     private function hiddenYakTools(Thread $thread): array
     {
-        $hidden = match (true) {
-            $thread->isChild() => ['spawn_thread', 'propose_plan', 'set_checklist', 'report_joint_test', 'finish_run'],
-            $thread->automation_run_id === null => ['finish_run'],
-            default => [],
-        };
-
-        return $thread->hasPublicRepoLimits() ? [...$hidden, ...PublicRepoToolRouter::HIDDEN_TOOLS] : [...$hidden, 'request_details'];
+        return YakToolCatalog::hiddenFor($thread);
     }
 
     /**
