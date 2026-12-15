@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ThreadApiRequestController::reset
-* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:84
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:86
 * @route '/threads/{thread}/api-test-keys/reset'
 */
 export const reset = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ reset.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadApiRequestController::reset
-* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:84
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:86
 * @route '/threads/{thread}/api-test-keys/reset'
 */
 reset.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ reset.url = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadApiRequestController::reset
-* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:84
+* @see app/Http/Controllers/Threads/ThreadApiRequestController.php:86
 * @route '/threads/{thread}/api-test-keys/reset'
 */
 reset.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

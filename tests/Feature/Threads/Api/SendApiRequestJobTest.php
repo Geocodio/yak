@@ -7,7 +7,9 @@ use App\Enums\ThreadSandboxState;
 use App\Exceptions\ApiRequestNotSent;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\TestKeyUnavailable;
+use App\Http\Resources\ThreadApiRequestsData;
 use App\Jobs\Threads\SendApiRequestJob;
+use App\Models\Thread;
 use App\Models\ThreadApiResponse;
 use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Api\ApiTestKey;
@@ -339,4 +341,16 @@ it('stores a Content-Type that is not valid UTF-8 as text', function () {
     ($this->run)($response);
 
     expect($response->fresh()->state)->toBe(ApiResponseState::Answered)->and($response->fresh()->content_type)->toBe('text/plain; x=??');
+});
+
+it('sends from a thread under the limits of a public repository, which has its own sandbox and no dataset', function () {
+    Thread::withoutGlobalScopes()->whereKey($this->thread->id)->update(['has_public_repo_limits' => true]);
+    $response = apiRow($this->thread->fresh(), ApiResponseState::Queued, ['key_label' => 'Main']);
+    $this->curl->shouldReceive('send')->once()->andReturn(answered());
+
+    ($this->run)($response);
+
+    expect($this->thread->fresh()->hasPublicRepoLimits())->toBeTrue()
+        ->and($response->fresh()->state)->toBe(ApiResponseState::Answered)
+        ->and(ThreadApiRequestsData::for($this->thread->fresh(), null)['dataNotice'])->toBeNull();
 });
