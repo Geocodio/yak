@@ -2,6 +2,14 @@ import { expect, test } from '../support/yak.ts';
 import { flash } from './helpers.ts';
 
 test.describe('the profile', () => {
+    test('shows the flash that arrives with a full page load, as after connecting GitHub', async ({ yak, page }) => {
+        await yak.open('settings/profile', (props) => {
+            props.flash = { ...props.flash, success: 'GitHub connected as jane-cooper.', id: 'github-connected' };
+        });
+
+        await expect(page.getByLabel('Notifications').getByText('GitHub connected as jane-cooper.')).toBeVisible();
+    });
+
     test('shows the connected GitHub account', async ({ yak, page }) => {
         await yak.open('settings/profile');
 
