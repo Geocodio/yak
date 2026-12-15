@@ -2,6 +2,7 @@
 
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskStatus;
+use App\Models\PrReview;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -68,12 +69,14 @@ it('shows a pull request closed without merging as Closed in the header and the 
 });
 
 it('puts a reopened pull request back to Open everywhere', function () {
+    $review = PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => 9, 'pr_url' => SYNC_PR_URL]);
     sendPullRequestAction('closed');
     sendPullRequestAction('reopened');
 
     expect($this->row->refresh()->pull_request_state)->toBe('open')
         ->and($this->row->pull_request_closed_at)->toBeNull()
         ->and($this->task->refresh()->prState())->toBe('open')
+        ->and($review->refresh()->pr_closed_at)->toBeNull()
         ->and(shownPullRequestStates($this->thread))->toBe(['open', 'open']);
 });
 
@@ -92,4 +95,25 @@ it('reconciles an open row of a primary repository whose thread already closed',
 
     expect($this->row->refresh()->pull_request_state)->toBe('merged')
         ->and(shownPullRequestStates($this->thread))->toBe(['merged', 'merged']);
+});
+
+it('records a closed pull request of a person that Yak reviewed when the webhook was missed', function () {
+    $reviewedUrl = 'https://github.com/acme/web/pull/41';
+    $review = PrReview::factory()->create(['repo' => 'acme/web', 'pr_number' => 41, 'pr_url' => $reviewedUrl]);
+    $stillOpen = PrReview::factory()->create(['repo' => 'acme/web', 'pr_number' => 42, 'pr_url' => 'https://github.com/acme/web/pull/42']);
+    $this->task->forceFill(['pr_merged_at' => now()->subDay()])->save();
+    $this->row->forceFill(['pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subDay()])->save();
+
+    $this->mock(AppService::class, function ($mock): void {
+        $mock->shouldReceive('appBotLogin')->andReturn('yak-bot[bot]');
+        $mock->shouldReceive('getPullRequest')->with(1, 'acme/web', 41)->andReturn(['state' => 'closed', 'merged' => true, 'merged_at' => now()->subDay()->toIso8601String(), 'closed_at' => now()->subDay()->toIso8601String()]);
+        $mock->shouldReceive('getPullRequest')->with(1, 'acme/web', 42)->andReturn(['state' => 'open', 'merged' => false, 'merged_at' => null, 'closed_at' => null]);
+    });
+    config()->set('yak.channels.github.installation_id', 1);
+
+    $this->artisan('yak:reconcile-pr-state')->assertSuccessful();
+
+    expect($review->refresh()->pr_merged_at)->not->toBeNull()
+        ->and($review->pr_closed_at)->not->toBeNull()
+        ->and($stillOpen->refresh()->pr_closed_at)->toBeNull();
 });
