@@ -336,3 +336,86 @@ test.describe('the linked Sentry projects', () => {
         expect(sent.body).toEqual({ sentry_projects: ['yak', 'yak-ios', 'yak-web'] });
     });
 });
+
+test.describe('the Sentry alerts and policy of a repository', () => {
+    const open = (yak: Parameters<Parameters<typeof test>[2]>[0]['yak'], change: (props: any) => void = () => {}) =>
+        yak.open(general, (props) => {
+            props.options.sentryProjects = [
+                { value: 'backend', label: 'Backend', linkedTo: null },
+                { value: 'frontend', label: 'Frontend', linkedTo: null },
+                { value: 'ios', label: 'iOS app', linkedTo: null },
+            ];
+            props.repository.sentryProjects = ['backend', 'frontend', 'ios'];
+            props.sentryAlerts = [
+                { projectSlug: 'backend', status: 'active', error: null },
+                { projectSlug: 'frontend', status: 'pending', error: null },
+                { projectSlug: 'ios', status: 'failed', error: 'The token lacks Alerts write access.' },
+            ];
+            props.sentryToday = { started: 2, waiting: null };
+            change(props);
+        });
+
+    test('marks each project with the state of its alert and offers to retry the failed one', async ({ yak, page }) => {
+        await open(yak);
+
+        await expect(page.getByTestId('sentry-chip-backend').getByRole('img', { name: 'Alert set up' })).toBeVisible();
+        await expect(page.getByTestId('sentry-chip-frontend').getByRole('img', { name: 'Setting up' })).toBeVisible();
+        await expect(page.getByTestId('sentry-chip-ios').getByRole('img', { name: 'Alert could not be set up' })).toBeVisible();
+        const notice = page.getByTestId('sentry-alert-failed');
+        await expect(notice).toHaveText(/iOS app: Yak could not set up the alert. Sentry said: The token lacks Alerts write access./);
+
+        await notice.getByRole('button', { name: 'Try again' }).click();
+        await yak.waitForSent('POST', '/repos/acme/site/sentry-alerts/retry');
+    });
+
+    test('shows no policy rows until a project is linked', async ({ yak, page }) => {
+        await yak.open(general);
+
+        await expect(page.getByText('When to start a thread')).toHaveCount(0);
+    });
+
+    test('shows the defaults and what started today, and sends only the touched fields', async ({ yak, page }) => {
+        await open(yak);
+
+        await expect(page.getByText('Default: error and above, 5 events in 1 day.')).toBeVisible();
+        await expect(page.getByTestId('sentry-started-today')).toHaveText('2 started today.');
+
+        await page.getByRole('radio', { name: 'Custom' }).click();
+        const events = page.getByLabel('Events before a thread starts');
+        await events.fill('20');
+        await events.press('Enter');
+        expect((await yak.waitForSent('PATCH', '/repos/acme/site')).body).toEqual({ sentry_policy: { eventCount: 20 } });
+
+        await page.getByRole('combobox', { name: 'Window' }).click();
+        await page.getByRole('option', { name: '1 hour' }).click();
+        expect((await yak.waitForSent('PATCH', '/repos/acme/site', 2)).body).toEqual({ sentry_policy: { window: '1h' } });
+
+        await page.getByRole('radio', { name: 'Use defaults' }).click();
+        expect((await yak.waitForSent('PATCH', '/repos/acme/site', 3)).body).toEqual({ sentry_policy: { minimumLevel: null, eventCount: null, window: null } });
+    });
+
+    test('saves the daily limit and the backlog choice, and goes back to the default', async ({ yak, page }) => {
+        await open(yak);
+
+        await page.getByRole('combobox', { name: 'Threads per day' }).click();
+        await page.getByRole('option', { name: '10' }).click();
+        expect((await yak.waitForSent('PATCH', '/repos/acme/site')).body).toEqual({ sentry_policy: { dailyLimit: 10 } });
+
+        await expect(page.getByRole('combobox', { name: 'Existing issues' })).toContainText('Default (work through)');
+        await page.getByRole('combobox', { name: 'Existing issues' }).click();
+        await page.getByRole('option', { name: 'Skip' }).click();
+        expect((await yak.waitForSent('PATCH', '/repos/acme/site', 2)).body).toEqual({ sentry_policy: { includeBacklog: false } });
+
+        await page.getByRole('combobox', { name: 'Threads per day' }).click();
+        await page.getByRole('option', { name: 'Default (5)' }).click();
+        expect((await yak.waitForSent('PATCH', '/repos/acme/site', 3)).body).toEqual({ sentry_policy: { dailyLimit: null } });
+    });
+
+    test('shows the policy rows for projects typed as slugs too', async ({ yak, page }) => {
+        await yak.open(general, (props) => {
+            props.repository.sentryProjects = ['backend'];
+        });
+
+        await expect(page.getByText('When to start a thread')).toBeVisible();
+    });
+});
