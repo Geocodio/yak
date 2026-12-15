@@ -1,8 +1,24 @@
+import fs from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'electron-vite';
 
 export default defineConfig({
-    main: {},
+    main: {
+        plugins: [
+            {
+                // Build-time values the main process reads at runtime (see src/main/buildSettings.ts).
+                name: 'yak-build-settings',
+                writeBundle(options) {
+                    const settings = {
+                        updateFeedUrl: process.env.YAK_UPDATE_URL ?? null,
+                        quickBundleIdentifier: process.env.YAK_QUICK_BUNDLE_ID ?? 'build.yak.quick.debug',
+                        teamIdentifier: process.env.YAK_TEAM_ID ?? null,
+                    };
+                    fs.writeFileSync(`${options.dir}/build-settings.json`, JSON.stringify(settings));
+                },
+            },
+        ],
+    },
     preload: {
         build: {
             rollupOptions: {

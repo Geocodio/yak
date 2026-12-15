@@ -150,3 +150,5 @@ For each row, check both columns of the spec's table, with the set-up named:
 - Files are in Application Support under the bundle identifier.
 - The Mac wake notification calls `QuickSessions.wake()`, which restarts sessions that could not read their token and lets every session catch up.
 - Signing in as a Mac needs a server that answers `macApp: true` on `instance`; an older server shows as too old.
+
+The release build of Yak Quick is embedded in the main window app by `desktop/shell/scripts/build-quick.sh`.

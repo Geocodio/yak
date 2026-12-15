@@ -1,8 +1,10 @@
 import { app } from 'electron';
+import { buildSettings } from './buildSettings';
 import { homeUrl, resolveAppUrl } from './config';
 import { installMenu } from './menu';
 import { loadPersistedTabs, sameOriginTabs } from './persistence';
 import { buildShell, type Shell } from './shell';
+import { shouldCheckForUpdates, startAutoUpdates } from './updater';
 
 let shell: Shell | null = null;
 
@@ -25,6 +27,11 @@ if (!app.requestSingleInstanceLock()) {
             builtShell.tabs.restore(restorable);
         } else {
             builtShell.tabs.open(homeUrl());
+        }
+
+        if (shouldCheckForUpdates(buildSettings, app.isPackaged) && buildSettings.updateFeedUrl !== null) {
+            // The update installs when the app quits; nothing restarts it behind the person's back.
+            startAutoUpdates(buildSettings.updateFeedUrl, () => {});
         }
     });
 }

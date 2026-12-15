@@ -35,10 +35,15 @@ export function buildShell(): Shell {
     );
     appSession.setDevicePermissionHandler(() => false);
     for (const event of ['select-hid-device', 'select-serial-port', 'select-usb-device'] as const) {
-        // Not choosing a device cancels the request.
-        (appSession as unknown as { on(name: string, listener: (event: { preventDefault(): void }) => void): void }).on(event, (selectEvent) =>
-            selectEvent.preventDefault(),
-        );
+        // preventDefault claims the request; calling back with no device resolves it as cancelled.
+        (
+            appSession as unknown as {
+                on(name: string, listener: (event: { preventDefault(): void }, details: unknown, callback: (deviceId?: string | null) => void) => void): void;
+            }
+        ).on(event, (selectEvent, _details, callback) => {
+            selectEvent.preventDefault();
+            callback();
+        });
     }
 
     const window = new BaseWindow({

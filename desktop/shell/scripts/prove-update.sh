@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Proves a signed build updates itself: builds 0.0.1 and 0.0.2, serves 0.0.2 locally,
+# launches 0.0.1 and waits for it to download and install the update on quit.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+for name in YAK_SIGNING_IDENTITY YAK_DESKTOP_BUNDLE_ID YAK_QUICK_BUNDLE_ID YAK_TEAM_ID; do
+    if [ -z "${!name:-}" ]; then
+        echo "refusing to run: $name is not set" >&2
+        exit 1
+    fi
+done
+
+export YAK_UPDATE_URL="http://127.0.0.1:8765"
+work="$(mktemp -d "${TMPDIR:-/tmp}/yak-prove-update.XXXXXX")"
+serverPid=""
+appPid=""
+cleanup() {
+    [ -n "$serverPid" ] && kill "$serverPid" 2>/dev/null
+    [ -n "$appPid" ] && kill "$appPid" 2>/dev/null
+    return 0
+}
+trap cleanup EXIT
+fail() { echo "FAILED at: $1"; exit 1; }
+
+./scripts/build-quick.sh || fail "build Yak Quick"
+for version in 0.0.1 0.0.2; do
+    rm -rf release
+    npm run build >/dev/null || fail "build $version"
+    npx electron-builder --config electron-builder.config.cjs --mac --arm64 -c.extraMetadata.version="$version" >"$work/builder-$version.log" 2>&1 || fail "package $version"
+    mkdir -p "$work/$version"
+    cp -R release/mac-arm64 "$work/$version/mac" 2>/dev/null || cp -R release/mac "$work/$version/mac"
+    if [ "$version" = "0.0.2" ]; then
+        mkdir -p "$work/feed"
+        cp release/*.zip release/latest-mac.yml "$work/feed/"
+    fi
+done
+
+installed="$work/installed"
+mkdir -p "$installed"
+cp -R "$work/0.0.1/mac/Yak.app" "$installed/Yak.app"
+plist="$installed/Yak.app/Contents/Info.plist"
+
+(cd "$work/feed" && exec python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1) &
+serverPid=$!
+sleep 1
+
+updateLog="$work/update.log"
+: > "$updateLog"
+YAK_UPDATE_LOG="$updateLog" "$installed/Yak.app/Contents/MacOS/Yak" &
+appPid=$!
+
+waited=0
+until grep -q "update-downloaded 0.0.2" "$updateLog"; do
+    sleep 2; waited=$((waited + 2))
+    [ "$waited" -ge 300 ] && fail "waiting for update-downloaded (5 minutes)"
+done
+
+osascript -e "quit app id \"$YAK_DESKTOP_BUNDLE_ID\"" || fail "quit the app"
+
+waited=0
+until [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")" = "0.0.2" ]; do
+    sleep 2; waited=$((waited + 2))
+    [ "$waited" -ge 120 ] && fail "waiting for the installed version to read 0.0.2 (2 minutes)"
+done
+
+echo "PROVEN: 0.0.1 updated itself to 0.0.2"
+codesign --verify --deep --strict "$installed/Yak.app" && echo "codesign: valid" || echo "codesign: FAILED"
+echo "spctl: $(spctl --assess --type execute -vv "$installed/Yak.app" 2>&1 | tr '\n' ' ')"
