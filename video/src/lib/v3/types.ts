@@ -23,6 +23,8 @@ export type Script = {
   shots: ScriptShot[];
 };
 
+export type ShotKind = 'page' | 'request' | 'terminal' | 'code' | 'visual';
+
 export type ManifestShot = {
   id: string;
   /** Per-shot clip. Falls back to the manifest-level `clip` when absent. */
@@ -33,6 +35,9 @@ export type ManifestShot = {
   end: number;
   rect?: Rect | null;
   url: string;
+  /** Absent means `page`. */
+  kind?: ShotKind;
+  title?: string | null;
   still?: string | null;
   phase?: 'before' | 'after' | null;
 };
@@ -88,6 +93,15 @@ export type PartialTheme = {
 
 /** Height of the mock browser bar drawn above every shot (spec §7). */
 export const BROWSER_BAR_HEIGHT = 52;
+
+/** Pages get the browser address bar; every other kind gets a plain window bar. */
+export function framing(kind: ShotKind | undefined): 'browser' | 'window' {
+  return kind === undefined || kind === 'page' ? 'browser' : 'window';
+}
+
+export function isDarkWindow(kind: ShotKind | undefined): boolean {
+  return kind === 'terminal' || kind === 'code';
+}
 
 export const DEFAULT_FPS = 30;
 
