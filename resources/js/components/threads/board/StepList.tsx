@@ -53,7 +53,7 @@ export function StepList({ steps, isLive }: { steps: Step[]; isLive: boolean }) 
 /** The thread's own list while it works: what is done, what runs and what is left. */
 export function StepsCard({ steps }: { steps: Step[] }) {
     return (
-        <section className="ml-9 rounded-card border border-hair-strong bg-panel px-3.5 py-2.5 shadow-card" aria-label="Steps" data-testid="steps-card">
+        <section className="ml-9 rounded-card border border-hair-strong bg-panel px-3.5 py-2.5 shadow-card" aria-label="Plan" data-testid="steps-card">
             <h4 className="flex items-center gap-2 text-[13px] font-medium text-body">
                 <StepsRing steps={steps} />
                 {stepsWords(steps)}
