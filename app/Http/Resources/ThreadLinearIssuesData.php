@@ -39,7 +39,7 @@ final class ThreadLinearIssuesData
         return [
             'canEdit' => $canEdit,
             'canCreate' => $canEdit && $hasConnection,
-            'issues' => $rows->map(fn (ThreadLinearIssue $row): array => [
+            'issues' => array_values($rows->map(fn (ThreadLinearIssue $row): array => [
                 'rowId' => $row->id,
                 'identifier' => $row->identifier,
                 'title' => $row->title,
@@ -47,7 +47,7 @@ final class ThreadLinearIssuesData
                 'stateName' => $row->state_name,
                 'stateType' => $row->state_type,
                 'assigneeName' => $row->assignee_name,
-            ])->values()->all(),
+            ])->all()),
         ];
     }
 

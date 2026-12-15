@@ -49,7 +49,7 @@ class LinearIssueCheck
     }
 
     /**
-     * @return Collection<int, string>
+     * @return Collection<int, lowercase-string&non-falsy-string>
      */
     private function participantEmails(Thread $root): Collection
     {

@@ -13,6 +13,7 @@ use App\Models\ThreadLinearIssue;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\ResponsiblePersonResolver;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -42,7 +43,7 @@ class LinearIssueSync
     public function linked(ThreadLinearIssue $row): void
     {
         $this->each([$row], function (ThreadLinearIssue $row): void {
-            $thread = $row->thread;
+            $thread = $row->threadOrFail();
 
             if ($this->isHeld($row)) {
                 return;
@@ -72,10 +73,20 @@ class LinearIssueSync
         }
 
         $this->each([$row], function (ThreadLinearIssue $row): void {
-            $thread = $row->thread;
+            $thread = $row->threadOrFail();
             $attachmentId = $this->client->addThreadAttachment($row->linear_issue_id, $thread->isPrivate() ? 'Yak thread' : 'Yak thread: ' . $thread->shortName(), route('threads.show', ['thread' => $thread->public_id]));
             $row->update(['attachment_id' => $attachmentId]);
         });
+    }
+
+    /**
+     * Retries the thread link of a ticket whose first attempt failed, unless the ticket is held.
+     */
+    public function retryMissingAttachment(ThreadLinearIssue $row): void
+    {
+        if ($row->attachment_id === null && ! $this->isHeld($row)) {
+            $this->attach($row);
+        }
     }
 
     /**
@@ -83,7 +94,7 @@ class LinearIssueSync
      */
     public function catchUp(ThreadLinearIssue $row): void
     {
-        $this->each([$row], fn (ThreadLinearIssue $row) => $this->bringCurrent($row, $row->thread));
+        $this->each([$row], fn (ThreadLinearIssue $row) => $this->bringCurrent($row, $row->threadOrFail()));
     }
 
     /**
@@ -157,25 +168,23 @@ class LinearIssueSync
 
             $doneStateId = (string) config('yak.channels.linear.done_state_id');
 
-            if ($type === NotificationType::Result && $task->pr_url === null && $row->origin === 'started_thread' && $doneStateId !== '' && ! $this->isHeld($row) && ! $this->hasOpenPullRequest($row->thread)) {
+            if ($type === NotificationType::Result && $task->pr_url === null && $row->origin === 'started_thread' && $doneStateId !== '' && ! $this->isHeld($row) && ! $this->isSharedWithOpenFamily($row) && ! $this->hasOpenPullRequest($row->threadOrFail())) {
                 $this->setState($row, $doneStateId, 'completed');
             }
         });
     }
 
     /**
-     * A task was cancelled: a ticket that started the thread moves to the configured cancelled state, and its session
-     * plan shows where the work stopped.
+     * A task was cancelled: a ticket that started the thread moves to the configured cancelled state, and every
+     * ticket's session plan shows where the work stopped.
      */
     public function cancelled(YakTask $task): void
     {
         $cancelledStateId = (string) config('yak.channels.linear.cancelled_state_id');
         $isPrivate = $this->isPrivate($task);
 
-        $rows = $this->issues->forTask($task)->where('origin', 'started_thread');
-
-        $this->each($rows, function (ThreadLinearIssue $row) use ($task, $cancelledStateId, $isPrivate): void {
-            if ($cancelledStateId !== '' && ! $this->isHeld($row)) {
+        $this->each($this->issues->forTask($task), function (ThreadLinearIssue $row) use ($task, $cancelledStateId, $isPrivate): void {
+            if ($row->origin === 'started_thread' && $cancelledStateId !== '' && ! $this->isHeld($row)) {
                 $this->setState($row, $cancelledStateId, 'canceled');
             }
 
@@ -237,11 +246,11 @@ class LinearIssueSync
             ->where('linear_issue_id', $row->linear_issue_id)
             ->where('thread_id', '!=', $row->thread_id)
             ->get()
-            ->contains(fn (ThreadLinearIssue $other): bool => $other->thread->isOpen());
+            ->contains(fn (ThreadLinearIssue $other): bool => $other->threadOrFail()->isOpen());
     }
 
     /**
-     * The ticket's agent session, opened on first use when $mayOpen. Null while the ticket waits for a person's answer, or when Linear refuses to open one.
+     * The ticket's agent session, opened on first use when $mayOpen. Null while the ticket waits for a person's answer, or when Linear refused to open one in the last hour.
      */
     private function sessionFor(ThreadLinearIssue $row, bool $mayOpen = true): ?string
     {
@@ -249,8 +258,16 @@ class LinearIssueSync
             return null;
         }
 
-        if ($row->agent_session_id === null && $mayOpen) {
-            $row->update(['agent_session_id' => $this->client->openAgentSession($row->linear_issue_id)]);
+        $failedOpenKey = "linear-agent-session-open-failed:{$row->id}";
+
+        if ($row->agent_session_id === null && $mayOpen && ! Cache::has($failedOpenKey)) {
+            $sessionId = $this->client->openAgentSession($row->linear_issue_id);
+
+            if ($sessionId === null) {
+                Cache::put($failedOpenKey, true, now()->addHour());
+            } else {
+                $row->update(['agent_session_id' => $sessionId]);
+            }
         }
 
         return $row->agent_session_id;
@@ -378,8 +395,8 @@ class LinearIssueSync
      */
     private function familyIds(Thread $root): array
     {
-        return Thread::query()->withoutGlobalScopes()
+        return array_values(Thread::query()->withoutGlobalScopes()
             ->where(fn ($members) => $members->whereKey($root->id)->orWhere('root_thread_id', $root->id))
-            ->pluck('id')->map(intval(...))->all();
+            ->pluck('id')->map(intval(...))->all());
     }
 }

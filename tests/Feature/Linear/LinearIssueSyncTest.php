@@ -339,3 +339,39 @@ it('shows a cancelled task on the session of the ticket that started the thread'
 
     assertIssueMoved('issue-a', 'configured-cancelled');
 });
+
+it('shows a cancelled task on the session of every ticket, not only the one that started the thread', function (): void {
+    $thread = Thread::factory()->create();
+    $task = syncTaskOn($thread);
+    ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_issue_id' => 'issue-a', 'origin' => 'linked', 'agent_session_id' => 'session-a']);
+
+    app(LinearIssueSync::class)->cancelled($task);
+
+    Http::assertSent(fn (Request $request): bool => str_contains($request['query'] ?? '', 'agentSessionUpdate'));
+});
+
+it('does not move a ticket to done on a result while another family still has open work on it', function (): void {
+    config()->set('yak.channels.linear.done_state_id', 'configured-done');
+    $thread = Thread::factory()->create();
+    $task = syncTaskOn($thread);
+    ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_issue_id' => 'shared-issue', 'origin' => 'started_thread', 'state_type' => 'started']);
+    ThreadLinearIssue::factory()->create(['thread_id' => Thread::factory()->create()->id, 'linear_issue_id' => 'shared-issue']);
+
+    app(LinearIssueSync::class)->notify($task, NotificationType::Result, 'Answered.');
+
+    assertIssueMoved('shared-issue', 'configured-done', expected: false);
+});
+
+it('does not ask Linear for an agent session again within the hour after a failed open', function (): void {
+    $thread = Thread::factory()->create();
+    $task = syncTaskOn($thread);
+    ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_issue_id' => 'issue-a', 'agent_session_id' => null]);
+    Http::fake(fn (Request $request) => str_contains($request['query'] ?? '', 'agentSessionCreateOnIssue')
+        ? Http::response(['errors' => [['message' => 'forbidden']]])
+        : Http::response(['data' => ['issueUpdate' => ['success' => true]]]));
+
+    app(LinearIssueSync::class)->notify($task, NotificationType::Progress, 'One.');
+    app(LinearIssueSync::class)->notify($task, NotificationType::Progress, 'Two.');
+
+    expect(Http::recorded(fn (Request $request): bool => str_contains($request['query'] ?? '', 'agentSessionCreateOnIssue')))->toHaveCount(1);
+});

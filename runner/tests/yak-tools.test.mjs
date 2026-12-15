@@ -67,7 +67,7 @@ test('it answers every pending call with an error on rejectAll', async () => {
   assert.deepEqual(await pending, { content: [{ type: 'text', text: 'runner ended' }], isError: true });
 });
 
-test('it defines exactly the twenty Yak tools on a server named yak', () => {
+test('it defines exactly the expected Yak tools on a server named yak', () => {
   const { yak } = setup();
   assert.equal(yak.createServer().name, 'yak');
   assert.deepEqual(yak.createServer().instance.tools.map((entry) => entry.name).sort(),

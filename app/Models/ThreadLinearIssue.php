@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Database\Factories\ThreadLinearIssueFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
@@ -47,6 +48,14 @@ class ThreadLinearIssue extends Model
     public function thread(): BelongsTo
     {
         return $this->belongsTo(Thread::class)->withoutGlobalScopes();
+    }
+
+    /**
+     * The thread the row hangs on. The foreign key cascades on delete, so a row always has one.
+     */
+    public function threadOrFail(): Thread
+    {
+        return $this->thread ?? throw (new ModelNotFoundException)->setModel(Thread::class, [$this->thread_id]);
     }
 
     /**
