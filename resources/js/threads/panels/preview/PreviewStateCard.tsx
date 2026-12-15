@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { Button } from '@geocodio/console-ui';
+import { Button, cn } from '@geocodio/console-ui';
 import { AlertTriangle, ChevronRight, FileQuestion, Monitor, Trash2, Lock } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CopyableAddress } from '@/components/CopyableAddress';
