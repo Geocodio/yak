@@ -24,6 +24,7 @@ use App\Services\Automations\AutomationSwitch;
 use App\Services\Automations\ConnectionToolKind;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionAccess;
+use App\Services\Threads\ThreadAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -155,9 +156,15 @@ class AutomationController extends Controller
         $user = $this->user($request);
         $run = $runner->start($switch->readyForTry($automation, $user, $validated['revision'] ?? null), AutomationRunReason::Manual, pressedBy: $user);
 
-        return $run->state === AutomationRunState::Running && $run->thread !== null
-            ? back()->with('success', 'It started a run.')->with('flashLink', ['label' => 'Open the thread', 'href' => route('threads.show', $run->thread)])
-            : back()->with('error', $run->headline ?? 'The run did not start. Try again.');
+        if ($run->state === AutomationRunState::Running && $run->thread !== null) {
+            $started = back()->with('success', 'It started a run.');
+
+            return app(ThreadAccess::class)->canSee($user, $run->thread)
+                ? $started->with('flashLink', ['label' => 'Open the thread', 'href' => route('threads.show', $run->thread)])
+                : $started;
+        }
+
+        return back()->with('error', $run->headline ?? 'The run did not start. Try again.');
     }
 
     public function runs(Request $request, Automation $automation): JsonResponse

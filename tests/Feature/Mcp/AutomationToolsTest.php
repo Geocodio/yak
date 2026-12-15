@@ -105,7 +105,7 @@ it('refuses a stale revision and starts nothing', function () {
     expect($isError)->toBeTrue()->and($text)->toBe('The automation changed. Call list_automations for the current revision.');
 });
 
-it('refuses to run an automation of another person that is turned off', function () {
+it('refuses to run an automation of another person that is turned off or not shared', function () {
     $automation = Automation::factory()->create(['created_by_user_id' => $this->ben->id, 'is_draft' => false, 'is_active' => false]);
     $this->mock(AutomationRunner::class)->shouldNotReceive('start');
 
@@ -121,4 +121,35 @@ it('does not run a private automation of someone else', function () {
     [$isError, $text] = automationTool(RunAutomation::class, ['automation' => $automation->public_id, 'revision' => $automation->fresh()->revision()], $this->admin);
 
     expect($isError)->toBeTrue()->and($text)->toContain('may not run');
+});
+
+it('names the thread of a run only to a person who may open it', function () {
+    $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ana->id, 'is_private' => true]);
+    $closed = Thread::factory()->private($this->ben)->create();
+    $this->mock(AutomationRunner::class)->shouldReceive('start')->once()
+        ->andReturn(AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Running, 'thread_id' => $closed->id]));
+
+    [$isError, $text] = automationTool(RunAutomation::class, ['automation' => $automation->public_id, 'revision' => $automation->fresh()->revision()], $this->ana);
+
+    expect($isError)->toBeFalse()->and($text)->toStartWith('Started run')->not->toContain($closed->public_id);
+});
+
+it('answers a skipped run as an error', function () {
+    $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ana->id, 'is_private' => true]);
+    $this->mock(AutomationRunner::class)->shouldReceive('start')->once()
+        ->andReturn(AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Skipped, 'headline' => 'It changed a moment ago.']));
+
+    [$isError, $text] = automationTool(RunAutomation::class, ['automation' => $automation->public_id, 'revision' => $automation->fresh()->revision()], $this->ana);
+
+    expect($isError)->toBeTrue()->and($text)->toBe('It changed a moment ago.');
+});
+
+it('gives the dashboard link to the thread of a run only to a person who may open it', function () {
+    $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ana->id, 'is_private' => true]);
+    $closed = Thread::factory()->private($this->ben)->create();
+    $this->mock(AutomationRunner::class)->shouldReceive('start')->once()
+        ->andReturn(AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Running, 'thread_id' => $closed->id]));
+
+    $this->actingAs($this->ana)->post(route('automations.run-now', $automation), ['revision' => $automation->fresh()->revision()])
+        ->assertSessionHas('success')->assertSessionMissing('flashLink');
 });

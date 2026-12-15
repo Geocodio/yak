@@ -11,6 +11,7 @@ use App\Models\Automation;
 use App\Services\Automations\AutomationAccess;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationSwitch;
+use App\Services\Threads\ThreadAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
@@ -28,6 +29,7 @@ class RunAutomation extends YakTool
         private readonly AutomationAccess $access,
         private readonly AutomationSwitch $switch,
         private readonly AutomationRunner $runner,
+        private readonly ThreadAccess $threads,
     ) {}
 
     /**
@@ -65,13 +67,15 @@ class RunAutomation extends YakTool
         $thread = $run->state === AutomationRunState::Running ? $run->thread : null;
 
         if ($thread === null) {
-            return Response::text($run->headline ?? 'The run did not start. Try again.');
+            return Response::error($run->headline ?? 'The run did not start. Try again.');
         }
 
         if (! $caller->thread?->is($thread)) {
             ToolAttribution::record($caller, $thread, 'automation.run', ['text' => $automation->name]);
         }
 
-        return Response::text("Started run {$run->id} of {$automation->name}. It works in thread {$thread->public_id}.");
+        $where = $this->threads->canSee($person, $thread) ? " It works in thread {$thread->public_id}." : '';
+
+        return Response::text("Started run {$run->id} of {$automation->name}.{$where}");
     }
 }
