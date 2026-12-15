@@ -117,7 +117,7 @@ export type RepositoryCardData = {
     error: string | null;
 };
 
-export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'decision' | 'public_limit';
+export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'decision' | 'public_limit';
 
 /** One brief, message, question, answer, result or failure between this thread and a sub-thread. */
 export type StackMessageData = {
