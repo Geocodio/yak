@@ -180,13 +180,15 @@ trait HasClarificationRounds
 
     /**
      * Same as agentJobClass(), or null for a code follow-up, whose job does
-     * not claim the task and so is not sent through AgentJobDispatcher.
+     * not claim the task and so is not sent through AgentJobDispatcher. A
+     * summon on a person's pull request runs as a follow-up from its first
+     * task: RunYakJob would start a new branch instead of the pull request's.
      *
      * @return class-string<RunYakJob|ResearchYakJob|ResearchFollowUpJob>|null
      */
     public function claimingJobClass(): ?string
     {
-        $isFollowUp = $this->parent_task_id !== null;
+        $isFollowUp = $this->parent_task_id !== null || $this->targets_external_pr;
 
         if ($this->mode === TaskMode::Research) {
             return $isFollowUp ? ResearchFollowUpJob::class : ResearchYakJob::class;
