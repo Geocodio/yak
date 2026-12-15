@@ -24,11 +24,18 @@ import type { YakConfig } from '@/types/repositories';
 import type { PageProps } from '@/types/shared';
 import type { ApprovalLevel, ApprovalMode, ApprovalsPage } from '@/types/approvals';
 
+/** Arming runs once per level (`arm-approvals:3`); the page shows the latest one. */
+function latestArmRun(actionRuns: Record<string, ActionRun>): ActionRun | null {
+    return Object.values(actionRuns)
+        .filter((run) => run.kind.startsWith('arm-approvals'))
+        .sort((a, b) => b.id - a.id)[0] ?? null;
+}
+
 export default function Approvals({ header, yakConfig: fetchedYakConfig, actionRuns, repository, approval, concerns, shadow, openPullRequests, requiredChecks, concernsPullRequest, repositoryHolds: fetchedHolds }: PageProps<ApprovalsPage & { header: RepositorySettingsHeader; yakConfig: Fetched<YakConfig> }>) {
     const yakConfig = fetchedYakConfig.data ?? undefined;
     const repositoryHolds = fetchedHolds.data ?? undefined;
     const pullRequest = concernsPullRequest.data?.pullRequest ?? null;
-    const armRun = actionRuns['arm-approvals'] ?? null;
+    const armRun = latestArmRun(actionRuns);
     const form = useForm<{ level: ApprovalLevel; mode: ApprovalMode }>({ level: approval.level, mode: approval.mode });
     const [isStandingDown, setIsStandingDown] = useState(false);
     const live = { level: approval.level, mode: approval.mode };
@@ -55,7 +62,7 @@ export default function Approvals({ header, yakConfig: fetchedYakConfig, actionR
                 const props = page.props as unknown as ApprovalsPage;
 
                 // Arming waits for the background check of branch protection, so the draft stays until it answers.
-                if (props.actionRuns['arm-approvals']?.status !== 'pending') {
+                if (latestArmRun(props.actionRuns)?.status !== 'pending') {
                     form.setData({ level: props.approval.level, mode: props.approval.mode });
                 }
 
