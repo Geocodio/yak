@@ -1,0 +1,167 @@
+import { goneInstallations, type InstallationSet } from './InstallationSet';
+import { dropUnknownInstallations, type PersistedWindow } from '../persistence';
+import type { Installation, InstallationsAnswer } from '../quick/QuickLink';
+import { quickStartNotice, tabsShowing, type NoticePage } from '../signIn/signInPolicy';
+import type { TabManager, TabRecord } from '../TabManager';
+
+export type LoadStatus = 'ready' | 'unavailable';
+
+export type InstallationsDependencies = {
+    quick: { installations(): Promise<InstallationsAnswer> };
+    ensureQuickRunning(): Promise<'running' | 'unavailable'>;
+    installationSet: InstallationSet;
+    tabs: Pick<TabManager, 'state' | 'closeWhere' | 'setScope' | 'scoped' | 'open' | 'activate' | 'lastActiveFor'>;
+    /** The last saved window; the controller reads it and writes the list that survives a change of installations. */
+    persistence: { current: PersistedWindow };
+    savePersistedWindow(window: PersistedWindow): void;
+    notices: {
+        show(tabId: number, page: NoticePage, installation: Installation | null): void;
+        remove(tabId: number): void;
+        entries(): { tabId: number; installationId: string | null; page: NoticePage }[];
+    };
+    resumeTab(tabId: number): void;
+    resumeSignedOut(): void;
+    hasView(tabId: number): boolean;
+    createView(tab: TabRecord, installation: Installation): void;
+    clearInstallationData(installationId: string): Promise<void>;
+    setEmptyNoticeVisible(isVisible: boolean): void;
+    /** The address `YAK_SHELL_URL` points development at, or `about:blank`. */
+    appUrl(): string;
+};
+
+/** Yak Quick's list of installations: loading it, applying a change, and what each tab shows meanwhile. */
+export class InstallationsController {
+    isListKnown = false;
+    private loading: Promise<LoadStatus> | null = null;
+    private loadGeneration = 0;
+    private isRetryingQuick = false;
+
+    constructor(private readonly dependencies: InstallationsDependencies) {}
+
+    /** Waits for Yak Quick and takes its list of installations once; a retry starts over. */
+    load(): Promise<LoadStatus> {
+        this.loading ??= (async (): Promise<LoadStatus> => {
+            if ((await this.dependencies.ensureQuickRunning()) === 'unavailable') return 'unavailable';
+            const answer = await this.dependencies.quick.installations();
+            if ('error' in answer) return 'unavailable';
+            this.applyAnswer(answer);
+            return 'ready';
+        })();
+        return this.loading;
+    }
+
+    /** Yak Quick said the list changed. */
+    async refresh(): Promise<void> {
+        if (this.loading === null) return;
+        if ((await this.loading) === 'unavailable') {
+            void this.retryQuick();
+            return;
+        }
+        const answer = await this.dependencies.quick.installations();
+        if (!('error' in answer)) this.applyAnswer(answer);
+    }
+
+    /** Takes a new list: tabs and stored data of installations that are gone are removed, then the window shows the active one. */
+    applyAnswer(answer: InstallationsAnswer): void {
+        if ('error' in answer) return;
+        const { dependencies } = this;
+        const { installationSet, tabs, persistence } = dependencies;
+        const isFirstList = !this.isListKnown;
+        this.isListKnown = true;
+        const { removed } = installationSet.apply(answer);
+        const knownIds = installationSet.all.map((installation) => installation.id);
+        const gone = goneInstallations(removed, knownIds, [
+            ...tabs.state.tabs.map((tab) => tab.installationId),
+            ...Object.keys(persistence.current.installations),
+        ]);
+        const goneSet = new Set(gone);
+        tabs.closeWhere((tab) => tab.installationId === null || goneSet.has(tab.installationId));
+        for (const id of gone) void dependencies.clearInstallationData(id);
+        // A changed list may mean the person signed in: tabs that show "Signed out" try again.
+        dependencies.resumeSignedOut();
+        persistence.current = dropUnknownInstallations(persistence.current, knownIds);
+        dependencies.savePersistedWindow(persistence.current);
+        if (isFirstList) {
+            // The saved installation is shown again; YAK_SHELL_URL points development at one installation.
+            if (persistence.current.activeInstallation !== null) installationSet.switchTo(persistence.current.activeInstallation);
+            const preferred = dependencies.appUrl() === 'about:blank' ? null : installationSet.forOrigin(dependencies.appUrl());
+            if (preferred !== null) installationSet.switchTo(preferred.id);
+        }
+        this.showScope();
+    }
+
+    /** The strip and the shortcuts follow the active installation; an installation without tabs gets its home page. */
+    showScope(): void {
+        const { installationSet, tabs } = this.dependencies;
+        const active = installationSet.active;
+        tabs.setScope(active);
+        this.dependencies.setEmptyNoticeVisible(this.isListKnown && active === null);
+        if (active === null) return;
+        const visible = tabs.scoped;
+        if (visible.length === 0) {
+            const installation = installationSet.get(active);
+            if (installation !== null) tabs.open(new URL('/', installation.url).toString(), true, { installationId: active });
+            return;
+        }
+        if (!visible.some((tab) => tab.id === tabs.state.activeId)) {
+            tabs.activate(tabs.lastActiveFor(active) ?? visible[0].id);
+        }
+        for (const tab of visible) void this.startTab(tab);
+    }
+
+    switchInstallation(installationId: string): void {
+        if (this.dependencies.installationSet.switchTo(installationId)) this.showScope();
+    }
+
+    /** Starts Yak Quick again and restarts every tab that shows the same notice. */
+    async retryQuick(): Promise<void> {
+        if (this.isRetryingQuick) return;
+        this.isRetryingQuick = true;
+        const { notices } = this.dependencies;
+        try {
+            this.loading = null;
+            this.loadGeneration += 1;
+            const affected = (): number[] => tabsShowing(notices.entries(), ['quickDidNotStart', 'startingQuick']);
+            for (const tabId of affected()) notices.show(tabId, 'startingQuick', this.installationOfTab(tabId));
+            const status = await this.load();
+            for (const tabId of affected()) {
+                notices.remove(tabId);
+                if (status === 'unavailable') notices.show(tabId, 'quickDidNotStart', this.installationOfTab(tabId));
+                else if (this.dependencies.hasView(tabId)) this.dependencies.resumeTab(tabId);
+            }
+            if (status === 'ready') {
+                for (const tab of this.dependencies.tabs.scoped) void this.startTab(tab);
+            }
+        } finally {
+            this.isRetryingQuick = false;
+        }
+    }
+
+    /** Gives a tab its page once Yak Quick has answered, and a notice while it has not. */
+    async startTab(tab: TabRecord): Promise<void> {
+        const { dependencies } = this;
+        const stillShown = (): boolean => dependencies.tabs.scoped.some((candidate) => candidate.id === tab.id);
+        if (dependencies.hasView(tab.id) || !stillShown()) return;
+        const pendingTimer = setTimeout(() => {
+            const page = quickStartNotice('pending');
+            if (page !== null && !dependencies.hasView(tab.id)) dependencies.notices.show(tab.id, page, null);
+        }, 400);
+        const generation = this.loadGeneration;
+        const status = await this.load();
+        clearTimeout(pendingTimer);
+        // A retry started a newer attempt: this answer is stale.
+        if (generation !== this.loadGeneration || !stillShown() || dependencies.hasView(tab.id)) return;
+        const page = quickStartNotice(status === 'ready' ? 'running' : 'unavailable');
+        if (page !== null) {
+            dependencies.notices.show(tab.id, page, null);
+            return;
+        }
+        dependencies.notices.remove(tab.id);
+        const installation = dependencies.installationSet.get(tab.installationId);
+        if (installation !== null) dependencies.createView(tab, installation);
+    }
+
+    private installationOfTab(tabId: number): Installation | null {
+        return this.dependencies.installationSet.get(this.dependencies.tabs.state.tabs.find((tab) => tab.id === tabId)?.installationId ?? null);
+    }
+}

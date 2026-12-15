@@ -2,15 +2,16 @@ import path from 'node:path';
 import { app, BaseWindow, ipcMain, session, shell as electronShell, WebContentsView } from 'electron';
 import { acceptTabStatus, isBridgeSender, isTrustedSender, withTabStatuses, type TabStatus } from './bridge';
 import { resolveAppUrl } from './config';
-import { goneInstallations, InstallationSet } from './installations/InstallationSet';
+import { InstallationSet } from './installations/InstallationSet';
+import { InstallationsController } from './installations/InstallationsController';
 import { decideWindowClose } from './windowClose';
-import { RetryState } from './retry/RetryState';
-import { decideCrash, decideLoadFailure } from './connection/retrySchedule';
+import { LoadWatcher } from './connection/LoadWatcher';
+import { decideCrash } from './connection/retrySchedule';
+import { handleNoticeAction, Notices } from './notices/Notices';
 import { deepLinkTarget, parseDeepLink } from './links/deepLinks';
 import { installationPartition, routeLink, type TabKind } from './links/linkRules';
 import { isPermissionAllowed, isSafeExternalUrl } from './origin';
 import {
-    dropUnknownInstallations,
     emptyPersistedWindow,
     sameOriginTabs,
     savePersistedWindow,
@@ -19,26 +20,11 @@ import {
 } from './persistence';
 import { TabManager, type TabRecord, type TabsState } from './TabManager';
 import { quickLink } from './quick/sharedQuickLink';
-import type { Installation, InstallationsAnswer } from './quick/QuickLink';
+import type { Installation } from './quick/QuickLink';
 import { ensureQuickRunning } from './quick/quickProcess';
 import { SessionKeeper } from './signIn/SessionKeeper';
-import {
-    decideSignIn,
-    eventForNavigation,
-    initialSignInState,
-    markRedeemed,
-    observeStart,
-    pageForNotice,
-    quickStartNotice,
-    RedeemQueue,
-    restoredTabUrl,
-    safeWantedPath,
-    tabsShowing,
-    tabUrlFor,
-    type Notice,
-    type NoticePage,
-    type TabSignInState,
-} from './signIn/signInPolicy';
+import { SignInController } from './signIn/SignInController';
+import { restoredTabUrl, tabUrlFor } from './signIn/signInPolicy';
 
 export const TAB_STRIP_HEIGHT = 40;
 
@@ -66,8 +52,6 @@ export type StripState = { tabs: (TabRecord & { status: TabStatus })[]; activeId
 };
 
 const NOTICE_PAGE = path.join(__dirname, '../pages/notice.html');
-
-type LoadStatus = 'ready' | 'unavailable';
 
 const preparedPartitions = new Set<string>();
 
@@ -111,99 +95,87 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     const views = new Map<number, WebContentsView>();
     const tabStatuses = new Map<number, TabStatus>();
     let updateReadyVersion: string | null = null;
-    const noticeViews = new Map<number, WebContentsView>();
-    const noticeKinds = new Map<number, NoticePage>();
-    const signInStates = new Map<number, TabSignInState>();
-    const retryStates = new Map<number, RetryState>();
     const sessionKeeper = new SessionKeeper(quickLink);
-    // A flight that never lands fails every tab it held; the redeem starters let a waiter take over a closed owner's flight.
-    const redeemQueue = new RedeemQueue((_installationId, tabIds) => settleWaiting(tabIds, 'couldNotSignIn'));
-    const redeemStarters = new Map<number, () => void>();
-
     const installationSet = new InstallationSet();
-    let loading: Promise<LoadStatus> | null = null;
-    let loadGeneration = 0;
-    let isRetryingQuick = false;
-    let isListKnown = false;
-    let persisted: PersistedWindow = emptyPersistedWindow;
+    const persistence: { current: PersistedWindow } = { current: emptyPersistedWindow };
+    let activeTabId: number | null = null;
 
-    /** Waits for Yak Quick and takes its list of installations once; a retry starts over. */
-    function loadInstallations(): Promise<LoadStatus> {
-        loading ??= (async (): Promise<LoadStatus> => {
-            if ((await ensureQuickRunning(quickLink, options.startQuick)) === 'unavailable') return 'unavailable';
-            const answer = await quickLink.installations();
-            if ('error' in answer) return 'unavailable';
-            applyAnswer(answer);
-            return 'ready';
-        })();
-        return loading;
-    }
+    // The pieces below call each other, so they reach one another through these bindings once all are built.
+    const notices: Notices = new Notices({
+        createView: () => new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true } }),
+        noticePage: NOTICE_PAGE,
+        addToWindow: (view) => window.contentView.addChildView(view as WebContentsView),
+        removeFromWindow: (view) => window.contentView.removeChildView(view as WebContentsView),
+        layout: () => layout(),
+        hasTab: (tabId) => tabs.state.tabs.some((tab) => tab.id === tabId),
+        installationIdOfTab: (tabId) => tabs.state.tabs.find((tab) => tab.id === tabId)?.installationId ?? null,
+        activeTabId: () => activeTabId,
+        focusTab: (tabId) => views.get(tabId)?.webContents.focus(),
+        onAction: (tabId, action) =>
+            handleNoticeAction(
+                {
+                    hasTab: (id) => tabs.state.tabs.some((tab) => tab.id === id),
+                    kindOf: (id) => notices.kindOf(id),
+                    openConnect: () => quickLink.openConnect(),
+                    retryNow: (id) => loadWatcher.retryNow(id),
+                    retryQuick: () => void installations.retryQuick(),
+                    resumeTab: (id) => signIn.resumeTab(id),
+                },
+                tabId,
+                action,
+            ),
+    });
 
-    async function refreshInstallations(): Promise<void> {
-        if (loading === null) return;
-        if ((await loading) === 'unavailable') {
-            void retryQuick();
-            return;
-        }
-        const answer = await quickLink.installations();
-        if (!('error' in answer)) applyAnswer(answer);
-    }
+    const signIn = new SignInController({
+        notices,
+        redeem: (view, installation, path) => sessionKeeper.redeem(view as WebContentsView, installation, path),
+        retryQuick: () => void installations.retryQuick(),
+        viewOf: (tabId) => views.get(tabId),
+        installationOfTab,
+        now: () => Date.now(),
+    });
 
-    quickLink.onInstallationsChanged(() => void refreshInstallations());
+    const loadWatcher = new LoadWatcher({
+        showNotice: (tabId, page, installation, extraQuery) => notices.show(tabId, page, installation as Installation, extraQuery),
+        removeNotice: (tabId) => notices.remove(tabId),
+        noticeKindOf: (tabId) => notices.kindOf(tabId),
+    });
 
-    /** Takes a new list: tabs and stored data of installations that are gone are removed, then the window shows the active one. */
-    function applyAnswer(answer: InstallationsAnswer): void {
-        if ('error' in answer) return;
-        const isFirstList = !isListKnown;
-        isListKnown = true;
-        const { removed } = installationSet.apply(answer);
-        const knownIds = installationSet.all.map((installation) => installation.id);
-        const gone = goneInstallations(removed, knownIds, [
-            ...tabs.state.tabs.map((tab) => tab.installationId),
-            ...Object.keys(persisted.installations),
-        ]);
-        const goneSet = new Set(gone);
-        tabs.closeWhere((tab) => tab.installationId === null || goneSet.has(tab.installationId));
-        for (const id of gone) void clearInstallationData(id);
-        // A changed list may mean the person signed in: tabs that show "Signed out" try again.
-        resumeSignedOut();
-        persisted = dropUnknownInstallations(persisted, knownIds);
-        savePersistedWindow(persisted);
-        if (isFirstList) {
-            // The saved installation is shown again; YAK_SHELL_URL points development at one installation.
-            if (persisted.activeInstallation !== null) installationSet.switchTo(persisted.activeInstallation);
-            const preferred = resolveAppUrl() === 'about:blank' ? null : installationSet.forOrigin(resolveAppUrl());
-            if (preferred !== null) installationSet.switchTo(preferred.id);
-        }
-        showScope();
-    }
+    const installations: InstallationsController = new InstallationsController({
+        quick: quickLink,
+        ensureQuickRunning: () => ensureQuickRunning(quickLink, options.startQuick),
+        installationSet,
+        tabs: {
+            get state() {
+                return tabs.state;
+            },
+            get scoped() {
+                return tabs.scoped;
+            },
+            closeWhere: (matches) => tabs.closeWhere(matches),
+            setScope: (scope) => tabs.setScope(scope),
+            open: (url, activate, meta) => tabs.open(url, activate, meta),
+            activate: (id) => tabs.activate(id),
+            lastActiveFor: (id) => tabs.lastActiveFor(id),
+        },
+        persistence,
+        savePersistedWindow,
+        notices,
+        resumeTab: (tabId) => signIn.resumeTab(tabId),
+        resumeSignedOut: () => signIn.resumeSignedOut(),
+        hasView: (tabId) => views.has(tabId),
+        createView: (tab, installation) => createView(tab, installation),
+        clearInstallationData,
+        setEmptyNoticeVisible: (isVisible) => emptyNotice.setVisible(isVisible),
+        appUrl: resolveAppUrl,
+    });
+
+    quickLink.onInstallationsChanged(() => void installations.refresh());
 
     async function clearInstallationData(installationId: string): Promise<void> {
         const storage = session.fromPartition(installationPartition(installationId));
         await storage.clearStorageData().catch(() => undefined);
         await storage.clearCache().catch(() => undefined);
-    }
-
-    /** The strip and the shortcuts follow the active installation; an installation without tabs gets its home page. */
-    function showScope(): void {
-        const active = installationSet.active;
-        tabs.setScope(active);
-        emptyNotice.setVisible(isListKnown && active === null);
-        if (active === null) return;
-        const visible = tabs.scoped;
-        if (visible.length === 0) {
-            const installation = installationSet.get(active);
-            if (installation !== null) tabs.open(new URL('/', installation.url).toString(), true, { installationId: active });
-            return;
-        }
-        if (!visible.some((tab) => tab.id === tabs.state.activeId)) {
-            tabs.activate(tabs.lastActiveFor(active) ?? visible[0].id);
-        }
-        for (const tab of visible) void startTab(tab);
-    }
-
-    function switchInstallation(installationId: string): void {
-        if (installationSet.switchTo(installationId)) showScope();
     }
 
     const emptyNotice = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true } });
@@ -225,12 +197,10 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         const { width, height } = window.getContentBounds();
         tabStrip.setBounds({ x: 0, y: 0, width, height: TAB_STRIP_HEIGHT });
         emptyNotice.setBounds({ x: 0, y: TAB_STRIP_HEIGHT, width, height: height - TAB_STRIP_HEIGHT });
-        for (const view of [...views.values(), ...noticeViews.values()]) {
+        for (const view of [...views.values(), ...notices.views.values()]) {
             view.setBounds({ x: 0, y: TAB_STRIP_HEIGHT, width, height: height - TAB_STRIP_HEIGHT });
         }
     }
-
-    let activeTabId: number | null = null;
 
     function activeView(): WebContentsView | undefined {
         return activeTabId === null ? undefined : views.get(activeTabId);
@@ -266,14 +236,14 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     }
 
     function saveNow(): void {
-        if (!isListKnown) return;
-        let next: PersistedWindow = { ...persisted, activeInstallation: installationSet.active };
+        if (!installations.isListKnown) return;
+        let next: PersistedWindow = { ...persistence.current, activeInstallation: installationSet.active };
         for (const installation of installationSet.all) {
             if (tabs.state.tabs.some((tab) => tab.installationId === installation.id && !tab.preview)) {
                 next = withInstallationTabs(next, installation.id, sameOriginTabs(tabs.serialize(installation.id), installation.url));
             }
         }
-        persisted = next;
+        persistence.current = next;
         savePersistedWindow(next);
     }
 
@@ -292,201 +262,8 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         }
     });
 
-    function clearRetry(tabId: number): void {
-        retryStates.get(tabId)?.dispose();
-        retryStates.delete(tabId);
-    }
-
-    /** Shows "does not answer" over the tab and loads the wanted page again after the next delay; a preview names its host. */
-    function scheduleRetry(tabId: number, view: WebContentsView, wantedUrl: string, installation: Installation, isPreview: boolean): void {
-        const state = retryStates.get(tabId) ?? new RetryState();
-        retryStates.set(tabId, state);
-        const seconds = state.failed(() => {
-            if (!view.webContents.isDestroyed()) void view.webContents.loadURL(wantedUrl).catch(() => undefined);
-        });
-        const extraQuery: Record<string, string> = { seconds: String(seconds) };
-        if (isPreview) extraQuery.name = new URL(wantedUrl).host;
-        showNotice(tabId, 'doesNotAnswer', installation, extraQuery);
-    }
-
-    function removeNotice(tabId: number): void {
-        const notice = noticeViews.get(tabId);
-        if (notice === undefined) return;
-        noticeViews.delete(tabId);
-        noticeKinds.delete(tabId);
-        window.contentView.removeChildView(notice);
-        notice.webContents.close();
-        if (tabId === activeTabId) views.get(tabId)?.webContents.focus();
-    }
-
-    /** A local page over the tab; it has no preload and no Node, and its buttons are yak-notice: links caught here. */
-    function showNotice(tabId: number, page: NoticePage, installation: Installation | null, extraQuery: Record<string, string> = {}): void {
-        if (!tabs.state.tabs.some((tab) => tab.id === tabId)) return;
-        removeNotice(tabId);
-        const notice = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true } });
-        noticeViews.set(tabId, notice);
-        noticeKinds.set(tabId, page);
-        window.contentView.addChildView(notice);
-        layout();
-        notice.setVisible(tabId === activeTabId);
-        if (tabId === activeTabId) notice.webContents.focus();
-        notice.webContents.on('will-navigate', (event, url) => {
-            if (!url.startsWith('yak-notice:')) return;
-            event.preventDefault();
-            void handleNoticeAction(tabId, url.slice('yak-notice:'.length));
-        });
-        const name = installation?.name ?? '';
-        void notice.webContents.loadFile(NOTICE_PAGE, { query: { notice: page, name, ...extraQuery } });
-    }
-
     function installationOfTab(tabId: number): Installation | null {
         return installationSet.get(tabs.state.tabs.find((tab) => tab.id === tabId)?.installationId ?? null);
-    }
-
-    function noticeEntries(): { tabId: number; installationId: string | null; page: NoticePage }[] {
-        return [...noticeKinds].map(([tabId, page]) => ({
-            tabId,
-            page,
-            installationId: tabs.state.tabs.find((tab) => tab.id === tabId)?.installationId ?? null,
-        }));
-    }
-
-    /** Loads the wanted path again, which signs the tab in with a fresh code when the login page comes back. */
-    function resumeTab(tabId: number, keepRedeemWindow = false): void {
-        removeNotice(tabId);
-        const view = views.get(tabId);
-        const installation = installationOfTab(tabId);
-        if (view === undefined || installation === null) return;
-        const previous = signInStates.get(tabId) ?? initialSignInState;
-        const wanted = safeWantedPath(previous.wantedPath, installation.url);
-        signInStates.set(tabId, { ...(keepRedeemWindow ? previous : initialSignInState), wantedPath: wanted });
-        void view.webContents.loadURL(new URL(wanted, installation.url).toString());
-    }
-
-    function resumeSignedOut(installationId?: string): void {
-        for (const tabId of tabsShowing(noticeEntries(), ['signedOut'], installationId)) resumeTab(tabId);
-    }
-
-    /** The notice of a redeem that failed; a missing Yak Quick is started again rather than only reported. */
-    function showSignInNotice(tabId: number, notice: Notice, installation: Installation | null): void {
-        showNotice(tabId, pageForNotice(notice), installation);
-        if (notice === 'quickUnavailable') void retryQuick();
-    }
-
-    /** The tabs that waited for a redeem load their page when it worked and show the owner's notice when it did not. */
-    function settleWaiting(tabIds: number[], outcome: Notice | null): void {
-        for (const tabId of tabIds) {
-            if (outcome === null) resumeTab(tabId, true);
-            else showSignInNotice(tabId, outcome, installationOfTab(tabId));
-        }
-    }
-
-    /** `outcome` is null when the redeem worked, else the notice the owner shows. */
-    function endFlight(installationId: string, tabId: number, outcome: Notice | null): void {
-        const waiting = redeemQueue.finish(installationId, tabId);
-        if (waiting !== null) settleWaiting(waiting, outcome);
-    }
-
-    /** Starts Yak Quick again and restarts every tab that shows the same notice. */
-    async function retryQuick(): Promise<void> {
-        if (isRetryingQuick) return;
-        isRetryingQuick = true;
-        try {
-            loading = null;
-            loadGeneration += 1;
-            const affected = (): number[] => tabsShowing(noticeEntries(), ['quickDidNotStart', 'startingQuick']);
-            for (const tabId of affected()) showNotice(tabId, 'startingQuick', installationOfTab(tabId));
-            const status = await loadInstallations();
-            for (const tabId of affected()) {
-                removeNotice(tabId);
-                if (status === 'unavailable') showNotice(tabId, 'quickDidNotStart', installationOfTab(tabId));
-                else if (views.has(tabId)) resumeTab(tabId);
-            }
-            if (status === 'ready') {
-                for (const tab of tabs.scoped) void startTab(tab);
-            }
-        } finally {
-            isRetryingQuick = false;
-        }
-    }
-
-    async function handleNoticeAction(tabId: number, action: string): Promise<void> {
-        const record = tabs.state.tabs.find((tab) => tab.id === tabId);
-        if (record === undefined) return;
-        if (action === 'signIn') {
-            // The installations change that follows a sign-in resumes the tabs; resuming here would run before the person signed in.
-            void quickLink.openConnect().catch(() => undefined);
-            return;
-        }
-        if (action !== 'retry') return;
-        const page = noticeKinds.get(tabId);
-        if (page === 'doesNotAnswer') {
-            retryStates.get(tabId)?.retryNow();
-            return;
-        }
-        if (page === 'quickDidNotStart' || page === 'startingQuick') {
-            void retryQuick();
-        } else {
-            resumeTab(tabId);
-        }
-    }
-
-    /** Signs a tab in when it lands on the installation's login page, once per thirty seconds and one redeem at a time. */
-    function watchSignIn(tabId: number, view: WebContentsView, installation: Installation): void {
-        signInStates.set(tabId, initialSignInState);
-        let loginHandled = false;
-        const state = (): TabSignInState => signInStates.get(tabId) ?? initialSignInState;
-
-        const onLanding = (url: string): void => {
-            const event = eventForNavigation(state(), url, installation.url);
-            if (event === null) return;
-            if (event.kind === 'landedElsewhere') {
-                loginHandled = false;
-                endFlight(installation.id, tabId, null);
-                if (['couldNotSignIn', 'signedOut'].includes(noticeKinds.get(tabId) ?? '')) removeNotice(tabId);
-                return;
-            }
-            if (event.kind === 'landedOnLogin') {
-                if (loginHandled) return;
-                loginHandled = true;
-            }
-            const now = Date.now();
-            const decision = decideSignIn(state(), event, now);
-            if (decision.action === 'showNotice') {
-                endFlight(installation.id, tabId, decision.notice);
-                showSignInNotice(tabId, decision.notice, installation);
-            } else if (decision.action === 'redeem') {
-                signInStates.set(tabId, markRedeemed(state(), now));
-                if (redeemQueue.request(installation.id, tabId) === 'wait') return;
-                beginRedeem(decision.path);
-            }
-        };
-
-        const beginRedeem = (path: string): void => {
-            void sessionKeeper
-                .redeem(view, installation, path)
-                .then((notice) => {
-                    if (notice === null) return;
-                    endFlight(installation.id, tabId, notice);
-                    showSignInNotice(tabId, notice, installation);
-                })
-                .catch(() => {
-                    endFlight(installation.id, tabId, 'couldNotSignIn');
-                    showSignInNotice(tabId, 'couldNotSignIn', installation);
-                });
-        };
-        // A waiter that inherits a closed owner's flight redeems for its own wanted path.
-        redeemStarters.set(tabId, () => beginRedeem(safeWantedPath(state().wantedPath, installation.url)));
-
-        view.webContents.on('did-start-navigation', (details) => {
-            if (!details.isMainFrame || details.isSameDocument) return;
-            loginHandled = false;
-            signInStates.set(tabId, observeStart(state(), details.url, installation.url));
-        });
-        view.webContents.on('did-redirect-navigation', (details) => {
-            if (details.isMainFrame) onLanding(details.url);
-        });
-        view.webContents.on('did-navigate', (_event, url) => onLanding(url));
     }
 
     /** Opens an address in a tab of the installation, or in the browser when the route says so. */
@@ -520,7 +297,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         window.contentView.addChildView(view);
         layout();
         view.setVisible(tab.id === activeTabId);
-        if (!isPreview) watchSignIn(tab.id, view, installation);
+        if (!isPreview) signIn.watch(tab.id, view, installation);
         const kind: TabKind = isPreview ? 'preview' : 'installation';
         const current = (): Installation => installationSet.get(installationId) ?? installation;
         const routeOf = (trigger: 'redirect' | 'click' | 'open', url: string) =>
@@ -530,25 +307,15 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         view.webContents.on('did-navigate', (_event, url) => {
             // Each page load sets its own dot; the last page's does not carry over.
             if (tabStatuses.delete(tab.id)) pushState(tabs.state);
-            tabs.setUrl(tab.id, tabUrlFor(url, signInStates.get(tab.id) ?? initialSignInState, installation.url));
+            tabs.setUrl(tab.id, tabUrlFor(url, signIn.stateOf(tab.id), installation.url));
             if (tab.id === activeTabId) pushNavState();
-            // A committed navigation is a real answer; a refused load ends in did-finish-load with no navigation.
-            retryStates.get(tab.id)?.succeeded();
-            if (noticeKinds.get(tab.id) === 'doesNotAnswer') removeNotice(tab.id);
         });
         view.webContents.on('did-navigate-in-page', (_event, url) => {
             tabs.setUrl(tab.id, url);
             if (tab.id === activeTabId) pushNavState();
         });
 
-        // A page that fails to load waits for Yak behind a notice and retries on a schedule; a failed full load never keeps the old page.
-        // A redeem is a POST that sign-in owns, so its failure is never retried here.
-        view.webContents.on('did-fail-load', (_event, errorCode, _description, validatedUrl, isMainFrame) => {
-            if (!isMainFrame || decideLoadFailure(errorCode) === 'ignore') return;
-            if (new URL(validatedUrl, installation.url).pathname === '/desktop/session') return;
-            scheduleRetry(tab.id, view, validatedUrl, current(), isPreview);
-        });
-        view.webContents.once('destroyed', () => clearRetry(tab.id));
+        loadWatcher.watch(tab.id, view, installation, current, isPreview);
 
         // One free reload per 30s window; a tab that keeps dying gets a visible "Crashed" label instead of a reload loop.
         let lastReloadAt: number | null = null;
@@ -595,54 +362,30 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         if (tab.id === activeTabId) view.webContents.focus();
     }
 
-    async function startTab(tab: TabRecord): Promise<void> {
-        const stillShown = (): boolean => tabs.scoped.some((candidate) => candidate.id === tab.id);
-        if (views.has(tab.id) || !stillShown()) return;
-        const pendingTimer = setTimeout(() => {
-            const page = quickStartNotice('pending');
-            if (page !== null && !views.has(tab.id)) showNotice(tab.id, page, null);
-        }, 400);
-        const generation = loadGeneration;
-        const status = await loadInstallations();
-        clearTimeout(pendingTimer);
-        // A retry started a newer attempt: this answer is stale.
-        if (generation !== loadGeneration || !stillShown() || views.has(tab.id)) return;
-        const page = quickStartNotice(status === 'ready' ? 'running' : 'unavailable');
-        if (page !== null) {
-            showNotice(tab.id, page, null);
-            return;
-        }
-        removeNotice(tab.id);
-        const installation = installationSet.get(tab.installationId);
-        if (installation !== null) createView(tab, installation);
-    }
-
     const tabs = new TabManager({
         onTabAdded(tab) {
-            void startTab(tab);
+            void installations.startTab(tab);
         },
 
         onTabRemoved(id) {
-            clearRetry(id);
-            removeNotice(id);
-            const dropped = redeemQueue.drop(id);
-            redeemStarters.delete(id);
-            if (dropped?.nextOwnerTabId != null) redeemStarters.get(dropped.nextOwnerTabId)?.();
+            loadWatcher.clear(id);
+            notices.remove(id);
+            signIn.dropFlight(id);
             const view = views.get(id);
             if (view === undefined) return;
             views.delete(id);
             tabStatuses.delete(id);
-            signInStates.delete(id);
+            signIn.forgetState(id);
             window.contentView.removeChildView(view);
             view.webContents.close();
         },
 
         onActiveChanged(id) {
             activeTabId = id;
-            for (const [tabId, view] of [...views, ...noticeViews]) {
+            for (const [tabId, view] of [...views, ...notices.views]) {
                 view.setVisible(tabId === id);
             }
-            const active = id === null ? null : (noticeViews.get(id) ?? views.get(id));
+            const active = id === null ? null : (notices.views.get(id) ?? views.get(id));
             active?.webContents.focus();
             pushNavState();
         },
@@ -719,7 +462,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     ipcMain.on('tabs:activate', (_event, id: number) => tabs.activate(id));
     ipcMain.on('tabs:reorder', (_event, from: number, to: number) => tabs.reorder(from, to));
     ipcMain.on('installations:switch', (_event, id: unknown) => {
-        if (typeof id === 'string') switchInstallation(id);
+        if (typeof id === 'string') installations.switchInstallation(id);
     });
 
     function navigateActiveTab(direction: 'back' | 'forward'): void {
@@ -754,23 +497,23 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     async function openDeepLink(url: string): Promise<void> {
         const link = parseDeepLink(url);
         if (link === null) return;
-        if ((await loadInstallations()) !== 'ready') return;
+        if ((await installations.load()) !== 'ready') return;
         if (installationSet.get(link.installation) === null) {
-            await refreshInstallations();
+            await installations.refresh();
         }
         const installation = installationSet.get(link.installation);
         if (installation === null) return;
         // An installation without tabs gets the linked page as its first tab instead of its home page.
         const hadTabs = tabs.state.tabs.some((tab) => tab.installationId === installation.id);
-        if (hadTabs) switchInstallation(installation.id);
+        if (hadTabs) installations.switchInstallation(installation.id);
         openOrFocusTab(installation, deepLinkTarget(link, installation.url));
-        if (!hadTabs) switchInstallation(installation.id);
+        if (!hadTabs) installations.switchInstallation(installation.id);
         window.show();
         app.focus({ steal: true });
     }
 
     function restore(saved: PersistedWindow): void {
-        persisted = saved;
+        persistence.current = saved;
         const entries = Object.entries(saved.installations).filter(([, data]) => data.urls.length > 0);
         if (entries.length === 0) {
             // Nothing saved: a placeholder tab carries the start-up notices until Yak Quick has answered.
@@ -782,7 +525,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         tabs.setScope(first);
         const visible = tabs.scoped;
         if (visible.length > 0) tabs.activate(tabs.lastActiveFor(first) ?? visible[0].id);
-        for (const tab of visible) void startTab(tab);
+        for (const tab of visible) void installations.startTab(tab);
     }
 
     return {
