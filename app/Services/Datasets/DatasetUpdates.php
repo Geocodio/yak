@@ -61,6 +61,8 @@ class DatasetUpdates
 
     private const PUBLIC_HAD_LOGIN = 'This repository is public and its data was downloaded with a login, so sandboxes get none of it. Yak keeps the data; make the repository private to use it again.';
 
+    private const STORAGE_UNREADABLE = 'Updates are paused: the storage of this server could not be read.';
+
     private const LOCK_SECONDS = 1200;
 
     private const JOB_SECONDS = 870;
@@ -209,7 +211,7 @@ class DatasetUpdates
             $dataset->update(['pause_reason' => $reason]);
         }
 
-        if ($reason !== null && $dataset->current_version_id === null) {
+        if ($reason !== null && $dataset->current_version_id === null && ! $this->isReadFailure($reason)) {
             $this->notifier->problem($dataset->fresh() ?? $dataset, $reason);
         }
 
@@ -282,11 +284,17 @@ class DatasetUpdates
         }
     }
 
+    /** A storage read that failed for now is no problem an admin must act on. */
+    private function isReadFailure(string $reason): bool
+    {
+        return $reason === self::STORAGE_UNREADABLE;
+    }
+
     private function pausedSentence(): string
     {
         $free = $this->volumes->poolFreeGigabytes();
 
-        return $free === null ? 'Updates are paused: the storage of this server could not be read.' : "Updates are paused: the server has {$free} GB free.";
+        return $free === null ? self::STORAGE_UNREADABLE : "Updates are paused: the server has {$free} GB free.";
     }
 
     private function start(Dataset $dataset, DatasetConfig $config, DatasetSecrets $secrets): void

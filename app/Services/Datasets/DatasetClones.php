@@ -64,7 +64,7 @@ class DatasetClones
     {
         $dataset = Dataset::where('repository_id', $repository->id)->first();
 
-        if ($dataset === null || $dataset->current_version_id === null || ! $this->ownsDataset($owner, $repository) || $dataset->isWithheld() || ! $this->hasAllowedPath($owner, $dataset->mount_path)) {
+        if ($dataset === null || $dataset->current_version_id === null || ! $this->ownsDataset($owner, $repository) || ! $this->mayHoldData($owner, $repository, $dataset) || ! $this->hasAllowedPath($owner, $dataset->mount_path)) {
             return null;
         }
 
@@ -120,7 +120,7 @@ class DatasetClones
             return $hasCopy ? DatasetRefresh::Kept : DatasetRefresh::None;
         }
 
-        $mustGo = $dataset->isWithheld() || ($hasCopy && ! $this->hasAllowedPath($owner, $row->mount_path ?? $dataset->mount_path));
+        $mustGo = ! $this->mayHoldData($owner, $repository, $dataset) || ($hasCopy && ! $this->hasAllowedPath($owner, $row->mount_path ?? $dataset->mount_path));
 
         if (! $hasCopy && ! $mustGo && $dataset->current_version_id === null) {
             return DatasetRefresh::None;
@@ -168,6 +168,22 @@ class DatasetClones
     }
 
     /**
+     * Whether the sandbox may hold the dataset at all. A limited thread and a preview of a public repository (or
+     * one whose visibility is unknown) get no data, and neither does any sandbox of a withheld dataset.
+     */
+    public function mayHoldData(Thread|BranchDeployment $owner, Repository $repository, Dataset $dataset): bool
+    {
+        return ! $this->isLimitedOwner($owner, $repository) && ! $dataset->isWithheld();
+    }
+
+    private function isLimitedOwner(Thread|BranchDeployment $owner, Repository $repository): bool
+    {
+        return $owner instanceof Thread
+            ? $owner->hasPublicRepoLimits()
+            : ($repository->fresh() ?? $repository)->isPublicOnGitHub();
+    }
+
+    /**
      * Gives a copy up that is older than the current data, or one that may not be held. Only for a stopped container,
      * under the lock of its owner. False when nothing was to be done or the copy stays.
      */
@@ -181,7 +197,7 @@ class DatasetClones
 
         $dataset = $row->version->dataset;
 
-        if (! $dataset->isWithheld() && $this->copyIsCurrent($row, $dataset, $row->container_name)) {
+        if ($this->mayHoldData($owner, $dataset->repository, $dataset) && $this->copyIsCurrent($row, $dataset, $row->container_name)) {
             return false;
         }
 
@@ -216,6 +232,7 @@ class DatasetClones
         $dataset = $row->version->dataset;
 
         return array_values(array_filter([
+            $this->isLimitedOwner($owner, $dataset->repository) ? 'the sandbox of a public repository gets no data' : null,
             $dataset->isWithheld() ? 'the repository is public and its data was downloaded with a login' : null,
             DatasetConfig::isAllowedMountPath($row->mount_path ?? $dataset->mount_path) ? null : 'its mount path is no longer allowed',
         ]));
@@ -243,7 +260,7 @@ class DatasetClones
         $dataset = $repository === null ? null : Dataset::where('repository_id', $repository->id)->first();
         $source = $this->rowFor($parent);
 
-        if ($dataset === null || $source === null || $source->destroyed_at !== null || ! $this->ownsDataset($child, $repository) || $dataset->isWithheld() || ! $this->hasAllowedPath($child, $dataset->mount_path)) {
+        if ($dataset === null || $source === null || $source->destroyed_at !== null || ! $this->ownsDataset($child, $repository) || ! $this->mayHoldData($child, $repository, $dataset) || ! $this->hasAllowedPath($child, $dataset->mount_path)) {
             return;
         }
 

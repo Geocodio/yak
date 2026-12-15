@@ -7,14 +7,17 @@ use App\Enums\RestoreStepStatus;
 use App\Enums\RunnerState;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\DatasetCommandFailed;
+use App\Exceptions\SandboxCommandFailed;
 use App\Models\BranchDeployment;
 use App\Models\Dataset;
 use App\Models\DatasetClone;
 use App\Models\DatasetVersion;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\User;
 use App\Services\Datasets\DatasetClones;
 use App\Services\Datasets\DatasetSweep;
+use App\Services\Datasets\DatasetUpdates;
 use App\Services\DeploymentContainerManager;
 use App\Services\PreviewManifestResolver;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -25,6 +28,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 use Tests\Support\LocalGitSandboxManager;
@@ -798,3 +802,65 @@ it('releases a row whose owner is gone only when its container is gone too', fun
     'container gone' => ['Error: Failed to fetch instance "yak-thread-88" in project "default": Instance not found', true],
     'unclear' => ['Error: connection refused', false],
 ]);
+
+it('gives a limited thread no copy when its stopped sandbox starts', function () {
+    withReadyDataset($this->repository);
+    $thread = Thread::factory()->create(['repo' => 'acme/app', 'sandbox_container' => 'yak-thread-90', 'sandbox_state' => ThreadSandboxState::Stopped, 'runner_state' => RunnerState::None]);
+    Thread::whereKey($thread->id)->update(['has_public_repo_limits' => true]);
+    $thread = $thread->fresh();
+    simulateIncus();
+
+    app(DatasetClones::class)->refresh($thread, $this->repository, 'yak-thread-90');
+
+    expect(DatasetClone::count())->toBe(0);
+});
+
+it('gives a woken preview of a public repository no copy', function () {
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+    withReadyDataset($this->repository);
+    $deployment = BranchDeployment::factory()->create(['repository_id' => $this->repository->id, 'container_name' => 'deploy-91', 'status' => DeploymentStatus::Hibernated]);
+    simulateIncus();
+
+    app(DatasetClones::class)->refresh($deployment, $this->repository, 'deploy-91');
+
+    expect(DatasetClone::count())->toBe(0);
+});
+
+it('takes the copy of a limited thread away at its next start', function () {
+    withReadyDataset($this->repository);
+    $thread = stoppedThreadWithCopy($this->repository, 'yak-thread-92');
+    expect(DatasetClone::whereNull('destroyed_at')->count())->toBe(1);
+    Thread::whereKey($thread->id)->update(['has_public_repo_limits' => true]);
+    $thread = $thread->fresh();
+    simulateIncus(['yak-clone-thread-' . $thread->id], 'yak-clone-thread-' . $thread->id);
+
+    app(DatasetClones::class)->refresh($thread->fresh(), $this->repository, 'yak-thread-92');
+
+    expect(DatasetClone::whereNull('destroyed_at')->count())->toBe(0);
+});
+
+it('does not tell the admins about a storage read failure of a paused dataset', function () {
+    Mail::fake();
+    User::factory()->create(['is_admin' => true]);
+    $dataset = Dataset::factory()->command()->enabled()->create(['repository_id' => $this->repository->id, 'secret_names' => [], 'approved_secret_names' => [], 'next_check_at' => now()]);
+    $pool = Mockery::mock(SandboxManager::class);
+    $pool->shouldReceive('poolUsedPercent')->andThrow(new SandboxCommandFailed('no answer'));
+    app()->instance(SandboxManager::class, $pool);
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  command: .yak/data.sh\n"]);
+
+    app(DatasetUpdates::class)->advance($dataset);
+
+    expect($dataset->fresh()->pause_reason)->toContain('could not be read');
+    Mail::assertNothingSent();
+});
+
+it('forgets the first-failure mark once a start has moved the copy out of the way', function () {
+    withReadyDataset($this->repository);
+    $thread = stoppedThreadWithCopy($this->repository);
+    Cache::put('thread-sandbox:data-stuck:' . $thread->id, now()->subDays(3)->getTimestamp(), 3600);
+    fakeStoppedIncus();
+
+    app(ThreadSandbox::class)->ensureAwake($thread);
+
+    expect(Cache::has('thread-sandbox:data-stuck:' . $thread->id))->toBeFalse();
+});

@@ -509,6 +509,7 @@ class ThreadSandbox
     private function startContainer(Thread $thread, bool $withNewerData): void
     {
         $this->prepareData($thread, $withNewerData);
+        Cache::forget($this->dataStuckKey($thread));
         $this->sandboxes->start($thread);
         $this->datasetClones->settleStarted($thread, $this->containerOf($thread));
     }
