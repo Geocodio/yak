@@ -337,6 +337,69 @@ test('an unchanged or missing setup script does not', function (?string $remote)
     'missing' => [null],
 ]);
 
+function fakePreviewManifestOnGitHub(string $slug, string $setupScript, string $previewManifest): void
+{
+    config()->set('yak.channels.github.installation_id', 12345);
+    GitHubInstallationToken::create(['installation_id' => 12345, 'token' => 'ghs_fake', 'expires_at' => now()->addHour()]);
+    Http::fake([
+        "https://api.github.com/repos/{$slug}/contents/.yak/setup.sh*" => Http::response($setupScript, 200, ['Content-Length' => (string) strlen($setupScript)]),
+        "https://api.github.com/repos/{$slug}/contents/.yak/preview.yml*" => Http::response($previewManifest, 200, ['Content-Length' => (string) strlen($previewManifest)]),
+    ]);
+}
+
+test('a changed preview config rebuilds the template', function () {
+    Queue::fake();
+    Process::fake(['*' => Process::result(exitCode: 0)]);
+    fakePreviewManifestOnGitHub('acme/previewed', "composer install\n", "port: 80\napps:\n  - name: web\n    default: true\n  - name: api\n");
+    $repo = Repository::factory()->create([
+        'slug' => 'acme/previewed',
+        'github_full_name' => 'acme/previewed',
+        'sandbox_base_version' => (int) config('yak.sandbox.base_version'),
+        'setup_script_hash' => SetupScriptHash::forContents("composer install\n"),
+        'preview_manifest_hash' => SetupScriptHash::forContents("port: 80\n"),
+    ]);
+    $task = YakTask::factory()->pending()->create(['repo' => 'acme/previewed']);
+    $job = makeTestJobDouble();
+    $job->task = $task;
+    $called = false;
+
+    (new EnsureRepoReady)->handle($job, function () use (&$called) {
+        $called = true;
+    });
+
+    expect($called)->toBeFalse()
+        ->and($task->fresh()->status)->toBe(TaskStatus::Pending)
+        ->and($task->fresh()->thread->blocked_reason)->toBe(ThreadBlockReason::WaitingForRepository)
+        ->and($repo->fresh()->setup_status)->toBe('pending')
+        ->and(YakTask::query()->where('description', 'like', '%(.yak/preview.yml changed)%')->exists())->toBeTrue();
+});
+
+test('an unchanged preview config, or a template without its fingerprint, does not rebuild', function (?string $storedManifest) {
+    Queue::fake();
+    Process::fake(['*' => Process::result(exitCode: 0)]);
+    fakePreviewManifestOnGitHub('acme/previewed', "composer install\n", "port: 80\n");
+    Repository::factory()->create([
+        'slug' => 'acme/previewed',
+        'github_full_name' => 'acme/previewed',
+        'sandbox_base_version' => (int) config('yak.sandbox.base_version'),
+        'setup_script_hash' => SetupScriptHash::forContents("composer install\n"),
+        'preview_manifest_hash' => SetupScriptHash::forContents($storedManifest),
+    ]);
+    $task = YakTask::factory()->pending()->create(['repo' => 'acme/previewed']);
+    $job = makeTestJobDouble();
+    $job->task = $task;
+    $called = false;
+
+    (new EnsureRepoReady)->handle($job, function () use (&$called) {
+        $called = true;
+    });
+
+    expect($called)->toBeTrue()->and($job->failed)->toBeFalse();
+})->with([
+    'unchanged' => ["port: 80\n"],
+    'no fingerprint yet' => [null],
+]);
+
 test('a thread task on a repository that is still being set up waits and starts when setup finishes', function () {
     Queue::fake();
     $repository = Repository::factory()->pendingSetup()->create(['slug' => 'acme/building', 'setup_status' => 'running']);

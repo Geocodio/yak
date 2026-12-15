@@ -278,6 +278,7 @@ final class RepositoryRunData
         return match ($match[1]) {
             'yak-base updated' => 'Yak, after a base image update',
             '.yak/setup.sh changed' => 'Yak, after the setup script changed',
+            '.yak/preview.yml changed' => 'Yak, after the preview config changed',
             'first task for this repository' => 'Yak, for the first task',
             default => 'Yak',
         };

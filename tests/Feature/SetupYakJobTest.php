@@ -1043,6 +1043,22 @@ test('the stored hash is the hash of the script that ran', function () {
     expect($repository->setup_script_hash)->toBe(SetupScriptHash::forContents("echo built\n"));
 });
 
+test('the stored preview fingerprint is the hash of the preview config the template was built from', function () {
+    $sandbox = new class extends FakeSandboxManager
+    {
+        public function run(string $containerName, string $command, ?int $timeout = null, bool $asRoot = false, ?string $input = null, ?callable $output = null, array $env = []): ProcessResult
+        {
+            return str_starts_with($command, 'cat ') && str_contains($command, 'preview.yml')
+                ? Process::result("port: 80\n")
+                : parent::run($containerName, $command, $timeout, $asRoot, $input, $output, $env);
+        }
+    };
+
+    [$repository] = runSetupWithScript($sandbox);
+
+    expect($repository->preview_manifest_hash)->toBe(SetupScriptHash::forContents("port: 80\n"));
+});
+
 test('rerun setup reuses a setup that is still running instead of starting a second one', function () {
     Queue::fake();
     $this->actingAs(User::factory()->create());

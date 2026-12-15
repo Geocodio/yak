@@ -348,6 +348,7 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
         // This also bumps current_template_version to 1+ so DeployBranchJob can proceed.
         $this->runSetupScript($repository, $sandbox, $containerName, $isLimited);
         $setupScriptHash = app(SetupScriptHash::class)->forSandbox($containerName);
+        $previewManifestHash = app(SetupScriptHash::class)->forSandbox($containerName, SetupScriptHash::PREVIEW_MANIFEST_PATH);
         $snapshotRef = $sandbox->promoteToTemplate($containerName, $repository);
 
         $this->task->update([
@@ -365,6 +366,7 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
             'sandbox_snapshot' => $snapshotRef,
             'sandbox_built_limited' => $isLimited,
             'setup_script_hash' => $setupScriptHash,
+            'preview_manifest_hash' => $previewManifestHash,
             'test_command' => ClaudeCodeOutputParser::extractTestCommand($result->resultSummary) ?? $repository->test_command,
         ]);
 
