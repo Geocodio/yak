@@ -17,10 +17,12 @@ public enum MenuRefresh {
     /// The wait before the next request. A result without data (429, 401, 403, 404, anything the server answers other
     /// than a 5xx) never asks faster than the closed rate, and a 429 follows its Retry-After.
     public static func delay(after result: Result, isMenuOpen: Bool, isChannelLive: Bool = false) -> Duration {
-        let rate = isMenuOpen ? openInterval : (isChannelLive ? closedChannelInterval : closedInterval)
+        let usual = isMenuOpen ? openInterval : closedInterval
         switch result {
-        case .answered, .cancelled: return rate
+        case .answered, .cancelled: return isMenuOpen || !isChannelLive ? usual : closedChannelInterval
         case .failed(let status, let retryAfter):
+            // A failed request is asked again at the usual rate: the slow wait is for a poll that answered.
+            let rate = usual
             guard let status else { return rate }
             if (500..<600).contains(status) {
                 return retryAfter.map { max(.seconds($0), rate) } ?? rate

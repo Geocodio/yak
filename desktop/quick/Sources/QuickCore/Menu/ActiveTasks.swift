@@ -181,6 +181,9 @@ public struct ActiveTasks: Equatable, Sendable {
             waiting += waitingRows(
                 of: source, make: { make($0, $1, $2, date: nil, marker: $3, opening: $4, actionTitle: $5) })
             // A signed-out installation shows only the tasks that wait on this Mac; Yak holds nothing to list.
+            if source.health != .signedOut, source.list == nil, let pushed = source.needsYouCount {
+                needsYouCount += pushed
+            }
             guard source.health != .signedOut, let list = source.list else { continue }
             needsYouCount += source.needsYouCount ?? list.needsYouCount
             for item in list.needsYou {

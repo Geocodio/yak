@@ -120,6 +120,29 @@ struct MenuTasksModelTests {
         await waitUntil("asked at once on opening") { transport.count("threads") == 4 }
     }
 
+    @Test func aChannelThatIsLiveBeforeTheModelKnowsTheInstallationKeepsItsFlag() async throws {
+        let world = try await world()
+        defer { world.model.stop() }
+        let transport = world.harness.transport
+        await waitUntil("first request") { transport.count("threads") == 1 }
+        world.model.setChannelLive(UUID(), true)
+        world.model.setChannelLive(world.instance.id, true)
+        world.model.setChannelLive(world.instance.id, false)
+        await waitUntil("asked at once when the channel is lost") { transport.count("threads") == 2 }
+    }
+
+    @Test func aPushedCountSurvivesAnOlderFetchAndShowsWithoutAList() async throws {
+        let gate = Gate()
+        let world = try await world(threads: .gated(gate, 200, Self.working))
+        defer { world.model.stop() }
+        await waitUntil("the request waits") { gate.waitingCount == 1 }
+        world.model.setNeedsYouCount(world.instance.id, 4)
+        #expect(world.model.tasks.icon == .count(4))
+        gate.open()
+        await waitUntil("the answer is in") { world.model.tasks.working.rows.count == 1 }
+        #expect(world.model.tasks.icon == .count(4))
+    }
+
     @Test func onlyOneRequestIsOnItsWayPerInstallation() async throws {
         let gate = Gate()
         let world = try await world(threads: .gated(gate, 200, Self.working))
