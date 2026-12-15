@@ -65,6 +65,7 @@ export function ThreadFilterMenu({
     onStartersChange,
     onReposChange,
     viewerStarterKey,
+    className,
 }: {
     facets: ThreadListFacets | null;
     sources: string[];
@@ -74,6 +75,7 @@ export function ThreadFilterMenu({
     onStartersChange: (next: string[]) => void;
     onReposChange: (next: string[]) => void;
     viewerStarterKey: string | null;
+    className?: string;
 }) {
     const repoOptions = withPicked(
         (facets?.repos ?? []).map((repo) => ({ key: repo.key, label: repo.key, count: repo.count, isWorking: repo.workingCount > 0 })),
@@ -89,7 +91,7 @@ export function ThreadFilterMenu({
     return (
         <Popover.Root>
             <Popover.Trigger
-                render={<Button variant="secondary" icon={<ListFilter size={13} />} className="shrink-0 px-2" data-testid="thread-filter-menu-button" />}
+                render={<Button variant="secondary" icon={<ListFilter size={13} />} className={cn('shrink-0 px-2', className)} data-testid="thread-filter-menu-button" />}
             >
                 <span className="sr-only">Filter</span>
                 {pickedCount > 0 ? <span className="ml-1 rounded-pill bg-panel-2 px-1.5 text-[11px] tabular-nums">{pickedCount}</span> : null}

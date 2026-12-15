@@ -37,6 +37,8 @@ final class Changelog
                     'kind' => $entry->kind->value,
                     'icon' => $entry->icon,
                     'image' => $entry->image,
+                    'link' => $entry->link,
+                    'linkLabel' => $entry->linkLabel,
                     'bulletsHtml' => $entry->bulletsHtml,
                     'releasedAt' => $entry->releasedAt->toIso8601String(),
                 ])
@@ -51,6 +53,8 @@ final class Changelog
             kind: ChangelogKind::from($row['kind']),
             icon: $row['icon'],
             image: $row['image'],
+            link: $row['link'] ?? null,
+            linkLabel: $row['linkLabel'] ?? null,
             bulletsHtml: $row['bulletsHtml'],
             releasedAt: CarbonImmutable::parse($row['releasedAt']),
         ));

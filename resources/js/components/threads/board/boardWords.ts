@@ -138,9 +138,9 @@ export function lastMessage(row: Pick<BoardRow, 'messages'>, kind: string): Boar
     return row.messages.filter((message) => message.kind === kind).at(-1) ?? null;
 }
 
-/** "4 of 6 steps"; null when the sub-thread keeps no list. */
+/** "Plan · 4 of 6 done"; null when the sub-thread keeps no list. */
 export function stepsWords(steps: Step[]): string | null {
-    return steps.length === 0 ? null : `${steps.filter((step) => step.state === 'done').length} of ${plural(steps.length, 'step')}`;
+    return steps.length === 0 ? null : `Plan · ${steps.filter((step) => step.state === 'done').length} of ${steps.length} done`;
 }
 
 /** The open and draft pull requests in merge order. */

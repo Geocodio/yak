@@ -5,6 +5,7 @@ namespace App\Services\Threads;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\DeploymentStartTimeoutException;
 use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxFrozen;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\DeploymentContainerManager;
@@ -92,6 +93,7 @@ class IncusThreadSandboxManager implements SandboxManager
             if ($probe->successful()) {
                 $this->ensureOwnHostKey($container);
                 $this->recordAddress($thread);
+                $this->taskSandboxes->pushYakBrowser($container);
                 if (! $isLimited) {
                     $this->taskSandboxes->pushMcpConfig($container);
                 }
@@ -137,6 +139,12 @@ class IncusThreadSandboxManager implements SandboxManager
 
         $this->recordAddress($thread);
         $this->writeThreadEnv($thread);
+        $this->pushRecorder($thread);
+    }
+
+    public function pushRecorder(Thread $thread): void
+    {
+        $this->taskSandboxes->pushYakBrowser($this->containerName($thread));
     }
 
     public function stop(Thread $thread, int $timeoutSeconds): void
@@ -189,7 +197,11 @@ class IncusThreadSandboxManager implements SandboxManager
         }
         $result = $process->run($argv);
 
-        if ($result->failed() && preg_match('/^Error: .*(not found|not running|frozen|connection|websocket)/mi', $result->errorOutput())) {
+        if ($result->failed() && preg_match('/^Error: .*frozen/mi', $result->errorOutput())) {
+            throw SandboxFrozen::in('exec', $result);
+        }
+
+        if ($result->failed() && preg_match('/^Error: .*(not found|not running|connection|websocket)/mi', $result->errorOutput())) {
             throw SandboxCommandFailed::for('exec', $result);
         }
 
@@ -258,6 +270,7 @@ class IncusThreadSandboxManager implements SandboxManager
     {
         $this->recordContainer($thread, $container);
         $this->recordAddress($thread);
+        $this->taskSandboxes->pushYakBrowser($container);
 
         if (! $thread->hasPublicRepoLimits()) {
             $this->taskSandboxes->pushMcpConfig($container);
