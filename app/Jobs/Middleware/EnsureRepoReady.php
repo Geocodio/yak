@@ -106,15 +106,17 @@ class EnsureRepoReady
             return;
         }
 
-        if ($this->setupScriptChanged($repository)) {
+        $templateInputChange = $this->templateInputChange($repository);
+
+        if ($templateInputChange !== null) {
             $sandbox->invalidateTemplate($repository);
-            $setupTask = app(RepositoryTemplateDrift::class)->dispatchSetupTask($repository, '.yak/setup.sh changed');
+            $setupTask = app(RepositoryTemplateDrift::class)->dispatchSetupTask($repository, $templateInputChange);
 
             $this->parkForSetup(
                 $job,
                 $task,
                 $repository,
-                sprintf('.yak/setup.sh changed. A fresh Setup task (#%d) has been dispatched. Retry this task once setup completes.', $setupTask->id),
+                sprintf('%s. A fresh Setup task (#%d) has been dispatched. Retry this task once setup completes.', $templateInputChange, $setupTask->id),
             );
 
             return;
@@ -145,10 +147,12 @@ class EnsureRepoReady
             $detail = 'Repository has no workspace yet; setup started.';
         }
 
-        if (! $mustWait && $this->setupScriptChanged($repository)) {
-            $drift->invalidateAndSetUp($repository, '.yak/setup.sh changed');
+        $templateInputChange = $mustWait ? null : $this->templateInputChange($repository);
+
+        if ($templateInputChange !== null) {
+            $drift->invalidateAndSetUp($repository, $templateInputChange);
             $mustWait = true;
-            $detail = '.yak/setup.sh changed; a fresh setup started.';
+            $detail = "{$templateInputChange}; a fresh setup started.";
         }
 
         if (! $mustWait) {
@@ -173,18 +177,39 @@ class EnsureRepoReady
         return true;
     }
 
-    /** A script missing on the default branch, or a failed read, never triggers a rebuild. */
-    private function setupScriptChanged(Repository $repository): bool
+    /**
+     * Names the template input that changed on the default branch: `.yak/setup.sh`, or
+     * `.yak/preview.yml`, whose dev server runs on the image the template stored. A file missing
+     * on the default branch, a failed read, or a template built before its fingerprint was
+     * stored never triggers a rebuild.
+     */
+    private function templateInputChange(Repository $repository): ?string
     {
-        try {
-            $current = app(SetupScriptHash::class)->forDefaultBranch($repository);
-        } catch (\Throwable $exception) {
-            report($exception);
+        $hashes = app(SetupScriptHash::class);
+        $inputs = [
+            SetupScriptHash::SCRIPT_PATH => $repository->setup_script_hash,
+            SetupScriptHash::PREVIEW_MANIFEST_PATH => $repository->preview_manifest_hash,
+        ];
 
-            return false;
+        foreach ($inputs as $path => $stored) {
+            if ($path === SetupScriptHash::PREVIEW_MANIFEST_PATH && $stored === null) {
+                continue;
+            }
+
+            try {
+                $current = $hashes->forDefaultBranch($repository, $path);
+            } catch (\Throwable $exception) {
+                report($exception);
+
+                continue;
+            }
+
+            if ($current !== null && $current !== $stored) {
+                return "{$path} changed";
+            }
         }
 
-        return $current !== null && $current !== $repository->setup_script_hash;
+        return null;
     }
 
     /**

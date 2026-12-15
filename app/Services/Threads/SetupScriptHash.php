@@ -9,30 +9,32 @@ use App\Services\IncusSandboxManager;
 use App\Services\Threads\Contracts\SandboxManager;
 
 /**
- * Fingerprint of a repository's .yak/setup.sh, stored with the sandbox
- * template so a changed script rebuilds the template.
+ * Fingerprint of a file the sandbox template is built from (.yak/setup.sh by default, or
+ * .yak/preview.yml), stored with the template so a change on the default branch rebuilds it.
  */
 class SetupScriptHash
 {
-    private const SCRIPT_PATH = '.yak/setup.sh';
+    public const SCRIPT_PATH = '.yak/setup.sh';
+
+    public const PREVIEW_MANIFEST_PATH = '.yak/preview.yml';
 
     public static function forContents(?string $contents): ?string
     {
         return $contents === null || $contents === '' ? null : hash('sha256', $contents);
     }
 
-    /** Reads the script from a thread's sandbox, or from a container by name. */
-    public function forSandbox(Thread|string $containerOrThread): ?string
+    /** Reads the file from a thread's sandbox, or from a container by name. */
+    public function forSandbox(Thread|string $containerOrThread, string $path = self::SCRIPT_PATH): ?string
     {
         $result = $containerOrThread instanceof Thread
-            ? app(SandboxManager::class)->exec($containerOrThread, ['cat', self::SCRIPT_PATH])
-            : app(IncusSandboxManager::class)->run($containerOrThread, 'cat ' . escapeshellarg((string) config('yak.sandbox.workspace_path', '/workspace') . '/' . self::SCRIPT_PATH), timeout: 30);
+            ? app(SandboxManager::class)->exec($containerOrThread, ['cat', $path])
+            : app(IncusSandboxManager::class)->run($containerOrThread, 'cat ' . escapeshellarg((string) config('yak.sandbox.workspace_path', '/workspace') . '/' . $path), timeout: 30);
 
         return $result->successful() ? self::forContents($result->output()) : null;
     }
 
-    /** Null when the default branch has no setup.sh, or GitHub is not configured. */
-    public function forDefaultBranch(Repository $repository): ?string
+    /** Null when the default branch lacks the file, or GitHub is not configured. */
+    public function forDefaultBranch(Repository $repository, string $path = self::SCRIPT_PATH): ?string
     {
         $installationId = (int) config('yak.channels.github.installation_id');
 
@@ -43,7 +45,7 @@ class SetupScriptHash
         return self::forContents(app(AppService::class)->getFileContents(
             $installationId,
             $repository->github_full_name,
-            self::SCRIPT_PATH,
+            $path,
             $repository->default_branch,
         ));
     }
