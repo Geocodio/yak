@@ -47,3 +47,14 @@ test('stack.limit 0 reads as as many as fit', () => {
     assert.equal(actionSentence({ kind: 'stack.limit', actor, forPerson: null, text: '0' }), 'set the sub-threads at once to as many as fit');
     assert.equal(actionSentence({ kind: 'stack.limit', actor, forPerson: null, text: '3' }), 'set the sub-threads at once to 3');
 });
+
+test('tool action sentences', () => {
+    const lineOf = (kind, text = null) => `${actor.firstName} ${actionSentence({ kind, actor, forPerson: null, text })}`;
+
+    assert.equal(lineOf('review.requested'), 'Priya asked for a review');
+    assert.equal(lineOf('walkthrough.requested'), 'Priya asked for a walkthrough');
+    assert.equal(lineOf('ci.fix_requested'), 'Priya asked Yak to fix CI');
+    assert.equal(lineOf('thread.closed'), 'Priya closed this thread');
+    assert.equal(lineOf('decision.chosen', 'Option B'), 'Priya chose Option B');
+    assert.equal(lineOf('automation.run'), 'Priya ran an automation');
+});
