@@ -40,6 +40,7 @@ export type ShootOptions = {
   from?: string;
   projectRoot?: string;
   skipPreflight?: boolean;
+  rerun?: boolean;
 };
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

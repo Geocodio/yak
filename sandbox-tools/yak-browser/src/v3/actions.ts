@@ -1,7 +1,21 @@
 import type { Page } from 'playwright-core';
 import type { Action } from './types.ts';
+import type { WalkthroughData } from './walkthroughData.ts';
+import { runOrReplay } from './terminalRuns.ts';
+import { terminalViewHtml, type TerminalEntry } from './views/terminal.ts';
 import { ensureCursor, moveCursorTo, smoothScrollTo, clickPulse } from './cursor.ts';
 
+/** What request, terminal and code actions need; page actions ignore it. `transcript` holds the shot's earlier runs. */
+export type ActionContext = {
+  artifactsDir: string;
+  shotId: string;
+  projectRoot: string;
+  data: WalkthroughData;
+  transcript: TerminalEntry[];
+  rerun: boolean;
+};
+
+const TYPE_DELAY_MS = 45;
 const SETTLE_MS = 500;
 const SELECTOR_TIMEOUT_MS = 10_000;
 
@@ -24,7 +38,21 @@ async function requireVisible(page: Page, selector: string): Promise<void> {
  * cursor glide before every click, a click pulse, and a settle after
  * navigation. Throws an Error naming the selector when a target is missing.
  */
-export async function runAction(page: Page, action: Action, base: string): Promise<void> {
+export async function runAction(page: Page, action: Action, base: string, ctx?: ActionContext): Promise<void> {
+  if (action.run !== undefined) {
+    if (!ctx) throw new Error('run needs a shoot context');
+    const run = await runOrReplay(ctx, ctx.transcript.length, action.run);
+    const entry = { ...run, highlight: action.highlight ?? [] };
+    const earlier = ctx.transcript.map((e) => ({ ...e, typed: false }));
+    await page.setContent(terminalViewHtml([...earlier, { ...entry, typed: true }], ctx.data.theme));
+    await page.locator('[data-term-input]').focus();
+    await page.keyboard.type(action.run, { delay: TYPE_DELAY_MS });
+    await sleep(SETTLE_MS);
+    await page.locator('[data-term-pending]').evaluate((el) => { (el as HTMLElement).hidden = false; });
+    ctx.transcript.push(entry);
+    await sleep(SETTLE_MS);
+    return;
+  }
   if (action.navigate !== undefined) {
     await page.goto(resolveUrl(action.navigate, base), { waitUntil: 'networkidle', timeout: 30_000 });
     await ensureCursor(page);
@@ -63,7 +91,7 @@ export async function runAction(page: Page, action: Action, base: string): Promi
     return;
   }
   if (action.type !== undefined) {
-    await page.keyboard.type(action.type, { delay: 45 });
+    await page.keyboard.type(action.type, { delay: TYPE_DELAY_MS });
     await sleep(SETTLE_MS);
     return;
   }
