@@ -127,8 +127,19 @@ it('lists no exact request: not the body, the parameters or the headers of a res
 
     $this->actingAs($this->owner)->getJson(route('threads.api-requests.show', [$this->thread, $row->request]))->assertOk()->assertJson([
         'id' => $row->request->public_id,
-        'responses' => [['id' => $row->public_id, 'method' => 'POST', 'path' => '/api/widgets', 'body' => $bigBody, 'parameters' => [['name' => 'p', 'value' => 'v', 'isOn' => true]], 'headers' => [['name' => 'X-A', 'value' => 'a', 'isOn' => true]], 'keyLabel' => null]],
+        'response' => ['id' => $row->public_id, 'method' => 'POST', 'path' => '/api/widgets', 'body' => $bigBody, 'parameters' => [['name' => 'p', 'value' => 'v', 'isOn' => true]], 'headers' => [['name' => 'X-A', 'value' => 'a', 'isOn' => true]], 'keyLabel' => null],
     ]);
+});
+
+it('gives the newest send of a request, or the one that is asked for', function () {
+    $older = apiRow($this->thread, ApiResponseState::Answered, ['path' => '/old', 'body' => 'old body']);
+    $newer = apiRow($this->thread, ApiResponseState::Answered, ['path' => '/new', 'body' => 'new body']);
+    $other = apiRow(apiThread(), ApiResponseState::Answered);
+    $request = $older->request;
+
+    $this->actingAs($this->owner)->getJson(route('threads.api-requests.show', [$this->thread, $request]))->assertOk()->assertJsonPath('response.id', $newer->public_id)->assertJsonPath('response.body', 'new body');
+    $this->actingAs($this->owner)->getJson(route('threads.api-requests.show', [$this->thread, $request, 'response' => $older->public_id]))->assertOk()->assertJsonPath('response.path', '/old')->assertJsonPath('response.body', 'old body');
+    $this->actingAs($this->owner)->getJson(route('threads.api-requests.show', [$this->thread, $request, 'response' => $other->public_id]))->assertNotFound();
 });
 
 it('leaves the fingerprint of a thread without one null and tells when a turn runs', function () {
@@ -403,4 +414,12 @@ it('lets a thread of a public repository use the client like any other, under th
     $this->actingAs($this->stranger)->getJson(route('threads.api-requests.index', $this->thread))->assertNotFound();
     $this->actingAs($this->stranger)->postJson(route('threads.api-requests.store', $this->thread), ($this->payload)())->assertNotFound();
     expect(ThreadApiResponse::count())->toBe(1);
+});
+
+it('treats an empty request id as none', function () {
+    wakerAnswers(PreviewWakeOutcome::waking());
+
+    $this->actingAs($this->owner)->postJson(route('threads.api-requests.store', $this->thread), ($this->payload)(['requestId' => '']))->assertCreated();
+
+    expect(ThreadApiRequest::count())->toBe(1);
 });

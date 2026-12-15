@@ -33,7 +33,7 @@ use Throwable;
  *
  * @phpstan-type ApiEndpointParameter array{name: string, in: 'query'|'path'|'header', isRequired: bool, description: string, options: list<string>, isOptionsCut: bool, isList: bool, isRepeated: bool, hint: string}
  * @phpstan-type ApiBodyExample array{name: string, value: string, isCut: bool}
- * @phpstan-type ApiEndpoint array{method: string, path: string, summary: string, isChanged: ?bool, parameters: list<ApiEndpointParameter>, bodyTypes: list<string>, isUploadOnly: bool, bodyExamples: list<ApiBodyExample>}
+ * @phpstan-type ApiEndpoint array{method: string, path: string, summary: string, isChanged: ?bool, isCut: bool, parameters: list<ApiEndpointParameter>, bodyTypes: list<string>, isUploadOnly: bool, bodyExamples: list<ApiBodyExample>}
  * @phpstan-type ApiEndpointsAnswer array{state: 'ready'|'none'|'invalid'|'asleep', file: ?string, error: ?string, isCut: bool, endpoints: list<ApiEndpoint>}
  */
 class OpenApiEndpoints
@@ -70,6 +70,12 @@ class OpenApiEndpoints
     private const MAXIMUM_ANSWER_BYTES = 2097152;
 
     private const MAXIMUM_EXAMPLES = 50;
+
+    private const MAXIMUM_PARAMETERS = 200;
+
+    private const ENDPOINT_OPTIONS = 20000;
+
+    private const ANSWER_OPTIONS = 100000;
 
     private const CACHE_VERSION = '1';
 
@@ -200,6 +206,7 @@ BASH;
         $endpoints = [];
         $bytes = 0;
         $isCut = false;
+        $answerOptions = self::ANSWER_OPTIONS;
 
         foreach ($document['paths'] as $path => $rawItem) {
             $item = $this->dereference($document, $rawItem);
@@ -214,6 +221,8 @@ BASH;
                 $changeKey = strtoupper($method) . ' ' . $path;
                 $current = $baseHashes === null ? null : $this->operationHash($document, $pathParameters, $operation, $budget);
 
+                [$parameters, $isParametersCut] = $this->parameters($document, $pathParameters, is_array($operation['parameters'] ?? null) ? array_values($operation['parameters']) : [], $answerOptions);
+
                 $endpoint = [
                     'method' => strtoupper($method),
                     'path' => $this->clean($basePath . '/' . ltrim((string) $path, '/'), 2048),
@@ -224,7 +233,8 @@ BASH;
                         $current === null || $baseHashes[$changeKey] === null => null,
                         default => $baseHashes[$changeKey] !== $current,
                     },
-                    'parameters' => $this->parameters($document, $pathParameters, is_array($operation['parameters'] ?? null) ? array_values($operation['parameters']) : []),
+                    'isCut' => $isParametersCut,
+                    'parameters' => $parameters,
                     ...$this->body($document, $operation),
                 ];
                 $bytes += strlen((string) json_encode($endpoint, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR));
@@ -347,9 +357,9 @@ BASH;
      * @param  array<array-key, mixed>  $document
      * @param  list<mixed>  $pathLevel
      * @param  list<mixed>  $operationLevel
-     * @return list<ApiEndpointParameter>
+     * @return array{0: list<ApiEndpointParameter>, 1: bool} the parameters (at most 200) and whether some were left out
      */
-    private function parameters(array $document, array $pathLevel, array $operationLevel): array
+    private function parameters(array $document, array $pathLevel, array $operationLevel, int &$answerOptions): array
     {
         $merged = [];
 
@@ -364,13 +374,24 @@ BASH;
         }
 
         $parameters = [];
+        $isCut = false;
+        $endpointOptions = self::ENDPOINT_OPTIONS;
 
         foreach ($merged as $parameter) {
+            if (count($parameters) >= self::MAXIMUM_PARAMETERS) {
+                $isCut = true;
+
+                break;
+            }
+
             $schema = $this->dereference($document, $parameter['schema'] ?? $parameter);
             $isArray = ($schema['type'] ?? null) === 'array';
             $valueSchema = $isArray ? $this->dereference($document, $schema['items'] ?? []) : $schema;
 
-            [$options, $isOptionsCut] = $this->options($valueSchema);
+            // The options are charged before they are built, so no limit is passed after the fact.
+            [$options, $isOptionsCut] = $this->options($valueSchema, min($endpointOptions, $answerOptions));
+            $endpointOptions -= count($options);
+            $answerOptions -= count($options);
 
             $parameters[] = [
                 'name' => $this->clean($parameter['name'], 200),
@@ -385,16 +406,16 @@ BASH;
             ];
         }
 
-        return $parameters;
+        return [$parameters, $isCut];
     }
 
     /**
-     * The allowed values, at most 5,000 of them.
+     * The allowed values, at most 5,000 of them and at most what is left in `$allowance`.
      *
      * @param  array<array-key, mixed>  $schema
      * @return array{0: list<string>, 1: bool}
      */
-    private function options(array $schema): array
+    private function options(array $schema, int $allowance): array
     {
         $options = [];
 
@@ -403,7 +424,7 @@ BASH;
                 continue;
             }
 
-            if (count($options) >= self::MAXIMUM_OPTIONS) {
+            if (count($options) >= min(self::MAXIMUM_OPTIONS, $allowance)) {
                 return [$options, true];
             }
 
@@ -477,10 +498,16 @@ BASH;
         foreach (is_array($media['examples'] ?? null) ? $media['examples'] : [] as $name => $raw) {
             $example = $this->dereference($document, $raw);
 
-            if (array_key_exists('value', $example) && count($examples) < self::MAXIMUM_EXAMPLES) {
-                $budget = self::VALUE_NODES;
-                $examples[] = $this->example((string) $name, $this->capped($example['value'], $budget), $budget < 0);
+            if (! array_key_exists('value', $example)) {
+                continue;
             }
+
+            if (count($examples) >= self::MAXIMUM_EXAMPLES) {
+                return array_map(fn (array $listed): array => [...$listed, 'isCut' => true], $examples);
+            }
+
+            $budget = self::VALUE_NODES;
+            $examples[] = $this->example((string) $name, $this->capped($example['value'], $budget), $budget < 0);
         }
 
         if ($examples === [] && array_key_exists('example', $media)) {

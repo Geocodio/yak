@@ -514,14 +514,16 @@ it('lists at most 2000 endpoints and says it was cut', function () {
 });
 
 it('cuts the whole answer at 2 MB', function () {
-    $values = implode(', ', range(100000, 104999));
-    $paths = implode("\n", array_map(fn (int $number): string => "  /p{$number}: {get: {parameters: [{\$ref: '#/components/parameters/Many'}]}}", range(1, 400)));
-    ($this->write)('openapi.yml', "paths:\n{$paths}\ncomponents:\n  parameters:\n    Many: {name: many, in: query, schema: {type: integer, enum: [{$values}]}}\n");
+    $refs = implode("\n", array_map(fn (int $number): string => "        - {\$ref: '#/components/parameters/P{$number}'}", range(1, 200)));
+    $description = str_repeat('d', 1000);
+    $components = implode("\n", array_map(fn (int $number): string => "    P{$number}: {name: p{$number}, in: query, description: {$description}, schema: {type: string}}", range(1, 200)));
+    $paths = implode("\n", array_map(fn (int $number): string => "  /o{$number}:\n    get:\n      parameters:\n{$refs}", range(1, 40)));
+    ($this->write)('openapi.yml', "paths:\n{$paths}\ncomponents:\n  parameters:\n{$components}\n");
 
     $answer = ($this->endpoints)();
 
     expect($answer['isCut'])->toBeTrue()
-        ->and(count($answer['endpoints']))->toBeLessThan(400)
+        ->and(count($answer['endpoints']))->toBeLessThan(40)->toBeGreaterThan(5)
         ->and(strlen((string) json_encode($answer)))->toBeLessThan(2.2 * 1024 * 1024);
 });
 
@@ -561,7 +563,7 @@ it('reads a 5 MB file of maps within a memory bound', function () {
     $peak = memory_get_peak_usage(true);
     fwrite(STDERR, "\nOPENAPI_PEAK_MB size=" . round($size / 1048576, 2) . ' peak=' . round($peak / 1048576) . "\n");
 
-    expect($size)->toBeGreaterThan(4 * 1024 * 1024)->and($answer['state'])->toBe('ready')->and($peak)->toBeLessThan(400 * 1024 * 1024);
+    expect($size)->toBeGreaterThan(4 * 1024 * 1024)->and($answer['state'])->toBe('ready')->and($peak)->toBeLessThan(300 * 1024 * 1024);
 });
 
 it('gives the same answer for the same files in two threads and another for another merge base', function () {
@@ -616,4 +618,42 @@ it('reads the preview settings under a time limit when they are not cached', fun
         expect($call['arguments']['command'][2])->toBe(TimeLimit::SCRIPT)
             ->and($call['arguments']['timeout'])->toBe(TimeLimit::hostSeconds(20));
     }
+});
+
+it('cuts an operation with very many parameters that share a big enum', function () {
+    $values = implode(', ', range(100000, 104999));
+    $parameters = implode("\n", array_map(fn (int $number): string => "        - {name: p{$number}, in: query, schema: {\$ref: '#/components/schemas/E'}}", range(1, 60000)));
+    ($this->write)('openapi.yml', "paths:\n  /many:\n    get:\n      parameters:\n{$parameters}\ncomponents:\n  schemas:\n    E: {type: integer, enum: [{$values}]}\n");
+    memory_reset_peak_usage();
+
+    $answer = ($this->endpoints)();
+    $endpoint = $answer['endpoints'][0];
+    $options = array_sum(array_map(fn (array $parameter): int => count($parameter['options']), $endpoint['parameters']));
+
+    expect($endpoint['parameters'])->toHaveCount(200)
+        ->and($endpoint['isCut'])->toBeTrue()
+        ->and($options)->toBeLessThanOrEqual(20000)
+        ->and(collect($endpoint['parameters'])->last()['isOptionsCut'])->toBeTrue()
+        ->and(memory_get_peak_usage(true))->toBeLessThan(300 * 1024 * 1024);
+});
+
+it('keeps the options of the whole answer under 100,000', function () {
+    $values = implode(', ', range(100000, 104999));
+    $parameters = implode("\n", array_map(fn (int $number): string => "        - {name: p{$number}, in: query, schema: {\$ref: '#/components/schemas/E'}}", range(1, 100)));
+    $paths = implode("\n", array_map(fn (int $number): string => "  /o{$number}:\n    get:\n      parameters:\n{$parameters}", range(1, 12)));
+    ($this->write)('openapi.yml', "paths:\n{$paths}\ncomponents:\n  schemas:\n    E: {type: integer, enum: [{$values}]}\n");
+
+    $answer = ($this->endpoints)();
+    $options = collect($answer['endpoints'])->flatMap(fn (array $endpoint): array => $endpoint['parameters'])->sum(fn (array $parameter): int => count($parameter['options']));
+
+    expect($options)->toBeLessThanOrEqual(100000)->and($options)->toBeGreaterThan(90000)->and(count($answer['endpoints']))->toBeGreaterThan(4);
+});
+
+it('marks the body examples as cut when the file has more than 50 named examples', function () {
+    $examples = implode("\n", array_map(fn (int $number): string => "              e{$number}: {value: {n: {$number}}}", range(1, 60)));
+    ($this->write)('openapi.yml', "paths:\n  /e:\n    post:\n      requestBody:\n        content:\n          application/json:\n            examples:\n{$examples}\n");
+
+    $listed = ($this->endpoints)()['endpoints'][0]['bodyExamples'];
+
+    expect($listed)->toHaveCount(50)->and(collect($listed)->pluck('isCut')->unique()->all())->toBe([true]);
 });

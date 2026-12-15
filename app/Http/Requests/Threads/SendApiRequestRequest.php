@@ -18,6 +18,14 @@ class SendApiRequestRequest extends FormRequest
 {
     use AuthorizesThreadDriving;
 
+    /** An empty request id means none; the other fields are sent as typed. */
+    protected function prepareForValidation(): void
+    {
+        if ($this->input('requestId') === '') {
+            $this->merge(['requestId' => null]);
+        }
+    }
+
     /**
      * @return array<string, array<int, mixed>>
      */

@@ -61,8 +61,8 @@ export type ApiExactRequest = {
     keyLabel: string | null;
 };
 
-/** The body of `threads.api-requests.show`: the exact request of each send, for the editor. */
-export type ApiRequestDetail = { id: string; responses: ApiExactRequest[] };
+/** The body of `threads.api-requests.show`: the exact request of the newest send, or of `?response=` an older one; null when the request has none. */
+export type ApiRequestDetail = { id: string; response: ApiExactRequest | null };
 
 /** The body and headers of one response; mirrors `ThreadApiRequestsData::bodyFor`. */
 export type ApiResponseBody = {
@@ -109,6 +109,8 @@ export type ApiEndpoint = {
     /** The full path: the base path, then the path of the file. */
     path: string;
     summary: string;
+    /** True when parameters were left out: an operation lists at most 200, and the options of all of them are limited. */
+    isCut: boolean;
     /** True when the operation differs from the file at the merge base; null when that could not be told. */
     isChanged: boolean | null;
     parameters: ApiEndpointParameter[];

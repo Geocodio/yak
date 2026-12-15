@@ -64,15 +64,18 @@ final class ThreadApiRequestsData
     }
 
     /**
-     * The exact request of each response of one request, for the editor.
+     * The exact request of one send of a request, for the editor: the newest, or the one named by `$responseId`.
      *
-     * @return array{id: string, responses: list<ApiExactRequest>}
+     * @return array{id: string, response: ?ApiExactRequest}
      */
-    public static function requestFor(ThreadApiRequest $request): array
+    public static function requestFor(ThreadApiRequest $request, ?string $responseId = null): array
     {
+        $query = $request->responses()->select(['id', 'public_id', 'method', 'path', 'parameters', 'headers', 'body', 'key_label']);
+        $response = $responseId === null ? $query->first() : $query->where('public_id', $responseId)->firstOrFail();
+
         return [
             'id' => $request->public_id,
-            'responses' => array_values($request->responses()->get(['id', 'public_id', 'method', 'path', 'parameters', 'headers', 'body', 'key_label'])->map(fn (ThreadApiResponse $response): array => [
+            'response' => $response === null ? null : [
                 'id' => $response->public_id,
                 'method' => $response->method,
                 'path' => $response->path,
@@ -80,7 +83,7 @@ final class ThreadApiRequestsData
                 'headers' => $response->headers ?? [],
                 'body' => (string) $response->body,
                 'keyLabel' => $response->key_label,
-            ])->all()),
+            ],
         ];
     }
 
