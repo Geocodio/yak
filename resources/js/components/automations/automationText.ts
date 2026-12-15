@@ -1,6 +1,7 @@
 import type { AutomationConnection, AutomationRow, AutomationRunMark, AutomationRunState, AutomationsPageProps } from '@/types/automations';
 import type { PickerAccount } from '@/types/claudeAccounts';
 import { toolWords } from '../../lib/toolWords.ts';
+import type { WriteTool } from './writeTools.ts';
 
 export const RUNS_SHOWN = 24;
 
@@ -146,9 +147,9 @@ export function isDraftIncomplete(row: AutomationRow): boolean {
     return row.name.trim() === '' || row.prompt.trim() === '' || (row.trigger === 'check' && row.check === null);
 }
 
-/** `slug.tool` grouped by connection for the allow list. */
-export function writeToolsOf(connections: AutomationConnection[]): { name: string; label: string }[] {
-    return connections.flatMap((connection) => connection.tools.filter((tool) => !tool.isRead).map((tool) => ({ name: `${connection.slug}.${tool.name}`, label: `${toolWords(tool.name)} in ${connection.name}` })));
+/** The tools that change something, as `slug.tool`, for the allow list. */
+export function writeToolsOf(connections: AutomationConnection[]): WriteTool[] {
+    return connections.flatMap((connection) => connection.tools.filter((tool) => !tool.isRead).map((tool) => ({ name: `${connection.slug}.${tool.name}`, label: toolWords(tool.name), connection: connection.name })));
 }
 
 /** In how many repositories a built-in job works, for its chip. */
