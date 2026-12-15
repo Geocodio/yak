@@ -152,9 +152,19 @@ function lintVisuals(shots: Script['shots'], errors: string[]): void {
     }
     const hasShow = (list: unknown, before = Infinity) =>
       Array.isArray(list) && list.slice(0, before).some((a) => isRecord(a) && a.show !== undefined);
+    // The shoot carries a view across the shots after it that open with no action of their own kind, so a step reaches back through step-only shots to the show.
+    const carriesShow = () => {
+      for (let k = i - 1; k >= 0; k -= 1) {
+        const earlier = shots[k];
+        if (!isRecord(earlier) || !Array.isArray(earlier.do)) return false;
+        if (hasShow(earlier.do)) return true;
+        if (shotKind(earlier) !== 'visual') return false;
+      }
+      return false;
+    };
     shot.do.forEach((action, j) => {
-      if (isRecord(action) && action.step !== undefined && !hasShow(shot.do, j) && !hasShow(shots[i - 1]?.do)) {
-        errors.push(`shots[${i}].do[${j}]: step needs a show in this shot or the previous one`);
+      if (isRecord(action) && action.step !== undefined && !hasShow(shot.do, j) && !carriesShow()) {
+        errors.push(`shots[${i}].do[${j}]: step needs a show in this shot or in an earlier shot that only steps through it`);
       }
     });
   });

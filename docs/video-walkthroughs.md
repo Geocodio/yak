@@ -6,7 +6,7 @@ When a change can be seen in a browser, changes what an API or CLI returns, or c
 
 A walkthrough has 1 to 12 shots and runs at least 10 seconds. Each shot is one of four kinds:
 
-- **Page**: a browser shot of the real page, as before.
+- **Page**: a browser shot of the real page.
 - **Terminal**: a command that really runs in the sandbox, for example `acme export --format csv orders.csv`. Its output is saved and replayed, and secrets are redacted. For an API change, Claude runs `curl -s -i` against the app running in the sandbox, so the response comes from the running code. For a CLI or API change it can also run the same read-only command against the default branch to show the old behaviour. If the old code cannot start, the video says the old behaviour is not shown.
 - **Code**: up to 18 lines of a changed file, read from git and highlighted, for a point nothing running can show, such as a value no request reached.
 - **Diagram or chart**: a hand-drawn SVG, such as an order flow, revealed step by step and always next to the shot that proves it.

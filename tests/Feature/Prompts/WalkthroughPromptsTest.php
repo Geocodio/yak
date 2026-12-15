@@ -34,7 +34,7 @@ it('the coding turn asks for a walkthrough of browser, API, CLI and logic change
 it('the follow-up turn asks for a new walkthrough when a shot would change', function () {
     expect(YakPromptBuilder::followUpPrompt('Rename the field'))
         ->toContain('call `request_walkthrough` after you commit')
-        ->toContain('API');
+        ->toContain('(a page, what an API or CLI returns, or logic a reviewer should confirm)');
 });
 
 it('the recording turn tells Claude to record in plain words and to prove what the change does', function () {
@@ -58,8 +58,12 @@ it('the recording turn teaches page, terminal, code and diagram shots as the lin
         ->toContain('{ "code": "app/Orders/Totals.php", "lines": "12-24" }')
         ->toContain('"diff": true')
         ->toContain('{ "show": "visuals/order-flow.svg" }')
-        ->toContain('{ "step": 2 }')
-        ->toContain('at most 18 lines')
+        ->toContain('{ "step": n }')
+        ->toContain('`lines` is always required, at most 18 lines')
+        ->toContain('data-step="1"')
+        ->toContain('`var(--yak-ink)`')
+        ->toContain('APP_URL=http://localhost:8000 BEFORE_URL=http://localhost:8001 yak-browser shoot')
+        ->toContain('1 to 5 distinct titles')
         ->toContain('1–12 shots')
         ->toContain('at least 10 seconds')
         ->toContain('An API response is shown with a terminal shot that runs `curl -s -i`')
