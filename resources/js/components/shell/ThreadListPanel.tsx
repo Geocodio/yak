@@ -15,6 +15,7 @@ import { isMacPlatform } from "@/commandPalette/platform";
 import { ThreadFilterMenu, filterKeyLabel, starterLabel } from "@/components/shell/ThreadFilterMenu";
 import { TAB_LABELS } from "@/components/shell/listTab";
 import { ThreadGroup } from "@/components/shell/ThreadGroup";
+import { ThreadViews } from "@/components/shell/ThreadViews";
 import { useKeepThreadSeen } from "@/components/shell/useMarkThreadSeen";
 import { useThreadList } from "@/components/shell/useThreadList";
 import { openNewThread, openPalette } from "@/components/Sidebar";
@@ -46,14 +47,22 @@ export function ThreadListPanel({
         setSources,
         starters,
         setStarters,
+        repos,
+        setRepos,
         clearFilters,
+        applyView,
         isLoading,
     } = useThreadList(props.threadList, { threadId: activeThreadId, listTab: (props as { listTab?: unknown }).listTab ?? null });
     const viewerStarterKey = props.auth.user
         ? `user:${props.auth.user.id}`
         : null;
-    const hasFilters = sources.length > 0 || starters.length > 0;
+    const hasFilters = sources.length > 0 || starters.length > 0 || repos.length > 0;
     const chips = [
+        ...repos.map((key) => ({
+            key: `repo:${key}`,
+            label: key,
+            remove: () => setRepos(repos.filter((item) => item !== key)),
+        })),
         ...sources.map((key) => ({
             key: `source:${key}`,
             label:
@@ -205,11 +214,20 @@ export function ThreadListPanel({
                                 facets={data?.facets ?? null}
                                 sources={sources}
                                 starters={starters}
+                                repos={repos}
                                 onSourcesChange={setSources}
                                 onStartersChange={setStarters}
+                                onReposChange={setRepos}
                                 viewerStarterKey={viewerStarterKey}
                             />
                         </div>
+                        <ThreadViews
+                            views={data?.views ?? []}
+                            current={{ filter, sources, starters, repos }}
+                            onApply={applyView}
+                            onClear={clearFilters}
+                            canSave={hasFilters}
+                        />
                         {returnTo !== null && returnTo !== filter ? (
                             <div
                                 role="status"

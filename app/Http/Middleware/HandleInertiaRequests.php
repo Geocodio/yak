@@ -9,6 +9,7 @@ use App\Http\Resources\OperationsPanelData;
 use App\Http\Resources\SetupData;
 use App\Http\Resources\UserActionRunsData;
 use App\Http\Resources\VersionData;
+use App\Models\ThreadListView;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\NeedsYouCount;
@@ -105,7 +106,7 @@ class HandleInertiaRequests extends Middleware
             'embed' => $isEmbed ? ['bridge' => 1] : null,
             // Present, and true, only while the web view belongs to a Mac token: pages leave out the controls that add access.
             ...(EnsureNotDesktopSession::isDesktopSession($request) ? ['isDesktopSession' => true] : []),
-            'threadList' => $isEmbed ? null : $threadList,
+            'threadList' => $isEmbed ? null : fn (): ?array => $user instanceof User ? [...($threadList() ?? []), 'views' => ThreadListView::listFor($user)] : null,
             // Loaded by a partial reload when the new-thread dialog opens.
             'newThread' => Inertia::optional(fn (): array => NewThreadData::for($user)),
             'nav' => fn () => $isEmbed ? null : [

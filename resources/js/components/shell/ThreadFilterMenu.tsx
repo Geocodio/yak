@@ -1,9 +1,9 @@
 import { Popover } from '@base-ui/react/popover';
-import { Button, Checkbox } from '@geocodio/console-ui';
+import { Button, Checkbox, cn } from '@geocodio/console-ui';
 import { ListFilter } from 'lucide-react';
 import type { ThreadListFacets } from '@/types/shell';
 
-type Option = { key: string; label: string; count: number };
+type Option = { key: string; label: string; count: number; isWorking?: boolean; isMono?: boolean };
 
 /** The readable part of a picked key that no row carries any more. */
 export function filterKeyLabel(key: string): string {
@@ -43,9 +43,12 @@ function Group({ title, options, picked, onChange, testIdPrefix }: { title: stri
                         checked={picked.includes(option.key)}
                         onCheckedChange={() => onChange(toggled(picked, option.key))}
                         label={option.label}
-                        className="min-w-0 flex-1"
+                        className={cn('min-w-0 flex-1', option.isMono && 'font-mono text-[12px]')}
                         data-testid={`${testIdPrefix}-${option.key}`}
                     />
+                    {option.isWorking ? (
+                        <span role="img" aria-label="Threads working now" title="Threads working now" className="size-1.5 shrink-0 rounded-full bg-info" data-testid={`${testIdPrefix}-${option.key}-working`} />
+                    ) : null}
                     <span className="text-[12px] tabular-nums text-muted" data-testid={`${testIdPrefix}-${option.key}-count`}>{option.count}</span>
                 </div>
             ))}
@@ -57,23 +60,31 @@ export function ThreadFilterMenu({
     facets,
     sources,
     starters,
+    repos,
     onSourcesChange,
     onStartersChange,
+    onReposChange,
     viewerStarterKey,
 }: {
     facets: ThreadListFacets | null;
     sources: string[];
     starters: string[];
+    repos: string[];
     onSourcesChange: (next: string[]) => void;
     onStartersChange: (next: string[]) => void;
+    onReposChange: (next: string[]) => void;
     viewerStarterKey: string | null;
 }) {
+    const repoOptions = withPicked(
+        (facets?.repos ?? []).map((repo) => ({ key: repo.key, label: repo.key, count: repo.count, isWorking: repo.workingCount > 0 })),
+        repos,
+    ).map((option) => ({ ...option, isMono: true }));
     const sourceOptions = withPicked(facets?.sources ?? [], sources);
     const starterOptions = withPicked(
         (facets?.starters ?? []).map((starter) => ({ key: starter.key, label: starter.name, count: starter.count })),
         starters,
     ).map((option) => ({ ...option, label: starterLabel(option.key, option.label, viewerStarterKey) }));
-    const pickedCount = sources.length + starters.length;
+    const pickedCount = sources.length + starters.length + repos.length;
 
     return (
         <Popover.Root>
@@ -86,6 +97,7 @@ export function ThreadFilterMenu({
             <Popover.Portal>
                 <Popover.Positioner align="end" sideOffset={4} className="z-50 outline-none">
                     <Popover.Popup className="ui-floating max-h-[70vh] w-[260px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-card border border-hair bg-panel p-1 shadow-overlay outline-none" data-testid="thread-filter-menu">
+                        {repoOptions.length > 0 ? <Group title="Repository" options={repoOptions} picked={repos} onChange={onReposChange} testIdPrefix="thread-filter-repo" /> : null}
                         <Group title="Source" options={sourceOptions} picked={sources} onChange={onSourcesChange} testIdPrefix="thread-filter-source" />
                         <Group title="Started by" options={starterOptions} picked={starters} onChange={onStartersChange} testIdPrefix="thread-filter-starter" />
                     </Popover.Popup>

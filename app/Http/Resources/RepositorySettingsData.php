@@ -381,8 +381,10 @@ final class RepositorySettingsData
             return $projects;
         }
 
+        $currentId = $current?->id;
+
         $linkedTo = Repository::query()->whereNotNull('sentry_projects')
-            ->when($current, fn ($query, Repository $current) => $query->where('id', '!=', $current->id))
+            ->when($currentId !== null, fn ($query) => $query->where('id', '!=', $currentId))
             ->get(['name', 'sentry_projects'])
             ->flatMap(fn (Repository $other): array => array_fill_keys($other->sentry_projects ?? [], $other->name))
             ->all();

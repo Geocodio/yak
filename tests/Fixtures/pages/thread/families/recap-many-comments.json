@@ -117,8 +117,16 @@
                         "avatarUrl": null,
                         "count": 2
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/widgets",
+                        "count": 2,
+                        "workingCount": 0
+                    }
                 ]
-            }
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 1,
