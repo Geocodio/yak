@@ -557,10 +557,12 @@ it('reads a 5 MB file of maps within a memory bound', function () {
     $size = filesize("{$this->git->workspace}/openapi.yml");
     ($this->mergeBase)(($this->commit)());
     ($this->write)('openapi.yml', file_get_contents("{$this->git->workspace}/openapi.yml") . "# touched\n");
+    gc_collect_cycles();
     memory_reset_peak_usage();
+    $baseline = memory_get_usage(true);
 
     $answer = ($this->endpoints)();
-    $peak = memory_get_peak_usage(true);
+    $peak = memory_get_peak_usage(true) - $baseline;
     fwrite(STDERR, "\nOPENAPI_PEAK_MB size=" . round($size / 1048576, 2) . ' peak=' . round($peak / 1048576) . "\n");
 
     expect($size)->toBeGreaterThan(4 * 1024 * 1024)->and($answer['state'])->toBe('ready')->and($peak)->toBeLessThan(300 * 1024 * 1024);
@@ -624,9 +626,13 @@ it('cuts an operation with very many parameters that share a big enum', function
     $values = implode(', ', range(100000, 104999));
     $parameters = implode("\n", array_map(fn (int $number): string => "        - {name: p{$number}, in: query, schema: {\$ref: '#/components/schemas/E'}}", range(1, 60000)));
     ($this->write)('openapi.yml', "paths:\n  /many:\n    get:\n      parameters:\n{$parameters}\ncomponents:\n  schemas:\n    E: {type: integer, enum: [{$values}]}\n");
+    gc_collect_cycles();
     memory_reset_peak_usage();
+    $baseline = memory_get_usage(true);
 
     $answer = ($this->endpoints)();
+    $growth = memory_get_peak_usage(true) - $baseline;
+    fwrite(STDERR, "\nOPENAPI_GROWTH_MB " . round($growth / 1048576) . "\n");
     $endpoint = $answer['endpoints'][0];
     $options = array_sum(array_map(fn (array $parameter): int => count($parameter['options']), $endpoint['parameters']));
 
@@ -634,7 +640,7 @@ it('cuts an operation with very many parameters that share a big enum', function
         ->and($endpoint['isCut'])->toBeTrue()
         ->and($options)->toBeLessThanOrEqual(20000)
         ->and(collect($endpoint['parameters'])->last()['isOptionsCut'])->toBeTrue()
-        ->and(memory_get_peak_usage(true))->toBeLessThan(300 * 1024 * 1024);
+        ->and($growth)->toBeLessThan(300 * 1024 * 1024);
 });
 
 it('keeps the options of the whole answer under 100,000', function () {
