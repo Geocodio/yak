@@ -674,7 +674,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
 
             <div className="relative flex min-h-0 flex-1 lg:overflow-hidden">
                 <div
-                    className={cn('min-w-0 flex-1 flex-col bg-app lg:flex', isEmbed || shownTab === 'chat' ? 'flex' : 'hidden', !isEmbed && activeDock !== null && 'lg:w-[380px] lg:flex-none')}
+                    className={cn('min-w-0 flex-1 flex-col bg-app lg:flex', isEmbed || shownTab === 'chat' ? 'flex' : 'hidden', !isEmbed && 'lg:flex-[1_1_0px] lg:transition-[flex-grow,flex-basis] lg:duration-280 lg:ease-(--ease-out-quart) lg:motion-reduce:transition-none', !isEmbed && activeDock !== null && 'lg:flex-[0_0_380px]')}
                     data-testid="thread-conversation"
                 >
                     {brief !== null && stackParent !== null && <ChildBriefCard key={thread.id} brief={brief} parentTitle={stackParent.title} modelLabel={brief.model === null ? null : (modelLabels[brief.model] ?? brief.model)} />}
@@ -695,7 +695,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
                     {showsComposer && <ThreadComposer publicRepo={publicRepoLimits?.repo ?? null} joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
                 </div>
 
-                {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={panelProps} />}
+                {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={panelProps} onClose={() => selectDock(null)} />}
 
                 {showsChrome && <aside
                     aria-label="Overview"
@@ -704,7 +704,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
                     className={cn(
                         'w-full shrink-0 flex-col bg-app',
                         phoneTab === 'overview' ? 'flex' : 'hidden',
-                        'lg:flex lg:overflow-hidden lg:transition-[width,opacity,transform,box-shadow] lg:duration-200 lg:ease-out lg:motion-reduce:transition-none',
+                        'lg:flex lg:overflow-hidden lg:transition-[width,opacity,transform,box-shadow] lg:duration-280 lg:ease-(--ease-out-quart) lg:motion-reduce:transition-none',
                         isOverlayRail
                             ? 'lg:absolute lg:inset-y-0 lg:right-0 lg:z-20 lg:w-[312px]'
                             : isRailOpen
