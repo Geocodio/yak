@@ -380,7 +380,7 @@ test.describe('the Sentry alerts and policy of a repository', () => {
         await expect(page.getByText('Default: error and above, 5 events in 1 day.')).toBeVisible();
         await expect(page.getByTestId('sentry-started-today')).toHaveText('2 started today.');
 
-        await page.getByRole('radio', { name: 'Custom' }).click();
+        await page.getByTestId('sentry-threshold').getByRole('radio', { name: 'Custom' }).click();
         const events = page.getByLabel('Events before a thread starts');
         await events.fill('20');
         await events.press('Enter');
@@ -390,7 +390,7 @@ test.describe('the Sentry alerts and policy of a repository', () => {
         await page.getByRole('option', { name: '1 hour' }).click();
         expect((await yak.waitForSent('PATCH', '/repos/acme/site', 2)).body).toEqual({ sentry_policy: { window: '1h' } });
 
-        await page.getByRole('radio', { name: 'Use defaults' }).click();
+        await page.getByTestId('sentry-threshold').getByRole('radio', { name: 'Use defaults' }).click();
         expect((await yak.waitForSent('PATCH', '/repos/acme/site', 3)).body).toEqual({ sentry_policy: { minimumLevel: null, eventCount: null, window: null } });
     });
 
