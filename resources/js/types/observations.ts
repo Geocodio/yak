@@ -15,12 +15,29 @@ export type ObservationThread = {
     finishedAt: string | null;
 };
 
+/** The short line under the row that opened a thread, for each time Yak found the same thing again and took no action. */
+export type ObservationFollowUp = {
+    id: number;
+    kindLabel: string;
+    why: string;
+    createdAt: string;
+    createdTooltip: string;
+    referenceUrl: string | null;
+    sourceGroup: string;
+    sourceLabel: string;
+};
+
 export type ObservationRow = {
     id: number;
     repo: string | null;
     source: string;
     sourceLabel: string;
     sourceGroup: string;
+    /** `github_actions`, `drone` or `none` for a CI row, else null. */
+    ciSystem: string | null;
+    followUps: ObservationFollowUp[];
+    /** All the follow-ups of this row; `followUps` holds only the newest of them. */
+    followUpTotal: number;
     kind: string;
     kindLabel: string;
     outcome: 'acted' | 'declined' | string;

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Resources\ObservationData;
 use App\Models\Observation;
+use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\ObservationQuery;
 use App\Services\ObservationWeek;
@@ -63,19 +64,26 @@ class ObservationController extends Controller
      */
     private function paginated(array $filters, ObservationWeek $week): ScrollProp
     {
+        // Only the plain timeline nests rows under the thread they follow; a filter or a search shows every row by itself.
+        $foldsFollowUps = $filters['outcome'] === '' && $filters['reason'] === '' && $filters['thread'] === '' && $filters['search'] === '';
         $page = ObservationQuery::page($filters['repo'], $filters['outcome'], search: $filters['search'], narrowing: [
             'source' => $filters['source'],
             'reason' => $filters['reason'],
             'until' => $filters['until'] === '' ? null : CarbonImmutable::parse($filters['until'])->setTimezone(config('app.timezone')),
             'ids' => $filters['thread'] === '' ? null : $week->idsWithThread($filters['thread']),
+            'foldFollowUps' => $foldsFollowUps,
         ]);
 
+        $followUps = $foldsFollowUps ? ObservationQuery::followUps($page->getCollection()) : [];
+        $shown = $page->getCollection()->concat(collect($followUps)->pluck('rows')->flatten(1));
+
         /** @var array<int, int> $taskIds */
-        $taskIds = $page->getCollection()->pluck('yak_task_id')->filter()->unique()->values()->all();
+        $taskIds = $shown->pluck('yak_task_id')->filter()->unique()->values()->all();
         $tasks = $taskIds === [] ? [] : YakTask::query()->whereIn('id', $taskIds)->with(['thread' => fn ($thread) => $thread->withoutGlobalScopes()])->get()->keyBy('id')->all();
         $taskUrls = TaskPageUrl::forVisibleTaskIds($taskIds);
-        $previewBranches = ObservationStory::previewBranches($page->getCollection());
-        $mapped = $page->through(fn (Observation $observation): array => ObservationData::from($observation, $tasks, $taskUrls, $previewBranches));
+        $previewBranches = ObservationStory::previewBranches($shown);
+        $ciSystems = Repository::query()->whereIn('slug', $shown->pluck('repo')->filter()->unique())->pluck('ci_system', 'slug')->all();
+        $mapped = $page->through(fn (Observation $observation): array => ObservationData::from($observation, $tasks, $taskUrls, $previewBranches, $ciSystems, $followUps[$observation->id] ?? null));
 
         return Inertia::scroll($mapped)->matchOn('data.id');
     }
