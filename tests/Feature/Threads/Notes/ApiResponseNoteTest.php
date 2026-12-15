@@ -147,3 +147,18 @@ it('never becomes outdated because a newer response exists, and keeps its respon
     expect(ThreadNote::query()->sole()->state)->toBe(NoteState::Ready)
         ->and(ThreadApiResponse::query()->where('public_id', $response->public_id)->exists())->toBeTrue();
 });
+
+it('accepts a response of a sub-thread, and refuses an unrelated thread and the parent from the sub-thread', function () {
+    [$thread, $priya] = appNotesWorld();
+    $child = Thread::factory()->create(['parent_thread_id' => $thread->id, 'root_thread_id' => $thread->id, 'repo' => $thread->repo, 'created_by_user_id' => $priya->id, 'owner_user_id' => $priya->id, 'visibility' => 'team']);
+    $ofChild = apiResponseFor($child);
+    $ofParent = apiResponseFor($thread);
+    [$stranger] = threadWithTask();
+
+    postNote($thread, $priya, apiResponseNotePayload($ofChild))->assertCreated();
+    postNote($thread, $priya, apiResponseNotePayload(apiResponseFor($stranger)))->assertUnprocessable()->assertJsonValidationErrors('anchor.responseId');
+    postNote($child, $priya, apiResponseNotePayload($ofParent))->assertUnprocessable()->assertJsonValidationErrors('anchor.responseId');
+
+    expect(ThreadNote::query()->count())->toBe(1)
+        ->and(ThreadNote::query()->sole()->apiResponseAnchor()['responseId'])->toBe($ofChild->public_id);
+});

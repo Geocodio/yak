@@ -189,7 +189,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     // Without a repository there is no app to run: the panel is for the pages that Yak shares.
     const isEmpty = !hasRepository && selected.kind === 'app';
     // The Requests view only reads: it never wakes the sandbox or keeps it awake. A send does that on the server.
-    const isRequestsShown = view === 'requests' && selected.kind === 'app' && !isEmpty;
+    const isRequestsShown = view === 'requests' && (selected.kind === 'app' || selected.kind === 'thread') && !isEmpty;
     const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, initial, selected.kind !== 'file' && !isEmpty && !isRequestsShown);
     const [path, setPath] = useState(app?.path ?? '/');
     const [device, setDevice] = useState<DeviceWidth>('desktop');
@@ -218,7 +218,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
             picker={picker}
             apps={apps.length >= 2 ? <AppSwitcher apps={apps} selectedName={app?.name ?? ''} onSelect={chooseApp} /> : null}
             following={follow === null ? null : <FollowChip person={follow.person} onStop={follow.onStop} />}
-            viewSwitch={selected.kind === 'app' && !isEmpty ? <ViewSwitch view={view} onChange={chooseView} /> : null}
+            viewSwitch={(selected.kind === 'app' && !isEmpty) || selected.kind === 'thread' ? <ViewSwitch view={view} onChange={chooseView} /> : null}
             isRequestsShown={isRequestsShown}
             host={host}
             path={path}

@@ -84,7 +84,7 @@ class StoreThreadNoteRequest extends FormRequest
     }
 
     /**
-     * A finished response of this thread's own API requests, named by its public id.
+     * A finished response of this thread's API requests or of one of its sub-threads, named by its public id.
      *
      * @return array<string, array<int, mixed>>
      */
@@ -93,7 +93,7 @@ class StoreThreadNoteRequest extends FormRequest
         return [
             'anchor.responseId' => ['required', 'string', 'max:20', function (string $attribute, mixed $value, Closure $fail): void {
                 $thread = $this->route('thread');
-                $response = $thread instanceof Thread && is_string($value) ? ThreadApiResponse::query()->where('thread_id', $thread->id)->where('public_id', $value)->first(['state']) : null;
+                $response = $thread instanceof Thread && is_string($value) ? ThreadApiResponse::query()->whereIn('thread_id', $thread->idsWithSubThreads())->where('public_id', $value)->first(['state']) : null;
 
                 if ($response === null || ! $response->state->isFinal()) {
                     $fail('This response is not a finished response of this thread.');

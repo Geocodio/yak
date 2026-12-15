@@ -114,3 +114,27 @@ test('a note in the conversation opens its response in Requests', async ({ yak, 
     await expect(page.getByTestId('api-requests-view')).toBeVisible();
     await expect(item(page, 'apireq03')).toHaveAttribute('aria-current', 'true');
 });
+
+test('a note on the response of a sub-thread is added from the parent page', async ({ yak, page }) => {
+    answerNotes(yak);
+    await yak.open('thread/api-requests', (props) => {
+        const own = props.thread.preview.targets[0];
+        props.thread.preview.targets.push({ ...structuredClone(own), threadId: 'thread02', title: 'Try a second take', kind: 'implement' });
+    }, previewTab);
+    for (const path of Object.keys(yak.answers).filter((key) => key.startsWith('/threads/thread01/api-'))) {
+        yak.answers[path.replace('/threads/thread01/', '/threads/thread02/')] = structuredClone(yak.answers[path]);
+    }
+    await page.getByTestId('preview-target-picker').click();
+    await page.getByTestId('preview-target-menu').getByText('Try a second take').click();
+    await page.getByTestId('preview-view-requests').click();
+    await item(page, 'apireq01').click();
+    await expect(page.getByTestId('api-response-status')).toBeVisible();
+
+    await page.getByTestId('api-response-add-note').click();
+    await page.getByTestId('note-editor-body').fill('Same question on the second take.');
+    await page.getByTestId('note-editor-save').click();
+
+    const sent = await yak.waitForSent('POST', notesPath);
+    expect(sent.body).toEqual({ surface: 'api_response', body: 'Same question on the second take.', anchor: { responseId: 'apireq01r' } });
+    await expect(page.getByTestId('notes-tray')).toContainText('1 note for Yak');
+});
