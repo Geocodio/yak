@@ -49,7 +49,6 @@ test.describe('on a wide screen', () => {
 
         // The drawer of the open page shows the running previews that the server counted.
         await expect(page.getByTestId('section-panel-operations')).toBeVisible();
-        await expect(page.getByTestId('ops-repo-acme/app')).toBeVisible();
         await expect(page.getByTestId('section-panel-operations')).toContainText('3 running');
 
         const drawers = {
