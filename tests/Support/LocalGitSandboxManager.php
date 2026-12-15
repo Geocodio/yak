@@ -80,7 +80,7 @@ class LocalGitSandboxManager extends FakeSandboxManager
 
     public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
     {
-        parent::exec($thread, $command, $stdin, $env);
+        parent::exec($thread, $command, $stdin, $env, $timeout);
 
         // Commands fed through stdin write outside the workspace (the environment note); they are recorded, not run.
         if ($stdin !== null) {

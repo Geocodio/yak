@@ -33,16 +33,17 @@ use Throwable;
  * any kind ends as a sentence on the row, never as an exception that a log or the failed jobs table could print.
  *
  * Time budget of one run: the job may take 340 seconds (the worker allows 360). A request gets the limit of its
- * sender, 300 seconds for a person and 100 for Claude, but never more than what is left of the 340 after making the
- * test key and a reserve of 40 seconds for the calls around curl. A key that exists costs one read; a key that is
+ * sender, 300 seconds for a person and 100 for Claude, but never more than what is left of the 340 after the steps
+ * before curl and a reserve of 40 seconds for the calls around curl. A key that exists costs one read; a key that is
  * made can cost up to about 215 seconds (a read of 20, a wait for the lock of 90, a second read of 20, the command
- * with 65 including the host's reserve of 5, and a store of 20). The code fingerprint comes after the key and may
- * take up to 35 seconds (10 waiting for another fingerprint of the thread, 20 for its own work and 5 of the host's
- * reserve: `CodeFingerprint::LOCK_WAIT_SECONDS` and `TIMEOUT_SECONDS`), which count in the 340 like the key does. A
- * failure or a timeout of the fingerprint gives no value, the response keeps none, and the request goes on. A
- * person's request has its 300 seconds when no key was made and the fingerprint was quick, and the sentence for a
- * timeout names the seconds that were used. A worker that is killed leaves the row to the sweep, which ends rows
- * that are still sending after 400 seconds.
+ * with 65 including the host's reserve of 5, and a store of 20). Reading every stored key to redact the answer
+ * follows and may take up to 20 seconds more. The code fingerprint comes next and may take up to 35 seconds (10
+ * waiting for another fingerprint of the thread, 20 for its own work and 5 of the host's reserve:
+ * `CodeFingerprint::LOCK_WAIT_SECONDS` and `TIMEOUT_SECONDS`). The worst case before curl is 270 seconds, which
+ * leaves a person's request 30 seconds. A failure or a timeout of the fingerprint gives no value, the response
+ * keeps none, and the request goes on. A person's request has its 300 seconds when no key was made and the
+ * fingerprint was quick, and the sentence for a timeout names the seconds that were used. A worker that is killed
+ * leaves the row to the sweep, which ends rows that are still sending after 400 seconds.
  */
 class SendApiRequestJob implements ShouldQueue
 {

@@ -36,7 +36,8 @@ class ThreadPreviewManifestReader
         return ThreadPreviewManifestResult::found(PreviewManifest::fromArray($parsed['data']));
     }
 
-    private function workspacePath(Thread $thread): string
+    /** The primary repository's checkout inside the sandbox, without a trailing slash. */
+    public function workspacePath(Thread $thread): string
     {
         $path = $thread->primaryRepository()->value('sandbox_path')
             ?? (string) config('yak.sandbox.workspace_path', '/workspace');

@@ -806,6 +806,14 @@ class Thread extends Model
     }
 
     /**
+     * @return HasMany<ThreadApiResponse, $this>
+     */
+    public function apiResponses(): HasMany
+    {
+        return $this->hasMany(ThreadApiResponse::class);
+    }
+
+    /**
      * @return HasMany<ThreadConnectionRequest, $this>
      */
     public function connectionRequests(): HasMany
