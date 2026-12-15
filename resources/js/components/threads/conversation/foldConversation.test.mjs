@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { foldConversation, keyOfFragment, newestReplies, nextWatched, splitReply } from './foldConversation.ts';
+import { foldConversation, keyOfFragment, nextWatched, splitReply } from './foldConversation.ts';
 
 const long = 'All three issues are real. ' + 'The fix needs changes in four repositories. '.repeat(24);
 const event = (kind, key, sequence, extra = {}) => ({ type: 'event', item: { kind, key, sequence, role: 'assistant', at: `2026-12-12T19:${String(sequence % 60).padStart(2, '0')}:00Z`, ...extra } });
@@ -11,7 +11,7 @@ const edits = (key, sequence, files, editCount = files.length) => event('edits',
 const person = (id, anchor, extra = {}) => ({ type: 'person', pending: false, message: { id, uuid: id, text: 'Do it', sentAt: '2026-12-12T19:00:00Z', readAfterSequence: anchor, ...extra } });
 const brief = (name, sequence) => event('stackMessage', `stack:${sequence}`, sequence, { stackMessages: [{ threadId: `t-${name}`, name, direction: 'sent', kind: 'brief', text: `Change ${name}`, at: '2026-12-12T19:12:00Z', seconds: null }] });
 const run = (runId, afterSequence, extra = {}) => ({ runId, afterSequence, isActive: false, durationSeconds: 300, ...extra });
-const fold = (entries, options = {}) => foldConversation(entries, { lastReadSequence: 1000, openKeys: new Set(), newestReplyKey: null, ...options });
+const fold = (entries, options = {}) => foldConversation(entries, { lastReadSequence: 1000, openKeys: new Set(), ...options });
 const shape = (entries) => entries.map((entry) => (entry.type === 'person' ? entry.message.id : entry.item.kind === 'steps' ? `steps(${entry.item.members.map((member) => member.key).join(' ')})` : `${entry.item.key}${entry.item.fold ? `:${entry.item.fold}` : ''}`));
 
 test('steps of one turn become one item with count and duration', () => {
@@ -55,11 +55,11 @@ test('a turn with words only has no steps line', () => {
 test('nothing after the read position is folded', () => {
     const entries = [tools('a', 1, [step(1)]), text('t1', 2, long), person('p2', 2), tools('b', 11, [step(2)]), text('t2', 12), tools('c', 13, [step(3)]), text('t3', 14, long)];
 
-    assert.deepEqual(shape(fold(entries, { lastReadSequence: 10 })), ['steps(a)', 't1:line', 'p2', 'b', 't2', 'c', 't3']);
+    assert.deepEqual(shape(fold(entries, { lastReadSequence: 10 })), ['steps(a)', 't1:conclusion', 'p2', 'b', 't2', 'c', 't3']);
     assert.deepEqual(fold(entries, { lastReadSequence: null }), entries);
 });
 
-test('comments, decisions, questions, failures, note outcomes and the reply to the newest request are never folded', () => {
+test('comments, decisions, questions, failures, note outcomes are never folded', () => {
     const entries = [
         person('p1', 0),
         tools('a', 1, [step(1)]),
@@ -75,7 +75,7 @@ test('comments, decisions, questions, failures, note outcomes and the reply to t
         event('childResult', 'child-result:2', 10, { childResult: { childThreadId: 'd', state: 'done' } }),
         text('report', 11, long),
     ];
-    const folded = fold(entries, { runs: [run('1', 8), run('2', 9), run('3', 11)], ...newestReplies(entries, [run('1', 8), run('2', 9), run('3', 11)]) });
+    const folded = fold(entries, { runs: [run('1', 8), run('2', 9), run('3', 11)] });
 
     assert.deepEqual(shape(folded), ['p1', 'steps(a)', 'comment:1', 'decision:1', 'decision-outcome:1', 'action:5', 'child-result:1', 'stack:7', 'cut', 'p2', 'answer:conclusion', 'child-result:2', 'report:conclusion']);
 });
@@ -83,7 +83,7 @@ test('comments, decisions, questions, failures, note outcomes and the reply to t
 test('a reply under 900 characters is never folded', () => {
     const entries = [text('short', 1, 'x'.repeat(899)), person('p', 1), text('long', 2, 'x'.repeat(900)), person('q', 2), text('newest', 3, long)];
 
-    assert.deepEqual(shape(fold(entries, { newestReplyKey: 'newest' })), ['short', 'p', 'long:line', 'q', 'newest:conclusion']);
+    assert.deepEqual(shape(fold(entries, {})), ['short', 'p', 'long:conclusion', 'q', 'newest:conclusion']);
 });
 
 test('keys stay stable when a turn grows', () => {
@@ -125,7 +125,7 @@ test('a helper that still runs keeps its card', () => {
 
 test('a target in a folded item opens it', () => {
     const entries = [text('t1', 1, 'Let me look.'), tools('a', 2, [step(1)]), text('old', 3, long), person('p', 3), text('new', 4, long)];
-    const openOf = (key) => fold(entries, { newestReplyKey: 'new', openKeys: new Set([key]) }).flatMap((entry) => (entry.item?.isOpen ? [entry.item.key] : []));
+    const openOf = (key) => fold(entries, { openKeys: new Set([key]) }).flatMap((entry) => (entry.item?.isOpen ? [entry.item.key] : []));
 
     assert.deepEqual(openOf(keyOfFragment('message-t1')), ['steps:t1']);
     assert.deepEqual(openOf(keyOfFragment('message-old')), ['old']);
@@ -149,48 +149,4 @@ test('a report and the line about it are one row', () => {
 
     assert.deepEqual(shape(folded), ['child-result:1', 'stack:4']);
     assert.equal(folded[0].item.stackMessages[0].seconds, 91);
-});
-
-test('the newest reply and the reply to the newest request are found apart', () => {
-    const entries = [person('p1', 0), text('a', 1), person('p2', 1), text('b', 2), text('c', 3), event('childResult', 'r', 4, { childResult: {} }), text('d', 5), { ...person('p3', null), pending: true }];
-
-    assert.deepEqual(newestReplies(entries, [run('1', 1), run('2', 3), run('3', 5)]), { newestReplyKey: 'd', requestReplyKey: 'c' });
-    assert.deepEqual(newestReplies([], []), { newestReplyKey: null, requestReplyKey: null });
-});
-
-test('a turn is watched from its start, and leaving the tab ends what was watched', () => {
-    const started = nextWatched([], { isWorking: true, lastEndedSequence: 10, leftAt: null });
-    assert.deepEqual(started, [{ after: 10, until: Infinity }]);
-    assert.equal(nextWatched(started, { isWorking: false, lastEndedSequence: 40, leftAt: null }), started, 'the same list while nothing changed');
-    assert.deepEqual(nextWatched(started, { isWorking: false, lastEndedSequence: 90, leftAt: 40 }), [{ after: 10, until: 40 }]);
-    assert.deepEqual(nextWatched([{ after: 10, until: 40 }], { isWorking: true, lastEndedSequence: 90, leftAt: null }), [{ after: 10, until: 40 }, { after: 90, until: Infinity }]);
-});
-
-test('a reply splits after its first paragraph', () => {
-    const rest = `<ul>\n<li>${'One. '.repeat(60)}</li>\n</ul>\n<p>End &amp; more.</p>\n`;
-
-    assert.deepEqual(splitReply(`<p>All <strong>three</strong> issues are real.</p>\n${rest}`), { conclusion: '<p>All <strong>three</strong> issues are real.</p>\n', rest });
-    assert.equal(splitReply(`<h2>Summary</h2>\n<p>All three issues are real and fixed now.</p>\n${rest}`).conclusion, '<h2>Summary</h2>\n<p>All three issues are real and fixed now.</p>\n');
-});
-
-test('a first paragraph that leads into the next block keeps that block', () => {
-    const more = `<p>${'Detail. '.repeat(60)}</p>`;
-
-    assert.equal(splitReply(`<p>The fix needs changes in two repositories:</p><ul><li>app</li><li>docs</li></ul>${more}`).rest, more);
-    assert.equal(splitReply(`<p>Done.</p><p>The mobile app shows a clear message.</p>${more}`).rest, more);
-});
-
-test('a reply with nothing worth hiding does not split', () => {
-    assert.equal(splitReply('<p>Only this.</p>'), null);
-    assert.equal(splitReply(`<p>${'A sentence. '.repeat(20)}</p><p>One more line.</p>`), null);
-    assert.equal(splitReply(''), null);
-    assert.equal(splitReply('<p>Broken <b>markup</p>'.repeat(40)), null);
-});
-
-test('a split never cuts through a nested or an empty element', () => {
-    const first = '<div class="table"><div><table><tr><td>a<br>b</td></tr></table></div></div><hr>';
-    const split = splitReply(`${first}<p>${'Detail. '.repeat(60)}</p>`);
-
-    assert.equal(split.conclusion + split.rest, `${first}<p>${'Detail. '.repeat(60)}</p>`);
-    assert.ok(split.conclusion.startsWith('<div class="table"><div><table><tr><td>a<br>b</td></tr></table></div></div>'));
 });

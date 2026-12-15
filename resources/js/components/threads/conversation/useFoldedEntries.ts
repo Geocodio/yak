@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { decodeFragment, openingFragment } from '@/lib/initialFragment';
 import { agentCardId, isRunning, type AgentRowData } from '@/threads/panels/agents/agentsState';
 import type { ThreadRunSummary } from '@/types/threads';
-import { foldConversation, keyOfFragment, newestReplies, nextWatched, type WatchedRange } from './foldConversation';
+import { foldConversation, keyOfFragment, nextWatched, type WatchedRange } from './foldConversation';
 import type { ConversationEntry } from './mergeConversation';
 
 type Visit = {
@@ -10,33 +10,27 @@ type Visit = {
     lastReadSequence: number | null;
     watched: WatchedRange[];
     leftAt: number | null;
-    replies: ReturnType<typeof newestReplies> | null;
     openKeys: ReadonlySet<string>;
     /** Helpers that ran in this visit; their cards stay, so a card never goes away under its reader. */
     helperKeys: ReadonlySet<string>;
 };
 
 /**
- * The conversation as this visit folds it. The read position, the newest reply and what the person opened are kept for
- * the visit, so nothing folds or opens by itself while somebody reads. `isSettled` is true once the stored events are
- * loaded; `leftAt` is where the person was when they left the tab, when the page marks what came since.
+ * The conversation as this visit folds it. The read position and what the person opened are kept for
+ * the visit, so nothing folds or opens by itself while somebody reads. `leftAt` is where the person was when they left the tab, when the page marks what came since.
  */
-export function useFoldedEntries({ threadId, entries, runs, isWorking, lastReadSequence, leftAt, isSettled, helpers }: { threadId: string; entries: ConversationEntry[]; runs: ThreadRunSummary[]; isWorking: boolean; lastReadSequence: number | null; leftAt: number | null; isSettled: boolean; helpers: ReadonlyArray<AgentRowData> }): { entries: ConversationEntry[]; toggle: (key: string) => void } {
+export function useFoldedEntries({ threadId, entries, runs, isWorking, lastReadSequence, leftAt, helpers }: { threadId: string; entries: ConversationEntry[]; runs: ThreadRunSummary[]; isWorking: boolean; lastReadSequence: number | null; leftAt: number | null; helpers: ReadonlyArray<AgentRowData> }): { entries: ConversationEntry[]; toggle: (key: string) => void } {
     const visit = useRef<Visit | null>(null);
     const [, rerender] = useState(0);
 
     if (visit.current === null || visit.current.threadId !== threadId) {
-        visit.current = { threadId, lastReadSequence, watched: [], leftAt, replies: null, openKeys: new Set(), helperKeys: new Set() };
+        visit.current = { threadId, lastReadSequence, watched: [], leftAt, openKeys: new Set(), helperKeys: new Set() };
     }
 
     const current = visit.current;
     const lastEndedSequence = runs.reduce((last, run) => (run.isActive ? last : Math.max(last, run.afterSequence)), 0);
     current.watched = nextWatched(current.watched, { isWorking, lastEndedSequence, leftAt: leftAt === current.leftAt ? null : leftAt });
     current.leftAt = leftAt;
-
-    if (isSettled && current.replies === null && entries.length > 0) {
-        current.replies = newestReplies(entries, runs);
-    }
 
     const rows = new Map(helpers.map((helper) => [helper.toolUseId, helper]));
     const started = entries.flatMap((entry) => {
@@ -78,10 +72,10 @@ export function useFoldedEntries({ threadId, entries, runs, isWorking, lastReadS
         return () => window.removeEventListener('hashchange', onHashChange);
     }, [threadId, helpers.length, open]);
 
-    const { watched, openKeys, replies, helperKeys } = current;
+    const { watched, openKeys, helperKeys } = current;
     const folded = useMemo(
-        () => foldConversation(entries, { lastReadSequence: current.lastReadSequence, openKeys, ...(replies ?? newestReplies(entries, runs)), runs, watched, isWorking, keepShown: helperKeys }),
-        [entries, current, openKeys, replies, runs, watched, isWorking, helperKeys],
+        () => foldConversation(entries, { lastReadSequence: current.lastReadSequence, openKeys, runs, watched, isWorking, keepShown: helperKeys }),
+        [entries, current, openKeys, runs, watched, isWorking, helperKeys],
     );
     const foldedRef = useRef(folded);
     foldedRef.current = folded;
