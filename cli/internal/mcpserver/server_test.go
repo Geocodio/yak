@@ -1,11 +1,14 @@
 package mcpserver
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,8 +27,13 @@ func rig(t *testing.T) (*fakeyak.Server, *api.Client) {
 
 func relay(t *testing.T, client *api.Client, input ...string) []map[string]any {
 	t.Helper()
+	return relayWith(t, func() *api.Client { return client }, input...)
+}
+
+func relayWith(t *testing.T, clientFor func() *api.Client, input ...string) []map[string]any {
+	t.Helper()
 	var out bytes.Buffer
-	if err := Relay(context.Background(), client, strings.NewReader(strings.Join(input, "\n")+"\n"), &out); err != nil {
+	if err := Relay(context.Background(), clientFor, strings.NewReader(strings.Join(input, "\n")+"\n"), &out); err != nil {
 		t.Fatal(err)
 	}
 	var replies []map[string]any
@@ -161,12 +169,12 @@ func TestDroppedConnectionGivesUnreachableSentence(t *testing.T) {
 func TestCallThatTimesOutIsSentOnce(t *testing.T) {
 	srv, client := rig(t)
 	client.TimeoutFor = func(string, int) time.Duration { return 100 * time.Millisecond }
-	attempts := 0
-	srv.OnRequest = func(*http.Request) { attempts++ }
+	var attempts atomic.Int32
+	srv.OnRequest = func(*http.Request) { attempts.Add(1) }
 	srv.InjectFault(fakeyak.Fault{Match: "/mcp", Kind: fakeyak.FaultStall, Times: 10})
 	r := relay(t, client, callLine)
-	if attempts != 1 || localText(t, r[0]) != UnreachableText {
-		t.Fatalf("%d attempts, %v", attempts, r)
+	if attempts.Load() != 1 || localText(t, r[0]) != UnreachableText {
+		t.Fatalf("%d attempts, %v", attempts.Load(), r)
 	}
 }
 
@@ -175,5 +183,71 @@ func TestParseErrorAndLongLine(t *testing.T) {
 	r := relay(t, client, `not json`, strings.Repeat("a", MaxLineBytes+10))
 	if len(r) != 2 || r[0]["error"].(map[string]any)["code"].(float64) != -32700 || r[1]["error"].(map[string]any)["code"].(float64) != -32600 {
 		t.Fatal(r)
+	}
+}
+
+func TestMCPPathGetsSixtySecondTimeout(t *testing.T) {
+	if got := api.New("http://yak.test", "", nil, "").TimeoutFor("/mcp", 100); got < 60*time.Second {
+		t.Fatal(got)
+	}
+}
+
+func TestFailedNotificationWithJSONRPCBodyGetsNoReply(t *testing.T) {
+	hc := &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 400, Header: http.Header{}, Body: bodyOf(`{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"bad"}}`)}, nil
+	})}
+	if r := relay(t, api.New("http://yak.test", "tok", hc, "yak-cli/test"), notifyLine); len(r) != 0 {
+		t.Fatal(r)
+	}
+}
+
+func TestExpiredSessionIsForgotten(t *testing.T) {
+	_, client := rig(t)
+	calls := 0
+	var sessions []string
+	client.HTTP = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		calls++
+		sessions = append(sessions, r.Header.Get("Mcp-Session-Id"))
+		if calls == 2 {
+			return &http.Response{StatusCode: 404, Header: http.Header{}, Body: bodyOf(`{"error":"not_found"}`)}, nil
+		}
+		return http.DefaultTransport.RoundTrip(r)
+	})}
+	relay(t, client, initializeLine, listLine, callLine)
+	if len(sessions) != 3 || sessions[1] != fakeyak.MCPSessionID || sessions[2] != "" {
+		t.Fatalf("%q", sessions)
+	}
+}
+
+func TestSignInMidSessionIsPickedUp(t *testing.T) {
+	_, client := rig(t)
+	var signedIn atomic.Bool
+	clientFor := func() *api.Client {
+		if signedIn.Load() {
+			return client
+		}
+		return nil
+	}
+	pipeIn, pipeOut := io.Pipe()
+	outReader, outWriter := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		err := Relay(context.Background(), clientFor, pipeIn, outWriter)
+		outWriter.Close()
+		done <- err
+	}()
+	lines := bufio.NewScanner(outReader)
+	io.WriteString(pipeOut, listLine+"\n")
+	if !lines.Scan() || !strings.Contains(lines.Text(), "Sign in to Yak") {
+		t.Fatal(lines.Text())
+	}
+	signedIn.Store(true)
+	io.WriteString(pipeOut, listLine+"\n")
+	if !lines.Scan() || !strings.Contains(lines.Text(), "list_threads") {
+		t.Fatal(lines.Text())
+	}
+	pipeOut.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }

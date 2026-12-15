@@ -49,10 +49,10 @@ func New(baseURL, token string, hc *http.Client, userAgent string) *Client {
 	}
 }
 
-// requestTimeout is max(30s, 30s + bodyBytes/16 KB/s); the complete call waits at least 60s.
+// requestTimeout is max(30s, 30s + bodyBytes/16 KB/s); the complete call and the MCP relay wait at least 60s.
 func requestTimeout(path string, bodyBytes int) time.Duration {
 	base := baseTimeout
-	if strings.HasSuffix(path, "/complete") {
+	if strings.HasSuffix(path, "/complete") || path == "/mcp" {
 		base = completeTimeout
 	}
 	return base + time.Duration(bodyBytes)*time.Second/uplinkBytesPerSecond

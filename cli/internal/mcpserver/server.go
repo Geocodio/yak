@@ -76,7 +76,7 @@ func fail(id json.RawMessage, code int, message string) *response {
 
 // Relay reads newline-delimited JSON-RPC from in and posts each line to Yak's MCP endpoint, writing the answers
 // to out until in ends. A nil client means nobody is signed in. A request is posted once, never repeated.
-func Relay(ctx context.Context, client *api.Client, in io.Reader, out io.Writer) error {
+func Relay(ctx context.Context, clientFor func() *api.Client, in io.Reader, out io.Writer) error {
 	r := bufio.NewReaderSize(in, 64*1024)
 	enc := json.NewEncoder(out)
 	sessionID := ""
@@ -97,7 +97,7 @@ func Relay(ctx context.Context, client *api.Client, in io.Reader, out io.Writer)
 			case tooLong:
 				werr = enc.Encode(fail(nil, -32600, "Request is too long."))
 			default:
-				werr = relayLine(ctx, client, line, &sessionID, emit, enc)
+				werr = relayLine(ctx, clientFor(), line, &sessionID, emit, enc)
 			}
 			if werr != nil {
 				return werr
@@ -130,8 +130,14 @@ func relayLine(ctx context.Context, client *api.Client, line []byte, sessionID *
 			return ctx.Err()
 		}
 		if e, ok := api.AsError(err); ok && e.Body["jsonrpc"] != nil {
+			if len(req.ID) == 0 {
+				return nil
+			}
 			raw, _ := json.Marshal(e.Body)
 			return emit(raw)
+		}
+		if e, ok := api.AsError(err); ok && e.Status == http.StatusNotFound {
+			*sessionID = ""
 		}
 		return answerLocally(enc, req, sentenceFor(err))
 	}
