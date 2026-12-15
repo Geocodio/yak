@@ -3,6 +3,7 @@
 use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\LinearOauthConnection;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -17,7 +18,7 @@ use Tests\Support\InMemoryThreadEventWindow;
 require_once __DIR__ . '/../../Support/LiveQuestionHelpers.php';
 
 beforeEach(function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true, 'data' => ['agentActivityCreate' => ['success' => true]]])]);
     app()->instance(ThreadEventWindow::class, new InMemoryThreadEventWindow);
     app()->forgetInstance(ThreadEventPublisher::class);
@@ -103,7 +104,7 @@ it('answers a live question from a Linear comment and tells the session when it 
         'HTTP_Linear-Event' => 'AgentSessionEvent',
         'HTTP_Linear-Signature' => signLinearPayload($body, $secret),
         'CONTENT_TYPE' => 'application/json',
-    ])->assertSuccessful()->assertJson(['handled' => 'clarification_reply']);
+    ])->assertSuccessful()->assertWebhookJson(['handled' => 'clarification_reply']);
 
     expect(liveRunnerCommands($thread, 'decline_question')[0]['message'])->toBe('The person replied instead of picking options: Contacts first')
         ->and($task->refresh()->liveClarificationRound())->toBeNull();

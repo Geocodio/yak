@@ -20,7 +20,9 @@ import { SharedFileView } from './SharedFileView';
 import { VariantsView } from './VariantsView';
 import { showsVariantsFor, variantFiles } from '@/threads/decisions/decisionWords';
 import { TargetSwitcher } from './TargetSwitcher';
-import { addressFor, isDesktopSafari, type DeviceWidth } from './previewState';
+import { addressFor, isDesktopSafari, previewViewFor, rememberedPreviewView, rememberPreviewView, type DeviceWidth, type PreviewView } from './previewState';
+import { RequestsView } from './requests/RequestsView';
+import { ViewSwitch } from './ViewSwitch';
 import { usePreviewStatus } from './usePreviewStatus';
 import type { ThreadPreviewApp, ThreadPreviewState } from '@/types/threads';
 
@@ -73,7 +75,7 @@ function resolveApp(apps: ThreadPreviewApp[], remembered: string | null): Thread
     return reachable.find((candidate) => candidate.name === remembered) ?? reachable.find((candidate) => candidate.isDefault) ?? reachable[0] ?? apps.find((candidate) => candidate.isDefault) ?? apps[0];
 }
 
-export function PreviewPanel({ decisions, composerState, thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate, appNotes = null }: PanelProps) {
+export function PreviewPanel({ decisions, composerState, thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate, appNotes = null, apiRequestsVersion = 0, onAskYak }: PanelProps) {
     const preview = thread.preview;
     const hasRepository = !isWithoutRepository(thread);
     const docsUrl = usePage<SharedProps>().props.docs.baseUrl;
@@ -85,6 +87,12 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const selectedId = chosenId ?? (choiceFile === null ? 'app' : `file:${choiceFile.id}`);
     useEffect(() => rememberTarget(thread.id, chosenId), [thread.id, chosenId]);
     const { isLayerOn } = useMultiplayer(thread);
+    const [view, setView] = useState<PreviewView>(() => previewViewFor(typeof window === 'undefined' ? '' : window.location.search, rememberedPreviewView(thread.id)));
+    const chooseView = (next: PreviewView): void => {
+        onPersonNavigate?.();
+        setView(next);
+        rememberPreviewView(thread.id, next);
+    };
     const selected = targetFor(targets, selectedId);
     const target = preview.targets.find((candidate) => candidate.threadId === (selected.threadId ?? thread.id)) ?? preview.targets[0];
     const openNoteCounts = useMemo(() => {
@@ -104,17 +112,23 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     useEffect(() => {
         if (previewRequest !== null && previewRequest !== undefined) {
             setSelectedId(previewRequest.target);
-            if (previewRequest.target === 'app') {
-                const own = preview.targets.find((candidate) => candidate.threadId === thread.id) ?? preview.targets[0];
+            if (previewRequest.target === 'app' || previewRequest.apiRequestId !== undefined) {
+                const ownerId = previewRequest.target.startsWith('thread:') ? previewRequest.target.slice('thread:'.length) : thread.id;
+                const own = preview.targets.find((candidate) => candidate.threadId === ownerId) ?? preview.targets[0];
                 const requested = own.apps.find((candidate) => (previewRequest.app == null ? candidate.isDefault : candidate.name === previewRequest.app));
 
-                if (requested !== undefined && requested.url !== null) {
+                // Requests need no running app: the request's own app is selected even when it has no URL.
+                if (requested !== undefined && (requested.url !== null || previewRequest.apiRequestId !== undefined)) {
                     rememberApp(own.threadId, requested.name);
                     setChosenApps((chosen) => ({ ...chosen, [own.threadId]: requested.name }));
                 }
             }
             if (previewRequest.path !== undefined && previewRequest.path !== null) {
                 setPath(previewRequest.path);
+            }
+            if (previewRequest.apiRequestId !== undefined) {
+                setView('requests');
+                rememberPreviewView(thread.id, 'requests');
             }
         }
     }, [previewRequest?.id]);
@@ -176,7 +190,9 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const initial = useMemo(() => ({ state: target.state as ThreadPreviewState, url: target.url }), [target.state, target.url]);
     // Without a repository there is no app to run: the panel is for the pages that Yak shares.
     const isEmpty = !hasRepository && selected.kind === 'app';
-    const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, initial, selected.kind !== 'file' && !isEmpty);
+    // The Requests view only reads: it never wakes the sandbox or keeps it awake. A send does that on the server.
+    const isRequestsShown = view === 'requests' && (selected.kind === 'app' || selected.kind === 'thread') && !isEmpty;
+    const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, initial, selected.kind !== 'file' && !isEmpty && !isRequestsShown);
     const [path, setPath] = useState(app?.path ?? '/');
     const [device, setDevice] = useState<DeviceWidth>('desktop');
     const [reloadKey, setReloadKey] = useState(0);
@@ -204,6 +220,8 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
             picker={picker}
             apps={apps.length >= 2 ? <AppSwitcher apps={apps} selectedName={app?.name ?? ''} onSelect={chooseApp} /> : null}
             following={follow === null ? null : <FollowChip person={follow.person} onStop={follow.onStop} />}
+            viewSwitch={(selected.kind === 'app' && !isEmpty) || selected.kind === 'thread' ? <ViewSwitch view={view} onChange={chooseView} /> : null}
+            isRequestsShown={isRequestsShown}
             host={host}
             path={path}
             onPathChange={setPath}
@@ -254,6 +272,25 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                 />
             ) : isEmpty ? (
                 <PreviewCard testId="preview-empty" icon={<FileText size={17} aria-hidden="true" />} title="No page yet" subtitle="Pages that Yak shares here open in this panel." />
+            ) : isRequestsShown ? (
+                <>
+                    {toolbarFor({})}
+                    <RequestsView
+                        key={`${target.threadId}:${app?.name ?? 'default'}`}
+                        thread={thread}
+                        targetThreadId={target.threadId}
+                        canDrive={canDrive}
+                        notes={notes}
+                        openRequestId={previewRequest?.target === selected.id ? (previewRequest.apiRequestId ?? null) : null}
+                        openResponseId={previewRequest?.target === selected.id ? (previewRequest.apiResponseId ?? null) : null}
+                        openCompareWithId={previewRequest?.target === selected.id ? (previewRequest.apiCompareWithId ?? null) : null}
+                        openToken={previewRequest?.id ?? 0}
+                        onAskYak={onAskYak}
+                        follow={follow}
+                        appName={app?.name ?? 'default'}
+                        version={apiRequestsVersion}
+                    />
+                </>
             ) : (
                 <>
             <ReportSpot spot={isReady && address !== null && !useFallback ? { target: selected.id, path } : null} />

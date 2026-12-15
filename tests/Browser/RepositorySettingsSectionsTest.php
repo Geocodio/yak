@@ -1,17 +1,19 @@
 <?php
 
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Remote\RemoteRead;
 use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\Cache;
 
 it('adds a repository from the list, sees its setup, and saves a change on General, and saves a change with the save bar', function () {
-    Bus::fake();
+    // The .yak/ files are a background read; it runs, and the reload below stands in for the broadcast that tells the page.
+    Bus::fake()->except(RefreshRemoteReadJob::class);
     fakeYakFiles([]);
     $this->actingAs(User::factory()->create());
 
     config(['yak.channels.github.installation_id' => 42]);
-    Cache::put('github-installation-repos', [['id' => 7, 'full_name' => 'acme/widget-shop', 'name' => 'Widget Shop', 'description' => null, 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/widget-shop.git', 'pushed_at' => now()->subDay()->toIso8601String(), 'private' => true, 'language' => 'PHP', 'archived' => false]], 300);
+    RemoteRead::put('github-installation-repos:42', [['id' => 7, 'full_name' => 'acme/widget-shop', 'name' => 'Widget Shop', 'description' => null, 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/widget-shop.git', 'pushed_at' => now()->subDay()->toIso8601String(), 'private' => true, 'language' => 'PHP', 'archived' => false]]);
 
     visit('/repos/create')
         ->assertSee('Widget Shop')
@@ -24,6 +26,9 @@ it('adds a repository from the list, sees its setup, and saves a change on Gener
 
     $page = visit('/repos/acme/widget-shop/edit')
         ->assertSee('Identity')
+        // Saving waits for the .yak/ files, which can lock a field.
+        ->assertSee('Reading .yak/ from main')
+        ->refresh()
         ->assertVisible('[data-testid="yak-config-strip"]')
         ->assertMissing('[data-testid="section-save-bar"]');
 

@@ -4,6 +4,7 @@ import { AutomationCard } from '@/components/threads/cards/AutomationCard';
 import { CiChecksCard } from '@/components/threads/cards/CiChecksCard';
 import { QuestionsForm } from '@/components/tasks/QuestionsForm';
 import { CoOwnerCard } from '@/components/threads/cards/CoOwnerCard';
+import { ExistingWorkCard } from '@/components/threads/cards/ExistingWorkCard';
 import { EarlyWarningCard } from '@/components/threads/cards/EarlyWarningCard';
 import { RepositoryQuestionCard } from '@/components/threads/cards/RepositoryQuestionCard';
 import { StopCard } from '@/components/threads/cards/StopCard';
@@ -12,7 +13,7 @@ import type { ConnectionRequest } from '@/types/redesign';
 import type { ThreadPageData } from '@/types/threads';
 
 type Props = {
-    page: Pick<ThreadPageData, 'thread' | 'card' | 'repositoryQuestion' | 'earlyWarning' | 'coOwner' | 'stopped' | 'actions' | 'isExpiredCoOwnerStop' | 'ciChecks'> & { request?: ThreadPageData['request']; automationCard?: ThreadPageData['automationCard']; question?: ThreadPageData['question']; composer?: Pick<ThreadPageData['composer'], 'state'> };
+    page: Pick<ThreadPageData, 'thread' | 'card' | 'repositoryQuestion' | 'earlyWarning' | 'coOwner' | 'stopped' | 'actions' | 'isExpiredCoOwnerStop' | 'ciChecks'> & { existingWorkRun?: ThreadPageData['existingWorkRun']; request?: ThreadPageData['request']; automationCard?: ThreadPageData['automationCard']; question?: ThreadPageData['question']; composer?: Pick<ThreadPageData['composer'], 'state'> };
     /** Sign-in and sensitive-connection cards; they sit above the one card. */
     connectionRequests?: ConnectionRequest[];
     onOpenChanges: () => void;
@@ -25,12 +26,15 @@ type Props = {
 
 /** The one card above the composer: the questions Yak waits on, the repository question, the early warning, the co-owner decision or the stop. Outside the conversation the card scrolls on its own, so a long card (many repositories) never pushes its buttons below the window. */
 export function ThreadCards({ page, connectionRequests = [], onOpenChanges, onMove, onShowLog, isInline = false }: Props) {
-    const { thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, automationCard, question = null, composer } = page;
+    const { thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, automationCard, existingWorkRun = null, question = null, composer } = page;
     const proposal = automationCard && (automationCard.isActive || automationCard.canTurnOn) ? <div id="card-automation"><AutomationCard card={automationCard} /></div> : null;
     let content = null;
     let anchor = '';
 
-    if (question !== null && composer?.state !== 'readonly') {
+    if (existingWorkRun !== null) {
+        anchor = 'card-existing-work';
+        content = <ExistingWorkCard threadId={thread.id} run={existingWorkRun} />;
+    } else if (question !== null && composer?.state !== 'readonly') {
         const isLive = composer?.state === 'working';
         content = <QuestionsForm key={question.taskId} threadId={thread.id} questions={question.questions} isLive={isLive} footer={isLive ? 'The time limit pauses while Yak waits. If the sandbox has to sleep, the question stays here and your answer wakes it.' : undefined} />;
     } else if (card === 'repository_question' && repositoryQuestion !== null) {

@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -208,8 +209,8 @@
             "sharedWorkStartedAt": null,
             "preview": {
                 "state": "starting_dev_server",
-                "url": "https://t-qrdejggqaq.yak.example.com/",
-                "host": "t-qrdejggqaq.yak.example.com",
+                "url": "https://t-5rizyb4tli.yak.example.com/",
+                "host": "t-5rizyb4tli.yak.example.com",
                 "repoLabel": "acme/app",
                 "canRestore": false,
                 "safariFallback": true,
@@ -218,13 +219,13 @@
                         "threadId": "thread01",
                         "title": "Fix the login redirect",
                         "kind": "general",
-                        "url": "https://t-qrdejggqaq.yak.example.com/",
+                        "url": "https://t-5rizyb4tli.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-qrdejggqaq.yak.example.com/",
+                                "url": "https://t-5rizyb4tli.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true
                             }
@@ -235,20 +236,20 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "apps": [
+                    {
+                        "name": "default",
+                        "url": "https://t-5rizyb4tli.yak.example.com/",
+                        "path": "/",
+                        "isDefault": true
+                    }
+                ],
                 "setup": {
                     "intent": null,
                     "isRunning": false,
                     "endedWithoutManifest": false
                 },
-                "teleportCommand": null,
-                "apps": [
-                    {
-                        "name": "default",
-                        "url": "https://t-cafubnu7js.yak.example.com/",
-                        "path": "/",
-                        "isDefault": true
-                    }
-                ]
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -438,6 +439,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -473,6 +475,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -483,9 +486,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -265,12 +266,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -278,7 +273,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": {
                 "state": "held",
@@ -618,7 +619,7 @@
                 "isRequester": false,
                 "isLinked": true,
                 "login": "janecooper",
-                "access": "write"
+                "access": "checking"
             },
             "connectUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01",
             "requesterName": "Sam Lee",
@@ -637,10 +638,11 @@
             "canRetryRender": false
         },
         "card": "co_owner",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "8en5qxps": "message-51f77d1a-4729-30c5-86b3-8debb08216b8"
+            "dh886vzs": "message-51f77d1a-4729-30c5-86b3-8debb08216b8"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -690,6 +692,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -700,9 +703,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -1025,9 +1029,23 @@
                         "showKey": "236713343e0f"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 22,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "e79f3575c930"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
-            "latestSequence": 21,
+            "latestSequence": 22,
             "source": "database"
         },
         "/threads/thread01/environment": {

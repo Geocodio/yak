@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -93,8 +94,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "installCommand": "curl -fsSL http://127.0.0.1:8765/install | sh",
-            "loginCommand": "yak login --url http://127.0.0.1:8765",
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
                 "claude plugin marketplace add Geocodio/yak",
                 "claude plugin install yak@yak"
@@ -413,7 +414,9 @@
                 "steps": 0,
                 "limit": null,
                 "canAddSteps": false,
-                "stepsToAdd": 300
+                "stepsToAdd": 300,
+                "startedAt": "2026-03-02T09:25:00+00:00",
+                "isRunning": true
             },
             "draft": ""
         },
@@ -533,6 +536,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
@@ -586,6 +590,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -596,9 +601,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "25459fc414c67f1877b7bc899e4bf4d9",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

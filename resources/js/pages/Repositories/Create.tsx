@@ -1,16 +1,19 @@
-import { Deferred, Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { Button, Checkbox, EmptyState, Field, PageHeader, Select, Skeleton, TextInput } from '@geocodio/console-ui';
 import { AlertTriangle, CircleCheck, Info, Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AddRepositoryRow, ROW_GRID, type RowChoice } from '@/components/repositories/add/AddRepositoryRow';
+import { isWaitingOn } from '@/components/async/asyncState';
+import { useLiveProps } from '@/components/async/useLiveProps';
 import { AppLayout } from '@/layouts/AppLayout';
 import { MAX_BATCH_SIZE, addButtonLabel, filterCounts, filterRepositories, selectionSummary, toggleAll, type RepositoryFilter } from '@/lib/addRepositories';
 import { guessSentryProject } from '@/lib/sentryProjectGuess';
 import { unclaimedErrors } from '@/lib/unclaimedErrors';
 import { health } from '@/routes';
 import repos from '@/routes/repos';
+import type { Fetched } from '@/types/async';
 import type { PageProps } from '@/types/shared';
-import type { AddableCatalog, AddableRepository, RepositoryDocsLinks, RepositoryOptions } from '@/types/repositories';
+import type { AddableCatalog, AddableRepository, RepositoryDocsLinks, SentryProjectOption, RepositoryOptions } from '@/types/repositories';
 
 type Props = PageProps<{
     options: RepositoryOptions;
@@ -18,7 +21,8 @@ type Props = PageProps<{
     currentUserId: string;
     installationUrl: string | null;
     added: string[];
-    catalog?: AddableCatalog;
+    catalog: AddableCatalog;
+    sentryProjects: Fetched<SentryProjectOption[]>;
 }>;
 
 type BulkItem = {
@@ -56,7 +60,31 @@ function SkeletonRows() {
     );
 }
 
-export default function Create({ options, docsLinks, currentUserId, installationUrl, added, catalog }: Props) {
+const DETECT_POLL_MS = 1500;
+const DETECT_MAX_TRIES = 20;
+
+/** The CI system is read from GitHub in the background: the endpoint answers `loading` until it is `ready`, so ask again. */
+async function detectCiSystem(fullName: string, signal: AbortSignal): Promise<{ ciSystem: string }> {
+    for (let attempt = 1; attempt <= DETECT_MAX_TRIES; attempt++) {
+        const response = await fetch(repos.githubDetect.url({ query: { full_name: fullName } }), { headers: { Accept: 'application/json' }, signal });
+        const data = (await response.json()) as { ciSystem: string; state: 'loading' | 'ready' };
+
+        if (data.state === 'ready') {
+            return data;
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, DETECT_POLL_MS));
+    }
+
+    return { ciSystem: 'none' };
+}
+
+export default function Create({ options, docsLinks, currentUserId, installationUrl, added, catalog, sentryProjects }: Props) {
+    const userId = usePage<PageProps>().props.auth.user?.id;
+    const sentryOptions = sentryProjects.data ?? [];
+
+    useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: ['catalog', 'sentryProjects'], isWaiting: isWaitingOn([sentryProjects]) || catalog.state === 'loading' });
+
     const [choices, setChoices] = useState<Record<string, RowChoice>>({});
     const [filter, setFilter] = useState<RepositoryFilter>('active');
     const [search, setSearch] = useState('');
@@ -66,7 +94,7 @@ export default function Create({ options, docsLinks, currentUserId, installation
     const now = useMemo(() => Date.now(), []);
     const form = useForm<BulkPayload>({ repositories: [], apply_to_open_prs: true, default_responsible_user_id: null });
 
-    const repositories = catalog?.repositories ?? [];
+    const repositories = catalog.repositories;
     const selected = useMemo(() => new Set(Object.keys(choices)), [choices]);
     const shown = filterRepositories(repositories, filter, search, selected, now);
     const counts = filterCounts(repositories, search, selected, now);
@@ -99,7 +127,7 @@ export default function Create({ options, docsLinks, currentUserId, installation
         Object.entries(form.errors).filter(([key]) => key === 'repositories').map(([, message]) => message),
     ).concat(
         // A row that the reloaded list no longer offers (it is on Yak now) has no place to show its error.
-        catalog === undefined ? [] : Object.entries(rowErrors).filter(([fullName]) => !repositories.some((repository) => repository.fullName === fullName)).flatMap(([fullName, messages]) => messages.map((message) => `${fullName}: ${message}`)),
+        catalog.state === 'loading' ? [] : Object.entries(rowErrors).filter(([fullName]) => !repositories.some((repository) => repository.fullName === fullName)).flatMap(([fullName, messages]) => messages.map((message) => `${fullName}: ${message}`)),
     );
 
     const emptyCopy =
@@ -125,9 +153,8 @@ export default function Create({ options, docsLinks, currentUserId, installation
             const controller = new AbortController();
             detectionControllers.current.add(controller);
 
-            fetch(repos.githubDetect.url({ query: { full_name: fullName } }), { headers: { Accept: 'application/json' }, signal: controller.signal })
-                .then((response) => response.json())
-                .then((data: { ciSystem: string }) => change(fullName, (choice) => (choice.isDetectingCi ? { ciSystem: data.ciSystem, isDetectingCi: false } : {})))
+            detectCiSystem(fullName, controller.signal)
+                .then((data) => change(fullName, (choice) => (choice.isDetectingCi ? { ciSystem: data.ciSystem, isDetectingCi: false } : {})))
                 .catch((error: unknown) => (change(fullName, (choice) => (choice.isDetectingCi ? { ciSystem: error instanceof DOMException && error.name === 'AbortError' ? '' : 'none', isDetectingCi: false } : {}))))
                 .finally(() => {
                     detectionControllers.current.delete(controller);
@@ -150,7 +177,7 @@ export default function Create({ options, docsLinks, currentUserId, installation
                     continue;
                 }
 
-                const guess = guessSentryProject(repository.name, options.sentryProjects.map((project) => (taken.has(project.value) ? { ...project, linkedTo: 'this batch' } : project)));
+                const guess = guessSentryProject(repository.name, sentryOptions.map((project) => (taken.has(project.value) ? { ...project, linkedTo: 'this batch' } : project)));
 
                 if (guess !== null) {
                     taken.add(guess);
@@ -270,14 +297,16 @@ export default function Create({ options, docsLinks, currentUserId, installation
                                     <div className="flex gap-1" role="group" aria-label="Filter">
                                         {FILTERS.map(({ key, label }) => (
                                             <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)} className={`rounded-pill px-3 py-1 text-[12px] ${filter === key ? 'bg-accent-soft font-medium text-accent-text' : 'text-muted hover:bg-panel-2'}`} data-testid={`filter-${key}`}>
-                                                {label}{catalog ? ` ${counts[key]}` : ''}
+                                                {label}{catalog.state === 'loading' ? '' : ` ${counts[key]}`}
                                             </button>
                                         ))}
                                     </div>
                                 </div>
 
-                                <Deferred data="catalog" fallback={<SkeletonRows />}>
-                                    {catalog?.error ? (
+                                {catalog.state === 'loading' ? (
+                                    <SkeletonRows />
+                                ) : (
+                                    catalog.error ? (
                                         <div className="m-4 flex items-start gap-2 rounded-lg bg-fail/10 px-3 py-3 text-[13px]" role="alert" data-testid="catalog-error">
                                             <AlertTriangle size={15} className="mt-0.5 shrink-0 text-fail" aria-hidden />
                                             <p>
@@ -306,6 +335,7 @@ export default function Create({ options, docsLinks, currentUserId, installation
                                                             choice={choices[repository.fullName]}
                                                             errors={rowErrors[repository.fullName] ?? []}
                                                             options={options}
+                                                            sentryProjects={sentryOptions}
                                                             guessedSentryProject={null}
                                                             now={now}
                                                             onToggle={() => toggle(repository)}
@@ -315,11 +345,11 @@ export default function Create({ options, docsLinks, currentUserId, installation
                                                 </ul>
                                             )}
                                         </>
-                                    )}
-                                </Deferred>
+                                    )
+                                )}
 
                                 <p className="border-t border-hair px-4 py-3 text-[12px] text-muted">
-                                    {catalog && !catalog.error ? `${catalog.onYakCount} already on Yak. ` : ''}
+                                    {catalog.state !== 'loading' && !catalog.error ? `${catalog.onYakCount} already on Yak. ` : ''}
                                     The GitHub App only sees the repositories it was granted.{' '}
                                     <a href={installationUrl ?? 'https://github.com/settings/apps'} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">Change repository access</a>
                                 </p>

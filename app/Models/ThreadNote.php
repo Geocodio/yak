@@ -22,7 +22,7 @@ use LogicException;
  * @property int $number
  * @property string $body
  * @property NoteSurface $surface
- * @property array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, linesHash: string, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath: ?string, claudeYakId: ?string}|array{app?: ?string, path: string, selector: string, tag: string, text: string, elementPath: ?string, frameWidth: int, rect: array{x: float|int, y: float|int, width: float|int, height: float|int}, screenshotAttachmentId: ?int} $anchor
+ * @property array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, linesHash: string, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath: ?string, claudeYakId: ?string}|array{app?: ?string, path: string, selector: string, tag: string, text: string, elementPath: ?string, frameWidth: int, rect: array{x: float|int, y: float|int, width: float|int, height: float|int}, screenshotAttachmentId: ?int}|array{responseId: string, requestName: string, method: string, path: string, status: ?int, codeFingerprint: ?string} $anchor
  * @property NoteState $state
  * @property string|null $send_key
  * @property CarbonImmutable|null $sent_at
@@ -95,6 +95,21 @@ class ThreadNote extends Model
         }
 
         return $this->anchor + ['app' => null, 'elementPath' => null, 'screenshotAttachmentId' => null];
+    }
+
+    /**
+     * The anchor of a note on an API response. It names the response by its public id, so the note keeps pointing at
+     * its own response when newer ones arrive.
+     *
+     * @return array{responseId: string, requestName: string, method: string, path: string, status: ?int, codeFingerprint: ?string}
+     */
+    public function apiResponseAnchor(): array
+    {
+        if ($this->surface !== NoteSurface::ApiResponse || ! array_key_exists('responseId', $this->anchor)) {
+            throw new LogicException("Note {$this->id} is not a note on an API response.");
+        }
+
+        return $this->anchor;
     }
 
     /**

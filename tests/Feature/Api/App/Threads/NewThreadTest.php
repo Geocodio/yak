@@ -78,11 +78,11 @@ it('answers the first call with empty tables', function () {
 
 it('checks repository access', function () {
     $access = Mockery::mock(RepositoryAccess::class);
-    $access->shouldReceive('check')->with('example/web')->andReturn(new RepositoryAccessResult(true, null));
+    $access->shouldReceive('lookup')->with('example/web', Mockery::any())->andReturn(['result' => new RepositoryAccessResult(true, null), 'state' => 'ready']);
     app()->instance(RepositoryAccess::class, $access);
 
     $response = $this->getJson('/api/app/v1/threads/new/repository-access?repo=example/web', $this->headers)->assertOk()
-        ->assertJson(['allowed' => true, 'reason' => null]);
+        ->assertJson(['allowed' => true, 'reason' => null, 'state' => 'ready']);
     ContractFixture::assertMatches('app', 'thread-repository-access', $response->json());
 
     $this->getJson('/api/app/v1/threads/new/repository-access?repo=not a repo', $this->headers)->assertStatus(422);
@@ -108,7 +108,7 @@ it('answers 201 with an id when extra repositories are added', function () {
     usableAccountFor($this->user);
     Repository::factory()->create(['slug' => 'example/web']);
     $access = Mockery::mock(RepositoryAccess::class);
-    $access->shouldReceive('check')->with('example/web')->andReturn(new RepositoryAccessResult(true, null));
+    $access->shouldReceive('lookup')->with('example/web', Mockery::any())->andReturn(['result' => new RepositoryAccessResult(true, null), 'state' => 'ready']);
     app()->instance(RepositoryAccess::class, $access);
 
     $response = $this->postJson('/api/app/v1/threads', newThreadPayload([
@@ -124,6 +124,7 @@ it('answers 422 on the repository field when GitHub is unreachable', function ()
     Repository::factory()->create(['slug' => 'example/web']);
     config()->set('yak.channels.github.installation_id', 42);
     Http::fake(fn () => throw new ConnectionException('timed out'));
+    warmRepositoryAccess($this->user, 'example/web');
 
     $this->postJson('/api/app/v1/threads', newThreadPayload([
         'repositories' => [['repo' => 'example/web', 'role' => 'context']],
@@ -183,7 +184,7 @@ it('validates the start', function (array $overrides, string $field) {
 
 it('caps an extra repository slug at 255 characters before any GitHub check', function () {
     $access = Mockery::mock(RepositoryAccess::class);
-    $access->shouldNotReceive('check');
+    $access->shouldNotReceive('lookup');
     app()->instance(RepositoryAccess::class, $access);
 
     $response = $this->postJson('/api/app/v1/threads', newThreadPayload([
@@ -225,7 +226,7 @@ it('answers 503 with a neutral sentence when a repeat arrives mid-start', functi
 
 it('limits the repository access route to a burst of requests', function () {
     $access = Mockery::mock(RepositoryAccess::class);
-    $access->shouldReceive('check')->andReturn(new RepositoryAccessResult(true, null));
+    $access->shouldReceive('lookup')->andReturn(['result' => new RepositoryAccessResult(true, null), 'state' => 'ready']);
     app()->instance(RepositoryAccess::class, $access);
     $status = 200;
 

@@ -19,7 +19,7 @@ import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { raiseDecision, refusalOf } from '@/threads/decisions/decisionsApi';
 import { insertMention, matchPeople, mentionQuery } from '@/threads/comments/mentions';
 import { useMentionPeople } from '@/threads/comments/useMentionPeople';
-import { composerModeState } from '@/threads/comments/composerMode';
+import { composerModeState, isSeenByOthers } from '@/threads/comments/composerMode';
 import { stopHint } from '@/threads/presence/stopHint';
 import { outbox } from '@/threads/outbox/useOutbox';
 import { stop } from '@/routes/threads';
@@ -30,6 +30,7 @@ import type { TeleportData, ThreadComposer as ThreadComposerData, ThreadData, Th
 import { channelHint, composerCopy } from './composerCopy';
 import { ModelPicker } from '@/components/accounts/ModelPicker';
 import { AgentsBar } from './AgentsBar';
+import { WorkingBar } from './WorkingBar';
 import { MENTION_MENU_ID, MentionMenu, mentionOptionId } from './MentionMenu';
 import { ComposerModeSwitch, type ComposerMode } from './ComposerModeSwitch';
 import { ContextRing } from './ContextRing';
@@ -75,7 +76,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const disabled = composer.state === 'disabled_closed' || composer.state === 'disabled_computer' || composer.state === 'disabled_blocked' || composer.state === 'readonly';
     const working = composer.state === 'working';
-    const { hasModeSwitch, isComment } = composerModeState({ isLayerOn: multiplayer.isLayerOn, mode, disabled });
+    const { hasModeSwitch, isComment } = composerModeState({ isLayerOn: multiplayer.isLayerOn, isSeenByOthers: isSeenByOthers(thread), mode, disabled });
 
     // A thread starts on Ask Yak; a sent comment switches back too.
     useEffect(() => {
@@ -167,6 +168,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     useEffect(() => {
         if (restoredDraft !== null) {
             form.setData('message', [restoredDraft.text, form.data.message].filter((part) => part.trim() !== '').join('\n\n'));
+            inputRef.current?.focus();
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [restoredDraft]);
@@ -345,6 +347,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                     <AttachmentDropOverlay draft={draft} />
                     {isMentionMenuOpen && <MentionMenu people={mentionMatches} activeId={activePerson?.id ?? null} onPick={pickMention} failed={mentionPeople.failed} />}
                     {isMenuOpen && commandQuery !== null && <SlashMenu sections={slashSections} query={commandQuery} activeName={activeCommand?.name ?? null} onPick={completeCommand} />}
+                    {composer.turn?.isRunning === true && <WorkingBar since={composer.turn.startedAt} />}
                     <AgentsBar />
                     <QueuedMessages
                         messages={queued}

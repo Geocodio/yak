@@ -4,8 +4,10 @@ namespace App\Services\Repositories;
 
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Models\Repository;
+use App\Models\User;
+use App\Services\Remote\RemoteAudience;
+use App\Services\Remote\RemoteRead;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 
 /**
  * The repositories the GitHub App installation can see, and which of them are not on Yak yet.
@@ -15,33 +17,32 @@ use Illuminate\Support\Facades\Log;
 class InstallationRepositories
 {
     /**
-     * The installation's repositories (cached), plus a human-readable reason when they could not be fetched.
+     * What the add page lists. The installation's repositories are a background read, so this answers at once:
+     * `state` is `loading` until the first read lands, and the page reloads `catalog` when the read finishes.
      *
-     * @return array{0: array<int, array<string, mixed>>, 1: ?string}
+     * @return array{state: 'loading'|'ready'|'refreshing'|'unreachable', repositories: array<int, AddableRepository>, error: ?string, onYakCount: int}
      */
-    public function fetch(): array
+    public function catalog(?User $user): array
     {
         $installationId = (int) config('yak.channels.github.installation_id');
 
         if (! $installationId) {
-            return [[], 'The GitHub App is not connected yet. Check the GitHub check on the health page.'];
+            return ['state' => 'unreachable', 'repositories' => [], 'error' => 'The GitHub App is not connected yet. Check the GitHub check on the health page.', 'onYakCount' => 0];
         }
 
-        try {
-            $repos = Cache::remember(
-                'github-installation-repos',
-                300,
-                fn (): array => app(GitHubAppService::class)->listInstallationRepositories($installationId),
-            );
+        $fetched = RemoteRead::read(
+            "github-installation-repos:{$installationId}",
+            300,
+            static fn (): array => app(GitHubAppService::class)->listInstallationRepositories($installationId),
+            RemoteAudience::forUser($user ?? 0, ['catalog']),
+        );
 
-            return [$repos, null];
-        } catch (\Throwable $e) {
-            Log::warning('InstallationRepositories: could not list installation repositories', [
-                'error' => $e->getMessage(),
-            ]);
-
-            return [[], 'Could not reach GitHub. Check the GitHub check on the health page, then try again.'];
-        }
+        return [
+            'state' => $fetched['state'],
+            'repositories' => $this->addable($fetched['data'] ?? []),
+            'error' => $fetched['state'] === 'unreachable' && $fetched['data'] === null ? 'Could not reach GitHub. Check the GitHub check on the health page, then try again.' : null,
+            'onYakCount' => $this->onYakCount(),
+        ];
     }
 
     /**

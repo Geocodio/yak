@@ -2,7 +2,7 @@ import { Checkbox, Combobox, Field, Select, TextInput, Textarea, Toggle } from '
 import { ChevronDown, Loader2, Lock, X } from 'lucide-react';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { formatAgo } from '@/lib/format';
-import type { AddableRepository, RepositoryOptions } from '@/types/repositories';
+import type { AddableRepository, RepositoryOptions, SentryProjectOption } from '@/types/repositories';
 
 /** What the person has chosen for one selected repository. */
 export type RowChoice = {
@@ -24,17 +24,18 @@ type Props = {
     choice: RowChoice | undefined;
     errors: string[];
     options: RepositoryOptions;
+    sentryProjects: SentryProjectOption[];
     guessedSentryProject: string | null;
     now: number;
     onToggle: () => void;
     onChange: (patch: Partial<RowChoice>) => void;
 };
 
-export function AddRepositoryRow({ repository, choice, errors, options, guessedSentryProject, now, onToggle, onChange }: Props) {
+export function AddRepositoryRow({ repository, choice, errors, options, sentryProjects, guessedSentryProject, now, onToggle, onChange }: Props) {
     const isSelected = choice !== undefined;
     const isOpen = isSelected && (choice.isExpanded || errors.length > 0);
     const ciLabel = options.ciSystems.find((ci) => ci.value === choice?.ciSystem)?.label ?? 'None';
-    const labelFor = (value: string) => options.sentryProjects.find((project) => project.value === value)?.label ?? value;
+    const labelFor = (value: string) => sentryProjects.find((project) => project.value === value)?.label ?? value;
 
     return (
         <li className={isSelected ? 'bg-accent-soft/40' : ''} data-testid={`add-row-${repository.fullName}`}>
@@ -111,7 +112,7 @@ export function AddRepositoryRow({ repository, choice, errors, options, guessedS
                                 aria-label={`Add a Sentry project to ${repository.name}`}
                                 placeholder="Add a Sentry project…"
                                 value={null}
-                                options={options.sentryProjects
+                                options={sentryProjects
                                     .filter((project) => !choice.sentryProjects.includes(project.value))
                                     .map((project) => ({ value: project.value, label: project.label, ...(project.linkedTo !== null ? { description: `in ${project.linkedTo}`, disabled: true } : {}) }))}
                                 onChange={(value) => value !== null && onChange({ sentryProjects: [...choice.sentryProjects, value] })}

@@ -3,6 +3,7 @@ import { Button, Combobox } from '@geocodio/console-ui';
 import { Check, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { cardDraftKey, useCardDraft } from '@/components/threads/cards/useCardDraft';
+import type { ActionRun } from '@/types/async';
 import type { EarlyWarningCandidate, EarlyWarningData, EarlyWarningError } from '@/types/coOwner';
 
 function joinNames(items: string[]): string {
@@ -27,10 +28,12 @@ type NoticeProps = {
     renderCandidates: RenderCandidates;
     /** `card` is the card above the thread composer; `notice` is the bubble the thread page shows after the request. */
     variant?: 'notice' | 'card';
+    /** Set on the thread page, where the answer is saved in the background: the latest run of each answer. */
+    runs?: { tag: ActionRun | null; decline: ActionRun | null };
 };
 
 /** The early warning, with the requester's co-owner picker. */
-export function EarlyWarningNotice({ warning, routes, renderCandidates, variant = 'notice', draftThreadId }: NoticeProps) {
+export function EarlyWarningNotice({ warning, routes, renderCandidates, variant = 'notice', draftThreadId, runs }: NoticeProps) {
     const areas = joinNames(warning.areas.map((area) => `${area.name} (${area.risk} risk)`));
     const isCard = variant === 'card';
     const content = (
@@ -39,7 +42,7 @@ export function EarlyWarningNotice({ warning, routes, renderCandidates, variant 
                 {!isCard && <b>On it. </b>}Heads up: this will likely touch <b>{areas}</b>, so it&apos;ll need a co-owner before I open a PR. Want to tag someone now?
                 Anyone with write access to {warning.repoName} can do it.
             </p>
-            {warning.canPick && <Picker warning={warning} routes={routes} renderCandidates={renderCandidates} draftThreadId={draftThreadId} />}
+            {warning.canPick && <Picker warning={warning} routes={routes} renderCandidates={renderCandidates} draftThreadId={draftThreadId} runs={runs} />}
             {warning.state === 'tagged' && warning.taggedName !== null && (
                 <Outcome>
                     {warning.taggedName} will be asked if the change is held. This is a guess based on the request, so it may not be needed.
@@ -75,21 +78,27 @@ function Outcome({ children }: { children: ReactNode }) {
     );
 }
 
-function Picker({ warning, routes, renderCandidates, draftThreadId }: { warning: EarlyWarningData; routes: EarlyWarningRoutes; renderCandidates: RenderCandidates; draftThreadId?: string }) {
+function Picker({ warning, routes, renderCandidates, draftThreadId, runs }: { warning: EarlyWarningData; routes: EarlyWarningRoutes; renderCandidates: RenderCandidates; draftThreadId?: string; runs?: NoticeProps['runs'] }) {
     const draftKey = (field: string) => (draftThreadId === undefined ? undefined : cardDraftKey(draftThreadId, 'early_warning', field));
     const [picked, setPicked] = useCardDraft<EarlyWarningCandidate | null>(draftKey('picked'), null);
-    const [lastAction, setLastAction] = useCardDraft<'pick' | 'decline' | null>(draftKey('lastAction'), null);
-    const [isSaving, setIsSaving] = useState(false);
-    const [error, setError] = useCardDraft<EarlyWarningError | null>(draftKey('error'), null);
+    const [clickedAction, setLastAction] = useCardDraft<'pick' | 'decline' | null>(draftKey('lastAction'), null);
+    const [isSendingRequest, setIsSendingRequest] = useState(false);
+    const [requestError, setError] = useCardDraft<EarlyWarningError | null>(draftKey('error'), null);
+    const runPending = runs?.tag?.status === 'pending' || runs?.decline?.status === 'pending';
+    const isSaving = isSendingRequest || runPending;
+    const failedRun = [runs?.tag, runs?.decline].filter((run): run is ActionRun => run != null && run.status === 'failed').sort((first, second) => second.id - first.id)[0];
+    // A background answer that failed shows the reason from its run, in the same box a refused request used.
+    const error: EarlyWarningError | null = requestError ?? (failedRun === undefined || runPending ? null : { reason: 'job', message: failedRun.message ?? 'Yak could not save your answer.' });
+    const lastAction = requestError === null && failedRun !== undefined ? (failedRun.kind === 'early-warning.tag' ? 'pick' : 'decline') : clickedAction;
 
     const send = (action: 'pick' | 'decline', url: string, data: Record<string, number>) => {
         setLastAction(action);
-        setIsSaving(true);
+        setIsSendingRequest(true);
         router.post(url, data, {
             preserveScroll: true,
             onStart: () => setError(null),
             onError: (errors) => setError(readError(errors.earlyWarning)),
-            onFinish: () => setIsSaving(false),
+            onFinish: () => setIsSendingRequest(false),
         });
     };
     const save = (candidate: EarlyWarningCandidate) => {
@@ -102,7 +111,7 @@ function Picker({ warning, routes, renderCandidates, draftThreadId }: { warning:
         <div className="mt-3 flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
                 {renderCandidates({ disabled: isSaving, onPick: save })}
-                <Button variant="tertiary" pending={isSaving && lastAction === 'decline'} disabled={isSaving} onClick={skip} aria-describedby={error !== null ? 'early-warning-error' : undefined} data-testid="early-warning-decline">
+                <Button variant="tertiary" pending={isSaving && (runPending ? runs?.decline?.status === 'pending' : lastAction === 'decline')} disabled={isSaving} onClick={skip} aria-describedby={error !== null ? 'early-warning-error' : undefined} data-testid="early-warning-decline">
                     {warning.fallbackName === null ? 'Ask later' : `Ask ${warning.fallbackName} later`}
                 </Button>
             </div>

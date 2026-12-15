@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Threads;
 use App\DataTransferObjects\TerminalSessionResult;
 use App\Exceptions\PushRightNotTaken;
 use App\Http\Controllers\Controller;
+use App\Jobs\RefreshGitHubKeysJob;
 use App\Models\Thread;
-use App\Services\Ssh\GitHubKeyDirectory;
 use App\Services\Ssh\TerminalSessions;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadAccess;
@@ -33,7 +33,6 @@ class TerminalSessionController extends Controller
         string $thread,
         ThreadAccess $threadAccess,
         TerminalSessions $sessions,
-        GitHubKeyDirectory $github,
         SandboxCapacity $capacity,
     ): JsonResponse {
         $user = $request->user();
@@ -46,7 +45,7 @@ class TerminalSessionController extends Controller
         $result = $sessions->open($user, $thread, $origin);
 
         if ($result->outcome !== TerminalSessionResult::REFUSED) {
-            $github->refresh($user);
+            RefreshGitHubKeysJob::dispatch($user->id);
         }
 
         return match ($result->outcome) {

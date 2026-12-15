@@ -11,6 +11,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\Remote\RemoteAudience;
 use App\Services\Threads\OpenQuestions\ThreadOpenQuestions;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\RepositoryAccess;
@@ -25,9 +26,9 @@ beforeEach(function () {
     {
         public function __construct() {}
 
-        public function check(string $slug): RepositoryAccessResult
+        public function lookup(string $slug, RemoteAudience $audience): array
         {
-            return new RepositoryAccessResult(true);
+            return ['result' => new RepositoryAccessResult(true), 'state' => 'ready'];
         }
     });
     Repository::factory()->public()->create(['slug' => 'acme/open', 'github_full_name' => 'acme/open']);

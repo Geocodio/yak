@@ -2,6 +2,7 @@
     "component": "Automations/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -138,7 +139,7 @@
         },
         "automations": [
             {
-                "id": "wbc88gq6",
+                "id": "16tnvnkd",
                 "revision": "9b34cdb4988ab795819a01f068fc0c7dc90cbecb",
                 "name": "Weekly report",
                 "prompt": "Read the numbers and tell me what changed.",
@@ -188,7 +189,7 @@
                 "canEdit": true
             },
             {
-                "id": "0ybbqyzx",
+                "id": "6yh2hcdb",
                 "revision": "2ae7b8314d06b2bcd6cec7b0e094eedb93981b1d",
                 "name": "A very long name for an automation that watches a number and tells the whole team",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -242,7 +243,7 @@
                 "canEdit": true
             },
             {
-                "id": "e8me8pan",
+                "id": "bb7v72y5",
                 "revision": "d9a10a87fecad523f80b48bf30e68f62e6c10a87",
                 "name": "Monday digest",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -287,14 +288,14 @@
                 "canEdit": true
             },
             {
-                "id": "8222k7za",
+                "id": "tf0f749m",
                 "name": "My review list",
                 "isActive": true,
                 "createdBy": "Priya Shah",
                 "isNameOnly": true
             },
             {
-                "id": "nzxyczeb",
+                "id": "4ermfetk",
                 "revision": "2962f50c49ab980c009cec841c6bf5ce5a999fe1",
                 "name": "Stuck issues",
                 "prompt": "Find my issues that had no update for 5 days.",
@@ -378,14 +379,14 @@
                         "state": "result",
                         "headline": "PR #482: Pin the Node version in the build job",
                         "at": "2026-03-02T09:30:00+00:00",
-                        "threadId": "b6sh15y6"
+                        "threadId": "rw4c6wzj"
                     },
                     {
                         "id": 1,
                         "state": "quiet",
                         "headline": "No PR: Fix the cache key of the lint job",
                         "at": "2026-03-02T09:30:00+00:00",
-                        "threadId": "dfj1vsr8"
+                        "threadId": "t833nm87"
                     }
                 ],
                 "lastResult": {
@@ -393,7 +394,7 @@
                     "state": "result",
                     "headline": "PR #482: Pin the Node version in the build job",
                     "at": "2026-03-02T09:30:00+00:00",
-                    "threadId": "b6sh15y6"
+                    "threadId": "rw4c6wzj"
                 },
                 "canEdit": true,
                 "sentryPolicy": null,
@@ -627,9 +628,10 @@
         "callUrl": null
     },
     "url": "/automations",
-    "version": "8cacf2aabcd952767bc4a61817bc8a68",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

@@ -107,7 +107,7 @@ it('starts the dev server after a restore', function () {
 });
 
 it('wakes the preview for the owner and throttles repeat requests', function () {
-    $this->mock(ThreadPreviewWaker::class)->shouldReceive('wake')->once()->withArgs(fn ($thread, $hold) => $thread->is($this->thread) && $hold === 0)->andReturn(PreviewWakeOutcome::waking());
+    $this->mock(ThreadPreviewWaker::class)->shouldReceive('requestWake')->once()->withArgs(fn ($thread) => $thread->is($this->thread))->andReturn(PreviewWakeOutcome::waking());
 
     $this->actingAs($this->world->owner)->postJson("/threads/{$this->thread->public_id}/preview/warm")->assertOk()->assertJsonPath('state', 'waking');
     $this->actingAs($this->world->owner)->postJson("/threads/{$this->thread->public_id}/preview/warm")->assertOk();
@@ -115,8 +115,8 @@ it('wakes the preview for the owner and throttles repeat requests', function () 
 
 it('passes a retry through to the waker even inside the throttle window', function () {
     $waker = $this->mock(ThreadPreviewWaker::class);
-    $waker->shouldReceive('wake')->once()->withArgs(fn ($thread, $hold, $retry) => $retry === false)->andReturn(PreviewWakeOutcome::failing('down'));
-    $waker->shouldReceive('wake')->once()->withArgs(fn ($thread, $hold, $retry) => $retry === true)->andReturn(PreviewWakeOutcome::waking());
+    $waker->shouldReceive('requestWake')->once()->withArgs(fn ($thread, $retry) => $retry === false)->andReturn(PreviewWakeOutcome::failing('down'));
+    $waker->shouldReceive('requestWake')->once()->withArgs(fn ($thread, $retry) => $retry === true)->andReturn(PreviewWakeOutcome::waking());
 
     $this->actingAs($this->world->owner)->postJson("/threads/{$this->thread->public_id}/preview/warm")->assertJsonPath('state', 'failing');
     $this->actingAs($this->world->owner)->postJson("/threads/{$this->thread->public_id}/preview/warm?retry=1")->assertJsonPath('state', 'waking');

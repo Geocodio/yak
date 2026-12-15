@@ -14,6 +14,7 @@ use App\Jobs\ResearchYakJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SendEarlyWarningJob;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\LinearOauthConnection;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
@@ -77,16 +78,34 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'duplicate delivery']);
         }
 
-        if ($event === 'InboxNotificationEvent') {
-            return $this->handleInboxNotification($request);
-        }
-
-        if ($event !== 'AgentSessionEvent') {
+        if (! in_array($event, ['InboxNotificationEvent', 'AgentSessionEvent'], true)) {
             return response()->json(['ok' => true, 'skipped' => "unhandled event: {$event}"]);
         }
 
-        if ($this->resolveConnection($request) === null) {
+        if ($event === 'AgentSessionEvent' && $this->resolveConnection($request) === null) {
             return response()->json(['ok' => true, 'skipped' => 'no connection for workspace']);
+        }
+
+        // Replying, reading the issue and classifying the request call Linear and the model; the job does them.
+        $action = (string) $request->input('action', '');
+        $sessionId = (string) $request->input('agentSession.id', $request->input('notification.issueId', ''));
+
+        ProcessWebhookJob::dispatch(
+            self::class,
+            'processEvent',
+            $request->all(),
+            [$event],
+            $sessionId === '' ? null : "linear-session:{$sessionId}",
+            ['channel' => 'linear', 'event' => $action !== '' ? "{$event}.{$action}" : $event],
+        );
+
+        return response()->json(['ok' => true, 'queued' => true]);
+    }
+
+    public function processEvent(Request $request, string $event): JsonResponse
+    {
+        if ($event === 'InboxNotificationEvent') {
+            return $this->handleInboxNotification($request);
         }
 
         return match ((string) $request->input('action')) {

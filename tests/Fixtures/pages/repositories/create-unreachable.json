@@ -2,6 +2,7 @@
     "component": "Repositories/Create",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -151,7 +152,6 @@
                     "label": "Drone"
                 }
             ],
-            "sentryProjects": [],
             "users": [
                 {
                     "value": "1",
@@ -170,6 +170,12 @@
                 ".vscode/**"
             ]
         },
+        "sentryProjects": {
+            "state": "ready",
+            "data": [],
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
         "docsLinks": {
             "guide": "https://geocodio.github.io/yak/repositories/",
             "config": "https://geocodio.github.io/yak/repo-config/",
@@ -186,15 +192,17 @@
         "installationUrl": null,
         "added": [],
         "catalog": {
+            "state": "unreachable",
             "repositories": [],
             "error": "The GitHub App is not connected yet. Check the GitHub check on the health page.",
-            "onYakCount": 1
+            "onYakCount": 0
         }
     },
     "url": "/repos/create",
-    "version": "445495c57b803153d9c47625b57e3613",
+    "version": "4adde56f26004a95b2e6606c9921da87",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

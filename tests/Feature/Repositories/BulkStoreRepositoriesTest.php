@@ -8,6 +8,7 @@ use App\Jobs\SetupYakJob;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteRead;
 use App\Services\Repositories\InstallationRepositories;
 use App\Services\Repositories\RepositoryVisibility;
 use Illuminate\Support\Facades\Cache;
@@ -158,32 +159,30 @@ test('the progress page lists the repositories with their setup state', function
 
 test('the pick page lists only repositories that are not on Yak, with the count of those that are', function () {
     Repository::factory()->create(['slug' => 'acme/existing', 'github_full_name' => 'acme/existing']);
-    Cache::put('github-installation-repos', [
+    RemoteRead::put('github-installation-repos:42', [
         ['id' => 1, 'full_name' => 'acme/existing', 'name' => 'existing', 'description' => null, 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/existing.git', 'pushed_at' => null, 'private' => true, 'language' => 'PHP', 'archived' => false],
         ['id' => 2, 'full_name' => 'acme/widgets', 'name' => 'widgets', 'description' => 'Widgets', 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/widgets.git', 'pushed_at' => '2026-12-01T10:00:00Z', 'private' => false, 'language' => 'Go', 'archived' => true],
-    ], 300);
+    ]);
     config(['yak.channels.github.installation_id' => 42]);
 
     $this->get(route('repos.create'))
         ->assertInertia(fn (Assert $page) => $page
             ->component('Repositories/Create')
-            ->missing('catalog')
-            ->loadDeferredProps(fn (Assert $reloaded) => $reloaded
-                ->has('catalog.repositories', 1)
-                ->where('catalog.repositories.0.fullName', 'acme/widgets')
-                ->where('catalog.repositories.0.archived', true)
-                ->where('catalog.onYakCount', 1)
-                ->where('catalog.error', null)));
+            ->where('catalog.state', 'ready')
+            ->has('catalog.repositories', 1)
+            ->where('catalog.repositories.0.fullName', 'acme/widgets')
+            ->where('catalog.repositories.0.archived', true)
+            ->where('catalog.onYakCount', 1)
+            ->where('catalog.error', null));
 });
 
 test('the pick page says when GitHub is not reachable', function () {
-    Cache::forget('github-installation-repos');
     config(['yak.channels.github.installation_id' => 0]);
 
     $this->get(route('repos.create'))
-        ->assertInertia(fn (Assert $page) => $page->loadDeferredProps(fn (Assert $reloaded) => $reloaded
+        ->assertInertia(fn (Assert $page) => $page
             ->has('catalog.repositories', 0)
-            ->where('catalog.error', fn (string $message): bool => str_contains($message, 'GitHub App'))));
+            ->where('catalog.error', fn (string $message): bool => str_contains($message, 'GitHub App')));
 });
 
 test('a re-run from the progress page stays on that page and a running re-run shows as running', function () {

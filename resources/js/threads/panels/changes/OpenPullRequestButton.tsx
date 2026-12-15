@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { Button, Menu, toast } from '@geocodio/console-ui';
 import { ChevronDown, GitPullRequest, Globe, Video } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { RUN_KIND, useRunFailure, useThreadRun } from '@/components/threads/actions/threadActionRuns';
 import { PrivatePublishGate } from '@/components/threads/share/PrivatePublishGate';
 import { store as storeMessage } from '@/routes/threads/messages';
 import { store } from '@/routes/threads/pull-request';
@@ -25,7 +26,7 @@ function recordItem(thread: ThreadData, isRecording: boolean, onSelect: () => vo
 
 /** Asks the server to open the PR; the job's outcome arrives through the thread's `pullRequestOpening`. */
 export function requestPullRequest(threadId: string, acknowledgePrivate: boolean, onFinish?: () => void) {
-    toast.info('Opening the pull request', { description: 'Yak is creating it on GitHub. This takes a few seconds.' });
+    toast.info('Opening the pull request', { description: 'Yak is pushing the branch and creating it on GitHub.' });
     router.post(store.url(threadId), acknowledgePrivate ? { acknowledged_private_publish: true } : {}, {
         preserveScroll: true,
         onError: () => toast.error('Could not open the pull request', { description: 'Yak could not start it. Try again in a moment.' }),
@@ -58,7 +59,9 @@ export function OpenPullRequestButton({ thread, publishWarning, variant = 'prima
     const isPublicRepo = usePublicRepoLimits() !== undefined;
     const openLabel = isPublicRepo ? PUBLIC_PULL_REQUEST_LABEL : 'Open PR';
     const OpenIcon = isPublicRepo ? Globe : GitPullRequest;
-    const isOpening = processing || thread.pullRequestOpening?.state === 'opening';
+    const openRun = useThreadRun(RUN_KIND.openPullRequest);
+    const isOpening = processing || openRun?.status === 'pending' || thread.pullRequestOpening?.state === 'opening';
+    useRunFailure(openRun, (failed) => toast.error('Could not open the pull request', { description: failed.message ?? 'Try again in a moment.' }));
     const openingKey = `${thread.pullRequestOpening?.state ?? 'none'}:${thread.pullRequestOpening?.at ?? ''}`;
 
     // The request's own visit can be cut short by a live reload, so the server's opening state takes over as soon as it changes.

@@ -13,6 +13,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteAudience;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Stacks\StackToolRouter;
 use App\Services\Threads\Repos\RepositoryAccess;
@@ -23,6 +24,11 @@ function allowRepositoryAccess(bool $allowed = true, string $reason = 'Install t
     app()->instance(RepositoryAccess::class, new class($allowed, $reason) extends RepositoryAccess
     {
         public function __construct(private bool $allowed, private string $reason) {}
+
+        public function lookup(string $slug, RemoteAudience $audience): array
+        {
+            return ['result' => $this->check($slug), 'state' => 'ready'];
+        }
 
         public function check(string $slug): RepositoryAccessResult
         {

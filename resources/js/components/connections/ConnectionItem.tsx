@@ -1,8 +1,9 @@
 import type { RequestPayload } from '@inertiajs/core';
 import { Badge, Button, Toggle } from '@geocodio/console-ui';
 import { Link, usePage } from '@inertiajs/react';
-import { Check, CheckCircle2, ChevronRight, Lock, MinusCircle, TriangleAlert, Users, X } from 'lucide-react';
+import { Check, CheckCircle2, ChevronRight, Loader2, Lock, MinusCircle, TriangleAlert, Users, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { JobFailure } from '@/components/async/JobFailure';
 import { YakMarkFace } from '@/components/brand/YakMark';
 import { ConnectionUses } from '@/components/connections/ConnectionUses';
 import { Disclosure } from '@/components/Disclosure';
@@ -47,7 +48,11 @@ function Setting({ title, description, children }: { title: string; description:
     );
 }
 
-function StatusCell({ connection }: { connection: ConnectionRow }) {
+function StatusCell({ connection, isChecking }: { connection: ConnectionRow; isChecking: boolean }) {
+    if (isChecking) {
+        return <span className="inline-flex items-center gap-1.5 rounded-pill bg-panel-2 px-2 py-0.5 text-[12px] text-muted" data-testid={`connection-checking-${connection.slug}`}><Loader2 className="size-3 animate-spin motion-reduce:animate-none" aria-hidden />Checking…</span>;
+    }
+
     if (connection.status === 'off') {
         return <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted"><MinusCircle className="size-3.5" aria-hidden />Off</span>;
     }
@@ -77,6 +82,10 @@ export function ConnectionItem({ connection: saved, people, isOpen, onToggle, on
     const [changed, setChanged] = useState<Partial<ConnectionRow>>({});
     const connection = { ...saved, ...changed };
     const viewerId = usePage<PageProps>().props.auth.user?.id;
+    const checkRun = usePage<PageProps>().props.userActionRuns?.[`connection.check:${connection.id}`];
+    const isChecking = checkRun?.status === 'pending';
+    const hasFailedCheck = checkRun?.status === 'failed';
+    const retryCheck = () => action.run('check', 'post', check.url(connection.id), {}, { only: RELOAD });
     const [token, setToken] = useState('');
     const isAdmin = connection.canManage;
     const isLinear = connection.kind === 'linear';
@@ -106,13 +115,14 @@ export function ConnectionItem({ connection: saved, people, isOpen, onToggle, on
                     {connection.access === 'everyone' ? 'Everyone' : 'Chosen people'}
                     <span className="block text-faint">{isLinear || connection.accountMode === 'shared' ? 'One shared account' : connection.auth === 'none' ? 'No sign-in' : 'Each person signs in'}</span>
                 </span>
-                <span className={STATUS}><StatusCell connection={connection} /></span>
+                <span className={STATUS}><StatusCell connection={connection} isChecking={isChecking} /></span>
                 <ChevronRight className={`size-4 shrink-0 text-faint transition-transform duration-150 motion-reduce:transition-none ${isOpen ? 'rotate-90' : ''}`} aria-hidden />
             </div>
             <div className={`${COLLAPSE} ${isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
                 <div id={bodyId} className="min-h-0 overflow-hidden" inert={!isOpen}>
                     <div className="px-4 pb-4 text-[13.5px] sm:pl-[60px]">
-                        {connection.lastError !== null && connection.status !== 'works' && (
+                        {hasFailedCheck && <div className="mb-3"><JobFailure title={`${connection.name} did not answer`} message={checkRun?.message ?? null} onRetry={isAdmin ? retryCheck : undefined} /></div>}
+                        {!hasFailedCheck && connection.lastError !== null && connection.status !== 'works' && (
                             <div role="status" className="mb-3 flex items-start gap-2 rounded-control bg-warn-soft px-3 py-2 text-[12.5px] leading-normal">
                                 <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warn" aria-hidden />
                                 <span className="min-w-0 break-words">{connection.lastError}</span>
@@ -175,7 +185,7 @@ export function ConnectionItem({ connection: saved, people, isOpen, onToggle, on
                             </Setting>
                         )}
                         <div className="flex flex-wrap items-center gap-2 border-t border-hair pt-3">
-                            {isAdmin && !isLinear && <Button variant="secondary" pending={action.isPending('check')} pendingLabel="Checking…" disabled={action.busy} onClick={() => action.run('check', 'post', check.url(connection.id), {}, { only: RELOAD })}>Check connection</Button>}
+                            {isAdmin && !isLinear && <Button variant="secondary" pending={action.isPending('check') || isChecking} pendingLabel="Checking…" disabled={action.busy} onClick={retryCheck}>Check connection</Button>}
                             {isAdmin && !isLinear && <Button variant="secondary" onClick={onEdit}>Edit</Button>}
                             {isAdmin && <Button variant="secondary" disabled={action.busy} onClick={() => save('active', { is_active: !connection.isActive })}>{connection.isActive ? 'Turn off' : 'Turn on'}</Button>}
                             {connection.canSignOut && connection.auth === 'oauth' && <Button variant="secondary" pending={action.isPending('sign-out')} pendingLabel="Signing out…" disabled={action.busy} onClick={() => action.run('sign-out', 'delete', signOut.url(connection.id), {}, { only: RELOAD })}>Sign out</Button>}

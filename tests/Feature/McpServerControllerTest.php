@@ -1,12 +1,13 @@
 <?php
 
+use App\Jobs\Settings\RunSkillActionJob;
+use App\Models\ActionRun;
 use App\Models\Connection;
 use App\Models\LinearOauthConnection;
 use App\Models\User;
 use App\Services\IncusSandboxManager;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
-use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 
 const CONTROLLER_MCP_LIST_FIXTURE = <<<'TXT'
@@ -26,30 +27,41 @@ beforeEach(function () {
 });
 
 /**
- * Requests the deferred `legacyServers` prop of the Connections page via an Inertia partial reload.
+ * Opens the Connections page twice: the first request queues the background read of the legacy servers (the
+ * sync queue runs it at once), the second shows what it read. Returns the page's `legacyServers` prop.
+ *
+ * @return array{state: string, data: array{servers: list<array<string, mixed>>, warning: ?string}|null}
  */
-function requestMcpServers(): TestResponse
+function readLegacyServers(): array
 {
-    $version = test()->get(route('connections.index'), ['X-Inertia' => 'true'])->headers->get('X-Inertia-Version');
+    test()->get(route('connections.index'));
 
-    return test()->get(route('connections.index'), [
-        'X-Inertia' => 'true',
-        'X-Inertia-Version' => (string) $version,
-        'X-Inertia-Partial-Component' => 'Settings/Connections',
-        'X-Inertia-Partial-Data' => 'legacyServers',
-    ]);
+    return test()->get(route('connections.index'))->viewData('page')['props']['legacyServers'];
+}
+
+/**
+ * @return list<array<string, mixed>>
+ */
+function requestMcpServers(): array
+{
+    return readLegacyServers()['data']['servers'];
+}
+
+function mcpRemoveRun(string $name): ActionRun
+{
+    return ActionRun::query()->where('kind', RunSkillActionJob::runKind('mcp-remove', $name))->firstOrFail();
 }
 
 it('sends the old MCP servers address to the connections page', function () {
     $this->get(route('mcp'))->assertRedirect(route('connections.index'));
 });
 
-it('lists user and plugin servers as legacy servers on the connections page, deferred', function () {
+it('lists user and plugin servers as legacy servers on the connections page, read in the background', function () {
     $this->get(route('connections.index'))
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('Settings/Connections', false)->missing('legacyServers'));
+        ->assertInertia(fn (Assert $page) => $page->component('Settings/Connections', false)->where('legacyServers.state', 'loading')->where('legacyServers.data', null));
 
-    $byName = collect(requestMcpServers()->json('props.legacyServers'))->keyBy('name');
+    $byName = collect(requestMcpServers())->keyBy('name');
 
     expect($byName->keys()->all())->toBe(['linear', 'plugin:figma:figma'])
         ->and($byName['plugin:figma:figma']['source'])->toBe('plugin')
@@ -64,7 +76,7 @@ it('lists deploy-config servers as legacy servers that cannot be removed', funct
     ]));
     config()->set('yak.mcp_config_path', $tmp . '/mcp.json');
 
-    $byName = collect(requestMcpServers()->json('props.legacyServers'))->keyBy('name');
+    $byName = collect(requestMcpServers())->keyBy('name');
 
     expect($byName['deploy-one']['status'])->toBe('token')
         ->and($byName['deploy-one']['source'])->toBe('deploy')
@@ -80,7 +92,7 @@ it('leaves out a legacy server that an active connection replaces', function () 
     config()->set('yak.mcp_config_path', $tmp . '/mcp.json');
     Connection::factory()->create(['name' => 'Analytics', 'slug' => 'analytics']);
 
-    $names = collect(requestMcpServers()->json('props.legacyServers'))->pluck('name');
+    $names = collect(requestMcpServers())->pluck('name');
 
     expect($names->all())->toContain('other')->not->toContain('analytics');
 
@@ -109,15 +121,18 @@ it('lists exactly the servers of the host file that a sandbox gets', function ()
     app(IncusSandboxManager::class)->pushMcpConfig('yak-task-1');
 
     expect($pushed)->toBe(['linear', 'docs', 'plain'])
-        ->and(collect(requestMcpServers()->json('props.legacyServers'))->pluck('name')->all())->toBe($pushed);
+        ->and(collect(requestMcpServers())->pluck('name')->all())->toBe($pushed);
 
     File::delete($path);
 });
 
-it('flashes an error and omits user/plugin servers when claude mcp list fails', function () {
+it('warns and omits user/plugin servers when claude mcp list fails', function () {
     Process::fake(['*mcp list*' => Process::result(output: '', errorOutput: 'not logged in', exitCode: 1)]);
 
-    expect(requestMcpServers()->json('props.legacyServers'))->toBe([]);
+    $legacy = readLegacyServers();
+
+    expect($legacy['data']['servers'])->toBe([])
+        ->and($legacy['data']['warning'])->not->toBeNull();
 });
 
 it('refuses to remove a deploy-config server', function () {
@@ -129,9 +144,10 @@ it('refuses to remove a deploy-config server', function () {
     config()->set('yak.mcp_config_path', $tmp . '/mcp.json');
 
     $this->delete(route('mcp.destroy', ['name' => 'deploy-one']))
-        ->assertRedirect()
-        ->assertSessionHas('error');
+        ->assertRedirect();
 
+    expect(mcpRemoveRun('deploy-one')->status)->toBe('failed')
+        ->and((string) mcpRemoveRun('deploy-one')->message)->toContain('managed by Ansible');
     Process::assertNotRan(fn ($process) => str_contains($process->command, 'mcp remove'));
 
     File::deleteDirectory($tmp);
@@ -139,9 +155,9 @@ it('refuses to remove a deploy-config server', function () {
 
 it('refuses to remove a plugin server', function () {
     $this->delete(route('mcp.destroy', ['name' => 'plugin:figma:figma']))
-        ->assertRedirect()
-        ->assertSessionHas('error');
+        ->assertRedirect();
 
+    expect(mcpRemoveRun('plugin:figma:figma')->status)->toBe('failed');
     Process::assertNotRan(fn ($process) => str_contains($process->command, 'mcp remove'));
 });
 
@@ -153,8 +169,9 @@ it('removes a user server, ignoring logout failure', function () {
     ]);
 
     $this->delete(route('mcp.destroy', ['name' => 'linear']))
-        ->assertRedirect()
-        ->assertSessionHas('success');
+        ->assertRedirect();
+
+    expect(mcpRemoveRun('linear')->status)->toBe('done');
 
     Process::assertRan(fn ($process) => str_contains($process->command, "mcp remove --scope user 'linear'"));
 });
@@ -173,8 +190,9 @@ it('removes a user linear server while the managed Linear server is listed', fun
     LinearOauthConnection::factory()->create();
 
     $this->delete(route('mcp.destroy', ['name' => 'linear']))
-        ->assertRedirect()
-        ->assertSessionHas('success');
+        ->assertRedirect();
+
+    expect(mcpRemoveRun('linear')->status)->toBe('done');
 
     Process::assertRan(fn ($process) => str_contains($process->command, "mcp remove --scope user 'linear'"));
 

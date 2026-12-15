@@ -2,6 +2,7 @@
     "component": "Repositories/Adding",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -155,7 +156,7 @@
                 "detail": "The clone failed: repository not found",
                 "prReviewEnabled": false,
                 "repositoryUrl": "/repos/acme/legacy-tools/edit",
-                "setupUrl": "/repos/acme/legacy-tools/runs/51ymkbb3"
+                "setupUrl": "/repos/acme/legacy-tools/runs/m1apxxsh"
             },
             {
                 "slug": "acme/sprockets",
@@ -175,14 +176,15 @@
                 "detail": "Installing composer packages",
                 "prReviewEnabled": true,
                 "repositoryUrl": "/repos/acme/widgets/edit",
-                "setupUrl": "/repos/acme/widgets/runs/ezahfp7d"
+                "setupUrl": "/repos/acme/widgets/runs/j3gvgs0m"
             }
         ]
     },
     "url": "/repos/adding?ids%5B0%5D=acme%2Fwidgets&ids%5B1%5D=acme%2Fgadgets&ids%5B2%5D=acme%2Fsprockets&ids%5B3%5D=acme%2Flegacy-tools",
-    "version": "445495c57b803153d9c47625b57e3613",
+    "version": "4adde56f26004a95b2e6606c9921da87",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

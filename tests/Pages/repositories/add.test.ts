@@ -1,34 +1,21 @@
 import { expect, test, type Yak } from '../support/yak.ts';
 
-const detect = (yak: Yak) => yak.answer('GET', '/repos/github-detect', { json: { ciSystem: 'github_actions' } });
+const detect = (yak: Yak) => yak.answer('GET', '/repos/github-detect', { json: { ciSystem: 'github_actions', state: 'ready' } });
 
 test.describe('adding several repositories', () => {
     test('shows skeleton rows while the list loads, then only the active repositories', async ({ yak, page }) => {
         let catalog: unknown;
-        let release: () => void = () => {};
-        const arrives = new Promise<void>((resolve) => (release = resolve));
-        await yak.open(
-            'repositories/create',
-            (props) => {
-                catalog = props.catalog;
-                delete props.catalog;
-            },
-            undefined,
-            (saved) => {
-                saved.deferredProps = { default: ['catalog'] };
-            },
-        );
-        // The first answer is the page itself; the next one is the deferred reload, and it waits for the check below.
-        let answered = 0;
-        yak.answer('GET', '/repos/create', async () => {
-            if (++answered > 1) {
-                await arrives;
-                yak.props.catalog = catalog;
-            }
+        await yak.open('repositories/create', (props) => {
+            catalog = props.catalog;
+            props.catalog = { state: 'loading', repositories: [], error: null, onYakCount: 0 };
+        });
+        // The page asks again while it waits; the second answer carries the list.
+        yak.answer('GET', '/repos/create', () => {
+            yak.props.catalog = catalog;
         });
 
         await expect(page.getByTestId('catalog-loading')).toBeVisible();
-        release();
+        await page.clock.fastForward(16_000);
         await expect(page.getByTestId('catalog-rows')).toBeVisible();
         await expect(page.getByTestId('filter-active')).toContainText('3');
         await expect(page.getByTestId('filter-all')).toContainText('5');

@@ -2,6 +2,7 @@
     "component": "PrReviews/ForPr",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -139,21 +140,23 @@
         "pr": {
             "repoSlug": "acme/widgets",
             "number": 482,
+            "repositoryId": null,
             "title": "Sort by due date",
             "url": "https://github.com/acme/widgets/pull/482"
         },
+        "actionRun": null,
         "runs": [
             {
                 "id": "rvwd0004",
                 "status": "reviewed",
                 "scope": "full",
                 "startedAt": "2026-03-02T09:10:00+00:00",
-                "commit": "bb591a8",
+                "commit": "399c195",
                 "model": null,
                 "stepCount": 0,
                 "durationSeconds": 0,
                 "costUsd": 0,
-                "verdict": "<p>Dicta voluptatem aut soluta aut inventore non dolores.</p>\n",
+                "verdict": "<p>Rem saepe harum voluptatem.</p>\n",
                 "counts": {
                     "mustFix": 0,
                     "shouldFix": 0,
@@ -172,7 +175,7 @@
                         "shouldFix": 0,
                         "consider": 0
                     },
-                    "summaryHtml": "<p>Dicta voluptatem aut soluta aut inventore non dolores.</p>\n",
+                    "summaryHtml": "<p>Rem saepe harum voluptatem.</p>\n",
                     "comments": []
                 },
                 "error": null,
@@ -479,7 +482,7 @@
                 "status": "reviewed",
                 "scope": "full",
                 "startedAt": "2026-02-28T09:30:00+00:00",
-                "commit": "fcb96a7",
+                "commit": "d55a4e0",
                 "model": null,
                 "stepCount": 24,
                 "durationSeconds": 125,
@@ -531,7 +534,7 @@
                 "status": "reviewed",
                 "scope": "full",
                 "startedAt": "2026-02-27T09:30:00+00:00",
-                "commit": "3507e09",
+                "commit": "6f6fe0a",
                 "model": null,
                 "stepCount": 21,
                 "durationSeconds": 120,
@@ -591,9 +594,10 @@
         }
     },
     "url": "/pr-reviews/for/acme/widgets/482",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "4adde56f26004a95b2e6606c9921da87",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -618,7 +622,7 @@
                     "id": 2,
                     "badge": "info",
                     "text": "Reading the middle diff",
-                    "at": "3:58:57 PM",
+                    "at": "9:20:11 PM",
                     "kind": "level",
                     "error": false,
                     "milestone": true,
@@ -633,7 +637,7 @@
                     "id": 1,
                     "badge": "info",
                     "text": "Reading the diff",
-                    "at": "3:58:57 PM",
+                    "at": "9:20:11 PM",
                     "kind": "level",
                     "error": false,
                     "milestone": true,

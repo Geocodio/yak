@@ -2,7 +2,7 @@ import { Check, Image, Minus } from 'lucide-react';
 import { useState } from 'react';
 import { clockTime } from '@/lib/format';
 import { FloatingBox } from './FloatingBox';
-import { isAppNote, isCodeNote, type ThreadNote } from '@/types/thread-notes';
+import { isAppNote, isCodeNote, type ApiResponseNote, type ThreadNote } from '@/types/thread-notes';
 import { NoteEditor } from './NoteEditor';
 import { lineLabel } from './noteRanges';
 
@@ -23,7 +23,8 @@ export function outcomeLines(note: ThreadNote): string[] {
 }
 
 type BubbleProps = {
-    note: ThreadNote;
+    /** A pin's note: a note on an API response has no pin. */
+    note: Exclude<ThreadNote, ApiResponseNote>;
     isLayerOn: boolean;
     onEdit: (body: string) => Promise<void>;
     onRemove: () => Promise<void>;

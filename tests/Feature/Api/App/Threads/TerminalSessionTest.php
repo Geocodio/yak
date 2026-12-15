@@ -8,6 +8,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadStatus;
 use App\Jobs\RetryThreadRestoreJob;
+use App\Jobs\WakeThreadSandboxJob;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\SandboxCapacity;
@@ -90,11 +91,13 @@ it('opens a shell for the owner', function () {
 });
 
 it('asks the phone to wait for a slot', function () {
-    [$thread, $user] = appTerminalThread(['sandbox_state' => ThreadSandboxState::Paused]);
-    mockEnsureAwake(SandboxWake::waitingForSlot());
+    Queue::fake();
+    [$thread, $user] = appTerminalThread(['sandbox_state' => ThreadSandboxState::Paused, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox]);
     mockEviction(EvictionReason::GlobalCap);
 
     $response = openAppTerminal($thread, $user)->assertStatus(202)->assertExactJson(['state' => 'waiting', 'limit' => 'global_cap', 'restoring' => false]);
+
+    Queue::assertPushed(WakeThreadSandboxJob::class, fn (WakeThreadSandboxJob $job): bool => $job->threadId === $thread->id);
 
     ContractFixture::assertMatches('app', 'thread-terminal-session-waiting', $response->json());
 });

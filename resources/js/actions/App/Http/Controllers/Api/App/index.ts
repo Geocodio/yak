@@ -4,6 +4,7 @@ import DeviceTokenController from './DeviceTokenController'
 import DevicePairController from './DevicePairController'
 import MeController from './MeController'
 import DeviceController from './DeviceController'
+import ActionRunController from './ActionRunController'
 import Threads from './Threads'
 import BroadcastAuthController from './BroadcastAuthController'
 import ObservationController from './ObservationController'
@@ -21,6 +22,7 @@ const App = {
     DevicePairController: Object.assign(DevicePairController, DevicePairController),
     MeController: Object.assign(MeController, MeController),
     DeviceController: Object.assign(DeviceController, DeviceController),
+    ActionRunController: Object.assign(ActionRunController, ActionRunController),
     Threads: Object.assign(Threads, Threads),
     BroadcastAuthController: Object.assign(BroadcastAuthController, BroadcastAuthController),
     ObservationController: Object.assign(ObservationController, ObservationController),

@@ -6,8 +6,10 @@ use App\Jobs\Deployments\GarbageCollectTemplateSnapshotsJob;
 use App\Jobs\Deployments\HibernateIdleDeploymentsJob;
 use App\Jobs\Deployments\SweepExpiredDeploymentsJob;
 use App\Jobs\Deployments\WatchdogStuckDeploymentsJob;
+use App\Jobs\RenewRunningSandboxTokensJob;
 use App\Jobs\SweepSentryBacklogJob;
 use App\Jobs\SyncSentryAlertsJob;
+use App\Models\ActionRun;
 use App\Models\CiJobFailure;
 use App\Models\ClaudeAccountUsageSample;
 use App\Models\DeviceAuthorization;
@@ -33,6 +35,8 @@ Schedule::command('yak:record-capacity')->everyFiveMinutes()->withoutOverlapping
 Schedule::command('yak:reap-orphaned-tasks')->everyFiveMinutes()->withoutOverlapping(30);
 Schedule::command('yak:reap-lost-pending')->everyFiveMinutes()->withoutOverlapping(30);
 Schedule::command('yak:timeout-ci')->everyFifteenMinutes();
+// Inside the 45-minute life of a sandbox's credentials marker, so a shell on an idle sandbox never waits on GitHub.
+Schedule::call(fn () => RenewRunningSandboxTokensJob::dispatchForRunningSandboxes())->everyThirtyMinutes()->name('sandboxes:renew-github-tokens')->withoutOverlapping(25);
 Schedule::command('yak:recover-stopped-tasks')->everyFifteenMinutes()->withoutOverlapping(45);
 Schedule::command('yak:healthcheck')->everyFifteenMinutes();
 Schedule::command('yak:scan-ci')->everyTwoHours()->withoutOverlapping(180);
@@ -60,7 +64,7 @@ Schedule::command('yak:thread-sandboxes')->everyMinute()->withoutOverlapping(15)
 Schedule::command('yak:warm-sandboxes')->everyFifteenSeconds()->withoutOverlapping(1);
 Schedule::command('yak:report-stuck-turns')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:reap-account-slots')->everyMinute()->withoutOverlapping(15);
-Schedule::command('model:prune', ['--model' => [DeviceAuthorization::class, DevicePairingCode::class, CiJobFailure::class, ClaudeAccountUsageSample::class]])->daily();
+Schedule::command('model:prune', ['--model' => [ActionRun::class, DeviceAuthorization::class, DevicePairingCode::class, CiJobFailure::class, ClaudeAccountUsageSample::class]])->daily();
 Schedule::call(function (): void {
     app(DeviceFlow::class)->clearRepeatableTokens();
     app(PairingCodes::class)->clearRepeatableTokens();

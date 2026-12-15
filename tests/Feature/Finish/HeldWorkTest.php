@@ -13,6 +13,7 @@ use App\Http\Resources\Redesign\ThreadBoardData;
 use App\Http\Resources\ThreadNoticeData;
 use App\Jobs\AfterTurn\FinishRunYakTurnJob;
 use App\Jobs\CreatePullRequestJob;
+use App\Jobs\Threads\OpenThreadPullRequestJob;
 use App\Jobs\Threads\PublishHeldWorkJob;
 use App\Models\Repository;
 use App\Models\StackThreadMessage;
@@ -164,6 +165,7 @@ test('the owner agrees once and every finished sub-thread gets its pull request'
     $pageKey = ThreadShowChanged::key($this->root->id);
 
     $this->actingAs($this->owner)->post(route('threads.pull-request.store', $this->root), ['acknowledged_private_publish' => true])->assertRedirect();
+    runPushedJobs(OpenThreadPullRequestJob::class);
 
     // The pages of the people it is shared with take the question away as well.
     expect(ThreadShowChanged::key($this->root->id))->not->toBe($pageKey)
@@ -195,6 +197,7 @@ test('the branch of a sub-thread without a pull request of its own goes to the m
     expect(ThreadBoardData::for($this->root->fresh(), $this->owner))->readyCount->toBe(0)->rows->{0}->stateText->toBe('Waits for the owner to publish');
 
     $this->actingAs($this->owner)->post(route('threads.pull-request.store', $this->root), ['acknowledged_private_publish' => true])->assertRedirect();
+    runPushedJobs(OpenThreadPullRequestJob::class);
     runPublishJobs();
 
     expect(publishedBranches($this))->toContain('yak/plan/docs')
@@ -236,6 +239,7 @@ test('a sub-thread is not finished without a pull request while the commits that
     config()->set('yak.threads.awake_cap', 0);
 
     $this->actingAs($this->owner)->post(route('threads.pull-request.store', $child), ['acknowledged_private_publish' => true])->assertRedirect();
+    runPushedJobs(OpenThreadPullRequestJob::class);
 
     expect(ThreadPublishGuard::waitsForOwner($child->fresh()))->toBeFalse()
         ->and(publishedBranches($this))->toBe(['main'])
