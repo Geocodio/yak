@@ -167,7 +167,7 @@ class IncusThreadSandboxManager implements SandboxManager
      * @param  list<string>  $command
      * @param  array<string, string>  $env
      */
-    public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
+    public function exec(Thread $thread, array $command, #[\SensitiveParameter] ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
     {
         $argv = ['incus', 'exec', $this->containerName($thread), '--cwd', (string) config('yak.sandbox.workspace_path', '/workspace'), '--env', 'HOME=/home/yak'];
         foreach ($env as $name => $value) {

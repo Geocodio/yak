@@ -5,17 +5,20 @@ namespace App\Listeners;
 use App\Enums\ThreadSandboxState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
+use App\Jobs\Threads\FingerprintThreadCodeJob;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\Threads\ThreadDiffCapture;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Stores the sandbox diff when a turn ends. A sandbox that is not running keeps
  * the previous diff, and so does a thread whose other turn is still running,
- * because that turn's end captures.
+ * because that turn's end captures. A thread with API requests also gets its code fingerprint.
  */
 class CaptureThreadDiff implements ShouldBeUnique, ShouldQueue
 {
@@ -55,5 +58,18 @@ class CaptureThreadDiff implements ShouldBeUnique, ShouldQueue
         }
 
         $this->capture->capture($thread);
+        $this->fingerprintCode($thread);
+    }
+
+    /** Only a thread with API requests needs the value. It is taken by a queued job, so it cannot hold up or break the diff. */
+    private function fingerprintCode(Thread $thread): void
+    {
+        try {
+            if ($thread->apiRequests()->exists()) {
+                FingerprintThreadCodeJob::dispatch($thread->id);
+            }
+        } catch (Throwable $exception) {
+            Log::warning('The code fingerprint at the end of a turn could not be queued.', ['exception' => $exception::class, 'threadId' => $thread->id]);
+        }
     }
 }

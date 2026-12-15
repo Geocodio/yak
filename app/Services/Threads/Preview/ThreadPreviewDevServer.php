@@ -3,8 +3,12 @@
 namespace App\Services\Threads\Preview;
 
 use App\DataTransferObjects\PreviewManifest;
+use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\TestKeyUnavailable;
 use App\Jobs\Threads\StartThreadPreviewJob;
 use App\Models\Thread;
+use App\Services\Threads\Api\ApiRequests;
+use App\Services\Threads\Api\ApiTestKey;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadChangeTotals;
 use App\Support\SecretRedactor;
@@ -266,10 +270,23 @@ class ThreadPreviewDevServer
         return "Checking http://127.0.0.1:{$manifest->defaultPort()}{$manifest->healthProbePath}: {$reason} (attempt {$attempt})";
     }
 
-    /** Saves the dev server log tail, with an optional status line after it, for the waking card. */
+    /**
+     * Saves the dev server log tail, with an optional status line after it, for the waking card. An app
+     * can log a query string, so the stored test keys are removed from the tail, whether or not the manifest names keys.
+     * When they cannot be read the tail is replaced by one line that says so: it is never shown unchecked.
+     */
     private function captureLog(Thread $thread, ?string $statusLine = null): void
     {
-        $output = rtrim(SecretRedactor::redact($this->sandboxes->exec($thread, ['tail', '-n', (string) self::LOG_LINES, self::LOG_PATH])->output()));
+        $output = rtrim($this->sandboxes->exec($thread, ['tail', '-n', (string) self::LOG_LINES, self::LOG_PATH])->output());
+
+        try {
+            // The stored keys go first: the general patterns could otherwise replace a part of a key and leave the rest readable.
+            // A branch switch can leave key files behind, so they are read whether or not this manifest names keys.
+            $output = SecretRedactor::redactExact($output, array_merge([], ...array_map(SecretRedactor::forms(...), app(ApiTestKey::class)->allStored($thread))));
+        } catch (TestKeyUnavailable|SandboxCommandFailed) {
+            $output = 'The log is not shown: the test keys could not be read to hide them.';
+        }
+
         $lines = $output === '' ? [] : array_slice(explode("\n", $output), -self::LOG_LINES);
 
         if ($statusLine !== null) {
@@ -304,6 +321,8 @@ class ThreadPreviewDevServer
         }
 
         $error === null ? Cache::forget($this->key('error', $thread)) : Cache::put($this->key('error', $thread), SecretRedactor::redact($error), self::STATE_TTL_SECONDS);
+
+        ApiRequests::previewStateChanged($thread, $state);
 
         return $state;
     }
