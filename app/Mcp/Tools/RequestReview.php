@@ -47,7 +47,7 @@ class RequestReview extends YakTool
         $slug = $request->get('repo');
         $number = $request->get('pr');
         $hasThread = is_string($reference) && $reference !== '';
-        $hasPullRequest = is_string($slug) && $slug !== '' && is_numeric($number);
+        $hasPullRequest = is_string($slug) && $slug !== '' && $number !== null;
 
         if ($hasThread === $hasPullRequest) {
             throw new ToolRefused('Name either a thread, or a repo and a pr number, not both and not neither.');
@@ -63,8 +63,16 @@ class RequestReview extends YakTool
             return Response::text($run->wasRecentlyCreated ? 'Queued. Yak reads the pull request and starts the review.' : 'A review of that pull request is already queued.');
         }
 
-        $repository = Repository::query()->where('slug', $slug)->first()
-            ?? throw new ToolRefused("Yak does not know {$slug}. Add the repository first, or check the name.");
+        if (! is_int($number) && ! (is_string($number) && ctype_digit($number)) || (int) $number < 1 || (int) $number > 2147483647) {
+            throw new ToolRefused('pr must be a whole number of 1 or more.');
+        }
+
+        $repository = Repository::findBySlugOrAlias($slug);
+
+        if ($repository?->is_active !== true) {
+            throw new ToolRefused("Yak does not know {$slug}. Add the repository first, or check the name.");
+        }
+
         $run = ($this->requestReview)($repository, (int) $number, $person);
 
         return Response::text($run->wasRecentlyCreated ? "Queued. Yak reads pull request #{$number} and starts the review." : 'A review of that pull request is already queued.');

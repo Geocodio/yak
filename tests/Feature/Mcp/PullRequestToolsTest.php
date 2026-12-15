@@ -15,10 +15,12 @@ use App\Mcp\Tools\RequestPreview;
 use App\Mcp\Tools\RequestRefresh;
 use App\Mcp\Tools\RequestReview;
 use App\Mcp\Tools\RequestWalkthrough;
+use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadMessageSender;
@@ -96,6 +98,64 @@ it('queues the review of a pull request by repository and number once', function
         ->and($second)->toBe('A review of that pull request is already queued.');
     Queue::assertPushed(RerunPullRequestReviewJob::class, fn ($job) => $job->number === 42);
     Queue::assertPushed(RerunPullRequestReviewJob::class, 1);
+});
+
+it('finds a pull request repository by alias and refuses an inactive one', function () {
+    $repository = Repository::factory()->create(['slug' => 'acme/widgets', 'is_active' => false]);
+
+    [$inactiveError, $inactive] = prTool(RequestReview::class, ['repo' => 'acme/widgets', 'pr' => 42], $this->ana);
+    $repository->update(['is_active' => true]);
+    [$activeError] = prTool(RequestReview::class, ['repo' => 'acme/widgets', 'pr' => 42], $this->ana);
+
+    expect($inactiveError)->toBeTrue()->and($inactive)->toContain('Yak does not know acme/widgets')->and($activeError)->toBeFalse();
+    Queue::assertPushed(RerunPullRequestReviewJob::class, 1);
+});
+
+it('refuses a pr number that is not a positive whole number', function (mixed $number) {
+    Repository::factory()->create(['slug' => 'acme/widgets']);
+
+    [$isError, $text] = prTool(RequestReview::class, ['repo' => 'acme/widgets', 'pr' => $number], $this->ana);
+
+    expect($isError)->toBeTrue()->and($text)->toBe('pr must be a whole number of 1 or more.');
+    Queue::assertNothingPushed();
+})->with([0, -3, 4.5, 'abc', '4.5']);
+
+it('refuses cross-thread walkthrough and refresh from a thread with public repository limits', function (string $tool) {
+    Thread::query()->whereKey($this->caller->id)->update(['has_public_repo_limits' => true]);
+    $this->target->forceFill(['sandbox_state' => 'running'])->save();
+
+    [$isError, $text] = prTool($tool, ['thread' => $this->target->public_id], $this->ana, $this->caller->refresh());
+
+    expect($isError)->toBeTrue()->and($text)->toBe('This thread may not ask for work in another thread.');
+    Queue::assertNothingPushed();
+})->with([RequestWalkthrough::class, RequestRefresh::class]);
+
+it('skips a queued refresh when the sandbox stopped before the job ran', function () {
+    $this->target->forceFill(['sandbox_state' => 'running'])->save();
+    prTool(RequestRefresh::class, ['thread' => $this->target->public_id], $this->ana);
+    $this->target->forceFill(['sandbox_state' => 'stopped'])->save();
+    $run = ActionRun::query()->where('kind', RefreshThreadSandboxJob::KIND)->firstOrFail();
+
+    (new RefreshThreadSandboxJob($run->id, $this->target->id))->handle();
+
+    expect($run->refresh()->status)->toBe('done')->and($run->result['sentence'])->toStartWith('Skipped');
+});
+
+it('queues one wake job when a preview is asked twice', function () {
+    $this->target->forceFill(['sandbox_state' => 'stopped'])->save();
+    prTool(RequestPreview::class, ['thread' => $this->target->public_id], $this->ana);
+    prTool(RequestPreview::class, ['thread' => $this->target->public_id], $this->ana);
+
+    Queue::assertPushed(WakeThreadPreviewJob::class, 1);
+});
+
+it('queues one job when a CI fix is asked twice', function () {
+    ThreadRepository::factory()->for($this->target)->changes()->withPullRequest(188)->create(['repo' => 'acme/web', 'ci_status' => 'failing']);
+
+    prTool(FixCi::class, ['thread' => $this->target->public_id], $this->ana);
+    prTool(FixCi::class, ['thread' => $this->target->public_id], $this->ana);
+
+    Queue::assertPushed(RetryRepositoryCiJob::class, 1);
 });
 
 it('refuses a review request that names neither or both forms, or an unknown repository', function () {
@@ -196,4 +256,16 @@ it('wakes a stopped sandbox in the background and answers that it is waking', fu
 
     expect($isError)->toBeFalse()->and($text)->toContain('waking the sandbox');
     Queue::assertPushed(WakeThreadPreviewJob::class);
+});
+
+it('does not start a second walkthrough while the first turn is waiting for a slot', function () {
+    fakeTurnCollaborators(slotFree: false)['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    [$idle] = threadWithTask();
+    app(ThreadParticipants::class)->record($idle, User::factory()->create());
+
+    [$firstError] = prTool(RequestWalkthrough::class, ['thread' => $idle->public_id], $this->ana, $this->caller);
+    [$secondError, $second] = prTool(RequestWalkthrough::class, ['thread' => $idle->public_id], $this->ana, $this->caller);
+
+    expect($firstError)->toBeFalse()->and($secondError)->toBeTrue()->and($second)->toBe('Yak is already working on this thread.')
+        ->and(ThreadTurnMessage::query()->where('intent', 'record_walkthrough')->count())->toBe(1);
 });

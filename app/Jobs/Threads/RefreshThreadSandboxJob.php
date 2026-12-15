@@ -3,9 +3,11 @@
 namespace App\Jobs\Threads;
 
 use App\DataTransferObjects\RefreshResult;
+use App\Enums\ThreadSandboxState;
 use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Services\Threads\RefreshTriggers;
+use App\Services\Threads\ThreadTurns;
 
 /**
  * Runs the refresh commands a thread's changed files call for, in its running sandbox, for a tool call from
@@ -28,6 +30,13 @@ class RefreshThreadSandboxJob extends ThreadActionJob
     protected function perform(ActionRun $run): void
     {
         $thread = Thread::query()->withoutGlobalScopes()->findOrFail($this->threadId);
+
+        if ($thread->sandbox_state !== ThreadSandboxState::Running || ThreadTurns::activeTurn($thread) !== null) {
+            $run->succeed(['sentence' => 'Skipped: the sandbox is not running or a turn is active now.']);
+
+            return;
+        }
+
         $run->heartbeat('Refreshing the sandbox');
         $results = app(RefreshTriggers::class)->run($thread);
         $failed = array_filter($results, fn (RefreshResult $result): bool => ! $result->succeeded());
