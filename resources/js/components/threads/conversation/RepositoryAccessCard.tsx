@@ -135,7 +135,24 @@ export function RepositoryAccessCard({
         );
     }
 
-    const isAppMissing = card.cause !== 'not_in_yak';
+    // A card stored before Yak told the two causes apart: show what Yak said then, and let a check find the cause now.
+    if (card.cause == null) {
+        return (
+            <div className="ml-9 overflow-hidden rounded-card border border-hair bg-panel text-[13px]" data-testid={`repository-card-${card.repo}`} data-state="no_access" data-cause="unknown">
+                <RepositoryObject card={card} />
+                <div className="px-3.5 pb-3.5 pt-3">
+                    {card.error && <p className="text-muted">{card.error}</p>}
+                    {onCheckAgain && (
+                        <Button variant="secondary" className="mt-3" icon={<RefreshCw size={13} />} onClick={() => onCheckAgain(card.repo)} data-testid="repository-check-again">
+                            Check again
+                        </Button>
+                    )}
+                </div>
+            </div>
+        );
+    }
+
+    const isAppMissing = card.cause === 'app_missing';
     const admins = card.admins ?? [];
     const isAsked = card.askedAt != null;
     const canAsk = !isAdmin && onAsk !== undefined && !isAsked;

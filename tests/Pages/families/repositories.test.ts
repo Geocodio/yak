@@ -154,6 +154,20 @@ test('offers the GitHub app install and a check again when the app cannot see th
     expect(sent.body).toMatchObject({ repo: 'acme/ghost' });
 });
 
+test('shows a card stored before Yak told the causes apart with what Yak said then, and a check again', async ({ yak, page }) => {
+    await yak.open('thread/families/added-repositories');
+    yak.append('repository', { id: null, repo: 'acme/old', role: 'changes', state: 'no_access', path: null, reason: null, cloneSeconds: null, setupSeconds: null, output: null, error: 'Install the Yak GitHub app on acme/old, or ask an admin.' });
+    const card = page.getByTestId('repository-card-acme/old');
+
+    await expect(card).toHaveAttribute('data-cause', 'unknown');
+    await expect(card).toContainText('Install the Yak GitHub app on acme/old, or ask an admin.');
+    await expect(card.getByTestId('repository-checklist')).toHaveCount(0);
+    await card.getByTestId('repository-check-again').click();
+
+    const sent = await yak.waitForSent('POST', '/threads/thread01/repository-access/check');
+    expect(sent.body).toMatchObject({ repo: 'acme/old' });
+});
+
 test('collapses a connected repository to one row', async ({ yak, page }) => {
     await yak.open('thread/families/added-repositories');
     const card = page.getByTestId('repository-card-acme/docs');

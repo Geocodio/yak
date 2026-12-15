@@ -57,14 +57,15 @@ class ChildSpawner
      *
      * @param  bool  $opensPullRequest  a part of a plan opens its own pull request, also in the main thread's repository; its task then waits for CI like any other
      * @param  bool  $isWrittenByPerson  `$actor` typed the brief; any other brief for a public repo waits for a person to send it
+     * @param  bool  $showsAccessCard  Claude asked for the sub-thread with `spawn_thread`, so a repository Yak can't reach gets the card that connects it, and Yak continues Claude's request once it is connected
      */
-    public function spawn(Thread $parent, string $name, string $brief, ThreadKind $kind, ?string $model, ?TaskRun $spawnedBy = null, ?string $repo = null, ?User $actor = null, ?string $spawnKey = null, ?string $effort = null, ?string $title = null, ?User $requester = null, bool $opensPullRequest = false, bool $isWrittenByPerson = false): Thread
+    public function spawn(Thread $parent, string $name, string $brief, ThreadKind $kind, ?string $model, ?TaskRun $spawnedBy = null, ?string $repo = null, ?User $actor = null, ?string $spawnKey = null, ?string $effort = null, ?string $title = null, ?User $requester = null, bool $opensPullRequest = false, bool $isWrittenByPerson = false, bool $showsAccessCard = false): Thread
     {
         if (! in_array($kind, self::SPAWNABLE_KINDS, true)) {
             throw new StackRuleViolation('A sub-thread must be research, implement, mockup or general.', personMessage: 'Choose research, implement, mockup or general.', field: 'kind');
         }
 
-        $repo = $this->rules->resolveChildRepo($parent, $kind, $repo);
+        $repo = $this->rules->resolveChildRepo($parent, $kind, $repo, $showsAccessCard);
         $brief = trim($brief);
 
         if ($brief === '') {

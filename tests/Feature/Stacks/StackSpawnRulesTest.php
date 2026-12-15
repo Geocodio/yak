@@ -120,7 +120,7 @@ it('gives each repository refusal a field and a sentence for a person', function
     $parent = Thread::factory()->create();
 
     try {
-        $this->rules->resolveChildRepo($parent, $kind, $repo);
+        $this->rules->resolveChildRepo($parent, $kind, $repo, showsAccessCard: true);
         $this->fail('Expected a StackRuleViolation.');
     } catch (StackRuleViolation $violation) {
         expect($violation->field)->toBe('repo')

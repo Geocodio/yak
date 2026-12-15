@@ -87,6 +87,15 @@ it('returns an error result and creates nothing for an unreachable repo', functi
     expect(json_decode($card->payload, true))->toMatchArray(['repo' => 'acme/unknown', 'state' => 'no_access']);
 });
 
+it('refuses a person\'s own sub-thread in an unreachable repo without a card', function () {
+    Queue::fake();
+    $parent = repoFanOutParent();
+
+    expect(fn () => app(ChildSpawner::class)->spawn($parent, 'x', 'Go.', ThreadKind::Implement, null, null, 'acme/unknown'))
+        ->toThrow(StackRuleViolation::class, 'Yak cannot reach acme/unknown.');
+    expect(DB::table('thread_events')->where('thread_id', $parent->id)->where('type', 'repository')->exists())->toBeFalse();
+});
+
 it('accepts a research child with a repo and points its row at the read-only checkout', function () {
     $parent = repoFanOutParent();
 

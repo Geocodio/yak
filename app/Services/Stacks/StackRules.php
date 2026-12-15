@@ -104,9 +104,10 @@ class StackRules
 
     /**
      * The slug of the other repository a child should build in, or null when
-     * the child stays in the parent's repo.
+     * the child stays in the parent's repo. With `$showsAccessCard`, a repository Yak can't reach also gets the card
+     * that connects it; a person's own sub-thread and a plan part only get the refusal.
      */
-    public function resolveChildRepo(Thread $parent, ThreadKind $kind, ?string $repo): ?string
+    public function resolveChildRepo(Thread $parent, ThreadKind $kind, ?string $repo, bool $showsAccessCard = false): ?string
     {
         $repo = trim((string) $repo);
 
@@ -125,7 +126,7 @@ class StackRules
                 throw new StackRuleViolation("{$repo} is not a repository. Give it as owner/name.", personMessage: "{$repo} is not a repository. Give it as owner/name.", field: 'repo');
             }
 
-            $this->refuseWithCard($parent, $repo, app(RepositoryAccess::class)->check($repo));
+            $this->refuse($parent, $repo, app(RepositoryAccess::class)->check($repo), $showsAccessCard);
         }
 
         if ($slug === $parent->repo) {
@@ -141,20 +142,27 @@ class StackRules
         $access = app(RepositoryAccess::class)->check($slug);
 
         if (! $access->allowed) {
-            $this->refuseWithCard($parent, $slug, $access);
+            $this->refuse($parent, $slug, $access, $showsAccessCard);
         }
 
         return $slug;
     }
 
     /**
-     * Shows the thread's people the card that gets the repository connected, and tells Claude to wait for it.
+     * Refuses a repository Yak can't reach. For Claude's own request it also shows the thread's people the card that
+     * gets the repository connected, and tells Claude to wait for it.
      */
-    private function refuseWithCard(Thread $parent, string $slug, RepositoryAccessResult $access): never
+    private function refuse(Thread $parent, string $slug, RepositoryAccessResult $access, bool $showsAccessCard): never
     {
+        $reason = $access->reason ?? "Yak cannot reach {$slug}.";
+
+        if (! $showsAccessCard) {
+            throw new StackRuleViolation($reason, personMessage: $reason, field: 'repo');
+        }
+
         app(RepositoryCardPublisher::class)->publishDenied($parent->id, $slug, RepositoryRole::Changes->value, null, $access);
 
-        throw new StackRuleViolation($access->agentMessage($slug), personMessage: (string) $access->reason, field: 'repo');
+        throw new StackRuleViolation($access->agentMessage($slug), personMessage: $reason, field: 'repo');
     }
 
     /**
