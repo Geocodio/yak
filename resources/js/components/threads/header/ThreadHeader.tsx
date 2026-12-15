@@ -9,6 +9,7 @@ import { StatusPill } from '@/components/threads/StatusPill';
 import { SourceLink } from '@/components/threads/header/SourceLink';
 import { threadStatus } from '@/threads/threadStatus';
 import { headerPill, type HeaderPillInput } from '@/threads/phoneHeader';
+import { LinearTicketsButton } from '@/components/threads/header/LinearTicketsButton';
 import { PullRequestsButton } from '@/components/threads/header/PullRequestsButton';
 import { shownRepository } from '@/threads/workspaceRepository';
 import { CHANNEL_SOURCES, ThreadHeaderMeta } from '@/components/threads/header/ThreadHeaderMeta';
@@ -33,7 +34,7 @@ import type { PersonRef } from '@/types/people';
 import type { ThreadPageData } from '@/types/threads';
 
 type Props = {
-    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'board' | 'openQuestions' | 'question' | 'hasFailed'>;
+    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'familyLinearIssues' | 'board' | 'openQuestions' | 'question' | 'hasFailed'>;
     dockPanels: Panel[];
     activeDock: Panel | null;
     diff: PanelProps['diff'];
@@ -78,7 +79,8 @@ const PULL_REQUEST_STATE_TEXT = { open: 'text-ok', merged: 'text-merged', closed
 
 /** The thread page header: title and state, the line under it, the views, the pull requests, and the overflow menu. */
 export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onMove, failedStepLabel = null, isQueued = false, ownRequest = null, takenOver = null, isLegacy = false, following = null, onFollow }: Props) {
-    const { thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions: threadActions, coOwner, stopped, familyPullRequests, board, openQuestions, question } = page;
+    const { thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions: threadActions, coOwner, stopped, familyPullRequests, familyLinearIssues, board, openQuestions, question } = page;
+    const hasLinearTickets = familyLinearIssues.issues.length > 0 || familyLinearIssues.canEdit;
     const isPublicRepo = usePublicRepoLimits() !== undefined;
     const parent = breadcrumbParent(thread, stackParent);
     // The sub-threads still at work without a pull request of their own; some of them work on one that is listed already.
@@ -317,6 +319,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
 
                 <ThreadDockToggles thread={thread} panels={dockPanels} active={activeDock} diff={diff} onSelect={onSelectDock} />
 
+                {hasLinearTickets && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} className="max-sm:hidden" />}
                 {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} withoutPullRequest={withoutPullRequest} className="max-sm:hidden" />}
 
                 {isDesktop && pullRequest !== null && !hasPullRequestFamily ? (
@@ -364,6 +367,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             </div>
             {/* The header leaves room for the navigation button at its left; this button takes the whole width under it. */}
             {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} withoutPullRequest={withoutPullRequest} testId="thread-header-pull-requests-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
+            {hasLinearTickets && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} testId="thread-header-linear-tickets-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
             <ThreadLifecycleStrip threadId={thread.id} />
             <ConfirmDialog
                 open={confirming === 'close'}
