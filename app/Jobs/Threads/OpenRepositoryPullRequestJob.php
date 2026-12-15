@@ -102,7 +102,8 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
      */
     private function title(Thread $thread, ?YakTask $task, string $repoSlug): string
     {
-        $generated = $task === null ? null : app(PullRequestTitle::class)->generate($task);
+        // The writer judges what may be public by the task's repository, so it titles only a pull request in that repository.
+        $generated = $task === null || $task->repo !== $repoSlug ? null : app(PullRequestTitle::class)->generate($task);
 
         if ($generated !== null) {
             return $generated;

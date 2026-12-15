@@ -1,5 +1,6 @@
 <?php
 
+use App\Ai\Agents\PullRequestTitleWriter;
 use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\PullRequestChangeReport;
 use App\DataTransferObjects\PullRequestRiskReport;
@@ -181,4 +182,18 @@ it('falls back to a neutral title in a public repo and keeps the old fallbacks i
 
     expect($threadTitle(ThreadRepository::factory()->for(Thread::factory()->create(['title' => 'Secret roadmap rename']))->create(['repo' => 'acme/open'])))->toBe('Changes by Yak')
         ->and($threadTitle(ThreadRepository::factory()->for(Thread::factory()->create(['title' => 'Secret roadmap rename']))->create(['repo' => 'acme/secret'])))->toBe('Secret roadmap rename');
+});
+
+it('never asks the title writer for a pull request in a repository other than the task\'s', function () {
+    config()->set('yak.pr_title_writer.enabled', true);
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'github_full_name' => 'acme/open', 'default_branch' => 'main']);
+    $thread = Thread::factory()->create(['title' => 'Secret roadmap rename']);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/secret', 'description' => 'Fix ENG-4711 for Jane', 'result_summary' => '']);
+    $row = ThreadRepository::factory()->for($thread)->create(['repo' => 'acme/open']);
+    PullRequestTitleWriter::fake(['Leaked private title'])->preventStrayPrompts();
+
+    $title = (fn () => $this->title($thread, $task, 'acme/open'))->call(new OpenRepositoryPullRequestJob($row->id));
+
+    expect($title)->toBe('Changes by Yak');
+    PullRequestTitleWriter::assertNeverPrompted();
 });
