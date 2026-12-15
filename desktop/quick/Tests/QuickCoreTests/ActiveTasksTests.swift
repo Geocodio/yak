@@ -341,3 +341,19 @@ struct MenuShowAllTests {
         #expect(Set(entries.map(\.id)).count == entries.count)
     }
 }
+
+@Suite("MenuShowAllOnlyWhereMore")
+struct MenuShowAllOnlyWhereMoreTests {
+    @Test func anInstallationWhoseRowsAreAllShownGetsNoShowAll() {
+        let busy = ActiveTasksTests.installation(
+            "Garden",
+            list: ActiveTasksTests.list(threads: (1...6).map { ActiveTasksTests.row("g\($0)", "G\($0)", minutes: $0) }))
+        let small = ActiveTasksTests.installation(
+            "Site", list: ActiveTasksTests.list(threads: [ActiveTasksTests.row("s1", "S1", minutes: 0)]))
+        let entries = ActiveTasks.make(sources: [busy, small], now: ActiveTasksTests.now).entries()
+        let targets = entries.compactMap { entry -> UUID? in
+            if case .showAll(_, let installation, _) = entry { installation } else { nil }
+        }
+        #expect(targets == [busy.id])
+    }
+}

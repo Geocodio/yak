@@ -162,3 +162,16 @@ struct MenuTasksModelTests {
         #expect(world.harness.transport.count("threads") == 0)
     }
 }
+
+@MainActor
+@Suite("MenuRetry")
+struct MenuRetryTests {
+    @Test func onlyAnInstallationThatIsDownCountsDown() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let next = now.addingTimeInterval(20)
+        #expect(MenuTasksModel.retrySeconds(health: .ready, nextAttempt: next, now: now) == nil)
+        #expect(MenuTasksModel.retrySeconds(health: .signedOut, nextAttempt: next, now: now) == nil)
+        #expect(MenuTasksModel.retrySeconds(health: .offline, nextAttempt: next, now: now) == 20)
+        #expect(MenuTasksModel.retrySeconds(health: .notAnswering, nextAttempt: now, now: now) == 1)
+    }
+}

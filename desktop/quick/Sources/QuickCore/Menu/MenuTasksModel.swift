@@ -212,6 +212,13 @@ public final class MenuTasksModel {
 
     // MARK: What the menu shows
 
+    /// The countdown of "Trying again in N seconds"; only an installation that is offline or does not answer has one, so
+    /// a healthy installation never changes the menu with the clock.
+    static func retrySeconds(health: InstallationHealth, nextAttempt: Date?, now: Date) -> Int? {
+        guard health == .offline || health == .notAnswering, let nextAttempt else { return nil }
+        return max(Int(nextAttempt.timeIntervalSince(now).rounded(.up)), 1)
+    }
+
     private func recompute() {
         let now = clock.now()
         let sources = sessions.installations.map { installation -> InstallationTasks in
@@ -220,7 +227,8 @@ public final class MenuTasksModel {
                 id: installation.id, name: installation.name, host: installation.url.host(),
                 health: sessions.health(installation.id), list: state?.list, listAsOf: state?.listAsOf,
                 outbox: state?.outbox ?? [],
-                retryInSeconds: state?.nextAttempt.map { max(Int($0.timeIntervalSince(now).rounded(.up)), 1) })
+                retryInSeconds: Self.retrySeconds(
+                    health: sessions.health(installation.id), nextAttempt: state?.nextAttempt, now: now))
         }
         let next = ActiveTasks.make(sources: sources, now: now)
         if next != tasks { tasks = next }

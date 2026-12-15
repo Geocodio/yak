@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import os
 
 @testable import QuickCore
 
@@ -74,16 +75,16 @@ struct EscapeKeyTests {
     ) {
         let window = makeWindow()
         window.isReleasedWhenClosed = false
-        var closed = 0
+        let closed = OSAllocatedUnfairLock(initialState: 0)
         let observer = NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification, object: window, queue: nil
-        ) { _ in closed += 1 }
+        ) { _ in closed.withLock { $0 += 1 } }
         defer { NotificationCenter.default.removeObserver(observer) }
         let event = NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
             windowNumber: window.windowNumber, context: nil, characters: typed,
             charactersIgnoringModifiers: ignoringModifiers, isARepeat: false, keyCode: keyCode)!
         #expect(window.performKeyEquivalent(with: event))
-        #expect(closed == 1)
+        #expect(closed.withLock { $0 } == 1)
     }
 }

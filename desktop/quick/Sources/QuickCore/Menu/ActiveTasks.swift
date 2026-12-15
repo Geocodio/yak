@@ -79,7 +79,7 @@ public struct ActiveTaskGroup: Equatable, Sendable {
     public let rows: [ActiveTaskRow]
     /// More than the rows shown: "Show all in Yak" follows.
     public let hasMore: Bool
-    /// The installations that hold the tasks of the group, most recent first; each gets its own "Show all".
+    /// The installations with tasks that are not shown, most recent first; each gets its own "Show all".
     public let sources: [ActiveTaskSource]
 
     init(count: Int, rows: [ActiveTaskRow], hasMore: Bool, sources: [ActiveTaskSource] = []) {
@@ -260,7 +260,8 @@ public struct ActiveTasks: Equatable, Sendable {
         }.map(\.element.row)
         return ActiveTaskGroup(
             count: sorted.count, rows: Array(sorted.prefix(ActiveTaskGroup.limit)),
-            hasMore: sorted.count > ActiveTaskGroup.limit, sources: sources(of: sorted))
+            hasMore: sorted.count > ActiveTaskGroup.limit,
+            sources: sources(of: Array(sorted.dropFirst(ActiveTaskGroup.limit))))
     }
 
     private static func sources(of rows: [ActiveTaskRow]) -> [ActiveTaskSource] {
@@ -274,8 +275,10 @@ public struct ActiveTasks: Equatable, Sendable {
     /// The heading shows the servers' number; "Show all" follows when it is more than the rows we hold.
     private static func withCount(_ group: ActiveTaskGroup, _ count: Int) -> ActiveTaskGroup {
         guard count > 0 || !group.rows.isEmpty else { return group }
+        // More than the rows we hold (the server's number): every installation of the rows offers its list.
+        let sources = group.sources.isEmpty && count > group.rows.count ? sources(of: group.rows) : group.sources
         return ActiveTaskGroup(
-            count: count, rows: group.rows, hasMore: group.hasMore || count > group.rows.count, sources: group.sources)
+            count: count, rows: group.rows, hasMore: group.hasMore || count > group.rows.count, sources: sources)
     }
 
     private static func waitingRows(
