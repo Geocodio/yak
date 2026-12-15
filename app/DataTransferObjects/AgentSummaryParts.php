@@ -13,10 +13,11 @@ final readonly class AgentSummaryParts
         public ?string $whatToCheck,
         public ?string $verified,
         public ?string $changes,
+        public ?string $mergeDanger = null,
     ) {}
 
     /**
-     * Splits the agent's final summary on its four level-two headings, after escaping Yak's section markers. Text without any
+     * Splits the agent's final summary on its five level-two headings, after escaping Yak's section markers. Text without any
      * known heading is the summary; text before the first known heading is dropped. A heading that repeats adds to its part.
      */
     public static function fromMarkdown(?string $markdown): self
@@ -32,7 +33,7 @@ final readonly class AgentSummaryParts
         $preamble = [];
 
         foreach ($lines as $line) {
-            if (preg_match('/^##\s+(Summary|What to check|Verified|Changes)\s*$/i', $line, $matches)) {
+            if (preg_match('/^##\s+(Summary|Merge danger|What to check|Verified|Changes)\s*$/i', $line, $matches)) {
                 $current = strtolower($matches[1]);
                 $sections[$current] ??= [];
 
@@ -59,6 +60,7 @@ final readonly class AgentSummaryParts
             whatToCheck: $section('what to check'),
             verified: $section('verified'),
             changes: $section('changes'),
+            mergeDanger: $section('merge danger'),
         );
     }
 }

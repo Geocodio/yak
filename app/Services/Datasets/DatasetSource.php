@@ -13,8 +13,8 @@ final class DatasetSource
         private readonly string $endpoint,
         private readonly string $region,
         private readonly string $bucket,
-        private readonly string $accessKey,
-        private readonly string $secret,
+        #[\SensitiveParameter] private readonly string $accessKey,
+        #[\SensitiveParameter] private readonly string $secret,
         private readonly bool $usesPathStyle,
     ) {}
 
@@ -30,9 +30,29 @@ final class DatasetSource
         );
     }
 
-    public function isConfigured(): bool
+    /**
+     * The settings an operator still has to fill in, by environment variable.
+     *
+     * @return list<string>
+     */
+    public function missingSettings(): array
     {
-        return $this->endpoint !== '' && $this->bucket !== '' && $this->accessKey !== '' && $this->secret !== '';
+        return array_keys(array_filter([
+            'YAK_DATASETS_S3_ENDPOINT' => $this->endpoint,
+            'YAK_DATASETS_S3_BUCKET' => $this->bucket,
+            'YAK_DATASETS_S3_ACCESS_KEY' => $this->accessKey,
+            'YAK_DATASETS_S3_SECRET' => $this->secret,
+        ], fn (#[\SensitiveParameter] string $value): bool => $value === ''));
+    }
+
+    /**
+     * The credentials the aws cli reads from the environment.
+     *
+     * @return array<string, string>
+     */
+    public function awsEnvironment(): array
+    {
+        return ['AWS_ACCESS_KEY_ID' => $this->accessKey, 'AWS_SECRET_ACCESS_KEY' => $this->secret];
     }
 
     public function endpoint(): string

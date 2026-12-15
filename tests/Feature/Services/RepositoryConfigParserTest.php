@@ -74,6 +74,7 @@ it('rejects invalid config.yml values', function (string $yaml, string $expected
     'bad url' => ["version: 1\nwalkthrough:\n  public_site_url: not-a-url\n", 'walkthrough.public_site_url'],
     'exclude path with spaces' => ["version: 1\nreview:\n  exclude_paths: [ \"a b/**\" ]\n", 'review.exclude_paths.0'],
     'empty allowed path' => ["version: 1\nreview:\n  approval:\n    mode: shadow\n    allowed_paths: [ \"\" ]\n", 'review.approval.allowed_paths.0'],
+    'exclude path with a trailing newline' => ["version: 1\nreview:\n  exclude_paths: [ \"a/**\\n\" ]\n", 'review.exclude_paths.0'],
     'path glob with spaces' => ["version: 1\nreview:\n  approval:\n    mode: shadow\n    allowed_paths: [ \"a b/**\" ]\n", 'review.approval.allowed_paths.0'],
 ]);
 

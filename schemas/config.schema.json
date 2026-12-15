@@ -81,20 +81,29 @@
     },
     "data": {
       "type": "object",
-      "description": "A dataset Yak fetches once from the S3-compatible store and clones into every sandbox and preview of this repository.",
+      "description": "A large shared dataset that Yak keeps current and clones into every sandbox and preview of this repository. Either the repository names its own download command, or Yak fetches a prefix from the S3-compatible store.",
       "additionalProperties": false,
       "required": [
         "name",
-        "prefix",
-        "version_key",
         "mount_path"
       ],
       "properties": {
         "name": {
           "type": "string",
           "maxLength": 40,
-          "pattern": "^[a-z0-9-]+$",
-          "description": "The dataset name: lowercase letters, digits and dashes."
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9 _-]*$",
+          "description": "The dataset name: letters, digits, spaces, underscores and dashes. Starts with a letter or digit."
+        },
+        "mount_path": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^/(workspace|data|mnt|srv)(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)+$",
+          "description": "Where the dataset is mounted in the sandbox: a folder strictly inside /workspace, /data, /mnt or /srv. Every folder name starts with a letter, digit, _ or - and then holds letters, digits, _, - or . (no trailing slash)."
+        },
+        "command": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "The command Yak runs from a checkout of the default branch to fill $YAK_DATA_DIR. Exclusive with prefix."
         },
         "prefix": {
           "type": "string",
@@ -108,25 +117,81 @@
           "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9_./-]+$",
           "description": "The object whose first line is the current version string."
         },
-        "mount_path": {
+        "version_file": {
           "type": "string",
           "maxLength": 200,
-          "pattern": "^/(?!.*\\.\\.)[A-Za-z0-9_./-]+$",
-          "not": {
-            "enum": [
-              "/",
-              "/workspace",
-              "/results"
-            ]
+          "pattern": "^(?!/)(?!(?:.*/)?\\.\\.(?:/|$))[^\\u0000-\\u001f\\u007f]+$",
+          "description": "A file in the checkout whose first line is the data version of that branch. Relative, no '..'. Only with command."
+        },
+        "secrets": {
+          "type": "array",
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(?!YAK_)(?!(?:PATH|HOME|USER|SHELL|PWD|LD_PRELOAD|LD_LIBRARY_PATH)$)[A-Z][A-Z0-9_]{0,63}$"
           },
-          "description": "Where the dataset is mounted in the sandbox: absolute, no '..', not / or /workspace or /results."
+          "description": "Names of Yak secrets passed to the command as environment variables. Only with command."
+        },
+        "check_every_hours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 168,
+          "default": 24,
+          "description": "How often Yak checks for new data, in hours."
         },
         "size_gb": {
           "type": "integer",
           "minimum": 1,
-          "description": "An optional size hint in GB shown to admins. The enforced cap is set by an admin."
+          "description": "The size limit of the data volume, approved by an admin. Without it the volume has no limit. A larger size needs a new approval."
         }
-      }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "command"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "prefix"
+                ]
+              },
+              {
+                "required": [
+                  "version_key"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "prefix",
+            "version_key"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "command"
+                ]
+              },
+              {
+                "required": [
+                  "version_file"
+                ]
+              },
+              {
+                "required": [
+                  "secrets"
+                ]
+              }
+            ]
+          }
+        }
+      ]
     },
     "review": {
       "type": "object",

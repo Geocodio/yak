@@ -16,7 +16,7 @@ enum DeploymentStatus: string implements StateMachine
     #[CanTransitionTo([self::Starting])]
     case Pending = 'pending';
 
-    #[CanTransitionTo([self::Running, self::Failed])]
+    #[CanTransitionTo([self::Running, self::Hibernated, self::Failed])]
     case Starting = 'starting';
 
     #[CanTransitionTo([self::Hibernated, self::Destroying, self::Failed])]

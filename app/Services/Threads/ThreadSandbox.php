@@ -7,6 +7,7 @@ use App\Enums\EvictionReason;
 use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\DatasetCommandFailed;
 use App\Models\Repository;
 use App\Models\SandboxEviction;
 use App\Models\Thread;
@@ -33,10 +34,18 @@ class ThreadSandbox
 {
     private const TOUCH_THROTTLE_SECONDS = 30;
 
-    private const LOCK_SECONDS = 960;
+    /**
+     * Longer than the sum of the limits of the commands inside: the data step (300 s deadline, 360 s with the quick
+     * commands after it), the settle step (60 s) and the start. A killed worker blocks
+     * wakes of that thread until the lock expires.
+     */
+    private const LOCK_SECONDS = 1500;
 
     /** Seconds the sweep leaves a sandbox alone after its work could not be pushed. */
     private const PRESERVE_BACKOFF_SECONDS = 3600;
+
+    /** How long a data copy may fail to leave before a destroy goes on without the check for unsaved work. */
+    private const DATA_STUCK_GIVE_UP_SECONDS = 86400;
 
     public function __construct(
         private SandboxManager $sandboxes,
@@ -177,18 +186,27 @@ class ThreadSandbox
                 return;
             }
 
+            $isWoken = null;
+
             // Deleting a thread discards its sandbox as is: nothing is synced or pushed, so the branch stays untouched.
             if ($preserveWork) {
                 $priorState = $thread->sandbox_state;
-                $this->wakeForPreserve($thread);
+                $isWoken = $this->wakeForPreserveUnlessDataStops($thread);
 
-                try {
-                    $this->sessions->syncFromSandbox($thread);
-                } catch (Throwable $exception) {
-                    Log::warning('Session sync failed while destroying a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
+                // The data copy cannot leave yet: the wake stopped before the sandbox changed state, so the work stays and the sweep retries.
+                if ($isWoken === null) {
+                    return;
                 }
 
-                $isHeld = $this->preserveWork($thread);
+                if ($isWoken) {
+                    try {
+                        $this->sessions->syncFromSandbox($thread);
+                    } catch (Throwable $exception) {
+                        Log::warning('Session sync failed while destroying a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
+                    }
+                }
+
+                $isHeld = $isWoken ? $this->preserveWork($thread) : false;
 
                 // Never destroy a sandbox whose work could not be pushed; the sweep retries.
                 if ($isHeld === null) {
@@ -206,10 +224,18 @@ class ThreadSandbox
                 }
             }
 
+            // The reasons come from the copy, so they are read before the copy is deleted.
+            $uncheckedNote = $isWoken === false ? $this->uncheckedNote($thread) : null;
+
             $this->sandboxes->destroy($thread);
             $this->datasetClones->destroyFor($thread);
             $this->record($thread, ThreadSandboxState::Destroyed);
             $this->revokeSharedPlaceholders($thread);
+            Cache::forget($this->dataStuckKey($thread));
+
+            if ($uncheckedNote !== null) {
+                Thread::withoutGlobalScopes()->whereKey($thread->id)->update(['sandbox_deleted_unchecked_reason' => $uncheckedNote]);
+            }
         } finally {
             $lock->release();
         }
@@ -308,8 +334,18 @@ class ThreadSandbox
         }
 
         $this->sandboxes->stop($thread, (int) config('yak.threads.stop_timeout_seconds'));
+
+        try {
+            $this->prepareData($thread, true);
+        } catch (Throwable $exception) {
+            $this->record($thread, ThreadSandboxState::Stopped);
+
+            throw $exception;
+        }
+
         $this->sandboxes->setMemoryLimit($thread, $memoryLimit ?? (string) config('yak.sandbox.memory_limit', '8GB'));
         $this->sandboxes->start($thread);
+        $this->datasetClones->settleStarted($thread, $this->containerOf($thread));
         $this->record($thread, ThreadSandboxState::Running);
 
         $thread->forceFill(['runner_state' => RunnerState::None, 'needs_sandbox_restart' => false]);
@@ -454,7 +490,7 @@ class ThreadSandbox
     private function startStopped(Thread $thread): SandboxWake
     {
         return $this->inPlace($thread, function () use ($thread): SandboxWake {
-            $this->sandboxes->start($thread);
+            $this->startContainer($thread, true);
             $this->record($thread, ThreadSandboxState::Running);
             $thread->update(['runner_state' => RunnerState::None]);
             $this->runColdStart($thread);
@@ -462,6 +498,60 @@ class ThreadSandbox
 
             return SandboxWake::ready();
         });
+    }
+
+    /**
+     * Every start of a stopped sandbox comes through here, under the sandbox lock of the thread, so nobody starts the
+     * container between the status check and the disk change. A copy that the repository may not hold leaves first, and
+     * when it cannot leave the start fails. Newer data comes only when `$withNewerData` is set; a start that only saves
+     * work gives none.
+     */
+    private function startContainer(Thread $thread, bool $withNewerData): void
+    {
+        $this->prepareData($thread, $withNewerData);
+        Cache::forget($this->dataStuckKey($thread));
+        $this->sandboxes->start($thread);
+        $this->datasetClones->settleStarted($thread, $this->containerOf($thread));
+    }
+
+    /** The data step of a start, before the container starts. */
+    private function prepareData(Thread $thread, bool $withNewerData): void
+    {
+        $repository = Repository::query()->where('slug', $thread->repo)->first();
+
+        if ($repository !== null && ! $repository->is_workspace) {
+            $this->datasetClones->refresh($thread, $repository, $this->containerOf($thread), $withNewerData);
+        }
+    }
+
+    private function containerOf(Thread $thread): string
+    {
+        return $thread->sandbox_container ?? 'yak-thread-' . $thread->id;
+    }
+
+    /**
+     * The sweep gives up the old data copy of a stopped sandbox, so the old snapshot can go. Works only in the
+     * state Stopped, under the sandbox lock of the thread; false when it is held or there was nothing to release.
+     */
+    public function releaseStaleData(Thread $thread): bool
+    {
+        if ($thread->sharesParentSandbox()) {
+            return false;
+        }
+
+        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+
+        if (! $lock->get()) {
+            return false;
+        }
+
+        try {
+            $thread->refresh();
+
+            return $thread->sandbox_state === ThreadSandboxState::Stopped && $this->datasetClones->releaseStale($thread);
+        } finally {
+            $lock->release();
+        }
     }
 
     /**
@@ -577,13 +667,59 @@ class ThreadSandbox
         }
     }
 
+    /**
+     * Wakes a sandbox for the check for unsaved work. A data copy that may not stay and cannot leave stops the wake:
+     * the work stays and the preserve backoff is stored, like a failed push (null), and the sweep retries. Only when
+     * the copy has failed to leave for 24 hours does the destroy go on without the check (false). True: woken.
+     */
+    private function wakeForPreserveUnlessDataStops(Thread $thread): ?bool
+    {
+        try {
+            $this->wakeForPreserve($thread);
+            Cache::forget($this->dataStuckKey($thread));
+
+            return true;
+        } catch (DatasetCommandFailed $failure) {
+            $stuckSince = (int) Cache::get($this->dataStuckKey($thread), 0);
+
+            if ($stuckSince === 0) {
+                Cache::put($this->dataStuckKey($thread), now()->getTimestamp(), self::DATA_STUCK_GIVE_UP_SECONDS * 2);
+            }
+
+            if ($stuckSince === 0 || now()->getTimestamp() - $stuckSince < self::DATA_STUCK_GIVE_UP_SECONDS) {
+                Log::warning('A thread sandbox is kept, because its data copy could not leave', ['thread' => $thread->id, 'error' => $failure->getMessage()]);
+                Cache::put($this->preserveBackoffKey($thread), true, self::PRESERVE_BACKOFF_SECONDS);
+
+                return null;
+            }
+
+            Log::warning('A thread sandbox is destroyed without a check for unsaved work, because its data copy could not leave for a day', ['thread' => $thread->id, 'error' => $failure->getMessage()]);
+
+            return false;
+        }
+    }
+
+    /** The sentence of the thread's notice: the sandbox was deleted without a check for unsaved work. */
+    private function uncheckedNote(Thread $thread): string
+    {
+        $reasons = $this->datasetClones->reasonsCopyMayNotStay($thread);
+
+        return 'The sandbox was deleted and could not be checked for unsaved work first, because a data copy that Yak may not keep could not be removed'
+            . ($reasons === [] ? '.' : ': ' . implode(', and ', $reasons) . '.');
+    }
+
+    private function dataStuckKey(Thread $thread): string
+    {
+        return 'thread-sandbox:data-stuck:' . $thread->id;
+    }
+
     private function wakeForPreserve(Thread $thread): void
     {
         if ($thread->sandbox_state === ThreadSandboxState::Paused) {
             $this->sandboxes->resume($thread);
             $this->record($thread, ThreadSandboxState::Running);
         } elseif ($thread->sandbox_state === ThreadSandboxState::Stopped) {
-            $this->sandboxes->start($thread);
+            $this->startContainer($thread, false);
             $this->record($thread, ThreadSandboxState::Running);
         }
     }
@@ -653,6 +789,11 @@ class ThreadSandbox
         ]);
 
         $values = ['sandbox_state' => $state->value, 'sandbox_state_changed_at' => now()];
+
+        // A sandbox that runs again is no longer the one that was deleted without a check.
+        if ($state === ThreadSandboxState::Running) {
+            $values['sandbox_deleted_unchecked_reason'] = null;
+        }
 
         if ($thread->sandbox_container !== null) {
             Thread::withoutGlobalScopes()->where('sandbox_container', $thread->sandbox_container)->update($values);

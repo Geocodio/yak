@@ -63,6 +63,7 @@ Schedule::call(function (): void {
 Schedule::command('yak:revoke-idle-phones')->daily();
 Schedule::command('yak:live-activities:prune-channels')->daily()->withoutOverlapping(720);
 Schedule::command('yak:expire-teleports')->everyMinute()->withoutOverlapping(15);
+Schedule::command('yak:dataset-updates')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:dataset-sweep')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:ssh-sweep')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:sync-repository-visibility')->hourly()->withoutOverlapping(120);

@@ -322,15 +322,24 @@ final class DescriptionSections
         return PullRequestBodySections::wrap(PullRequestBodySections::RISK, self::RISK_HEADING . "\n\n" . self::coOwnerSentence($coOwnerName));
     }
 
+    /** The merge danger, what to check and the evidence, each under its own heading; empty when none has text. */
     public static function notes(AgentSummaryParts $parts): string
     {
-        $content = array_filter([$parts->whatToCheck, $parts->verified], fn (?string $text): bool => $text !== null && trim($text) !== '');
+        $content = array_filter([
+            '### Merge danger' => $parts->mergeDanger,
+            '### What to check' => $parts->whatToCheck,
+            '### Verified' => $parts->verified,
+        ], fn (?string $text): bool => $text !== null && trim($text) !== '');
 
         if ($content === []) {
             return '';
         }
 
-        return PullRequestBodySections::wrap(PullRequestBodySections::NOTES, "### What to check\n\n" . implode("\n\n", $content));
+        return PullRequestBodySections::wrap(PullRequestBodySections::NOTES, implode("\n\n", array_map(
+            fn (string $heading, string $text): string => "{$heading}\n\n{$text}",
+            array_keys($content),
+            $content,
+        )));
     }
 
     /**

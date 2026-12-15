@@ -73,6 +73,7 @@ use App\Http\Controllers\Repositories\ManifestController;
 use App\Http\Controllers\Repositories\RepositoryActionController;
 use App\Http\Controllers\Repositories\RepositoryClaudeAccountController;
 use App\Http\Controllers\Repositories\RepositoryController;
+use App\Http\Controllers\Repositories\RepositoryDatasetController;
 use App\Http\Controllers\Repositories\RepositoryRunController;
 use App\Http\Controllers\Repositories\RepositorySettingsController;
 use App\Http\Controllers\ReviewPillController;
@@ -211,6 +212,15 @@ Route::middleware(['auth'])->group(function () {
     Route::post('repos', [RepositoryController::class, 'store'])->name('repos.store');
     Route::get('repos/github-search', GitHubRepoSearchController::class)->name('repos.github-search');
     Route::get('repos/github-detect', GitHubCiDetectController::class)->name('repos.github-detect');
+    Route::post('repos/{repository}/dataset/enable', [RepositoryDatasetController::class, 'enable'])
+        ->name('repos.dataset.enable')
+        ->where('repository', '.+');
+    Route::post('repos/{repository}/dataset/disable', [RepositoryDatasetController::class, 'disable'])
+        ->name('repos.dataset.disable')
+        ->where('repository', '.+');
+    Route::post('repos/{repository}/dataset/retry', [RepositoryDatasetController::class, 'retry'])
+        ->name('repos.dataset.retry')
+        ->where('repository', '.+');
     Route::get('repos/{repository}/edit', [RepositoryController::class, 'edit'])
         ->name('repos.edit')
         ->where('repository', '.+');

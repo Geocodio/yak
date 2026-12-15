@@ -148,8 +148,8 @@ return [
     | Datasets
     |--------------------------------------------------------------------------
     |
-    | A repo declares a dataset in `.yak/config.yml`; it is fetched once from a
-    | generic S3-compatible store into one Incus volume per repo. The S3
+    | A repo declares a dataset in `.yak/config.yml`; Yak downloads it into
+    | one Incus volume per repo, with a command or from an S3-compatible store. The S3
     | credential is only ever handed to the one-shot data sandbox.
     |
     */
@@ -164,7 +164,6 @@ return [
             'use_path_style_endpoint' => (bool) env('YAK_DATASETS_S3_PATH_STYLE', true),
         ],
         'fetch_timeout_minutes' => (int) env('YAK_DATASETS_FETCH_TIMEOUT_MINUTES', 720),
-        'cli' => env('YAK_DATASETS_CLI', 'aws'),
     ],
 
     /*
@@ -569,6 +568,8 @@ return [
         'hostname_suffix' => env('YAK_DEPLOYMENTS_HOSTNAME_SUFFIX', 'yak.example.com'),
         'running_cap' => (int) env('YAK_DEPLOYMENTS_RUNNING_CAP', 6),
         'idle_minutes' => (int) env('YAK_DEPLOYMENTS_IDLE_MINUTES', 15),
+        'container_lock_wait_seconds' => (int) env('YAK_DEPLOYMENTS_CONTAINER_LOCK_WAIT_SECONDS', 15),
+        'container_lock_budget_seconds' => (int) env('YAK_DEPLOYMENTS_CONTAINER_LOCK_BUDGET_SECONDS', 120),
         'destroy_days' => (int) env('YAK_DEPLOYMENTS_DESTROY_DAYS', 7),
         'long_lived_idle_minutes' => (int) env('YAK_DEPLOYMENTS_LONG_LIVED_IDLE_MINUTES', 4320), // 3 days
         'release_branch_prefix' => env('YAK_DEPLOYMENTS_RELEASE_BRANCH_PREFIX', 'release/'),
