@@ -100,7 +100,7 @@ export function PreviewToolbar({ host, path, onPathChange, onReload, device, onD
                     disabled={!isEnabled}
                     aria-label="Path"
                     spellCheck={false}
-                    className="min-w-0 flex-1 bg-transparent font-mono text-[12px] text-body outline-none"
+                    className="min-w-8 flex-1 bg-transparent font-mono text-[12px] text-body outline-none"
                     data-testid="preview-path"
                 />
                 {openUrl !== null && <CopyButton text={openUrl} label="preview URL" className="size-6 @max-[36rem]:hidden" testId="preview-copy" />}

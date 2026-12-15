@@ -216,7 +216,7 @@ test('a pasted curl command fills the request and names the host it dropped', as
     });
 
     await expect(path).toHaveValue('/v1/orders');
-    await expect(value(page, 'q')).toHaveValue('widget');
+    await expect(value(page, 'q')).toHaveValue('Main St');
     await expect(value(page, 'limit')).toHaveValue('2');
     await expect(page.getByText("Sent to this thread's app instead of api.acme.example.")).toBeVisible();
 });
