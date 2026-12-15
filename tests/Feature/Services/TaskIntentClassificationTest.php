@@ -69,3 +69,11 @@ it('describes tool actions as research in the classifier prompt', function () {
         ->toContain('"Resolve the timeout error on batch export" → `fix`')
         ->not->toContain('resolve an error,');
 });
+
+it('describes documentation changes as fix in the classifier prompt', function () {
+    expect(Prompts::render('agents-task-intent'))
+        ->toContain('or a documentation change (a new docs page')
+        ->toContain('"Add the new SDK to the integrations section of the docs" → `fix`')
+        ->toContain('"Review the API docs and tell me what is outdated" → `research`')
+        ->not->toContain('or documentation review');
+});
