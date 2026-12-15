@@ -23,9 +23,8 @@ use Throwable;
  * parameter that looks like a secret becomes `[redacted]`. `shownPaths` are the dotted key paths the response row
  * stored in `shown_paths` (such as `data.0.status`); a path marks its children too.
  *
- * The code label follows the fingerprint: `base:<sha>` reads `default branch <first 7 of the sha>`; any other value
- * reads `this branch`, followed by the first 7 characters when the value carries a sha (7 or more hex digits), and
- * a missing value reads just `this branch`.
+ * The code label follows the fingerprint: `base:<sha>` reads `default branch <first 7 of the sha>`; any other value, or none,
+ * reads `this branch` (the fingerprint is a hash of the working tree, not a commit, so no hex is shown).
  */
 class WalkthroughExport
 {
@@ -44,10 +43,15 @@ class WalkthroughExport
      */
     public function write(Thread $thread): void
     {
-        $theme = $this->themes->resolve((array) config('yak.video.theme'));
+        try {
+            $theme = $this->themes->resolve((array) config('yak.video.theme'));
+            $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
 
-        $this->put($thread, 'requests.json', json_encode($this->requests($thread), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR));
-        $this->put($thread, 'theme.json', json_encode(['colors' => $theme['colors'], 'fonts' => $theme['fonts']], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+            $this->put($thread, 'requests.json', json_encode($this->requests($thread), $flags));
+            $this->put($thread, 'theme.json', json_encode(['colors' => $theme['colors'], 'fonts' => $theme['fonts']], $flags));
+        } catch (Throwable $exception) {
+            Log::warning("Walkthrough export failed for thread {$thread->id}: " . $exception->getMessage());
+        }
     }
 
     private function put(Thread $thread, string $file, string|false $json): void
@@ -143,7 +147,7 @@ class WalkthroughExport
             return 'default branch ' . substr(substr($fingerprint, 5), 0, 7);
         }
 
-        return $fingerprint !== null && preg_match('/[0-9a-f]{7,}/i', $fingerprint, $sha) === 1 ? 'this branch ' . substr($sha[0], 0, 7) : 'this branch';
+        return 'this branch';
     }
 
     private function isSecretName(string $name): bool

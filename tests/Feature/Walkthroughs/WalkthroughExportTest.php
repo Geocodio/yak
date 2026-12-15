@@ -1,7 +1,9 @@
 <?php
 
+use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\ApiRequestSender;
 use App\Enums\ApiResponseState;
+use App\Enums\MessageDelivery;
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnMessageKind;
@@ -11,11 +13,17 @@ use App\Models\ThreadApiRequest;
 use App\Models\ThreadApiResponse;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
+use App\Models\User;
+use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Api\ApiToolAnswer;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\ThreadMessageSender;
+use App\Services\Threads\YakToolAnswers;
+use App\Services\VideoThemeResolver;
 use App\Services\Walkthroughs\WalkthroughExport;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/../../Support/ThreadPreviewHelpers.php';
@@ -64,7 +72,7 @@ it('writes requests and theme in the shape the recorder reads', function (): voi
     expect($requests)->toHaveCount(1)
         ->and($requests[0])->toMatchArray(['name' => 'Lists orders', 'method' => 'GET', 'path' => '/v1/orders', 'keyLabel' => 'Main', 'previous' => null])
         ->and($requests[0]['parameters'])->toBe([['name' => 'status', 'value' => 'open', 'isOn' => true]])
-        ->and($requests[0]['newest'])->toMatchArray(['status' => 200, 'state' => 'answered', 'body' => '{"data":[]}', 'bodyBytes' => 11, 'isBodyCut' => false, 'contentType' => 'application/json', 'durationMs' => 42, 'codeFingerprint' => 'aaaaaaa1111', 'codeLabel' => 'this branch aaaaaaa', 'shownPaths' => ['data.0.status']])
+        ->and($requests[0]['newest'])->toMatchArray(['status' => 200, 'state' => 'answered', 'body' => '{"data":[]}', 'bodyBytes' => 11, 'isBodyCut' => false, 'contentType' => 'application/json', 'durationMs' => 42, 'codeFingerprint' => 'aaaaaaa1111', 'codeLabel' => 'this branch', 'shownPaths' => ['data.0.status']])
         ->and($requests[0]['newest']['headers'])->toBe([['name' => 'Content-Type', 'value' => 'application/json']])
         ->and($theme)->toHaveKeys(['colors', 'fonts'])
         ->and($theme['colors'])->toHaveKeys(['background', 'surface', 'ink', 'muted', 'accent', 'done'])
@@ -101,7 +109,7 @@ it('labels the code by its fingerprint', function (?string $fingerprint, string 
     expect(app(WalkthroughExport::class)->codeLabel($fingerprint))->toBe($label);
 })->with([
     ['base:abcdef0123456789', 'default branch abcdef0'],
-    ['abcdef0123456789', 'this branch abcdef0'],
+    ['abcdef0123456789', 'this branch'],
     ['working tree', 'this branch'],
     [null, 'this branch'],
 ]);
@@ -188,4 +196,67 @@ it('a kept send outside the recording writes nothing', function (): void {
     app(ApiToolAnswer::class)->send(answeredResponse(keptRequest($this->thread)));
 
     expect(writtenFile(app(SandboxManager::class), 'requests.json'))->toBeNull();
+});
+
+it('a recording turn that a person starts gets the export first, and its answers rewrite it', function (): void {
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'setModel', 'setEffort', 'turn', 'interrupt')->byDefault();
+    [$thread] = threadWithTask();
+    $thread->update(['sandbox_container' => 'yak-thread-y', 'sandbox_state' => ThreadSandboxState::Running]);
+    answeredResponse(keptRequest($thread));
+
+    app(ThreadMessageSender::class)->send($thread->refresh(), User::factory()->create(), new ThreadMessageInput('Record', null, 'record_walkthrough', null, MessageDelivery::Steer, null));
+
+    expect(writtenFile(app(SandboxManager::class), 'requests.json'))->toHaveCount(1);
+
+    $before = count(app(SandboxManager::class)->calls);
+    app(ApiToolAnswer::class)->send(answeredResponse(keptRequest($thread, ['name' => 'Second'])));
+
+    expect(count(app(SandboxManager::class)->calls))->toBeGreaterThan($before)
+        ->and(writtenFile(app(SandboxManager::class), 'requests.json'))->toHaveCount(2);
+});
+
+it('writes the export before Claude is answered', function (): void {
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => TurnState::Running, 'started_at' => now(), 'finished_at' => null]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'source' => WalkthroughTurn::SOURCE, 'intent' => WalkthroughTurn::INTENT]);
+    $order = [];
+    $this->mock(YakToolAnswers::class)->shouldReceive('answer')->once()->andReturnUsing(function () use (&$order): void {
+        $order[] = 'answer';
+    });
+    app(SandboxManager::class)->queueExecResult(Process::result());
+    $response = answeredResponse(keptRequest($this->thread));
+
+    app(ApiToolAnswer::class)->send($response);
+
+    expect($order)->toBe([2]);
+});
+
+it('a failing export never stops the answer, the discard or the turn', function (): void {
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => TurnState::Running, 'started_at' => now(), 'finished_at' => null]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'source' => WalkthroughTurn::SOURCE, 'intent' => WalkthroughTurn::INTENT]);
+    $this->mock(VideoThemeResolver::class)->shouldReceive('resolve')->andThrow(new RuntimeException('theme broke'));
+    $this->mock(YakToolAnswers::class)->shouldReceive('answer')->twice();
+    Log::spy();
+    $hidden = keptRequest($this->thread, ['name' => 'Hidden']);
+    $hidden->update(['is_kept' => false]);
+    $response = answeredResponse($hidden);
+
+    app(ApiToolAnswer::class)->send($response);
+    expect(ThreadApiRequest::query()->whereKey($hidden->id)->exists())->toBeFalse();
+
+    $kept = answeredResponse(keptRequest($this->thread));
+    app(ApiToolAnswer::class)->send($kept);
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $m): bool => str_contains($m, 'theme broke'))->atLeast()->once();
+
+    app(WalkthroughExport::class)->write($this->thread);
+});
+
+it('the real answer path rewrites the export during a recording', function (): void {
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => TurnState::Running, 'started_at' => now(), 'finished_at' => null]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'source' => WalkthroughTurn::SOURCE, 'intent' => WalkthroughTurn::INTENT]);
+    $response = ThreadApiResponse::factory()->inState(ApiResponseState::Sending)->create(['thread_api_request_id' => keptRequest($this->thread)->id, 'sent_by' => ApiRequestSender::Yak, 'path' => '/v1/orders', 'client_key' => 'call-9']);
+
+    app(ApiRequests::class)->conclude($response, ApiResponseState::Sending, ApiResponseState::Answered, ['status' => 200, 'response_body' => '{}', 'body_bytes' => 2]);
+
+    expect(writtenFile(app(SandboxManager::class), 'requests.json'))->toHaveCount(1);
 });

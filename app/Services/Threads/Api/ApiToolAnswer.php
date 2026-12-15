@@ -12,6 +12,7 @@ use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\YakToolAnswers;
 use App\Services\Walkthroughs\WalkthroughExport;
 use App\Services\Walkthroughs\WalkthroughTurn;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -37,6 +38,10 @@ class ApiToolAnswer
 
         $thread = Thread::withoutGlobalScopes()->find($response->thread_id);
 
+        if ($thread !== null) {
+            $this->refreshWalkthroughExport($thread, $response);
+        }
+
         try {
             if ($thread !== null) {
                 $this->answers->answer($thread, $response->client_key, $this->resultFor($response));
@@ -49,19 +54,22 @@ class ApiToolAnswer
             throw $exception;
         }
 
-        $this->refreshWalkthroughExport($thread, $response);
         $this->discard($response);
     }
 
     /** A kept request that answers while the walkthrough is being recorded is handed to the recorder at once. */
-    private function refreshWalkthroughExport(?Thread $thread, ThreadApiResponse $response): void
+    private function refreshWalkthroughExport(Thread $thread, ThreadApiResponse $response): void
     {
-        if ($thread === null || $response->state !== ApiResponseState::Answered || ! ThreadApiRequest::query()->whereKey($response->thread_api_request_id)->where('is_kept', true)->exists()) {
+        if ($response->state !== ApiResponseState::Answered || ! ThreadApiRequest::query()->whereKey($response->thread_api_request_id)->where('is_kept', true)->exists()) {
             return;
         }
 
-        if (app(WalkthroughTurn::class)->isRecording(ThreadTurns::activeTurn($thread))) {
-            app(WalkthroughExport::class)->write($thread);
+        try {
+            if (app(WalkthroughTurn::class)->isRecordingTurn(ThreadTurns::activeTurn($thread))) {
+                app(WalkthroughExport::class)->write($thread);
+            }
+        } catch (Throwable $exception) {
+            Log::warning("Walkthrough export could not be refreshed for thread {$thread->id}: " . $exception->getMessage());
         }
     }
 
