@@ -3,9 +3,9 @@
 namespace App\Jobs\Repositories;
 
 use App\Actions\ApplyPrReviewToOpenPulls;
+use App\Exceptions\RepositoryActionRefused;
 use App\Models\ActionRun;
 use App\Models\Repository;
-use RuntimeException;
 use Throwable;
 
 /**
@@ -24,7 +24,7 @@ class ReviewOpenPullRequestsJob extends RepositoryActionJob
         } catch (Throwable $exception) {
             report($exception);
 
-            throw new RuntimeException('Could not list open pull requests on GitHub. Try again.', previous: $exception);
+            throw new RepositoryActionRefused('Could not list open pull requests on GitHub. Try again.', previous: $exception);
         }
 
         $isBusy = $outcome['queued'] + $outcome['alreadyReviewing'] > 0;

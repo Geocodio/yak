@@ -40,7 +40,9 @@ class GitHubKeyDirectory
             $login = $this->resolveLogin($user->github_id);
             $keys = $login === null ? [] : $this->fetchKeys($login);
         } catch (Exception $exception) {
-            return $this->recordError($user, $existing, $exception->getMessage());
+            Log::channel('yak')->warning('Could not read the GitHub keys of a user', ['user_id' => $user->id, 'error' => $exception->getMessage()]);
+
+            return $this->recordError($user, $existing, 'GitHub did not answer. Try again.');
         }
 
         $this->replaceKeys($user, $keys);

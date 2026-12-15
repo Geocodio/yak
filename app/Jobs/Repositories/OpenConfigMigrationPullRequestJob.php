@@ -7,8 +7,6 @@ use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Services\Remote\RemoteRead;
 use App\Services\Repositories\RepositoryRemoteReads;
-use RuntimeException;
-use Throwable;
 
 /**
  * Opens the pull request that moves a repository's settings into `.yak/`.
@@ -21,11 +19,7 @@ class OpenConfigMigrationPullRequestJob extends RepositoryActionJob
     {
         $run->heartbeat('Writing .yak/config.yml on a new branch');
 
-        try {
-            $pullRequest = app(OpenConfigMigrationPullRequest::class)->handle($repository);
-        } catch (Throwable $exception) {
-            throw new RuntimeException($exception->getMessage(), previous: $exception);
-        }
+        $pullRequest = app(OpenConfigMigrationPullRequest::class)->handle($repository);
 
         RemoteRead::invalidate(RepositoryRemoteReads::key($repository, 'concerns-pr'));
         RemoteRead::invalidate(RepositoryRemoteReads::key($repository, 'yak-config'));
