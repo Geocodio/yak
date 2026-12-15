@@ -1,0 +1,182 @@
+<?php
+
+namespace App\Channels\Linear;
+
+use App\DataTransferObjects\LinearIssueSnapshot;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Reads and updates Linear tickets for thread linking. Every method returns
+ * null, false or an empty list when Linear is not connected or refuses the
+ * request, and logs a warning instead of throwing.
+ */
+class LinearIssueClient
+{
+    use ResolvesLinearAccessToken;
+
+    private const GRAPHQL_ENDPOINT = 'https://api.linear.app/graphql';
+
+    private const ISSUE_FIELDS = 'id identifier title url team { id } state { name type } assignee { name email }';
+
+    /**
+     * Find a ticket by UUID, identifier (ENG-42) or Linear issue link.
+     */
+    public function find(string $reference): ?LinearIssueSnapshot
+    {
+        $id = $this->issueIdFrom(trim($reference));
+        if ($id === null) {
+            return null;
+        }
+
+        $node = $this->request('query($id: String!) { issue(id: $id) { ' . self::ISSUE_FIELDS . ' } }', ['id' => $id], 'data.issue');
+
+        return is_array($node) && isset($node['id']) ? LinearIssueSnapshot::fromGraphql($node) : null;
+    }
+
+    /**
+     * @return list<LinearIssueSnapshot>
+     */
+    public function search(string $text, int $limit = 8): array
+    {
+        if (trim($text) === '') {
+            return [];
+        }
+
+        $nodes = $this->request(
+            'query($term: String!, $first: Int) { searchIssues(term: $term, first: $first) { nodes { ' . self::ISSUE_FIELDS . ' } } }',
+            ['term' => $text, 'first' => $limit],
+            'data.searchIssues.nodes',
+        );
+
+        return is_array($nodes) ? array_values(array_map(LinearIssueSnapshot::fromGraphql(...), $nodes)) : [];
+    }
+
+    /**
+     * Attach the thread link to the ticket and return the attachment id.
+     */
+    public function addThreadAttachment(string $issueId, string $title, string $url): ?string
+    {
+        $attachmentId = $this->request(
+            'mutation($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success attachment { id } } }',
+            ['input' => ['issueId' => $issueId, 'title' => $title, 'url' => $url]],
+            'data.attachmentCreate',
+            successPath: 'data.attachmentCreate.success',
+        );
+
+        return is_array($attachmentId) ? ($attachmentId['attachment']['id'] ?? null) : null;
+    }
+
+    public function removeAttachment(string $attachmentId): bool
+    {
+        return $this->request(
+            'mutation($id: String!) { attachmentDelete(id: $id) { success } }',
+            ['id' => $attachmentId],
+            'data.attachmentDelete',
+            successPath: 'data.attachmentDelete.success',
+        ) !== null;
+    }
+
+    public function setState(string $issueId, string $stateId): bool
+    {
+        return $this->updateIssue($issueId, ['stateId' => $stateId]);
+    }
+
+    public function setAssignee(string $issueId, string $userEmail): bool
+    {
+        $users = $this->request(
+            'query($email: String!) { users(filter: { email: { eq: $email } }) { nodes { id } } }',
+            ['email' => $userEmail],
+            'data.users.nodes',
+        );
+        $userId = is_array($users) ? ($users[0]['id'] ?? null) : null;
+
+        return $userId !== null && $this->updateIssue($issueId, ['assigneeId' => $userId]);
+    }
+
+    /**
+     * Start an agent session on the ticket and return its id.
+     */
+    public function openAgentSession(string $issueId): ?string
+    {
+        $payload = $this->request(
+            'mutation($input: AgentSessionCreateOnIssue!) { agentSessionCreateOnIssue(input: $input) { success agentSession { id } } }',
+            ['input' => ['issueId' => $issueId]],
+            'data.agentSessionCreateOnIssue',
+            successPath: 'data.agentSessionCreateOnIssue.success',
+        );
+
+        return is_array($payload) ? ($payload['agentSession']['id'] ?? null) : null;
+    }
+
+    /**
+     * @param  array<string, string>  $input
+     */
+    private function updateIssue(string $issueId, array $input): bool
+    {
+        $variables = ['issueId' => $issueId, ...$input];
+        $declarations = collect($input)->keys()->map(fn (string $key): string => "\${$key}: String!")->implode(', ');
+        $assignments = collect($input)->keys()->map(fn (string $key): string => "{$key}: \${$key}")->implode(', ');
+
+        return $this->request(
+            "mutation(\$issueId: String!, {$declarations}) { issueUpdate(id: \$issueId, input: { {$assignments} }) { success } }",
+            $variables,
+            'data.issueUpdate',
+            successPath: 'data.issueUpdate.success',
+        ) !== null;
+    }
+
+    /**
+     * Run a GraphQL operation and return the value at $resultPath, or null
+     * when there is no connection, the call fails, the response carries
+     * GraphQL errors, or $successPath is present and not true.
+     */
+    private function request(string $query, array $variables, string $resultPath, ?string $successPath = null): mixed
+    {
+        $accessToken = $this->resolveAccessToken();
+        if ($accessToken === null) {
+            return null;
+        }
+
+        try {
+            $response = Http::withToken($accessToken)->post(self::GRAPHQL_ENDPOINT, [
+                'query' => $query,
+                'variables' => $variables,
+            ]);
+        } catch (ConnectionException $e) {
+            Log::warning('LinearIssueClient: request failed', ['message' => $e->getMessage()]);
+
+            return null;
+        }
+
+        if (! $response->successful() || ! empty($response->json('errors'))) {
+            Log::warning('LinearIssueClient: Linear refused the request', [
+                'status' => $response->status(),
+                'errors' => $response->json('errors'),
+            ]);
+
+            return null;
+        }
+
+        if ($successPath !== null && $response->json($successPath) !== true) {
+            Log::warning('LinearIssueClient: Linear reported no success', ['operation' => $resultPath]);
+
+            return null;
+        }
+
+        return $response->json($resultPath);
+    }
+
+    private function issueIdFrom(string $reference): ?string
+    {
+        if (preg_match('#^https://linear\.app/[^/]+/issue/([A-Z][A-Z0-9]*-\d+)(?:/|$)#', $reference, $matches) === 1) {
+            return $matches[1];
+        }
+
+        $isIdentifier = preg_match('/^[A-Z][A-Z0-9]*-\d+$/', $reference) === 1;
+        $isUuid = preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $reference) === 1;
+
+        return $isIdentifier || $isUuid ? $reference : null;
+    }
+}
