@@ -27,6 +27,10 @@ export type ChannelRow = {
     slug: string;
     status: HealthTone;
     statusLabel: string;
+    /** The first check of this channel has not finished yet. */
+    isChecking: boolean;
+    /** The last check could not run; the status shown is the previous one. */
+    isStale: boolean;
     message: string | null;
     description: string;
     docsUrl: string;
