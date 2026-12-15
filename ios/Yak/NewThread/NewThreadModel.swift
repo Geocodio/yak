@@ -72,7 +72,8 @@ final class NewThreadModel {
 
     init(
         session: InstanceSession, scene: SceneModel, prefill: (repo: String?, text: String?)?, item: UUID?,
-        defaults: UserDefaults = .standard, slowAfter: Duration = NewThreadModel.slowAfter
+        defaults: UserDefaults = .standard, slowAfter: Duration = NewThreadModel.slowAfter,
+        warmSandboxService: (any SandboxWarmupService)? = nil, warmSandboxClock: any YakClock = SystemClock()
     ) {
         self.session = session
         self.scene = scene
@@ -80,7 +81,7 @@ final class NewThreadModel {
         self.itemID = item
         self.defaults = defaults
         self.slowAfter = slowAfter
-        warmSandbox = WarmSandboxLease(service: session)
+        warmSandbox = WarmSandboxLease(service: warmSandboxService ?? session, clock: warmSandboxClock)
         let lastRepo = defaults.string(forKey: Self.lastRepositoryKey(session.instance.id))
         form = NewThreadForm(options: nil, saved: nil, lastUsedRepo: lastRepo, linkRepo: prefill?.repo)
         text = prefill?.text ?? ""
