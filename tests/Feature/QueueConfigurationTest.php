@@ -9,8 +9,14 @@ use App\Jobs\ResearchYakJob;
 use App\Jobs\RetryYakJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Settings\RunSkillActionJob;
 use App\Jobs\SetupYakJob;
+use App\Jobs\Threads\PrepareThreadTurnJob;
+use App\Jobs\Threads\ThreadActionJob;
 use App\Models\YakTask;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+use Symfony\Component\Finder\SplFileInfo;
 
 /*
 |--------------------------------------------------------------------------
@@ -313,4 +319,34 @@ test('every queue jobs dispatch to has a supervisord worker consuming it', funct
     foreach (array_keys($dispatchedQueues) as $queue) {
         expect($consumedQueues)->toHaveKey($queue, "No supervisord worker consumes the '{$queue}' queue");
     }
+});
+
+test('every queue a job is sent to has a worker in the container', function () {
+    $supervisor = file_get_contents(base_path('docker/supervisord.conf'));
+    preg_match_all('/queue:work redis --queue=([a-z0-9,-]+)/', $supervisor, $workers);
+    $served = collect($workers[1])->flatMap(fn (string $list): array => explode(',', $list))->unique()->all();
+
+    $used = collect(File::allFiles(app_path()))
+        ->flatMap(function (SplFileInfo $file): array {
+            preg_match_all("/onQueue\\('([a-z0-9-]+)'\\)/", $file->getContents(), $matches);
+
+            return $matches[1];
+        })
+        ->unique()
+        ->values()
+        ->all();
+
+    expect($used)->toContain('yak-interactive')
+        ->and(array_values(array_diff($used, $served)))->toBe([]);
+});
+
+test('the interactive worker outlives the longest job a person waits on', function () {
+    $supervisor = file_get_contents(base_path('docker/supervisord.conf'));
+    preg_match('/\[program:yak-interactive-worker\](.*?)(\n\[|$)/s', $supervisor, $block);
+
+    expect($block[1] ?? '')->toContain('--timeout=900')
+        ->and((int) Str::match('/stopwaitsecs=(\d+)/', $block[1]))->toBeGreaterThan(900)
+        ->and(PrepareThreadTurnJob::TIMEOUT_SECONDS)->toBeLessThanOrEqual(900)
+        ->and(ThreadActionJob::TIMEOUT_SECONDS)->toBeLessThanOrEqual(900)
+        ->and(RunSkillActionJob::TIMEOUT_SECONDS)->toBeLessThanOrEqual(900);
 });

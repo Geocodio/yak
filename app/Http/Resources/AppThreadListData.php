@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Enums\ThreadListFilter;
+use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
@@ -27,7 +28,8 @@ final class AppThreadListData
         $list = ThreadList::for($user, $filter, $search, $sources, $starters);
         $hasListFilters = $sources !== [] || $starters !== [];
         $taskItems = in_array($filter, [ThreadListFilter::Closed, ThreadListFilter::Review], true) || $hasListFilters ? [] : NeedsYouTasks::for($user, $search, includesCoOwnerOnOpenThread: true);
-        $needsYou = [...self::typed($list['needsYou']), ...$taskItems];
+        $closing = self::closingIds([...array_column($list['starred'], 'id'), ...array_column($list['needsYou'], 'id'), ...array_column($list['threads'], 'id')]);
+        $needsYou = [...self::typed($list['needsYou'], $closing), ...$taskItems];
 
         usort($needsYou, fn (array $a, array $b): int => match (true) {
             ($a['lastActivityAt'] ?? null) === ($b['lastActivityAt'] ?? null) => 0,
@@ -39,9 +41,9 @@ final class AppThreadListData
         $isUnfilteredMine = $filter === ThreadListFilter::Mine && $search === null;
 
         $answer = [
-            'starred' => self::typed($list['starred']),
+            'starred' => self::typed($list['starred'], $closing),
             'needsYou' => $needsYou,
-            'threads' => self::typed($list['threads']),
+            'threads' => self::typed($list['threads'], $closing),
             'needsYouCount' => NeedsYouCount::for($user, $isUnfilteredMine ? $list['needsYouCount'] : null),
             'hasAnyThreads' => $list['hasAnyThreads'],
             'facets' => $list['facets'],
@@ -70,7 +72,7 @@ final class AppThreadListData
         $names = $slugs === [] ? collect() : Repository::query()->whereIn('slug', $slugs)->pluck('github_full_name', 'slug');
 
         foreach ([['back_to_you', 'backToYou', 'Back to you'], ['not_reviewed', 'notReviewed', 'Not reviewed'], ['with_yak', 'withYak', 'With Yak'], ['approved', 'approved', 'Approved by you']] as [$key, $field, $label]) {
-            $groups[] = ['key' => $key, 'label' => $label, 'rows' => array_map(fn (array $row): array => self::withReviewLine($row, $names), self::typed($review[$field] ?? []))];
+            $groups[] = ['key' => $key, 'label' => $label, 'rows' => array_map(fn (array $row): array => self::withReviewLine($row, $names), self::typed($review[$field] ?? [], []))];
         }
 
         return $groups;
@@ -113,18 +115,44 @@ final class AppThreadListData
     {
         $row = ThreadList::rowFor($user, $thread);
 
-        return $row === null ? null : self::typed([$row])[0];
+        return $row === null ? null : self::typed([$row], self::closingIds([$row['id']]))[0];
     }
 
     /**
      * Adds the row `type`, `hasRepository` and the unread mark app builds read: they draw the finished-and-not-seen dot from the `unseen` reason.
      *
      * @param  list<array<string, mixed>>  $rows
+     * @param  list<string>  $closing  threads whose close is queued, shown as `closing`
      * @return list<array<string, mixed>>
      */
-    private static function typed(array $rows): array
+    private static function typed(array $rows, array $closing): array
     {
-        return array_map(fn (array $row): array => ['type' => 'thread'] + self::withUnseenReason($row), $rows);
+        return array_map(fn (array $row): array => ['type' => 'thread'] + self::withUnseenReason(in_array($row['id'], $closing, true) ? ['status' => 'closing'] + $row : $row), $rows);
+    }
+
+    /**
+     * The threads among `$publicIds` whose close is queued and still alive, so the apps show them as `closing` until
+     * the job closes them, or as before when it fails or goes stale.
+     *
+     * @param  list<string>  $publicIds
+     * @return list<string>
+     */
+    private static function closingIds(array $publicIds): array
+    {
+        if ($publicIds === []) {
+            return [];
+        }
+
+        $subjectIds = ActionRun::query()
+            ->where('kind', 'thread.close')
+            ->where('status', 'pending')
+            ->where('subject_type', (new Thread)->getMorphClass())
+            ->whereIn('subject_id', Thread::query()->withoutGlobalScopes()->whereIn('public_id', $publicIds)->select('id'))
+            ->get()
+            ->reject(fn (ActionRun $run): bool => $run->isStale())
+            ->pluck('subject_id');
+
+        return $subjectIds->isEmpty() ? [] : array_values(array_map(strval(...), Thread::query()->withoutGlobalScopes()->whereIn('id', $subjectIds)->pluck('public_id')->all()));
     }
 
     /**

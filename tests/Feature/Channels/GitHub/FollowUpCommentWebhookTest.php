@@ -2,6 +2,7 @@
 
 use App\Enums\TaskMode;
 use App\Jobs\FlushFollowUpBatchJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\FollowUpPendingComment;
 use App\Models\GitHubInstallationToken;
 use App\Models\YakTask;
@@ -40,7 +41,7 @@ function signGhFollowUpPayload(string $payload): string
 // ─── issue_comment ────────────────────────────────────────────────────────────
 
 it('buffers a /yak issue_comment on a Yak task PR and dispatches FlushFollowUpBatchJob', function () {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.github.com/*' => Http::response([], 201)]);
 
     $task = YakTask::factory()->success()->create([
@@ -84,7 +85,7 @@ it('buffers a /yak issue_comment on a Yak task PR and dispatches FlushFollowUpBa
 });
 
 it('skips a comment with no /yak prefix', function () {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.github.com/*' => Http::response([], 201)]);
 
     YakTask::factory()->success()->create([
@@ -118,7 +119,7 @@ it('skips a comment with no /yak prefix', function () {
 });
 
 it('skips a bot-authored issue_comment', function () {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.github.com/*' => Http::response([], 201)]);
 
     YakTask::factory()->success()->create([
@@ -152,7 +153,7 @@ it('skips a bot-authored issue_comment', function () {
 });
 
 it('skips an issue_comment from any bot account, regardless of login', function () {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.github.com/*' => Http::response([], 201)]);
 
     YakTask::factory()->success()->create([
@@ -179,14 +180,14 @@ it('skips an issue_comment from any bot account, regardless of login', function 
     $this->postJson('/webhooks/github', $payload, [
         'X-GitHub-Event' => 'issue_comment',
         'X-Hub-Signature-256' => signGhFollowUpPayload($body),
-    ])->assertOk()->assertJsonPath('skipped', 'yak authored comment');
+    ])->assertOk()->assertWebhookJsonPath('skipped', 'yak authored comment');
 
     expect(FollowUpPendingComment::count())->toBe(0);
     Bus::assertNotDispatched(FlushFollowUpBatchJob::class);
 });
 
 it('skips an issue_comment on a PR with no matching YakTask', function () {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.github.com/*' => Http::response([], 201)]);
 
     $payload = [
@@ -214,7 +215,7 @@ it('skips an issue_comment on a PR with no matching YakTask', function () {
 });
 
 it('routes an issue_comment on a PR that only a Review-mode task owns to the summon job', function () {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.github.com/*' => Http::response([], 201)]);
 
     YakTask::factory()->success()->create([
@@ -242,14 +243,14 @@ it('routes an issue_comment on a PR that only a Review-mode task owns to the sum
     $this->postJson('/webhooks/github', $payload, [
         'X-GitHub-Event' => 'issue_comment',
         'X-Hub-Signature-256' => signGhFollowUpPayload($body),
-    ])->assertOk()->assertJsonPath('summon', true);
+    ])->assertOk()->assertWebhookJsonPath('summon', true);
 
     expect(FollowUpPendingComment::count())->toBe(0);
     Bus::assertNotDispatched(FlushFollowUpBatchJob::class);
 });
 
 it('skips an issue_comment on a plain issue (no pull_request key)', function () {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.github.com/*' => Http::response([], 201)]);
 
     $payload = [
@@ -279,7 +280,7 @@ it('skips an issue_comment on a plain issue (no pull_request key)', function () 
 // ─── pull_request_review_comment ─────────────────────────────────────────────
 
 it('buffers a /yak pull_request_review_comment capturing file, line, and diff_hunk', function () {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.github.com/*' => Http::response([], 201)]);
 
     $task = YakTask::factory()->success()->create([
@@ -325,7 +326,7 @@ it('buffers a /yak pull_request_review_comment capturing file, line, and diff_hu
 });
 
 it('hands inline comments to review triage when the flag is on', function () {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.github.com/*' => Http::response([], 201)]);
     config()->set('yak.followup.github_review_triage_enabled', true);
 
@@ -354,7 +355,7 @@ it('hands inline comments to review triage when the flag is on', function () {
     $this->postJson('/webhooks/github', $payload, [
         'X-GitHub-Event' => 'pull_request_review_comment',
         'X-Hub-Signature-256' => signGhFollowUpPayload($body),
-    ])->assertOk()->assertJsonPath('skipped', 'handled by review triage');
+    ])->assertOk()->assertWebhookJsonPath('skipped', 'handled by review triage');
 
     expect(FollowUpPendingComment::count())->toBe(0);
     Bus::assertNotDispatched(FlushFollowUpBatchJob::class);
@@ -363,7 +364,7 @@ it('hands inline comments to review triage when the flag is on', function () {
 // ─── merged PR ───────────────────────────────────────────────────────────────
 
 it('declines a /yak comment on a merged PR and does not buffer', function () {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.github.com/*' => Http::response([], 201)]);
 
     YakTask::factory()->merged()->create([
@@ -403,7 +404,7 @@ it('declines a /yak comment on a merged PR and does not buffer', function () {
 // ─── dedup: second comment on same PR does not re-dispatch the job ────────────
 
 it('does not dispatch a second FlushFollowUpBatchJob when there is already a pending comment', function () {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.github.com/*' => Http::response([], 201)]);
 
     $task = YakTask::factory()->success()->create([
@@ -445,7 +446,7 @@ it('does not dispatch a second FlushFollowUpBatchJob when there is already a pen
 });
 
 it('uses original_line when line is null in a pull_request_review_comment', function () {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.github.com/*' => Http::response([], 201)]);
 
     $task = YakTask::factory()->success()->create([
@@ -492,7 +493,7 @@ it('uses original_line when line is null in a pull_request_review_comment', func
 });
 
 it('makes no external call when the comment is not for a Yak task', function () {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.github.com/*' => Http::response([], 201)]);
 
     $payload = [
@@ -521,7 +522,7 @@ it('makes no external call when the comment is not for a Yak task', function () 
 });
 
 it('captures the comment author on the buffered follow-up comment', function () {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.github.com/*' => Http::response([], 201)]);
 
     YakTask::factory()->success()->create([

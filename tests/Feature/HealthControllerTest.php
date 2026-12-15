@@ -1,9 +1,17 @@
 <?php
 
+use App\DataTransferObjects\HealthResultData;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\User;
+use App\Services\HealthCheck\Registry;
+use App\Services\Remote\RemoteAudience;
+use App\Services\Remote\RemoteRead;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
+use Laravel\SerializableClosure\SerializableClosure;
 
 beforeEach(function () {
     $this->actingAs(User::factory()->create());
@@ -29,28 +37,6 @@ beforeEach(function () {
     ]);
 });
 
-/**
- * Requests one of the deferred result props via an Inertia partial reload,
- * the same way the frontend's `<Deferred data="systemResults">` follow-up
- * request would. Results are split per section so the System rows can paint
- * without waiting on the slower third-party channel checks. Returns raw JSON
- * (the response has no `page` view, so the `assertInertia()` macro -- which
- * asserts against the full-page HTML response -- does not apply; use
- * `assertJsonPath('props.systemResults...')` against the returned response
- * instead).
- */
-function requestHealthResults(string $prop = 'systemResults')
-{
-    $version = test()->get(route('health'), ['X-Inertia' => 'true'])->headers->get('X-Inertia-Version');
-
-    return test()->get(route('health'), [
-        'X-Inertia' => 'true',
-        'X-Inertia-Version' => (string) $version,
-        'X-Inertia-Partial-Component' => 'Health/Index',
-        'X-Inertia-Partial-Data' => $prop,
-    ]);
-}
-
 it('renders the health page with system and channel checks', function () {
     $this->get(route('health'))
         ->assertOk()
@@ -73,57 +59,72 @@ it('includes only enabled channels in channelChecks', function () {
             ->where('channelChecks.1.id', 'slack-interactivity'));
 });
 
-it('resolves the deferred result for a system check', function () {
-    requestHealthResults()
-        ->assertOk()
-        ->assertJsonPath('props.systemResults.queue-worker.status', 'ok')
-        ->assertJsonPath('props.systemResults.queue-worker.message', 'Running, PID 12345');
-});
-
-it('caches the result for 60 seconds', function () {
-    requestHealthResults()->assertJsonPath('props.systemResults.queue-worker.message', 'Running, PID 12345');
+it('answers a check that only looks at this process inline and caches it for 60 seconds', function () {
+    $this->get(route('health'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('systemResults.queue-worker.state', 'ready')
+            ->where('systemResults.queue-worker.data.status', 'ok')
+            ->where('systemResults.queue-worker.data.message', 'Running, PID 12345'));
 
     Process::fake(['pgrep *' => Process::result(exitCode: 1)]);
 
-    requestHealthResults()->assertJsonPath('props.systemResults.queue-worker.message', 'Running, PID 12345');
+    $this->get(route('health'))
+        ->assertInertia(fn (Assert $page) => $page->where('systemResults.queue-worker.data.message', 'Running, PID 12345'));
 });
 
-it('refresh all clears the cache for every check', function () {
-    requestHealthResults();
+it('queues the slow checks and runs none of them in the request', function () {
+    Queue::fake();
+    Process::fake();
+    Http::preventStrayRequests();
+    config(['yak.channels.slack.bot_token' => 'xoxb', 'yak.channels.slack.signing_secret' => 'sig']);
+
+    $this->get(route('health'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('systemResults.incus-daemon.state', 'loading')
+            ->where('systemResults.disk-space.state', 'loading')
+            ->where('channelResults.slack.state', 'loading')
+            ->where('channelResults.slack.data', null));
+
+    Queue::assertPushed(RefreshRemoteReadJob::class, fn (RefreshRemoteReadJob $job): bool => $job->key === 'health:check:slack');
+    Process::assertNotRan(fn ($process): bool => str_contains((string) $process->command, 'incus') || str_contains((string) $process->command, 'df '));
+});
+
+it('runs a queued check in the job and shows the stored result', function () {
+    Process::fake(['incus *' => Process::result(output: 'yak-base'), '*' => Process::result(output: '')]);
+
+    (new RefreshRemoteReadJob('health:check:incus-daemon', new SerializableClosure(static fn (): array => HealthResultData::from(app(Registry::class)->get('incus-daemon')->run())->toArray()), RemoteAudience::forUser(1)))->handle();
+
+    $this->get(route('health'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('systemResults.incus-daemon.state', 'ready')
+            ->where('systemResults.incus-daemon.data.status', 'ok'));
+});
+
+it('refresh all keeps the shown results and marks them due', function () {
+    Queue::fake();
+    $this->get(route('health'));
     expect(Cache::get('health:check:queue-worker'))->not->toBeNull();
+    RemoteRead::put('health:check:incus-daemon', ['status' => 'ok', 'message' => 'Running', 'checkedAgo' => null, 'actionLabel' => null, 'actionUrl' => null]);
 
     $this->post(route('health.refresh'))->assertRedirect();
 
     expect(Cache::get('health:check:queue-worker'))->toBeNull();
+    $this->get(route('health'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('systemResults.incus-daemon.state', 'refreshing')
+            ->where('systemResults.incus-daemon.data.message', 'Running'));
 });
 
-it('refresh one clears the cache for a single check and re-runs it', function () {
-    requestHealthResults()->assertJsonPath('props.systemResults.queue-worker.message', 'Running, PID 12345');
+it('refresh one re-runs an inline check', function () {
+    $this->get(route('health'))
+        ->assertInertia(fn (Assert $page) => $page->where('systemResults.queue-worker.data.status', 'ok'));
 
     Process::fake(['pgrep *' => Process::result(exitCode: 1)]);
 
     $this->post(route('health.check.refresh', ['check' => 'queue-worker']))->assertRedirect();
 
-    requestHealthResults()->assertJsonPath('props.systemResults.queue-worker.status', 'fail');
-});
-
-it('defers system and channel results as independently loadable props', function () {
-    config([
-        'yak.channels.slack.bot_token' => 'xoxb',
-        'yak.channels.slack.signing_secret' => 'sig',
-    ]);
-
-    // Asking for the system section must not resolve the channel section --
-    // that separation is what lets System paint before the slow channel
-    // checks finish.
-    $response = requestHealthResults('systemResults');
-
-    $response->assertJsonPath('props.systemResults.queue-worker.status', 'ok');
-
-    expect($response->json('props'))->not->toHaveKey('channelResults');
-
-    expect(requestHealthResults('channelResults')->json('props.channelResults'))
-        ->toHaveKey('slack');
+    $this->get(route('health'))
+        ->assertInertia(fn (Assert $page) => $page->where('systemResults.queue-worker.data.status', 'fail'));
 });
 
 it('requires authentication', function () {

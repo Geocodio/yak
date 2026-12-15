@@ -9,6 +9,8 @@ use App\Enums\TurnState;
 use App\Jobs\RenderVideoJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SetupYakJob;
+use App\Jobs\Threads\RunThreadTaskActionJob;
+use App\Models\ActionRun;
 use App\Models\Artifact;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
@@ -140,7 +142,12 @@ it('retries a failed head task like the task route and clears its stop', functio
     $task = threadActionTask(['error_log' => 'boom', 'stop_kind' => StopKind::YakStopped, 'stop_summary' => 'Stopped.']);
     $thread = threadActionThread($task);
 
+    Http::preventStrayRequests();
     $this->actingAs($this->user)->post(route('threads.retry', $thread))->assertRedirect(route('threads.show', $thread));
+
+    Queue::assertPushed(RunThreadTaskActionJob::class);
+    Queue::assertNotPushed(RunYakJob::class);
+    runPushedJobs(RunThreadTaskActionJob::class);
 
     Queue::assertPushed(RunYakJob::class);
     expect($task->fresh()->status)->toBe(TaskStatus::Pending)
@@ -155,6 +162,7 @@ it('retries the head task, not the first one', function () {
     $head = threadActionTask(['thread_id' => $thread->id, 'parent_task_id' => $first->id]);
 
     $this->actingAs($this->user)->post(route('threads.retry', $thread));
+    runPushedJobs(RunThreadTaskActionJob::class);
 
     expect($head->fresh()->status)->toBe(TaskStatus::Pending)
         ->and($first->fresh()->status)->toBe(TaskStatus::Success);
@@ -435,8 +443,11 @@ it('requests a review of the pull request of the thread', function () {
     $task = threadActionReviewTask();
     $thread = threadActionThread($task);
 
-    $this->actingAs($this->user)->post(route('threads.request-review', $thread))->assertRedirect()->assertSessionHas('success');
+    $this->actingAs($this->user)->post(route('threads.request-review', $thread))->assertRedirect();
+    Queue::assertPushed(RunThreadTaskActionJob::class);
+    runPushedJobs(RunThreadTaskActionJob::class);
 
+    expect(ActionRun::query()->where('kind', 'task.request-review')->value('status'))->toBe('done');
     $review = YakTask::query()->where('mode', TaskMode::Review)->where('id', '!=', $task->id)->latest('id')->first();
     expect($review)->not->toBeNull()
         ->and(json_decode((string) $review->context, true)['review_scope'])->toBe('full');

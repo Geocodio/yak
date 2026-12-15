@@ -115,4 +115,32 @@ test.describe('the approvals of a repository', () => {
             await expect(page.getByTestId('open-prs-error')).toContainText('Check again');
         });
     });
+
+    test.describe('arming runs in the background', () => {
+        const withRun = (status: 'pending' | 'failed', message: string | null) => (props: Record<string, any>) => {
+            props.actionRuns = { 'arm-approvals': { id: 1, kind: 'arm-approvals', status, message, result: null, startedAt: new Date().toISOString(), finishedAt: status === 'pending' ? null : new Date().toISOString() } };
+        };
+
+        test('shows the check of branch protection while it is pending', async ({ yak, page }) => {
+            await yak.open('settings/approvals', withRun('pending', null));
+
+            await expect(page.getByTestId('pending-action')).toContainText('Checking required status checks on GitHub before arming');
+        });
+
+        test('says why arming failed', async ({ yak, page }) => {
+            await yak.open('settings/approvals', withRun('failed', 'Arming is locked: main has no required status checks.'));
+
+            await expect(page.getByTestId('job-failure')).toContainText('Arming is locked: main has no required status checks.');
+        });
+    });
+
+    test('says that GitHub could not be reached for the repository-wide rules, and retries', async ({ yak, page }) => {
+        await yak.open('settings/approvals', (props) => {
+            props.repositoryHolds = { state: 'unreachable', data: null, updatedAt: null, error: 'GitHub is down' };
+        });
+
+        await expect(page.getByTestId('open-prs-unreachable')).toContainText('Could not reach GitHub');
+        await page.getByTestId('open-prs-unreachable').getByRole('button', { name: 'Retry' }).click();
+        await yak.waitForSent('POST', '/repos/acme/app/config/refresh');
+    });
 });

@@ -182,7 +182,7 @@ it('gives the notice of a dataset that is not ready', function () {
 });
 
 it('never wakes a sandbox when it lists or reads the endpoints', function () {
-    $this->mock(ThreadPreviewWaker::class)->shouldNotReceive('wake');
+    $this->mock(ThreadPreviewWaker::class)->shouldNotReceive('requestWake');
     $this->thread->forceFill(['sandbox_state' => ThreadSandboxState::Stopped])->save();
     $this->thread->refresh();
     $sandbox = app(SandboxManager::class);

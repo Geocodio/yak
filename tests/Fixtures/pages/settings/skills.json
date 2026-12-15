@@ -2,6 +2,7 @@
     "component": "Skills/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -126,228 +127,235 @@
             "maxFiles": 8,
             "maxFileBytes": 10485760
         },
-        "installed": [],
-        "bundled": [],
-        "available": {
-            "items": [
-                {
-                    "key": "demo-plugin@acme-plugins",
-                    "name": "demo-plugin",
-                    "description": "Demonstration plugin",
-                    "marketplace": "acme-plugins",
-                    "category": "productivity",
-                    "link": null
+        "catalog": {
+            "state": "ready",
+            "data": {
+                "installed": [],
+                "bundled": [],
+                "available": {
+                    "items": [
+                        {
+                            "key": "demo-plugin@acme-plugins",
+                            "name": "demo-plugin",
+                            "description": "Demonstration plugin",
+                            "marketplace": "acme-plugins",
+                            "category": "productivity",
+                            "link": null
+                        },
+                        {
+                            "key": "productivity-plugin-02@acme-plugins",
+                            "name": "productivity-plugin-02",
+                            "description": "A productivity plugin",
+                            "marketplace": "acme-plugins",
+                            "category": "productivity",
+                            "link": null
+                        },
+                        {
+                            "key": "productivity-plugin-03@acme-plugins",
+                            "name": "productivity-plugin-03",
+                            "description": "A productivity plugin",
+                            "marketplace": "acme-plugins",
+                            "category": "productivity",
+                            "link": null
+                        },
+                        {
+                            "key": "productivity-plugin-04@acme-plugins",
+                            "name": "productivity-plugin-04",
+                            "description": "A productivity plugin",
+                            "marketplace": "acme-plugins",
+                            "category": "productivity",
+                            "link": null
+                        },
+                        {
+                            "key": "productivity-plugin-05@acme-plugins",
+                            "name": "productivity-plugin-05",
+                            "description": "A productivity plugin",
+                            "marketplace": "acme-plugins",
+                            "category": "productivity",
+                            "link": null
+                        },
+                        {
+                            "key": "productivity-plugin-06@acme-plugins",
+                            "name": "productivity-plugin-06",
+                            "description": "A productivity plugin",
+                            "marketplace": "acme-plugins",
+                            "category": "productivity",
+                            "link": null
+                        },
+                        {
+                            "key": "productivity-plugin-07@acme-plugins",
+                            "name": "productivity-plugin-07",
+                            "description": "A productivity plugin",
+                            "marketplace": "acme-plugins",
+                            "category": "productivity",
+                            "link": null
+                        },
+                        {
+                            "key": "productivity-plugin-08@acme-plugins",
+                            "name": "productivity-plugin-08",
+                            "description": "A productivity plugin",
+                            "marketplace": "acme-plugins",
+                            "category": "productivity",
+                            "link": null
+                        },
+                        {
+                            "key": "productivity-plugin-09@acme-plugins",
+                            "name": "productivity-plugin-09",
+                            "description": "A productivity plugin",
+                            "marketplace": "acme-plugins",
+                            "category": "productivity",
+                            "link": null
+                        },
+                        {
+                            "key": "productivity-plugin-10@acme-plugins",
+                            "name": "productivity-plugin-10",
+                            "description": "A productivity plugin",
+                            "marketplace": "acme-plugins",
+                            "category": "productivity",
+                            "link": null
+                        },
+                        {
+                            "key": "productivity-plugin-11@acme-plugins",
+                            "name": "productivity-plugin-11",
+                            "description": "A productivity plugin",
+                            "marketplace": "acme-plugins",
+                            "category": "productivity",
+                            "link": null
+                        },
+                        {
+                            "key": "productivity-plugin-12@acme-plugins",
+                            "name": "productivity-plugin-12",
+                            "description": "A productivity plugin",
+                            "marketplace": "acme-plugins",
+                            "category": "productivity",
+                            "link": null
+                        },
+                        {
+                            "key": "productivity-plugin-13@acme-plugins",
+                            "name": "productivity-plugin-13",
+                            "description": "A productivity plugin",
+                            "marketplace": "acme-plugins",
+                            "category": "productivity",
+                            "link": null
+                        },
+                        {
+                            "key": "productivity-plugin-14@acme-plugins",
+                            "name": "productivity-plugin-14",
+                            "description": "A productivity plugin",
+                            "marketplace": "acme-plugins",
+                            "category": "productivity",
+                            "link": null
+                        },
+                        {
+                            "key": "productivity-plugin-15@acme-plugins",
+                            "name": "productivity-plugin-15",
+                            "description": "A productivity plugin",
+                            "marketplace": "acme-plugins",
+                            "category": "productivity",
+                            "link": null
+                        },
+                        {
+                            "key": "testing-plugin-01@acme-plugins",
+                            "name": "testing-plugin-01",
+                            "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
+                            "marketplace": "acme-plugins",
+                            "category": "testing",
+                            "link": null
+                        },
+                        {
+                            "key": "testing-plugin-02@acme-plugins",
+                            "name": "testing-plugin-02",
+                            "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
+                            "marketplace": "acme-plugins",
+                            "category": "testing",
+                            "link": null
+                        },
+                        {
+                            "key": "testing-plugin-03@acme-plugins",
+                            "name": "testing-plugin-03",
+                            "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
+                            "marketplace": "acme-plugins",
+                            "category": "testing",
+                            "link": null
+                        },
+                        {
+                            "key": "testing-plugin-04@acme-plugins",
+                            "name": "testing-plugin-04",
+                            "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
+                            "marketplace": "acme-plugins",
+                            "category": "testing",
+                            "link": null
+                        },
+                        {
+                            "key": "testing-plugin-05@acme-plugins",
+                            "name": "testing-plugin-05",
+                            "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
+                            "marketplace": "acme-plugins",
+                            "category": "testing",
+                            "link": null
+                        },
+                        {
+                            "key": "testing-plugin-06@acme-plugins",
+                            "name": "testing-plugin-06",
+                            "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
+                            "marketplace": "acme-plugins",
+                            "category": "testing",
+                            "link": null
+                        },
+                        {
+                            "key": "testing-plugin-07@acme-plugins",
+                            "name": "testing-plugin-07",
+                            "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
+                            "marketplace": "acme-plugins",
+                            "category": "testing",
+                            "link": null
+                        },
+                        {
+                            "key": "testing-plugin-08@acme-plugins",
+                            "name": "testing-plugin-08",
+                            "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
+                            "marketplace": "acme-plugins",
+                            "category": "testing",
+                            "link": null
+                        },
+                        {
+                            "key": "testing-plugin-09@acme-plugins",
+                            "name": "testing-plugin-09",
+                            "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
+                            "marketplace": "acme-plugins",
+                            "category": "testing",
+                            "link": null
+                        }
+                    ],
+                    "page": 1,
+                    "lastPage": 2,
+                    "total": 30,
+                    "perPage": 24
                 },
-                {
-                    "key": "productivity-plugin-02@acme-plugins",
-                    "name": "productivity-plugin-02",
-                    "description": "A productivity plugin",
-                    "marketplace": "acme-plugins",
-                    "category": "productivity",
-                    "link": null
-                },
-                {
-                    "key": "productivity-plugin-03@acme-plugins",
-                    "name": "productivity-plugin-03",
-                    "description": "A productivity plugin",
-                    "marketplace": "acme-plugins",
-                    "category": "productivity",
-                    "link": null
-                },
-                {
-                    "key": "productivity-plugin-04@acme-plugins",
-                    "name": "productivity-plugin-04",
-                    "description": "A productivity plugin",
-                    "marketplace": "acme-plugins",
-                    "category": "productivity",
-                    "link": null
-                },
-                {
-                    "key": "productivity-plugin-05@acme-plugins",
-                    "name": "productivity-plugin-05",
-                    "description": "A productivity plugin",
-                    "marketplace": "acme-plugins",
-                    "category": "productivity",
-                    "link": null
-                },
-                {
-                    "key": "productivity-plugin-06@acme-plugins",
-                    "name": "productivity-plugin-06",
-                    "description": "A productivity plugin",
-                    "marketplace": "acme-plugins",
-                    "category": "productivity",
-                    "link": null
-                },
-                {
-                    "key": "productivity-plugin-07@acme-plugins",
-                    "name": "productivity-plugin-07",
-                    "description": "A productivity plugin",
-                    "marketplace": "acme-plugins",
-                    "category": "productivity",
-                    "link": null
-                },
-                {
-                    "key": "productivity-plugin-08@acme-plugins",
-                    "name": "productivity-plugin-08",
-                    "description": "A productivity plugin",
-                    "marketplace": "acme-plugins",
-                    "category": "productivity",
-                    "link": null
-                },
-                {
-                    "key": "productivity-plugin-09@acme-plugins",
-                    "name": "productivity-plugin-09",
-                    "description": "A productivity plugin",
-                    "marketplace": "acme-plugins",
-                    "category": "productivity",
-                    "link": null
-                },
-                {
-                    "key": "productivity-plugin-10@acme-plugins",
-                    "name": "productivity-plugin-10",
-                    "description": "A productivity plugin",
-                    "marketplace": "acme-plugins",
-                    "category": "productivity",
-                    "link": null
-                },
-                {
-                    "key": "productivity-plugin-11@acme-plugins",
-                    "name": "productivity-plugin-11",
-                    "description": "A productivity plugin",
-                    "marketplace": "acme-plugins",
-                    "category": "productivity",
-                    "link": null
-                },
-                {
-                    "key": "productivity-plugin-12@acme-plugins",
-                    "name": "productivity-plugin-12",
-                    "description": "A productivity plugin",
-                    "marketplace": "acme-plugins",
-                    "category": "productivity",
-                    "link": null
-                },
-                {
-                    "key": "productivity-plugin-13@acme-plugins",
-                    "name": "productivity-plugin-13",
-                    "description": "A productivity plugin",
-                    "marketplace": "acme-plugins",
-                    "category": "productivity",
-                    "link": null
-                },
-                {
-                    "key": "productivity-plugin-14@acme-plugins",
-                    "name": "productivity-plugin-14",
-                    "description": "A productivity plugin",
-                    "marketplace": "acme-plugins",
-                    "category": "productivity",
-                    "link": null
-                },
-                {
-                    "key": "productivity-plugin-15@acme-plugins",
-                    "name": "productivity-plugin-15",
-                    "description": "A productivity plugin",
-                    "marketplace": "acme-plugins",
-                    "category": "productivity",
-                    "link": null
-                },
-                {
-                    "key": "testing-plugin-01@acme-plugins",
-                    "name": "testing-plugin-01",
-                    "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
-                    "marketplace": "acme-plugins",
-                    "category": "testing",
-                    "link": null
-                },
-                {
-                    "key": "testing-plugin-02@acme-plugins",
-                    "name": "testing-plugin-02",
-                    "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
-                    "marketplace": "acme-plugins",
-                    "category": "testing",
-                    "link": null
-                },
-                {
-                    "key": "testing-plugin-03@acme-plugins",
-                    "name": "testing-plugin-03",
-                    "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
-                    "marketplace": "acme-plugins",
-                    "category": "testing",
-                    "link": null
-                },
-                {
-                    "key": "testing-plugin-04@acme-plugins",
-                    "name": "testing-plugin-04",
-                    "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
-                    "marketplace": "acme-plugins",
-                    "category": "testing",
-                    "link": null
-                },
-                {
-                    "key": "testing-plugin-05@acme-plugins",
-                    "name": "testing-plugin-05",
-                    "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
-                    "marketplace": "acme-plugins",
-                    "category": "testing",
-                    "link": null
-                },
-                {
-                    "key": "testing-plugin-06@acme-plugins",
-                    "name": "testing-plugin-06",
-                    "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
-                    "marketplace": "acme-plugins",
-                    "category": "testing",
-                    "link": null
-                },
-                {
-                    "key": "testing-plugin-07@acme-plugins",
-                    "name": "testing-plugin-07",
-                    "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
-                    "marketplace": "acme-plugins",
-                    "category": "testing",
-                    "link": null
-                },
-                {
-                    "key": "testing-plugin-08@acme-plugins",
-                    "name": "testing-plugin-08",
-                    "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
-                    "marketplace": "acme-plugins",
-                    "category": "testing",
-                    "link": null
-                },
-                {
-                    "key": "testing-plugin-09@acme-plugins",
-                    "name": "testing-plugin-09",
-                    "description": "A testing plugin with a description that is long enough to wrap onto a second line on a phone",
-                    "marketplace": "acme-plugins",
-                    "category": "testing",
-                    "link": null
-                }
-            ],
-            "page": 1,
-            "lastPage": 2,
-            "total": 30,
-            "perPage": 24
-        },
-        "categories": [
-            {
-                "value": "productivity",
-                "label": "Productivity",
-                "count": 15
+                "categories": [
+                    {
+                        "value": "productivity",
+                        "label": "Productivity",
+                        "count": 15
+                    },
+                    {
+                        "value": "testing",
+                        "label": "Testing",
+                        "count": 15
+                    }
+                ],
+                "recommended": [],
+                "marketplaces": [
+                    {
+                        "name": "acme-plugins",
+                        "source": "github:acme/plugins",
+                        "lastUpdatedAgo": "1 month from now"
+                    }
+                ]
             },
-            {
-                "value": "testing",
-                "label": "Testing",
-                "count": 15
-            }
-        ],
-        "recommended": [],
-        "marketplaces": [
-            {
-                "name": "acme-plugins",
-                "source": "github:acme/plugins",
-                "lastUpdatedAgo": "1 month from now"
-            }
-        ],
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
         "filters": {
             "search": "",
             "filter": "all",
@@ -355,9 +363,10 @@
         }
     },
     "url": "/skills",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

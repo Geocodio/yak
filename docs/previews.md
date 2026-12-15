@@ -37,7 +37,7 @@ When a thread has Implement or Mockup sub-threads with a sandbox, the panel show
 
 ### Waking a preview
 
-A preview wakes when you open it. Yak holds the request for up to 10 seconds (`YAK_THREADS_PREVIEW_HOLD_SECONDS`). If the preview is still not ready, the panel shows the steps and opens the app on its own once it answers, so you can leave the tab.
+A preview wakes when you open it. Yak answers at once and wakes it in the background. While it is not ready, the panel shows the steps and opens the app on its own once it answers, so you can leave the tab.
 
 1. Wake the sandbox. Shown when the sandbox was paused to save capacity.
 2. Start the dev server. Yak runs the `cold_start` command.

@@ -1,5 +1,9 @@
-import { Deferred, Link, useForm } from '@inertiajs/react';
-import { Button, Checkbox, ConfirmDialog, Skeleton } from '@geocodio/console-ui';
+import { Link, router, useForm } from '@inertiajs/react';
+import { FetchedSection } from '@/components/async/FetchedSection';
+import { JobFailure } from '@/components/async/JobFailure';
+import { PendingAction } from '@/components/async/PendingAction';
+import type { RequiredChecks } from '@/types/approvals';
+import { Badge, Button, Checkbox, ConfirmDialog, Skeleton } from '@geocodio/console-ui';
 import { useState, type ReactNode } from 'react';
 import { ConfigSourceBadge, LockedField } from '@/components/repositories/ConfigSourceBadge';
 import { CoOwnerGateStatus, CoOwnerGateStatusSkeleton } from '@/components/repositories/CoOwnerGateStatus';
@@ -10,11 +14,11 @@ import { SectionIntro, SettingRow, SettingsCard } from '@/components/repositorie
 import { AppLayout } from '@/layouts/AppLayout';
 import { RepositorySettingsLayout } from '@/layouts/RepositorySettingsLayout';
 import { useLeaveGuard } from '@/lib/useLeaveGuard';
-import { useRetained } from '@/lib/useRetained';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { show as showPrompt } from '@/routes/prompts';
 import repos from '@/routes/repos';
 import type { PageProps } from '@/types/shared';
+import type { ActionRun, Fetched } from '@/types/async';
 import type { CoOwnerGateStatus as CoOwnerGateStatusData, RepositoryDocsLinks, RepositoryOptions, YakConfig } from '@/types/repositories';
 import type { RepositorySettingsHeader, ReviewRepository } from '@/types/repositorySettings';
 
@@ -23,13 +27,16 @@ type Props = PageProps<{
     repository: ReviewRepository;
     options: Pick<RepositoryOptions, 'defaultPathExcludes'>;
     docsLinks: RepositoryDocsLinks;
-    coOwnerGate?: CoOwnerGateStatusData | null;
-    yakConfig?: YakConfig;
+    coOwnerGate: Fetched<CoOwnerGateStatusData | null>;
+    requiredChecks: Fetched<RequiredChecks>;
+    yakConfig: Fetched<YakConfig>;
+    actionRuns?: Record<string, ActionRun>;
 }>;
 
-export default function Review({ header, repository, docsLinks, coOwnerGate: loadedCoOwnerGate, yakConfig: loadedYakConfig, options }: Props) {
-    const yakConfig = useRetained(`yak-config:${header.slug}`, loadedYakConfig);
-    const coOwnerGate = useRetained(`co-owner-gate:${header.slug}`, loadedCoOwnerGate);
+export default function Review({ header, repository, docsLinks, coOwnerGate, requiredChecks, yakConfig: fetchedYakConfig, actionRuns, options }: Props) {
+    const yakConfig = fetchedYakConfig.data ?? undefined;
+    const openPrsRun = actionRuns?.['review-open-prs'] ?? null;
+    const openPrsResult = openPrsRun?.status === 'done' ? (openPrsRun.result as { message?: string; link?: { label: string; href: string } | null } | null) : null;
     const action = useRouterAction();
     const fileValues = yakConfig?.values;
     const isReadingConfig = yakConfig === undefined;
@@ -60,7 +67,7 @@ export default function Review({ header, repository, docsLinks, coOwnerGate: loa
     };
 
     return (
-        <RepositorySettingsLayout header={header} yakConfig={yakConfig} active="review" dirtySections={form.isDirty ? ['review'] : []} branch={repository.defaultBranch}>
+        <RepositorySettingsLayout header={header} yakConfig={fetchedYakConfig} actionRuns={actionRuns} reads={[coOwnerGate, requiredChecks]} liveProps={['coOwnerGate', 'requiredChecks']} active="review" dirtySections={form.isDirty ? ['review'] : []} branch={repository.defaultBranch}>
             <SectionIntro
                 title="PR review"
                 description={
@@ -96,14 +103,36 @@ export default function Review({ header, repository, docsLinks, coOwnerGate: loa
                 )}
                 {repository.prReviewEnabled && isPrReviewOn && (
                     <SettingRow label="Review every open PR now" description="Queues a fresh review on every open, non-draft pull request.">
-                        <Button
-                            pending={action.isPending('review-open-prs')}
-                            pendingLabel="Queueing reviews…"
-                            onClick={() => action.run('review-open-prs', 'post', repos.reviewOpenPrs.url(repository.slug))}
-                        >
-                            Review open PRs
-                        </Button>
+                        <div className="flex flex-col items-end gap-2">
+                            <Button
+                                data-testid="review-open-prs"
+                                pending={openPrsRun?.status === 'pending' || action.isPending('review-open-prs')}
+                                pendingLabel="Queueing reviews…"
+                                onClick={() => action.run('review-open-prs', 'post', repos.reviewOpenPrs.url(repository.slug))}
+                            >
+                                Review open PRs
+                            </Button>
+                            {openPrsRun && <PendingAction run={openPrsRun} status="Listing open pull requests on GitHub and queueing reviews" />}
+                            {openPrsResult && (
+                                <p data-testid="review-open-prs-done" className="text-[12.5px] text-muted">
+                                    {openPrsResult.message}{' '}
+                                    {openPrsResult.link && (
+                                        <Link href={openPrsResult.link.href} className="text-accent-text hover:underline">
+                                            {openPrsResult.link.label}
+                                        </Link>
+                                    )}
+                                </p>
+                            )}
+                        </div>
                     </SettingRow>
+                )}
+                {openPrsRun?.status === 'failed' && (
+                    <JobFailure
+                        title="Could not queue the reviews"
+                        message={openPrsRun.message}
+                        onRetry={() => action.run('review-open-prs', 'post', repos.reviewOpenPrs.url(repository.slug))}
+                        isRetrying={action.isPending('review-open-prs')}
+                    />
                 )}
             </SettingsCard>
 
@@ -122,13 +151,38 @@ export default function Review({ header, repository, docsLinks, coOwnerGate: loa
             ) : null}
 
             <div className="mb-4">
-                {coOwnerGate === undefined ? (
-                    <Deferred data="coOwnerGate" fallback={<CoOwnerGateStatusSkeleton branch={repository.defaultBranch} />}>
-                        {null}
-                    </Deferred>
-                ) : coOwnerGate ? (
-                    <CoOwnerGateStatus status={coOwnerGate} branch={repository.defaultBranch} />
-                ) : null}
+                <FetchedSection
+                    fetched={coOwnerGate}
+                    label={`Reading the co-owner gate from .yak/config.yml on ${repository.defaultBranch}…`}
+                    source="GitHub"
+                    testId="co-owner-gate-section"
+                    skeleton={<CoOwnerGateStatusSkeleton branch={repository.defaultBranch} />}
+                    onRetry={() => router.post(repos.config.refresh.url(repository.slug), {}, { preserveScroll: true })}
+                >
+                    {(status) => (status ? <CoOwnerGateStatus status={status} branch={repository.defaultBranch} /> : null)}
+                </FetchedSection>
+            </div>
+
+            <div className="mb-4">
+                <FetchedSection
+                    fetched={requiredChecks}
+                    label={`Reading the required status checks on ${repository.defaultBranch}…`}
+                    source="GitHub"
+                    testId="required-checks-section"
+                    skeleton={<Skeleton className="h-14 w-full rounded-card" />}
+                    onRetry={() => router.post(repos.config.refresh.url(repository.slug), {}, { preserveScroll: true })}
+                >
+                    {(checks) => (
+                        <div data-testid="required-checks" className="flex flex-wrap items-center gap-2 rounded-card border border-hair bg-panel-2 p-4 text-[13px]">
+                            <span className="font-medium">Required status checks on {repository.defaultBranch}</span>
+                            {checks.present && checks.names.length > 0 ? (
+                                checks.names.map((name) => <Badge key={name} tone="neutral">{name}</Badge>)
+                            ) : (
+                                <span className="text-muted">{checks.present ? 'Present.' : 'None. Yak cannot arm approvals until the branch requires one.'}</span>
+                            )}
+                        </div>
+                    )}
+                </FetchedSection>
             </div>
 
             <SettingsCard>

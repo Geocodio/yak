@@ -2,6 +2,7 @@
     "component": "Deployments/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -37,9 +38,9 @@
         },
         "deployment": {
             "id": "branch01",
-            "hostname": "enim-facilis-perferendis.yak.example.com",
-            "url": "https://enim-facilis-perferendis.yak.example.com",
-            "repoSlug": "soluta-unde",
+            "hostname": "quibusdam-quia-at.yak.example.com",
+            "url": "https://quibusdam-quia-at.yak.example.com",
+            "repoSlug": "debitis-voluptatum-occaecati",
             "branch": "yak/retry-uploads",
             "status": "running",
             "statusLabel": "Running",
@@ -51,22 +52,23 @@
             "lastAccessedAgo": null,
             "failure": null
         },
-        "logs": [],
-        "pollInterval": 15000,
         "apps": [
             {
                 "name": "default",
-                "url": "https://est-rerum-eveniet-quo.yak.example.com",
+                "url": "https://quibusdam-quia-at.yak.example.com",
                 "shareUrl": null,
                 "isDefault": true,
                 "needsRebuild": false
             }
-        ]
+        ],
+        "logs": [],
+        "pollInterval": 15000
     },
     "url": "/app/embed/deployments/branch01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

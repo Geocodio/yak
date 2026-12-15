@@ -1,4 +1,4 @@
-import { router, usePoll } from '@inertiajs/react';
+import { router, usePage, usePoll } from '@inertiajs/react';
 import { ArrowDown } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MediaLightbox } from '@/components/tasks/MediaLightbox';
@@ -28,6 +28,7 @@ import { threadSetup, WAKING_ROW_DELAY_MS, waitingView } from './threadStart';
 import { ThreadSetupBand } from './ThreadSetupBand';
 import { ConnectionStrip } from './ConnectionStrip';
 import { LocalTurnsFold } from './LocalTurnsFold';
+import { SendProgress } from './SendProgress';
 import { UnsentMessage } from './UnsentMessage';
 import { useStickToBottom } from './useStickToBottom';
 import { useMissingRequests } from '@/threads/api-requests/useMissingRequests';
@@ -171,7 +172,10 @@ const waitingRowText: Record<WaitingRowView['kind'], { label: string; testId: st
 /**
  * Keeps the waiting row mounted while it collapses (280 ms, none under reduced motion), then unmounts it.
  */
-function CollapsingWaitingRow({ waiting }: { waiting: WaitingRowView | null }) {
+function CollapsingWaitingRow({ waiting: waitingRow }: { waiting: WaitingRowView | null }) {
+    // A message Yak could not prepare shows "Not sent to Yak" with Retry; a waiting row beside it would contradict that.
+    const isSendFailed = usePage<{ sendRun?: { status: string } | null }>().props.sendRun?.status === 'failed';
+    const waiting = isSendFailed ? null : waitingRow;
     const [shown, setShown] = useState(waiting);
     const lastWaiting = useRef(waiting);
 
@@ -228,7 +232,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     // A sub-thread with a row on the board has no card of its own.
     const isOnBoard = (item: ConversationItem) => item.child !== undefined && board !== null && board.threadIds.includes(item.child.childThreadId);
     const isSettled = connection === 'live' || connection === 'offline';
-    const { entries: foldedEntries, toggle } = useFoldedEntries({ threadId, entries: allEntries, runs, isWorking: working, lastReadSequence, leftAt: unread?.afterSequence ?? null, isSettled, helpers: agents?.rows ?? [] });
+    const { entries: foldedEntries, toggle } = useFoldedEntries({ threadId, entries: allEntries, runs, isWorking: working, lastReadSequence, leftAt: unread?.afterSequence ?? null, helpers: agents?.rows ?? [] });
     const entries = foldedEntries.filter((entry) => entry.type === 'person' || !isOnBoard(entry.item));
     const embed = useEmbed();
     const webUnsent = visibleOutbox(useUnsentMessages(threadId), serverMessages);
@@ -572,6 +576,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                         onDiscard={embed === null ? undefined : () => embed.post({ type: 'unsentAction', key: message.key, action: 'discard' })}
                     />
                 ))}
+                <SendProgress threadId={threadId} onEdit={onEditUnsent} />
                 {trailingBoard.length > 0 && board?.card}
                 {trailingReport.filter(({ report }) => report === researchReport).map(({ report }) => renderReport(report))}
                 {trailingWalkthroughs.map(renderWalkthrough)}

@@ -1,6 +1,8 @@
 <?php
 
 use App\Jobs\SyncPullRequestDescriptionJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
+use App\Jobs\WithdrawApprovalsOnPushJob;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
@@ -9,7 +11,7 @@ use Illuminate\Support\Facades\Queue;
 beforeEach(function () {
     config()->set('yak.channels.github', ['app_id' => '123', 'private_key' => 'key', 'webhook_secret' => 'secret', 'app_bot_login' => 'yak-bot[bot]']);
     (new ChannelServiceProvider(app()))->boot();
-    Queue::fake();
+    Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
     Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'is_active' => true, 'deployments_enabled' => false]);
 });
 

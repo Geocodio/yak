@@ -55,7 +55,7 @@ it('falls back to / for an off-host or control-character to', function (string $
 })->with(['//evil.test', "/\t/evil.test", '/\\evil.test']);
 
 it('keeps the handshake responses frameable and the cookie host-only for a sandboxed frame', function () {
-    $this->mock(ThreadPreviewWaker::class)->shouldReceive('wake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $this->mock(ThreadPreviewWaker::class)->shouldReceive('requestWake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
     config(['app.url' => 'https://yak.example.com']);
 
     $bounce = $this->withHeaders(['X-Forwarded-Host' => $this->host, 'X-Forwarded-Uri' => '/'])->get('/internal/threads/preview/wake');

@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::index
-* @see app/Http/Controllers/Settings/ConnectionController.php:41
+* @see app/Http/Controllers/Settings/ConnectionController.php:43
 * @route '/settings/connections'
 */
 export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ index.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::index
-* @see app/Http/Controllers/Settings/ConnectionController.php:41
+* @see app/Http/Controllers/Settings/ConnectionController.php:43
 * @route '/settings/connections'
 */
 index.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ index.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::index
-* @see app/Http/Controllers/Settings/ConnectionController.php:41
+* @see app/Http/Controllers/Settings/ConnectionController.php:43
 * @route '/settings/connections'
 */
 index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::index
-* @see app/Http/Controllers/Settings/ConnectionController.php:41
+* @see app/Http/Controllers/Settings/ConnectionController.php:43
 * @route '/settings/connections'
 */
 index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::store
-* @see app/Http/Controllers/Settings/ConnectionController.php:55
+* @see app/Http/Controllers/Settings/ConnectionController.php:57
 * @route '/settings/connections'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -60,7 +60,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::store
-* @see app/Http/Controllers/Settings/ConnectionController.php:55
+* @see app/Http/Controllers/Settings/ConnectionController.php:57
 * @route '/settings/connections'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -69,7 +69,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::store
-* @see app/Http/Controllers/Settings/ConnectionController.php:55
+* @see app/Http/Controllers/Settings/ConnectionController.php:57
 * @route '/settings/connections'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -79,7 +79,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::update
-* @see app/Http/Controllers/Settings/ConnectionController.php:98
+* @see app/Http/Controllers/Settings/ConnectionController.php:96
 * @route '/settings/connections/{connection}'
 */
 export const update = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -94,7 +94,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::update
-* @see app/Http/Controllers/Settings/ConnectionController.php:98
+* @see app/Http/Controllers/Settings/ConnectionController.php:96
 * @route '/settings/connections/{connection}'
 */
 update.url = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -127,7 +127,7 @@ update.url = (args: { connection: string | { public_id: string } } | [connection
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::update
-* @see app/Http/Controllers/Settings/ConnectionController.php:98
+* @see app/Http/Controllers/Settings/ConnectionController.php:96
 * @route '/settings/connections/{connection}'
 */
 update.patch = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -137,7 +137,7 @@ update.patch = (args: { connection: string | { public_id: string } } | [connecti
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::destroy
-* @see app/Http/Controllers/Settings/ConnectionController.php:162
+* @see app/Http/Controllers/Settings/ConnectionController.php:160
 * @route '/settings/connections/{connection}'
 */
 export const destroy = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -152,7 +152,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::destroy
-* @see app/Http/Controllers/Settings/ConnectionController.php:162
+* @see app/Http/Controllers/Settings/ConnectionController.php:160
 * @route '/settings/connections/{connection}'
 */
 destroy.url = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -185,7 +185,7 @@ destroy.url = (args: { connection: string | { public_id: string } } | [connectio
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::destroy
-* @see app/Http/Controllers/Settings/ConnectionController.php:162
+* @see app/Http/Controllers/Settings/ConnectionController.php:160
 * @route '/settings/connections/{connection}'
 */
 destroy.delete = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -195,7 +195,7 @@ destroy.delete = (args: { connection: string | { public_id: string } } | [connec
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::check
-* @see app/Http/Controllers/Settings/ConnectionController.php:181
+* @see app/Http/Controllers/Settings/ConnectionController.php:179
 * @route '/settings/connections/{connection}/check'
 */
 export const check = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -210,7 +210,7 @@ check.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::check
-* @see app/Http/Controllers/Settings/ConnectionController.php:181
+* @see app/Http/Controllers/Settings/ConnectionController.php:179
 * @route '/settings/connections/{connection}/check'
 */
 check.url = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -243,7 +243,7 @@ check.url = (args: { connection: string | { public_id: string } } | [connection:
 
 /**
 * @see \App\Http\Controllers\Settings\ConnectionController::check
-* @see app/Http/Controllers/Settings/ConnectionController.php:181
+* @see app/Http/Controllers/Settings/ConnectionController.php:179
 * @route '/settings/connections/{connection}/check'
 */
 check.post = (args: { connection: string | { public_id: string } } | [connection: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

@@ -10,6 +10,7 @@ use App\Exceptions\TeleportError;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Services\Teleport\BranchHeadVerifier;
 use App\Services\Teleport\TeleportEnvironmentNote;
 use App\Services\Teleport\TeleportExtras;
 use App\Services\Teleport\Teleports;
@@ -55,6 +56,7 @@ class PrepareTeleportUpJob implements ShouldQueue
         TeleportUpCompleter $completer,
         Teleports $teleports,
         TeleportExtras $extras,
+        BranchHeadVerifier $heads,
     ): void {
         $teleport = Teleport::query()->find($this->teleportId);
 
@@ -65,6 +67,20 @@ class PrepareTeleportUpJob implements ShouldQueue
         $thread = Thread::query()->withoutGlobalScopes()->findOrFail($teleport->thread_id);
 
         try {
+            $pushState = $this->checkPushedBranches($teleport, $heads);
+
+            if ($pushState === 'waiting') {
+                $this->release((int) config('yak.teleport.push_check_seconds'));
+
+                return;
+            }
+
+            if ($pushState === 'missing') {
+                $teleports->fail($teleport->refresh(), 'push_not_visible', 'Yak still cannot see the pushed branch on GitHub. Check access to the repo and run yak teleport again.');
+
+                return;
+            }
+
             $sandboxState = $this->prepare($teleport, $thread, $sandbox, $sandboxes, $sessions, $refresh, $note, $extras);
 
             if ($sandboxState === null) {
@@ -84,6 +100,39 @@ class PrepareTeleportUpJob implements ShouldQueue
             $teleports->fail($teleport->refresh(), 'teleport_failed', $exception instanceof TeleportError || $exception instanceof RuntimeException ? $exception->getMessage() : 'Preparing the sandbox failed.');
             report($exception);
         }
+    }
+
+    /**
+     * Checks that every pushed branch shows the head the CLI sent, as GitHub sees it. GitHub can lag behind a push,
+     * so a mismatch is asked again a few times before the teleport fails. 'ok' once all heads match.
+     *
+     * @return 'ok'|'waiting'|'missing'
+     */
+    private function checkPushedBranches(Teleport $teleport, BranchHeadVerifier $heads): string
+    {
+        $payload = $teleport->payload ?? [];
+
+        if (($payload['push_verified'] ?? false) === true) {
+            return 'ok';
+        }
+
+        $isVisible = array_all($payload['pushed_branches'] ?? [], fn (array $entry): bool => $heads->headOf($entry['repo'], $entry['branch']) === $entry['head_sha']);
+
+        if ($isVisible) {
+            $teleport->forceFill(['payload' => [...$payload, 'push_verified' => true]])->save();
+
+            return 'ok';
+        }
+
+        $checks = (int) ($payload['push_checks'] ?? 0) + 1;
+
+        if ($checks >= (int) config('yak.teleport.push_check_attempts')) {
+            return 'missing';
+        }
+
+        $teleport->forceFill(['payload' => [...$payload, 'push_checks' => $checks]])->save();
+
+        return 'waiting';
     }
 
     private function prepare(

@@ -9,15 +9,45 @@ const people = [
 ];
 const input = (page: import('playwright/test').Page) => page.getByTestId('thread-composer-input');
 const modeSwitch = (page: import('playwright/test').Page) => page.getByTestId('composer-mode-switch');
+/** A private thread of the viewer's, shared with nobody. */
+const keptPrivate = (props: { thread: { visibility: 'team' | 'private'; sharedWithCount: number } }): void => {
+    props.thread.visibility = 'private';
+    props.thread.sharedWithCount = 0;
+};
 
-test('shows no switch to a person who is alone in the thread', async ({ yak, page }) => {
-    await yak.open('thread/composer/idle');
+test('shows no switch to a person alone in a private thread nobody else can see', async ({ yak, page }) => {
+    await yak.open('thread/composer/idle', keptPrivate);
 
     await expect(input(page)).toHaveAttribute('placeholder', /Message Yak/);
     await expect(page.getByTestId('thread-send')).toHaveText('Send');
     await expect(modeSwitch(page)).toHaveCount(0);
     await expect(page.getByTestId('thread-comment')).toHaveCount(0);
     expect(yak.sent.filter((sent) => /\/(people|comments)/.test(sent.path))).toEqual([]);
+});
+
+test('shows the switch on a team thread before anyone else has worked in it or opened it', async ({ yak, page }) => {
+    await yak.open('thread/composer/idle');
+
+    await expect(page.getByTestId('thread-presence')).toHaveCount(0);
+    await expect(modeSwitch(page)).toBeVisible();
+    await page.getByTestId('composer-mode-comment').click();
+    await input(page).pressSequentially('For whoever picks this up');
+    await input(page).press('Enter');
+
+    expect((await yak.waitForSent('POST', comments)).body).toMatchObject({ body: 'For whoever picks this up' });
+    expect(yak.sentTo('POST', '/threads/thread01/messages')).toEqual([]);
+});
+
+test('shows the switch as icons beside an open panel, each naming its mode in a tooltip at once on hover', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await yak.open('thread/composer/idle', undefined, '/threads/thread01#panel=files');
+    const comment = page.getByTestId('composer-mode-comment');
+    await expect(comment).toBeVisible();
+
+    expect((await comment.boundingBox())?.width ?? 0).toBeLessThan(32);
+    await expect(page.getByRole('button', { name: 'Comment' })).toBeVisible();
+    await comment.hover();
+    await expect(page.getByRole('tooltip')).toHaveText('Comment: a note for the team that Yak does not act on', { timeout: 300 });
 });
 
 test.describe('in a shared thread', () => {
@@ -92,9 +122,12 @@ test.describe('in a shared thread', () => {
 test.describe('two people in one thread', () => {
     test('show the switch as soon as the other person is here, and shows who is writing a comment, never the text', async ({ yak, page, join, live }) => {
         const other = await join();
-        await yak.open('thread/composer/idle');
+        await yak.open('thread/composer/idle', keptPrivate);
         await expect(modeSwitch(page)).toHaveCount(0);
-        await other.open('thread/composer/idle', as(priya));
+        await other.open('thread/composer/idle', (props) => {
+            keptPrivate(props);
+            as(priya)(props);
+        });
 
         await expect(modeSwitch(page)).toBeVisible();
         await expect(modeSwitch(other.page)).toBeVisible();

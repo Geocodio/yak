@@ -114,7 +114,7 @@ test.describe('picking the work', () => {
 
     test('says that GitHub did not answer, and tries again', async ({ yak, page }) => {
         await openForm(yak, page);
-        yak.answer('GET', '/threads/new/existing-work', { status: 503, json: {} });
+        yak.answer('GET', '/threads/new/existing-work', { status: 503, json: { state: 'unreachable', data: null } });
         await page.getByTestId('work-chip').click();
         await expect(page.getByTestId('work-status')).toContainText('GitHub did not answer.');
 
@@ -212,27 +212,14 @@ test.describe('your pull requests under the start screen', () => {
     const address = '/threads/new/my-pull-requests';
     const section = (page: Page) => page.getByTestId('my-pull-requests');
     const rowsOf = (page: Page) => section(page).getByRole('listitem');
-    const remember = (pullRequests: OpenPullRequest[] | null) => (props: { myPullRequests: OpenPullRequest[] | null }): void => {
-        props.myPullRequests = pullRequests;
+    type Fetched = { state: 'loading' | 'ready' | 'refreshing' | 'unreachable'; data: OpenPullRequest[] | null; updatedAt: string | null; error: string | null };
+    const fetched = (state: Fetched['state'], data: OpenPullRequest[] | null, updatedAt: string | null = '2026-12-15T09:00:00Z'): Fetched => ({ state, data, updatedAt: data === null ? null : updatedAt, error: state === 'unreachable' ? 'GitHub did not answer.' : null });
+    const remember = (answer: Fetched) => (props: { myPullRequests: Fetched }): void => {
+        props.myPullRequests = answer;
     };
-    const five = [482, 481, 480, 479, 478].map((number) => pullRequest({ number, title: `Change ${number}` }));
-
-    /** Holds the answer of GitHub back until `give` is called. */
-    function heldAnswer(yak: Yak, pullRequests: OpenPullRequest[]): () => void {
-        let give = (): void => {};
-        const held = new Promise<void>((resolve) => (give = resolve));
-        yak.answer('GET', address, async () => {
-            await held;
-
-            return { json: { pullRequests } };
-        });
-
-        return () => give();
-    }
 
     test('continues one in the text box and opens the thread of another', async ({ yak, page }) => {
-        yak.answer('GET', address, { json: { pullRequests: [pullRequest({ failedChecks: 2 }), list.pullRequests[1]] } });
-        await yak.open('home/start');
+        await yak.open('home/start', remember(fetched('ready', [pullRequest({ failedChecks: 2 }), list.pullRequests[1]])));
 
         await expect(section(page)).toContainText('acme/app #482, draft, 2 checks failed');
         await expect(section(page).getByRole('link', { name: 'Open thread of #479' })).toHaveAttribute('href', '/threads/thread01');
@@ -242,85 +229,38 @@ test.describe('your pull requests under the start screen', () => {
         await expect(description(page)).toBeFocused();
     });
 
-    for (const height of [720, 860, 1100]) {
-        test(`placeholders become rows and nothing above moves, ${height} px high`, async ({ yak, page }) => {
-            await page.setViewportSize({ width: 1280, height });
-            const give = heldAnswer(yak, five);
-            await yak.open('home/start', remember(null));
-            await expect(page.getByRole('status', { name: 'Looking for your open pull requests' })).toBeVisible();
-            const places = () => Promise.all([description(page), page.getByTestId('start-examples'), section(page).getByRole('heading')].map(async (part) => (await part.boundingBox())!.y));
-            const before = await places();
+    test('shows placeholders while the job has read nothing yet', async ({ yak, page }) => {
+        await yak.open('home/start', remember(fetched('loading', null)));
+        await expect(page.getByRole('status', { name: 'Looking for your open pull requests' })).toBeVisible();
+        await expect(rowsOf(page)).toHaveCount(0);
+    });
 
-            give();
-            await expect(rowsOf(page)).toHaveCount(5);
-            await expect(page.getByTestId('my-pull-requests-loading')).toHaveCount(0);
-            expect(await places()).toEqual(before);
-        });
-    }
-
-    test('leaves when GitHub has none, and stays away when the last answer had none', async ({ yak, page }) => {
-        const give = heldAnswer(yak, []);
-        await yak.open('home/start', remember(null));
-        await expect(section(page)).toBeVisible();
-        give();
-        await expect(section(page)).toHaveCount(0);
-
-        await yak.open('home/start', remember([]));
+    test('leaves when GitHub has none, and stays away when the last read had none', async ({ yak, page }) => {
+        await yak.open('home/start', remember(fetched('ready', [])));
         await expect(page.getByTestId('start-examples')).toBeVisible();
         await expect(section(page)).toHaveCount(0);
     });
 
-    test('leaves with reduced motion too', async ({ yak, page }) => {
-        await page.emulateMedia({ reducedMotion: 'reduce' });
-        yak.answer('GET', address, { json: { pullRequests: [] } });
-        await yak.open('home/start', remember(null));
-        await yak.waitForSent('GET', address);
-        await expect(section(page)).toHaveCount(0);
-    });
-
-    test('shows the last known list at once and the new answer after it', async ({ yak, page }) => {
-        const give = heldAnswer(yak, [pullRequest({ failedChecks: 1 })]);
-        await yak.open('home/start', remember([pullRequest({}), list.pullRequests[1]]));
+    test('shows the cached list with a quiet hint while it refreshes', async ({ yak, page }) => {
+        await yak.open('home/start', remember(fetched('refreshing', [pullRequest({}), list.pullRequests[1]], '2020-01-01T00:00:00Z')));
         await expect(rowsOf(page)).toHaveCount(2);
-
-        give();
-        await expect(rowsOf(page)).toHaveCount(1);
-        await expect(section(page)).toContainText('1 check failed');
+        await expect(page.getByTestId('my-pull-requests-refreshing')).toBeVisible();
     });
 
-    test('keeps the rows still under the pointer', async ({ yak, page }) => {
-        const give = heldAnswer(yak, [list.pullRequests[1]]);
-        await yak.open('home/start', remember([pullRequest({})]));
-        await section(page).getByRole('button', { name: 'Continue #482' }).hover();
-
-        const answered = page.waitForResponse((response) => response.url().endsWith(address));
-        give();
-        await (await answered).finished();
-        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))));
-        await expect(rowsOf(page)).toContainText('#482');
-
-        await page.getByRole('heading', { name: 'Where to next?' }).hover();
-        await expect(rowsOf(page)).toContainText('#479');
-    });
-
-    test('says that GitHub did not answer, and tries again', async ({ yak, page }) => {
-        yak.answer('GET', address, { status: 503, json: {} });
-        await yak.open('home/start', remember(null));
+    test('says that GitHub did not answer, and asks the job to try again', async ({ yak, page }) => {
+        await yak.open('home/start', remember(fetched('unreachable', null)));
         await expect(section(page).getByRole('alert')).toContainText('GitHub did not answer');
 
-        const give = heldAnswer(yak, [pullRequest({})]);
+        yak.answer('GET', address, { json: fetched('loading', null) });
         await section(page).getByRole('button', { name: 'Try again' }).click();
+        expect((await yak.waitForSent('GET', address)).query).toEqual({ retry: '1' });
         await expect(page.getByTestId('my-pull-requests-loading')).toBeVisible();
-        await expect(section(page)).toBeFocused();
-        give();
-        await expect(rowsOf(page)).toHaveCount(1);
     });
 
-    test('keeps the last known list when GitHub does not answer', async ({ yak, page }) => {
-        yak.answer('GET', address, { status: 503, json: {} });
-        await yak.open('home/start', remember([pullRequest({})]));
-        await yak.waitForSent('GET', address);
+    test('keeps the last known list and says so when GitHub does not answer', async ({ yak, page }) => {
+        await yak.open('home/start', remember(fetched('unreachable', [pullRequest({})])));
         await expect(rowsOf(page)).toHaveCount(1);
+        await expect(page.getByTestId('my-pull-requests-stale')).toContainText('Could not reach GitHub');
         await expect(section(page).getByRole('alert')).toHaveCount(0);
     });
 });

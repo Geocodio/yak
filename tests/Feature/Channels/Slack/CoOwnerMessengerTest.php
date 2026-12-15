@@ -5,6 +5,7 @@ use App\Enums\CoOwnerRequestStatus;
 use App\Enums\NotificationType;
 use App\Jobs\SendCoOwnerMessagesJob;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadEventPublisher;
@@ -78,7 +79,7 @@ it('skips the thread reply for tasks without a Slack thread', function () {
 });
 
 it('sends the thread text as a Progress notification for non-Slack sources', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake();
     $request = heldRequest(['asked_user_ids' => []], ['source' => 'linear']);
 

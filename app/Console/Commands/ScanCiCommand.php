@@ -185,6 +185,7 @@ class ScanCiCommand extends Command
                     summary: "{$testName} failed {$occurrences->count()} time(s) but never on {$repository->default_branch}, so it is not treated as flaky.",
                     repo: $repository->slug,
                     subject: CIBuildFailure::normalizeTestClass((string) $testName),
+                    referenceUrl: $occurrences->first()?->buildUrl ?: null,
                     metadata: [
                         'test_name' => $testName,
                         'failure_count' => $occurrences->count(),
@@ -353,7 +354,7 @@ class ScanCiCommand extends Command
                     summary: "{$testClass} is still failing, but Yak is already on it.",
                     repo: $repository->slug,
                     subject: $testClass,
-                    referenceUrl: $claim->skipped_pr_url ?? $failure->buildUrl,
+                    referenceUrl: $claim->skipped_pr_url ?: $failure->buildUrl,
                     task: $claim->task,
                     metadata: self::details($failure),
                 );
@@ -372,7 +373,7 @@ class ScanCiCommand extends Command
                     summary: "{$testClass} is covered by a ci-failure fix, so the flaky scan stepped aside.",
                     repo: $repository->slug,
                     subject: $testClass,
-                    referenceUrl: $ciFailureClaim->skipped_pr_url ?? $failure->buildUrl,
+                    referenceUrl: $ciFailureClaim->skipped_pr_url ?: $failure->buildUrl,
                     task: $ciFailureClaim->task,
                     metadata: self::details($failure),
                 );
