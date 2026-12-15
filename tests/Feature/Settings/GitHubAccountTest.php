@@ -117,11 +117,12 @@ it('stores only the GitHub id, login and linked time', function () {
     fakeGitHubUser();
     $this->actingAs($user);
     $before = $user->fresh()->getAttributes();
+    $this->travel(1)->minute();
 
     $this->get(route('settings.github.callback'));
 
     $changed = array_keys(array_diff_assoc($user->fresh()->getAttributes(), $before));
-    expect(array_diff($changed, ['updated_at']))->toEqualCanonicalizing(['github_id', 'github_login', 'github_linked_at']);
+    expect(array_values(array_diff($changed, ['updated_at'])))->toEqualCanonicalizing(['github_id', 'github_login', 'github_linked_at']);
 });
 
 it('disconnects the GitHub account', function () {
