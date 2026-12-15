@@ -179,7 +179,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "quibusdam-itaque-ut-quia",
+            "name": "porro-rerum",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -270,7 +270,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "aut ipsum",
+            "accountName": "id illum",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -297,7 +297,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "86e219cb-0d50-4c6f-a800-c0cdc5f3dd23",
+                "uuid": "9b223298-8183-4a24-b755-c897628fe815",
                 "text": "add docs afterwards",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -402,7 +402,7 @@
                     "older": []
                 }
             ],
-            "accountName": "aut ipsum",
+            "accountName": "id illum",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -463,8 +463,8 @@
             "runCount": 1,
             "stepCount": 95,
             "attempts": null,
-            "durationSeconds": 140,
-            "costUsd": 2.4837,
+            "durationSeconds": 617,
+            "costUsd": 2.7385,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
@@ -561,7 +561,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -608,7 +608,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "aut ipsum",
+                "name": "id illum",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -706,7 +706,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "aut ipsum",
+            "parentAccountName": "id illum",
             "usage": {
                 "turnCount": 1,
                 "costUsd": 0,

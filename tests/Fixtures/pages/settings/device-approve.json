@@ -128,7 +128,7 @@
             "maxFileBytes": 10485760
         },
         "state": "confirm",
-        "code": "277R-F39J",
+        "code": "XR78-Z7VD",
         "name": "work-mac",
         "kind": "computer",
         "model": null,
@@ -139,8 +139,8 @@
         "requested_at": "2026-03-02T09:30:00+00:00",
         "email": "jane@example.com"
     },
-    "url": "/device?code=277R-F39J",
-    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
+    "url": "/device?code=XR78-Z7VD",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
         "userActionRuns",

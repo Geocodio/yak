@@ -303,7 +303,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "6522611b-0c29-4808-9ad6-53837c274134",
+                "uuid": "76792289-28af-4837-8bc1-44b37f7e2196",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -382,7 +382,7 @@
                     ]
                 },
                 "decision": null,
-                "uuid": "2fb357e5-7277-4e3a-9165-490415fac21f",
+                "uuid": "d5d2c8bd-92d5-4291-880a-3edc6c61e2ab",
                 "text": "Notes for Yak\n1. resources/js/board/DealCard.tsx, lines 22 to 24: Use the shared helper.\n2. resources/js/board/DealCard.tsx, line 25: Rename this.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -403,7 +403,7 @@
                 "state": "read",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "2a62dc7a-099e-4390-8115-c368ed1d6275",
+                "sendKey": "a021374b-337a-4fff-b5e8-92ee1f003f8f",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": 21,
@@ -619,9 +619,9 @@
         },
         "card": "stopped",
         "actionRuns": {
-            "send_message": {
+            "send_message:2": {
                 "id": 1,
-                "kind": "send_message",
+                "kind": "send_message:2",
                 "status": "done",
                 "message": null,
                 "result": {
@@ -634,7 +634,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "52eknn8k": "message-6522611b-0c29-4808-9ad6-53837c274134"
+            "zn03gnvs": "message-76792289-28af-4837-8bc1-44b37f7e2196"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -758,7 +758,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -805,7 +805,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "6522611b-0c29-4808-9ad6-53837c274134",
+                        "uuid": "76792289-28af-4837-8bc1-44b37f7e2196",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -866,7 +866,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "6522611b-0c29-4808-9ad6-53837c274134",
+                        "uuid": "76792289-28af-4837-8bc1-44b37f7e2196",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -996,7 +996,7 @@
                     "sequence": 21,
                     "type": "message.state",
                     "data": {
-                        "uuid": "2fb357e5-7277-4e3a-9165-490415fac21f",
+                        "uuid": "d5d2c8bd-92d5-4291-880a-3edc6c61e2ab",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -1029,7 +1029,7 @@
                     "sequence": 26,
                     "type": "message.state",
                     "data": {
-                        "uuid": "2fb357e5-7277-4e3a-9165-490415fac21f",
+                        "uuid": "d5d2c8bd-92d5-4291-880a-3edc6c61e2ab",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
@@ -1238,7 +1238,7 @@
                         "avatarUrl": null,
                         "colour": 2
                     },
-                    "sendKey": "2a62dc7a-099e-4390-8115-c368ed1d6275",
+                    "sendKey": "a021374b-337a-4fff-b5e8-92ee1f003f8f",
                     "sentAt": "2026-03-02T09:30:31+00:00",
                     "answeredAt": "2026-03-02T09:30:31+00:00",
                     "outcome": "done",
@@ -1271,7 +1271,7 @@
                         "avatarUrl": null,
                         "colour": 1
                     },
-                    "sendKey": "2a62dc7a-099e-4390-8115-c368ed1d6275",
+                    "sendKey": "a021374b-337a-4fff-b5e8-92ee1f003f8f",
                     "sentAt": "2026-03-02T09:30:31+00:00",
                     "answeredAt": "2026-03-02T09:30:31+00:00",
                     "outcome": "not_done",

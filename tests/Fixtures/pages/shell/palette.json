@@ -361,7 +361,7 @@
             "accounts": [
                 {
                     "id": 1,
-                    "name": "est voluptas",
+                    "name": "quia at",
                     "kind": "setup_token",
                     "icon": "briefcase",
                     "color": "violet",
@@ -463,7 +463,7 @@
         }
     },
     "url": "/",
-    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -520,7 +520,7 @@
                     "slug": "acme/site",
                     "name": "website",
                     "url": "http://localhost/repos/acme/site/edit",
-                    "githubUrl": "https://github.com/acme/cum-quae",
+                    "githubUrl": "https://github.com/acme/adipisci-nihil",
                     "isActive": true
                 }
             ],

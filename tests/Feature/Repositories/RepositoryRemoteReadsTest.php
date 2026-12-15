@@ -62,7 +62,7 @@ it('reads the Sentry projects in the background for the create and general pages
 
     $this->get(route('repos.edit', $repo))->assertInertia(fn (Assert $page) => $page
         ->where('sentryProjects.state', 'ready')
-        ->where('sentryProjects.data', [['value' => 'web', 'label' => 'Web app']]));
+        ->where('sentryProjects.data', [['value' => 'web', 'label' => 'Web app', 'linkedTo' => null]]));
 });
 
 it('marks the Sentry projects unreachable when Sentry fails', function () {

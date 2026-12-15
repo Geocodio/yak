@@ -232,7 +232,7 @@
             "isRecording": false,
             "isRendering": false,
             "video": {
-                "url": "/artifacts/sj6zcm5c/walkthrough.mp4?expires=1773050400&signature=0894a3e114064f7dfc5b2148330f2c2573ebfa9f7ba1b9925b5e2edef52775d7",
+                "url": "/artifacts/z1mrfmx5/walkthrough.mp4?expires=1773050400&signature=f46109f349dd8af82a9bd8c50e8e9b030716c23a8189ff4fbb0ae3001d32ae01",
                 "thumbnailUrl": null,
                 "durationSeconds": 0,
                 "width": null,
@@ -249,11 +249,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9WZPXDGBX89XS4Q597BG2AK",
+                "id": "01M9X8VTBAMHD3NS33ETEZ39ST",
                 "name": "research-report.html",
                 "kind": "report",
                 "sizeBytes": 212000,
-                "url": "/files/01M9WZPXDGBX89XS4Q597BG2AK",
+                "url": "/files/01M9X8VTBAMHD3NS33ETEZ39ST",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -364,7 +364,7 @@
         },
         "stackParent": null,
         "question": {
-            "taskId": "c6c82x4g",
+            "taskId": "qcve66yk",
             "expiresAt": "2026-03-09T09:30:00+00:00",
             "questions": [
                 {
@@ -505,7 +505,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "sj6zcm5c": "message-89079764-f041-395d-9c37-d1d2bed08f98"
+            "z1mrfmx5": "message-89079764-f041-395d-9c37-d1d2bed08f98"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -620,7 +620,7 @@
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
         "userActionRuns",

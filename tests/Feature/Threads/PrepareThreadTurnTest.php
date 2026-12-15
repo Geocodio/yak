@@ -4,6 +4,7 @@ use App\Enums\RunnerState;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Http\Resources\ActionRunData;
+use App\Http\Resources\ThreadSendRunData;
 use App\Jobs\Threads\PrepareThreadTurnJob;
 use App\Models\ActionRun;
 use App\Models\PendingSteeringMessage;
@@ -184,5 +185,5 @@ it('gives the message sent after a stopped one its own run, so the job of the st
 
     $stoppedRun->succeed();
 
-    expect(\App\Http\Resources\ThreadSendRunData::for($thread->fresh())['id'])->toBe($currentRun->id);
+    expect(ThreadSendRunData::for($thread->fresh())['id'])->toBe($currentRun->id);
 });

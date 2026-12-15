@@ -61,7 +61,7 @@ beforeEach(function () {
  */
 function panelRun(string $verb): ActionRun
 {
-    return ActionRun::query()->where('kind', "co-owner.{$verb}")->latest('id')->firstOrFail();
+    return ActionRun::query()->where('kind', 'like', "co-owner.{$verb}:%")->latest('id')->firstOrFail();
 }
 
 it('approves from the dashboard', function () {

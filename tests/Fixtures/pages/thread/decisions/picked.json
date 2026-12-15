@@ -203,8 +203,8 @@
             "sharedWorkStartedAt": "2026-03-02T09:30:31+00:00",
             "preview": {
                 "state": "starting_dev_server",
-                "url": "https://t-huengb5cp1.yak.example.com/",
-                "host": "t-huengb5cp1.yak.example.com",
+                "url": "https://t-3lwxdydzid.yak.example.com/",
+                "host": "t-3lwxdydzid.yak.example.com",
                 "repoLabel": "acme/app",
                 "canRestore": false,
                 "safariFallback": true,
@@ -213,13 +213,13 @@
                         "threadId": "thread01",
                         "title": "Group the deal board",
                         "kind": "general",
-                        "url": "https://t-huengb5cp1.yak.example.com/",
+                        "url": "https://t-3lwxdydzid.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-huengb5cp1.yak.example.com/",
+                                "url": "https://t-3lwxdydzid.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true
                             }
@@ -233,7 +233,7 @@
                 "apps": [
                     {
                         "name": "default",
-                        "url": "https://t-huengb5cp1.yak.example.com/",
+                        "url": "https://t-3lwxdydzid.yak.example.com/",
                         "path": "/",
                         "isDefault": true
                     }
@@ -303,7 +303,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "161fe926-a75c-452c-872d-4052a0f0af4b",
+                "uuid": "892b0d42-57fd-4899-8f08-94fe25d05ae8",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
@@ -344,7 +344,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "f82bc7d5-0b98-427e-97d8-e63a1456cefd",
+                "uuid": "be63eff6-0f9e-4f8f-9027-d8a0e779c448",
                 "text": "Group the board by owner",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -365,7 +365,7 @@
                 "state": "read",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "6b281e9f-3b2b-4334-ab63-134fa2b8867e",
+                "sendKey": "8ce2f3ab-4a0b-4be7-b883-9aa091f21b77",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": 16,
@@ -383,7 +383,7 @@
                     "id": 1,
                     "role": "both"
                 },
-                "uuid": "5683c00e-32e2-45ee-b756-9bef0386f516",
+                "uuid": "fb9105e3-b722-4722-be63-458c6ee96f4c",
                 "text": "Group the board by owner",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -422,7 +422,7 @@
                     "id": 1,
                     "role": "pick"
                 },
-                "uuid": "9307585f-0256-4566-94e5-61e891f8ef7f",
+                "uuid": "8266f4b3-0cb3-4789-978e-616d5519df64",
                 "text": "Use variant B for board.html",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -458,14 +458,14 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9WZM7YRMNJ1PV2JYXW5FZHQ",
+                "id": "01M9X8V5H7Y3FB42RVKDMVT3YM",
                 "name": "board.html",
                 "kind": "report",
                 "sizeBytes": 2289,
-                "url": "/files/01M9WZM7YRMNJ1PV2JYXW5FZHQ",
+                "url": "/files/01M9X8V5H7Y3FB42RVKDMVT3YM",
                 "sharedWithTeam": false,
                 "anchorSequence": 16,
-                "createdAt": "2026-12-15T13:52:45+00:00",
+                "createdAt": "2026-12-15T16:33:49+00:00",
                 "updatedAt": null,
                 "keptFromVersion": 1,
                 "askedBy": [],
@@ -473,14 +473,14 @@
                 "versions": []
             },
             {
-                "id": "01M9WZMBTX5C17C4T4PP84KN23",
+                "id": "01M9X8V5RXZ8RNSXGNS7ZWMM32",
                 "name": "board.variant-a.html",
                 "kind": "report",
                 "sizeBytes": 2289,
-                "url": "/files/01M9WZMBTX5C17C4T4PP84KN23",
+                "url": "/files/01M9X8V5RXZ8RNSXGNS7ZWMM32",
                 "sharedWithTeam": false,
                 "anchorSequence": 32,
-                "createdAt": "2026-12-15T13:52:48+00:00",
+                "createdAt": "2026-12-15T16:33:49+00:00",
                 "updatedAt": null,
                 "keptFromVersion": 1,
                 "askedBy": [
@@ -522,14 +522,14 @@
                 "versions": []
             },
             {
-                "id": "01M9WZMBZE11G94RZC7Q1FXQZX",
+                "id": "01M9X8V5T0QGRXPTX332B5KXSC",
                 "name": "board.variant-b.html",
                 "kind": "report",
                 "sizeBytes": 2289,
-                "url": "/files/01M9WZMBZE11G94RZC7Q1FXQZX",
+                "url": "/files/01M9X8V5T0QGRXPTX332B5KXSC",
                 "sharedWithTeam": false,
                 "anchorSequence": 32,
-                "createdAt": "2026-12-15T13:52:49+00:00",
+                "createdAt": "2026-12-15T16:33:49+00:00",
                 "updatedAt": null,
                 "keptFromVersion": 1,
                 "askedBy": [
@@ -726,9 +726,9 @@
         },
         "card": null,
         "actionRuns": {
-            "send_message": {
+            "send_message:2": {
                 "id": 1,
-                "kind": "send_message",
+                "kind": "send_message:2",
                 "status": "done",
                 "message": null,
                 "result": {
@@ -741,7 +741,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-161fe926-a75c-452c-872d-4052a0f0af4b"
+            "task0001": "message-892b0d42-57fd-4899-8f08-94fe25d05ae8"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -915,7 +915,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -962,7 +962,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "161fe926-a75c-452c-872d-4052a0f0af4b",
+                        "uuid": "892b0d42-57fd-4899-8f08-94fe25d05ae8",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -1023,7 +1023,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "161fe926-a75c-452c-872d-4052a0f0af4b",
+                        "uuid": "892b0d42-57fd-4899-8f08-94fe25d05ae8",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -1125,7 +1125,7 @@
                     "sequence": 16,
                     "type": "message.state",
                     "data": {
-                        "uuid": "f82bc7d5-0b98-427e-97d8-e63a1456cefd",
+                        "uuid": "be63eff6-0f9e-4f8f-9027-d8a0e779c448",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -1164,7 +1164,7 @@
                         "reason": "Both change the board.",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9WZM7YRMNJ1PV2JYXW5FZHQ",
+                            "artifactId": "01M9X8V5H7Y3FB42RVKDMVT3YM",
                             "fileName": "board.html"
                         },
                         "variants": {
@@ -1276,7 +1276,7 @@
                     "sequence": 25,
                     "type": "message.state",
                     "data": {
-                        "uuid": "f82bc7d5-0b98-427e-97d8-e63a1456cefd",
+                        "uuid": "be63eff6-0f9e-4f8f-9027-d8a0e779c448",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
@@ -1321,7 +1321,7 @@
                         "reason": "Both change the board.",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9WZM7YRMNJ1PV2JYXW5FZHQ",
+                            "artifactId": "01M9X8V5H7Y3FB42RVKDMVT3YM",
                             "fileName": "board.html"
                         },
                         "variants": {
@@ -1438,7 +1438,7 @@
                     "sequence": 34,
                     "type": "message.state",
                     "data": {
-                        "uuid": "5683c00e-32e2-45ee-b756-9bef0386f516",
+                        "uuid": "fb9105e3-b722-4722-be63-458c6ee96f4c",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
@@ -1447,7 +1447,7 @@
                     "sequence": 35,
                     "type": "message.state",
                     "data": {
-                        "uuid": "2633382f-6f5c-498d-9196-7bfa5ff9bcfc",
+                        "uuid": "6eb36f44-9e91-4a64-a587-6bbd1fb89d35",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
@@ -1486,7 +1486,7 @@
                     "sequence": 39,
                     "type": "message.state",
                     "data": {
-                        "uuid": "5683c00e-32e2-45ee-b756-9bef0386f516",
+                        "uuid": "fb9105e3-b722-4722-be63-458c6ee96f4c",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:33+00:00"
@@ -1495,7 +1495,7 @@
                     "sequence": 40,
                     "type": "message.state",
                     "data": {
-                        "uuid": "2633382f-6f5c-498d-9196-7bfa5ff9bcfc",
+                        "uuid": "6eb36f44-9e91-4a64-a587-6bbd1fb89d35",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:33+00:00"
@@ -1540,7 +1540,7 @@
                         "reason": "Both change the board.",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9WZM7YRMNJ1PV2JYXW5FZHQ",
+                            "artifactId": "01M9X8V5H7Y3FB42RVKDMVT3YM",
                             "fileName": "board.html"
                         },
                         "variants": {

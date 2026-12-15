@@ -128,7 +128,7 @@
             "maxFileBytes": 10485760
         },
         "state": "confirm",
-        "code": "P3R7-KKKX",
+        "code": "J6WM-29BM",
         "name": "Test Mac",
         "kind": "mac",
         "model": "Mac16,1",
@@ -139,8 +139,8 @@
         "requested_at": "2026-03-02T09:30:00+00:00",
         "email": "jane@example.com"
     },
-    "url": "/device?code=P3R7-KKKX",
-    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
+    "url": "/device?code=J6WM-29BM",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
         "userActionRuns",

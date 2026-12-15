@@ -138,7 +138,7 @@
             "maxFileBytes": 10485760
         },
         "deployment": {
-            "id": "a5xtr3pr",
+            "id": "rps7nxq4",
             "hostname": "voluptas-corrupti-eius-optio.yak.example.com",
             "url": "https://voluptas-corrupti-eius-optio.yak.example.com",
             "repoSlug": "a-repository-with-a-deliberately-long-slug-name",
@@ -180,8 +180,8 @@
         "logs": [],
         "pollInterval": 2000
     },
-    "url": "/deployments/a5xtr3pr",
-    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
+    "url": "/deployments/rps7nxq4",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
         "userActionRuns",

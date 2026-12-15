@@ -28,7 +28,7 @@ beforeEach(function () {
  */
 function noticeEarlyWarningRun(string $verb): ActionRun
 {
-    return ActionRun::query()->where('kind', "early-warning.{$verb}")->latest('id')->firstOrFail();
+    return ActionRun::query()->where('kind', 'like', "early-warning.{$verb}:%")->latest('id')->firstOrFail();
 }
 
 function writeAccessCrowd(object $test): User

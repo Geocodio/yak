@@ -129,7 +129,7 @@
         },
         "connections": [
             {
-                "id": "7qvnyta4",
+                "id": "nkap40xv",
                 "name": "Analytics",
                 "slug": "analytics",
                 "description": "Reads numbers from a dashboard.",
@@ -165,7 +165,7 @@
                 "uses": []
             },
             {
-                "id": "vqvn2yp3",
+                "id": "0w5b3kz7",
                 "name": "A connection with a long name that goes on and on",
                 "slug": "long",
                 "description": "Reads numbers from a dashboard.",
@@ -233,7 +233,7 @@
         "docsUrl": "https://geocodio.github.io/yak/connections/"
     },
     "url": "/settings/connections",
-    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -178,7 +178,7 @@
                 "last_teleport": null,
                 "owned_threads": [
                     {
-                        "id": "3mwab52c",
+                        "id": "m52styrd",
                         "title": "Fix the billing export"
                     }
                 ]
@@ -186,7 +186,7 @@
         ]
     },
     "url": "/settings/devices",
-    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
         "userActionRuns",

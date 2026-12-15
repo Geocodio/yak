@@ -41,12 +41,12 @@
             "data": [
                 {
                     "id": "branch01",
-                    "repoSlug": "rerum-a-totam",
+                    "repoSlug": "debitis-voluptatum-occaecati",
                     "branch": "yak/retry-uploads",
                     "status": "running",
                     "statusLabel": "Running",
                     "tone": "ok",
-                    "hostname": "qui-provident-non-ut-quia.yak.example.com",
+                    "hostname": "quibusdam-quia-at.yak.example.com",
                     "lastAccessedAgo": null,
                     "longLived": false,
                     "hibernatesAfter": "15 minutes"
@@ -88,7 +88,7 @@
         }
     },
     "url": "/app/embed/deployments",
-    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
         "userActionRuns",

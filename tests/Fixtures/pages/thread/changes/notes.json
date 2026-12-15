@@ -7,7 +7,7 @@
             "user": {
                 "id": 3,
                 "name": "Jane Cooper",
-                "email": "vandervort.nedra@example.net",
+                "email": "shaylee52@example.org",
                 "initials": "JC",
                 "isAdmin": false
             }
@@ -33,7 +33,7 @@
                     "isQueued": false,
                     "needsYouReason": "blocked",
                     "needsYouLabel": "Failed",
-                    "needsYouDetail": "Repository 'iure-laborum-rem' not found or not configured in Yak.",
+                    "needsYouDetail": "Repository 'enim-enim' not found or not configured in Yak.",
                     "isFailed": true,
                     "failureCount": 1,
                     "pullRequests": [],
@@ -179,7 +179,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "voluptatem-consequatur-alias",
+            "name": "sint-aut-iure-voluptates",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -274,7 +274,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "vitae voluptas",
+            "accountName": "non quibusdam",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -303,8 +303,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "a09b34ac-e699-44d0-818e-9424f237d7e4",
-                "text": "Et cupiditate quaerat assumenda.",
+                "uuid": "ad2d73ca-c680-4a0a-95fe-70e05fda508e",
+                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
                 "via": null,
@@ -328,7 +328,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Et cupiditate quaerat assumenda.</p>\n",
+                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -408,7 +408,7 @@
                     "older": []
                 }
             ],
-            "accountName": "vitae voluptas",
+            "accountName": "non quibusdam",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -515,7 +515,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:30:31+00:00",
-            "errorLog": "Repository 'iure-laborum-rem' not found or not configured in Yak.",
+            "errorLog": "Repository 'enim-enim' not found or not configured in Yak.",
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,
@@ -524,7 +524,7 @@
         "stopped": {
             "kind": "yak_stopped",
             "summary": "Yak ran into a problem on its side and stopped before finishing.",
-            "detail": "Repository 'iure-laborum-rem' not found or not configured in Yak.",
+            "detail": "Repository 'enim-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false
@@ -543,7 +543,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "av2zhab1": "message-a09b34ac-e699-44d0-818e-9424f237d7e4"
+            "d5tnfv6w": "message-ad2d73ca-c680-4a0a-95fe-70e05fda508e"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -604,7 +604,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -651,7 +651,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "a09b34ac-e699-44d0-818e-9424f237d7e4",
+                        "uuid": "ad2d73ca-c680-4a0a-95fe-70e05fda508e",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -712,7 +712,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "a09b34ac-e699-44d0-818e-9424f237d7e4",
+                        "uuid": "ad2d73ca-c680-4a0a-95fe-70e05fda508e",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -730,7 +730,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "vitae voluptas",
+                "name": "non quibusdam",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -748,8 +748,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "832fe645f0296981d4bbfdcbeb52f991ba77b7ef",
-                "headSha": "2c01976960bee2db5133b3230e1a3aeb625b1e8a",
+                "baseSha": "0315a5f225d62d7f06c93d1edcce4f17a98a2da9",
+                "headSha": "49dec81bad41637280e14e07d741258468d11f24",
                 "capturedAt": "2026-03-02T09:30:31+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -762,8 +762,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "832fe645f0296981d4bbfdcbeb52f991ba77b7ef",
-                        "headSha": "2c01976960bee2db5133b3230e1a3aeb625b1e8a",
+                        "baseSha": "0315a5f225d62d7f06c93d1edcce4f17a98a2da9",
+                        "headSha": "49dec81bad41637280e14e07d741258468d11f24",
                         "filesCount": 1,
                         "additions": 3,
                         "deletions": 0,
@@ -865,7 +865,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "vitae voluptas",
+            "parentAccountName": "non quibusdam",
             "usage": {
                 "turnCount": 1,
                 "costUsd": 0,
