@@ -15,6 +15,8 @@ export default defineConfig({
                         teamIdentifier: process.env.YAK_TEAM_ID ?? null,
                     };
                     fs.writeFileSync(`${options.dir}/build-settings.json`, JSON.stringify(settings));
+                    // The local notice page ships beside the bundles, out/pages.
+                    fs.cpSync('src/pages', `${options.dir}/../pages`, { recursive: true });
                 },
             },
         ],

@@ -4,7 +4,7 @@ import { buildSettings } from './buildSettings';
 import { homeUrl, resolveAppUrl } from './config';
 import { installMenu } from './menu';
 import { quickLink } from './quick/sharedQuickLink';
-import { ensureQuickRunning, quickAppPath, shouldRegisterLoginItem } from './quick/quickProcess';
+import { quickAppPath, shouldRegisterLoginItem } from './quick/quickProcess';
 import { loadPersistedTabs, sameOriginTabs } from './persistence';
 import { buildShell, type Shell } from './shell';
 import { shouldCheckForUpdates, startAutoUpdates } from './updater';
@@ -41,7 +41,7 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     app.whenReady().then(() => {
-        const builtShell = buildShell();
+        const builtShell = buildShell({ startQuick });
         shell = builtShell;
         installMenu(builtShell);
 
@@ -56,12 +56,6 @@ if (!app.requestSingleInstanceLock()) {
         if (app.isPackaged) {
             registerQuickLoginItem();
         }
-        void ensureQuickRunning(quickLink, startQuick).then((result) => {
-            if (result === 'unavailable') {
-                console.warn('Yak Quick did not answer within ten seconds of being started.');
-            }
-        });
-
         if (shouldCheckForUpdates(buildSettings, app.isPackaged) && buildSettings.updateFeedUrl !== null) {
             // The update installs when the app quits; nothing restarts it behind the person's back.
             startAutoUpdates(buildSettings.updateFeedUrl, () => {});
