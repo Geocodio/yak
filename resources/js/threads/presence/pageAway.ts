@@ -33,22 +33,3 @@ export function watchPageAway(target: VisibilityTarget, onAway: (away: boolean) 
         target.removeEventListener('visibilitychange', check);
     };
 }
-
-/** What the Mac app says about its tab as a visibility source; the page starts out visible until the app answers. */
-export function bridgeVisibility(bridge: { onShownChange(callback: (isShown: boolean) => void): () => void }): VisibilityTarget & { stop(): void } {
-    let state = 'visible';
-    const listeners = new Set<() => void>();
-    const stop = bridge.onShownChange((isShown) => {
-        state = isShown ? 'visible' : 'hidden';
-        listeners.forEach((listener) => listener());
-    });
-
-    return {
-        get visibilityState() {
-            return state;
-        },
-        addEventListener: (_type, listener) => void listeners.add(listener),
-        removeEventListener: (_type, listener) => void listeners.delete(listener),
-        stop,
-    };
-}

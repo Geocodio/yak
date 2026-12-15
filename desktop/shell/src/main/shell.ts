@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { app, BaseWindow, ipcMain, session, shell as electronShell, WebContentsView } from 'electron';
-import { acceptTabStatus, isBridgeSender, isTabShown, isTrustedSender, withTabStatuses, type TabStatus } from './bridge';
+import { acceptTabStatus, isBridgeSender, isTrustedSender, withTabStatuses, type TabStatus } from './bridge';
 import { resolveAppUrl } from './config';
 import { InstallationSet } from './installations/InstallationSet';
 import { InstallationsController } from './installations/InstallationsController';
@@ -442,7 +442,6 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             const active = id === null ? null : (notices.views.get(id) ?? views.get(id));
             active?.webContents.focus();
             pushNavState();
-            pushShown();
         },
 
         onStateChanged: pushState,
@@ -501,27 +500,6 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             restart: options.restartToUpdate,
         });
     });
-
-    function isShownTab(tabId: number): boolean {
-        return isTabShown({ isActive: tabId === activeTabId, isWindowVisible: window.isVisible(), isWindowMinimized: window.isMinimized() });
-    }
-
-    ipcMain.handle('desktop:is-shown', (event) => {
-        const sender = senderOf(event);
-        return isBridgeSender(sender) && sender.tab !== null && isShownTab(sender.tab.id);
-    });
-
-    /** Tells every page of an installation whether the person can see it; the page decides what a long absence means. */
-    function pushShown(): void {
-        for (const [tabId, view] of views) {
-            const record = tabs.state.tabs.find((tab) => tab.id === tabId);
-            const installation = installationSet.get(record?.installationId ?? null);
-            if (record === undefined || record.preview || installation === null || view.webContents.isDestroyed()) continue;
-            if (isTrustedSender(view.webContents.getURL(), new URL(installation.url).origin)) view.webContents.send('desktop:shown', isShownTab(tabId));
-        }
-    }
-
-    for (const event of ['show', 'hide', 'minimize', 'restore'] as const) window.on(event, pushShown);
 
     function announceUpdateReady(version: string): void {
         updateReadyVersion = version;

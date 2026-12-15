@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptTabStatus, isBridgeSender, isTabShown, isTrustedSender, parseTabStatus, withTabStatuses, type BridgeSender } from '../bridge';
+import { acceptTabStatus, isBridgeSender, isTrustedSender, parseTabStatus, withTabStatuses, type BridgeSender } from '../bridge';
 
 const ORIGIN = 'https://yak.example.com';
 const sender = (overrides: Partial<BridgeSender> = {}): BridgeSender => ({
@@ -51,15 +51,5 @@ describe('the bridge', () => {
             { id: 2, status: 'none' },
             { id: 3, status: 'needsYou' },
         ]);
-    });
-});
-
-describe('isTabShown', () => {
-    it('is shown only for the active tab of a visible, unminimized window', () => {
-        const shown = { isActive: true, isWindowVisible: true, isWindowMinimized: false };
-        expect(isTabShown(shown)).toBe(true);
-        expect(isTabShown({ ...shown, isActive: false })).toBe(false);
-        expect(isTabShown({ ...shown, isWindowVisible: false })).toBe(false);
-        expect(isTabShown({ ...shown, isWindowMinimized: true })).toBe(false);
     });
 });

@@ -8,8 +8,6 @@ export type YakDesktopBridge = {
     setTabStatus(status: DesktopTabStatus): void;
     restartToUpdate(): void;
     /** Calls back with the version when an update is ready to install, now or later; returns the unsubscribe. */
-    /** Calls back with whether the person can see this tab, now and at every change; the page's own visibility says nothing there. Returns the unsubscribe. */
-    onShownChange(callback: (isShown: boolean) => void): () => void;
     onUpdateReady(callback: (version: string) => void): () => void;
 };
 
