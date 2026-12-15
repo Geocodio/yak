@@ -71,9 +71,11 @@ class LinearIssueSync
             return;
         }
 
-        $thread = $row->thread;
-        $attachmentId = $this->client->addThreadAttachment($row->linear_issue_id, $thread->isPrivate() ? 'Yak thread' : 'Yak thread: ' . $thread->shortName(), route('threads.show', ['thread' => $thread->public_id]));
-        $row->update(['attachment_id' => $attachmentId]);
+        $this->each([$row], function (ThreadLinearIssue $row): void {
+            $thread = $row->thread;
+            $attachmentId = $this->client->addThreadAttachment($row->linear_issue_id, $thread->isPrivate() ? 'Yak thread' : 'Yak thread: ' . $thread->shortName(), route('threads.show', ['thread' => $thread->public_id]));
+            $row->update(['attachment_id' => $attachmentId]);
+        });
     }
 
     /**
@@ -177,7 +179,7 @@ class LinearIssueSync
                 $this->setState($row, $cancelledStateId, 'canceled');
             }
 
-            if (! $isPrivate && $row->agent_session_id !== null) {
+            if (! $isPrivate && $row->agent_session_id !== null && $row->check_state !== 'asking') {
                 $this->driver->syncSessionPlan($task, null, $row->agent_session_id);
             }
         });
@@ -239,10 +241,14 @@ class LinearIssueSync
     }
 
     /**
-     * The ticket's agent session, opened on first use when $mayOpen. Null when Linear refuses to open one.
+     * The ticket's agent session, opened on first use when $mayOpen. Null while the ticket waits for a person's answer, or when Linear refuses to open one.
      */
     private function sessionFor(ThreadLinearIssue $row, bool $mayOpen = true): ?string
     {
+        if ($row->check_state === 'asking') {
+            return null;
+        }
+
         if ($row->agent_session_id === null && $mayOpen) {
             $row->update(['agent_session_id' => $this->client->openAgentSession($row->linear_issue_id)]);
         }

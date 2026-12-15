@@ -19,6 +19,10 @@ function fakeLinearForSync(): void
         $assigneeFails = config('yak.test_assignee_fails', false);
         $query = $request['query'] ?? '';
 
+        if (config('yak.test_attachment_fails', false) && str_contains($query, 'attachmentCreate')) {
+            return Http::response('boom', 500);
+        }
+
         return match (true) {
             str_contains($query, 'team { states {') => Http::response(['data' => ['issue' => ['team' => ['states' => ['nodes' => [
                 ['id' => 'state-started', 'name' => 'In Progress', 'type' => 'started', 'position' => 1],
@@ -70,6 +74,31 @@ it('moves every linked ticket to its team in-review state when a pull request op
     Http::assertSent(fn (Request $request): bool => ($request['variables']['input']['agentSessionId'] ?? null) === 'session-a'
         && ($request['variables']['input']['content']['action'] ?? null) === 'Opened pull request');
     expect($first->refresh()->agent_session_id)->toBe('session-a');
+});
+
+it('opens no agent session for a held ticket', function (): void {
+    $thread = Thread::factory()->create();
+    $task = syncTaskOn($thread);
+    ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_issue_id' => 'issue-a', 'check_state' => 'asking']);
+    ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_issue_id' => 'issue-b', 'check_state' => 'asking', 'agent_session_id' => 'session-b']);
+
+    app(LinearIssueSync::class)->notify($task, NotificationType::Progress, 'Working.');
+    app(LinearIssueSync::class)->pullRequestOpened($task, 'https://github.com/org/repo/pull/5');
+
+    foreach (['agentSessionCreateOnIssue', 'agentActivityCreate', 'agentSessionUpdate'] as $mutation) {
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request['query'] ?? '', $mutation));
+    }
+});
+
+it('still moves the ticket when the attachment fails on answer', function (): void {
+    config()->set('yak.test_attachment_fails', true);
+    $thread = Thread::factory()->create(['sandbox_container' => 'sandbox-1']);
+    $row = ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_issue_id' => 'issue-a', 'state_type' => 'unstarted', 'check_state' => 'asking']);
+
+    app(LinearIssueCheck::class)->answer($row, true);
+
+    expect($row->refresh()->check_state)->toBeNull();
+    assertIssueMoved('issue-a', 'state-started');
 });
 
 it('posts no activity text for a private thread', function (): void {
