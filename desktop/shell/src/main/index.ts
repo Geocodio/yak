@@ -76,4 +76,7 @@ app.on('activate', () => {
 
 app.on('will-quit', () => quickLink.close());
 
-app.on('window-all-closed', () => app.quit());
+// On macOS the window hides instead of closing, so the app stays in the Dock; elsewhere closing the last window quits.
+app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+});

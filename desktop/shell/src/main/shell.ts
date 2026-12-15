@@ -3,6 +3,7 @@ import { app, BaseWindow, ipcMain, session, shell as electronShell, WebContentsV
 import { acceptTabStatus, isTrustedSender, withTabStatuses, type TabStatus } from './bridge';
 import { resolveAppUrl } from './config';
 import { goneInstallations, InstallationSet } from './installations/InstallationSet';
+import { decideWindowClose } from './windowClose';
 import { RetryState } from './retry/RetryState';
 import { decideCrash, decideLoadFailure } from './connection/retrySchedule';
 import { deepLinkTarget, parseDeepLink } from './links/deepLinks';
@@ -256,18 +257,34 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         // Debounced restore snapshot per installation; foreign URLs (an OAuth hop, a bad redirect) are dropped so a
         // relaunch always lands on the app. Nothing is saved before Yak Quick has said which installations exist.
         clearTimeout(saveTimer);
-        saveTimer = setTimeout(() => {
-            if (!isListKnown) return;
-            let next: PersistedWindow = { ...persisted, activeInstallation: installationSet.active };
-            for (const installation of installationSet.all) {
-                if (tabs.state.tabs.some((tab) => tab.installationId === installation.id && !tab.preview)) {
-                    next = withInstallationTabs(next, installation.id, sameOriginTabs(tabs.serialize(installation.id), installation.url));
-                }
-            }
-            persisted = next;
-            savePersistedWindow(next);
-        }, 500);
+        saveTimer = setTimeout(saveNow, 500);
     }
+
+    function saveNow(): void {
+        if (!isListKnown) return;
+        let next: PersistedWindow = { ...persisted, activeInstallation: installationSet.active };
+        for (const installation of installationSet.all) {
+            if (tabs.state.tabs.some((tab) => tab.installationId === installation.id && !tab.preview)) {
+                next = withInstallationTabs(next, installation.id, sameOriginTabs(tabs.serialize(installation.id), installation.url));
+            }
+        }
+        persisted = next;
+        savePersistedWindow(next);
+    }
+
+    // Closing the window hides it and keeps the tabs, unless the app is quitting; quitting writes the last change at once.
+    let isQuitting = false;
+    app.on('before-quit', () => {
+        isQuitting = true;
+        clearTimeout(saveTimer);
+        saveNow();
+    });
+    window.on('close', (event) => {
+        if (decideWindowClose(isQuitting, process.platform) === 'hide') {
+            event.preventDefault();
+            window.hide();
+        }
+    });
 
     function clearRetry(tabId: number): void {
         retryStates.get(tabId)?.dispose();
