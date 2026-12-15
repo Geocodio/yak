@@ -1,17 +1,21 @@
 <?php
 
-use App\DataTransferObjects\SandboxWake;
 use App\DataTransferObjects\TerminalSessionResult;
 use App\Enums\EvictionReason;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\PushRightNotTaken;
+use App\Jobs\WakeThreadSandboxJob;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Ssh\TerminalSessions;
 use App\Services\Ssh\TerminalTokens;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 
 const SESSIONS_ORIGIN = 'https://yak.example.test';
 
@@ -23,19 +27,6 @@ beforeEach(function () {
 function sessions(): TerminalSessions
 {
     return app(TerminalSessions::class);
-}
-
-function mockSandbox(?SandboxWake $wake): void
-{
-    $mock = Mockery::mock(ThreadSandbox::class);
-
-    if ($wake === null) {
-        $mock->shouldNotReceive('ensureAwake');
-    } else {
-        $mock->shouldReceive('ensureAwake')->andReturn($wake);
-    }
-
-    app()->instance(ThreadSandbox::class, $mock);
 }
 
 it('opens a shell in an awake sandbox', function () {
@@ -51,7 +42,6 @@ it('opens a shell in an awake sandbox', function () {
 });
 
 it('refuses a foreign origin before anything else', function () {
-    mockSandbox(null);
 
     $result = sessions()->open(User::factory()->create(), Thread::factory()->paused()->create(), 'https://other.example.test');
 
@@ -59,7 +49,6 @@ it('refuses a foreign origin before anything else', function () {
 });
 
 it('maps every denial to its code', function (string $code, Closure $make) {
-    mockSandbox(null);
     [$user, $thread] = $make();
 
     $result = sessions()->open($user, $thread, SESSIONS_ORIGIN);
@@ -74,7 +63,6 @@ it('maps every denial to its code', function (string $code, Closure $make) {
 ]);
 
 it('waits while a restore is queued', function () {
-    mockSandbox(null);
     $destroyed = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Destroyed, 'restore_requested_at' => now()]);
     $failed = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running, 'blocked_reason' => ThreadBlockReason::RestoreFailed, 'restore_requested_at' => now()]);
 
@@ -86,7 +74,6 @@ it('waits while a restore is queued', function () {
 });
 
 it('names the slot a queued restore waits for', function () {
-    mockSandbox(null);
     $thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Destroyed, 'restore_requested_at' => now(), 'blocked_reason' => ThreadBlockReason::WaitingForSandbox]);
     $capacity = Mockery::mock(SandboxCapacity::class);
     $capacity->shouldReceive('needsEviction')->andReturn(EvictionReason::PersonShare);
@@ -98,14 +85,12 @@ it('names the slot a queued restore waits for', function () {
 });
 
 it('treats an expired guard as no restore', function () {
-    mockSandbox(null);
     $thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Destroyed, 'restore_requested_at' => now()->subMinutes(31)]);
 
     expect(sessions()->open(User::factory()->create(), $thread, SESSIONS_ORIGIN)->refusal)->toBe('sandbox_destroyed');
 });
 
 it('reports a failed restore without rebuilding inline', function (ThreadSandboxState $state) {
-    mockSandbox(null);
     $thread = Thread::factory()->create(['sandbox_state' => $state, 'blocked_reason' => ThreadBlockReason::RestoreFailed]);
 
     $result = sessions()->open(User::factory()->create(), $thread, SESSIONS_ORIGIN, false);
@@ -114,53 +99,60 @@ it('reports a failed restore without rebuilding inline', function (ThreadSandbox
 })->with([ThreadSandboxState::Destroyed, ThreadSandboxState::None, ThreadSandboxState::Running]);
 
 it('keeps the denial for the web when a restore failed', function () {
-    mockSandbox(null);
     $thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Destroyed, 'blocked_reason' => ThreadBlockReason::RestoreFailed]);
 
     expect(sessions()->open(User::factory()->create(), $thread, SESSIONS_ORIGIN, true)->refusal)->toBe('sandbox_destroyed');
 });
 
-it('says restoring while the wake rebuilds and not while it waits for a slot', function () {
-    $thread = Thread::factory()->paused()->create();
-    $user = User::factory()->create();
+it('answers waiting at once and queues the wake for a sleeping sandbox', function (ThreadSandboxState $state) {
+    Queue::fake();
+    Process::preventStrayProcesses();
+    $thread = Thread::factory()->create(['sandbox_state' => $state]);
 
-    $capacity = Mockery::mock(SandboxCapacity::class);
-    $capacity->shouldReceive('needsEviction')->andReturn(null);
-    app()->instance(SandboxCapacity::class, $capacity);
+    $result = sessions()->open(User::factory()->create(), $thread, SESSIONS_ORIGIN);
 
-    mockSandbox(SandboxWake::restoring());
-    $restoring = sessions()->open($user, $thread, SESSIONS_ORIGIN);
-    expect($restoring->outcome)->toBe(TerminalSessionResult::WAITING)
-        ->and($restoring->restoring)->toBeTrue()
-        ->and($restoring->limit)->toBeNull();
+    expect($result->outcome)->toBe(TerminalSessionResult::WAITING)->and($result->restoring)->toBeFalse()->and($result->limit)->toBeNull()
+        ->and(app(SandboxManager::class)->calls)->toBe([]);
+    Queue::assertPushed(WakeThreadSandboxJob::class, fn (WakeThreadSandboxJob $job): bool => $job->threadId === $thread->id);
+})->with([ThreadSandboxState::Paused, ThreadSandboxState::Stopped]);
 
-    mockSandbox(SandboxWake::waitingForSlot());
-    $result = sessions()->open($user, $thread, SESSIONS_ORIGIN);
-    expect($result->outcome)->toBe(TerminalSessionResult::WAITING)->and($result->restoring)->toBeFalse();
-});
+it('says restoring while a failed restore is rebuilt for the web', function () {
+    Queue::fake();
+    $thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running, 'blocked_reason' => ThreadBlockReason::RestoreFailed]);
 
-it('reports a failed rebuild', function () {
-    mockSandbox(new SandboxWake(false, false, false));
+    $result = sessions()->open(User::factory()->create(), $thread, SESSIONS_ORIGIN);
 
-    expect(sessions()->open(User::factory()->create(), Thread::factory()->paused()->create(), SESSIONS_ORIGIN)->outcome)->toBe(TerminalSessionResult::RESTORE_FAILED);
+    expect($result->outcome)->toBe(TerminalSessionResult::WAITING)->and($result->restoring)->toBeTrue();
+    Queue::assertPushed(WakeThreadSandboxJob::class);
 });
 
 it('names the full cap while waiting for a slot', function (?EvictionReason $reason) {
-    mockSandbox(SandboxWake::waitingForSlot());
+    Queue::fake();
     $capacity = Mockery::mock(SandboxCapacity::class);
     $capacity->shouldReceive('needsEviction')->andReturn($reason);
     app()->instance(SandboxCapacity::class, $capacity);
 
-    $result = sessions()->open(User::factory()->create(), Thread::factory()->paused()->create(), SESSIONS_ORIGIN);
+    $result = sessions()->open(User::factory()->create(), Thread::factory()->paused()->create(['blocked_reason' => ThreadBlockReason::WaitingForSandbox]), SESSIONS_ORIGIN);
 
-    expect($result->limit)->toBe($reason?->value);
+    expect($result->outcome)->toBe(TerminalSessionResult::WAITING)->and($result->limit)->toBe($reason?->value);
 })->with([...EvictionReason::cases(), null]);
+
+it('hands a push right refusal from the wake job to the next request, once', function () {
+    $thread = Thread::factory()->paused()->create();
+    $sandbox = Mockery::mock(ThreadSandbox::class);
+    $sandbox->shouldReceive('ensureAwake')->once()->andThrow(new PushRightNotTaken);
+    app()->instance(ThreadSandbox::class, $sandbox);
+
+    $result = sessions()->open(User::factory()->create(), $thread, SESSIONS_ORIGIN);
+
+    expect($result->outcome)->toBe(TerminalSessionResult::REFUSED)->and($result->refusal)->toBe(PushRightNotTaken::CODE)
+        ->and(WakeThreadSandboxJob::takeRefusal($thread))->toBeNull();
+});
 
 it('never calls GitHub', function () {
     Http::fake();
-    mockSandbox(SandboxWake::ready());
 
-    sessions()->open(User::factory()->create(), Thread::factory()->paused()->create(), SESSIONS_ORIGIN);
+    sessions()->open(User::factory()->create(), Thread::factory()->paused()->create(['sandbox_state' => ThreadSandboxState::Running]), SESSIONS_ORIGIN);
 
     Http::assertNothingSent();
 });
