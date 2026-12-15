@@ -34,11 +34,11 @@ use Throwable;
  * @phpstan-import-type BoardRowState from SubThreadState
  * @phpstan-import-type SubThread from SubThreadState
  * @phpstan-import-type PullRequestLink from PullRequestLinkData
+ * @phpstan-import-type PublicTextCheckRow from PublicTextCheckData
  *
  * @phpstan-type Step array{title: string, state: 'pending'|'active'|'done'}
  * @phpstan-type BoardMessage array{id: int, direction: 'sent'|'received', kind: string, text: string, at: string}
  * @phpstan-type BoardSpan array{kind: 'waiting'|'working'|'checks'|'recording', from: string, to: ?string}
- * @phpstan-type PublicTextCheckRow array{id: string, kind: 'brief'|'message'|'rerun', text: string, repo: string, reason: ?string, revision: int}
  * @phpstan-type BoardRow array{key: string, threadId: ?string, position: ?int, name: string, title: string, repo: ?string, model: ?string, modelLabel: ?string, effort: ?string, brief: string, why: ?string, state: BoardRowState, stateText: string, steps: list<Step>, pullRequest: ?PullRequestLink, resultSummary: ?string, messages: list<BoardMessage>, spans: list<BoardSpan>, question: ?array{id: string, text: string}, takenOver: ?string, repoIsPublic: bool, publicTextChecks: list<PublicTextCheckRow>, publicTextIsSentAndWaits: bool, publicTextDecider: ?string, createdAt: ?string, startedAt: ?string, finishedAt: ?string, seconds: ?int, actions: array{canRerun: bool, canEdit: bool, canLeaveOut: bool, canStop: bool, canOverride: bool}}
  * @phpstan-type ThreadBoard array{headline: ?string, isPlan: bool, isWaitingForStart: bool, canStart: bool, readyCount: int, totalCount: int, anchorSequence: ?int, rows: list<BoardRow>, jointTest: ?array{state: 'waiting'|'running'|'passed'|'failed', summary: ?string}}
  */
@@ -184,7 +184,7 @@ final class ThreadBoardData
             'question' => $subThread['question'] ?? null,
             'takenOver' => $subThread['takenOver'] ?? null,
             'repoIsPublic' => $child?->hasPublicRepoLimits() ?? false,
-            'publicTextChecks' => $checks->map(fn (PublicTextCheck $check): array => ['id' => $check->public_id, 'kind' => $check->kind->value, 'text' => $check->text, 'repo' => (string) $child?->repo, 'reason' => $check->reason, 'revision' => $check->revision])->values()->all(),
+            'publicTextChecks' => $checks->map(fn (PublicTextCheck $check): array => PublicTextCheckData::row($check, (string) $child?->repo))->values()->all(),
             'publicTextIsSentAndWaits' => $child !== null && $context['sentChecks']->has($child->id),
             'publicTextDecider' => $checks->isEmpty() || $canDrive ? null : $context['owner'],
             'createdAt' => $child?->created_at?->toIso8601String(),

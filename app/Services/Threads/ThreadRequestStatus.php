@@ -3,6 +3,8 @@
 namespace App\Services\Threads;
 
 use App\Enums\CoOwnerRequestStatus;
+use App\Enums\PublicTextCheckKind;
+use App\Enums\PublicTextCheckState;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadAgentStatus;
 use App\Enums\ThreadStatus;
@@ -14,6 +16,7 @@ use App\Models\Thread;
 use App\Models\ThreadAgent;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\Stacks\PublicTextChecks;
 use App\Services\Stacks\StackListing;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Closure;
@@ -47,6 +50,11 @@ final class ThreadRequestStatus
             CoOwnerRequest::query()->where('status', CoOwnerRequestStatus::Pending)->whereIn('task_id', $thread->tasks()->select('tasks.id'))->exists() => 'waiting_for_co_owner',
             default => self::keyForOpenThread($thread),
         };
+
+        // The brief of a public sub-thread waits for a person: the thread says what it needs, not that it works.
+        if ($key === 'needs_you' && app(PublicTextChecks::class)->briefIsWaiting($thread->id)) {
+            return ['key' => 'needs_you', 'label' => 'Needs review', 'tone' => 'warn'];
+        }
 
         return self::describe($key);
     }
@@ -127,7 +135,7 @@ final class ThreadRequestStatus
             || self::hasLaterRequestFailed($head?->status, $latestRun);
 
         return match (true) {
-            $head?->status === TaskStatus::AwaitingClarification, ! $thread->hasRepository() => 'needs_you',
+            $head?->status === TaskStatus::AwaitingClarification, ! $thread->hasRepository(), app(PublicTextChecks::class)->briefIsWaiting($thread->id) => 'needs_you',
             $hasStopped && ThreadTurns::activeTurn($thread) === null => 'stopped',
             in_array($head?->status, self::WORKING_TASK_STATUSES, true), ThreadTurns::activeTurn($thread) !== null, ThreadAgent::hasRunning($thread->id) => 'working',
             default => 'done',
@@ -193,7 +201,11 @@ final class ThreadRequestStatus
                 ->whereIn('co_owner_requests.task_id', fn ($tasks) => $tasks->from('tasks')->select('tasks.id')->whereColumn('tasks.thread_id', 'threads.id'))),
             'needs_you' => fn (Builder $threads) => $threads->where(fn (Builder $any) => $any
                 ->where('threads.repo', Thread::UNKNOWN_REPOSITORY)
-                ->orWhere($headStatusIn([TaskStatus::AwaitingClarification]))),
+                ->orWhere($headStatusIn([TaskStatus::AwaitingClarification]))
+                ->orWhereExists(fn ($brief) => $brief->from('public_text_checks')->selectRaw('1')
+                    ->whereColumn('public_text_checks.to_thread_id', 'threads.id')
+                    ->where('public_text_checks.kind', PublicTextCheckKind::Brief->value)
+                    ->where('public_text_checks.state', PublicTextCheckState::Waiting->value))),
             'stopped' => fn (Builder $threads) => $threads
                 ->whereNot($hasTurnIn(ThreadTurns::ACTIVE_STATES, false))
                 ->where(fn (Builder $any) => $any->where(fn (Builder $ended) => $ended->where($headStatusIn(self::STOPPED_TASK_STATUSES))->whereNot($isAnsweredByChecks))->orWhere($hasTurnIn([TurnState::StoppedByGuard], true))

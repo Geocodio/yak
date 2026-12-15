@@ -1,0 +1,8 @@
+---
+title: A public sub-thread shows when its brief waits for you
+kind: feature
+icon: eye
+---
+- The sub-thread's own page now says "Needs review", with a Review step in the progress row, instead of looking stuck on "Working".
+- The brief shows on that page, where you can edit it, send it or skip it. Someone who cannot send it sees who decides and a link to the main thread.
+- The sidebar says "1 brief to review", and Yak sends the person who decides a "Brief to review" notification.
