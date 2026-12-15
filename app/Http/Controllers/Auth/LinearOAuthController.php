@@ -4,10 +4,11 @@ namespace App\Http\Controllers\Auth;
 
 use App\Channels\Linear\OAuthService as LinearOAuthService;
 use App\Http\Controllers\Controller;
+use App\Jobs\Settings\ConnectLinearJob;
+use App\Services\Remote\ActionRuns;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use Throwable;
 
 class LinearOAuthController extends Controller
 {
@@ -25,7 +26,7 @@ class LinearOAuthController extends Controller
         return redirect()->away($service->authorizeUrl($state));
     }
 
-    public function callback(Request $request, LinearOAuthService $service): RedirectResponse
+    public function callback(Request $request): RedirectResponse
     {
         $expectedState = (string) $request->session()->pull(self::SESSION_STATE_KEY, '');
         $providedState = (string) $request->query('state', '');
@@ -45,16 +46,15 @@ class LinearOAuthController extends Controller
                 ->with('error', 'Linear returned no authorization code.');
         }
 
-        try {
-            $connection = $service->exchangeCode($code, $request->user()?->id);
-        } catch (Throwable $e) {
-            report($e);
+        $user = $request->user();
 
-            return redirect()->route('settings.linear')
-                ->with('error', 'Could not complete Linear connection: ' . $e->getMessage());
+        if ($user === null) {
+            abort(401);
         }
 
-        return redirect()->route('settings.linear')
-            ->with('success', "Connected to Linear workspace “{$connection->workspace_name}”.");
+        $run = ActionRuns::start($user, ConnectLinearJob::RUN_KIND, $user);
+        ConnectLinearJob::dispatch($code, $user->id, $run->id);
+
+        return redirect()->route('settings.linear');
     }
 }

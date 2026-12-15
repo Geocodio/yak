@@ -1,10 +1,12 @@
 <?php
 
 use App\Enums\PushTokenKind;
+use App\Jobs\Push\SendApnsTestJob;
 use App\Models\DevicePushToken;
 use App\Services\Push\Apns\PushRefusals;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\ContractFixture;
 
 const PUSH_TEST_PATH = '/api/app/v1/push-tokens/alert/test';
@@ -18,11 +20,11 @@ function phoneWithAlertToken(array $apple = []): array
     return [$device, $headers, $token];
 }
 
-it('sends a test notification to this device', function () {
+it('queues the test notification and sends it from a job', function () {
     [$device, $headers] = phoneWithAlertToken();
     alertTokenFor($device->user, str_repeat('cd', 32));
 
-    $response = $this->postJson(PUSH_TEST_PATH, [], $headers)->assertOk();
+    $response = $this->postJson(PUSH_TEST_PATH, [], $headers)->assertStatus(202);
 
     ContractFixture::assertMatches('app', 'push-test', $response->json());
     $requests = apnsRequests('/3/device/');
@@ -57,17 +59,22 @@ it('refuses a device without an alert token', function () {
     Http::assertNothingSent();
 });
 
-it('reports Apple\'s refusal and drops a bad token', function () {
+it('drops a token Apple refuses', function () {
     [, $headers, $token] = phoneWithAlertToken(['api.push.apple.com/*' => Http::response(['reason' => 'BadDeviceToken'], 400)]);
 
-    $response = $this->postJson(PUSH_TEST_PATH, [], $headers)
-        ->assertStatus(409)
-        ->assertJsonPath('error', 'push_rejected')
-        ->assertJsonPath('details.reason', 'BadDeviceToken')
-        ->assertJsonPath('message', 'Apple does not recognize this device. Turn notifications off and on again in the app, then retry.');
+    $this->postJson(PUSH_TEST_PATH, [], $headers)->assertStatus(202);
 
     expect(DevicePushToken::query()->whereKey($token->id)->exists())->toBeFalse();
-    ContractFixture::assertMatches('app', 'error-push-rejected', $response->json());
+});
+
+it('answers at once without calling Apple', function () {
+    [, $headers, $token] = phoneWithAlertToken();
+    Queue::fake();
+
+    $this->postJson(PUSH_TEST_PATH, [], $headers)->assertStatus(202)->assertJsonPath('status', 'queued');
+
+    Http::assertNothingSent();
+    Queue::assertPushed(SendApnsTestJob::class, fn ($job) => $job->pushTokenId === $token->id);
 });
 
 it('names every known reason', function () {
@@ -83,13 +90,10 @@ it('names every known reason', function () {
     }
 });
 
-it('answers 503 when Apple is slow or down', function (Closure $apple) {
+it('records a failed push when Apple is slow or down', function (Closure $apple) {
     [, $headers, $token] = phoneWithAlertToken(['api.push.apple.com/*' => $apple]);
 
-    $this->postJson(PUSH_TEST_PATH, [], $headers)
-        ->assertStatus(503)
-        ->assertJsonPath('error', 'unavailable')
-        ->assertJsonPath('message', 'Apple did not answer in time. Try again in a minute.');
+    $this->postJson(PUSH_TEST_PATH, [], $headers)->assertStatus(202);
 
     $row = $token->fresh();
     expect($row)->not->toBeNull()->and($row->last_error)->not->toBeNull()->and($row->last_error)->not->toContain(str_repeat('ab', 32));
@@ -102,7 +106,7 @@ it('limits test pushes to six a minute', function () {
     [, $headers] = phoneWithAlertToken();
 
     foreach (range(1, 6) as $ignored) {
-        $this->postJson(PUSH_TEST_PATH, [], $headers)->assertOk();
+        $this->postJson(PUSH_TEST_PATH, [], $headers)->assertStatus(202);
     }
 
     $this->postJson(PUSH_TEST_PATH, [], $headers)->assertStatus(429)->assertJsonPath('error', 'rate_limited')->assertHeader('Retry-After');
