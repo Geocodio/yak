@@ -68,6 +68,7 @@ use App\Http\Controllers\PromptVersionController;
 use App\Http\Controllers\PrReviews\PrReviewFeedbackController;
 use App\Http\Controllers\PrReviews\PrReviewForPrController;
 use App\Http\Controllers\Repositories\ApprovalSettingsController;
+use App\Http\Controllers\Repositories\BulkRepositoryController;
 use App\Http\Controllers\Repositories\GitHubCiDetectController;
 use App\Http\Controllers\Repositories\GitHubRepoSearchController;
 use App\Http\Controllers\Repositories\ManifestController;
@@ -220,6 +221,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('repos', [RepositoryController::class, 'index'])->name('repos');
     Route::get('repos/create', [RepositoryController::class, 'create'])->name('repos.create');
     Route::post('repos', [RepositoryController::class, 'store'])->name('repos.store');
+    Route::post('repos/bulk', [BulkRepositoryController::class, 'store'])->name('repos.bulk-store');
+    Route::get('repos/adding', [BulkRepositoryController::class, 'adding'])->name('repos.adding');
     Route::get('repos/github-search', GitHubRepoSearchController::class)->name('repos.github-search');
     Route::get('repos/github-detect', GitHubCiDetectController::class)->name('repos.github-detect');
     Route::post('repos/{repository}/dataset/enable', [RepositoryDatasetController::class, 'enable'])

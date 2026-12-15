@@ -141,7 +141,7 @@
             "id": 2,
             "slug": "acme/site",
             "name": "Site",
-            "githubUrl": "https://github.com/acme/voluptatem-autem",
+            "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
             "isPublic": false,
             "isVisibilityUnknown": false,
             "isActive": true,
@@ -200,8 +200,8 @@
             "name": "Site",
             "description": "From the database",
             "agentInstructions": "Database rules",
-            "gitUrl": "https://github.com/acme/voluptatem-autem.git",
-            "path": "/home/yak/repos/voluptatem-autem",
+            "gitUrl": "https://github.com/acme/quibusdam-itaque-ut.git",
+            "path": "/home/yak/repos/quibusdam-itaque-ut",
             "defaultBranch": "main",
             "publicSiteUrl": "https://db.example.test",
             "isActive": true,
@@ -218,7 +218,7 @@
             },
             "prReviewEnabled": false,
             "githubFullName": "acme/site",
-            "githubUrl": "https://github.com/acme/voluptatem-autem",
+            "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
             "githubNameDiverged": false
         },
         "sentryDefaults": {
@@ -304,10 +304,10 @@
                 "setupStatus": "ready",
                 "setupRunUrl": null,
                 "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "commitUrl": "https://github.com/acme/voluptatem-autem/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "commitUrl": "https://github.com/acme/quibusdam-itaque-ut/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "readAt": "2026-03-02T09:30:00+00:00",
                 "readError": null,
-                "directoryUrl": "https://github.com/acme/voluptatem-autem/tree/main/.yak",
+                "directoryUrl": "https://github.com/acme/quibusdam-itaque-ut/tree/main/.yak",
                 "configPullRequest": null,
                 "files": [
                     {
@@ -318,8 +318,8 @@
                         "errorCommitSha": null,
                         "errorCommitUrl": null,
                         "errorPullRequest": null,
-                        "blobUrl": "https://github.com/acme/voluptatem-autem/blob/main/.yak/config.yml",
-                        "editUrl": "https://github.com/acme/voluptatem-autem/edit/main/.yak/config.yml"
+                        "blobUrl": "https://github.com/acme/quibusdam-itaque-ut/blob/main/.yak/config.yml",
+                        "editUrl": "https://github.com/acme/quibusdam-itaque-ut/edit/main/.yak/config.yml"
                     },
                     {
                         "name": "AGENTS.md",
@@ -329,8 +329,8 @@
                         "errorCommitSha": null,
                         "errorCommitUrl": null,
                         "errorPullRequest": null,
-                        "blobUrl": "https://github.com/acme/voluptatem-autem/blob/main/.yak/AGENTS.md",
-                        "editUrl": "https://github.com/acme/voluptatem-autem/edit/main/.yak/AGENTS.md"
+                        "blobUrl": "https://github.com/acme/quibusdam-itaque-ut/blob/main/.yak/AGENTS.md",
+                        "editUrl": "https://github.com/acme/quibusdam-itaque-ut/edit/main/.yak/AGENTS.md"
                     }
                 ],
                 "values": {
@@ -353,7 +353,7 @@
         "actionRuns": []
     },
     "url": "/repos/acme/site/edit",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "4adde56f26004a95b2e6606c9921da87",
     "sharedProps": [
         "errors",
         "userActionRuns",

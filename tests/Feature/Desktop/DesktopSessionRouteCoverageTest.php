@@ -211,6 +211,7 @@ function desktopCoverageAllowed(): array
             'repos.review-open-prs',
             'repos.runs.retry',
             'repos.sentry-alerts.retry',
+            'repos.bulk-store',
             'repos.store',
             'repos.toggle-active',
             'repos.unattended-claude-account.update',
