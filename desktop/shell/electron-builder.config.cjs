@@ -4,7 +4,9 @@ module.exports = {
     productName: 'Yak',
     directories: { output: 'release' },
     files: ['out/**/*', 'package.json'],
-    publish: [{ provider: 'generic', url: process.env.YAK_UPDATE_URL ?? 'http://127.0.0.1:8765' }],
+    // Without a feed the build ships no update configuration.
+    publish: process.env.YAK_UPDATE_URL ? [{ provider: 'generic', url: process.env.YAK_UPDATE_URL }] : null,
+    afterPack: 'scripts/signQuick.cjs',
     mac: {
         target: [
             { target: 'dmg', arch: ['arm64'] },
@@ -15,6 +17,8 @@ module.exports = {
         gatekeeperAssess: false,
         entitlements: 'build/entitlements.mac.plist',
         entitlementsInherit: 'build/entitlements.mac.plist',
+        // Yak Quick is signed by scripts/signQuick.cjs with no entitlements.
+        signIgnore: ['Yak Quick\\.app'],
         notarize: false,
         minimumSystemVersion: '15.0',
         extraFiles: [{ from: 'build/quick/Yak Quick.app', to: 'Library/LoginItems/Yak Quick.app' }],

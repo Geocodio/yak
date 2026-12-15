@@ -11,6 +11,11 @@ for name in YAK_SIGNING_IDENTITY YAK_DESKTOP_BUNDLE_ID YAK_QUICK_BUNDLE_ID YAK_T
     fi
 done
 
+if lsof -nP -iTCP:8765 -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "refusing to run: port 8765 is already in use" >&2
+    exit 1
+fi
+
 export YAK_UPDATE_URL="http://127.0.0.1:8765"
 work="$(mktemp -d "${TMPDIR:-/tmp}/yak-prove-update.XXXXXX")"
 serverPid=""
@@ -40,6 +45,7 @@ installed="$work/installed"
 mkdir -p "$installed"
 cp -R "$work/0.0.1/mac/Yak.app" "$installed/Yak.app"
 plist="$installed/Yak.app/Contents/Info.plist"
+[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")" = "0.0.1" ] || fail "the installed copy does not read 0.0.1"
 
 (cd "$work/feed" && exec python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1) &
 serverPid=$!
@@ -56,6 +62,8 @@ until grep -q "update-downloaded 0.0.2" "$updateLog"; do
     [ "$waited" -ge 300 ] && fail "waiting for update-downloaded (5 minutes)"
 done
 
+# Squirrel needs a moment after the download to stage the install; a person never quits within milliseconds of it.
+sleep 15
 osascript -e "quit app id \"$YAK_DESKTOP_BUNDLE_ID\"" || fail "quit the app"
 
 waited=0

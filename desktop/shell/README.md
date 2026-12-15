@@ -27,7 +27,7 @@ npm run build
 
 - `YAK_DESKTOP_BUNDLE_ID`, `YAK_QUICK_BUNDLE_ID`, `YAK_TEAM_ID`: identifiers (debug defaults apply when absent)
 - `YAK_SIGNING_IDENTITY`: the Developer ID identity; absent means an unsigned build
-- `YAK_UPDATE_URL`: the update feed (generic provider); absent means the app never checks for updates
+- `YAK_UPDATE_URL`: the update feed (generic provider); absent means the app never checks for updates. Use the same value for `npm run build` and for packaging, since both read it
 
 ```sh
 ./scripts/build-quick.sh   # needs ../quick/Config.xcconfig, XcodeGen and Xcode
