@@ -339,7 +339,7 @@ analytics.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::repos
-* @see app/Http/Controllers/Repositories/RepositoryController.php:22
+* @see app/Http/Controllers/Repositories/RepositoryController.php:25
 * @route '/repos'
 */
 export const repos = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -354,7 +354,7 @@ repos.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::repos
-* @see app/Http/Controllers/Repositories/RepositoryController.php:22
+* @see app/Http/Controllers/Repositories/RepositoryController.php:25
 * @route '/repos'
 */
 repos.url = (options?: RouteQueryOptions) => {
@@ -363,7 +363,7 @@ repos.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::repos
-* @see app/Http/Controllers/Repositories/RepositoryController.php:22
+* @see app/Http/Controllers/Repositories/RepositoryController.php:25
 * @route '/repos'
 */
 repos.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -373,7 +373,7 @@ repos.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::repos
-* @see app/Http/Controllers/Repositories/RepositoryController.php:22
+* @see app/Http/Controllers/Repositories/RepositoryController.php:25
 * @route '/repos'
 */
 repos.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -427,7 +427,7 @@ observations.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\HealthController::health
-* @see app/Http/Controllers/HealthController.php:40
+* @see app/Http/Controllers/HealthController.php:38
 * @route '/health'
 */
 export const health = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -442,7 +442,7 @@ health.definition = {
 
 /**
 * @see \App\Http\Controllers\HealthController::health
-* @see app/Http/Controllers/HealthController.php:40
+* @see app/Http/Controllers/HealthController.php:38
 * @route '/health'
 */
 health.url = (options?: RouteQueryOptions) => {
@@ -451,7 +451,7 @@ health.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\HealthController::health
-* @see app/Http/Controllers/HealthController.php:40
+* @see app/Http/Controllers/HealthController.php:38
 * @route '/health'
 */
 health.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -461,7 +461,7 @@ health.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\HealthController::health
-* @see app/Http/Controllers/HealthController.php:40
+* @see app/Http/Controllers/HealthController.php:38
 * @route '/health'
 */
 health.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -537,7 +537,7 @@ system.head = (args?: { path?: string | number } | [path: string | number ] | st
 
 /**
 * @see \App\Http\Controllers\ChannelController::__invoke
-* @see app/Http/Controllers/ChannelController.php:73
+* @see app/Http/Controllers/ChannelController.php:71
 * @route '/channels'
 */
 export const channels = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -552,7 +552,7 @@ channels.definition = {
 
 /**
 * @see \App\Http\Controllers\ChannelController::__invoke
-* @see app/Http/Controllers/ChannelController.php:73
+* @see app/Http/Controllers/ChannelController.php:71
 * @route '/channels'
 */
 channels.url = (options?: RouteQueryOptions) => {
@@ -561,7 +561,7 @@ channels.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\ChannelController::__invoke
-* @see app/Http/Controllers/ChannelController.php:73
+* @see app/Http/Controllers/ChannelController.php:71
 * @route '/channels'
 */
 channels.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -571,7 +571,7 @@ channels.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\ChannelController::__invoke
-* @see app/Http/Controllers/ChannelController.php:73
+* @see app/Http/Controllers/ChannelController.php:71
 * @route '/channels'
 */
 channels.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

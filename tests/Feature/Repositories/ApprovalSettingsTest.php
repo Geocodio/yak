@@ -152,7 +152,8 @@ it('joins a pending arm run instead of queuing a second job', function () {
 
     $this->actingAs($user)->put(route('repos.approvals.update', $repository), ['level' => 2, 'mode' => 'enforce']);
     $this->actingAs($user)->put(route('repos.approvals.update', $repository), ['level' => 3, 'mode' => 'enforce'])
-        ->assertSessionHas('error');
+        ->assertSessionHasNoErrors()
+        ->assertSessionMissing('error');
 
     Queue::assertPushed(ArmApprovalsJob::class, 1);
 });

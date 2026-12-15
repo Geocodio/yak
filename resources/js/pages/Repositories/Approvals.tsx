@@ -1,5 +1,7 @@
 import { router, useForm } from '@inertiajs/react';
-import { CircleAlert, ExternalLink } from 'lucide-react';
+import { Button } from '@geocodio/console-ui';
+import { CircleAlert, ExternalLink, RefreshCw, WifiOff } from 'lucide-react';
+import repos from '@/routes/repos';
 import { useState, type ReactNode } from 'react';
 import { JobFailure } from '@/components/async/JobFailure';
 import { PendingAction } from '@/components/async/PendingAction';
@@ -104,7 +106,17 @@ export default function Approvals({ header, yakConfig: fetchedYakConfig, actionR
                     </LaunchControl>
                 </div>
                 {repositoryHolds === undefined ? (
-                    <p data-testid="open-prs-loading" className="text-[14px] text-muted">Reading the repository-wide rules from GitHub.</p>
+                    fetchedHolds.state === 'unreachable' ? (
+                        <div data-testid="open-prs-unreachable" role="status" className="flex items-center gap-2 rounded-card border border-hair bg-warn-soft px-4 py-3 text-[13px] text-warn">
+                            <WifiOff size={14} className="shrink-0" aria-hidden="true" />
+                            <span className="min-w-0 flex-1">Could not reach GitHub to read the repository-wide rules.</span>
+                            <Button icon={<RefreshCw size={13} />} onClick={() => router.post(repos.config.refresh.url(repository.slug), {}, { preserveScroll: true })}>
+                                Retry
+                            </Button>
+                        </div>
+                    ) : (
+                        <p data-testid="open-prs-loading" className="text-[14px] text-muted">Reading the repository-wide rules from GitHub.</p>
+                    )
                 ) : (
                     <OpenPullRequests repository={repository} data={openPullRequests} repositoryHolds={repositoryHolds} level={draft.level} />
                 )}
