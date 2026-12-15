@@ -25,9 +25,13 @@ class ValidateClaudeAccountJob implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable, ReportsToActionRun;
 
+    private const CHECK_FAILED_REASON = 'Yak could not finish checking this key. Check it again by replacing the secret.';
+
     public int $tries = 1;
 
-    public int $timeout = 150;
+    public const TIMEOUT_SECONDS = 150;
+
+    public int $timeout = self::TIMEOUT_SECONDS;
 
     public function __construct(
         public readonly int $accountId,
@@ -46,16 +50,21 @@ class ValidateClaudeAccountJob implements ShouldBeEncrypted, ShouldQueue
 
     public function handle(ClaudeAccountValidator $validator, ClaudeModelCatalog $catalog, ThreadBlockClearer $blockClearer, ThreadTurns $turns): void
     {
-        $run = $this->run();
+        $run = $this->pendingRun();
+
+        if ($run === null) {
+            return;
+        }
+
         $account = ClaudeAccount::query()->find($this->accountId);
 
         if ($account === null) {
-            $run?->fail('The account was removed before the check finished.');
+            $run->fail('The account was removed before the check finished.');
 
             return;
         }
 
-        $run?->heartbeat('Checking the key…');
+        $run->heartbeat('Checking the key…');
         $secret = $this->replacementSecret ?? $account->secret;
         $validation = $validator->validate($account->kind, $secret);
 
@@ -66,20 +75,35 @@ class ValidateClaudeAccountJob implements ShouldBeEncrypted, ShouldQueue
                 $account->forceFill(['status' => ClaudeAccountStatus::Invalid, 'last_error' => $reason])->save();
             }
 
-            $run?->fail($reason);
+            $run->fail($reason);
 
             return;
         }
 
         $this->replacementSecret === null ? $this->finishNewAccount($account, $catalog) : $this->finishReplacement($account, $blockClearer, $turns);
 
-        $run?->succeed(['connectedAccount' => [
+        $run->succeed(['connectedAccount' => [
             'name' => $account->name,
             'kind' => $account->kind->value,
             'defaultModel' => $account->default_model,
             'defaultEffort' => $account->default_effort,
             'expiresAt' => $account->expires_at?->toIso8601String(),
         ], 'isReplacement' => $this->replacementSecret !== null]);
+    }
+
+    /**
+     * A check that crashed or timed out proves nothing, so the account must not stay in Checking: it becomes
+     * Invalid with a fixed reason. A replacement secret never touched the account, which keeps its status.
+     */
+    public function failed(?Throwable $exception): void
+    {
+        $account = ClaudeAccount::query()->find($this->accountId);
+
+        if ($this->replacementSecret === null && $account?->status === ClaudeAccountStatus::Checking) {
+            $account->forceFill(['status' => ClaudeAccountStatus::Invalid, 'last_error' => self::CHECK_FAILED_REASON])->save();
+        }
+
+        $this->run()?->fail(self::CHECK_FAILED_REASON);
     }
 
     private function finishNewAccount(ClaudeAccount $account, ClaudeModelCatalog $catalog): void
