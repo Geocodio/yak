@@ -29,7 +29,11 @@ defaults:
 jobs:
   release:
     # A fork without the variable skips quietly.
-    if: vars.YAK_MAC_RELEASE == 'on'
+    # A manual run takes a tag, or runs from main.
+    if: vars.YAK_MAC_RELEASE == 'on' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
+    # The signing and notarization secrets live in this environment, whose deployment rules allow
+    # only the mac-v tags and main.
+    environment: mac-release
     permissions:
       contents: write
     # GitHub's hosted Xcode 27 image. Never register a self-hosted runner under this label: the
@@ -43,17 +47,21 @@ jobs:
       YAK_QUICK_BUNDLE_ID: ${{ vars.YAK_QUICK_BUNDLE_ID }}
       YAK_QUICK_DISPLAY_NAME: ${{ vars.YAK_QUICK_DISPLAY_NAME }}
       YAK_UPDATE_URL: https://github.com/${{ github.repository }}/releases/download/mac-latest
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
           fetch-depth: 0
+          persist-credentials: false
       # Before any secret is read: the tag is on main and names the version in package.json.
       - name: Check the tag
         working-directory: desktop/shell
         run: |
           case "$TAG" in mac-v*) ;; *) echo "$TAG is not a mac-v tag." >&2; exit 1 ;; esac
+          if [ "$(git cat-file -t "refs/tags/$TAG")" != tag ]; then
+            echo "$TAG is not an annotated tag (use git tag -a)." >&2
+            exit 1
+          fi
           if ! git merge-base --is-ancestor HEAD origin/main; then
             echo "$TAG is not on main." >&2
             exit 1
@@ -71,8 +79,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: desktop/shell/package-lock.json
       - name: Install packages
         working-directory: desktop/shell
         run: npm ci
@@ -112,6 +118,12 @@ jobs:
           printf '%s' "$ASC_KEY_CONTENT" > "$RUNNER_TEMP/AuthKey.p8"
           export APPLE_API_KEY="$RUNNER_TEMP/AuthKey.p8"
           scripts/release.sh
+          # electron-builder notarizes and staples the app; the dmg gets the same.
+          for dmg in release/*.dmg; do
+            codesign --sign "$YAK_SIGNING_IDENTITY" --timestamp "$dmg"
+            xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" --wait
+            xcrun stapler staple "$dmg"
+          done
       - name: Verify
         working-directory: desktop/shell/release
         run: |
@@ -119,13 +131,15 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign --verify --strict "$app/Contents/Library/LoginItems/Yak Quick.app"
           spctl -a -vv -t execute "$app"
-          # electron-builder staples the app; the dmg and the zip carry the stapled app.
           xcrun stapler validate "$app"
+          xcrun stapler validate ./*.dmg
       - name: Checksums
         working-directory: desktop/shell/release
         run: shasum -a 256 -- *.dmg *.zip *.zip.blockmap latest-mac.yml > SHA256SUMS
       - name: Publish the release
         working-directory: desktop/shell/release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           files=(*.dmg *.zip *.zip.blockmap latest-mac.yml SHA256SUMS)
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -134,15 +148,25 @@ jobs:
             gh release create "$TAG" "${files[@]}" --verify-tag --notes-from-tag --latest=false --title "Yak for Mac ${TAG#mac-v}"
           fi
       # The app reads its updates from this one release, which each version overwrites. GitHub's
-      # "latest" stays with the CLI.
+      # "latest" stays with the CLI. An older version never replaces a newer feed.
       - name: Update the feed
         working-directory: desktop/shell/release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view mac-latest >/dev/null 2>&1 || gh release create mac-latest --title "Yak for Mac (update feed)" --notes "The files the Mac app updates from. Download Yak from the numbered releases." --latest=false --prerelease=false --target "$GITHUB_SHA"
+          gh release view mac-latest >/dev/null 2>&1 || gh release create mac-latest --title "Yak for Mac (update feed)" --notes "The files the Mac app updates from. Download Yak from the numbered releases." --latest=false --prerelease=false --target "$(git rev-parse HEAD)"
+          current=$(curl -fsSL "$YAK_UPDATE_URL/latest-mac.yml" | sed -n 's/^version: *//p' | head -1 || true)
+          newest=$(printf '%s\n%s\n' "${current:-0}" "$YAK_VERSION" | sort -V | tail -1)
+          if [ "$newest" != "$YAK_VERSION" ]; then
+            echo "mac-latest has $current, which is newer than $YAK_VERSION: the feed stays."
+            exit 0
+          fi
           cp ./*.dmg Yak.dmg
-          gh release upload mac-latest ./*.zip ./*.zip.blockmap latest-mac.yml Yak.dmg --clobber
+          gh release upload mac-latest ./*.zip ./*.zip.blockmap Yak.dmg --clobber
+          # The manifest goes last, so a client never reads one that names a file not yet there.
+          gh release upload mac-latest latest-mac.yml --clobber
       - name: Remove the keychain and the key
         if: always()
         run: |
           rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/certificate.p12"
-          if [ -n "${YAK_RELEASE_KEYCHAIN:-}" ]; then security delete-keychain "$YAK_RELEASE_KEYCHAIN" || true; fi
+          security delete-keychain "$RUNNER_TEMP/yak-release.keychain-db" || true

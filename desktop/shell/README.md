@@ -62,14 +62,14 @@ A `mac-v*` tag on main builds, signs, notarizes and publishes Yak. `.github/work
 
 Repository variables: `YAK_MAC_RELEASE` (`on` turns the workflow on; a fork without it skips), `YAK_TEAM_ID`, `YAK_DESKTOP_BUNDLE_ID`, `YAK_QUICK_BUNDLE_ID`, and optionally `YAK_QUICK_DISPLAY_NAME`.
 
-Repository secrets: `MAC_DEVELOPER_ID_P12` (the Developer ID Application certificate with its key, base64), `MAC_DEVELOPER_ID_P12_PASSWORD`, and the App Store Connect key `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_CONTENT` (the `.p8` text), which notarizes.
+Secrets live in the environment `mac-release`, whose deployment rules allow only the tags `mac-v*` and the branch `main`; a tag ruleset that protects `mac-v*` keeps others from creating them. The secrets are `MAC_DEVELOPER_ID_P12` (the Developer ID Application certificate with its key, base64), `MAC_DEVELOPER_ID_P12_PASSWORD`, and the App Store Connect key `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_CONTENT` (the `.p8` text), which notarizes.
 
 To release:
 
 1. In `desktop/shell`, run `npm version <x.y.z> --no-git-tag-version`, commit and merge to main.
-2. On main, tag `mac-v<x.y.z>` and push the tag.
+2. On main, tag `mac-v<x.y.z>` with `git tag -a` (an annotated tag is required) and push the tag. A third tag pushed while one run is waiting cancels the waiting run.
 
-The workflow checks that the tag is on main and matches `package.json` before it reads a secret. It builds Yak Quick and Yak, signs with a temporary keychain, notarizes, and then proves with `codesign --verify --deep --strict`, `spctl` and `stapler validate` on the app. It publishes the dmg, zip, blockmap, `latest-mac.yml` and `SHA256SUMS` on the numbered release (never GitHub's "latest", which belongs to the CLI), then overwrites the fixed `mac-latest` release that the app updates from, with the zip, blockmap, `latest-mac.yml` and a copy of the dmg named `Yak.dmg` (a stable download link). The feed URL is that release's download folder, set at build time.
+The workflow checks that the tag is on main and matches `package.json` before it reads a secret. It builds Yak Quick and Yak, signs with a temporary keychain, notarizes, and then proves with `codesign --verify --deep --strict`, `spctl` and `stapler validate` on the app and the dmg (the dmg is signed, notarized and stapled too). It publishes the dmg, zip, blockmap, `latest-mac.yml` and `SHA256SUMS` on the numbered release (never GitHub's "latest", which belongs to the CLI), then overwrites the fixed `mac-latest` release (only when the version is not older than the one there; `latest-mac.yml` is uploaded last) that the app updates from, with the zip, blockmap, `latest-mac.yml` and a copy of the dmg named `Yak.dmg` (a stable download link). The feed URL is that release's download folder, set at build time.
 
 What the workflow does not prove, so check by hand before each release: install the dmg on a clean Mac and open it with no warning; sign in; the hotkey opens Yak Quick and the time from hotkey to ready is within the table in `../quick/README.md`; a notification arrives with the main window closed; Open at login survives a restart; the previous version updates itself and "Restart to update" restarts into the new one; Yak Quick keeps its draft through the update.
 
