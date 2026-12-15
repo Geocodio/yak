@@ -2,7 +2,6 @@
 
 use App\Channels\GitHub\AppService;
 use App\Channels\Sentry\Service as SentryService;
-use App\Jobs\RefreshRemoteReadJob;
 use App\Jobs\Repositories\RefreshRepositoryVisibilityJob;
 use App\Models\Repository;
 use App\Models\User;
@@ -11,14 +10,6 @@ use App\Services\Repositories\RepositoryRemoteReads;
 use App\Services\Repositories\RepositoryVisibility;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
-
-/**
- * Runs the queued remote reads the page pushed, as the queue worker would.
- */
-function runPushedReads(): void
-{
-    Queue::pushed(RefreshRemoteReadJob::class)->each(fn (RefreshRemoteReadJob $job) => $job->handle());
-}
 
 beforeEach(function () {
     Queue::fake();

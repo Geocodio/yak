@@ -772,7 +772,8 @@
                 "/repo/.env"
             ],
             "memoryFolder": null,
-            "memoryFiles": []
+            "memoryFiles": [],
+            "hasApiResponses": false
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

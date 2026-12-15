@@ -666,3 +666,11 @@ function primedRepositoryGet(string $url): TestResponse
 
     return test()->get($url);
 }
+
+/**
+ * Runs the queued remote reads the page pushed, as the queue worker would.
+ */
+function runPushedReads(): void
+{
+    Queue::pushed(RefreshRemoteReadJob::class)->each(fn (RefreshRemoteReadJob $job) => $job->handle());
+}
