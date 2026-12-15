@@ -61,7 +61,7 @@ final class E2eSandboxManager implements SandboxManager
         $this->record($thread);
     }
 
-    public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
+    public function exec(Thread $thread, array $command, #[\SensitiveParameter] ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
     {
         // The scripted sandbox holds no files, so an existence check answers no and nothing is pulled from it.
         if (($command[2] ?? '') !== '' && str_starts_with((string) $command[2], 'test -e ')) {

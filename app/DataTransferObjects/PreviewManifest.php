@@ -35,19 +35,20 @@ final readonly class PreviewManifest
             coldStartTimeoutSeconds: (int) ($data['cold_start_timeout_seconds'] ?? config('yak.deployments.default_cold_start_timeout_seconds')),
             checkoutRefreshTimeoutSeconds: (int) ($data['checkout_refresh_timeout_seconds'] ?? config('yak.deployments.default_checkout_refresh_timeout_seconds')),
             healthProbeTimeoutSeconds: (int) ($data['health_probe_timeout_seconds'] ?? config('yak.deployments.default_health_probe_timeout_seconds')),
-            apps: self::buildApps($declared),
+            apps: self::buildApps($declared, is_array($data['api'] ?? null) ? $data['api'] : null),
             declaresApps: $declared !== [],
         );
     }
 
     /**
      * @param  list<array<string, mixed>>  $declared
+     * @param  array<string, mixed>|null  $topLevelApi  the `api` block of a manifest without `apps`
      * @return list<PreviewApp>
      */
-    private static function buildApps(array $declared): array
+    private static function buildApps(array $declared, ?array $topLevelApi): array
     {
         if ($declared === []) {
-            return [new PreviewApp('default', null, '/', true)];
+            return [new PreviewApp('default', null, '/', true, ApiAppConfig::fromArray($topLevelApi))];
         }
 
         $defaultIndex = array_search(true, array_map(fn (array $app): bool => (bool) ($app['default'] ?? false), $declared), true);
@@ -58,6 +59,7 @@ final readonly class PreviewManifest
             port: isset($app['port']) ? (int) $app['port'] : null,
             path: (string) ($app['path'] ?? '/'),
             isDefault: $index === $defaultIndex,
+            api: ApiAppConfig::fromArray(is_array($app['api'] ?? null) ? $app['api'] : null),
         ), $declared, array_keys($declared));
     }
 
@@ -97,6 +99,18 @@ final readonly class PreviewManifest
         return $default === null ? $this->port : $this->portFor($default);
     }
 
+    /** Whether any app of the manifest names a test key, so text from the sandbox may hold one. */
+    public function hasTestKeys(): bool
+    {
+        foreach ($this->apps as $app) {
+            if ($app->api !== null && $app->api->testKeys !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function hasDeclaredApps(): bool
     {
         return $this->declaresApps;
@@ -130,12 +144,17 @@ final readonly class PreviewManifest
             'health_probe_timeout_seconds' => $this->healthProbeTimeoutSeconds,
         ];
 
+        if (! $this->declaresApps && $this->apps[0]->api !== null) {
+            $data['api'] = $this->apps[0]->api->toArray();
+        }
+
         if ($this->declaresApps) {
             $data['apps'] = array_map(fn (PreviewApp $app): array => array_filter([
                 'name' => $app->name,
                 'default' => $app->isDefault ?: null,
                 'port' => $app->port,
                 'path' => $app->path === '/' ? null : $app->path,
+                'api' => $app->api?->toArray(),
             ], fn (mixed $value): bool => $value !== null), $this->apps);
         }
 

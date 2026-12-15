@@ -261,6 +261,49 @@ apps:
 
 See [Several apps](previews.md#several-apps) for addresses, waking and sharing.
 
+### api
+
+An `api` block describes the HTTP API the preview serves, for the request client in the Preview panel. Without `apps`, it is a top-level block and belongs to the one implicit app:
+
+```yaml
+api:
+  openapi: resources/openapi.yml
+  base_path: /v2
+  test_keys:
+    - label: Read key
+      command: docker compose exec -T app php artisan app:test-key
+      in: query
+      name: api_key
+    - label: Admin key
+      command: docker compose exec -T app php artisan app:test-key --admin
+      in: bearer
+```
+
+With `apps`, each app can have its own `api` block. A top-level `api` together with `apps` is an error: put it under one of the apps.
+
+```yaml
+apps:
+  - name: web
+    default: true
+  - name: api
+    api:
+      base_path: /v1
+```
+
+| Key | Meaning | Default when absent |
+|---|---|---|
+| `openapi` | Path of the OpenAPI file inside the repository: no leading slash, no `..`. | Yak looks for `openapi.yml`, `openapi.yaml` and `openapi.json` in the root, `docs/` and `resources/` |
+| `base_path` | Put before the paths from the OpenAPI file. Starts with a slash. | The path of the first `servers` entry in the OpenAPI file, else empty |
+| `test_keys` | Up to 5 keys. The first is the default. | none |
+| `test_keys[].label` | What a person sees. At most 40 characters. Unique, and not `none`. Required. | none |
+| `test_keys[].command` | Runs in the sandbox and prints the key, nothing else. Required. | none |
+| `test_keys[].in` | Where the key goes in a request: `query`, `header` or `bearer`. Required. | none |
+| `test_keys[].name` | The query or header name: letters, digits, `_` and `-`, up to 64 characters. Required for `query` and `header`, not used for `bearer`. | none |
+
+A test key is made in the thread's sandbox, for data in that sandbox. Claude runs as the same user and can read it.
+
+Yak hides the key and its common encoded forms in answers and logs. This catches accidental repeats, not an app that transforms the key.
+
 ### Which preview.yml a preview uses
 
 Config normally comes from the default branch only, but previews are the exception:
