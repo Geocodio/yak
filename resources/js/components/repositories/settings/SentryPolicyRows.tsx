@@ -9,8 +9,6 @@ import type { RepositoryDetail } from '@/types/repositories';
 type Policy = RepositoryDetail['sentryPolicy'];
 type Patch = Partial<Policy>;
 
-const DAILY_LIMITS = [1, 2, 3, 5, 10, 20, 50];
-
 /** Saves some fields of the repository's own Sentry policy at once, and takes the old values back when it fails. */
 function usePolicy(slug: string, policy: Policy) {
     const { save, isSaving } = useInstantSave(slug);
@@ -43,13 +41,14 @@ export function SentryPolicyRows({
     const { current, change, isSaving } = usePolicy(slug, policy);
     const hasOwnThreshold = current.minimumLevel !== null || current.eventCount !== null || current.window !== null;
     const [isCustom, setIsCustom] = useState(hasOwnThreshold);
+    const [isCustomLimit, setIsCustomLimit] = useState(current.dailyLimit !== null);
 
     useEffect(() => setIsCustom(hasOwnThreshold), [hasOwnThreshold]);
+    useEffect(() => setIsCustomLimit(current.dailyLimit !== null), [current.dailyLimit]);
 
     const level = current.minimumLevel ?? defaults.minimumLevel;
     const eventCount = current.eventCount ?? defaults.eventCount;
     const window = current.window ?? defaults.window;
-    const limits = [...new Set([...DAILY_LIMITS, ...(current.dailyLimit !== null ? [current.dailyLimit] : [])])].sort((a, b) => a - b);
     const backlogDefault = defaults.includeBacklog ? 'work through' : 'skip';
 
     return (
@@ -100,15 +99,30 @@ export function SentryPolicyRows({
                 </div>
             </SettingRow>
             <SettingRow label="Threads per day" description="Issues over the limit wait for the next day, most frequent first.">
-                <div className="flex w-full min-w-[220px] flex-col gap-1.5">
-                    <Select
-                        className="w-full"
-                        aria-label="Threads per day"
-                        value={current.dailyLimit === null ? '' : String(current.dailyLimit)}
+                <div className="flex w-full min-w-[220px] flex-col gap-2" data-testid="sentry-daily-limit">
+                    <RadioGroup
+                        label="Daily limit"
+                        orientation="horizontal"
+                        value={isCustomLimit ? 'custom' : 'default'}
                         disabled={isSaving}
-                        options={[{ value: '', label: `Default (${defaults.dailyLimit})` }, ...limits.map((limit) => ({ value: String(limit), label: String(limit) }))]}
-                        onChange={(next) => change({ dailyLimit: next === null || next === '' ? null : Number(next) })}
+                        options={[
+                            { value: 'default', label: `Use default (${defaults.dailyLimit})` },
+                            { value: 'custom', label: 'Custom' },
+                        ]}
+                        onChange={(next) => {
+                            setIsCustomLimit(next === 'custom');
+
+                            if (next === 'default' && current.dailyLimit !== null) {
+                                change({ dailyLimit: null });
+                            }
+                        }}
                     />
+                    {isCustomLimit && (
+                        <div className="flex items-center gap-2 text-[12.5px] text-muted">
+                            <CountInput value={current.dailyLimit ?? defaults.dailyLimit} label="Threads per day" disabled={isSaving} onCommit={(next) => change({ dailyLimit: next })} />
+                            <span>per day</span>
+                        </div>
+                    )}
                     <p className="text-[12px] text-muted" data-testid="sentry-started-today">{startedToday} started today.</p>
                 </div>
             </SettingRow>

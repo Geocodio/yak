@@ -397,8 +397,10 @@ test.describe('the Sentry alerts and policy of a repository', () => {
     test('saves the daily limit and the backlog choice, and goes back to the default', async ({ yak, page }) => {
         await open(yak);
 
-        await page.getByRole('combobox', { name: 'Threads per day' }).click();
-        await page.getByRole('option', { name: '10' }).click();
+        const limit = page.getByTestId('sentry-daily-limit');
+        await limit.getByRole('radio', { name: 'Custom' }).click();
+        await limit.getByLabel('Threads per day').fill('10');
+        await limit.getByLabel('Threads per day').press('Enter');
         expect((await yak.waitForSent('PATCH', '/repos/acme/site')).body).toEqual({ sentry_policy: { dailyLimit: 10 } });
 
         await expect(page.getByRole('combobox', { name: 'Existing issues' })).toContainText('Default (work through)');
@@ -406,8 +408,7 @@ test.describe('the Sentry alerts and policy of a repository', () => {
         await page.getByRole('option', { name: 'Skip' }).click();
         expect((await yak.waitForSent('PATCH', '/repos/acme/site', 2)).body).toEqual({ sentry_policy: { includeBacklog: false } });
 
-        await page.getByRole('combobox', { name: 'Threads per day' }).click();
-        await page.getByRole('option', { name: 'Default (5)' }).click();
+        await limit.getByRole('radio', { name: 'Use default (5)' }).click();
         expect((await yak.waitForSent('PATCH', '/repos/acme/site', 3)).body).toEqual({ sentry_policy: { dailyLimit: null } });
     });
 
