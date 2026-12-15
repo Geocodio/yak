@@ -61,7 +61,7 @@ class PendingSteeringMessage extends Model
     /** A pull request comment on a thread: runs as a repository event turn. */
     public const string STARTS_AS_REPOSITORY_EVENT = 'repository_event';
 
-    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions', 'position', 'starts_as', 'note_set', 'decision'];
+    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions', 'position', 'starts_as', 'note_set', 'decision', 'joins_task_run_id'];
 
     /**
      * A waiting message shows in the thread page's list, so an open page reloads when one is queued, changed or removed.

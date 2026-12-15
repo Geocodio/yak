@@ -1,5 +1,6 @@
 import { Button } from '@geocodio/console-ui';
 import { EarlyWarningNotice, CandidateCombobox } from '@/components/shared/EarlyWarningNotice';
+import { RUN_KIND, useThreadRuns } from '@/components/threads/actions/threadActionRuns';
 import { decline, tag } from '@/routes/threads/co-owner';
 import type { EarlyWarningData } from '@/types/coOwner';
 import { useEarlyWarningCandidates } from './useEarlyWarningCandidates';
@@ -7,11 +8,13 @@ import { useEarlyWarningCandidates } from './useEarlyWarningCandidates';
 /** The early warning as the card above the composer, with the co-owner picker the requester answers it with. */
 export function EarlyWarningCard({ threadId, warning }: { threadId: string; warning: EarlyWarningData }) {
     const { state, reload } = useEarlyWarningCandidates(threadId);
+    const runs = useThreadRuns();
 
     return (
         <EarlyWarningNotice
             variant="card"
             draftThreadId={threadId}
+            runs={{ tag: runs[RUN_KIND.tag] ?? null, decline: runs[RUN_KIND.decline] ?? null }}
             warning={warning}
             routes={{ tag: tag.url(threadId), decline: decline.url(threadId) }}
             renderCandidates={({ disabled, onPick }) => {

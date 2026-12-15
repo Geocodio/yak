@@ -32,7 +32,7 @@ function apiInput(array $data = []): ApiRequestInput
 /** The waker answers every wake with this outcome, and counts them. */
 function wakerAnswers(PreviewWakeOutcome $outcome, ?Closure $whileWaking = null): void
 {
-    test()->mock(ThreadPreviewWaker::class)->shouldReceive('wake')->andReturnUsing(function (Thread $thread) use ($outcome, $whileWaking): PreviewWakeOutcome {
+    test()->mock(ThreadPreviewWaker::class)->shouldReceive('requestWake')->andReturnUsing(function (Thread $thread) use ($outcome, $whileWaking): PreviewWakeOutcome {
         $whileWaking?->__invoke($thread);
 
         return $outcome;

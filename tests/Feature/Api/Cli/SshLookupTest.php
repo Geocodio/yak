@@ -1,9 +1,12 @@
 <?php
 
+use App\Jobs\RefreshGitHubKeysJob;
 use App\Models\SshKey;
 use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Services\Ssh\SandboxSshAddress;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     config()->set('yak.ssh.jump_host', 'ssh.example.test');
@@ -92,4 +95,25 @@ it('hides a private thread from a second user and an admin like a missing one', 
 
 it('requires a device token', function () {
     $this->getJson('/api/cli/v1/threads/1/ssh', ['X-Yak-Protocol' => '1'])->assertUnauthorized();
+});
+
+it('never waits on GitHub for the keys: it queues the refresh and answers from the keys on file', function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+    $thread = Thread::factory()->paused()->create();
+
+    sshLookup($thread->id)->assertStatus(409)->assertJsonPath('error', 'no_ssh_key');
+    SshKey::factory()->forUser($this->user)->create();
+    sshLookup($thread->id)->assertOk();
+
+    Queue::assertPushed(RefreshGitHubKeysJob::class, fn (RefreshGitHubKeysJob $job): bool => $job->userId === $this->user->id);
+});
+
+it('says the keys are still being read while the first GitHub read is queued', function () {
+    Queue::fake();
+    $this->user->forceFill(['github_id' => 4242])->save();
+
+    sshLookup(Thread::factory()->paused()->create()->id)->assertStatus(409)
+        ->assertJsonPath('error', 'no_ssh_key')
+        ->assertJsonPath('message', 'Yak is still reading your keys from GitHub. Run yak ssh again in a few seconds.');
 });

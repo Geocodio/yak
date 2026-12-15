@@ -54,6 +54,7 @@ export type PrReviewFilters = {
 
 export type PrReviewForPrSummary = {
     repoSlug: string;
+    repositoryId: number | null;
     number: number;
     title: string;
     url: string;

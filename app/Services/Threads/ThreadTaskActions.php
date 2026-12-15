@@ -40,6 +40,34 @@ final class ThreadTaskActions
         private readonly RequestReReview $requestReReview,
     ) {}
 
+    /**
+     * The refusals of {@see retry()} that need no GitHub call, so a request can answer them before it queues the work.
+     */
+    public function guardRetry(Thread $thread): void
+    {
+        $isClosedLegacy = $thread->is_legacy && ! $thread->isOpen();
+
+        if ($isClosedLegacy || ThreadTasks::head($thread) === null) {
+            throw self::nothingTo('retry');
+        }
+
+        $this->requireOpenWithRepository($thread);
+    }
+
+    /**
+     * The refusals of {@see requestReview()} that need no GitHub call.
+     */
+    public function guardRequestReview(Thread $thread): void
+    {
+        $task = ThreadTasks::pullRequestTask($thread);
+
+        if ($task === null || blank($task->pr_url)) {
+            throw self::nothingTo('review');
+        }
+
+        $this->requireOpenWithRepository($thread);
+    }
+
     public function retry(Thread $thread, bool $isTimeBounded = false): TaskActionOutcome
     {
         $isClosedLegacy = $thread->is_legacy && ! $thread->isOpen();

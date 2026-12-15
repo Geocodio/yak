@@ -4,9 +4,9 @@ import { SectionIntro } from '@/components/repositories/settings/SettingsCard';
 import { AppLayout } from '@/layouts/AppLayout';
 import { RepositorySettingsLayout } from '@/layouts/RepositorySettingsLayout';
 import { useRouterAction } from '@/lib/useRouterAction';
-import { useRetained } from '@/lib/useRetained';
 import repos from '@/routes/repos';
 import type { PageProps } from '@/types/shared';
+import type { ActionRun, Fetched } from '@/types/async';
 import type { YakConfig } from '@/types/repositories';
 import type { RepositorySettingsHeader } from '@/types/repositorySettings';
 
@@ -15,15 +15,16 @@ type Props = PageProps<{
     repository: { slug: string; name: string; isActive: boolean };
     canDelete: boolean;
     deleteBlockedReason: string | null;
-    yakConfig?: YakConfig;
+    yakConfig: Fetched<YakConfig>;
+    actionRuns?: Record<string, ActionRun>;
 }>;
 
-export default function Danger({ header, repository, canDelete, deleteBlockedReason, yakConfig: loadedYakConfig }: Props) {
-    const yakConfig = useRetained(`yak-config:${header.slug}`, loadedYakConfig);
+export default function Danger({ header, repository, canDelete, deleteBlockedReason, yakConfig: fetchedYakConfig, actionRuns }: Props) {
+    const yakConfig = fetchedYakConfig.data ?? undefined;
     const action = useRouterAction();
 
     return (
-        <RepositorySettingsLayout header={header} yakConfig={yakConfig} active="danger">
+        <RepositorySettingsLayout header={header} yakConfig={fetchedYakConfig} actionRuns={actionRuns} active="danger">
             <SectionIntro title="Danger zone" />
             <DangerZone
                 slug={repository.slug}

@@ -3,10 +3,14 @@
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Enums\TaskMode;
 use App\Jobs\Deployments\RebuildRepositoryDeploymentsJob;
+use App\Jobs\Repositories\ReviewOpenPullRequestsJob;
+use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
@@ -52,8 +56,21 @@ test('rerun setup redirects to the new task', function () {
         ->assertRedirect(route('repos.runs.show', [$repo, YakTask::where('repo', 'redirect-test')->first()]));
 });
 
+test('review open prs answers at once and queues the job without calling GitHub', function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+    $repo = Repository::factory()->create(['slug' => 'acme/api']);
+
+    $this->from('/origin')->post(route('repos.review-open-prs', $repo))->assertRedirect('/origin');
+    $this->post(route('repos.review-open-prs', $repo));
+
+    Queue::assertPushed(ReviewOpenPullRequestsJob::class, 1);
+    Http::assertNothingSent();
+    expect(ActionRun::where('kind', 'review-open-prs')->value('status'))->toBe('pending');
+});
+
 test('review open prs enqueues retroactive review tasks', function () {
-    Bus::fake();
+    Bus::fake()->except(ReviewOpenPullRequestsJob::class);
     $repo = Repository::factory()->create(['slug' => 'acme/api']);
 
     $github = mock(GitHubAppService::class);
@@ -66,6 +83,21 @@ test('review open prs enqueues retroactive review tasks', function () {
     $this->from('/origin')->post(route('repos.review-open-prs', $repo))->assertRedirect('/origin');
 
     expect(YakTask::where('mode', TaskMode::Review)->count())->toBe(1);
+});
+
+test('review open prs fails the run when GitHub cannot list the pull requests', function () {
+    Bus::fake()->except(ReviewOpenPullRequestsJob::class);
+    $repo = Repository::factory()->create(['slug' => 'acme/api']);
+    $github = mock(GitHubAppService::class);
+    $github->shouldReceive('appBotLogin')->andReturn('yak-bot[bot]');
+    $github->shouldReceive('listOpenPullRequests')->andThrow(new RuntimeException('boom'));
+    app()->instance(GitHubAppService::class, $github);
+    Exceptions::fake();
+
+    $this->post(route('repos.review-open-prs', $repo));
+
+    $run = ActionRun::where('kind', 'review-open-prs')->firstOrFail();
+    expect($run->status)->toBe('failed')->and($run->message)->toBe('Could not list open pull requests on GitHub. Try again.');
 });
 
 test('rebuild deployments dispatches the bulk rebuild job', function () {
@@ -108,18 +140,17 @@ function alreadyReviewing(int $number): void
 }
 
 test('review open prs says what happened for each case', function (array $pulls, array $alreadyReviewing, string $message, bool $hasLink) {
-    Bus::fake();
+    Bus::fake()->except(ReviewOpenPullRequestsJob::class);
     $repo = Repository::factory()->create(['slug' => 'acme/planner', 'github_full_name' => 'Acme/planner']);
     fakeOpenPulls($pulls);
     array_map(alreadyReviewing(...), $alreadyReviewing);
 
-    $response = $this->post(route('repos.review-open-prs', $repo))->assertSessionHas('success', $message);
+    $this->post(route('repos.review-open-prs', $repo));
 
-    if ($hasLink) {
-        $response->assertSessionHas('flashLink', ['label' => 'See reviews in progress', 'href' => route('pr-reviews', ['repo' => 'acme/planner'])]);
-    } else {
-        $response->assertSessionMissing('flashLink');
-    }
+    $run = ActionRun::where('kind', 'review-open-prs')->firstOrFail();
+    expect($run->status)->toBe('done')
+        ->and($run->result['message'])->toBe($message)
+        ->and($run->result['link'])->toBe($hasLink ? ['label' => 'See reviews in progress', 'href' => route('pr-reviews', ['repo' => 'acme/planner'])] : null);
 })->with([
     'only already reviewing' => [[['number' => 1]], [1], '1 open PR is already being reviewed. Nothing new to queue.', true],
     'several already reviewing' => [[['number' => 1], ['number' => 2]], [1, 2], '2 open PRs are already being reviewed. Nothing new to queue.', true],

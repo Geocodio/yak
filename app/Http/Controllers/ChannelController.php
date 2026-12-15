@@ -3,11 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Channels\ChannelRegistry;
-use App\Services\HealthCheck\HealthResult;
-use App\Services\HealthCheck\HealthStatus;
-use App\Services\HealthCheck\Registry;
+use App\Services\HealthCheck\HealthResults;
+use App\Services\Remote\RemoteAudience;
 use App\Support\Docs;
-use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -78,33 +76,27 @@ class ChannelController extends Controller
     }
 
     /**
-     * @return list<array{name: string, slug: string, status: string, statusLabel: string, message: ?string, description: string, docsUrl: string, enabled: bool, required: bool, address: ?string}>
+     * @return list<array{name: string, slug: string, isChecking: bool, isStale: bool, status: string, statusLabel: string, message: ?string, description: string, docsUrl: string, enabled: bool, required: bool, address: ?string}>
      */
     private function channels(): array
     {
-        $registry = app(Registry::class);
         $channels = app(ChannelRegistry::class);
 
-        return array_values(array_map(function (array $meta) use ($registry, $channels): array {
+        return array_values(array_map(function (array $meta) use ($channels): array {
             $enabled = $channels->for($meta['slug'])?->enabled() ?? false;
-            $result = null;
+            $fetched = $enabled ? HealthResults::one($meta['health_check_id'], RemoteAudience::forUser((int) auth()->id(), ['channels'])) : null;
+            $result = $fetched['data'] ?? null;
 
-            if ($enabled) {
-                $result = Cache::remember(
-                    "health:check:{$meta['health_check_id']}",
-                    60,
-                    fn () => $registry->get($meta['health_check_id'])->run(),
-                );
-            }
-
-            [$status, $statusLabel] = $this->statusFor($meta, $enabled, $result);
+            [$status, $statusLabel] = $this->statusFor($meta, $enabled, $result, $fetched['state'] ?? null);
 
             return [
                 'name' => $meta['name'],
                 'slug' => $meta['slug'],
                 'status' => $status,
                 'statusLabel' => $statusLabel,
-                'message' => $result?->detail,
+                'message' => $result['message'] ?? null,
+                'isChecking' => ($fetched['state'] ?? null) === 'loading',
+                'isStale' => ($fetched['state'] ?? null) === 'unreachable',
                 'description' => $meta['description'],
                 'docsUrl' => Docs::url($meta['docs_anchor']),
                 'enabled' => $enabled,
@@ -116,23 +108,28 @@ class ChannelController extends Controller
 
     /**
      * @param  array{required: bool}  $meta
+     * @param  array{status: string}|null  $result
      * @return array{0: string, 1: string}
      */
-    private function statusFor(array $meta, bool $enabled, ?HealthResult $result): array
+    private function statusFor(array $meta, bool $enabled, ?array $result, ?string $state): array
     {
         if (! $enabled) {
             return $meta['required'] ? ['warn', 'Required'] : ['idle', 'Not connected'];
         }
 
         if ($result === null) {
-            return ['ok', 'Connected'];
+            return match ($state) {
+                'loading' => ['idle', 'Checking'],
+                'unreachable' => ['warn', 'Not checked'],
+                default => ['ok', 'Connected'],
+            };
         }
 
-        return match ($result->status) {
-            HealthStatus::Ok => ['ok', 'Ok'],
-            HealthStatus::Warn => ['warn', 'Warn'],
-            HealthStatus::Error => ['fail', 'Error'],
-            HealthStatus::NotConnected => ['idle', 'Not connected'],
+        return match ($result['status']) {
+            'ok' => ['ok', 'Ok'],
+            'warn' => ['warn', 'Warn'],
+            'fail' => ['fail', 'Error'],
+            default => ['idle', 'Not connected'],
         };
     }
 }

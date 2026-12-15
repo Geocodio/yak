@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 4,
@@ -178,7 +179,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "odio-non-non-fuga-ea",
+            "name": "est-aut-aut",
             "title": "Group the deal board",
             "repo": "acme/app",
             "kind": "general",
@@ -202,8 +203,8 @@
             "sharedWorkStartedAt": "2026-03-02T09:30:31+00:00",
             "preview": {
                 "state": "starting_dev_server",
-                "url": "https://t-nbjxsmaisd.yak.example.com/",
-                "host": "t-nbjxsmaisd.yak.example.com",
+                "url": "https://t-3lwxdydzid.yak.example.com/",
+                "host": "t-3lwxdydzid.yak.example.com",
                 "repoLabel": "acme/app",
                 "canRestore": false,
                 "safariFallback": true,
@@ -212,13 +213,13 @@
                         "threadId": "thread01",
                         "title": "Group the deal board",
                         "kind": "general",
-                        "url": "https://t-nbjxsmaisd.yak.example.com/",
+                        "url": "https://t-3lwxdydzid.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-nbjxsmaisd.yak.example.com/",
+                                "url": "https://t-3lwxdydzid.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true
                             }
@@ -229,20 +230,20 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "apps": [
+                    {
+                        "name": "default",
+                        "url": "https://t-3lwxdydzid.yak.example.com/",
+                        "path": "/",
+                        "isDefault": true
+                    }
+                ],
                 "setup": {
                     "intent": null,
                     "isRunning": false,
                     "endedWithoutManifest": false
                 },
-                "teleportCommand": null,
-                "apps": [
-                    {
-                        "name": "default",
-                        "url": "https://t-cn4aa2lnx8.yak.example.com/",
-                        "path": "/",
-                        "isDefault": true
-                    }
-                ]
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -302,8 +303,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "66be8ffc-3305-4a31-85a3-83b0a83dc88b",
-                "text": "Natus sed dolores veniam aut.",
+                "uuid": "892b0d42-57fd-4899-8f08-94fe25d05ae8",
+                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
                 "via": {
@@ -332,7 +333,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Natus sed dolores veniam aut.</p>\n",
+                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             },
@@ -343,7 +344,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "69429d95-a0f0-4354-b1a5-00d8b8f63a9a",
+                "uuid": "be63eff6-0f9e-4f8f-9027-d8a0e779c448",
                 "text": "Group the board by owner",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -364,10 +365,10 @@
                 "state": "read",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "bf20f607-1a31-496f-917e-3d561522e5ed",
+                "sendKey": "8ce2f3ab-4a0b-4be7-b883-9aa091f21b77",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
-                "readAfterSequence": 11,
+                "readAfterSequence": 16,
                 "bodyHtml": "<p>Group the board by owner</p>\n",
                 "attachments": [],
                 "attachmentIds": []
@@ -382,7 +383,7 @@
                     "id": 1,
                     "role": "both"
                 },
-                "uuid": "15f9194b-d60a-48fb-96d8-6a4187ca16ca",
+                "uuid": "fb9105e3-b722-4722-be63-458c6ee96f4c",
                 "text": "Group the board by owner",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -406,7 +407,7 @@
                 "sendKey": null,
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
-                "readAfterSequence": 29,
+                "readAfterSequence": 34,
                 "bodyHtml": "<p>Group the board by owner</p>\n",
                 "attachments": [],
                 "attachmentIds": []
@@ -421,7 +422,7 @@
                     "id": 1,
                     "role": "pick"
                 },
-                "uuid": "5df6547e-3556-4ec1-bdd2-037411b62e15",
+                "uuid": "8266f4b3-0cb3-4789-978e-616d5519df64",
                 "text": "Use variant B for board.html",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -457,14 +458,14 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9R21J20MHKHKMNVT7PCSH9B",
+                "id": "01M9X8V5H7Y3FB42RVKDMVT3YM",
                 "name": "board.html",
                 "kind": "report",
                 "sizeBytes": 2289,
-                "url": "/files/01M9R21J20MHKHKMNVT7PCSH9B",
+                "url": "/files/01M9X8V5H7Y3FB42RVKDMVT3YM",
                 "sharedWithTeam": false,
-                "anchorSequence": 11,
-                "createdAt": "2026-12-13T15:58:46+00:00",
+                "anchorSequence": 16,
+                "createdAt": "2026-12-15T16:33:49+00:00",
                 "updatedAt": null,
                 "keptFromVersion": 1,
                 "askedBy": [],
@@ -472,14 +473,14 @@
                 "versions": []
             },
             {
-                "id": "01M9R21J8DDE7P2EB2MAKYBKD4",
+                "id": "01M9X8V5RXZ8RNSXGNS7ZWMM32",
                 "name": "board.variant-a.html",
                 "kind": "report",
                 "sizeBytes": 2289,
-                "url": "/files/01M9R21J8DDE7P2EB2MAKYBKD4",
+                "url": "/files/01M9X8V5RXZ8RNSXGNS7ZWMM32",
                 "sharedWithTeam": false,
-                "anchorSequence": 27,
-                "createdAt": "2026-12-13T15:58:46+00:00",
+                "anchorSequence": 32,
+                "createdAt": "2026-12-15T16:33:49+00:00",
                 "updatedAt": null,
                 "keptFromVersion": 1,
                 "askedBy": [
@@ -521,14 +522,14 @@
                 "versions": []
             },
             {
-                "id": "01M9R21J9E40AVGT96PNJB9A5P",
+                "id": "01M9X8V5T0QGRXPTX332B5KXSC",
                 "name": "board.variant-b.html",
                 "kind": "report",
                 "sizeBytes": 2289,
-                "url": "/files/01M9R21J9E40AVGT96PNJB9A5P",
+                "url": "/files/01M9X8V5T0QGRXPTX332B5KXSC",
                 "sharedWithTeam": false,
-                "anchorSequence": 27,
-                "createdAt": "2026-12-13T15:58:46+00:00",
+                "anchorSequence": 32,
+                "createdAt": "2026-12-15T16:33:49+00:00",
                 "updatedAt": null,
                 "keptFromVersion": 1,
                 "askedBy": [
@@ -724,10 +725,23 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": {
+            "send_message:2": {
+                "id": 1,
+                "kind": "send_message:2",
+                "status": "done",
+                "message": null,
+                "result": {
+                    "turnState": "running"
+                },
+                "startedAt": "2026-03-02T09:30:31+00:00",
+                "finishedAt": "2026-03-02T09:30:31+00:00"
+            }
+        },
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-66be8ffc-3305-4a31-85a3-83b0a83dc88b"
+            "task0001": "message-892b0d42-57fd-4899-8f08-94fe25d05ae8"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -735,7 +749,7 @@
         "runs": [
             {
                 "runId": "1",
-                "afterSequence": 9,
+                "afterSequence": 14,
                 "durationSeconds": 31,
                 "stepCount": 0,
                 "isRetry": false,
@@ -757,7 +771,7 @@
             },
             {
                 "runId": "2",
-                "afterSequence": 27,
+                "afterSequence": 32,
                 "durationSeconds": 31,
                 "stepCount": 0,
                 "isRetry": false,
@@ -779,7 +793,7 @@
             },
             {
                 "runId": "3",
-                "afterSequence": 43,
+                "afterSequence": 48,
                 "durationSeconds": 31,
                 "stepCount": 0,
                 "isRetry": false,
@@ -816,7 +830,7 @@
                         "colour": 1
                     },
                     "text": "asked. Yak: “Renamed it.”",
-                    "sequence": 9
+                    "sequence": 14
                 },
                 {
                     "kind": "request",
@@ -830,7 +844,7 @@
                         "colour": 2
                     },
                     "text": "asked for “Group the board by owner”. Yak: “Raised a decision.”",
-                    "sequence": 27
+                    "sequence": 32
                 },
                 {
                     "kind": "request",
@@ -844,7 +858,7 @@
                         "colour": 2
                     },
                     "text": "asked. Yak: “Built both.”",
-                    "sequence": 43
+                    "sequence": 48
                 },
                 {
                     "kind": "decision",
@@ -858,7 +872,7 @@
                         "colour": null
                     },
                     "text": "picked B.",
-                    "sequence": 37
+                    "sequence": 42
                 }
             ],
             "hasEarlier": false
@@ -890,6 +904,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -900,9 +915,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -946,7 +962,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "66be8ffc-3305-4a31-85a3-83b0a83dc88b",
+                        "uuid": "892b0d42-57fd-4899-8f08-94fe25d05ae8",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -1007,7 +1023,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "66be8ffc-3305-4a31-85a3-83b0a83dc88b",
+                        "uuid": "892b0d42-57fd-4899-8f08-94fe25d05ae8",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -1028,6 +1044,76 @@
                 },
                 {
                     "sequence": 10,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "32db53c9bd35"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 11,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "e9ebebcd07d2"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 12,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "261534d1bade"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 13,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "0fd7542a8a35"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 14,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "bb62f91f927d"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 15,
                     "type": "turn",
                     "data": {
                         "turnId": 2,
@@ -1036,16 +1122,16 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 11,
+                    "sequence": 16,
                     "type": "message.state",
                     "data": {
-                        "uuid": "69429d95-a0f0-4354-b1a5-00d8b8f63a9a",
+                        "uuid": "be63eff6-0f9e-4f8f-9027-d8a0e779c448",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 12,
+                    "sequence": 17,
                     "type": "decision",
                     "data": {
                         "id": 1,
@@ -1060,7 +1146,7 @@
                                 "avatarUrl": null,
                                 "colour": 1
                             },
-                            "text": "Natus sed dolores veniam aut.",
+                            "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                             "isDone": true,
                             "version": 1
                         },
@@ -1078,7 +1164,7 @@
                         "reason": "Both change the board.",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9R21J20MHKHKMNVT7PCSH9B",
+                            "artifactId": "01M9X8V5H7Y3FB42RVKDMVT3YM",
                             "fileName": "board.html"
                         },
                         "variants": {
@@ -1101,7 +1187,7 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 13,
+                    "sequence": 18,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -1110,12 +1196,12 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "58e430116f4e"
+                        "showKey": "56df945c6ad5"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 14,
+                    "sequence": 19,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -1124,12 +1210,12 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "58e430116f4e"
+                        "showKey": "56df945c6ad5"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 15,
+                    "sequence": 20,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -1138,12 +1224,12 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "58e430116f4e"
+                        "showKey": "56df945c6ad5"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 16,
+                    "sequence": 21,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -1152,12 +1238,12 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "58e430116f4e"
+                        "showKey": "56df945c6ad5"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 17,
+                    "sequence": 22,
                     "type": "entry",
                     "data": {
                         "role": "result",
@@ -1172,13 +1258,13 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 18,
+                    "sequence": 23,
                     "type": "diff.updated",
                     "data": [],
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 },
                 {
-                    "sequence": 19,
+                    "sequence": 24,
                     "type": "turn",
                     "data": {
                         "turnId": 2,
@@ -1187,22 +1273,22 @@
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 },
                 {
-                    "sequence": 20,
+                    "sequence": 25,
                     "type": "message.state",
                     "data": {
-                        "uuid": "69429d95-a0f0-4354-b1a5-00d8b8f63a9a",
+                        "uuid": "be63eff6-0f9e-4f8f-9027-d8a0e779c448",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 },
                 {
-                    "sequence": 21,
+                    "sequence": 26,
                     "type": "diff.updated",
                     "data": [],
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 },
                 {
-                    "sequence": 22,
+                    "sequence": 27,
                     "type": "decision",
                     "data": {
                         "id": 1,
@@ -1217,7 +1303,7 @@
                                 "avatarUrl": null,
                                 "colour": 1
                             },
-                            "text": "Natus sed dolores veniam aut.",
+                            "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                             "isDone": true,
                             "version": 1
                         },
@@ -1235,7 +1321,7 @@
                         "reason": "Both change the board.",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9R21J20MHKHKMNVT7PCSH9B",
+                            "artifactId": "01M9X8V5H7Y3FB42RVKDMVT3YM",
                             "fileName": "board.html"
                         },
                         "variants": {
@@ -1265,7 +1351,7 @@
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 },
                 {
-                    "sequence": 23,
+                    "sequence": 28,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -1274,12 +1360,12 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "58e430116f4e"
+                        "showKey": "56df945c6ad5"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 },
                 {
-                    "sequence": 24,
+                    "sequence": 29,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -1288,12 +1374,12 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "58e430116f4e"
+                        "showKey": "56df945c6ad5"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 },
                 {
-                    "sequence": 25,
+                    "sequence": 30,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -1302,12 +1388,12 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "58e430116f4e"
+                        "showKey": "56df945c6ad5"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 },
                 {
-                    "sequence": 26,
+                    "sequence": 31,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -1316,12 +1402,12 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "9bd4b6d5917c"
+                        "showKey": "fabb82ff83df"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 },
                 {
-                    "sequence": 27,
+                    "sequence": 32,
                     "type": "action",
                     "data": {
                         "kind": "queue.started",
@@ -1340,7 +1426,7 @@
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 },
                 {
-                    "sequence": 28,
+                    "sequence": 33,
                     "type": "turn",
                     "data": {
                         "turnId": 3,
@@ -1349,25 +1435,25 @@
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 },
                 {
-                    "sequence": 29,
+                    "sequence": 34,
                     "type": "message.state",
                     "data": {
-                        "uuid": "15f9194b-d60a-48fb-96d8-6a4187ca16ca",
+                        "uuid": "fb9105e3-b722-4722-be63-458c6ee96f4c",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 },
                 {
-                    "sequence": 30,
+                    "sequence": 35,
                     "type": "message.state",
                     "data": {
-                        "uuid": "0a65a5d0-93b9-4466-8b40-53e9181449ad",
+                        "uuid": "6eb36f44-9e91-4a64-a587-6bbd1fb89d35",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 },
                 {
-                    "sequence": 31,
+                    "sequence": 36,
                     "type": "entry",
                     "data": {
                         "role": "result",
@@ -1382,13 +1468,13 @@
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 },
                 {
-                    "sequence": 32,
+                    "sequence": 37,
                     "type": "diff.updated",
                     "data": [],
                     "createdAt": "2026-03-02T09:31:33+00:00"
                 },
                 {
-                    "sequence": 33,
+                    "sequence": 38,
                     "type": "turn",
                     "data": {
                         "turnId": 3,
@@ -1397,31 +1483,31 @@
                     "createdAt": "2026-03-02T09:31:33+00:00"
                 },
                 {
-                    "sequence": 34,
+                    "sequence": 39,
                     "type": "message.state",
                     "data": {
-                        "uuid": "15f9194b-d60a-48fb-96d8-6a4187ca16ca",
+                        "uuid": "fb9105e3-b722-4722-be63-458c6ee96f4c",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:33+00:00"
                 },
                 {
-                    "sequence": 35,
+                    "sequence": 40,
                     "type": "message.state",
                     "data": {
-                        "uuid": "0a65a5d0-93b9-4466-8b40-53e9181449ad",
+                        "uuid": "6eb36f44-9e91-4a64-a587-6bbd1fb89d35",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:33+00:00"
                 },
                 {
-                    "sequence": 36,
+                    "sequence": 41,
                     "type": "diff.updated",
                     "data": [],
                     "createdAt": "2026-03-02T09:31:33+00:00"
                 },
                 {
-                    "sequence": 37,
+                    "sequence": 42,
                     "type": "decision",
                     "data": {
                         "id": 1,
@@ -1436,7 +1522,7 @@
                                 "avatarUrl": null,
                                 "colour": 1
                             },
-                            "text": "Natus sed dolores veniam aut.",
+                            "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                             "isDone": true,
                             "version": 1
                         },
@@ -1454,7 +1540,7 @@
                         "reason": "Both change the board.",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9R21J20MHKHKMNVT7PCSH9B",
+                            "artifactId": "01M9X8V5H7Y3FB42RVKDMVT3YM",
                             "fileName": "board.html"
                         },
                         "variants": {
@@ -1491,77 +1577,77 @@
                     "createdAt": "2026-03-02T09:31:33+00:00"
                 },
                 {
-                    "sequence": 38,
-                    "type": "thread",
-                    "data": {
-                        "status": "open",
-                        "sandboxState": "running",
-                        "runnerState": "idle",
-                        "blockedReason": null,
-                        "pullRequestOpening": null,
-                        "ownerSide": "yak",
-                        "showKey": "68d15e67f359"
-                    },
-                    "createdAt": "2026-03-02T09:31:33+00:00"
-                },
-                {
-                    "sequence": 39,
-                    "type": "thread",
-                    "data": {
-                        "status": "open",
-                        "sandboxState": "running",
-                        "runnerState": "idle",
-                        "blockedReason": null,
-                        "pullRequestOpening": null,
-                        "ownerSide": "yak",
-                        "showKey": "68d15e67f359"
-                    },
-                    "createdAt": "2026-03-02T09:31:33+00:00"
-                },
-                {
-                    "sequence": 40,
-                    "type": "thread",
-                    "data": {
-                        "status": "open",
-                        "sandboxState": "running",
-                        "runnerState": "idle",
-                        "blockedReason": null,
-                        "pullRequestOpening": null,
-                        "ownerSide": "yak",
-                        "showKey": "68d15e67f359"
-                    },
-                    "createdAt": "2026-03-02T09:31:33+00:00"
-                },
-                {
-                    "sequence": 41,
-                    "type": "thread",
-                    "data": {
-                        "status": "open",
-                        "sandboxState": "running",
-                        "runnerState": "idle",
-                        "blockedReason": null,
-                        "pullRequestOpening": null,
-                        "ownerSide": "yak",
-                        "showKey": "68d15e67f359"
-                    },
-                    "createdAt": "2026-03-02T09:31:33+00:00"
-                },
-                {
-                    "sequence": 42,
-                    "type": "thread",
-                    "data": {
-                        "status": "open",
-                        "sandboxState": "running",
-                        "runnerState": "idle",
-                        "blockedReason": null,
-                        "pullRequestOpening": null,
-                        "ownerSide": "yak",
-                        "showKey": "b8cd023e5323"
-                    },
-                    "createdAt": "2026-03-02T09:31:33+00:00"
-                },
-                {
                     "sequence": 43,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "2a66ffc1da88"
+                    },
+                    "createdAt": "2026-03-02T09:31:33+00:00"
+                },
+                {
+                    "sequence": 44,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "2a66ffc1da88"
+                    },
+                    "createdAt": "2026-03-02T09:31:33+00:00"
+                },
+                {
+                    "sequence": 45,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "2a66ffc1da88"
+                    },
+                    "createdAt": "2026-03-02T09:31:33+00:00"
+                },
+                {
+                    "sequence": 46,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "2a66ffc1da88"
+                    },
+                    "createdAt": "2026-03-02T09:31:33+00:00"
+                },
+                {
+                    "sequence": 47,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "ea2c5acdbb46"
+                    },
+                    "createdAt": "2026-03-02T09:31:33+00:00"
+                },
+                {
+                    "sequence": 48,
                     "type": "action",
                     "data": {
                         "kind": "queue.started",
@@ -1580,7 +1666,7 @@
                     "createdAt": "2026-03-02T09:31:33+00:00"
                 }
             ],
-            "latestSequence": 43,
+            "latestSequence": 48,
             "source": "database"
         },
         "/threads/thread01/environment": {

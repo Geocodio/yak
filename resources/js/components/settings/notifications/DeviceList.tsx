@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { Badge, Button, ConfirmDialog, Toggle } from '@geocodio/console-ui';
 import { Bell, Monitor, Smartphone, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { useUserActionRuns } from '@/components/async/useUserActionRuns';
 import { Card } from '@/components/accounts/AccountsSection';
 import { destroy, test, update } from '@/routes/settings/notifications/devices';
 import type { PushDevice } from '@/types/notifications';
@@ -21,20 +22,13 @@ function lastUsed(device: PushDevice): string {
     return `Last push ${minutes < 60 ? formatter.format(-Math.max(minutes, 0), 'minute') : minutes < 1440 ? formatter.format(-Math.round(minutes / 60), 'hour') : formatter.format(-Math.round(minutes / 1440), 'day')}`;
 }
 
-type TestState = 'sending' | 'sent' | 'failed';
-
 export function DeviceList({ devices }: { devices: PushDevice[] }) {
     const [removing, setRemoving] = useState<PushDevice | null>(null);
     const [isBusy, setIsBusy] = useState(false);
-    const [results, setResults] = useState<Record<number, TestState>>({});
+    const { runOf } = useUserActionRuns(['devices']);
 
     const sendTest = (device: PushDevice) => {
-        setResults((current) => ({ ...current, [device.id]: 'sending' }));
-        router.post(test.url(device.id), {}, {
-            preserveScroll: true,
-            onSuccess: () => setResults((current) => ({ ...current, [device.id]: 'sent' })),
-            onError: () => setResults((current) => ({ ...current, [device.id]: 'failed' })),
-        });
+        router.post(test.url(device.id), {}, { preserveScroll: true });
     };
 
     const confirmRemove = () => {
@@ -50,8 +44,9 @@ export function DeviceList({ devices }: { devices: PushDevice[] }) {
         <>
             <Card className="divide-y divide-hair" data-testid="push-device-list">
                 {devices.map((device) => {
-                    const result = results[device.id];
-                    const note = device.lastError !== null ? 'Last push failed' : result === 'sending' ? 'Sending test...' : result === 'sent' ? 'Test sent' : result === 'failed' ? 'Test failed' : null;
+                    const run = runOf(`push.test:${device.id}`);
+                    const result = run?.status === 'pending' ? 'sending' : run?.status === 'done' ? 'sent' : run?.status === 'failed' ? 'failed' : undefined;
+                    const note = result === 'sending' ? 'Sending test...' : result === 'sent' ? 'Test sent' : result === 'failed' ? 'Test failed' : device.lastError !== null ? 'Last push failed' : null;
 
                     return (
                         <div key={device.id} className="flex flex-wrap items-center gap-3 px-4 py-3" data-testid="push-device-row">

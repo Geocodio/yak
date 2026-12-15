@@ -9,6 +9,7 @@ use App\Jobs\HandlePullRequestSummonJob;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\Threads\StartRepositoryTurnJob;
 use App\Jobs\TriageReviewJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\FollowUpPendingComment;
 use App\Models\GitHubInstallationToken;
 use App\Models\PendingSteeringMessage;
@@ -41,7 +42,8 @@ beforeEach(function () {
     GitHubInstallationToken::create(['installation_id' => 99, 'token' => 't', 'expires_at' => now()->addHour()]);
     (new ChannelServiceProvider(app()))->boot();
 
-    Queue::fake();
+    // The webhook only acknowledges; ProcessWebhookJob runs the handler, so it stays real while the jobs it queues are faked.
+    Queue::fake()->except(ProcessWebhookJob::class);
     Repository::factory()->create(['slug' => 'acme-api', 'github_full_name' => 'acme/api', 'is_active' => true]);
 
     $this->owner = User::factory()->create(['github_id' => 1001, 'github_login' => 'Sam']);
@@ -359,7 +361,7 @@ it('starts a thread turn when another person clearly asks for a change', functio
 it('sends a comment to the guest thread when the PR thread is private and the commenter cannot see it', function () {
     [$thread] = yakOwnedPullRequest($this->owner, ['visibility' => 'private']);
 
-    postAnswerComment('/yak what does this do?', 1002, 'riley')->assertOk()->assertJsonPath('summon', true);
+    postAnswerComment('/yak what does this do?', 1002, 'riley')->assertOk();
 
     Queue::assertPushed(HandlePullRequestSummonJob::class, fn ($job): bool => $job->summonerLogin === 'riley');
     expect(FollowUpPendingComment::count())->toBe(0)
@@ -481,7 +483,7 @@ it('ignores a review on a private thread repo from someone who may not start Yak
     $this->postJson('/webhooks/github', $payload, [
         'X-GitHub-Event' => 'pull_request_review',
         'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), 'secret'),
-    ])->assertOk()->assertJsonPath('skipped', 'reviewer is not allowed to start yak');
+    ])->assertOk();
 
     Queue::assertNotPushed(HandlePullRequestSummonJob::class);
 });

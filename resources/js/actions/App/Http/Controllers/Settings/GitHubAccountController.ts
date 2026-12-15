@@ -89,7 +89,7 @@ callback.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\GitHubAccountController::disconnect
-* @see app/Http/Controllers/Settings/GitHubAccountController.php:84
+* @see app/Http/Controllers/Settings/GitHubAccountController.php:68
 * @route '/settings/github'
 */
 export const disconnect = (options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -104,7 +104,7 @@ disconnect.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\GitHubAccountController::disconnect
-* @see app/Http/Controllers/Settings/GitHubAccountController.php:84
+* @see app/Http/Controllers/Settings/GitHubAccountController.php:68
 * @route '/settings/github'
 */
 disconnect.url = (options?: RouteQueryOptions) => {
@@ -113,7 +113,7 @@ disconnect.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\GitHubAccountController::disconnect
-* @see app/Http/Controllers/Settings/GitHubAccountController.php:84
+* @see app/Http/Controllers/Settings/GitHubAccountController.php:68
 * @route '/settings/github'
 */
 disconnect.delete = (options?: RouteQueryOptions): RouteDefinition<'delete'> => ({

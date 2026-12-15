@@ -1,27 +1,23 @@
 import { router } from '@inertiajs/react';
 import { IconButton, StatusPill } from '@geocodio/console-ui';
-import { HelpCircle, Loader2, RotateCw } from 'lucide-react';
+import { HelpCircle, Loader2, RotateCw, WifiOff } from 'lucide-react';
 import { useState } from 'react';
 import check from '@/routes/health/check';
+import { formatAgo } from '@/lib/format';
+import type { Fetched } from '@/types/async';
 import { HEALTH_TONE_LABELS, type HealthCheckMeta, type HealthResultData } from '@/types/health';
 
 type Props = {
     meta: HealthCheckMeta;
-    result: HealthResultData | undefined;
-    /**
-     * The deferred prop holding this row's section. A single-row refresh
-     * reloads only that section, so clearing one channel's cache doesn't
-     * re-request the system checks (see `HealthController::allResults()`).
-     */
-    resultsProp: 'systemResults' | 'channelResults';
+    fetched: Fetched<HealthResultData> | undefined;
 };
 
 /**
- * One health check row. `result` is `undefined` while the section's deferred
- * prop hasn't resolved yet; the row still shows the check's name so a slow
- * page reads as "working on it" rather than as an anonymous grey bar.
+ * One health check row. While nothing is cached the row still shows the check's name, so a slow page reads
+ * as "working on it". A cached result stays on screen while it refreshes or when the check cannot run.
  */
-export function HealthRow({ meta, result, resultsProp }: Props) {
+export function HealthRow({ meta, fetched }: Props) {
+    const result = fetched?.data ?? undefined;
     const [refreshing, setRefreshing] = useState(false);
 
     const refresh = () => {
@@ -31,7 +27,6 @@ export function HealthRow({ meta, result, resultsProp }: Props) {
             {},
             {
                 preserveScroll: true,
-                onSuccess: () => router.reload({ only: [resultsProp] }),
                 onFinish: () => setRefreshing(false),
             },
         );
@@ -45,7 +40,7 @@ export function HealthRow({ meta, result, resultsProp }: Props) {
                         className="flex items-center gap-1.5 text-[12px] text-faint"
                         data-testid={`health-row-pending-${meta.id}`}
                     >
-                        <Loader2 size={13} className="animate-spin" />
+                        <Loader2 size={13} className="animate-spin motion-reduce:animate-none" />
                         Checking
                     </span>
                     <div className="min-w-0 flex-1">
@@ -58,6 +53,18 @@ export function HealthRow({ meta, result, resultsProp }: Props) {
                     <div className="min-w-0 flex-1">
                         <div className="mb-0.5 text-[13px] font-medium text-body">{meta.name}</div>
                         <div className="text-[12px] text-muted">{result.message}</div>
+                        {fetched?.state === 'refreshing' && (
+                            <div className="mt-0.5 flex items-center gap-1 text-[11px] text-faint" data-testid={`health-row-refreshing-${meta.id}`}>
+                                <Loader2 size={11} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                                Checked {fetched.updatedAt === null ? 'a while ago' : formatAgo(fetched.updatedAt)}, checking again
+                            </div>
+                        )}
+                        {fetched?.state === 'unreachable' && (
+                            <div className="mt-0.5 flex items-center gap-1 text-[11px] text-warn" data-testid={`health-row-unreachable-${meta.id}`}>
+                                <WifiOff size={11} aria-hidden="true" />
+                                Could not run this check just now. Showing the last result.
+                            </div>
+                        )}
                     </div>
                     {result.actionUrl && (
                         <a
@@ -84,7 +91,7 @@ export function HealthRow({ meta, result, resultsProp }: Props) {
             )}
 
             {result && (
-                <IconButton label={`Refresh ${meta.name}`} onClick={refresh} className={refreshing ? 'animate-spin' : undefined}>
+                <IconButton label={`Refresh ${meta.name}`} onClick={refresh} className={refreshing ? 'animate-spin motion-reduce:animate-none' : undefined}>
                     <RotateCw size={14} />
                 </IconButton>
             )}

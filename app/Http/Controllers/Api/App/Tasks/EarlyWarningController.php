@@ -2,118 +2,64 @@
 
 namespace App\Http\Controllers\Api\App\Tasks;
 
-use App\Channels\Slack\CoOwnerMessenger;
-use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\App\TagAppCoOwnerRequest;
+use App\Http\Resources\ActionRunData;
 use App\Http\Resources\EarlyWarningData;
+use App\Jobs\Threads\AnswerThreadEarlyWarningJob;
 use App\Models\User;
 use App\Models\YakTask;
-use App\Services\CoOwner\CoOwnerTagging;
-use App\Services\CoOwner\CoOwnerTaggingException;
-use Closure;
+use App\Services\Threads\ThreadActionQueue;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 /**
  * The requester's answer to the early warning from the phone: tag a co-owner or decline to, and the people who can be tagged.
- * Every GitHub call is time bounded and a lock wait ends after five seconds.
+ * The answer is saved by a job; the request waits on neither GitHub nor Slack.
  */
 class EarlyWarningController extends Controller
 {
-    public function __construct(private CoOwnerTagging $tagging, private CoOwnerMessenger $messenger) {}
+    public function __construct(private ThreadActionQueue $queue) {}
 
+    /**
+     * The people who can be tagged, read in the background: `state` says whether the scan is still running, `data` holds
+     * the last result, and `candidates` and `isComplete` repeat it at the top level for apps that read the old shape.
+     */
     public function candidates(Request $request, YakTask $task): JsonResponse
     {
-        return response()->json(EarlyWarningData::candidatesWithin($task->rootTask(), $request->user()));
+        $viewer = $request->user() ?? abort(401);
+        $fetched = EarlyWarningData::candidatesRead($task->rootTask(), $viewer, $task->thread);
+
+        return response()->json([
+            'candidates' => $fetched['data']['candidates'] ?? [],
+            'isComplete' => $fetched['data']['isComplete'] ?? false,
+        ] + $fetched);
     }
 
     public function tag(TagAppCoOwnerRequest $request, YakTask $task): JsonResponse
     {
-        $coOwnerId = $request->integer('user_id');
-
-        return $this->answer($request, $task, 'tagged', $coOwnerId, function (User $actor) use ($task, $coOwnerId): void {
-            if (! EarlyWarningData::isRequester($task->rootTask(), $actor)) {
-                throw CoOwnerTaggingException::notRequester();
-            }
-
-            $coOwner = User::query()->find($coOwnerId) ?? throw ValidationException::withMessages(['user_id' => 'The selected user id is invalid.']);
-
-            $this->tagging->tag($task->rootTask(), $coOwner, $actor, isTimeBounded: true, guard: $this->requireUndecided(...));
-        });
+        return $this->answer($request, $task, 'tag', AnswerThreadEarlyWarningJob::TAG, $request->integer('user_id'));
     }
 
     public function decline(Request $request, YakTask $task): JsonResponse
     {
-        return $this->answer($request, $task, 'declined', null, fn (User $actor) => $this->tagging->decline($task->rootTask(), $actor, isTimeBounded: true, guard: $this->requireUndecided(...)));
+        return $this->answer($request, $task, 'decline', AnswerThreadEarlyWarningJob::DECLINE);
     }
 
     /**
-     * A repeat of the answer already given answers the same status and does nothing. The requester check comes first, so nobody else learns the state.
-     *
-     * @param  Closure(User): void  $answer
+     * Answers 202 with the run that saves the answer. The requester check and the repeat rules run in that job.
      */
-    private function answer(Request $request, YakTask $task, string $status, ?int $coOwnerId, Closure $answer): JsonResponse
+    private function answer(Request $request, YakTask $task, string $verb, string $action, ?int $coOwnerId = null): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        $root = $task->rootTask();
+        $actor = $request->user() ?? abort(401);
 
-        if (EarlyWarningData::isRequester($root, $actor)) {
-            if ($this->isAnswered($root, $status, $coOwnerId)) {
-                return response()->json(['status' => $status]);
-            }
-
-            $this->requireUndecided($root->fresh() ?? $root);
+        if ($coOwnerId !== null && ! User::query()->whereKey($coOwnerId)->exists()) {
+            throw ValidationException::withMessages(['user_id' => 'The selected user id is invalid.']);
         }
 
-        try {
-            $answer($actor);
-        } catch (ThreadActionRefused $refused) {
-            // Losing the race to an identical answer is a success for this caller.
-            if ($refused->errorCode !== CoOwnerTaggingException::ALREADY_DECIDED || ! $this->isAnswered($root, $status, $coOwnerId)) {
-                throw $refused;
-            }
+        $run = $this->queue->earlyWarning($task->thread ?? $task, $actor, $verb, $action, $coOwnerId, $task->id);
 
-            return response()->json(['status' => $status]);
-        } catch (CoOwnerTaggingException $exception) {
-            if ($exception->reason === CoOwnerTaggingException::ALREADY_DECIDED && $this->isAnswered($root, $status, $coOwnerId)) {
-                return response()->json(['status' => $status]);
-            }
-
-            throw new ThreadActionRefused($exception->reason, $exception->getMessage(), [], match ($exception->reason) {
-                CoOwnerTaggingException::NOT_REQUESTER => 403,
-                CoOwnerTaggingException::ACCESS_CHECK_FAILED => 503,
-                default => 409,
-            });
-        }
-
-        $fresh = $root->fresh() ?? $root;
-        defer(fn () => $this->messenger->updateEarlyWarning($fresh));
-
-        return response()->json(['status' => $status]);
-    }
-
-    /** Refuses a task with no early warning (404) and one already answered (409). Also runs under the row lock, so two answers at once cannot both succeed. */
-    private function requireUndecided(YakTask $root): void
-    {
-        $warning = $root->early_warning;
-
-        if ($warning === null) {
-            throw new ThreadActionRefused('not_found', 'Not found.', [], 404);
-        }
-
-        if (in_array($warning['state'] ?? 'shown', ['tagged', 'declined'], true)) {
-            throw new ThreadActionRefused(CoOwnerTaggingException::ALREADY_DECIDED, CoOwnerTaggingException::alreadyDecided()->getMessage(), [], 409);
-        }
-    }
-
-    private function isAnswered(YakTask $root, string $status, ?int $coOwnerId): bool
-    {
-        $fresh = $root->fresh();
-
-        return ($fresh?->early_warning['state'] ?? null) === $status
-            && ($coOwnerId === null || $fresh?->tagged_co_owner_user_id === $coOwnerId);
+        return response()->json(['status' => 'queued', 'run' => ActionRunData::for($run)], 202);
     }
 }

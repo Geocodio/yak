@@ -25,6 +25,10 @@ function channelNamesFor(int|string $threadId): array
 
     $names = [];
     foreach (array_keys(Broadcast::getChannels()->all()) as $pattern) {
+        if (! str_starts_with((string) $pattern, 'thread')) {
+            continue;
+        }
+
         expect(preg_match_all('/\{[^}]+\}/', (string) $pattern))->toBe(1, "channel {$pattern} is not keyed by one thread id: add a visibility case");
         $prefix = str_contains((string) $pattern, 'presence') ? 'presence-' : 'private-';
         $names[(string) $pattern] = $prefix . preg_replace('/\{[^}]+\}/', (string) $threadId, (string) $pattern);

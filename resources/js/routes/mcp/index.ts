@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../wayfinder'
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::destroy
-* @see app/Http/Controllers/Settings/McpServerController.php:24
+* @see app/Http/Controllers/Settings/McpServerController.php:22
 * @route '/mcp/{name}'
 */
 export const destroy = (args: { name: string | number } | [name: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -16,7 +16,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::destroy
-* @see app/Http/Controllers/Settings/McpServerController.php:24
+* @see app/Http/Controllers/Settings/McpServerController.php:22
 * @route '/mcp/{name}'
 */
 destroy.url = (args: { name: string | number } | [name: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -43,7 +43,7 @@ destroy.url = (args: { name: string | number } | [name: string | number ] | stri
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::destroy
-* @see app/Http/Controllers/Settings/McpServerController.php:24
+* @see app/Http/Controllers/Settings/McpServerController.php:22
 * @route '/mcp/{name}'
 */
 destroy.delete = (args: { name: string | number } | [name: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({

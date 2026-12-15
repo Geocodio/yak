@@ -4,6 +4,8 @@ use App\Actions\StartSecondRound;
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskMode;
 use App\Jobs\QuietPeriodReviewJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
+use App\Jobs\WithdrawApprovalsOnPushJob;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
@@ -33,7 +35,7 @@ beforeEach(function () {
     config()->set('yak.channels.github.webhook_secret', 'secret');
     config()->set('yak.channels.github.installation_id', 12345);
     (new ChannelServiceProvider(app()))->boot();
-    Queue::fake();
+    Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
     $this->repository = Repository::factory()->create([
         'slug' => 'app',
         'github_full_name' => 'acme/app',

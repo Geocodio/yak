@@ -19,6 +19,7 @@ use App\Services\PullRequestFinisher;
 use App\Services\TaskLogger;
 use App\Services\Threads\Repos\JoinedRepositoryGate;
 use Closure;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -42,18 +43,27 @@ class CoOwnerDecisions
     ) {}
 
     /**
-     * Opens the PR once a co-owner with write access approves.
+     * Opens the PR once a co-owner with write access approves. With `$keepsApprovalOnOutage` a GitHub outage (no answer,
+     * a timeout or a 5xx) leaves the approval standing and throws `GITHUB_UNREACHABLE`; approving again by the same
+     * person then goes on to open the PR. Any other failure puts the request back to Pending.
      */
-    public function approve(CoOwnerRequest $request, User $approver, bool $isTimeBounded = false): YakTask
+    public function approve(CoOwnerRequest $request, User $approver, bool $isTimeBounded = false, bool $keepsApprovalOnOutage = false): YakTask
     {
         $repository = $this->repositoryFor($request);
         $this->requireWriteAccess($repository, $approver, $isTimeBounded);
 
         $previousResponsible = [null, null];
-        $task = $this->claim($request, $approver, CoOwnerRequestStatus::Approved, function (YakTask $task) use ($approver, &$previousResponsible): void {
-            $previousResponsible = [$task->responsible_user_id, $task->responsible_name];
-            $task->update(['responsible_user_id' => $approver->id, 'responsible_name' => $approver->name]);
-        }, $isTimeBounded);
+        $isResuming = $keepsApprovalOnOutage
+            && $request->status === CoOwnerRequestStatus::Approved
+            && $request->decided_by_user_id === $approver->id
+            && YakTask::whereKey($request->task_id)->whereNull('pr_url')->exists();
+
+        $task = $isResuming
+            ? YakTask::findOrFail($request->task_id)
+            : $this->claim($request, $approver, CoOwnerRequestStatus::Approved, function (YakTask $task) use ($approver, &$previousResponsible): void {
+                $previousResponsible = [$task->responsible_user_id, $task->responsible_name];
+                $task->update(['responsible_user_id' => $approver->id, 'responsible_name' => $approver->name]);
+            }, $isTimeBounded);
 
         $request->refresh();
         $previousPrUrl = $task->pr_url;
@@ -67,6 +77,10 @@ class CoOwnerDecisions
             // The approval stands only when this call saved a new PR URL.
             $currentPrUrl = YakTask::whereKey($task->id)->value('pr_url');
             if ($currentPrUrl === null || $currentPrUrl === $previousPrUrl) {
+                if ($keepsApprovalOnOutage && self::isOutage($exception)) {
+                    throw CoOwnerDecisionException::githubUnreachable();
+                }
+
                 $this->revertApproval($request, $task, $approver, $previousResponsible);
 
                 throw $exception instanceof RequestException
@@ -86,6 +100,12 @@ class CoOwnerDecisions
         }
 
         return $task;
+    }
+
+    private static function isOutage(Throwable $exception): bool
+    {
+        return $exception instanceof ConnectionException
+            || ($exception instanceof RequestException && $exception->response->status() >= 500);
     }
 
     /**

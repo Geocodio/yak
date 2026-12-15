@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Api\App\Threads;
 
+use App\DataTransferObjects\PendingExistingWork;
 use App\Enums\TaskMode;
-use App\Exceptions\ExistingWorkUnavailable;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\App\StoreAppThreadRequest;
 use App\Http\Resources\NewThreadData;
@@ -12,11 +12,11 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Threads\ExistingWork\ExistingWorkResolver;
+use App\Services\Threads\ExistingWork\ResolveExistingWork;
 use App\Services\Threads\SendKeys;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -49,12 +49,11 @@ class NewThreadController extends Controller
                 return $existing;
             }
 
-            // An exception leaves no stored answer under the send key, so the same key can succeed once GitHub is back.
-            try {
-                $continues = $existingWork->resolve($validated['repo'], isset($validated['pull_request']) ? (int) $validated['pull_request'] : null, $validated['branch'] ?? null);
-            } catch (ExistingWorkUnavailable) {
-                throw new HttpResponseException(response()->json(['message' => ExistingWorkUnavailable::MESSAGE, 'error' => 'github_unavailable'], 503));
-            }
+            // GitHub is asked by a job after the thread exists; only the refusals that need no GitHub call come first.
+            $pullRequest = isset($validated['pull_request']) ? (int) $validated['pull_request'] : null;
+            $branch = $validated['branch'] ?? null;
+            $existingWork->precheck($validated['repo'], $pullRequest, $branch);
+            $continues = $pullRequest === null && $branch === null ? null : new PendingExistingWork($pullRequest, $branch);
 
             $attachments = TaskAttachment::storeFromRequest($request);
 
@@ -70,7 +69,7 @@ class NewThreadController extends Controller
                     $validated['repositories'] ?? [],
                     $sendKey,
                     $validated['effort'] ?? null,
-                    existingWork: $continues,
+                    pendingExistingWork: $continues,
                 );
             } catch (Throwable $exception) {
                 TaskAttachment::discard($attachments);
@@ -83,6 +82,10 @@ class NewThreadController extends Controller
                 throw $exception instanceof ThreadAccountUnavailable
                     ? ValidationException::withMessages(['claude_account_id' => $exception->getMessage()])
                     : $exception;
+            }
+
+            if ($continues !== null) {
+                ResolveExistingWork::start($thread, $continues, $user);
             }
 
             return ['id' => $thread->public_id];

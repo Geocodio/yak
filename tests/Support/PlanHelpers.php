@@ -15,6 +15,7 @@ use App\Models\ThreadPlan;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteAudience;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Queue;
@@ -33,6 +34,11 @@ function planParent(array $attributes = []): Thread
     app()->instance(RepositoryAccess::class, new class extends RepositoryAccess
     {
         public function __construct() {}
+
+        public function lookup(string $slug, RemoteAudience $audience): array
+        {
+            return ['result' => $this->check($slug), 'state' => 'ready'];
+        }
 
         public function check(string $slug): RepositoryAccessResult
         {
