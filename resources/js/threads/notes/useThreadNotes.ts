@@ -44,6 +44,11 @@ export type ThreadNotesHandle = {
     add: (input: NewNoteInput, isSentNow?: boolean) => Promise<ThreadNote>;
     update: (id: number, body: string) => Promise<ThreadNote>;
     remove: (id: number) => Promise<void>;
+    /** Notes taken off the list that Undo can still bring back, newest last. */
+    removed: ThreadNote[];
+    /** Takes a note off the list now and deletes it once the undo time is over. */
+    removeLater: (id: number) => void;
+    undoRemove: (id: number) => void;
     send: (sendKey: string) => Promise<void>;
 };
 
@@ -68,6 +73,7 @@ export function useThreadNotes(threadId: string, isWanted: boolean, version: num
             waitingSendKeys: isCurrent ? snapshot.waitingSendKeys : [],
             isLoading: isCurrent ? snapshot.isLoading : false,
             error: isCurrent ? snapshot.error : null,
+            removed: isCurrent ? snapshot.removed : [],
             add: async (input, isSentNow = false) => {
                 const note = await notesStore.add(threadId, input);
 
@@ -83,6 +89,8 @@ export function useThreadNotes(threadId: string, isWanted: boolean, version: num
             },
             update: (id, body) => notesStore.update(threadId, id, body),
             remove: (id) => notesStore.remove(threadId, id),
+            removeLater: (id) => notesStore.removeLater(threadId, id, (message) => toast.error(`The note was not removed. ${message}`)),
+            undoRemove: (id) => notesStore.undoRemove(id),
             send: (sendKey) => notesStore.send(threadId, sendKey),
         }),
         [snapshot, isCurrent, threadId],

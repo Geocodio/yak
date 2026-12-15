@@ -6,6 +6,8 @@ import { csrfToken } from '@/lib/csrfToken';
 import { sharedFileForPath } from '@/threads/output/outputTargets';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { useReportSpot } from '@/threads/presence/useLiveLayer';
+import { codePlaceKey } from '@/threads/notes/notePlaces';
+import { useReportNotesHere } from '@/threads/notes/notesHere';
 import type { PanelProps } from '@/threads/panels';
 import type { SharedProps } from '@/types/shared';
 import type { FileContentData, FileEntryData, FileScope } from '@/types/thread-files';
@@ -58,6 +60,7 @@ function FilesPanelBody({ thread, canDrive, diff = null, focusRequest = null, mo
     const repoName = repo ?? thread.repo;
     const active = files.openFiles.find((file) => file.path === files.activePath) ?? null;
     useReportSpot(scope === 'repo' && repo === null && files.activePath !== null ? { target: `code:${files.activePath}`, path: null } : null);
+    useReportNotesHere(scope === 'repo' && repo === null && files.activePath !== null ? codePlaceKey(files.activePath) : null);
     const [drafts, setDrafts] = useState<Record<string, string>>({});
     const [conflicts, setConflicts] = useState<Record<string, FileContentData>>({});
     const [comparing, setComparing] = useState<Record<string, boolean>>({});

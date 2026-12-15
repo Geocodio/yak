@@ -63,10 +63,11 @@ test('names a shared file by its file name', () => {
     assert.equal(trayWhere([element(1), element(2), note(3, 'ready')]), '2 on review-site.html, 1 on DealCard.tsx');
 });
 
-test('names the running app as one place', () => {
-    const app = (number) => ({ id: number, number, state: 'ready', sendKey: null, surface: 'app', anchor: { path: '/contacts' } });
+test('names a page of the running app as a page with its path, and the place on screen as this page', () => {
+    const app = (number, path = '/contacts') => ({ id: number, number, state: 'ready', sendKey: null, surface: 'app', anchor: { app: null, path } });
 
-    assert.equal(trayWhere([app(1)]), 'on the running app');
-    assert.equal(trayWhere([app(1), app(2)]), '2 on the running app');
-    assert.equal(trayWhere([app(1), note(2, 'ready'), note(3, 'ready')]), '1 on the running app, 2 on DealCard.tsx');
+    assert.equal(trayWhere([app(1)]), 'on page /contacts');
+    assert.equal(trayWhere([app(1), app(2), app(3, '/dashboard')]), '2 on page /contacts, 1 on page /dashboard');
+    assert.equal(trayWhere([app(1), app(2), app(3, '/dashboard')], 'app::/contacts'), '2 on this page, 1 on page /dashboard');
+    assert.equal(trayWhere([app(1), note(2, 'ready')], 'code:resources/js/DealCard.tsx'), '1 on page /contacts, 1 on this file');
 });

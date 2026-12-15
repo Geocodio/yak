@@ -46,6 +46,22 @@ test.describe('with the app ready and two notes', () => {
         await expect(page.getByTestId('note-pin')).toHaveCount(1);
     });
 
+    test('lists a note left on another page of the app, and Show takes the preview back to it', async ({ page }) => {
+        await frameOf(page).locator('#open-northwind').click();
+        await expect(page.getByTestId('note-pin')).toHaveCount(0);
+        await expect(page.getByTestId('notes-tray')).toContainText('1 on board.html, 1 on page /');
+
+        await page.getByTestId('notes-tray-toggle').click();
+        const row = page.getByTestId('notes-list').locator('[data-testid="notes-list-row"][data-note-number="2"]');
+        await expect(row).toContainText('Add the call date here.');
+        await expect(row).toContainText('“Call with Marta Visser”');
+        await row.getByTestId('notes-list-show').click();
+
+        await expect(page.getByTestId('notes-list')).toHaveCount(0);
+        await expect(page.getByTestId('note-pin-bubble')).toContainText('Add the call date here.');
+        await expect(page.getByTestId('notes-tray')).toContainText('1 on this page');
+    });
+
     test('counts the open notes of the running app in the picker, apart from the file\'s', async ({ page }) => {
         await page.getByTestId('preview-target-picker').click();
 

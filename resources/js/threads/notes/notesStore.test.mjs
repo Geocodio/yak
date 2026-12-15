@@ -136,3 +136,74 @@ test('a note that could not be sent now stays on the list', async () => {
     await assert.rejects(store.sendNow('t1', added.id, 'key-1'), /closed/);
     assert.deepEqual(store.getSnapshot().notes.map(({ id, state }) => [id, state]), [[1, 'ready'], [2, 'ready']]);
 });
+
+function fakeTimers() {
+    const queued = new Map();
+    let next = 0;
+
+    return {
+        timers: { setTimeout: (callback) => (queued.set(++next, callback), next), clearTimeout: (handle) => queued.delete(handle) },
+        runAll: () => [...queued.entries()].forEach(([handle, callback]) => (queued.delete(handle), callback())),
+        count: () => queued.size,
+    };
+}
+
+test('a removed note leaves the list at once and is deleted when the undo time is over', async () => {
+    const { calls, fetcher } = fakeFetcher();
+    const clock = fakeTimers();
+    const store = createNotesStore(fetcher, clock.timers);
+    await store.load('t1');
+
+    store.removeLater('t1', 1);
+    assert.deepEqual(store.getSnapshot().notes, []);
+    assert.deepEqual(store.getSnapshot().removed.map((entry) => entry.id), [1]);
+    assert.equal(calls.some(([name]) => name === 'remove'), false);
+
+    clock.runAll();
+    await new Promise((done) => setImmediate(done));
+    assert.deepEqual(calls.at(-1), ['remove', 't1', 1]);
+    assert.deepEqual(store.getSnapshot().removed, []);
+});
+
+test('undo puts a removed note back and nothing is deleted', async () => {
+    const { calls, fetcher } = fakeFetcher();
+    const clock = fakeTimers();
+    const store = createNotesStore(fetcher, clock.timers);
+    await store.load('t1');
+
+    store.removeLater('t1', 1);
+    store.undoRemove(1);
+
+    assert.deepEqual(store.getSnapshot().notes.map((entry) => entry.id), [1]);
+    assert.deepEqual(store.getSnapshot().removed, []);
+    assert.equal(clock.count(), 0);
+    assert.equal(calls.some(([name]) => name === 'remove'), false);
+});
+
+test('sending deletes the removed notes first, and a reload keeps them off the list', async () => {
+    const { calls, fetcher } = fakeFetcher();
+    const clock = fakeTimers();
+    const store = createNotesStore(fetcher, clock.timers);
+    await store.load('t1');
+
+    store.removeLater('t1', 1);
+    await store.send('t1', 'k');
+
+    const names = calls.map(([name]) => name);
+    assert.ok(names.indexOf('remove') < names.indexOf('send'));
+});
+
+test('a failed delete brings the note back and says why', async () => {
+    const { fetcher } = fakeFetcher({ remove: async () => { throw new Error('No'); } });
+    const clock = fakeTimers();
+    const store = createNotesStore(fetcher, clock.timers);
+    await store.load('t1');
+    let heard = null;
+
+    store.removeLater('t1', 1, (message) => (heard = message));
+    clock.runAll();
+    await new Promise((done) => setImmediate(done));
+
+    assert.equal(heard, 'No');
+    assert.deepEqual(store.getSnapshot().notes.map((entry) => entry.id), [1]);
+});

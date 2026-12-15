@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NotesHint } from '@/threads/notes/NotesTray';
+import { sharedFilePlaceKey } from '@/threads/notes/notePlaces';
+import { useReportNotesHere } from '@/threads/notes/notesHere';
 import { trayState } from '@/threads/notes/trayState';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import { ReportSpot } from '@/threads/presence/ReportSpot';
@@ -33,6 +35,7 @@ export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber
     const version = currentVersion(file);
     const spot = isBefore ? null : { target: `file:${file.id}`, path: null };
     const live = useLiveSpot(thread, spot);
+    useReportNotesHere(isBefore ? null : sharedFilePlaceKey(file.id));
     // The followed teammate's scroll applies only while they are on this very file.
     const followScrollY = follow !== null && live.others.some((person) => person.id === follow.person.id) ? follow.scrollY : null;
     const isBeforeRef = useRef(isBefore);

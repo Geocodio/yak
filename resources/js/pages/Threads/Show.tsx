@@ -547,6 +547,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         thread,
         activeDockId: dock.activeId,
         notes,
+        onShowNotePin: showNotePin,
         canDrive,
         notice,
         sharedFiles,

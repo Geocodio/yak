@@ -23,6 +23,8 @@ import { RepositoryChangeCard } from './RepositoryChangeCard';
 import { RepositoryTabs } from './RepositoryTabs';
 import { ViewedProgress } from './ViewedProgress';
 import { useReportSpot } from '@/threads/presence/useLiveLayer';
+import { codePlaceKey } from '@/threads/notes/notePlaces';
+import { useReportNotesHere } from '@/threads/notes/notesHere';
 import { buildFileTree, fileKey } from './buildFileTree';
 import { OPEN_BY_DEFAULT, useThreadDiff } from './useThreadDiff';
 
@@ -128,6 +130,7 @@ export function ChangesPanel({ isNarrow, thread, canDrive, stack = null, focusRe
     const keyOf = useCallback((file: ThreadDiffFile) => fileKey(file, primaryRepo), [primaryRepo]);
     const activePath = childId === null && activeKey !== null ? (files.find((file) => keyOf(file) === activeKey)?.path ?? null) : null;
     useReportSpot(activePath === null ? null : { target: `code:${activePath}`, path: null });
+    useReportNotesHere(activePath === null ? null : codePlaceKey(activePath));
     const isAllReposView = hasSeveralRepositories && selectedRepo === null && childId === null;
     const pullRequestRepositories = repositories.filter((repository) => !repository.isThrowaway && repository.filesCount > 0);
     const scratchRepositories = repositories.filter((repository) => repository.isThrowaway && repository.filesCount > 0);

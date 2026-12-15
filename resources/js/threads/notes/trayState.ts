@@ -1,4 +1,5 @@
-import { isApiResponseNote, isAppNote, isCodeNote, type NoteParts, type ThreadNote } from '../../types/thread-notes.ts';
+import type { NoteParts, ThreadNote } from '../../types/thread-notes.ts';
+import { placeOf } from './notePlaces.ts';
 
 export type TrayState = { state: 'none' | 'notes' | 'waiting' | 'working' | 'done'; count: number; notes: ThreadNote[] };
 
@@ -48,27 +49,27 @@ export function trayState(notes: ThreadNote[], waitingSendKeys: string[], runnin
     return { state: 'none', count: 0, notes: [] };
 }
 
-/** The places of a set of notes: `on DealCard.tsx` for one note, else `2 on DealCard.tsx, 1 on api.php`, three places at most. A shared file is named by its file name, the running app by `the running app` and an API response by its method and path. */
-export function trayWhere(notes: NoteParts[]): string {
-    const fileName = (note: NoteParts): string => {
-        if (isCodeNote(note)) {
-            return note.anchor.path.split('/').pop() ?? note.anchor.path;
-        }
+/**
+ * The places of a set of notes: `on DealCard.tsx` for one note, else `2 on DealCard.tsx, 1 on api.php`, three places
+ * at most. The place on screen is `this page` or `this file`; a page of the running app is `page /contacts`.
+ */
+export function trayWhere(notes: NoteParts[], hereKey: string | null = null): string {
+    const counts = new Map<string, { name: string; count: number }>();
 
-        if (isApiResponseNote(note)) {
-            return `${note.anchor.method} ${note.anchor.path}`;
-        }
-
-        return isAppNote(note) ? 'the running app' : note.anchor.fileName;
-    };
-
-    if (notes.length === 1) {
-        return `on ${fileName(notes[0])}`;
+    for (const note of notes) {
+        const place = placeOf(note);
+        const entry = counts.get(place.key) ?? { name: place.key === hereKey ? place.hereLabel.toLowerCase() : place.phrase, count: 0 };
+        entry.count += 1;
+        counts.set(place.key, entry);
     }
 
-    const counts = new Map<string, number>();
-    notes.forEach((note) => counts.set(fileName(note), (counts.get(fileName(note)) ?? 0) + 1));
-    const places = [...counts.entries()].map(([name, count]) => `${count} on ${name}`);
+    const entries = [...counts.values()];
+
+    if (notes.length === 1) {
+        return `on ${entries[0].name}`;
+    }
+
+    const places = entries.map(({ name, count }) => `${count} on ${name}`);
 
     if (places.length <= PLACES_SHOWN) {
         return places.join(', ');
