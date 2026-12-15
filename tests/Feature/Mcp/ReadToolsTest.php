@@ -80,3 +80,25 @@ it('refuses the tools from a public repository thread', function (string $tool) 
 
     expect($result->content)->toContain('public repo')->not->toContain('Fix login bug');
 })->with(['thread_status', 'thread_pull_request', 'list_decisions']);
+
+it('lists open findings with a null status and none from a dismissed review', function () {
+    ThreadRepository::factory()->create(['thread_id' => $this->target->id, 'repo' => 'acme/widgets', 'pull_request_url' => 'https://github.com/acme/widgets/pull/7', 'pull_request_state' => 'open']);
+    $live = PrReview::factory()->create(['pr_url' => 'https://github.com/acme/widgets/pull/7']);
+    $dismissed = PrReview::factory()->create(['pr_url' => 'https://github.com/acme/widgets/pull/7', 'dismissed_at' => now()]);
+    PrReviewComment::factory()->create(['pr_review_id' => $live->id, 'body' => 'Never re-checked.', 'resolution_status' => null]);
+    PrReviewComment::factory()->create(['pr_review_id' => $dismissed->id, 'body' => 'From a dismissed review.', 'resolution_status' => null]);
+
+    $answer = readTool($this->current, 'thread_pull_request', $this->target->public_id);
+
+    expect($answer)->toContain('Never re-checked.')->not->toContain('From a dismissed review.');
+});
+
+it('shows a plan part without its state when the caller may not read the child thread', function () {
+    $secret = Thread::factory()->create(['visibility' => ThreadVisibility::Private, 'owner_user_id' => User::factory()->create()->id]);
+    $plan = ThreadPlan::factory()->create(['thread_id' => $this->target->id]);
+    ThreadPlanPart::factory()->create(['thread_plan_id' => $plan->id, 'name' => 'api', 'repo' => 'acme/widgets', 'child_thread_id' => $secret->id]);
+
+    $answer = readTool($this->current, 'thread_status', $this->target->public_id);
+
+    expect($answer)->toContain('Plan part api (acme/widgets)')->not->toContain('Plan part api (acme/widgets):');
+});

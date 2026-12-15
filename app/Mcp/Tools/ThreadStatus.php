@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Mcp\ThreadReadAccess;
 use App\Mcp\ThreadTarget;
 use App\Mcp\ThreadText;
 use App\Mcp\ToolCaller;
@@ -45,7 +46,7 @@ class ThreadStatus extends YakTool
             'State: ' . StackListing::state($target),
             $target->current_step !== null ? 'Now: ' . ThreadText::oneLine($target->current_step) : null,
             ...$this->stepLines($target),
-            ...$this->planLines($target),
+            ...$this->planLines($target, $caller),
             ...$this->questionLines($target),
             'Model: ' . ($target->getAttribute('runner_model') ?? 'default') . ', effort ' . ($target->runner_effort ?? $target->effort ?? 'default'),
             $this->cost($target),
@@ -64,14 +65,15 @@ class ThreadStatus extends YakTool
     /**
      * @return list<string>
      */
-    private function planLines(Thread $thread): array
+    private function planLines(Thread $thread, ToolCaller $caller): array
     {
         $parts = $thread->plan?->parts()->with('childThread')->orderBy('position')->get() ?? collect();
 
-        return $parts->map(fn ($part): string => 'Plan part ' . $part->name . ' (' . $part->repo . '): ' . match (true) {
-            $part->left_out_at !== null => 'left out',
-            $part->childThread === null => 'not started',
-            default => StackListing::state($part->childThread),
+        return $parts->map(fn ($part): string => 'Plan part ' . $part->name . ' (' . $part->repo . ')' . match (true) {
+            $part->left_out_at !== null => ': left out',
+            $part->childThread === null => ': not started',
+            ! ThreadReadAccess::mayRead($caller->person, $caller->thread, $part->childThread) => '',
+            default => ': ' . StackListing::state($part->childThread),
         })->all();
     }
 
