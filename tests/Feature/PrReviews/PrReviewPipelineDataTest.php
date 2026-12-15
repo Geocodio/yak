@@ -84,6 +84,15 @@ test('a first review that is still running has no review row and everything afte
     expect(PrReviewPipelineData::for(pipelineTask(['status' => TaskStatus::Running]), null)['check']['state'])->toBe('skipped');
 });
 
+test('a review that waits for a worker is queued, with no step running and no time counted', function () {
+    $pipeline = PrReviewPipelineData::for(pipelineTask(['status' => TaskStatus::Pending]), null);
+
+    expect($pipeline['state'])->toBe('queued')
+        ->and($pipeline['first']['state'])->toBe('waiting')
+        ->and($pipeline['first']['startedAt'])->toBeNull()
+        ->and($pipeline['lead']['state'])->toBe('waiting');
+});
+
 test('a first review alone explains why no deep review ran', function () {
     $task = pipelineTask();
     $review = pipelineReview($task, ['skip' => 'no_trigger', 'changed_lines' => 30, 'large_change_lines' => 400]);
