@@ -46,7 +46,7 @@ npm run build
 npm run build && npx electron-builder --config electron-builder.config.cjs --mac --arm64
 ```
 
-A packaged app with a feed checks at start and every 4 hours, downloads in the background and installs when the app quits. It never restarts by itself.
+A packaged app with a feed checks at start and every 4 hours, downloads in the background and installs when the app quits. An idle install and the person's own quit restart it; nothing else does.
 
 ### Proving an update
 
@@ -67,7 +67,8 @@ Secrets live in the environment `mac-release`, whose deployment rules allow only
 To release:
 
 1. In `desktop/shell`, run `npm version <x.y.z> --no-git-tag-version`, commit and merge to main.
-2. On main, tag `mac-v<x.y.z>` with `git tag -a` (an annotated tag is required; a version with a `-`, such as a beta, is refused) and push the tag. A third tag pushed while one run is waiting cancels the waiting run.
+2. The PR that bumps the version for the first release also adds the changelog entry (`changelog/mac-app.md`: type feature, icon `laptop-minimal`, which must first be added to the icon lists in `app/Support/Changelog/ChangelogIcons.php` and `resources/js/components/changelog/changelogIcon.ts` on main), and the install sets `YAK_MAC_DOWNLOAD_URL` to `https://github.com/<owner>/<repo>/releases/download/mac-latest/Yak.dmg`. Nothing is visible before both.
+3. On main, tag `mac-v<x.y.z>` with `git tag -a` (an annotated tag is required; a version with a `-`, such as a beta, is refused) and push the tag. A third tag pushed while one run is waiting cancels the waiting run.
 
 The workflow checks that the tag is on main and matches `package.json` before it reads a secret. It builds Yak Quick and Yak, signs with a temporary keychain, notarizes, and then proves with `codesign --verify --deep --strict`, `spctl` and `stapler validate` on the app and the dmg (the dmg is signed, notarized and stapled too). It publishes the dmg, zip, blockmap, `latest-mac.yml` and `SHA256SUMS` on the numbered release (never GitHub's "latest", which belongs to the CLI), then overwrites the fixed `mac-latest` release (only when the version is not older than the one there; `latest-mac.yml` is uploaded last) that the app updates from, with the zip, blockmap, `latest-mac.yml` and a copy of the dmg named `Yak.dmg` (a stable download link). The feed URL is that release's download folder, set at build time.
 
@@ -129,3 +130,7 @@ Not yet run. These need your own account and Mac settings.
 - [ ] A thread that needs you gets a dot in its tab.
 - [ ] "Restart to update" appears when an update is ready.
 - [ ] Restart to update restarts into the new version (once a release exists, install the previous release and update from the `mac-latest` feed).
+- [ ] Cmd+Q with an update waiting installs it, and Yak Quick comes back (menu bar icon, hotkey) with no window shown.
+- [ ] Open at login is still on after an update.
+- [ ] The relaunch after an idle install takes no focus and shows no window.
+- [ ] Log Out or Restart of the Mac with an update waiting does not hang and Yak Quick is there after login.
