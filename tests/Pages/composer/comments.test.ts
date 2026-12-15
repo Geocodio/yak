@@ -38,6 +38,18 @@ test('shows the switch on a team thread before anyone else has worked in it or o
     expect(yak.sentTo('POST', '/threads/thread01/messages')).toEqual([]);
 });
 
+test('shows the switch as icons beside an open panel, each naming its mode in a tooltip at once on hover', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await yak.open('thread/composer/idle', undefined, '/threads/thread01#panel=files');
+    const comment = page.getByTestId('composer-mode-comment');
+    await expect(comment).toBeVisible();
+
+    expect((await comment.boundingBox())?.width ?? 0).toBeLessThan(32);
+    await expect(page.getByRole('button', { name: 'Comment' })).toBeVisible();
+    await comment.hover();
+    await expect(page.getByRole('tooltip')).toHaveText('Comment: a note for the team that Yak does not act on', { timeout: 300 });
+});
+
 test.describe('in a shared thread', () => {
     test('shows the switch and sends a comment, which switches back to Ask Yak', async ({ yak, page }) => {
         await yak.open('thread/comments/shared');
