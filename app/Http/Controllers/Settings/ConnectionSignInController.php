@@ -7,6 +7,7 @@ use App\Enums\ConnectionAuth;
 use App\Enums\ConnectionKind;
 use App\Exceptions\ConnectionRefused;
 use App\Http\Controllers\Controller;
+use App\Jobs\Settings\CheckConnectionToolsJob;
 use App\Models\Connection;
 use App\Models\ConnectionCredential;
 use App\Models\ThreadConnectionRequest;
@@ -14,7 +15,7 @@ use App\Models\User;
 use App\Services\Connections\ConnectionAccess;
 use App\Services\Connections\ConnectionOAuth;
 use App\Services\Connections\ConnectionReadyTurn;
-use App\Services\Connections\ConnectionToolsChecker;
+use App\Services\Remote\ActionRuns;
 use App\Services\Threads\ThreadPageRevision;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -52,7 +53,7 @@ class ConnectionSignInController extends Controller
         return $response;
     }
 
-    public function callback(Request $request, ConnectionToolsChecker $checker): RedirectResponse
+    public function callback(Request $request): RedirectResponse
     {
         $viewer = $request->user() ?? abort(401);
         $pending = $request->session()->pull(self::SESSION_KEY);
@@ -79,9 +80,8 @@ class ConnectionSignInController extends Controller
 
         $this->closeSignInCards($connection, $viewer);
 
-        if ($checker->check($connection, $viewer) && $connection->allowed_tools === null) {
-            $checker->allowReadOnly($connection);
-        }
+        $run = ActionRuns::start($viewer, CheckConnectionToolsJob::runKind($connection), $viewer);
+        CheckConnectionToolsJob::dispatch($connection->id, $viewer->id, $run->id);
 
         return redirect($this->localPath($returnTo) ?? route('connections.index', absolute: false))->with('success', 'Signed in to ' . $connection->name . '.');
     }

@@ -1,8 +1,15 @@
 <?php
 
+use App\Channels\Linear\OAuthService;
+use App\Jobs\Settings\ConnectLinearJob;
+use App\Jobs\Settings\RevokeLinearAccessTokenJob;
+use App\Models\ActionRun;
 use App\Models\LinearOauthConnection;
 use App\Models\User;
+use App\Services\Remote\ActionRuns;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     config()->set('yak.channels.linear.oauth_client_id', 'cid');
@@ -87,4 +94,80 @@ test('callback flashes error when Linear returns an error response', function ()
         ->assertRedirect(route('settings.linear'));
 
     expect(LinearOauthConnection::count())->toBe(0);
+});
+
+test('callback checks the state in the request and exchanges the code in a job', function () {
+    Http::fake();
+    Queue::fake();
+    $user = User::factory()->create();
+    $this->actingAs($user);
+    session()->put('linear_oauth_state', 'good-state');
+
+    $this->get('/auth/linear/callback?code=xyz&state=good-state')->assertRedirect(route('settings.linear'));
+
+    Http::assertNothingSent();
+    Queue::assertPushed(ConnectLinearJob::class, fn ($job) => $job instanceof ShouldBeEncrypted && $job->userId === $user->id);
+    $run = ActionRun::query()->where('kind', 'linear.connect')->firstOrFail();
+    expect($run->status)->toBe('pending')->and(json_encode($run->toArray()))->not->toContain('xyz');
+});
+
+test('a state mismatch or a missing code queues nothing', function () {
+    Queue::fake();
+    $this->actingAs(User::factory()->create());
+
+    session()->put('linear_oauth_state', 'expected');
+    $this->get('/auth/linear/callback?code=abc&state=tampered')->assertForbidden();
+
+    session()->put('linear_oauth_state', 'good');
+    $this->get('/auth/linear/callback?state=good')->assertRedirect(route('settings.linear'));
+
+    Queue::assertNothingPushed();
+});
+
+test('the connect job reports the workspace on the run', function () {
+    Http::fake([
+        'api.linear.app/oauth/token' => Http::response(['access_token' => 'lin_access_abc', 'refresh_token' => 'r', 'expires_in' => 86400, 'scope' => 'read']),
+        'api.linear.app/graphql' => Http::response(['data' => ['viewer' => ['id' => 'u', 'name' => 'I'], 'organization' => ['id' => 'o', 'name' => 'Acme', 'urlKey' => 'acme']]]),
+    ]);
+    $user = User::factory()->create();
+    $run = ActionRuns::start($user, 'linear.connect', $user);
+
+    (new ConnectLinearJob('secret-code', $user->id, $run->id))->handle(app(OAuthService::class));
+
+    expect($run->fresh()->status)->toBe('done')->and($run->fresh()->result)->toBe(['workspaceName' => 'Acme']);
+});
+
+test('the connect job fails the run without leaking the code', function () {
+    Http::fake(['api.linear.app/oauth/token' => Http::response('bad code secret-code', 400)]);
+    $user = User::factory()->create();
+    $run = ActionRuns::start($user, 'linear.connect', $user);
+
+    (new ConnectLinearJob('secret-code', $user->id, $run->id))->handle(app(OAuthService::class));
+
+    $run->refresh();
+    expect($run->status)->toBe('failed')
+        ->and($run->message)->toStartWith('Could not complete Linear connection')
+        ->and($run->message)->not->toContain('secret-code');
+    expect(LinearOauthConnection::count())->toBe(0);
+});
+
+test('disconnect clears the row at once and revokes the token in a job', function () {
+    Http::fake();
+    Queue::fake();
+    $this->actingAs(User::factory()->create());
+    LinearOauthConnection::factory()->create(['access_token' => 'lin_access_abc']);
+
+    $this->delete(route('settings.linear.disconnect'))->assertRedirect(route('settings.linear'));
+
+    Http::assertNothingSent();
+    expect(LinearOauthConnection::count())->toBe(0);
+    Queue::assertPushed(RevokeLinearAccessTokenJob::class);
+});
+
+test('the revoke job tells Linear to drop the token', function () {
+    Http::fake();
+
+    (new RevokeLinearAccessTokenJob('lin_access_abc'))->handle(app(OAuthService::class));
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'linear.app') && $request->hasHeader('Authorization', 'Bearer lin_access_abc'));
 });
