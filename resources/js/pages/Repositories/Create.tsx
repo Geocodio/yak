@@ -97,6 +97,9 @@ export default function Create({ options, docsLinks, currentUserId, installation
     }, [form.errors]);
     const generalErrors = unclaimedErrors(form.errors as Record<string, string>, ['repositories']).concat(
         Object.entries(form.errors).filter(([key]) => key === 'repositories').map(([, message]) => message),
+    ).concat(
+        // A row that the reloaded list no longer offers (it is on Yak now) has no place to show its error.
+        catalog === undefined ? [] : Object.entries(rowErrors).filter(([fullName]) => !repositories.some((repository) => repository.fullName === fullName)).flatMap(([fullName, messages]) => messages.map((message) => `${fullName}: ${message}`)),
     );
 
     const emptyCopy =

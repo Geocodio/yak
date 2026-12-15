@@ -431,6 +431,8 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
     private function openConfigPullRequest(Repository $repository, array $manifest): void
     {
         try {
+            // The page may have left the CI system blank, and FinishAddingRepositoryJob corrects it while setup runs.
+            $repository->refresh();
             $snapshot = app(RepositoryConfig::class)->snapshot($repository);
 
             if ($snapshot->state !== 'read' || isset($snapshot->files['config.yml']) || isset($snapshot->files['preview.yml'])) {

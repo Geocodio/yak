@@ -88,6 +88,20 @@ test.describe('adding several repositories', () => {
         await expect(page.getByTestId('row-errors-acme/widgets')).toContainText('already on Yak');
     });
 
+    test('shows the error of a repository that the reloaded list no longer offers', async ({ yak, page }) => {
+        await yak.open('repositories/create');
+        detect(yak);
+        yak.answer('POST', '/repos/bulk', () => {
+            yak.props.errors = { 'repositories.0.selected_github_repo': 'acme/widgets is already on Yak.' };
+            yak.props.catalog.repositories = yak.props.catalog.repositories.filter((repository: { fullName: string }) => repository.fullName !== 'acme/widgets');
+        });
+
+        await page.getByRole('checkbox', { name: 'Select acme/widgets' }).click();
+        await page.getByTestId('save-repository').click();
+
+        await expect(page.getByTestId('repository-form-errors')).toContainText('acme/widgets: acme/widgets is already on Yak.');
+    });
+
     test('filters by search and by selection, and says when nothing matches', async ({ yak, page }) => {
         await yak.open('repositories/create');
         detect(yak);
@@ -119,6 +133,27 @@ test.describe('the setup progress page', () => {
         await expect(page.getByTestId('setup-summary')).toContainText('1 ready · 1 running · 1 waiting · 1 failed');
         await expect(page.getByTestId('setup-row-acme/sprockets')).toContainText('Waiting, number 1');
         await expect(page.getByTestId('setup-row-acme/legacy-tools')).toContainText('The clone failed: repository not found');
+    });
+
+    test('follows a re-run that starts once every repository had settled', async ({ yak, page }) => {
+        await yak.open('repositories/adding', (props) => {
+            for (const row of props.repositories) {
+                row.state = row.state === 'failed' ? 'failed' : 'ready';
+            }
+        });
+        yak.answer('POST', '/repos/acme/legacy-tools/rerun-setup', () => {
+            const row = yak.props.repositories.find((candidate: { slug: string }) => candidate.slug === 'acme/legacy-tools');
+            row.state = 'waiting';
+            row.position = 1;
+        });
+        await page.clock.fastForward(9000);
+        const before = yak.sentTo('GET', '/repos/adding').length;
+
+        await page.getByTestId('rerun-setup-acme/legacy-tools').click();
+        await expect(page.getByTestId('setup-row-acme/legacy-tools')).toContainText('Waiting, number 1');
+        await page.clock.fastForward(9000);
+
+        await expect.poll(() => yak.sentTo('GET', '/repos/adding').length).toBeGreaterThan(before);
     });
 
     test('re-runs a failed setup', async ({ yak, page }) => {

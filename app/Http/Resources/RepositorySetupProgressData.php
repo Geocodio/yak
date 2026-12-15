@@ -19,7 +19,9 @@ final class RepositorySetupProgressData
      */
     public static function rows(array $slugs): array
     {
-        $waiting = Repository::query()->where('setup_status', 'pending')->orderBy('setup_task_id')->pluck('slug')->values()->all();
+        $waiting = Repository::query()->where('setup_status', 'pending')
+            ->whereDoesntHave('setupTask', fn ($query) => $query->where('status', TaskStatus::Running))
+            ->orderBy('setup_task_id')->pluck('slug')->values()->all();
 
         return Repository::query()->with('setupTask')->whereIn('slug', $slugs)->orderBy('name')->get()
             ->map(function (Repository $repository) use ($waiting): array {

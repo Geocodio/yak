@@ -197,3 +197,15 @@ test('a re-run from the progress page stays on that page and a running re-run sh
     $this->get(route('repos.adding', ['ids' => ['acme/widgets']]))
         ->assertInertia(fn (Assert $page) => $page->where('repositories.0.state', 'running'));
 });
+
+test('the queue position leaves out a re-run that is already running', function () {
+    $running = Repository::factory()->create(['slug' => 'acme/rerun', 'setup_status' => 'pending']);
+    $runningTask = YakTask::factory()->create(['repo' => 'acme/rerun', 'mode' => TaskMode::Setup, 'status' => TaskStatus::Running]);
+    $running->update(['setup_task_id' => $runningTask->id]);
+    $waiting = Repository::factory()->create(['slug' => 'acme/waiting', 'name' => 'waiting', 'setup_status' => 'pending']);
+    $waitingTask = YakTask::factory()->create(['repo' => 'acme/waiting', 'mode' => TaskMode::Setup, 'status' => TaskStatus::Pending]);
+    $waiting->update(['setup_task_id' => $waitingTask->id]);
+
+    $this->get(route('repos.adding', ['ids' => ['acme/rerun', 'acme/waiting']]))
+        ->assertInertia(fn (Assert $page) => $page->where('repositories.1.position', 1));
+});

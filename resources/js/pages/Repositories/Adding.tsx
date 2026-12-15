@@ -1,7 +1,7 @@
 import { Head, Link, router, usePoll } from '@inertiajs/react';
 import { Button, PageHeader, StatusPill } from '@geocodio/console-ui';
 import { ArrowUpRight, Plus } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AppLayout } from '@/layouts/AppLayout';
 import { addedTitle, progressSummary } from '@/lib/addRepositories';
 import { repos as repositoriesIndex } from '@/routes';
@@ -69,7 +69,18 @@ export default function Adding({ repositories }: Props) {
     const isSettled = repositories.every((row) => row.state === 'ready' || row.state === 'failed');
 
     // Setup moves on its own; the page follows it until every repository is ready or failed.
-    usePoll(4000, { only: ['repositories'] }, { autoStart: !isSettled, keepAlive: true });
+    const { start, stop } = usePoll(4000, { only: ['repositories'] }, { autoStart: false, keepAlive: true });
+
+    // A re-run on a settled page makes a repository wait again, and polling follows it from then on.
+    useEffect(() => {
+        if (isSettled) {
+            stop();
+        } else {
+            start();
+        }
+
+        return stop;
+    }, [isSettled]);
 
     return (
         <>

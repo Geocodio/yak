@@ -21,6 +21,7 @@ use App\YakPromptBuilder;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -882,6 +883,20 @@ test('setup opens a PR adding .yak/ files when the repository has none', functio
         && $request['title'] === 'Add Yak config for Cfg Repo'
         && str_contains($request['body'], "Yak's setup task prepared the sandbox for this repository")
         && str_contains($request['body'], 'Yak already uses these values. Merging makes them reviewable here.'));
+});
+
+test('the setup PR carries the CI system as it is when the PR opens, not as it was when the job loaded the repository', function () {
+    fakeYakFiles([]);
+    fakeGithubConfigPullRequestApi();
+    Repository::updated(function (Repository $repository): void {
+        if ($repository->wasChanged('setup_status') && $repository->setup_status === 'ready') {
+            DB::table('repositories')->where('id', $repository->id)->update(['ci_system' => 'drone']);
+        }
+    });
+
+    runSetupEmittingManifest();
+
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/git/blobs') && str_contains((string) base64_decode((string) $request['content'], true) . (string) $request['content'], 'ci: drone'));
 });
 
 test('setup opens the config PR only after the repository is ready', function () {
