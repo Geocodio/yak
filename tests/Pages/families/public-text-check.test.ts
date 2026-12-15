@@ -244,7 +244,7 @@ test('a row that works keeps its state, its Stop button and ring, and says that 
     });
 
     await expect(row(page).getByTestId('board-stop')).toBeVisible();
-    await expect(row(page).getByTestId('board-row-steps')).toContainText('1 of 2 steps');
+    await expect(row(page).getByTestId('board-row-steps')).toContainText('Plan · 1 of 2 done');
     await expect(row(page).getByTestId('board-row-text-waits')).toHaveText('Text waits for you');
     await expect(row(page).getByTestId('board-row-toggle')).toContainText('Working, text waits for you');
 });
