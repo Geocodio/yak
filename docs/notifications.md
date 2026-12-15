@@ -16,6 +16,10 @@ Push works on any browser or installed web app you turn it on for. Each of those
 
 If the page shows "Push is not set up on this server", the server has no VAPID keys. Ask whoever runs Yak to set them up. See [Setup](setup.md).
 
+### Mac app
+
+Yak for Mac shows notifications through Yak Quick. See [Yak for Mac](mac-app.md).
+
 ### iPhone and iPad
 
 Safari tabs cannot receive push on iOS. Add Yak to your Home Screen and open it from the icon:
