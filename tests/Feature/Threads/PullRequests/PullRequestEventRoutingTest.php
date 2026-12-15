@@ -3,6 +3,7 @@
 use App\Channels\GitHub\AllowedPeople;
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskStatus;
+use App\Jobs\HandlePullRequestSummonJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Jobs\Threads\StartRepositoryTurnJob;
@@ -244,4 +245,36 @@ it('ignores events on a context repo', function () {
     sendGitHub('issue_comment', issueComment('acme/docs', '/yak hi', 'User', 3))->assertOk()->assertJson(['skipped' => 'context repo']);
 
     Queue::assertNothingPushed();
+});
+
+describe('a thread that took up a pull request it did not open', function () {
+    beforeEach(function () {
+        permitSiblingFeedback();
+        config()->set('yak.followup.github_prefixes', '/yak');
+
+        $this->owner = Thread::factory()->create();
+        YakTask::factory()->create(['thread_id' => $this->owner->id, 'repo' => 'acme-api', 'branch_name' => 'yak/thread', 'pr_url' => null]);
+        $this->ownerRow = ThreadRepository::factory()->for($this->owner)->withPullRequest(300)->create(['repo' => 'acme-api', 'branch' => 'fix/sign-up', 'pull_request_url' => 'https://github.com/acme/api/pull/300']);
+
+        YakTask::factory()->create(['repo' => 'acme-api', 'pr_url' => 'https://github.com/acme/api/pull/300', 'targets_external_pr' => true]);
+    });
+
+    it('starts a turn on that thread for a /yak comment', function () {
+        sendGitHub('issue_comment', issueComment('acme/api', '/yak rename the field', number: 300))->assertOk()->assertJson(['dispatched' => true]);
+
+        Queue::assertPushed(StartRepositoryTurnJob::class, fn ($job) => $job->threadRepositoryId === $this->ownerRow->id && str_contains($job->prompt, 'rename the field'));
+        Queue::assertNotPushed(HandlePullRequestSummonJob::class);
+    });
+
+    it('starts a turn on that thread for a /yak review', function () {
+        sendGitHub('pull_request_review', [
+            'action' => 'submitted',
+            'review' => ['id' => 9, 'state' => 'commented', 'body' => '/yak Please add a test', 'user' => ['login' => 'sam', 'type' => 'User']],
+            'pull_request' => ['number' => 300, 'html_url' => 'https://github.com/acme/api/pull/300'],
+            'repository' => ['full_name' => 'acme/api'],
+        ])->assertOk();
+
+        Queue::assertPushed(StartRepositoryTurnJob::class, fn ($job) => $job->threadRepositoryId === $this->ownerRow->id);
+        Queue::assertNotPushed(HandlePullRequestSummonJob::class);
+    });
 });

@@ -527,8 +527,9 @@ class WebhookController extends Controller
     }
 
     /**
-     * A /yak comment or a review on an extra repo's PR starts a turn on the
-     * thread that names the repo.
+     * A /yak comment or a review on a thread repo's PR starts a turn on the
+     * thread that names the repo: an extra repo's PR, or a primary PR no Yak
+     * task owns, such as one a person opened and the thread took up.
      *
      * @param  array<string, mixed>  $comment  the `comment` or `review` object
      */
@@ -969,9 +970,9 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'not a PR comment']);
         }
 
-        $routed = $this->routeSiblingEvent($request, [(int) $request->input('issue.number')]);
+        $routed = $this->routeThreadRepository($request, [(int) $request->input('issue.number')]);
 
-        if ($routed !== null) {
+        if ($routed !== null && ! $routed->isPrimary) {
             return $this->handleSiblingFeedback($request, $github, $routed, (array) $request->input('comment', []), isReview: false, isReviewComment: false);
         }
 
@@ -988,6 +989,10 @@ class WebhookController extends Controller
         $root = $prUrl !== '' ? YakTask::followUpRootForPr($prUrl) : null;
 
         if ($root === null || $root->targets_external_pr) {
+            if ($routed !== null) {
+                return $this->handleSiblingFeedback($request, $github, $routed, (array) $request->input('comment', []), isReview: false, isReviewComment: false);
+            }
+
             return $this->dispatchCommentSummon($request, $github);
         }
 
@@ -1073,9 +1078,9 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'yak authored review']);
         }
 
-        $routed = $this->routeSiblingEvent($request, [(int) $request->input('pull_request.number')]);
+        $routed = $this->routeThreadRepository($request, [(int) $request->input('pull_request.number')]);
 
-        if ($routed !== null) {
+        if ($routed !== null && ! $routed->isPrimary) {
             return $this->handleSiblingFeedback($request, $github, $routed, $review, isReview: true, isReviewComment: false);
         }
 
@@ -1087,6 +1092,10 @@ class WebhookController extends Controller
         $task = $prUrl !== '' ? YakTask::followUpRootForPr($prUrl) : null;
 
         if ($task === null || $task->targets_external_pr) {
+            if ($routed !== null) {
+                return $this->handleSiblingFeedback($request, $github, $routed, $review, isReview: true, isReviewComment: false);
+            }
+
             HandlePullRequestSummonJob::dispatch(
                 repoFullName: (string) $request->input('repository.full_name', ''),
                 prNumber: (int) $request->input('pull_request.number'),
