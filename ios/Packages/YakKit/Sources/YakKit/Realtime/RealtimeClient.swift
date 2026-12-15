@@ -175,6 +175,9 @@ public actor RealtimeClient {
     /// every reconnect and left on `suspend()` and `stop()`.
     public func subscribe(personChannel name: String) -> AsyncStream<PersonChannelMessage> {
         let (stream, continuation) = AsyncStream<PersonChannelMessage>.makeStream(bufferingPolicy: .unbounded)
+        if let previous = person, previous.name != name {
+            Task { await self.sendUnsubscribe(channels: [previous.name]) }
+        }
         person?.continuation.finish()
         let subscription = PersonSubscription(name: name, continuation: continuation)
         person = subscription
@@ -255,9 +258,20 @@ public actor RealtimeClient {
     private static func isRefusal(_ failure: APIFailure) -> Bool {
         switch failure {
         case .unauthorized: true
-        case .server(let error): error.status == 401 || error.status == 403
+        case .server(let error): isRefusal(status: error.status)
         default: false
         }
+    }
+
+    private static func isRefusal(status: Int?) -> Bool { status == 401 || status == 403 }
+
+    /// The `status` of a `pusher:subscription_error` frame's data, when it has one.
+    private static func errorStatus(_ data: String?) -> Int? {
+        guard let bytes = data?.data(using: .utf8),
+            // Decode probe: a frame without a usable status is treated as a retryable error.
+            let object = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any]
+        else { return nil }
+        return (object["status"] as? NSNumber)?.intValue
     }
 
     private func handlePersonFrame(_ frame: PusherFrame) {
@@ -271,6 +285,8 @@ public actor RealtimeClient {
             subscription.continuation.yield(.subscribed)
         case "pusher:subscription_error":
             subscription.continuation.yield(.subscriptionFailed(nil))
+            // A refusal (401, 403) is final; any other error is tried again after a pause.
+            guard !Self.isRefusal(status: Self.errorStatus(frame.data)) else { return }
             if let socketID = currentSocketID { startPersonSubscription(socketID: socketID, afterDelay: true) }
         case "desktop.notification":
             guard let notification = frame.data?.data(using: .utf8).flatMap(DesktopNotification.decode) else {

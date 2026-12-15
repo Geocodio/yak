@@ -206,6 +206,45 @@ private func serverFailure(_ status: Int) -> APIFailure {
         await realtime.stop()
     }
 
+    @Test func aRefusingSubscriptionErrorIsNotRetried() async throws {
+        let server = FakeWebSocketServer()
+        let clock = ManualClock()
+        let calls = AuthCallRecorder()
+        let realtime = makeRealtime(server: server, clock: clock, authorizer: recordingAuthorizer(calls))
+        let messages = StreamRecorder(await realtime.subscribe(personChannel: desktopChannel))
+        await realtime.start()
+        let connection = await server.waitForConnection(0)
+        await connection.serverSends(Frames.established(socketID: "1.1", activityTimeout: 30))
+        await connection.waitForSent(1)
+        await connection.serverSends(
+            #"{"event":"pusher:subscription_error","channel":"\#(desktopChannel)","data":"{\"type\":\"AuthError\",\"status\":403}"}"#
+        )
+        _ = try await messages.next { $0 == .subscriptionFailed(nil) }
+        await clock.advance(by: .seconds(5))
+        for _ in 0..<50 { await Task.yield() }
+        #expect(await calls.values.count == 1)
+        await realtime.stop()
+    }
+
+    @Test func aDifferentNameLeavesTheOldChannel() async throws {
+        let server = FakeWebSocketServer()
+        let realtime = makeRealtime(
+            server: server, clock: ManualClock(), authorizer: recordingAuthorizer(AuthCallRecorder()))
+        let first = await realtime.subscribe(personChannel: desktopChannel)
+        await realtime.start()
+        let connection = await server.waitForConnection(0)
+        await connection.serverSends(Frames.established(socketID: "1.1", activityTimeout: 30))
+        await connection.waitForSent(1)
+        let second = await realtime.subscribe(personChannel: "private-desktop.99")
+        withExtendedLifetime((first, second)) {}
+        await connection.waitForSent(3)
+        let frames = await connection.sent.compactMap(PusherFrame.decode)
+        #expect(frames.filter { $0.event == "pusher:unsubscribe" }.count == 1)
+        #expect(frames.filter { $0.event == "pusher:unsubscribe" }.first?.data?.contains(desktopChannel) == true)
+        withExtendedLifetime((first, second)) {}
+        await realtime.stop()
+    }
+
     @Test func aSubscriptionErrorFromTheServerIsRetried() async throws {
         let server = FakeWebSocketServer()
         let clock = ManualClock()

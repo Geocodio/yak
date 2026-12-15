@@ -123,7 +123,7 @@ public actor InstanceSession {
     private var realtime: RealtimeClient?
     private var desktopContinuation: AsyncStream<PersonChannelMessage>.Continuation?
     private var desktopForwarder: Task<Void, Never>?
-    private var desktopSubscribed: (name: String, client: RealtimeClient)?
+    private(set) var desktopSubscribed: (name: String, client: RealtimeClient)?
     private var connectionForwarder: Task<Void, Never>?
     private var meRetryTask: Task<Void, Never>?
     private var threads: [String: OpenThread] = [:]
@@ -328,7 +328,7 @@ public actor InstanceSession {
         // A stop or a revoke during the awaits above has already cleared `realtime` and the forwarders, so
         // nothing owns this client any more and it must not run.
         guard isCurrent(run) else { return await abandon(newRealtime) }
-        await bindDesktopChannel(me.desktopChannel, on: newRealtime)
+        await bindDesktopChannel(me.desktopChannel, on: newRealtime, run: run)
         guard isCurrent(run) else { return await abandon(newRealtime) }
         await newRealtime.start()
         if !isCurrent(run) { await abandon(newRealtime) }
@@ -345,7 +345,7 @@ public actor InstanceSession {
     }
 
     /// Follows `me.desktopChannel` on `client`: unsubscribes the old name and subscribes the new one.
-    func bindDesktopChannel(_ name: String?, on client: RealtimeClient) async {
+    func bindDesktopChannel(_ name: String?, on client: RealtimeClient, run: Int? = nil) async {
         desktopForwarder?.cancel()
         desktopForwarder = nil
         if let previous = desktopSubscribed, previous.name != name || previous.client !== client {
@@ -354,6 +354,11 @@ public actor InstanceSession {
         }
         guard let name else { return }
         let stream = await client.subscribe(personChannel: name)
+        // A stop or a revoke during the await has ended the run: nothing may keep this subscription.
+        if let run, !isCurrent(run) {
+            await client.unsubscribe(personChannel: name)
+            return
+        }
         desktopSubscribed = (name, client)
         desktopForwarder = Task { [weak self] in
             for await message in stream {

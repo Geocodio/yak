@@ -97,6 +97,27 @@ private func channels(_ connection: FakeConnection, event: String) async -> [Str
         await rig.session.stop()
     }
 
+    @Test func aBindForARunThatEndedKeepsNothing() async throws {
+        let rig = try await makeRig()
+        let client = makeClient(rig)
+        _ = await connect(client, rig, index: 0, socketID: "1.1")
+        await rig.session.bindDesktopChannel("private-desktop.1", on: client, run: -1)
+        #expect(await rig.session.desktopSubscribed == nil)
+        await rig.session.bindDesktopChannel("private-desktop.1", on: client)
+        #expect(await rig.session.desktopSubscribed?.name == "private-desktop.1")
+        await client.stop()
+        await rig.session.stop()
+    }
+
+    @Test func aForbiddenAnswerOnTheDesktopChannelDoesNotEndTheSession() throws {
+        for code in ["wrong_device_kind", "forbidden"] {
+            let url = URL(string: "https://example.test/api/app/v1/broadcasting/auth")!
+            let response = HTTPURLResponse(url: url, statusCode: 403, httpVersion: nil, headerFields: nil)!
+            let body = Data(#"{"error":"\#(code)","message":"No.","details":{}}"#.utf8)
+            #expect(SessionTransport.signal(data: body, response: response) == nil)
+        }
+    }
+
     @Test func stoppingTheSessionEndsTheStream() async throws {
         let rig = try await makeRig()
         let stream = await rig.session.desktopEvents()
