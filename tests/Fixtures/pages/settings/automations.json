@@ -45,19 +45,7 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
-            "observationsNew": 0,
-            "repositories": [
-                {
-                    "slug": "acme/docs",
-                    "initials": "RR",
-                    "status": "Quiet"
-                },
-                {
-                    "slug": "acme/app",
-                    "initials": "VE",
-                    "status": "Quiet"
-                }
-            ]
+            "observationsNew": 0
         },
         "setup": {
             "hasOwnAccount": true,

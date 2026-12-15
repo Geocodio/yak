@@ -45,19 +45,7 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
-            "observationsNew": 0,
-            "repositories": [
-                {
-                    "slug": "acme/cli",
-                    "initials": "CL",
-                    "status": "Quiet"
-                },
-                {
-                    "slug": "acme/site",
-                    "initials": "SI",
-                    "status": "Quiet"
-                }
-            ]
+            "observationsNew": 0
         },
         "setup": {
             "hasOwnAccount": false,

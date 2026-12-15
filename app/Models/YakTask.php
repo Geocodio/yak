@@ -44,6 +44,7 @@ use Illuminate\Support\Str;
  * @property string|null $title
  * @property bool $targets_external_pr
  * @property bool $answer_only
+ * @property bool $pushed_nothing
  * @property int $attempts
  * @property int $attempts_at_manual_retry
  * @property int $auto_recovery_count
@@ -131,6 +132,7 @@ class YakTask extends Model
             'stop_kind' => StopKind::class,
             'targets_external_pr' => 'boolean',
             'answer_only' => 'boolean',
+            'pushed_nothing' => 'boolean',
             'clarification_options' => 'json',
             'clarification_rounds' => 'json',
             're_request_review_from' => 'array',
@@ -563,6 +565,19 @@ class YakTask extends Model
         }
 
         return $this->thread_id !== null && Thread::query()->withoutGlobalScopes()->whereKey($this->thread_id)->where('builds_on_existing_branch', true)->exists();
+    }
+
+    /**
+     * The first task of the guest thread a `/yak` summon opened on this pull
+     * request, or null when Yak has no guest thread for it.
+     */
+    public static function guestRootForPr(string $prUrl): ?self
+    {
+        return self::where('pr_url', $prUrl)
+            ->where('targets_external_pr', true)
+            ->whereNull('parent_task_id')
+            ->oldest()
+            ->first();
     }
 
     /**

@@ -1688,3 +1688,54 @@ test('PR body never repeats mentions and issue references from a thread title', 
 
     expect($body)->not->toContain('octocat')->not->toContain('#12');
 });
+
+/*
+|--------------------------------------------------------------------------
+| Comment on an existing PR after a follow-up
+|--------------------------------------------------------------------------
+*/
+
+function runFollowUpOnExistingPr(array $attributes): string
+{
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'ghs_test', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/repos/*/pulls?*' => Http::response([['number' => 7, 'html_url' => 'https://github.com/org/my-repo/pull/7', 'title' => 'Fix', 'head' => ['ref' => 'yak/ASK']]]),
+        'api.github.com/repos/*/issues/7/comments' => Http::response(['id' => 1], 201),
+        'api.github.com/repos/*/pulls/7' => Http::response(['number' => 7, 'html_url' => 'https://github.com/org/my-repo/pull/7', 'title' => 'Fix', 'body' => '', 'head' => ['ref' => 'yak/ASK']]),
+        'api.github.com/repos/*' => Http::response([]),
+    ]);
+    Process::fake();
+    Repository::factory()->create(['slug' => 'org/my-repo', 'path' => '/home/yak/repos/my-repo']);
+
+    $task = YakTask::factory()->awaitingCi()->create($attributes + [
+        'repo' => 'org/my-repo',
+        'branch_name' => 'yak/ASK',
+        'source' => 'github',
+        'attempts' => 1,
+    ]);
+
+    app()->call([new CreatePullRequestJob($task), 'handle']);
+
+    $comments = Http::recorded(fn ($request) => str_ends_with($request->url(), '/issues/7/comments'));
+    expect($comments)->toHaveCount(1);
+
+    return $comments->first()[0]['body'];
+}
+
+test('a follow-up that only answered posts the answer without a pushed-changes heading', function () {
+    $body = runFollowUpOnExistingPr(['pushed_nothing' => true, 'result_summary' => 'The timeout is set in config/api.php.']);
+
+    expect($body)->toBe('The timeout is set in config/api.php.');
+});
+
+test('a follow-up that only answered with no text says it made no changes', function () {
+    $body = runFollowUpOnExistingPr(['pushed_nothing' => true, 'result_summary' => null]);
+
+    expect($body)->toBe('Done. I made no changes.');
+});
+
+test('a follow-up that pushed keeps the pushed-changes heading', function () {
+    $body = runFollowUpOnExistingPr(['pushed_nothing' => false, 'result_summary' => 'Raised the timeout.']);
+
+    expect($body)->toBe("Yak pushed changes addressing your feedback:\n\nRaised the timeout.");
+});
