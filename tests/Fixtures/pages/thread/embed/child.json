@@ -38,7 +38,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "voluptatem-doloribus-et-quia",
+            "name": "quam-quaerat-ipsum-earum",
             "title": "Build the client",
             "repo": "acme/app",
             "kind": "implement",
@@ -243,7 +243,7 @@
         },
         "stackParent": {
             "id": "parent01",
-            "name": "reprehenderit-reprehenderit-unde-veritatis-sed",
+            "name": "quia-at-quia",
             "title": "Build the importer"
         },
         "question": null,
@@ -377,13 +377,13 @@
             "isRoot": false,
             "parent": {
                 "id": "parent01",
-                "name": "reprehenderit-reprehenderit-unde-veritatis-sed",
+                "name": "quia-at-quia",
                 "title": "Build the importer"
             },
             "children": [
                 {
                     "id": "thread01",
-                    "name": "voluptatem-doloribus-et-quia",
+                    "name": "quam-quaerat-ipsum-earum",
                     "title": "Build the client",
                     "kind": "implement",
                     "model": "sonnet",

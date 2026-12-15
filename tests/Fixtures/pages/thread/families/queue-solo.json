@@ -307,7 +307,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "f0a3f723-628a-416a-b50d-01c1a3048119",
+                "uuid": "1796741a-3c05-448b-8d8c-af35e0a9e4d6",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -346,7 +346,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "d806dbf4-3309-4f7e-bfa2-a1260964db56",
+                "uuid": "2289bc9c-b432-4b04-856b-9a7d20944689",
                 "text": "Then the docs",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -367,7 +367,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "c31f2b1c-ffdb-4b5c-96c7-5e02cd1e6929",
+                "sendKey": "a4610972-684d-48cc-9623-8e986ddb7849",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -586,7 +586,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "mbp6s385": "message-f0a3f723-628a-416a-b50d-01c1a3048119"
+            "jr7bzd9c": "message-1796741a-3c05-448b-8d8c-af35e0a9e4d6"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [

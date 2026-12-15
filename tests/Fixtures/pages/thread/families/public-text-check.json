@@ -881,7 +881,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "jrmdzjc4",
+                        "childThreadId": "gwmmmk4t",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -918,7 +918,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "hqs1c7ef",
+                        "childThreadId": "f00hywbv",
                         "name": "cli",
                         "kind": "implement",
                         "model": "sonnet",

@@ -211,8 +211,8 @@
             "sharedWorkStartedAt": null,
             "preview": {
                 "state": "waking_sandbox",
-                "url": "https://t-wex1zwaoto.yak.example.com/",
-                "host": "t-wex1zwaoto.yak.example.com",
+                "url": "https://t-ucvpx2yxmx.yak.example.com/",
+                "host": "t-ucvpx2yxmx.yak.example.com",
                 "repoLabel": "acme/site",
                 "canRestore": false,
                 "safariFallback": true,
@@ -221,13 +221,13 @@
                         "threadId": "thread01",
                         "title": "Add rate limit headers",
                         "kind": "general",
-                        "url": "https://t-wex1zwaoto.yak.example.com/",
+                        "url": "https://t-ucvpx2yxmx.yak.example.com/",
                         "state": "waking_sandbox",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-wex1zwaoto.yak.example.com/",
+                                "url": "https://t-ucvpx2yxmx.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true
                             }
@@ -241,7 +241,7 @@
                 "apps": [
                     {
                         "name": "default",
-                        "url": "https://t-wex1zwaoto.yak.example.com/",
+                        "url": "https://t-ucvpx2yxmx.yak.example.com/",
                         "path": "/",
                         "isDefault": true
                     }

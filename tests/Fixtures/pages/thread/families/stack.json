@@ -490,13 +490,13 @@
                         "threadId": "sct00001",
                         "title": "Scout the API",
                         "kind": "implement",
-                        "url": "https://t-6ls6uhrlft.yak.example.com/",
+                        "url": "https://t-kkzoqtxo2t.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-6ls6uhrlft.yak.example.com/",
+                                "url": "https://t-kkzoqtxo2t.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true
                             }

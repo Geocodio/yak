@@ -187,7 +187,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "dolorum-labore-suscipit-dolore",
+            "name": "qui-itaque-voluptatem-quis",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -294,7 +294,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "21bc2496-e0c1-372a-a897-eeddcae74e11",
+                "uuid": "ff8b3bc8-a74e-364e-b4bb-1a718b848132",
                 "text": "Fix the login redirect",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -503,10 +503,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 37,
+            "stepCount": 56,
             "attempts": null,
-            "durationSeconds": 221,
-            "costUsd": 2.4383,
+            "durationSeconds": 835,
+            "costUsd": 0.4852,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:25:00+00:00",
@@ -532,7 +532,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-21bc2496-e0c1-372a-a897-eeddcae74e11"
+            "task0001": "message-ff8b3bc8-a74e-364e-b4bb-1a718b848132"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],

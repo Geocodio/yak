@@ -187,7 +187,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "laboriosam-minus-aut-et",
+            "name": "quibusdam-itaque-ut-quia",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",

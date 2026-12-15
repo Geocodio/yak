@@ -381,7 +381,7 @@
                 "limit": null,
                 "canAddSteps": false,
                 "stepsToAdd": 300,
-                "startedAt": "2026-03-02T09:11:00+00:00",
+                "startedAt": "2026-03-02T09:10:00+00:00",
                 "isRunning": false
             },
             "draft": ""
@@ -436,7 +436,7 @@
                 }
             ],
             "url": "/artifacts/task0002/viewer/research.html",
-            "writtenAt": "2026-12-15T22:20:46+00:00",
+            "writtenAt": "2026-12-15T16:34:06+00:00",
             "runId": "2",
             "afterSequence": 42,
             "earlier": [
@@ -451,7 +451,7 @@
                         }
                     ],
                     "url": "/artifacts/task0001/viewer/research.html",
-                    "writtenAt": "2026-12-15T22:20:46+00:00",
+                    "writtenAt": "2026-12-15T16:34:06+00:00",
                     "runId": "1",
                     "afterSequence": 40
                 }
