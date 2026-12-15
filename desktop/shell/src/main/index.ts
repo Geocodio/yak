@@ -3,15 +3,13 @@ import { app } from 'electron';
 import { buildSettings } from './buildSettings';
 import { homeUrl, resolveAppUrl } from './config';
 import { installMenu } from './menu';
-import { QuickLink } from './quick/QuickLink';
-import { ensureQuickRunning, quickAppPath, quickSocketPath, shouldRegisterLoginItem } from './quick/quickProcess';
+import { quickLink } from './quick/sharedQuickLink';
+import { ensureQuickRunning, quickAppPath, shouldRegisterLoginItem } from './quick/quickProcess';
 import { loadPersistedTabs, sameOriginTabs } from './persistence';
 import { buildShell, type Shell } from './shell';
 import { shouldCheckForUpdates, startAutoUpdates } from './updater';
 
 let shell: Shell | null = null;
-
-export const quickLink = new QuickLink(quickSocketPath(app.getPath('home'), buildSettings.quickBundleIdentifier));
 
 function startQuick(): Promise<void> {
     const appPath = quickAppPath({
@@ -58,7 +56,11 @@ if (!app.requestSingleInstanceLock()) {
         if (app.isPackaged) {
             registerQuickLoginItem();
         }
-        void ensureQuickRunning(quickLink, startQuick);
+        void ensureQuickRunning(quickLink, startQuick).then((result) => {
+            if (result === 'unavailable') {
+                console.warn('Yak Quick did not answer within ten seconds of being started.');
+            }
+        });
 
         if (shouldCheckForUpdates(buildSettings, app.isPackaged) && buildSettings.updateFeedUrl !== null) {
             // The update installs when the app quits; nothing restarts it behind the person's back.

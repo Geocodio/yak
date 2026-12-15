@@ -44,6 +44,10 @@ export class QuickLink {
     private readonly pending = new Map<string, Pending>();
     private readonly listeners = new Set<() => void>();
     private readonly timeoutMs: number;
+    private isClosed = false;
+    private refreshOnConnect = false;
+    private failedAttempts = 0;
+    private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
     constructor(
         private readonly socketPath: string,
@@ -91,40 +95,87 @@ export class QuickLink {
         };
     }
 
-    close(): void {
-        this.socket?.destroy();
-        this.failPending();
-    }
-
-    private request(body: Record<string, unknown>): Promise<Answer> {
-        const id = randomUUID();
-        return new Promise<Answer>((resolve) => {
-            const timer = setTimeout(() => {
-                this.pending.delete(id);
-                resolve({ error: 'quickUnavailable' });
-            }, this.timeoutMs);
-            this.pending.set(id, { resolve, timer });
-            this.connection().write(`${JSON.stringify({ id, ...body })}\n`);
-        });
-    }
-
-    private connection(): net.Socket {
-        if (this.socket !== null) {
-            return this.socket;
+    /**
+     * Opens the connection and keeps it open: a connection that ends is reopened after 1, 2, 4 ... up to 10 seconds,
+     * and the listeners are told after every reopening because notices sent during the gap are lost.
+     */
+    connect(): void {
+        if (this.isClosed || this.socket !== null) {
+            return;
+        }
+        if (this.retryTimer !== null) {
+            clearTimeout(this.retryTimer);
+            this.retryTimer = null;
         }
         const socket = net.createConnection(this.socketPath);
         this.socket = socket;
         this.buffer = '';
         socket.setEncoding('utf8');
+        socket.on('connect', () => {
+            this.failedAttempts = 0;
+            if (this.refreshOnConnect) {
+                this.refreshOnConnect = false;
+                this.notifyListeners();
+            }
+        });
         socket.on('data', (chunk: string) => this.receive(chunk));
         socket.on('error', () => {});
         socket.on('close', () => {
-            if (this.socket === socket) {
-                this.socket = null;
-                this.failPending();
+            if (this.socket !== socket) {
+                return;
             }
+            this.socket = null;
+            this.refreshOnConnect = true;
+            this.failPending();
+            this.scheduleReconnect();
         });
-        return socket;
+    }
+
+    close(): void {
+        this.isClosed = true;
+        if (this.retryTimer !== null) {
+            clearTimeout(this.retryTimer);
+            this.retryTimer = null;
+        }
+        const socket = this.socket;
+        this.socket = null;
+        socket?.destroy();
+        this.failPending();
+    }
+
+    private scheduleReconnect(): void {
+        if (this.isClosed || this.retryTimer !== null) {
+            return;
+        }
+        const delay = Math.min(1000 * 2 ** this.failedAttempts, 10_000);
+        this.failedAttempts += 1;
+        this.retryTimer = setTimeout(() => {
+            this.retryTimer = null;
+            this.connect();
+        }, delay);
+    }
+
+    private notifyListeners(): void {
+        this.listeners.forEach((listener) => listener());
+    }
+
+    private request(body: Record<string, unknown>): Promise<Answer> {
+        if (this.isClosed) {
+            return Promise.resolve({ error: 'quickUnavailable' });
+        }
+        const id = randomUUID();
+        return new Promise<Answer>((resolve) => {
+            const timer = setTimeout(() => {
+                this.pending.delete(id);
+                resolve({ error: 'quickUnavailable' });
+                if (this.socket?.connecting === true) {
+                    this.socket.destroy();
+                }
+            }, this.timeoutMs);
+            this.pending.set(id, { resolve, timer });
+            this.connect();
+            this.socket?.write(`${JSON.stringify({ id, ...body })}\n`);
+        });
     }
 
     private receive(chunk: string): void {
@@ -149,7 +200,7 @@ export class QuickLink {
         }
         const answer = message as Answer;
         if (answer.type === 'installationsChanged') {
-            this.listeners.forEach((listener) => listener());
+            this.notifyListeners();
             return;
         }
         const entry = typeof answer.id === 'string' ? this.pending.get(answer.id) : undefined;

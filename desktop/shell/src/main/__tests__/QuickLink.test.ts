@@ -168,3 +168,84 @@ describe('QuickLink', () => {
         expect(await quick.sessionCode('11111111-1111-1111-1111-111111111111', '/')).toEqual({ error: 'quickUnavailable' });
     });
 });
+
+describe('QuickLink connection upkeep', () => {
+    let folder: string;
+    let socketPath: string;
+    let server: net.Server;
+    let sockets: net.Socket[];
+
+    const settle = async (): Promise<void> => {
+        for (let round = 0; round < 20; round += 1) {
+            await new Promise((resolve) => setImmediate(resolve));
+        }
+    };
+    const listen = async (): Promise<void> => {
+        server = net.createServer((socket) => {
+            socket.on('error', () => {});
+            sockets.push(socket);
+        });
+        await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+    };
+    const stop = async (): Promise<void> => {
+        sockets.forEach((socket) => socket.destroy());
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+    };
+
+    beforeEach(async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        folder = fs.mkdtempSync(path.join(os.tmpdir(), 'qkeep-'));
+        socketPath = path.join(folder, 'desktop.sock');
+        sockets = [];
+        await listen();
+    });
+
+    afterEach(async () => {
+        vi.useRealTimers();
+        await stop().catch(() => {});
+        fs.rmSync(folder, { recursive: true, force: true });
+    });
+
+    it('aServerThatClosesAndComesBackLeadsToAReconnectAndAListenerCall', async () => {
+        const quick = new QuickLink(socketPath);
+        const listener = vi.fn();
+        quick.onInstallationsChanged(listener);
+        quick.connect();
+        await settle();
+        expect(sockets.length).toBe(1);
+        expect(listener).not.toHaveBeenCalled();
+
+        await stop();
+        await settle();
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        expect(listener).not.toHaveBeenCalled();
+
+        await listen();
+        await vi.advanceTimersByTimeAsync(2000);
+        await settle();
+        expect(sockets.length).toBe(2);
+        expect(listener).toHaveBeenCalledTimes(1);
+        quick.close();
+    });
+
+    it('closeStopsReconnecting', async () => {
+        const quick = new QuickLink(socketPath);
+        quick.connect();
+        await settle();
+        quick.close();
+        sockets[0]?.destroy();
+        await settle();
+        await vi.advanceTimersByTimeAsync(60_000);
+        await settle();
+        expect(sockets.length).toBe(1);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('aRequestAfterCloseFailsAtOnce', async () => {
+        const quick = new QuickLink(socketPath);
+        quick.close();
+        expect(await quick.installations()).toEqual({ error: 'quickUnavailable' });
+        expect(sockets.length).toBe(0);
+    });
+});
