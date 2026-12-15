@@ -78,7 +78,9 @@ it('starts with a primary, a changes and a context repository at their sandbox p
 
 it('restores extras on the right branches, lists all three in the prompt and attaches a dataset only for the primary', function () {
     $attached = [];
-    $this->mock(DatasetClones::class)->shouldReceive('attach')->andReturnUsing(function ($owner, Repository $repository) use (&$attached) {
+    $datasetClones = $this->mock(DatasetClones::class);
+    $datasetClones->shouldReceive('settleStarted');
+    $datasetClones->shouldReceive('attach')->andReturnUsing(function ($owner, Repository $repository) use (&$attached) {
         $attached[] = $repository->slug;
 
         return null;

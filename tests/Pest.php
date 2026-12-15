@@ -127,6 +127,7 @@ require_once __DIR__ . '/Helpers/SlackHelpers.php';
 require_once __DIR__ . '/Helpers/BrowserHelpers.php';
 require_once __DIR__ . '/Helpers/RunnerStreamFixture.php';
 require_once __DIR__ . '/Helpers/ReviewRunHelpers.php';
+require_once __DIR__ . '/Helpers/IncusSimulator.php';
 require_once __DIR__ . '/Support/AppApiHelpers.php';
 
 foreach (glob(__DIR__ . '/Support/App/*.php') ?: [] as $featureHelpers) {

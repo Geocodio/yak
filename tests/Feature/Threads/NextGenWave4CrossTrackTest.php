@@ -108,7 +108,9 @@ it('carries a three repo thread from start to close with one retry on the change
     $thread->forceFill(['branch' => 'yak/thread-branch', 'sandbox_state' => ThreadSandboxState::Destroyed])->save();
 
     // The sandbox build clones both extras and marks them ready.
-    $this->mock(DatasetClones::class)->shouldReceive('attach')->andReturn(null);
+    $datasetClones = $this->mock(DatasetClones::class);
+    $datasetClones->shouldReceive('attach')->andReturn(null);
+    $datasetClones->shouldReceive('settleStarted');
     $builder = app(SandboxManager::class);
     foreach ([Process::result(), Process::result(), Process::result(exitCode: 1), Process::result(exitCode: 1)] as $result) {
         $builder->queueExecResult($result);

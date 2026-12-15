@@ -13,6 +13,7 @@ test('maps notice kinds to a label and tone', () => {
         assert.deepEqual(threadStatus(notice(kind), 'idle'), { label: 'Token problem', tone: 'fail' });
     }
     assert.deepEqual(threadStatus(notice('usage_limit'), 'idle'), { label: 'Usage limit', tone: 'fail' });
+    assert.deepEqual(threadStatus(notice('sandbox_deleted'), 'idle'), { label: 'Sandbox deleted', tone: 'warn' });
     for (const kind of ['guard_turns', 'guard_time']) {
         assert.deepEqual(threadStatus(notice(kind), 'idle'), { label: 'Stopped', tone: 'warn' });
     }

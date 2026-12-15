@@ -155,6 +155,15 @@ test.describe('the account and limit notices', () => {
         await expect(notice(page)).toContainText('Yak could not push the latest commits to GitHub');
     });
 
+    test('shows a sandbox deleted without a check for unsaved work, with no push text', async ({ yak, page }) => {
+        await yak.open('thread/cards/sandbox-deleted');
+
+        await expect(page.locator('[data-testid="thread-notice"][data-kind="sandbox_deleted"]')).toBeVisible();
+        await expect(notice(page)).toContainText('Sandbox deleted without a check');
+        await expect(notice(page)).toContainText('its mount path is no longer allowed');
+        await expect(notice(page)).not.toContainText('could not push');
+    });
+
     test('shows where conflicting work was saved', async ({ yak, page }) => {
         await yak.open('thread/cards/work-rescued');
 

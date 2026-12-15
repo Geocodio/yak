@@ -96,7 +96,7 @@ it('posts the comment and rewrites the description, notes and changes sections w
             && $number === 9
             && array_keys($sections) === [PullRequestBodySections::DESCRIPTION, PullRequestBodySections::NOTES, PullRequestBodySections::CHANGES]
             && $sections[PullRequestBodySections::DESCRIPTION] === PullRequestBodySections::wrap(PullRequestBodySections::DESCRIPTION, 'Whole PR.')
-            && str_contains($sections[PullRequestBodySections::NOTES], "### What to check\n\n- the cache key\n\nRan the suite.")
+            && str_contains($sections[PullRequestBodySections::NOTES], "### What to check\n\n- the cache key\n\n### Verified\n\nRan the suite.")
             && str_contains($sections[PullRequestBodySections::CHANGES], '<details><summary>Changes in detail</summary>'), $body))
         ->andReturn([PullRequestBodySections::DESCRIPTION, PullRequestBodySections::NOTES, PullRequestBodySections::CHANGES]);
 

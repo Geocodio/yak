@@ -26,7 +26,7 @@ it('reports not declared without config or row', function () {
 });
 
 it('reports not on this server when declared but never fetched', function () {
-    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: \"demo\"\n  prefix: \"data/demo\"\n  version_key: \"data/demo/CURRENT\"\n  mount_path: \"/data\"\n"]);
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: \"demo\"\n  prefix: \"data/demo\"\n  version_key: \"data/demo/CURRENT\"\n  mount_path: \"/data/geo\"\n"]);
 
     $availability = DatasetAvailability::forThread($this->thread);
 

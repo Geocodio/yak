@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Process;
 
 function leftoverDataset(Repository $repository): Dataset
 {
-    $dataset = Dataset::factory()->create(['repository_id' => $repository->id, 'volume_name' => 'yak-data-acme-app', 'mount_path' => '/data']);
+    $dataset = Dataset::factory()->create(['repository_id' => $repository->id, 'volume_name' => 'yak-data-acme-app', 'mount_path' => '/data/geo']);
     $version = DatasetVersion::factory()->create(['dataset_id' => $dataset->id, 'version' => 'v1', 'status' => DatasetVersionStatus::Ready]);
     $dataset->update(['current_version_id' => $version->id]);
 

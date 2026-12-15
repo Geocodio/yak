@@ -118,6 +118,7 @@ use Illuminate\Support\Str;
  * @property string|null $pull_request_opening_error
  * @property CarbonImmutable|null $pull_request_opening_at
  * @property string|null $unpushed_commits_error
+ * @property string|null $sandbox_deleted_unchecked_reason
  * @property int $unpushed_commits_attempts
  * @property string|null $live_activity_channel
  * @property string|null $send_key

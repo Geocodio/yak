@@ -32,12 +32,14 @@ use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\WaitingPlace;
 use Illuminate\Queue\SyncQueue;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Sleep;
 use Tests\Support\FakeSessionFileSync;
 
 beforeEach(function () {
+    Process::fake();
     Sleep::fake();
     Queue::fake();
     app()->instance(SessionFileSync::class, new FakeSessionFileSync);

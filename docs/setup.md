@@ -174,7 +174,7 @@ These settings have no default and need a value if you use the feature:
 
 - Admins of the shared Yak Claude accounts: `YAK_SYSTEM_ACCOUNT_ADMIN_IDS`, a comma-separated list of user ids. Optional: the first person to sign in is made an admin without it, and setting it turns that off. See [First sign-in](#first-sign-in).
 - Push notifications: `VAPID_SUBJECT` (for example `mailto:ops@example.com`), `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`. Generate the key pair once after the first deploy with `docker exec -u www-data yak php artisan webpush:vapid --show`, then add all three. See [Notifications](notifications.md).
-- Datasets: the `YAK_DATASETS_S3_*` variables. See [Datasets](operations.md#datasets).
+- Datasets: logins that a repository's data command needs, as `YAK_DATASET_SECRET_<NAME>` variables (Ansible: `yak_dataset_secrets`), and the `YAK_DATASETS_S3_*` variables for the S3 form. See [Datasets](operations.md#datasets).
 
 #### Agent Environment Variables
 

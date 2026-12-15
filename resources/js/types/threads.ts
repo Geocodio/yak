@@ -588,6 +588,7 @@ export type ThreadNoticeKind =
     | 'restoring'
     | 'moved'
     | 'push_failed'
+    | 'sandbox_deleted'
     | 'publish_held'
     | 'work_rescued';
 
