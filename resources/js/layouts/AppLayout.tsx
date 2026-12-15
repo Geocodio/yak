@@ -1,10 +1,10 @@
 import { threadIdOfUrl } from '@/components/shell/threadUrl';
 import { usePage } from '@inertiajs/react';
-import { ToastHost, useBrandFavicon } from '@geocodio/console-ui';
+import { useBrandFavicon } from '@geocodio/console-ui';
 import type { ReactNode } from 'react';
 import { AppCommandPalette } from '@/components/AppCommandPalette';
 import { EmbedBridge } from '@/embed/EmbedBridge';
-import { FlashToasts } from '@/components/FlashToasts';
+import { Toasts } from '@/components/Toasts';
 import { MobileNavSheet } from '@/components/MobileNavSheet';
 import { MobileTabBar } from '@/components/MobileTabBar';
 import { MobileNavToggle } from '@/components/shell/MobileNavToggle';
@@ -23,8 +23,7 @@ function PanelFrameShell({ url, children }: { url: string; children: ReactNode }
     return (
         <div className="flex h-dvh w-full flex-col bg-app" data-testid="panel-frame-shell">
             {children}
-            <FlashToasts />
-            <ToastHost />
+            <Toasts />
         </div>
     );
 }
@@ -46,8 +45,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <div className="flex h-dvh w-full flex-col bg-app" data-testid="embed-shell">
                 {children}
                 <EmbedBridge />
-                <FlashToasts />
-                <ToastHost />
+                <Toasts />
             </div>
         );
     }
@@ -69,10 +67,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
             </div>
             <MobileTabBar />
             <MobileNavSheet />
-            <FlashToasts />
             <AppCommandPalette />
             <NewThreadDialogHost />
-            <ToastHost className={toastOffset} />
+            <Toasts className={toastOffset} />
         </div>
     );
 }
