@@ -5,6 +5,8 @@ use App\Enums\ConnectionAccess;
 use App\Enums\ThreadVisibility;
 use App\Models\Connection;
 use App\Models\Thread;
+use App\Models\ThreadApiRequest;
+use App\Models\ThreadApiResponse;
 use App\Models\ThreadConnectionUse;
 use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
@@ -137,4 +139,16 @@ it('finds nothing for another repository, a wildcard or a hidden thread, and say
     foreach (['#9', 'acquisition', '%', 'acme/other#9', 'pricing unicorn'] as $query) {
         expect(lookup($this->current, 'find_threads', ['query' => $query]))->toStartWith('No threads found.')->toContain('fewer words');
     }
+});
+
+it('lists the kept API requests of a thread with their status, never a body', function () {
+    actAs($this->sam);
+    $request = ThreadApiRequest::factory()->byYak()->create(['thread_id' => $this->team->id, 'name' => 'Lists orders']);
+    ThreadApiResponse::factory()->create(['thread_api_request_id' => $request->id, 'path' => '/v1/orders', 'status' => 200, 'expected_status' => 422, 'response_body' => '{"secret":"body text"}']);
+    $hidden = ThreadApiRequest::factory()->byYak()->create(['thread_id' => $this->team->id, 'name' => 'Explores', 'is_kept' => false]);
+    ThreadApiResponse::factory()->create(['thread_api_request_id' => $hidden->id]);
+
+    $read = lookup($this->current, 'read_thread', ['thread' => $this->team->public_id]);
+
+    expect($read)->toContain('API requests:')->toContain('Lists orders | GET /v1/orders | 200, expected 422')->not->toContain('body text')->not->toContain('Explores');
 });

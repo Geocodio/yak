@@ -156,6 +156,7 @@ BASH;
 
         if ($previous !== null && $thread->apiRequests()->exists()) {
             $this->requests->publishQuietly($thread);
+            app(ApiRequestCards::class)->republishLatest($thread);
         }
     }
 

@@ -365,9 +365,9 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         setPhoneTab('preview');
     };
     /** Opens Preview on Requests with one request selected, as a card in the conversation does. */
-    const openApiRequest = (requestId: string, responseId?: string, threadId?: string) => {
+    const openApiRequest = (requestId: string, responseId?: string, threadId?: string, isComparing = false) => {
         previewRequestCounter.current += 1;
-        setPreviewRequest({ target: threadId === undefined || threadId === thread.id ? 'app' : `thread:${threadId}`, noteNumber: null, id: previewRequestCounter.current, apiRequestId: requestId, apiResponseId: responseId });
+        setPreviewRequest({ target: threadId === undefined || threadId === thread.id ? 'app' : `thread:${threadId}`, noteNumber: null, id: previewRequestCounter.current, apiRequestId: requestId, apiResponseId: responseId, apiIsComparing: isComparing });
         selectDock('preview');
         setPhoneTab('preview');
     };

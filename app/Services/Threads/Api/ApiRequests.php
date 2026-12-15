@@ -370,6 +370,7 @@ class ApiRequests
 
         if ($isConcluded && $response->sent_by === ApiRequestSender::Yak) {
             $this->answerClaude($response->id);
+            app(ApiRequestCards::class)->publishQuietly($response->thread_id, $response->task_run_id);
         }
 
         return $isConcluded;

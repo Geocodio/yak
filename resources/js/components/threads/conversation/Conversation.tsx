@@ -30,6 +30,7 @@ import { ConnectionStrip } from './ConnectionStrip';
 import { LocalTurnsFold } from './LocalTurnsFold';
 import { UnsentMessage } from './UnsentMessage';
 import { useStickToBottom } from './useStickToBottom';
+import { ApiRequestsCard } from './ApiRequestsCard';
 import { RepositoryCard } from './RepositoryCard';
 import { ClaudeMessage } from './ClaudeMessage';
 import { ReviewCommentsContext } from './RunSummaryCard';
@@ -85,7 +86,7 @@ type DecisionRows = {
 const isLiveLine = (entry: ConversationEntry): boolean => entry.type === 'event' && entry.item.isLive === true;
 const isStackRow = (entry: ConversationEntry | undefined): boolean => entry?.type === 'event' && (entry.item.kind === 'stackMessage' || entry.item.kind === 'childResult');
 
-function EventRow({ canAddDetails = true, isAnnounced = false, item, canDrive, isLast, threadId, modelLabels, onOpenChanges, requester = null, decisions = null, isStacked = false, showsModel = false, onToggle }: { canAddDetails?: boolean; isAnnounced?: boolean; isStacked?: boolean; showsModel?: boolean; onToggle?: () => void; decisions?: DecisionRows | null; requester?: PersonRef | null; onOpenChanges?: (path?: string) => void; modelLabels: Record<string, string>; item: ConversationItem; canDrive: boolean; isLast: boolean; threadId: string }) {
+function EventRow({ apiRequestsVersion = 0, canAddDetails = true, isAnnounced = false, item, canDrive, isLast, threadId, modelLabels, onOpenChanges, requester = null, decisions = null, isStacked = false, showsModel = false, onToggle }: { apiRequestsVersion?: number; canAddDetails?: boolean; isAnnounced?: boolean; isStacked?: boolean; showsModel?: boolean; onToggle?: () => void; decisions?: DecisionRows | null; requester?: PersonRef | null; onOpenChanges?: (path?: string) => void; modelLabels: Record<string, string>; item: ConversationItem; canDrive: boolean; isLast: boolean; threadId: string }) {
     if (item.kind === 'child') {
         return <ChildCard item={item} canDrive={canDrive} />;
     }
@@ -122,6 +123,10 @@ function EventRow({ canAddDetails = true, isAnnounced = false, item, canDrive, i
 
     if (item.kind === 'stackMessage') {
         return <StackMessageRow item={item} isStacked={isStacked} />;
+    }
+
+    if (item.kind === 'apiRequests') {
+        return item.apiRequests ? <ApiRequestsCard card={item.apiRequests} threadId={threadId} version={apiRequestsVersion} /> : null;
     }
 
     if (item.kind === 'repository') {
@@ -498,7 +503,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                                 {(continuedBefore.get(index) ?? []).map((group) => (
                                     <AgentContinuedRow key={`agent-continued-${group[0].id}`} agents={group} />
                                 ))}
-                                {entry.item.kind === 'steps' ? renderSteps(entry.item) : <EventRow canAddDetails={canAddDetails} isAnnounced={liveLimitKeys.has(entry.item.key)} decisions={decisionRows} requester={requesterAt.get(index) ?? null} modelLabels={modelLabels} key={entry.item.key} item={entry.item} canDrive={!readonly} isLast={index === entries.length - 1} threadId={threadId} onOpenChanges={onOpenChanges} isStacked={isStackRow(entry) && isStackRow(entries[index - 1]) && [boardAfter, reportAfter, footersAfter, filesAfter, updatesAfter, walkthroughsAfter].every((placed) => !placed.has(index - 1))} onToggle={() => toggle(entry.item.key)} showsModel={modelShownAt.has(index)} />}
+                                {entry.item.kind === 'steps' ? renderSteps(entry.item) : <EventRow apiRequestsVersion={apiRequestsVersion} canAddDetails={canAddDetails} isAnnounced={liveLimitKeys.has(entry.item.key)} decisions={decisionRows} requester={requesterAt.get(index) ?? null} modelLabels={modelLabels} key={entry.item.key} item={entry.item} canDrive={!readonly} isLast={index === entries.length - 1} threadId={threadId} onOpenChanges={onOpenChanges} isStacked={isStackRow(entry) && isStackRow(entries[index - 1]) && [boardAfter, reportAfter, footersAfter, filesAfter, updatesAfter, walkthroughsAfter].every((placed) => !placed.has(index - 1))} onToggle={() => toggle(entry.item.key)} showsModel={modelShownAt.has(index)} />}
                                 {(boardAfter.get(index) ?? []).map(({ card }) => (
                                     <Fragment key="board">{card}</Fragment>
                                 ))}

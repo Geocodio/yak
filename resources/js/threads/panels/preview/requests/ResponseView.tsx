@@ -29,6 +29,8 @@ type Props = {
     stateCard?: ReactNode;
     /** Puts a message into the composer; absent for a person who cannot drive the thread. */
     onAskYak?: (message: string) => void;
+    /** Shows Compare as soon as the response is shown, as a card in the conversation asks. */
+    startsComparing?: boolean;
     onPick: (responseId: string) => void;
     onDelete: () => Promise<void>;
 };
@@ -68,9 +70,9 @@ function useBody(loadBody: Props['loadBody'], responseId: string | null): { body
 const hasAnswered = (response: ApiResponseItem) => response.state === 'answered';
 
 /** The shown response: status, a menu of earlier sends, the body and headers, Compare and the actions menu. */
-export function ResponseView({ request, requests, response, context, isChanged, curl, loadBody, notes, stateCard, onAskYak, onPick, onDelete }: Props) {
+export function ResponseView({ request, requests, response, context, isChanged, curl, loadBody, notes, stateCard, onAskYak, startsComparing = false, onPick, onDelete }: Props) {
     const [part, setPart] = useState<Part>('body');
-    const [isComparing, setIsComparing] = useState(false);
+    const [isComparing, setIsComparing] = useState(startsComparing);
     const [compareId, setCompareId] = useState<string | null>(null);
     const [isNoting, setIsNoting] = useState(false);
     const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
@@ -94,10 +96,10 @@ export function ResponseView({ request, requests, response, context, isChanged, 
     const isSameAsBefore = isAfterCodeChange && body !== null && beforeBody !== null && body.body !== null && before.status === response.status && comparableBody(body.body, body.contentType) === comparableBody(beforeBody.body ?? '', beforeBody.contentType);
 
     useEffect(() => {
-        setIsComparing(false);
+        setIsComparing(startsComparing);
         setCompareId(null);
         setIsNoting(false);
-    }, [response.id]);
+    }, [response.id, startsComparing]);
 
     const canNote = notes !== undefined && hasAnswered(response);
 

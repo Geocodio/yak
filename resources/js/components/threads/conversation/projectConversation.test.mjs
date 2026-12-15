@@ -446,3 +446,26 @@ test('only the newest public_limit card is the latest, and a person, CI or stack
     assert.deepEqual(cards(first, second, entry(4, { role: 'user', text: 'CI failed on the branch', kind: 'prompt' })).map((item) => item.isLatest), [false, true]);
     assert.equal(cards(first, { sequence: 3, type: 'message.state', createdAt: at, data: { uuid: 'u1', state: 'cancelled' } })[0].isLatest, true);
 });
+
+const cardEvent = (sequence, turnId, names) => ({
+    sequence,
+    type: 'api_requests.card',
+    createdAt: at,
+    data: { turnId, lines: names.map((name) => ({ requestId: `r-${name}`, responseId: `s-${name}`, name })), fingerprint: null, isStale: false },
+});
+
+test('keeps the latest API requests card of a turn at the place of its latest event', () => {
+    const { items } = project(
+        feedOf(assistant(1, 'm1', [{ type: 'text', text: 'hi' }]), cardEvent(2, 7, ['Lists orders']), assistant(3, 'm2', [{ type: 'text', text: 'later' }]), cardEvent(4, 7, ['Lists orders', 'Finds one order'])),
+    );
+
+    const ordered = mergeConversation([], [], items).map((entry) => entry.item);
+    assert.deepEqual(ordered.map((item) => item.key), ['m1:0', 'm2:0', 'api-requests:7']);
+    assert.equal(items.find((item) => item.kind === 'apiRequests').apiRequests.lines.length, 2);
+});
+
+test('keeps one API requests card per turn', () => {
+    const { items } = project(feedOf(cardEvent(1, 7, ['A']), cardEvent(2, 8, ['B'])));
+
+    assert.deepEqual(items.map((item) => item.key), ['api-requests:7', 'api-requests:8']);
+});
