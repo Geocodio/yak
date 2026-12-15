@@ -7,6 +7,8 @@ import { visualViewHtml } from '../../src/v3/views/visual.ts';
 import { DEFAULT_THEME } from '../../src/v3/views/frame.ts';
 import { skipWithoutChromium } from '../support/browser.ts';
 import { launchChromium } from '../../src/v3/playwright.ts';
+import { startStaticServer } from '../support/server.ts';
+import { fileURLToPath } from 'node:url';
 import { runAction } from '../../src/v3/actions.ts';
 
 const SVG = '<svg width="200" height="80"><g data-step="1"><rect width="50" height="50"/></g><g data-step="2"><rect x="60" width="50" height="50"/></g></svg>';
@@ -61,4 +63,19 @@ test('visualViewHtml refuses anything that loads or runs', () => {
   const ok = join(mkdtempSync(join(tmpdir(), 'yak-visual-')), 'ok.html');
   writeFileSync(ok, '<svg><defs><linearGradient id="g"/></defs><rect fill="url(#g)"/><use href="#g"/></svg>');
   assert.doesNotThrow(() => visualViewHtml(ok, DEFAULT_THEME));
+});
+
+test('a navigate after show is not blocked', { skip: skipWithoutChromium }, async () => {
+  const server = await startStaticServer(fileURLToPath(new URL('../fixtures/site', import.meta.url)));
+  const browser = await launchChromium();
+  const page = await (await browser.newContext()).newPage();
+  try {
+    const file = write();
+    await runAction(page, { show: file }, server.url, { ...ctx, artifactsDir: '/' });
+    await runAction(page, { navigate: '/second.html' }, server.url);
+    assert.match(page.url(), /second\.html$/);
+  } finally {
+    await browser.close();
+    await server.close();
+  }
 });

@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import type { Page } from 'playwright-core';
+import type { Page, Route } from 'playwright-core';
 import type { Action } from './types.ts';
 import type { WalkthroughData } from './walkthroughData.ts';
 import { runOrReplay } from './terminalRuns.ts';
@@ -67,8 +67,13 @@ export async function runAction(page: Page, action: Action, base: string, ctx?: 
   }
   if (action.show !== undefined) {
     if (!ctx) throw new Error('show needs a shoot context');
-    await page.route('**/*', (r) => (/^(data|about|blob):/.test(r.request().url()) ? r.continue() : r.abort()));
-    await page.setContent(visualViewHtml(resolve(ctx.artifactsDir, action.show), ctx.data.theme));
+    const blockNetwork = (r: Route) => (/^(data|about|blob):/.test(r.request().url()) ? r.continue() : r.abort());
+    await page.route('**/*', blockNetwork);
+    try {
+      await page.setContent(visualViewHtml(resolve(ctx.artifactsDir, action.show), ctx.data.theme));
+    } finally {
+      await page.unroute('**/*', blockNetwork);
+    }
     await sleep(SETTLE_MS);
     return;
   }
