@@ -37,7 +37,7 @@ final class ChangelogEntryParser
             icon: $meta['icon'] ?? null,
             image: is_string($image) ? $image : null,
             bulletsHtml: array_map(
-                fn (string $bullet): string => trim(preg_replace('#^<p>(.*)</p>$#s', '$1', trim(Markdown::toHtml($bullet)))),
+                fn (string $bullet): string => trim((string) preg_replace('#^<p>(.*)</p>$#s', '$1', trim(Markdown::toHtml($bullet)))),
                 $bullets,
             ),
             releasedAt: $releasedAt,

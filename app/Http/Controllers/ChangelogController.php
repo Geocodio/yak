@@ -39,7 +39,7 @@ class ChangelogController extends Controller
         $isStaleInertiaVisit = $request->header('X-Inertia') !== null && $request->header('X-Inertia-Version', Inertia::getVersion()) !== Inertia::getVersion();
 
         if (! $isStaleInertiaVisit) {
-            $user->forceFill(['changelog_seen_at' => Changelog::entries()->first()?->releasedAt ?? now()])->save();
+            $user->forceFill(['changelog_seen_at' => Changelog::latestReleasedAt() ?? now()])->save();
         }
 
         return Inertia::render('Changelog/Index', $props);

@@ -21,11 +21,10 @@ final class ChangelogDayData
         $today = CarbonImmutable::today();
         $isToday = $date->isSameDay($today);
         $isYesterday = $date->isSameDay($today->subDay());
-        $ofKind = fn (ChangelogKind $kind): array => $entries
+        $ofKind = fn (ChangelogKind $kind): array => array_values($entries
             ->filter(fn (ChangelogEntry $entry): bool => $entry->kind === $kind)
             ->map(fn (ChangelogEntry $entry): array => ChangelogEntryData::from($entry))
-            ->values()
-            ->all();
+            ->all());
 
         return [
             'date' => $date->toDateString(),
