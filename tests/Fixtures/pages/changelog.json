@@ -2,6 +2,7 @@
     "component": "Changelog/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -184,9 +185,10 @@
         "earlierUrl": null
     },
     "url": "/changelog",
-    "version": "6efdefb05f1bb62795918f42348f579b",
+    "version": "b3470c29d8dd4767780befbb70d24654",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
