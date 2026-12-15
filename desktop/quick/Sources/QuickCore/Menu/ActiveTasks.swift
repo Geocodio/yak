@@ -16,11 +16,14 @@ public struct InstallationTasks: Sendable {
     public let retryInSeconds: Int?
     /// The waiting tasks whose files the upload ledger says may have been sent whole.
     public let sentBodies: Set<UUID>
+    /// A count pushed by the server after `list` was read; it wins over the count inside `list`.
+    public let needsYouCount: Int?
 
     public init(
         id: UUID, name: String, host: String?, health: InstallationHealth, list: ThreadList?, listAsOf: Date?,
-        outbox: [OutboxItem], retryInSeconds: Int?, sentBodies: Set<UUID> = []
+        outbox: [OutboxItem], retryInSeconds: Int?, sentBodies: Set<UUID> = [], needsYouCount: Int? = nil
     ) {
+        self.needsYouCount = needsYouCount
         self.sentBodies = sentBodies
         self.id = id
         self.name = name
@@ -179,7 +182,7 @@ public struct ActiveTasks: Equatable, Sendable {
                 of: source, make: { make($0, $1, $2, date: nil, marker: $3, opening: $4, actionTitle: $5) })
             // A signed-out installation shows only the tasks that wait on this Mac; Yak holds nothing to list.
             guard source.health != .signedOut, let list = source.list else { continue }
-            needsYouCount += list.needsYouCount
+            needsYouCount += source.needsYouCount ?? list.needsYouCount
             for item in list.needsYou {
                 switch item {
                 case .thread(let row):

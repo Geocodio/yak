@@ -33,6 +33,8 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
     private var messagePanel: MessagePanel?
     private var menuTasks: MenuTasksModel?
     private var menuBar: MenuBarController?
+    private var notifications: DesktopNotifications?
+    private let notificationPoster = UserNotificationPoster()
     private let threadOpening: any ThreadOpening = MainWindowThreadOpening()
     private var desktopLink: DesktopLinkServer?
     private var desktopLinkWatcher: Task<Void, Never>?
@@ -89,7 +91,7 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow = SettingsWindowController(
             model: SettingsModel(
                 sessions: sessions, settings: QuickSettings(), loginItem: MainAppLoginItem(),
-                registerHotkey: { hotkeyCenter.register($0) }),
+                registerHotkey: { hotkeyCenter.register($0) }, notifications: notificationPoster),
             addInstallation: { [weak self] in self?.showConnect() })
         hotkeyCenter.onPress = { [weak self] in self?.hotkeyPressed() }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -105,6 +107,13 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
         messagePanel = MessagePanel(messages: messages, perform: { [weak self] in self?.perform($0) })
         let tasks = MenuTasksModel(sessions: sessions)
         menuTasks = tasks
+        let desktopNotifications = DesktopNotifications(
+            sessions: sessions, poster: notificationPoster, events: { await $0.desktopEvents() },
+            open: { path, installation in opening.open(path: path, in: installation) },
+            setNeedsYouCount: { [weak tasks] in tasks?.setNeedsYouCount($0, $1) },
+            refresh: { [weak tasks] in tasks?.refreshNow($0) })
+        notifications = desktopNotifications
+        notificationPoster.onClick = { [weak desktopNotifications] in desktopNotifications?.handleClick(userInfo: $0) }
         menuBar = MenuBarController(model: tasks, actions: menuActions(tasks: tasks))
         Task {
             // The stored installations are known after a read from disk, so the hotkey works while the Yaks answer.
@@ -112,6 +121,7 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
             // The messages listen before the sessions start, so a task that goes out at launch is heard.
             messages.start()
             tasks.start()
+            desktopNotifications.start()
             makePanelIfNeeded()
             registerHotkey()
             if sessions.installations.isEmpty { showConnect() }

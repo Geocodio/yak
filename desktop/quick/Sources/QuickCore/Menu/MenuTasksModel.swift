@@ -11,6 +11,8 @@ public final class MenuTasksModel {
 
     private struct Known {
         var list: ThreadList?
+        /// The count a push brought; the next answered list replaces it.
+        var pushedNeedsYouCount: Int?
         var listAsOf: Date?
         var outbox: [OutboxItem] = []
         var sentBodies: Set<UUID> = []
@@ -85,6 +87,13 @@ public final class MenuTasksModel {
             if !ignoringPause, let until = known[key]?.pausedUntil, until > now { continue }
             restartLoop(key)
         }
+    }
+
+    /// The server pushed a new needs-you count: the menu bar shows it now, and the next list answer replaces it.
+    public func setNeedsYouCount(_ id: UUID, _ count: Int) {
+        guard known[id] != nil else { return }
+        known[id]?.pushedNeedsYouCount = count
+        recompute()
     }
 
     // MARK: Following the installations
@@ -209,6 +218,7 @@ public final class MenuTasksModel {
             guard !Task.isCancelled else { return .cancelled }
             let answeredAt = clock.now()
             known[id]?.list = list
+            known[id]?.pushedNeedsYouCount = nil
             known[id]?.listAsOf = answeredAt
             await session.instanceCache()?.saveThreadList(list, filter: .mine, savedAt: answeredAt)
             result = .answered
@@ -245,7 +255,7 @@ public final class MenuTasksModel {
                 outbox: state?.outbox ?? [],
                 retryInSeconds: Self.retrySeconds(
                     health: sessions.health(installation.id), nextAttempt: state?.nextAttempt, now: now),
-                sentBodies: state?.sentBodies ?? [])
+                sentBodies: state?.sentBodies ?? [], needsYouCount: state?.pushedNeedsYouCount)
         }
         let next = ActiveTasks.make(sources: sources, now: now)
         if next != tasks { tasks = next }
