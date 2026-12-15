@@ -13,14 +13,16 @@ test.describe('a sandbox warmed while typing', () => {
         await page.clock.runFor(400);
 
         const asked = await yak.waitForSent('POST', '/sandbox-warmups');
-        expect(asked.body).toEqual({ repo: 'acme/app' });
+        expect(asked.body).toEqual({ repo: 'acme/app', holder: expect.any(String) });
         expect(yak.sentTo('POST', '/sandbox-warmups')).toHaveLength(1);
 
         await page.clock.runFor(20_000);
         await yak.waitForSent('POST', '/sandbox-warmups', 2);
 
         await description(page).fill('');
-        await yak.waitForSent('POST', '/sandbox-warmups/release');
+        const released = await yak.waitForSent('POST', '/sandbox-warmups/release');
+        // Only this composer lets go; another tab of the person keeps its own hold.
+        expect(released.body).toEqual({ holder: asked.body?.holder });
     });
 
     test('stops asking when the server has it turned off', async ({ yak, page }) => {

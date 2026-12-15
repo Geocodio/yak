@@ -8,6 +8,7 @@ use App\Enums\SandboxWarmupState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadStatus;
 use App\Jobs\Threads\DeleteWarmSandboxJob;
+use App\Jobs\Threads\ExpireWarmSandboxJob;
 use App\Jobs\Threads\WarmSandboxJob;
 use App\Models\Dataset;
 use App\Models\Repository;
@@ -17,6 +18,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\IncusSandboxManager;
 use App\Services\Threads\Contracts\SandboxManager;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
@@ -30,7 +32,7 @@ use Throwable;
  */
 class WarmSandboxes
 {
-    /** Seconds a lease lasts after the browser last asked. The browser renews every 20 seconds while the tab is visible. */
+    /** Seconds a holder's lease lasts after its composer last asked. The composer renews every 20 seconds while the tab is visible. */
     public const LEASE_SECONDS = 60;
 
     /** A claimed sandbox that its thread has not adopted in this time is given up. */
@@ -47,18 +49,18 @@ class WarmSandboxes
     }
 
     /**
-     * Starts the person's warm sandbox for the repository, or renews the lease of the one they have. A sandbox for another
+     * Starts the person's warm sandbox for the repository, or renews this holder's share of the lease of the one they
+     * have. A holder is one open composer; several tabs of a person hold the same sandbox. A sandbox for another
      * repository goes. Null when none may start: the feature is off, the repository cannot take a thread now, or the host
      * has no room to spare for a sandbox that nobody uses yet.
      */
-    public function request(User $user, Repository $repository): ?SandboxWarmup
+    public function request(User $user, Repository $repository, string $holder): ?SandboxWarmup
     {
         if (! $this->isEnabled() || ! $this->canWarm($repository)) {
             return null;
         }
 
-        // Several tabs of one person ask at the same time; they share one sandbox.
-        return Cache::lock("sandbox-warmup:user:{$user->id}", 10)->block(5, function () use ($user, $repository): ?SandboxWarmup {
+        return $this->forPerson($user, function () use ($user, $repository, $holder): ?SandboxWarmup {
             $kept = null;
 
             foreach (SandboxWarmup::query()->where('user_id', $user->id)->whereNull('thread_id')->get() as $held) {
@@ -73,9 +75,7 @@ class WarmSandboxes
 
             // A failed warm-up keeps its lease too, so a person who keeps typing does not start one every 20 seconds.
             if ($kept !== null) {
-                $kept->update(['lease_expires_at' => now()->addSeconds(self::LEASE_SECONDS)]);
-
-                return $kept;
+                return $this->hold($kept, [...$this->liveHolders($kept), $holder => now()->addSeconds(self::LEASE_SECONDS)->getTimestamp()]);
             }
 
             if (! $this->hasRoom()) {
@@ -88,19 +88,47 @@ class WarmSandboxes
                 'container' => IncusThreadSandboxManager::WARM_PREFIX . Str::lower(Str::random(12)),
                 'state' => SandboxWarmupState::Starting,
                 'is_limited' => $repository->isPublicOnGitHub(),
-                'lease_expires_at' => now()->addSeconds(self::LEASE_SECONDS),
+                'holders' => [],
+                'lease_expires_at' => now(),
             ]);
 
             WarmSandboxJob::dispatch($warmup->id);
 
-            return $warmup;
+            return $this->hold($warmup, [$holder => now()->addSeconds(self::LEASE_SECONDS)->getTimestamp()]);
         });
     }
 
-    /** The person cleared the text, picked no repository or left the page: their sandbox goes now. */
-    public function release(User $user): void
+    /**
+     * The holder's composer lost its text or its page: it lets go. The sandbox goes when no other holder keeps it, at
+     * once; a claimed sandbox is the thread's and stays.
+     */
+    public function release(User $user, string $holder): void
     {
-        SandboxWarmup::query()->where('user_id', $user->id)->whereNull('thread_id')->get()->each($this->discard(...));
+        $this->forPerson($user, function () use ($user, $holder): void {
+            foreach (SandboxWarmup::query()->where('user_id', $user->id)->whereNull('thread_id')->get() as $warmup) {
+                $holders = $this->liveHolders($warmup);
+                unset($holders[$holder]);
+
+                if ($holders === []) {
+                    $this->discard($warmup);
+                } else {
+                    $this->hold($warmup, $holders);
+                }
+            }
+        });
+    }
+
+    /**
+     * Runs when a lease may have ended: deletes the sandbox when no holder renewed it and no thread claimed it. A renewal
+     * after this job was queued moved the lease on, and the job does nothing.
+     */
+    public function expire(int $warmupId): void
+    {
+        $warmup = SandboxWarmup::query()->find($warmupId);
+
+        if ($warmup !== null && $warmup->thread_id === null && ! $warmup->lease_expires_at->isFuture()) {
+            $this->discard($warmup);
+        }
     }
 
     /**
@@ -272,6 +300,42 @@ class WarmSandboxes
         }
 
         return false;
+    }
+
+    /**
+     * Stores the holders, sets the lease to the latest of theirs, and queues the job that ends the lease if nobody renews.
+     *
+     * @param  non-empty-array<string, int>  $holders  when each holder's share ends, as a Unix time
+     */
+    private function hold(SandboxWarmup $warmup, array $holders): SandboxWarmup
+    {
+        $leaseEnd = max($holders);
+        // Only an unclaimed row: a thread may have claimed it since it was read.
+        SandboxWarmup::query()->whereKey($warmup->id)->whereNull('thread_id')->update(['holders' => json_encode($holders), 'lease_expires_at' => Carbon::createFromTimestamp($leaseEnd)]);
+        ExpireWarmSandboxJob::dispatch($warmup->id)->delay(Carbon::createFromTimestamp($leaseEnd + 1));
+
+        return $warmup->refresh();
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function liveHolders(SandboxWarmup $warmup): array
+    {
+        return array_filter($warmup->holders ?? [], fn (int $endsAt): bool => $endsAt > now()->getTimestamp());
+    }
+
+    /**
+     * Several tabs of one person ask and release at the same time; their changes to the one sandbox go one after another.
+     *
+     * @template TResult
+     *
+     * @param  callable(): TResult  $change
+     * @return TResult
+     */
+    private function forPerson(User $user, callable $change): mixed
+    {
+        return Cache::lock("sandbox-warmup:user:{$user->id}", 10)->block(5, $change);
     }
 
     /** Deletes the row and queues the container's deletion. A row that was claimed or adopted since it was read stays. */

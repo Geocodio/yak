@@ -23,6 +23,8 @@ class WarmSandboxRequest extends FormRequest
                     $fail('The selected repo is invalid.');
                 }
             }],
+            // One open composer; several tabs of a person share a sandbox and each holds it on its own.
+            'holder' => ['required', 'string', 'max:64'],
         ];
     }
 

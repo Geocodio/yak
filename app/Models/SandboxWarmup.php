@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property SandboxWarmupState $state
  * @property string|null $template_source
  * @property bool $is_limited
+ * @property array<string, int>|null $holders each open composer that holds the sandbox, with when its share of the lease ends (Unix time)
  * @property CarbonImmutable $lease_expires_at
  * @property int|null $thread_id
  * @property CarbonImmutable $created_at
@@ -37,6 +38,7 @@ class SandboxWarmup extends Model
         return [
             'state' => SandboxWarmupState::class,
             'is_limited' => 'boolean',
+            'holders' => 'array',
             'lease_expires_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',

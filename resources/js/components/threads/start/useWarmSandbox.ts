@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { csrfToken } from '@/lib/csrfToken';
 import { release as releaseRoute, store as storeRoute } from '@/routes/sandbox-warmups';
 import { WARM_DEBOUNCE_MS, WARM_RENEW_MS, warmAction, type WarmComposer, type WarmEvent } from './warmSandbox';
@@ -10,6 +10,8 @@ import { WARM_DEBOUNCE_MS, WARM_RENEW_MS, warmAction, type WarmComposer, type Wa
  */
 export function useWarmSandbox({ repo, description, isSent }: { repo: string | null; description: string; isSent: boolean }): void {
     const held = useRef<string | null>(null);
+    /** This composer's own share of the lease: another tab of the person that closes leaves it alone. */
+    const [holder] = useState(() => crypto.randomUUID());
     /** The server said the feature is off: nothing more is asked while the composer is open. */
     const isOff = useRef(false);
     const latest = useRef({ repo, hasText: false, isSent });
@@ -22,7 +24,13 @@ export function useWarmSandbox({ repo, description, isSent }: { repo: string | n
         if (action === 'release') {
             held.current = null;
             // keepalive lets the release outlive a page that is closing.
-            void fetch(releaseRoute.url(), { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'X-XSRF-TOKEN': csrfToken() } }).catch(() => undefined);
+            void fetch(releaseRoute.url(), {
+                method: 'POST',
+                credentials: 'same-origin',
+                keepalive: true,
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': csrfToken() },
+                body: JSON.stringify({ holder }),
+            }).catch(() => undefined);
         } else if (action === 'forget') {
             held.current = null;
         } else if (action === 'ask' && !isOff.current && composer.repo !== null) {
@@ -31,7 +39,7 @@ export function useWarmSandbox({ repo, description, isSent }: { repo: string | n
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': csrfToken() },
-                body: JSON.stringify({ repo: composer.repo }),
+                body: JSON.stringify({ repo: composer.repo, holder }),
             })
                 .then((response) => (response.ok ? (response.json() as Promise<{ state: string }>) : null))
                 .then((answer) => {

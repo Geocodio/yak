@@ -86,7 +86,6 @@ class IncusThreadSandboxManager implements SandboxManager
         $this->mustRun('start', ['incus', 'start', $container]);
 
         $timeout = (int) config('yak.sandbox.ready_timeout_seconds', 60);
-        $probe = null;
         $deadline = now()->addSeconds($timeout);
         do {
             $probe = Process::timeout(10)->run(['incus', 'exec', $container, '--', 'true']);
@@ -104,7 +103,7 @@ class IncusThreadSandboxManager implements SandboxManager
             Sleep::for(self::READY_POLL_MILLISECONDS)->milliseconds();
         } while (now()->lt($deadline));
 
-        throw SandboxCommandFailed::for('start (not ready within ' . $timeout . 's)', $probe ?? Process::result('', '', 1));
+        throw SandboxCommandFailed::for('start (not ready within ' . $timeout . 's)', $probe);
     }
 
     /**
@@ -233,7 +232,7 @@ class IncusThreadSandboxManager implements SandboxManager
                 return;
             }
 
-            Sleep::for(200)->milliseconds();
+            Sleep::for(self::READY_POLL_MILLISECONDS)->milliseconds();
         } while (now()->lt($deadline));
 
         throw SandboxCommandFailed::for('warm (not ready in time)', $probe);

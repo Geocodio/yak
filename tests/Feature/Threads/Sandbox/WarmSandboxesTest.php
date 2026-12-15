@@ -8,6 +8,7 @@ use App\Enums\TaskMode;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Jobs\Threads\DeleteWarmSandboxJob;
+use App\Jobs\Threads\ExpireWarmSandboxJob;
 use App\Jobs\Threads\WarmSandboxJob;
 use App\Models\ClaudeAccount;
 use App\Models\Dataset;
@@ -64,7 +65,7 @@ beforeEach(function () {
 
 describe('asking for a warm sandbox', function () {
     test('a pause in typing starts one with a 60 second lease, and nothing of a thread', function () {
-        $warmup = app(WarmSandboxes::class)->request($this->person, $this->repository);
+        $warmup = app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1');
 
         expect($warmup->state)->toBe(SandboxWarmupState::Starting)
             ->and($warmup->container)->toStartWith('yak-warm-')
@@ -75,9 +76,9 @@ describe('asking for a warm sandbox', function () {
     });
 
     test('two tabs of one person share one sandbox, and each ask renews the lease', function () {
-        $first = app(WarmSandboxes::class)->request($this->person, $this->repository);
+        $first = app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1');
         $this->travel(30)->seconds();
-        $second = app(WarmSandboxes::class)->request($this->person, $this->repository);
+        $second = app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1');
 
         expect($second->id)->toBe($first->id)
             ->and(SandboxWarmup::query()->count())->toBe(1)
@@ -86,10 +87,10 @@ describe('asking for a warm sandbox', function () {
     });
 
     test('another repository replaces the sandbox, and the old one is deleted at once', function () {
-        $old = app(WarmSandboxes::class)->request($this->person, $this->repository);
+        $old = app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1');
         $other = Repository::factory()->create(['slug' => 'acme/api']);
 
-        $new = app(WarmSandboxes::class)->request($this->person, $other);
+        $new = app(WarmSandboxes::class)->request($this->person, $other, 'tab-1');
 
         expect(SandboxWarmup::query()->pluck('id')->all())->toBe([$new->id]);
         Queue::assertPushed(DeleteWarmSandboxJob::class, fn (DeleteWarmSandboxJob $job) => $job->container === $old->container);
@@ -98,30 +99,30 @@ describe('asking for a warm sandbox', function () {
     test('a failed warm-up keeps its lease, so typing on does not start another one', function () {
         $failed = SandboxWarmup::factory()->create(['user_id' => $this->person->id, 'repository_id' => $this->repository->id, 'state' => SandboxWarmupState::Failed]);
 
-        expect(app(WarmSandboxes::class)->request($this->person, $this->repository)->id)->toBe($failed->id);
+        expect(app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1')->id)->toBe($failed->id);
         Queue::assertNotPushed(WarmSandboxJob::class);
     });
 
     test('a public repository gets the limits of a public repo thread', function () {
         $public = Repository::factory()->public()->create();
 
-        expect(app(WarmSandboxes::class)->request($this->person, $public)->is_limited)->toBeTrue();
+        expect(app(WarmSandboxes::class)->request($this->person, $public, 'tab-1')->is_limited)->toBeTrue();
     });
 
     test('nothing starts when the toggle is off or the sandboxes are not real', function () {
         config(['yak.sandbox.warm_while_typing' => false]);
-        expect(app(WarmSandboxes::class)->request($this->person, $this->repository))->toBeNull();
+        expect(app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1'))->toBeNull();
 
         config(['yak.sandbox.warm_while_typing' => true]);
         app()->instance(SandboxManager::class, new FakeSandboxManager);
-        expect(app(WarmSandboxes::class)->request($this->person, $this->repository))->toBeNull();
+        expect(app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1'))->toBeNull();
         Queue::assertNotPushed(WarmSandboxJob::class);
     });
 
     test('a repository that cannot take a thread now gets none', function (Closure $change) {
         $change($this->repository);
 
-        expect(app(WarmSandboxes::class)->request($this->person, $this->repository->fresh()))->toBeNull();
+        expect(app(WarmSandboxes::class)->request($this->person, $this->repository->fresh(), 'tab-1'))->toBeNull();
     })->with([
         'still setting up' => [fn (Repository $repository) => $repository->update(['setup_status' => 'pending'])],
         'stale template' => [fn (Repository $repository) => $repository->update(['sandbox_base_version' => 0])],
@@ -129,10 +130,44 @@ describe('asking for a warm sandbox', function () {
         'with a data copy' => [fn (Repository $repository) => Dataset::factory()->create(['repository_id' => $repository->id, 'current_version_id' => 1])],
     ]);
 
+    test('the workspace gets none: a thread there has no repository to copy', function () {
+        $workspace = Repository::query()->where('slug', Repository::WORKSPACE_SLUG)->first() ?? Repository::factory()->workspace()->create();
+
+        expect(app(WarmSandboxes::class)->request($this->person, $workspace, 'tab-1'))->toBeNull();
+        Queue::assertNotPushed(WarmSandboxJob::class);
+    });
+
+    test('two tabs hold the sandbox each on their own: closing one leaves it to the other', function () {
+        $warmup = app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1');
+        app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-2');
+
+        app(WarmSandboxes::class)->release($this->person, 'tab-1');
+
+        expect($warmup->fresh())->not->toBeNull()
+            ->and(array_keys($warmup->fresh()->holders))->toBe(['tab-2']);
+        Queue::assertNotPushed(DeleteWarmSandboxJob::class);
+
+        app(WarmSandboxes::class)->release($this->person, 'tab-2');
+
+        expect($warmup->fresh())->toBeNull();
+        Queue::assertPushed(DeleteWarmSandboxJob::class, fn (DeleteWarmSandboxJob $job) => $job->container === $warmup->container);
+    });
+
+    test('the lease lasts as long as the latest holder renewed', function () {
+        $warmup = app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1');
+        $this->travel(40)->seconds();
+        app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-2');
+        $this->travel(30)->seconds();
+
+        app(WarmSandboxes::class)->expire($warmup->id);
+
+        expect($warmup->fresh())->not->toBeNull();
+    });
+
     test('a warm sandbox never takes the place of a thread', function (Closure $busy) {
         $busy();
 
-        expect(app(WarmSandboxes::class)->request($this->person, $this->repository))->toBeNull();
+        expect(app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1'))->toBeNull();
     })->with([
         'all but one place used' => [fn () => config(['yak.threads.awake_cap' => 1])],
         'a thread waits for a place' => [fn () => Thread::factory()->create(['blocked_reason' => ThreadBlockReason::WaitingForSandbox])],
@@ -142,39 +177,39 @@ describe('asking for a warm sandbox', function () {
 
 describe('the composer endpoints', function () {
     test('the web composer asks, renews and releases', function () {
-        $this->actingAs($this->person)->postJson(route('sandbox-warmups.store'), ['repo' => 'acme/widgets'])->assertOk()->assertExactJson(['state' => 'starting']);
+        $this->actingAs($this->person)->postJson(route('sandbox-warmups.store'), ['repo' => 'acme/widgets', 'holder' => 'tab-1'])->assertOk()->assertExactJson(['state' => 'starting']);
         $container = SandboxWarmup::query()->sole()->container;
 
-        $this->actingAs($this->person)->post(route('sandbox-warmups.release'))->assertNoContent();
+        $this->actingAs($this->person)->post(route('sandbox-warmups.release'), ['holder' => 'tab-1'])->assertNoContent();
 
         expect(SandboxWarmup::query()->count())->toBe(0);
         Queue::assertPushed(DeleteWarmSandboxJob::class, fn (DeleteWarmSandboxJob $job) => $job->container === $container);
     });
 
     test('it answers off when the toggle is off, refused when there is no room, and rejects an unknown repository', function () {
-        $this->actingAs($this->person)->postJson(route('sandbox-warmups.store'), ['repo' => 'acme/missing'])->assertUnprocessable();
+        $this->actingAs($this->person)->postJson(route('sandbox-warmups.store'), ['repo' => 'acme/missing', 'holder' => 'tab-1'])->assertUnprocessable();
 
         config(['yak.threads.awake_cap' => 1]);
-        $this->actingAs($this->person)->postJson(route('sandbox-warmups.store'), ['repo' => 'acme/widgets'])->assertExactJson(['state' => 'refused']);
+        $this->actingAs($this->person)->postJson(route('sandbox-warmups.store'), ['repo' => 'acme/widgets', 'holder' => 'tab-1'])->assertExactJson(['state' => 'refused']);
 
         config(['yak.sandbox.warm_while_typing' => false]);
-        $this->actingAs($this->person)->postJson(route('sandbox-warmups.store'), ['repo' => 'acme/widgets'])->assertExactJson(['state' => 'off']);
+        $this->actingAs($this->person)->postJson(route('sandbox-warmups.store'), ['repo' => 'acme/widgets', 'holder' => 'tab-1'])->assertExactJson(['state' => 'off']);
     });
 
     test('the app asks and releases with its device token', function () {
         [$device, $headers] = phoneWithHeaders(['user_id' => $this->person->id]);
 
-        $this->postJson('/api/app/v1/sandbox-warmups', ['repo' => 'acme/widgets'], $headers)->assertOk()->assertExactJson(['state' => 'starting']);
+        $this->postJson('/api/app/v1/sandbox-warmups', ['repo' => 'acme/widgets', 'holder' => 'tab-1'], $headers)->assertOk()->assertExactJson(['state' => 'starting']);
         expect(SandboxWarmup::query()->sole()->user_id)->toBe($this->person->id);
 
-        $this->postJson('/api/app/v1/sandbox-warmups/release', [], $headers)->assertNoContent();
+        $this->postJson('/api/app/v1/sandbox-warmups/release', ['holder' => 'tab-1'], $headers)->assertNoContent();
         expect(SandboxWarmup::query()->count())->toBe(0);
     });
 
     test('a release never takes a sandbox that a started thread claimed', function () {
         $claimed = SandboxWarmup::factory()->create(['user_id' => $this->person->id, 'repository_id' => $this->repository->id, 'thread_id' => Thread::factory()->create()->id]);
 
-        $this->actingAs($this->person)->post(route('sandbox-warmups.release'))->assertNoContent();
+        $this->actingAs($this->person)->post(route('sandbox-warmups.release'), ['holder' => 'tab-1'])->assertNoContent();
 
         expect($claimed->fresh())->not->toBeNull();
         Queue::assertNotPushed(DeleteWarmSandboxJob::class);
@@ -233,7 +268,7 @@ describe('warming the container', function () {
     test('a warm-up released while its container was being made deletes the container', function () {
         $warmup = SandboxWarmup::factory()->starting()->create(['user_id' => $this->person->id, 'repository_id' => $this->repository->id]);
         Process::fake(['*incus*start*' => function () {
-            app(WarmSandboxes::class)->release($this->person);
+            app(WarmSandboxes::class)->release($this->person, 'tab-1');
 
             return Process::result();
         }, '*' => Process::result()]);
@@ -265,9 +300,46 @@ describe('the sweep', function () {
         Queue::assertPushed(DeleteWarmSandboxJob::class, fn (DeleteWarmSandboxJob $job) => $job->container === $abandoned->container);
     });
 
+    test('every ask queues the end of its lease one second after it, so nobody needs the scheduler', function () {
+        $warmup = app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1');
+
+        Queue::assertPushed(ExpireWarmSandboxJob::class, fn (ExpireWarmSandboxJob $job) => $job->warmupId === $warmup->id
+            && $job->delay->getTimestamp() === now()->addSeconds(61)->getTimestamp());
+    });
+
+    test('a person who walks away loses the sandbox when the queued end of the lease runs', function () {
+        $warmup = app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1');
+
+        $this->travel(61)->seconds();
+        (new ExpireWarmSandboxJob($warmup->id))->handle(app(WarmSandboxes::class));
+
+        expect($warmup->fresh())->toBeNull();
+        Queue::assertPushed(DeleteWarmSandboxJob::class, fn (DeleteWarmSandboxJob $job) => $job->container === $warmup->container);
+    });
+
+    test('a renewal makes the end queued by the ask before it a no-op', function () {
+        $warmup = app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1');
+        $this->travel(20)->seconds();
+        app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1');
+        $this->travel(41)->seconds();
+
+        (new ExpireWarmSandboxJob($warmup->id))->handle(app(WarmSandboxes::class));
+
+        expect($warmup->fresh())->not->toBeNull();
+        Queue::assertPushed(ExpireWarmSandboxJob::class, 2);
+    });
+
+    test('the queued end never takes a sandbox a thread claimed', function () {
+        $claimed = SandboxWarmup::factory()->expired()->create(['user_id' => $this->person->id, 'repository_id' => $this->repository->id, 'thread_id' => Thread::factory()->create()->id]);
+
+        app(WarmSandboxes::class)->expire($claimed->id);
+
+        expect($claimed->fresh())->not->toBeNull();
+    });
+
     test('a person who walks away loses the sandbox within one sweep after 60 seconds', function () {
         Process::fake(['*incus*list*' => Process::result(''), '*' => Process::result()]);
-        app(WarmSandboxes::class)->request($this->person, $this->repository);
+        app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1');
 
         $this->travel(59)->seconds();
         app(WarmSandboxes::class)->sweep();
@@ -279,10 +351,10 @@ describe('the sweep', function () {
     });
 
     test('a person who comes back after the lease ended gets a new sandbox', function () {
-        $first = app(WarmSandboxes::class)->request($this->person, $this->repository);
+        $first = app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1');
         $this->travel(61)->seconds();
 
-        $second = app(WarmSandboxes::class)->request($this->person, $this->repository);
+        $second = app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1');
 
         expect($second->id)->not->toBe($first->id)
             ->and(SandboxWarmup::query()->pluck('id')->all())->toBe([$second->id]);

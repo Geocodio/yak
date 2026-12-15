@@ -26,6 +26,7 @@ class SandboxWarmupFactory extends Factory
             'state' => SandboxWarmupState::Ready,
             'template_source' => null,
             'is_limited' => false,
+            'holders' => ['tab-1' => now()->addMinute()->getTimestamp()],
             'lease_expires_at' => now()->addMinute(),
             'thread_id' => null,
         ];
@@ -38,6 +39,6 @@ class SandboxWarmupFactory extends Factory
 
     public function expired(): static
     {
-        return $this->state(['lease_expires_at' => now()->subSecond()]);
+        return $this->state(['holders' => ['tab-1' => now()->subSecond()->getTimestamp()], 'lease_expires_at' => now()->subSecond()]);
     }
 }

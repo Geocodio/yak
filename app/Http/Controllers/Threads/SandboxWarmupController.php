@@ -22,14 +22,15 @@ class SandboxWarmupController extends Controller
             return response()->json(['state' => 'off']);
         }
 
-        $warmup = $warmSandboxes->request($request->user() ?? abort(401), $request->repository());
+        $warmup = $warmSandboxes->request($request->user() ?? abort(401), $request->repository(), (string) $request->validated('holder'));
 
         return response()->json(['state' => $warmup?->state->value ?? 'refused']);
     }
 
     public function release(Request $request, WarmSandboxes $warmSandboxes): Response
     {
-        $warmSandboxes->release($request->user() ?? abort(401));
+        $validated = $request->validate(['holder' => ['required', 'string', 'max:64']]);
+        $warmSandboxes->release($request->user() ?? abort(401), $validated['holder']);
 
         return response()->noContent();
     }
