@@ -175,16 +175,18 @@ class LinearIssueSync
     }
 
     /**
-     * A task was cancelled: a ticket that started the thread moves to the configured cancelled state, and every
-     * ticket's session plan shows where the work stopped.
+     * A task was cancelled: cancelling the first task of the root thread that Linear started moves the ticket that
+     * started the thread to the configured cancelled state. Any other cancel (a sub-thread, a follow-up) leaves the
+     * ticket's state alone. Every ticket's session plan shows where the work stopped.
      */
     public function cancelled(YakTask $task): void
     {
         $cancelledStateId = (string) config('yak.channels.linear.cancelled_state_id');
         $isPrivate = $this->isPrivate($task);
+        $isLinearStart = $task->source === 'linear' && $task->parent_task_id === null;
 
-        $this->each($this->issues->forTask($task), function (ThreadLinearIssue $row) use ($task, $cancelledStateId, $isPrivate): void {
-            if ($row->origin === 'started_thread' && $cancelledStateId !== '' && ! $this->isHeld($row)) {
+        $this->each($this->issues->forTask($task), function (ThreadLinearIssue $row) use ($task, $cancelledStateId, $isPrivate, $isLinearStart): void {
+            if ($isLinearStart && $task->thread_id === $row->thread_id && $row->origin === 'started_thread' && $cancelledStateId !== '' && ! $this->isHeld($row)) {
                 $this->setState($row, $cancelledStateId, 'canceled');
             }
 

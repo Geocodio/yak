@@ -333,11 +333,39 @@ it('shows a cancelled task on the session of the ticket that started the thread'
     config()->set('yak.channels.linear.cancelled_state_id', 'configured-cancelled');
     $thread = Thread::factory()->create();
     $task = syncTaskOn($thread);
+    $task->update(['source' => 'linear']);
     ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_issue_id' => 'issue-a', 'origin' => 'started_thread', 'agent_session_id' => 'session-a']);
 
     app(LinearIssueSync::class)->cancelled($task);
 
     assertIssueMoved('issue-a', 'configured-cancelled');
+});
+
+it('keeps the state of the ticket that started the thread when a sub-thread task is cancelled', function (): void {
+    config()->set('yak.channels.linear.cancelled_state_id', 'configured-cancelled');
+    $root = Thread::factory()->create();
+    $subThread = Thread::factory()->child($root)->create();
+    $task = syncTaskOn($subThread);
+    $task->update(['source' => 'linear']);
+    ThreadLinearIssue::factory()->create(['thread_id' => $root->id, 'linear_issue_id' => 'issue-a', 'origin' => 'started_thread', 'agent_session_id' => 'session-a']);
+
+    app(LinearIssueSync::class)->cancelled($task);
+
+    assertIssueMoved('issue-a', 'configured-cancelled', expected: false);
+    Http::assertSent(fn (Request $request): bool => str_contains($request['query'] ?? '', 'agentSessionUpdate'));
+});
+
+it('keeps the state of the ticket that started the thread when a follow-up from the web is cancelled', function (): void {
+    config()->set('yak.channels.linear.cancelled_state_id', 'configured-cancelled');
+    $thread = Thread::factory()->create();
+    $first = syncTaskOn($thread);
+    $first->update(['source' => 'linear']);
+    $followUp = YakTask::factory()->create(['thread_id' => $thread->id, 'source' => 'web', 'parent_task_id' => $first->id, 'pr_url' => null]);
+    ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_issue_id' => 'issue-a', 'origin' => 'started_thread', 'agent_session_id' => 'session-a']);
+
+    app(LinearIssueSync::class)->cancelled($followUp);
+
+    assertIssueMoved('issue-a', 'configured-cancelled', expected: false);
 });
 
 it('shows a cancelled task on the session of every ticket, not only the one that started the thread', function (): void {
