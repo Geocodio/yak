@@ -119,6 +119,7 @@ class SandboxRestorer
         try {
             $this->attachDataset($thread);
             $this->sandboxes->start($thread);
+            $this->datasetClones->settleStarted($thread, $thread->sandbox_container ?? 'yak-thread-' . $thread->id);
         } catch (Throwable $exception) {
             try {
                 $this->sandboxes->destroy($thread);
@@ -129,7 +130,7 @@ class SandboxRestorer
             throw $exception;
         }
 
-        $values = ['sandbox_state' => ThreadSandboxState::Running->value, 'sandbox_state_changed_at' => now()];
+        $values = ['sandbox_state' => ThreadSandboxState::Running->value, 'sandbox_state_changed_at' => now(), 'sandbox_deleted_unchecked_reason' => null];
 
         if ($thread->sandbox_container !== null) {
             Thread::withoutGlobalScopes()->where('sandbox_container', $thread->sandbox_container)->update($values);

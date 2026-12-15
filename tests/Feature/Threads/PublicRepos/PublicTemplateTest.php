@@ -228,13 +228,13 @@ it('gives a preview of a repo that counts as public no dataset', function (bool 
     Process::fake(['*' => Process::result()]);
     app()->instance(IncusSandboxManager::class, new FakeSandboxManager);
     $repository = ($isPublic ? Repository::factory()->public() : Repository::factory())->create(['slug' => 'acme/api', 'sandbox_snapshot' => 'yak-tpl-acme-api/v1', 'sandbox_built_limited' => $isPublic, 'current_template_version' => 1]);
-    $dataset = Dataset::factory()->create(['repository_id' => $repository->id, 'volume_name' => 'yak-data-acme-api', 'mount_path' => '/data']);
+    $dataset = Dataset::factory()->create(['repository_id' => $repository->id, 'volume_name' => 'yak-data-acme-api', 'mount_path' => '/data/geo']);
     $dataset->update(['current_version_id' => DatasetVersion::factory()->create(['dataset_id' => $dataset->id, 'version' => 'v1', 'status' => DatasetVersionStatus::Ready])->id]);
     $deployment = BranchDeployment::factory()->for($repository)->create(['container_name' => 'deploy-1', 'template_version' => 1]);
 
     app(DeploymentContainerManager::class)->createFromTemplate($deployment);
 
-    $attached = fn ($process): bool => str_contains(implode(' ', (array) $process->command), 'path=/data');
+    $attached = fn ($process): bool => str_contains(implode(' ', (array) $process->command), 'path=/data/geo');
     $isPublic ? Process::assertNotRan($attached) : Process::assertRan($attached);
 })->with(['public' => [true], 'private' => [false]]);
 

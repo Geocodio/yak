@@ -1,6 +1,7 @@
 import RepositoryController from './RepositoryController'
 import GitHubRepoSearchController from './GitHubRepoSearchController'
 import GitHubCiDetectController from './GitHubCiDetectController'
+import RepositoryDatasetController from './RepositoryDatasetController'
 import RepositoryActionController from './RepositoryActionController'
 import ApprovalSettingsController from './ApprovalSettingsController'
 import RepositoryRunController from './RepositoryRunController'
@@ -12,6 +13,7 @@ const Repositories = {
     RepositoryController: Object.assign(RepositoryController, RepositoryController),
     GitHubRepoSearchController: Object.assign(GitHubRepoSearchController, GitHubRepoSearchController),
     GitHubCiDetectController: Object.assign(GitHubCiDetectController, GitHubCiDetectController),
+    RepositoryDatasetController: Object.assign(RepositoryDatasetController, RepositoryDatasetController),
     RepositoryActionController: Object.assign(RepositoryActionController, RepositoryActionController),
     ApprovalSettingsController: Object.assign(ApprovalSettingsController, ApprovalSettingsController),
     RepositoryRunController: Object.assign(RepositoryRunController, RepositoryRunController),

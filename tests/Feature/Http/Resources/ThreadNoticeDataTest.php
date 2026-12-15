@@ -352,6 +352,13 @@ it('shows a push notice while commits are unpushed and drops it once they are', 
     expect(ThreadNoticeData::for($thread->fresh()))->toBeNull();
 });
 
+it('shows a deleted sandbox that could not be checked for unsaved work in its own notice, without the push text', function () {
+    $sentence = 'The sandbox was deleted and could not be checked for unsaved work first, because a data copy that Yak may not keep could not be removed: its mount path is no longer allowed.';
+    $thread = Thread::factory()->create(['sandbox_deleted_unchecked_reason' => $sentence, 'sandbox_state' => ThreadSandboxState::Destroyed]);
+
+    expect(ThreadNoticeData::for($thread))->toMatchArray(['kind' => 'sandbox_deleted', 'title' => 'Sandbox deleted without a check', 'body' => $sentence]);
+});
+
 it('says which GitHub App permission a rejected workflow change needs', function () {
     $thread = Thread::factory()->create(['unpushed_commits_error' => 'WIP push failed (exit 1): ! [remote rejected] HEAD -> yak/fix (refusing to allow a GitHub App to create or update workflow `.github/workflows/ci.yml` without `workflows` permission)', 'unpushed_commits_attempts' => 1]);
 

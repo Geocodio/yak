@@ -99,3 +99,27 @@ it('requires exactly the keys the parser requires', function () {
         ->and($risk['required'])->toBe(['version', 'concerns'])
         ->and($risk['properties']['concerns']['items']['required'])->toBe(['name', 'approval', 'description']);
 });
+
+it('describes both forms of the data block with the parser limits', function () {
+    $data = json_decode(file_get_contents(yakSchemaPath('config.yml')), true, flags: JSON_THROW_ON_ERROR)['properties']['data'];
+    $properties = $data['properties'];
+
+    expect($data['oneOf'])->toHaveCount(2)
+        ->and($properties['command']['maxLength'])->toBe(500)
+        ->and($properties['check_every_hours'])->toMatchArray(['minimum' => 1, 'maximum' => 168, 'default' => 24])
+        ->and($properties['secrets'])->toMatchArray(['maxItems' => 10, 'uniqueItems' => true])
+        ->and($properties['name']['maxLength'])->toBe(40)
+        ->and($properties['version_file']['maxLength'])->toBe(200);
+});
+
+it('accepts only a folder strictly inside the allowed roots as a dataset mount path', function (string $path, bool $isValid) {
+    $schema = json_decode(file_get_contents(yakSchemaPath('config.yml')), true, flags: JSON_THROW_ON_ERROR);
+    $pattern = $schema['properties']['data']['properties']['mount_path']['pattern'];
+
+    expect(preg_match('~' . str_replace('~', '\~', $pattern) . '~', $path) === 1)->toBe($isValid);
+})->with([
+    ['/opt/x', false],
+    ['/workspace/', false],
+    ['/data', false],
+    ['/data/geo', true],
+]);

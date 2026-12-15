@@ -26,6 +26,8 @@ export function threadStatus(notice: ThreadNotice | null, composerState: ThreadC
                 return { label: 'Token problem', tone: 'fail' };
             case 'push_failed':
                 return { label: 'Push failed', tone: 'warn' };
+            case 'sandbox_deleted':
+                return { label: 'Sandbox deleted', tone: 'warn' };
             case 'publish_held':
                 return { label: 'Not published', tone: 'warn' };
             case 'usage_limit':

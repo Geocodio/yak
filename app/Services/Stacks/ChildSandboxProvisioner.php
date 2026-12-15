@@ -8,6 +8,7 @@ use App\Enums\ThreadSandboxState;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Services\Datasets\DatasetClones;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
@@ -32,6 +33,7 @@ class ChildSandboxProvisioner
         private readonly ThreadSandbox $lifecycle,
         private readonly SandboxRestorer $restorer,
         private readonly RepositoryTemplateDrift $templateDrift,
+        private readonly DatasetClones $datasetClones,
     ) {}
 
     /**
@@ -75,6 +77,7 @@ class ChildSandboxProvisioner
 
         try {
             $this->sandboxes->copyFrom($parent, $child);
+            $this->giveChildOwnData($parent, $child);
         } catch (Throwable) {
             if ($this->mustWaitForTemplate($child)) {
                 return;
@@ -102,12 +105,34 @@ class ChildSandboxProvisioner
             throw $exception;
         }
 
+        $this->datasetClones->settleStarted($child, $this->containerOf($child));
         $this->recordRunning($child);
         // The copied disk holds the token of the parent, which may push where the child may not.
         app(ThreadGitHubCredentials::class)->ensureFresh($child);
         $this->checkoutBranch($child);
 
         $child->forceFill(['queued_for_slot_at' => null])->save();
+    }
+
+    /**
+     * `incus copy` keeps the parent's `data` disk on the child's container. It leaves before the first start and the child gets
+     * a clone of the parent's version. When the disk cannot leave, the copy is destroyed and the failure takes the same road as a
+     * failed copy.
+     */
+    private function giveChildOwnData(Thread $parent, Thread $child): void
+    {
+        try {
+            $this->datasetClones->giveOwnCopy($parent, $child, $this->containerOf($child));
+        } catch (Throwable $failure) {
+            $this->destroyOwnCopy($child);
+
+            throw $failure;
+        }
+    }
+
+    private function containerOf(Thread $child): string
+    {
+        return $child->refresh()->sandbox_container ?? "yak-thread-{$child->id}";
     }
 
     /**

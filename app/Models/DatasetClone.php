@@ -19,9 +19,11 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * @property int $owner_id
  * @property string $volume_name
  * @property string $container_name
+ * @property string|null $mount_path
+ * @property CarbonImmutable|null $settled_at
  * @property CarbonImmutable|null $destroyed_at
  * @property-read DatasetVersion $version
- * @property-read Thread|BranchDeployment $owner
+ * @property-read Thread|BranchDeployment|null $owner
  */
 class DatasetClone extends Model
 {
@@ -29,6 +31,12 @@ class DatasetClone extends Model
     use HasFactory;
 
     protected $guarded = [];
+
+    /** The two names an owner's volume takes by turns: the swap makes the new clone under the name the old one does not use. */
+    public const NEXT_SUFFIX = '-next';
+
+    /** Every volume name `volumeNameFor` can give, with or without the suffix. */
+    public const VOLUME_NAME_PATTERN = '/^yak-clone-(thread|preview)-\d+(-next)?$/';
 
     /**
      * Incus volume name for an owner's clone; built from the model kind and numeric id only.
@@ -45,7 +53,7 @@ class DatasetClone extends Model
      */
     protected function casts(): array
     {
-        return ['destroyed_at' => 'immutable_datetime'];
+        return ['destroyed_at' => 'immutable_datetime', 'settled_at' => 'immutable_datetime'];
     }
 
     /** @return BelongsTo<DatasetVersion, $this> */

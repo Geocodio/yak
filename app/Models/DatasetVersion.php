@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property DatasetVersionStatus $status
  * @property CarbonImmutable|null $fetched_at
  * @property CarbonImmutable|null $retired_at
+ * @property list<string>|null $held_versions
+ * @property string|null $fingerprint
  * @property-read Dataset $dataset
  */
 class DatasetVersion extends Model
@@ -40,6 +42,7 @@ class DatasetVersion extends Model
             'status' => DatasetVersionStatus::class,
             'fetched_at' => 'immutable_datetime',
             'retired_at' => 'immutable_datetime',
+            'held_versions' => 'array',
         ];
     }
 

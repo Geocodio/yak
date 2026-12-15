@@ -4,12 +4,16 @@ namespace App\Services;
 
 use App\DataTransferObjects\PreviewManifest;
 use App\DataTransferObjects\TemplateSnapshotRef;
+use App\Enums\DeploymentStatus;
 use App\Exceptions\DeploymentStartTimeoutException;
 use App\Models\BranchDeployment;
 use App\Models\DeploymentLog;
 use App\Services\Datasets\DatasetClones;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
+use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
@@ -24,6 +28,17 @@ class DeploymentContainerManager
 
     /** Ceiling for `incus start` and for `incus delete`, which unwinds ZFS datasets. */
     private const LIFECYCLE_TIMEOUT = 300;
+
+    /**
+     * Longer than the work inside the lock: the lock wait and data step (360 s at most, one deadline), `incus start`
+     * (300 s) and the settle step (60 s). A killed worker blocks starts of the preview until it expires.
+     * The watchdog treats a preview that has been Starting longer than this as stuck.
+     *
+     * DeployBranchJob runs `createFromTemplate()` before `start()`: it takes up to 1020 s in `createFromTemplate()`
+     * alone (copy 600 + quick steps 60 + data step 360), more with `start()`, and the queue allows 900 s. The watchdog
+     * moves such a deployment on.
+     */
+    public const LOCK_SECONDS = 1500;
 
     /** Ceiling for cheap metadata reads and config pokes. */
     private const QUERY_TIMEOUT = 30;
@@ -110,16 +125,49 @@ class DeploymentContainerManager
 
         $this->removePrivateAccessOfPublicRepo($deployment);
 
-        $result = Process::timeout(self::LIFECYCLE_TIMEOUT)->run("incus start {$deployment->container_name}");
+        // The container lock covers every start of a preview, so the data swap and the start cannot interleave. A held
+        // lock is a passing state: the start waits for it, status checks included, for at most the lock budget, and goes
+        // on without it only when the container runs already. Then it fails with a sentence.
+        $startedAt = now()->getTimestamp();
+        $lock = Cache::lock($this->containerLockName($deployment), self::LOCK_SECONDS);
+        $holdsLock = false;
+        $result = null;
+        $isRunning = false;
+        $block = (int) config('yak.deployments.container_lock_wait_seconds', 15);
+        $budget = (int) config('yak.deployments.container_lock_budget_seconds', 120);
+
+        do {
+            $holdsLock = $this->holds($lock);
+            $isRunning = ! $holdsLock && $this->datasetClones->isRunning($deployment->container_name);
+        } while (! $holdsLock && ! $isRunning && now()->getTimestamp() - $startedAt + $block + self::QUERY_TIMEOUT <= $budget);
+
+        if (! $holdsLock && ! $isRunning) {
+            throw new RuntimeException("The container {$deployment->container_name} is busy with another change; it did not become free within {$budget} seconds.");
+        }
+
+        try {
+            if ($holdsLock) {
+                // The lock wait and the data step share one deadline, so both stay inside the job's time.
+                $this->datasetClones->refresh($deployment, $deployment->repository, $deployment->container_name, deadline: $startedAt + DatasetClones::DATA_STEP_SECONDS);
+                $result = Process::timeout(self::LIFECYCLE_TIMEOUT)->run("incus start {$deployment->container_name}");
+            }
+        } finally {
+            if ($holdsLock) {
+                $lock->release();
+            }
+        }
 
         // Idempotent: DeployBranchJob and WakeHibernatedDeploymentJob can
         // race in pathological scenarios (e.g. a wake dispatched before the
         // first deploy finishes). Treat "already running" as success.
-        if ($result->exitCode() !== 0
+        if ($result !== null && $result->exitCode() !== 0
             && ! str_contains(strtolower($result->errorOutput()), 'already running')
         ) {
             throw new RuntimeException("Failed to start container: {$result->errorOutput()}");
         }
+
+        // Right after the start; a container that is not ready for commands yet is tried again after the probe.
+        $isSettled = $this->datasetClones->settleStarted($deployment, $deployment->container_name);
 
         if ($manifest->coldStart !== '') {
             $this->exec($deployment, 'cold_start', $manifest->coldStart, $manifest->coldStartTimeoutSeconds);
@@ -138,7 +186,46 @@ class DeploymentContainerManager
             $manifest->healthProbeTimeoutSeconds,
         );
 
+        if (! $isSettled) {
+            $this->datasetClones->settleStarted($deployment, $deployment->container_name);
+        }
+
         return $ip;
+    }
+
+    private function holds(Lock $lock): bool
+    {
+        try {
+            return (bool) $lock->block((int) config('yak.deployments.container_lock_wait_seconds', 15));
+        } catch (LockTimeoutException) {
+            return false;
+        }
+    }
+
+    /**
+     * The sweep gives up the old data copy of a sleeping preview, under the same lock as every start. False when
+     * the lock is held, the preview is not asleep or there was nothing to release.
+     */
+    public function releaseStaleData(BranchDeployment $deployment): bool
+    {
+        $lock = Cache::lock($this->containerLockName($deployment), self::LOCK_SECONDS);
+
+        if (! $lock->get()) {
+            return false;
+        }
+
+        try {
+            $deployment->refresh();
+
+            return $deployment->status === DeploymentStatus::Hibernated && $this->datasetClones->releaseStale($deployment);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function containerLockName(BranchDeployment $deployment): string
+    {
+        return "deployment-container:{$deployment->id}";
     }
 
     /**
