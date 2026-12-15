@@ -37,6 +37,13 @@ private actor RoutedTransport: HTTPTransport {
     }
 }
 
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func increment() { lock.withLock { count += 1 } }
+    var value: Int { lock.withLock { count } }
+}
+
 private actor Gate {
     private(set) var isOpen = false
     func open() { isOpen = true }
@@ -45,6 +52,10 @@ private actor Gate {
 private let address = URL(string: "https://yak.example.com")!
 private let device = DeviceDescription(name: "Phone", model: "iPhone", osVersion: "27.0", appVersion: "1.0")
 private let instanceOK = #"{"yak":true,"name":"Yak","api":{"current":1,"min":1},"pairing":{"qr":true,"address":true}}"#
+private let instanceWithMac =
+    #"{"yak":true,"name":"Yak","api":{"current":1,"min":1},"pairing":{"qr":true,"address":true},"macApp":true}"#
+private let deviceCodeOK =
+    #"{"device_code":"dc","user_code":"UC","verification_url":"https://yak.example.com/d","verification_url_complete":"https://yak.example.com/d?c=UC","expires_in":600,"interval":5}"#
 private let pairOK =
     #"{"token":"yakdev_secret","device":{"id":"d1","name":"Phone","kind":"phone"},"user":{"id":1,"name":"Sam","email":"s@example.com"}}"#
 private let meOK = """
@@ -67,7 +78,7 @@ private struct Harness {
     let clientSleeps: SleepRecorder
     let pairing: Pairing
 
-    init(_ routes: [String: [FakeTransport.Result]]) {
+    init(_ routes: [String: [FakeTransport.Result]], platform: AppPlatform = .phone) {
         transport = RoutedTransport(routes)
         store = InstanceStore(defaults: MemoryDefaults(), tokens: tokens, now: { Date() })
         let sleeps = SleepRecorder()
@@ -81,7 +92,7 @@ private struct Harness {
                     baseURL: $0, token: nil, transport: transport, appVersion: "1.0", systemDescription: "test",
                     sleep: { await clientSleeps.record($0) })
             },
-            instances: store, sleep: { await sleeps.record($0) })
+            instances: store, sleep: { await sleeps.record($0) }, platform: platform)
     }
 }
 
@@ -198,6 +209,43 @@ private final class MemoryDefaults: KeyValueStore, @unchecked Sendable {
         ])
         _ = try await harness.pairing.waitForApproval(flow())
         #expect(await harness.sleeps.delays == [.seconds(5), .seconds(5), .seconds(5), .seconds(5)])
+    }
+
+    @Test(arguments: [502, 503, 504])
+    func pollingSurvivesAGatewayError(status: Int) async throws {
+        let harness = Harness([
+            "device/token": [
+                .json(status, "<html>Bad Gateway</html>"),
+                .json(status, #"{"error":"busy","message":"","details":{}}"#),
+                refusal("authorization_pending"), .json(200, pairOK),
+            ],
+            "me": [.json(200, meOK)],
+        ])
+        _ = try await harness.pairing.waitForApproval(flow())
+        #expect(await harness.store.all().count == 1)
+    }
+
+    @Test func aServerErrorOtherThanAGatewayErrorEndsTheWait() async {
+        let harness = Harness(["device/token": [.json(500, "{}")]])
+        await #expect(throws: PairingProblem.self) { try await harness.pairing.waitForApproval(flow()) }
+    }
+
+    @Test func theTokenCallbackFiresOnceWhenTheTokenAnswerArrives() async throws {
+        let harness = Harness([
+            "device/token": [refusal("authorization_pending"), .json(200, pairOK)], "me": [.json(200, meOK)],
+        ])
+        let count = Counter()
+        _ = try await harness.pairing.waitForApproval(flow(), onTokenReceived: { count.increment() })
+        #expect(count.value == 1)
+    }
+
+    @Test func theTokenCallbackDoesNotFireWithoutAToken() async {
+        let harness = Harness(["device/token": [refusal("access_denied")]])
+        let count = Counter()
+        await #expect(throws: PairingProblem.denied) {
+            try await harness.pairing.waitForApproval(flow(), onTokenReceived: { count.increment() })
+        }
+        #expect(count.value == 0)
     }
 
     @Test func aLostRedeemingPollIsRepeatedWithTheSameRequestID() async throws {
@@ -348,5 +396,63 @@ private final class MemoryDefaults: KeyValueStore, @unchecked Sendable {
     @Test func deniedIsReported() async {
         let harness = Harness(["device/token": [refusal("access_denied")]])
         await #expect(throws: PairingProblem.denied) { try await harness.pairing.waitForApproval(flow()) }
+    }
+
+    @Test func macPairingNeedsMacSupport() async {
+        let harness = Harness(["instance": [.json(200, instanceOK)]], platform: .mac)
+        await #expect(throws: PairingProblem.serverTooOld) { try await harness.pairing.check(address) }
+        let refused = Harness(
+            ["instance": [.json(200, instanceOK.replacingOccurrences(of: "}}", with: #"},"macApp":false}"#))]],
+            platform: .mac)
+        await #expect(throws: PairingProblem.serverTooOld) { try await refused.pairing.check(address) }
+    }
+
+    @Test func macPairingAcceptsAServerWithMacSupportAndSendsTheMacKind() async throws {
+        let harness = Harness(
+            ["instance": [.json(200, instanceWithMac)], "device/code": [.json(200, deviceCodeOK)]], platform: .mac)
+        _ = try await harness.pairing.startDeviceFlow(address: address, device: device)
+        let body = try #require(await harness.transport.bodies["device/code"]?.first)
+        let sent = try #require(try JSONSerialization.jsonObject(with: body) as? [String: String])
+        #expect(sent["kind"] == "mac")
+    }
+
+    @Test func phonePairingSendsNoMacKind() async throws {
+        let harness = Harness(["instance": [.json(200, instanceOK)], "device/code": [.json(200, deviceCodeOK)]])
+        _ = try await harness.pairing.startDeviceFlow(address: address, device: device)
+        let body = try #require(await harness.transport.bodies["device/code"]?.first)
+        let sent = try #require(try JSONSerialization.jsonObject(with: body) as? [String: String])
+        #expect(sent["kind"] == nil)
+        #expect(sent["name"] == "Phone")
+    }
+
+    @Test func instanceAndMeReadTheMacFields() throws {
+        let info = try JSONDecoder().decode(InstanceInfo.self, from: Data(instanceWithMac.utf8))
+        #expect(info.macApp == true)
+        let plain = try JSONDecoder().decode(InstanceInfo.self, from: Data(instanceOK.utf8))
+        #expect(plain.macApp == nil)
+        let withPreviews = meOK.replacingOccurrences(
+            of: #""features":{}"#, with: #""features":{},"previews":{"hostSuffix":"preview.example.test"}"#)
+        let me = try JSONDecoder().decode(Me.self, from: Data(withPreviews.utf8))
+        #expect(me.previews?.hostSuffix == "preview.example.test")
+        #expect(try JSONDecoder().decode(Me.self, from: Data(meOK.utf8)).previews == nil)
+    }
+
+    @Test func macPairingAsAnotherPersonMakesANewInstance() async throws {
+        let harness = Harness(
+            ["device/pair": [.json(200, pairOK)], "me": [.json(200, meOK)]], platform: .mac)
+        let first = try await harness.pairing.pair(link: link, device: device)
+        let sameAgain = try await harness.pairing.pair(link: link, device: device)
+        #expect(sameAgain.id == first.id)
+        let other = Harness(
+            [
+                "device/pair": [.json(200, pairOK.replacingOccurrences(of: #""id":1,"#, with: #""id":2,"#))],
+                "me": [.json(200, meOK)],
+            ], platform: .mac)
+        _ = try await other.store.add(
+            url: address, name: "Yak", userName: "Sam", token: "old", userID: "1", separatesPeople: true)
+        let before = await other.store.all()
+        let second = try await other.pairing.pair(link: link, device: device)
+        #expect(second.id != before.first?.id)
+        #expect(await other.store.all().map(\.id) == [second.id])
     }
 }

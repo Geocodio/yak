@@ -91,6 +91,44 @@ test.describe('the section navigation', () => {
 
         await expect(page).toHaveURL(/\/repos\/acme\/site\/edit$/);
     });
+
+    test('links each header pill to the settings that change it', async ({ yak, page }) => {
+        await yak.open(general);
+
+        await expect(page.getByTestId('header-status')).toHaveAttribute('href', /\/repos\/acme\/site\/edit#status$/);
+        await expect(page.getByTestId('header-review')).toHaveAttribute('href', /\/repos\/acme\/site\/settings\/review$/);
+        await expect(page.getByTestId('header-defcon')).toHaveAttribute('href', /\/repos\/acme\/site\/approvals$/);
+        await expect(page.getByTestId('header-previews')).toHaveAttribute('href', /\/repos\/acme\/site\/settings\/previews$/);
+    });
+});
+
+test.describe('the status card', () => {
+    test('activates an inactive repository at once', async ({ yak, page }) => {
+        await yak.open(general, (props) => {
+            props.header.isActive = false;
+        });
+        yak.answer('POST', '/repos/acme/site/toggle-active', () => {
+            yak.props.header.isActive = true;
+        });
+        await expect(page.getByTestId('header-status')).toContainText('Inactive');
+        await expect(page.getByTestId('repository-status')).toContainText('This repository is inactive');
+
+        await page.getByTestId('toggle-active').click();
+
+        await expect(page.getByTestId('repository-status')).toContainText('This repository is active');
+        await expect(page.getByTestId('header-status')).toContainText('Active');
+    });
+
+    test('asks before it deactivates a repository', async ({ yak, page }) => {
+        await yak.open(general);
+
+        await page.getByTestId('toggle-active').click();
+        await expect(page.getByTestId('deactivate-confirm')).toBeVisible();
+        expect(yak.sentTo('POST', '/repos/acme/site/toggle-active')).toHaveLength(0);
+
+        await page.getByTestId('deactivate-confirm').click();
+        await yak.waitForSent('POST', '/repos/acme/site/toggle-active');
+    });
 });
 
 test.describe('saving General', () => {

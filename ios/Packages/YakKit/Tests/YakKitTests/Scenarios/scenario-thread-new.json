@@ -9,6 +9,12 @@
     {
       "slug": "example/web",
       "name": "web",
+      "setupStatus": "failed",
+      "setupStep": "Installing dependencies"
+    },
+    {
+      "slug": "example/cache",
+      "name": "cache",
       "setupStatus": "running",
       "setupStep": "Installing dependencies"
     }

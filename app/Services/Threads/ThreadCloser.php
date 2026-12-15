@@ -9,6 +9,7 @@ use App\Services\Stacks\PublicTextChecks;
 use App\Services\Stacks\StackBranchCleanup;
 use App\Services\Stacks\StackProgress;
 use App\Services\Stacks\StackThreadCloser;
+use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Contracts\BrokerStreams;
 
 /**
@@ -37,6 +38,12 @@ class ThreadCloser
 
         if ($thread->isRoot()) {
             $this->stackCloser->closeChildren($thread);
+        }
+
+        try {
+            app(ApiRequests::class)->failForClosedThread($thread);
+        } catch (\Throwable $exception) {
+            report($exception);
         }
 
         $this->sandbox->destroy($thread);

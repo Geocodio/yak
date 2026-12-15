@@ -9,6 +9,7 @@ import desktopSession from './desktop-session'
 import pushTokens from './push-tokens'
 import notifications from './notifications'
 import liveActivities from './live-activities'
+import sandboxWarmups from './sandbox-warmups'
 import webSession from './web-session'
 import media from './media'
 /**
@@ -156,6 +157,7 @@ const app = {
     pushTokens: Object.assign(pushTokens, pushTokens),
     notifications: Object.assign(notifications, notifications),
     liveActivities: Object.assign(liveActivities, liveActivities),
+    sandboxWarmups: Object.assign(sandboxWarmups, sandboxWarmups),
     search: Object.assign(search, search),
     webSession: Object.assign(webSession, webSession),
     media: Object.assign(media, media),

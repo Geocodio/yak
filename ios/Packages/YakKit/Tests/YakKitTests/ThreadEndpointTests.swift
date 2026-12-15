@@ -149,6 +149,55 @@ private func jsonBody<R>(_ endpoint: Endpoint<R>) throws -> [String: Any] {
     #expect(text.contains("name=\"effort\"\r\n\r\nmax"))
 }
 
+@Test func startThreadSendsThePullRequestNotTheBranch() throws {
+    let draft = NewThreadDraft(repo: "example/api", mode: "fix", pullRequest: 412, branch: "try-new-hero")
+    let body = try jsonBody(
+        Endpoint<ThreadCreated>.startThread(draft, description: "d", sendKey: sendKey, attachments: [], references: []))
+    #expect(body["pull_request"] as? Int == 412)
+    #expect(body["branch"] == nil)
+}
+
+@Test func theWorkTitleIsNeverSent() throws {
+    let draft = NewThreadDraft(repo: "example/api", mode: "fix", pullRequest: 412, workTitle: "New hero")
+    let body = try jsonBody(
+        Endpoint<ThreadCreated>.startThread(draft, description: "d", sendKey: sendKey, attachments: [], references: []))
+    #expect(!body.keys.contains { $0.lowercased().contains("title") })
+    let multipart = Endpoint<ThreadCreated>.startThread(
+        draft, description: "d", sendKey: sendKey,
+        attachments: [.file(name: "x", fileName: "a.png", contentType: "image/png", data: Data())], references: [])
+    let text = String(decoding: try #require(multipart.multipart).encoded(), as: UTF8.self)
+    #expect(!text.contains("New hero"))
+}
+
+@Test func startThreadSendsTheBranchWithFilesToo() throws {
+    let draft = NewThreadDraft(repo: "example/api", mode: "fix", branch: "try-new-hero")
+    let json = try jsonBody(
+        Endpoint<ThreadCreated>.startThread(draft, description: "d", sendKey: sendKey, attachments: [], references: []))
+    #expect(json["branch"] as? String == "try-new-hero" && json["pull_request"] == nil)
+    let multipart = Endpoint<ThreadCreated>.startThread(
+        draft, description: "d", sendKey: sendKey,
+        attachments: [.file(name: "x", fileName: "a.png", contentType: "image/png", data: Data())], references: [])
+    let text = String(decoding: try #require(multipart.multipart).encoded(), as: UTF8.self)
+    #expect(text.contains("name=\"branch\"\r\n\r\ntry-new-hero"))
+    #expect(!text.contains("name=\"pull_request\""))
+    let pullRequest = Endpoint<ThreadCreated>.startThread(
+        NewThreadDraft(repo: "example/api", mode: "fix", pullRequest: 412, branch: "x"), description: "d",
+        sendKey: sendKey, attachments: [.file(name: "x", fileName: "a.png", contentType: "image/png", data: Data())],
+        references: [])
+    let pullText = String(decoding: try #require(pullRequest.multipart).encoded(), as: UTF8.self)
+    #expect(pullText.contains("name=\"pull_request\"\r\n\r\n412") && !pullText.contains("name=\"branch\""))
+}
+
+@Test func openWorkAsksForTheRepositoryAndTheSearch() {
+    let endpoint = Endpoint<OpenWorkList>.openWork(repo: "example/web", search: "hero", number: 412)
+    #expect(endpoint.path == "threads/new/existing-work")
+    #expect(
+        endpoint.query == [
+            URLQueryItem(name: "repo", value: "example/web"), URLQueryItem(name: "search", value: "hero"),
+            URLQueryItem(name: "number", value: "412"),
+        ])
+}
+
 @Test func startThreadIndexesExtraRepositoriesInMultipart() throws {
     let draft = NewThreadDraft(
         repo: "example/api", mode: "ask", repositories: [.init(repo: "example/web", role: "context")])
@@ -195,6 +244,21 @@ private func jsonBody<R>(_ endpoint: Endpoint<R>) throws -> [String: Any] {
             return
         }
         #expect(other.retryAfterSeconds == nil, "\(bad)")
+    }
+}
+
+@Test func readsRetryAfterOnA500() async throws {
+    let transport = FakeTransport(
+        .json(500, #"{"error":"unavailable","message":"m"}"#, headers: ["Retry-After": "90"]))
+    do {
+        _ = try await makeClient(transport).send(.thread("a"))
+        Issue.record("no failure")
+    } catch {
+        guard case .server(let failure) = error else {
+            Issue.record("not a server failure")
+            return
+        }
+        #expect(failure.retryAfterSeconds == 90)
     }
 }
 

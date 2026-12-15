@@ -65,7 +65,7 @@ public struct APIError: Error, Equatable, Sendable {
     public let code: String
     public let message: String
     public let details: [String: JSONValue]
-    /// Whole seconds from the `Retry-After` header of a 429; nil when it is missing or not a sane number.
+    /// Whole seconds from the `Retry-After` header of a 429 or a 5xx; nil when it is missing or not a sane number.
     public let retryAfterSeconds: Int?
 
     public init(

@@ -65,9 +65,11 @@ private struct DevicePayload: Encodable, Sendable {
     let model: String
     let osVersion: String
     let appVersion: String
+    /// Sent only by an app that is not the phone app; nil leaves the key out.
+    var kind: String?
 
     enum CodingKeys: String, CodingKey {
-        case name, model
+        case name, model, kind
         case osVersion = "os_version"
         case appVersion = "app_version"
     }
@@ -108,10 +110,11 @@ extension Endpoint where Response == Me {
 }
 
 extension Endpoint where Response == DeviceCode {
-    public static func startDeviceFlow(name: String, model: String, osVersion: String, appVersion: String)
-        -> Endpoint<DeviceCode>
-    {
-        let description = DevicePayload(name: name, model: model, osVersion: osVersion, appVersion: appVersion)
+    public static func startDeviceFlow(
+        name: String, model: String, osVersion: String, appVersion: String, kind: String? = nil
+    ) -> Endpoint<DeviceCode> {
+        let description = DevicePayload(
+            name: name, model: model, osVersion: osVersion, appVersion: appVersion, kind: kind)
         return Endpoint(method: .post, path: "device/code", body: description)
     }
 }

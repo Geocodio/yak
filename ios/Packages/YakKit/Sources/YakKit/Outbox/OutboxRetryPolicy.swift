@@ -38,7 +38,17 @@ public enum OutboxRetryPolicy {
                 return .retry(after: .seconds(min(max(seconds, 1), 300)))
             }
             if error.status >= 500 { return .retry(after: scheduled) }
-            return .refuse(OutboxRefusal(code: error.code, message: error.message))
+            var reason: String?
+            var field: String?
+            if case .object(let errors)? = error.details["errors"] {
+                for name in errors.keys.sorted() {
+                    if case .array(let reasons) = errors[name], let first = reasons.first?.stringValue {
+                        (reason, field) = (first, name)
+                        break
+                    }
+                }
+            }
+            return .refuse(OutboxRefusal(code: error.code, message: error.message, reason: reason, field: field))
         }
     }
 }

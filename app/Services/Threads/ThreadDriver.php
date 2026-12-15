@@ -31,6 +31,7 @@ use App\Models\ThreadTurnMessage;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\AccountFailure;
 use App\Services\ClaudeAccounts\AccountFailureKind;
+use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\TaskLogger;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Contracts\BrokerStreams;
@@ -664,6 +665,10 @@ class ThreadDriver
                 ['thread_id' => $thread->id, 'session_id' => (string) $line['session_id']],
                 ['kind' => ThreadSessionKind::Main],
             );
+        }
+
+        if ($type === 'rate_limit_event' && $run->claude_account_id !== null) {
+            app(UsageReadings::class)->record($run->claude_account_id, $line, $at);
         }
 
         $this->applyChange($thread, $run, $tracker, $tracker->apply($line, $at), $events);

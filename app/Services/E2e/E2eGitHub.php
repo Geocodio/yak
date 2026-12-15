@@ -11,7 +11,7 @@ final class E2eGitHub
     public const int PULL_REQUEST_NUMBER = 7;
 
     /**
-     * Fakes exactly the GitHub calls the journeys make (repository, existing pull requests, create pull request,
+     * Fakes exactly the GitHub calls the journeys make (repository, existing pull requests, the branch compare, create pull request,
      * labels, `.yak/` files that do not exist, markdown) and refuses every other outbound request.
      */
     public static function fake(): void
@@ -39,6 +39,11 @@ final class E2eGitHub
                 $log($request);
 
                 return Http::response(['full_name' => 'example/api', 'default_branch' => 'main', 'private' => true]);
+            },
+            'api.github.com/repos/example/api/compare/*' => function (Request $request) use ($log) {
+                $log($request);
+
+                return Http::response(['status' => 'ahead', 'ahead_by' => 1, 'files' => [['filename' => 'app/Uploads.php', 'additions' => 3, 'deletions' => 1]]]);
             },
             'api.github.com/repos/example/api/issues/*/labels' => function (Request $request) use ($log) {
                 $log($request);

@@ -39,7 +39,7 @@ private final class NewThreadTransport: HTTPTransport, @unchecked Sendable {
 
     static let options = """
         {"repos":[{"slug":"example/api","name":"api","setupStatus":"ready","setupStep":null},
-        {"slug":"example/web","name":"web","setupStatus":"running","setupStep":"Installing dependencies"},
+        {"slug":"example/web","name":"web","setupStatus":"failed","setupStep":"Installing dependencies"},
         {"slug":"example/docs","name":"docs","setupStatus":"ready","setupStep":null}],
         "picker":{"accounts":[{"id":3,"name":"Test account","kind":"team","icon":"users","color":"slate",
         "isSystem":false,"isDefault":true,"defaultModel":"sonnet","usable":true,"status":"ok"}],
@@ -158,14 +158,14 @@ private final class NewThreadTransport: HTTPTransport, @unchecked Sendable {
     await fixture.session.stop()
 }
 
-@MainActor @Test func aRepositoryThatIsNotReadyBlocksTheSend() async throws {
+@MainActor @Test func aRepositoryWhoseSetupFailedBlocksTheSend() async throws {
     let fixture = try await Fixture()
     let model = fixture.model()
     await model.start()
     model.selectRepository("example/web")
     model.text = "Fix the importer"
     await model.send()
-    #expect(model.problem == .repositoryNotReady(slug: "example/web", step: "Installing dependencies"))
+    #expect(model.problem == .repositoryNotReady(slug: "example/web"))
     #expect(fixture.transport.requestCount("POST threads") == 0)
     await model.stop()
     await fixture.session.stop()
@@ -360,6 +360,19 @@ private final class NewThreadTransport: HTTPTransport, @unchecked Sendable {
     #expect(second.text == "Fix the importer")
     #expect(second.isLocked)
     await second.stop()
+    await fixture.session.stop()
+}
+
+@MainActor @Test func aRemovedAttachmentNeverMakesTwoShareANumber() async throws {
+    let fixture = try await Fixture()
+    let model = fixture.model()
+    await model.start()
+    await model.attach(Data("a".utf8), fileName: "a.log", contentType: "text/plain", isImage: false)
+    await model.attach(Data("b".utf8), fileName: "b.log", contentType: "text/plain", isImage: false)
+    await model.removeAttachment(model.attachments[0])
+    await model.attach(Data("c".utf8), fileName: "c.log", contentType: "text/plain", isImage: false)
+    #expect(model.attachments.map(\.reference) == ["File #2", "File #3"])
+    await model.stop()
     await fixture.session.stop()
 }
 

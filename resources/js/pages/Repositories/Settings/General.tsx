@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { ExpandableCodeField } from '@/components/editor/ExpandableCodeField';
 import { ConfigSourceBadge, LockedField, ProposeChangeLink } from '@/components/repositories/ConfigSourceBadge';
 import { InfoTip } from '@/components/repositories/settings/InfoTip';
+import { RepositoryStatusCard } from '@/components/repositories/settings/RepositoryStatusCard';
 import { InstantSelectRow, InstantSentryProjectsRow, InstantToggle } from '@/components/repositories/settings/InstantToggle';
 import { SectionSaveBar } from '@/components/repositories/settings/SectionSaveBar';
 import { FieldSkeleton, FieldStack, SectionIntro, SettingRow, SettingsCard } from '@/components/repositories/settings/SettingsCard';
@@ -122,6 +123,8 @@ export default function General({ header, repository, options, sandbox, docsLink
                     </>
                 }
             />
+
+            <RepositoryStatusCard slug={header.slug} isActive={header.isActive} />
 
             {publicLimits !== null && <PublicRepoLimitsCard limits={publicLimits} isUnknown={header.isVisibilityUnknown} />}
 

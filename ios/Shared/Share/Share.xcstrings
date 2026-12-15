@@ -131,12 +131,12 @@
         }
       }
     },
-    "share.notReady %@ %@" : {
+    "share.notReady %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ is still being set up: %2$@"
+            "value" : "Setup failed for %@. Open the repository in Yak and run setup again."
           }
         }
       }

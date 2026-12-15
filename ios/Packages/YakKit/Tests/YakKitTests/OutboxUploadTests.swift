@@ -147,6 +147,160 @@ private final class UploadWorld: @unchecked Sendable {
         #expect(try world.bodyText(started[1]).contains(item.id.uuidString))
     }
 
+    @Test func cancelSendingStopsTheUploadAndGivesTheItemBack() async throws {
+        let world = UploadWorld()
+        await world.outbox.load()
+        let item = try await world.outbox.enqueue(world.draft("Cancel me", files: ["a.jpg"]))
+        await waitUntil { world.session.started.count == 1 }
+        await world.waitForUploading(item.id)
+        let outcome = await world.outbox.cancelSending(item.id)
+        guard case .taken(let taken) = outcome else {
+            Issue.record("not taken: \(outcome)")
+            return
+        }
+        #expect(taken.id == item.id && taken.text == "Cancel me" && taken.attachments.count == 1)
+        #expect(world.session.cancelled == [item.id])
+        #expect(await world.outbox.items().isEmpty)
+        #expect(await world.ledger.record(for: item.id) == nil)
+        // The files stay for the caller, who may send them again under the same id.
+        #expect(try world.files.read(taken.attachments[0].path) != nil)
+        // A late answer of the cancelled task changes nothing.
+        await world.answer(item.id, failed: true)
+        await world.settle()
+        #expect(await world.outbox.items().isEmpty)
+    }
+
+    @Test func cancelSendingOnceEveryByteIsSentLeavesTheItem() async throws {
+        let world = UploadWorld()
+        await world.outbox.load()
+        let item = try await world.outbox.enqueue(world.draft("All sent", files: ["a.jpg"]))
+        await waitUntil { world.session.started.count == 1 }
+        await world.waitForUploading(item.id)
+        await world.ledger.sent(world.session.started[0].description, bytes: 100, of: 100)
+        #expect(await world.outbox.cancelSending(item.id) == .mayHaveStarted)
+        #expect(world.session.cancelled.isEmpty)
+        #expect(await world.outbox.items().map(\.id) == [item.id])
+    }
+
+    @Test func cancelSendingKeepsTheItemWhenTheBodyFinishesDuringTheCancel() async throws {
+        let world = UploadWorld()
+        await world.outbox.load()
+        let item = try await world.outbox.enqueue(world.draft("Last byte", files: ["a.jpg"]))
+        await waitUntil { world.session.started.count == 1 }
+        await world.waitForUploading(item.id)
+        let description = world.session.started[0].description
+        let ledger = world.ledger
+        world.session.duringCancel = { _ in await ledger.sent(description, bytes: 100, of: 100) }
+        #expect(await world.outbox.cancelSending(item.id) == .mayHaveStarted)
+        #expect(await world.outbox.items().map(\.id) == [item.id])
+    }
+
+    @Test func cancelSendingWithTheLastByteRetriesTheItemOnceItsFailureIsApplied() async throws {
+        let world = UploadWorld()
+        await world.outbox.load()
+        let item = try await world.outbox.enqueue(world.draft("Last byte", files: ["a.jpg"]))
+        await waitUntil { world.session.started.count == 1 }
+        await world.waitForUploading(item.id)
+        let description = world.session.started[0].description
+        let ledger = world.ledger
+        world.session.duringCancel = { _ in await ledger.sent(description, bytes: 100, of: 100) }
+        #expect(await world.outbox.cancelSending(item.id) == .mayHaveStarted)
+        world.session.duringCancel = nil
+        // The cancelled system task reports its end: the item is held, then started again under the same key.
+        await world.answer(item.id, failed: true)
+        await waitUntil { world.session.started.count == 2 }
+        #expect(world.session.started.map(\.description.item) == [item.id, item.id])
+    }
+
+    @Test func cancelSendingRetriesAtOnceWhenTheFailureWasAppliedBeforeTheCheck() async throws {
+        let world = UploadWorld()
+        await world.outbox.load()
+        let item = try await world.outbox.enqueue(world.draft("Last byte", files: ["a.jpg"]))
+        await waitUntil { world.session.started.count == 1 }
+        await world.waitForUploading(item.id)
+        let description = world.session.started[0].description
+        let ledger = world.ledger
+        world.session.duringCancel = { [world] _ in
+            await ledger.sent(description, bytes: 100, of: 100)
+            await world.answer(item.id, failed: true)
+            await waitUntil { await world.outbox.items().first?.state == .waiting }
+        }
+        #expect(await world.outbox.cancelSending(item.id) == .mayHaveStarted)
+        await waitUntil { world.session.started.count == 2 }
+    }
+
+    @Test func anErrorAnswerDuringTheCancelDoesNotForgetThatTheBodyWasSent() async throws {
+        let world = UploadWorld()
+        await world.outbox.load()
+        let item = try await world.outbox.enqueue(world.draft("Last byte", files: ["a.jpg"]))
+        await waitUntil { world.session.started.count == 1 }
+        await world.waitForUploading(item.id)
+        let description = world.session.started[0].description
+        let ledger = world.ledger
+        world.session.duringCancel = { [world] _ in
+            await ledger.sent(description, bytes: 100, of: 100)
+            await world.answer(item.id, status: 503, body: "{}")
+            // The error answer is applied, and its record renewed, before the cancel looks again.
+            await waitUntil { await world.outbox.items().first?.state == .waiting }
+        }
+        #expect(await world.outbox.cancelSending(item.id) == .mayHaveStarted)
+        #expect(await world.outbox.items().map(\.id) == [item.id])
+    }
+
+    @Test func cancelSendingAfterARelaunchStillKnowsEveryByteWasSent() async throws {
+        let world = UploadWorld()
+        await world.outbox.load()
+        let item = try await world.outbox.enqueue(world.draft("All sent", files: ["a.jpg"]))
+        await waitUntil { world.session.started.count == 1 }
+        await world.waitForUploading(item.id)
+        await world.ledger.sent(world.session.started[0].description, bytes: 100, of: 100)
+        await world.relaunch()
+        await world.outbox.load()
+        #expect(await world.outbox.cancelSending(item.id) == .mayHaveStarted)
+        #expect(world.session.cancelled.isEmpty)
+        #expect(await world.outbox.items().map(\.id) == [item.id])
+    }
+
+    @Test func cancelSendingAfterARelaunchWithNoSavedProgressNeverTakesTheItem() async throws {
+        let world = UploadWorld()
+        await world.outbox.load()
+        let item = try await world.outbox.enqueue(world.draft("Unsure", files: ["a.jpg"]))
+        await waitUntil { world.session.started.count == 1 }
+        await world.waitForUploading(item.id)
+        await world.ledger.sent(world.session.started[0].description, bytes: 40, of: 100)
+        await world.relaunch()
+        await world.outbox.load()
+        #expect(await world.outbox.items().first?.state == .sending)
+        #expect(await world.outbox.cancelSending(item.id) == .mayHaveStarted)
+        #expect(await world.outbox.items().map(\.id) == [item.id])
+    }
+
+    @Test func cancelSendingAfterTheAnswerLeavesTheDelivery() async throws {
+        let world = UploadWorld()
+        await world.outbox.load()
+        let deliveries = StreamRecorder(await world.outbox.deliveries())
+        let item = try await world.outbox.enqueue(world.draft("Just done", files: ["a.jpg"]))
+        await waitUntil { world.session.started.count == 1 }
+        await world.answer(item.id)
+        let outcome = await world.outbox.cancelSending(item.id)
+        #expect(outcome == .unavailable)
+        let delivery = try await deliveries.next { _ in true }
+        #expect(delivery.sendKey == item.id)
+        #expect(await world.outbox.items().isEmpty)
+    }
+
+    @Test func cancelSendingTakesOnlyWhatIsSending() async throws {
+        let world = UploadWorld()
+        await world.outbox.load()
+        let item = try await world.outbox.enqueue(world.draft("Wait", files: ["a.jpg"]))
+        await waitUntil { world.session.started.count == 1 }
+        await world.answer(item.id, failed: true)
+        await waitUntil { await world.outbox.items().first?.state == .waiting }
+        #expect(await world.outbox.cancelSending(item.id) == .unavailable)
+        #expect(await world.outbox.cancelSending(UUID()) == .unavailable)
+        #expect(await world.outbox.items().map(\.id) == [item.id])
+    }
+
     @Test func strayAnswersChangeNothing() async throws {
         let world = UploadWorld()
         await world.outbox.load()
