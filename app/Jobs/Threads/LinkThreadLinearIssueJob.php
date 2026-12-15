@@ -33,7 +33,13 @@ class LinkThreadLinearIssueJob extends ThreadActionJob
         $user = User::query()->findOrFail($this->userId);
 
         $run->heartbeat('Reading the ticket from Linear');
-        $snapshot = app(LinearIssueClient::class)->find($this->reference);
+        $lookup = app(LinearIssueClient::class)->lookup($this->reference);
+
+        if ($lookup->outcome === 'failed') {
+            throw ThreadActionRefused::because('linear_unreachable', 'Linear could not be reached.');
+        }
+
+        $snapshot = $lookup->snapshot;
 
         if ($snapshot === null) {
             throw ThreadActionRefused::because('linear_issue_not_found', 'Linear has no ticket for that reference.');

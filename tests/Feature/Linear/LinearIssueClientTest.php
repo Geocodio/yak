@@ -174,3 +174,33 @@ it('logs a failed token refresh from the issue fetcher to the yak channel', func
 
     app(IssueFetcher::class)->labelNames('ENG-1');
 });
+
+it('reads an entity-not-found error as gone and any other error as failed', function () {
+    Http::fake(['api.linear.app/graphql' => Http::sequence()
+        ->push(['data' => null, 'errors' => [['message' => 'Entity not found: Issue - Could not find referenced Issue.']]])
+        ->push(['data' => null, 'errors' => [['message' => 'Rate limited']]])
+        ->push('', 500),
+    ]);
+    $client = app(LinearIssueClient::class);
+
+    expect($client->lookup('ENG-1')->outcome)->toBe('gone')
+        ->and($client->lookup('ENG-1')->outcome)->toBe('failed')
+        ->and($client->lookup('ENG-1')->outcome)->toBe('failed');
+});
+
+it('accepts lowercase identifiers and sends them uppercase', function () {
+    Http::fake(['api.linear.app/graphql' => Http::response(['data' => ['issue' => linearIssueNode()]])]);
+    $client = app(LinearIssueClient::class);
+
+    expect($client->isReference('eng-42'))->toBeTrue()
+        ->and($client->find('eng-42')->identifier)->toBe('ENG-42');
+    Http::assertSent(fn (Request $request): bool => $request['variables']['id'] === 'ENG-42');
+});
+
+it('matches the assignee email without regard to case', function () {
+    Http::fake(['api.linear.app/graphql' => Http::response(['data' => ['users' => ['nodes' => []]]])]);
+
+    app(LinearIssueClient::class)->setAssignee('issue-uuid-001', 'Ada@Example.com');
+
+    Http::assertSent(fn (Request $request): bool => str_contains($request['query'], 'eqIgnoreCase'));
+});

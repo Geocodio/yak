@@ -17,7 +17,14 @@ class LinearIssueClient
 {
     use ResolvesLinearAccessToken;
 
+    /**
+     * Whether the last refused request failed only because Linear has no such entity.
+     */
+    private bool $lastErrorWasEntityNotFound = false;
+
     private const GRAPHQL_ENDPOINT = 'https://api.linear.app/graphql';
+
+    private const REQUEST_TIMEOUT_SECONDS = 3;
 
     private const ISSUE_FIELDS = 'id identifier title url createdAt team { id } state { name type } assignee { name email }';
 
@@ -45,7 +52,7 @@ class LinearIssueClient
         $json = $id === null ? null : $this->post('query($id: String!) { issue(id: $id) { ' . self::ISSUE_FIELDS . ' } }', ['id' => $id]);
 
         if ($json === null) {
-            return LinearIssueLookup::failed();
+            return $this->lastErrorWasEntityNotFound ? LinearIssueLookup::gone() : LinearIssueLookup::failed();
         }
 
         $node = data_get($json, 'data.issue');
@@ -128,7 +135,7 @@ class LinearIssueClient
     public function setAssignee(string $issueId, string $userEmail): bool
     {
         $users = $this->request(
-            'query($email: String!) { users(filter: { email: { eq: $email } }) { nodes { id } } }',
+            'query($email: String!) { users(filter: { email: { eqIgnoreCase: $email } }) { nodes { id } } }',
             ['email' => $userEmail],
             'data.users.nodes',
         );
@@ -173,6 +180,8 @@ class LinearIssueClient
      * Run a GraphQL operation and return the value at $resultPath, or null
      * when there is no connection, the call fails, the response carries
      * GraphQL errors, or $successPath is present and not true.
+     *
+     * @param  array<string, mixed>  $variables
      */
     private function request(string $query, array $variables, string $resultPath, ?string $successPath = null): mixed
     {
@@ -195,17 +204,20 @@ class LinearIssueClient
      * The decoded response of a GraphQL operation, or null when there is no connection, the call fails or the
      * response carries GraphQL errors.
      *
+     * @param  array<string, mixed>  $variables
      * @return array<string, mixed>|null
      */
     private function post(string $query, array $variables): ?array
     {
+        $this->lastErrorWasEntityNotFound = false;
+
         $accessToken = $this->resolveAccessToken();
         if ($accessToken === null) {
             return null;
         }
 
         try {
-            $response = Http::withToken($accessToken)->post(self::GRAPHQL_ENDPOINT, [
+            $response = Http::withToken($accessToken)->connectTimeout(self::REQUEST_TIMEOUT_SECONDS)->timeout(self::REQUEST_TIMEOUT_SECONDS)->post(self::GRAPHQL_ENDPOINT, [
                 'query' => $query,
                 'variables' => $variables,
             ]);
@@ -216,6 +228,12 @@ class LinearIssueClient
         }
 
         if (! $response->successful() || ! empty($response->json('errors'))) {
+            $errors = $response->json('errors');
+            $this->lastErrorWasEntityNotFound = is_array($errors) && in_array(true, array_map(
+                fn (mixed $error): bool => is_array($error) && str_starts_with((string) ($error['message'] ?? ''), 'Entity not found'),
+                $errors,
+            ), true);
+
             Log::warning('LinearIssueClient: Linear refused the request', [
                 'status' => $response->status(),
                 'errors' => $response->json('errors'),
@@ -229,13 +247,17 @@ class LinearIssueClient
 
     private function issueIdFrom(string $reference): ?string
     {
-        if (preg_match('#^https://linear\.app/[^/]+/issue/([A-Z][A-Z0-9]*-\d+)(?:/|$)#', $reference, $matches) === 1) {
-            return $matches[1];
+        if (preg_match('#^https://linear\.app/[^/]+/issue/([A-Z][A-Z0-9]*-\d+)(?:/|$)#i', $reference, $matches) === 1) {
+            return strtoupper($matches[1]);
         }
 
-        $isIdentifier = preg_match('/^[A-Z][A-Z0-9]*-\d+$/', $reference) === 1;
+        $isIdentifier = preg_match('/^[A-Z][A-Z0-9]*-\d+$/i', $reference) === 1;
         $isUuid = preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $reference) === 1;
 
-        return $isIdentifier || $isUuid ? $reference : null;
+        if ($isUuid) {
+            return $reference;
+        }
+
+        return $isIdentifier ? strtoupper($reference) : null;
     }
 }

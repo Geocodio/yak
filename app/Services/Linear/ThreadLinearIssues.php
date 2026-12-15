@@ -36,8 +36,9 @@ class ThreadLinearIssues
      * Links the ticket to the thread's root. Linking the same ticket again keeps the existing row.
      *
      * @param  'started_thread'|'linked'|'created'  $origin
+     * @param  array<string, mixed>  $extraAttributes  Set on the row only when it is created
      */
-    public function link(Thread $thread, LinearIssueSnapshot $issue, string $origin, ?User $by, ?string $agentSessionId = null): ThreadLinearIssue
+    public function link(Thread $thread, LinearIssueSnapshot $issue, string $origin, ?User $by, ?string $agentSessionId = null, array $extraAttributes = []): ThreadLinearIssue
     {
         return ThreadLinearIssue::query()->firstOrCreate(
             ['thread_id' => $thread->rootThread()->id, 'linear_issue_id' => $issue->id],
@@ -54,6 +55,7 @@ class ThreadLinearIssues
                 'origin' => $origin,
                 'linked_by_user_id' => $by?->id,
                 'refreshed_at' => now(),
+                ...$extraAttributes,
             ],
         );
     }

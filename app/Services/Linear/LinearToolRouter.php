@@ -46,7 +46,13 @@ class LinearToolRouter implements YakToolRouter
             return new YakToolResult(true, 'Linear is not connected.');
         }
 
-        $snapshot = $this->client->find($reference);
+        $lookup = $this->client->lookup($reference);
+
+        if ($lookup->outcome === 'failed') {
+            return new YakToolResult(true, 'Linear could not be reached. Try again.');
+        }
+
+        $snapshot = $lookup->snapshot;
 
         if ($snapshot === null) {
             return new YakToolResult(true, 'No Linear ticket ' . trim($reference) . '.');
@@ -56,11 +62,7 @@ class LinearToolRouter implements YakToolRouter
             && $snapshot->createdAt !== null
             && $snapshot->createdAt->greaterThan(now()->subMinutes(self::CREATED_WITHIN_MINUTES));
 
-        $row = $this->issues->link($thread, $snapshot, $isTrustedCreation ? 'created' : 'linked', null);
-
-        if (! $isTrustedCreation && $row->wasRecentlyCreated) {
-            $row->update(['check_state' => 'asking']);
-        }
+        $row = $this->issues->link($thread, $snapshot, $isTrustedCreation ? 'created' : 'linked', null, extraAttributes: $isTrustedCreation ? [] : ['check_state' => 'asking']);
 
         $this->sync->linked($row);
 

@@ -92,6 +92,16 @@ it('fails the run when Linear has no such ticket', function (): void {
     expect(ThreadLinearIssue::query()->count())->toBe(0)->and($run->refresh()->status)->toBe('failed');
 });
 
+it('fails the run with an unreachable message when Linear cannot be reached', function (): void {
+    LinearOauthConnection::factory()->create();
+    Http::fake(['api.linear.app/graphql' => Http::response('', 500)]);
+    $run = ActionRun::create(['subject_type' => $this->thread->getMorphClass(), 'subject_id' => $this->thread->id, 'kind' => LinkThreadLinearIssueJob::KIND, 'status' => 'pending', 'heartbeat_at' => now()]);
+
+    (new LinkThreadLinearIssueJob($run->id, $this->thread->id, $this->user->id, 'ENG-7'))->handle();
+
+    expect($run->refresh()->status)->toBe('failed')->and($run->refresh()->message)->toContain('could not be reached');
+});
+
 it('removes the attachment and the row when the unlink job runs', function (): void {
     LinearOauthConnection::factory()->create();
     Http::fake(['api.linear.app/graphql' => Http::response(['data' => ['attachmentDelete' => ['success' => true]]])]);
@@ -225,4 +235,61 @@ it('answers 403 to a person who can view but cannot drive the thread', function 
     $this->post(route('threads.linear-issues.create', $this->thread))->assertForbidden();
 
     Queue::assertNothingPushed();
+});
+
+it('stamps a ticket Linear could not answer for, so the page does not reload in a loop', function (): void {
+    LinearOauthConnection::factory()->create();
+    $row = ThreadLinearIssue::factory()->create(['thread_id' => $this->thread->id, 'linear_issue_id' => '11111111-1111-4111-8111-111111111111', 'refreshed_at' => now()->subMinutes(5), 'attachment_id' => 'attachment-1']);
+    $revision = $this->thread->fresh()->page_revision;
+    Http::fake(['api.linear.app/graphql' => Http::response('', 500)]);
+
+    app()->call([new RefreshThreadLinearIssuesJob($this->thread->id), 'handle']);
+
+    expect($row->fresh()->refreshed_at->gt(now()->subMinute()))->toBeTrue()
+        ->and($this->thread->fresh()->page_revision)->toBe($revision);
+});
+
+it('unlinks a ticket when Linear answers with an entity-not-found error', function (): void {
+    LinearOauthConnection::factory()->create();
+    $row = ThreadLinearIssue::factory()->create(['thread_id' => $this->thread->id, 'linear_issue_id' => '11111111-1111-4111-8111-111111111111', 'refreshed_at' => now()->subMinutes(5)]);
+    Http::fake(['api.linear.app/graphql' => Http::response(['data' => null, 'errors' => [['message' => 'Entity not found: Issue']]])]);
+
+    app()->call([new RefreshThreadLinearIssuesJob($this->thread->id), 'handle']);
+
+    expect(ThreadLinearIssue::query()->whereKey($row->id)->exists())->toBeFalse()
+        ->and($this->thread->fresh()->page_revision)->toBeGreaterThan(0);
+});
+
+it('reloads open pages only when a ticket changed', function (): void {
+    LinearOauthConnection::factory()->create();
+    $row = ThreadLinearIssue::factory()->create(['thread_id' => $this->thread->id, 'linear_issue_id' => '11111111-1111-4111-8111-111111111111', 'identifier' => 'ENG-7', 'title' => 'Ticket ENG-7', 'url' => 'https://linear.app/t/issue/ENG-7', 'team_id' => 'team-1', 'state_name' => 'Todo', 'state_type' => 'unstarted', 'refreshed_at' => now()->subMinutes(5), 'attachment_id' => 'attachment-1']);
+    Http::fake(['api.linear.app/graphql' => Http::sequence()
+        ->push(['data' => ['issue' => linearNode('ENG-7', 'unstarted')]])
+        ->push(['data' => ['issue' => linearNode('ENG-7', 'completed')]]),
+    ]);
+    $revision = $this->thread->fresh()->page_revision;
+
+    app()->call([new RefreshThreadLinearIssuesJob($this->thread->id), 'handle']);
+
+    expect($this->thread->fresh()->page_revision)->toBe($revision);
+
+    $row->forceFill(['refreshed_at' => now()->subMinutes(10)])->save();
+
+    app()->call([new RefreshThreadLinearIssuesJob($this->thread->id), 'handle']);
+
+    expect($this->thread->fresh()->page_revision)->toBe($revision + 1);
+});
+
+it('retries a thread link that failed earlier unless the ticket is held', function (): void {
+    LinearOauthConnection::factory()->create();
+    $open = ThreadLinearIssue::factory()->create(['thread_id' => $this->thread->id, 'linear_issue_id' => '11111111-1111-4111-8111-111111111111', 'identifier' => 'ENG-7', 'refreshed_at' => now()->subMinutes(5), 'attachment_id' => null]);
+    $held = ThreadLinearIssue::factory()->create(['thread_id' => $this->thread->id, 'linear_issue_id' => '22222222-2222-4222-8222-222222222222', 'identifier' => 'ENG-8', 'refreshed_at' => now()->subMinutes(5), 'attachment_id' => null, 'check_state' => 'asking']);
+    Http::fake(fn (Request $request) => str_contains($request['query'], 'attachmentCreate')
+        ? Http::response(['data' => ['attachmentCreate' => ['success' => true, 'attachment' => ['id' => 'attachment-9']]]])
+        : Http::response(['data' => ['issue' => linearNode('ENG-7')]]));
+
+    app()->call([new RefreshThreadLinearIssuesJob($this->thread->id), 'handle']);
+
+    expect($open->fresh()->attachment_id)->toBe('attachment-9')
+        ->and($held->fresh()->attachment_id)->toBeNull();
 });

@@ -142,3 +142,29 @@ it('says when the ticket does not exist', function () {
     expect($result->isError)->toBeTrue()
         ->and($result->content)->toBe('No Linear ticket ENG-999.');
 });
+
+it('creates an existing ticket already held, with no window where it is not', function () {
+    LinearOauthConnection::factory()->create();
+    fakeLinearIssue();
+    [$thread] = threadWithTask();
+    $stateAtCreation = 'unset';
+    ThreadLinearIssue::created(function (ThreadLinearIssue $row) use (&$stateAtCreation): void {
+        $stateAtCreation = $row->check_state;
+    });
+
+    callLinkLinearIssue($thread, ['issue' => 'ENG-123']);
+
+    expect($stateAtCreation)->toBe('asking');
+});
+
+it('says Linear could not be reached when the lookup fails, and names no ticket then', function () {
+    LinearOauthConnection::factory()->create();
+    [$thread] = threadWithTask();
+    Http::fake(['api.linear.app/graphql' => Http::sequence()->push('', 500)->push(['data' => ['issue' => null]])]);
+
+    $result = callLinkLinearIssue($thread, ['issue' => 'ENG-123']);
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->content)->toBe('Linear could not be reached. Try again.')
+        ->and(callLinkLinearIssue($thread, ['issue' => 'ENG-123'])->content)->toBe('No Linear ticket ENG-123.');
+});
