@@ -3,7 +3,7 @@ import { app } from 'electron';
 import { buildSettings } from './buildSettings';
 import { installMenu } from './menu';
 import { quickLink } from './quick/sharedQuickLink';
-import { quickAppPath, shouldRegisterLoginItem } from './quick/quickProcess';
+import { quickAppPath } from './quick/quickProcess';
 import { loadPersistedWindow } from './persistence';
 import { buildShell, type Shell } from './shell';
 import { shouldCheckForUpdates, startAutoUpdates, type AutoUpdates } from './updater';
@@ -39,13 +39,6 @@ function startQuick(): Promise<void> {
     });
 }
 
-function registerQuickLoginItem(): void {
-    const options = { type: 'loginItemService', serviceName: buildSettings.quickBundleIdentifier } as const;
-    if (shouldRegisterLoginItem(app.getLoginItemSettings(options).status)) {
-        app.setLoginItemSettings({ ...options, openAtLogin: true });
-    }
-}
-
 if (!app.requestSingleInstanceLock()) {
     app.quit();
 } else {
@@ -63,9 +56,6 @@ if (!app.requestSingleInstanceLock()) {
         builtShell.restore(loadPersistedWindow());
         for (const url of pendingDeepLinks.splice(0)) void builtShell.openDeepLink(url);
 
-        if (app.isPackaged) {
-            registerQuickLoginItem();
-        }
         if (shouldCheckForUpdates(buildSettings, app.isPackaged) && buildSettings.updateFeedUrl !== null) {
             // The update installs when the app quits, or when the person clicks "Restart to update"; nothing restarts it behind their back.
             updates = startAutoUpdates(buildSettings.updateFeedUrl, (version) => builtShell.announceUpdateReady(version));

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { QuickLink } from '../quick/QuickLink';
-import { ensureQuickRunning, quickAppPath, quickSocketPath, shouldRegisterLoginItem, type Clock } from '../quick/quickProcess';
+import { ensureQuickRunning, quickAppPath, quickSocketPath, type Clock } from '../quick/quickProcess';
 
 /** A clock whose sleep moves its own time, so a wait costs no real time. */
 function fakeClock(): Clock & { elapsed: () => number } {
@@ -87,12 +87,5 @@ describe('quick paths and login item', () => {
             '/dev/Yak Quick.app',
         );
         expect(quickAppPath({ isPackaged: false, resourcesPath: '/x', environment: {} })).toBeNull();
-    });
-
-    it('onlyANeverRegisteredLoginItemIsRegistered', () => {
-        expect(shouldRegisterLoginItem('not-registered')).toBe(true);
-        for (const status of ['enabled', 'requires-approval', 'not-found']) {
-            expect(shouldRegisterLoginItem(status)).toBe(false);
-        }
     });
 });

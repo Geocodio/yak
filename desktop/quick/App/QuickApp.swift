@@ -73,6 +73,7 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
             NSApplication.shared.terminate(nil)
             return
         }
+        QuickSettings().registerLoginItemOnFirstRun(MainAppLoginItem())
         let services = AppServices.make()
         let sessions = services.sessions
         self.services = services

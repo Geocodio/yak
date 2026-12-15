@@ -151,6 +151,27 @@ private struct LoginRefused: Error {}
         #expect(item.calls == ["enable", "disable"])
     }
 
+    @Test func theLoginItemIsRegisteredOnTheFirstRunOnly() {
+        let defaults = makeDefaults()
+        let item = FakeLoginItem(.disabled)
+        QuickSettings(defaults: defaults).registerLoginItemOnFirstRun(item)
+        #expect(item.state == .enabled)
+        try? item.disable()
+        QuickSettings(defaults: defaults).registerLoginItemOnFirstRun(item)
+        #expect(item.state == .disabled)
+        #expect(item.calls == ["enable", "disable"])
+    }
+
+    @Test func aRefusedFirstRegistrationIsNotTriedAgain() {
+        let defaults = makeDefaults()
+        let item = FakeLoginItem(.disabled)
+        item.failure = LoginRefused()
+        QuickSettings(defaults: defaults).registerLoginItemOnFirstRun(item)
+        item.failure = nil
+        QuickSettings(defaults: defaults).registerLoginItemOnFirstRun(item)
+        #expect(item.state == .disabled)
+    }
+
     @Test func aRefusedLoginItemShowsWhatTheSystemHas() {
         let item = FakeLoginItem(.disabled)
         item.failure = LoginRefused()

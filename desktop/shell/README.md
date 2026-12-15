@@ -34,7 +34,7 @@ npm run build
 
 ## Packaging, signing and updates
 
-`electron-builder.config.cjs` builds a hardened-runtime `dmg` and `zip` for Apple Silicon (macOS 15 or later) and embeds Yak Quick at `Contents/Library/LoginItems/Yak Quick.app`. Everything private comes from the environment:
+`electron-builder.config.cjs` builds a hardened-runtime `dmg` and `zip` for Apple Silicon (macOS 15 or later) and embeds Yak Quick at `Contents/Library/LoginItems/Yak Quick.app`. Yak Quick alone owns the login item: it registers itself once on its first run, and its Settings switch "Open at login" is the only control. Yak registers nothing. Everything private comes from the environment:
 
 - `YAK_DESKTOP_BUNDLE_ID`, `YAK_QUICK_BUNDLE_ID`, `YAK_TEAM_ID`: identifiers (debug defaults apply when absent)
 - `YAK_SIGNING_IDENTITY`: the Developer ID identity; absent means an unsigned build
@@ -70,7 +70,7 @@ Not run with a real sign-in: an `installations` answer to the shell with an actu
 Not yet run. These need your own account and Mac settings.
 
 - [ ] A tab signs in.
-- [ ] The login item shows in System Settings, Login Items.
+- [ ] Yak Quick shows in System Settings, Login Items, after its first run, and stays off once it is switched off.
 - [ ] A deep link from a Yak Quick message opens a tab.
 - [ ] Two installations switch.
 - [ ] A removed device lands on "Signed out of {name}".

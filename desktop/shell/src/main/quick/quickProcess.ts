@@ -27,11 +27,6 @@ export function quickAppPath(options: {
     return options.environment.YAK_QUICK_APP ?? null;
 }
 
-/** Only a login item the person never had is registered; one they turned off stays off. */
-export function shouldRegisterLoginItem(status: string): boolean {
-    return status === 'not-registered';
-}
-
 /**
  * Yak Quick counts as running when it answers on its socket; a missing or stale socket file does not answer.
  * When it does not, `start` runs once and the socket is probed until it answers or ten seconds have passed.
