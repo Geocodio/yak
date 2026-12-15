@@ -1,5 +1,6 @@
 import { cn } from '@geocodio/console-ui';
-import { FileText, Globe, LoaderCircle, MessageCircleMore, Pencil, Search, Terminal, type LucideIcon } from 'lucide-react';
+import { TerrainMark } from '@/components/terrain/TerrainWait';
+import { FileText, Globe, MessageCircleMore, Pencil, Search, Terminal, type LucideIcon } from 'lucide-react';
 import type { StepCategory } from './types';
 
 export const STEP_ICONS: Record<StepCategory, LucideIcon> = {
@@ -11,9 +12,9 @@ export const STEP_ICONS: Record<StepCategory, LucideIcon> = {
     thinking: MessageCircleMore,
 };
 
-/** The small rounded square that carries a step's icon. */
+/** The small rounded square that carries a step's icon; the step that runs now carries the breathing contour mark. */
 export function StepTile({ category, failed = false, current = false, ringed = false }: { category: StepCategory; failed?: boolean; current?: boolean; ringed?: boolean }) {
-    const Icon = current ? LoaderCircle : STEP_ICONS[category];
+    const Icon = STEP_ICONS[category];
 
     return (
         <span
@@ -23,7 +24,7 @@ export function StepTile({ category, failed = false, current = false, ringed = f
                 ringed && 'ring-2 ring-panel',
             )}
         >
-            <Icon size={14} className={cn('shrink-0', current && 'activity-spin')} aria-hidden />
+            {current ? <TerrainMark /> : <Icon size={14} className="shrink-0" aria-hidden />}
         </span>
     );
 }
