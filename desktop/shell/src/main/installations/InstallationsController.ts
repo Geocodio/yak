@@ -25,8 +25,8 @@ export type InstallationsDependencies = {
     hasView(tabId: number): boolean;
     createView(tab: TabRecord, installation: Installation): void;
     clearInstallationData(installationId: string): Promise<void>;
-    /** Brings the main window on screen; `steal` also takes the focus from the connect window or the browser. */
-    showWindow(options: { steal: boolean }): void;
+    /** Brings the main window on screen; `steal` also takes the focus from the connect window or the browser. `isRequired` marks a show the person must see (an error, or the first installation after onboarding). */
+    showWindow(options: { steal: boolean; isRequired: boolean }): void;
     hideWindow(): void;
     /** Asks Yak Quick to show its connect window. */
     openConnect(): void;
@@ -61,7 +61,7 @@ export class InstallationsController {
     /** The error notice is on a hidden window until now, so the window shows. */
     private markUnavailable(): 'unavailable' {
         this.state = 'unavailable';
-        this.dependencies.showWindow({ steal: false });
+        this.dependencies.showWindow({ steal: false, isRequired: true });
         return 'unavailable';
     }
 
@@ -77,7 +77,7 @@ export class InstallationsController {
             // Only the change into an empty list opens it; a repeated empty answer leaves an open or closed connect window as it is.
             if (!wasEmpty) this.dependencies.openConnect();
         } else if (decision === 'show' && isFirstOrChanged) {
-            this.dependencies.showWindow({ steal: wasEmpty });
+            this.dependencies.showWindow({ steal: wasEmpty, isRequired: wasEmpty });
         }
     }
 

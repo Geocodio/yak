@@ -6,7 +6,7 @@ import { InstallationSet } from './installations/InstallationSet';
 import { InstallationsController } from './installations/InstallationsController';
 import { HtmlFullscreen } from './htmlFullscreen';
 import { decideFullscreenLayout } from './fullscreenLayout';
-import { startIdleInstallWatcher, writeAfterUpdateMarker } from './idleInstall';
+import { decideKeptHidden, startIdleInstallWatcher, writeAfterUpdateMarker } from './idleInstall';
 import { prepareUpdateInstall } from './updater';
 import { decideShowWindow, decideWindowVisibility, QuitGuard, restartToUpdate } from './windowClose';
 import { LoadWatcher } from './connection/LoadWatcher';
@@ -176,8 +176,10 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         hasView: (tabId) => views.has(tabId),
         createView: (tab, installation) => createView(tab, installation),
         clearInstallationData,
-        showWindow: ({ steal }) => {
-            if (window.isDestroyed() || isKeptHiddenAfterUpdate) return;
+        showWindow: ({ steal, isRequired }) => {
+            const kept = decideKeptHidden({ isKeptHidden: isKeptHiddenAfterUpdate, isRequired });
+            isKeptHiddenAfterUpdate = kept.isKeptHidden;
+            if (window.isDestroyed() || kept.suppress) return;
             showWindow();
             window.focus();
             if (steal && process.platform === 'darwin') app.focus({ steal: true });
@@ -312,10 +314,12 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     const idleInstall = startIdleInstallWatcher({
         systemIdleSeconds: () => powerMonitor.getSystemIdleTime(),
         install: () =>
-            void restartToUpdate({
-                isAllowed: updateReadyVersion !== null,
+            restartToUpdate({
+                isAllowed: updateReadyVersion !== null && !window.isVisible(),
                 guard: quitGuard,
                 prepareUpdateInstall: prepareForUpdate,
+                // The person may have opened the window while Yak Quick was saving; then the install waits for a later check.
+                isStillAllowed: () => !window.isDestroyed() && !window.isVisible(),
                 restart: () => {
                     writeAfterUpdateMarker(app.getPath('userData'));
                     options.restartToUpdate();

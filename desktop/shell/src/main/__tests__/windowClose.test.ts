@@ -45,3 +45,13 @@ describe('restart to update', () => {
         expect(guard.closeDecision('darwin')).toBe('hide');
     });
 });
+
+describe('restartToUpdate after the preparation', () => {
+    it('skipsTheRestartAndLetsTheWindowHideAgainWhenItIsShownMeanwhile', async () => {
+        const guard = new QuitGuard(() => {});
+        const restart = vi.fn();
+        await restartToUpdate({ isAllowed: true, guard, prepareUpdateInstall: async () => {}, restart, isStillAllowed: () => false });
+        expect(restart).not.toHaveBeenCalled();
+        expect(guard.closeDecision('darwin')).toBe('hide');
+    });
+});

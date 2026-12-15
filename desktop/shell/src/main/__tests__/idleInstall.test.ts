@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { consumeAfterUpdateMarker, decideIdleInstall, startIdleInstallWatcher, writeAfterUpdateMarker } from '../idleInstall';
+import { decideKeptHidden, consumeAfterUpdateMarker, decideIdleInstall, startIdleInstallWatcher, writeAfterUpdateMarker } from '../idleInstall';
 
 const HOUR = 60 * 60 * 1000;
 const now = 100 * HOUR;
@@ -31,6 +31,16 @@ describe('after update marker', () => {
     it('keepsTheWindowHiddenWithTheRelaunchArgument', () => {
         expect(consumeAfterUpdateMarker(directory, ['Yak', '--yak-after-update'])).toBe(true);
     });
+    it('ignoresAMarkerOlderThanTwoMinutes', () => {
+        writeAfterUpdateMarker(directory, 1000);
+        expect(consumeAfterUpdateMarker(directory, [], 1000 + 2 * 60 * 1000 + 1)).toBe(false);
+        expect(fs.readdirSync(directory)).toEqual([]);
+    });
+    it('usesAMarkerFromTheLastTwoMinutes', () => {
+        writeAfterUpdateMarker(directory, 1000);
+        expect(consumeAfterUpdateMarker(directory, [], 1000 + 60 * 1000)).toBe(true);
+    });
+    it('neverThrowsWhenTheMarkerCannotBeWritten', () => expect(() => writeAfterUpdateMarker(path.join(directory, 'missing', 'deeper'))).not.toThrow());
     it('startsNormallyWithNeither', () => expect(consumeAfterUpdateMarker(directory, ['Yak'])).toBe(false));
 });
 
@@ -48,8 +58,6 @@ describe('startIdleInstallWatcher', () => {
         idle = 700;
         vi.advanceTimersByTime(10 * 60 * 1000);
         expect(install).toHaveBeenCalledTimes(1);
-        vi.advanceTimersByTime(HOUR);
-        expect(install).toHaveBeenCalledTimes(1);
     });
     it('countsTheHiddenDayFromTheLastHide', () => {
         const install = vi.fn();
@@ -62,5 +70,26 @@ describe('startIdleInstallWatcher', () => {
         expect(install).not.toHaveBeenCalled();
         vi.advanceTimersByTime(HOUR);
         expect(install).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('decideKeptHidden', () => {
+    it('suppressesAShowThatIsNotRequired', () => expect(decideKeptHidden({ isKeptHidden: true, isRequired: false })).toEqual({ suppress: true, isKeptHidden: true }));
+    it('letsOnboardingOrAnErrorShowAndClearsTheFlag', () => expect(decideKeptHidden({ isKeptHidden: true, isRequired: true })).toEqual({ suppress: false, isKeptHidden: false }));
+    it('neverSuppressesOnceCleared', () => expect(decideKeptHidden({ isKeptHidden: false, isRequired: false }).suppress).toBe(false));
+});
+
+describe('installing again after a failed attempt', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+    it('triesAgainWhileTheUpdateIsStillWaiting', () => {
+        const install = vi.fn();
+        const watcher = startIdleInstallWatcher({ systemIdleSeconds: () => 9999, install });
+        watcher.updateReady();
+        watcher.windowHidden();
+        vi.advanceTimersByTime(24 * HOUR + 10 * 60 * 1000);
+        const first = install.mock.calls.length;
+        vi.advanceTimersByTime(10 * 60 * 1000);
+        expect(install.mock.calls.length).toBe(first + 1);
     });
 });

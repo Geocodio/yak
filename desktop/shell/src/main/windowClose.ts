@@ -32,6 +32,11 @@ export class QuitGuard {
         this.flush();
     }
 
+    /** The quit was called off, so closing the window hides it again. */
+    cancelQuit(): void {
+        this.isQuitting = false;
+    }
+
     closeDecision(platform: string): 'hide' | 'close' {
         return decideWindowClose(this.isQuitting, platform);
     }
@@ -43,9 +48,15 @@ export async function restartToUpdate(options: {
     guard: QuitGuard;
     prepareUpdateInstall: () => Promise<void>;
     restart: () => void;
+    /** Checked again after the preparation; false skips the restart. */
+    isStillAllowed?: () => boolean;
 }): Promise<void> {
     if (!options.isAllowed) return;
     options.guard.prepareToQuit();
     await options.prepareUpdateInstall();
+    if (options.isStillAllowed?.() === false) {
+        options.guard.cancelQuit();
+        return;
+    }
     options.restart();
 }
