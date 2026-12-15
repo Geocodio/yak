@@ -33,3 +33,19 @@ export function watchPageAway(target: VisibilityTarget, onAway: (away: boolean) 
         target.removeEventListener('visibilitychange', check);
     };
 }
+
+/**
+ * Reports a page's away state for one thread to the server. Only a change is sent, so a page that is visible when it
+ * mounts sends nothing, and `release` clears a flag that is still set when the page or the thread goes.
+ */
+export function createAwayReporter(send: (away: boolean) => void): { report: (away: boolean) => void; release: () => void } {
+    let isAway = false;
+    const report = (away: boolean): void => {
+        if (away !== isAway) {
+            isAway = away;
+            send(away);
+        }
+    };
+
+    return { report, release: () => report(false) };
+}

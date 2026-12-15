@@ -58,6 +58,7 @@ class VisibilityRoutes
         'threads.teleport-request.destroy' => ['DELETE', '/threads/{thread}/teleport-request'],
         'threads.messages.store' => ['POST', '/threads/{thread}/messages', ['message' => ''], 302],
         'threads.people.index' => ['GET', '/threads/{thread}/people'],
+        'threads.presence-away.update' => ['PUT', '/threads/{thread}/presence-away', ['away' => true], 204],
         'threads.comments.store' => ['POST', '/threads/{thread}/comments', ['body' => ''], 302],
         'threads.notes.index' => ['GET', '/threads/{thread}/notes'],
         'threads.notes.store' => ['POST', '/threads/{thread}/notes', ['body' => 'Use the helper.', 'surface' => 'code', 'anchor' => ['repo' => 'other/repo', 'path' => 'a.txt', 'side' => 'new', 'startLine' => 1, 'endLine' => 1, 'lines' => ['x']]], 302],

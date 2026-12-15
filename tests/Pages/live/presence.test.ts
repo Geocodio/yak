@@ -144,23 +144,28 @@ test('clears the typing line when the teammate leaves', async ({ yak, join, page
     await expect(typing(page)).toHaveCount(0);
 });
 
-test('a page hidden for a minute leaves the thread and joins again when shown', async ({ yak, page }) => {
+test('a page hidden for a minute tells the server it is away and stays on the channel', async ({ yak, page }) => {
     const channel = 'presence-thread-presence.thread01';
+    const away = '/threads/thread01/presence-away';
     const setVisibility = (state: 'hidden' | 'visible') =>
         page.evaluate((value) => {
             Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value });
             document.dispatchEvent(new Event('visibilitychange'));
         }, state);
+    yak.answer('PUT', away, { status: 204 });
     await openTeam(yak);
     await expect.poll(() => yak.live.hasSubscriber(channel)).toBe(true);
+    expect(yak.sentTo('PUT', away)).toEqual([]);
 
     await setVisibility('hidden');
     await page.clock.runFor(59_000);
-    expect(yak.live.hasSubscriber(channel)).toBe(true);
+    expect(yak.sentTo('PUT', away)).toEqual([]);
 
     await page.clock.runFor(1_000);
-    await expect.poll(() => yak.live.hasSubscriber(channel)).toBe(false);
+    expect((await yak.waitForSent('PUT', away)).body).toEqual({ away: true });
+    expect(yak.live.hasSubscriber(channel)).toBe(true);
 
     await setVisibility('visible');
-    await expect.poll(() => yak.live.hasSubscriber(channel)).toBe(true);
+    expect((await yak.waitForSent('PUT', away, 2)).body).toEqual({ away: false });
+    expect(yak.live.hasSubscriber(channel)).toBe(true);
 });

@@ -1,6 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../wayfinder'
 import messages from './messages'
 import agents from './agents'
+import presenceAway from './presence-away'
 import people from './people'
 import comments from './comments'
 import notes from './notes'
@@ -1387,7 +1388,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:636
+* @see routes/web.php:640
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1401,7 +1402,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:636
+* @see routes/web.php:640
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1427,7 +1428,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:636
+* @see routes/web.php:640
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1436,7 +1437,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:636
+* @see routes/web.php:640
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1447,6 +1448,7 @@ unknown.head = (args: { unknownThread: string | number } | [unknownThread: strin
 const threads = {
     messages: Object.assign(messages, messages),
     agents: Object.assign(agents, agents),
+    presenceAway: Object.assign(presenceAway, presenceAway),
     stop: Object.assign(stop, stop),
     people: Object.assign(people, people),
     comments: Object.assign(comments, comments),

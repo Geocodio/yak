@@ -78,7 +78,7 @@ How a notification gets to the Mac:
 4. Yak Quick shows a macOS notification, named with its installation when more than one is signed in.
 5. A click opens `yak-desktop://open?installation=...&path=...#card-...`; the main window focuses the thread's tab, or opens one, and scrolls to the card.
 
-Presence rule: a thread page in the main window joins `presence-thread-presence.{id}` like any browser tab, and the server holds back a notification while someone is viewing the thread. A page that has been hidden for a minute (background tab, hidden or minimized window, covered window) leaves the channel and stops counting as viewing; it joins again the moment it shows.
+Presence rule: a thread page in the main window joins `presence-thread-presence.{id}` like any browser tab, and the server holds back a notification while someone is viewing the thread. A page that has been hidden for a minute (background tab, hidden or minimized window, covered window) tells the server it is away and no longer stops notifications; it stays on the channel, so others still see you, and counts as viewing again the moment it shows.
 
 By hand: the notification items under "To check by hand" below, run on a Mac with a signed build and a real account.
 
@@ -91,7 +91,7 @@ Not yet run. These need your own account and Mac settings.
 - [ ] Yak Quick shows in System Settings, Login Items, after its first run, and stays off once it is switched off.
 - [ ] A deep link from a Yak Quick message opens a tab; one to a thread that is already open focuses that tab and scrolls to the card in the link.
 - [ ] A notification arrives with the main window closed.
-- [ ] No notification arrives while the thread is open in a visible tab of the main window; a tab in the background, a hidden or minimized window, or a window fully covered by other apps counts as hidden and gets them after a minute, as in a browser.
+- [ ] No notification arrives while the thread is open in a visible tab of the main window; a tab in the background, a hidden or minimized window, or a window fully covered by other apps counts as hidden and gets them after a minute, as in a browser. Others still see you on the thread meanwhile.
 - [ ] A notification click opens the thread's tab, or focuses it if it is open; a second click on the same card scrolls to it again.
 - [ ] A reply typed in an open thread survives a click that moves its tab to a card.
 - [ ] A click on a thread whose tab was restored but not yet loaded opens it at the card.

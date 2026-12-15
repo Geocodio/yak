@@ -4,7 +4,9 @@ import type { PersonRef } from '@/types/people';
 import type { SharedProps } from '@/types/shared';
 import type { ThreadData } from '@/types/threads';
 import { getEcho } from '../realtime/echo';
-import { watchPageAway } from './pageAway';
+import { csrfToken } from '@/lib/csrfToken';
+import { update as updatePresenceAway } from '@/routes/threads/presence-away';
+import { createAwayReporter, watchPageAway } from './pageAway';
 import { othersOf } from './people';
 import { createThreadPresence, type PresenceChannelLike, type PresenceSnapshot } from './presenceStore';
 
@@ -41,8 +43,30 @@ export function useJoinThreadPresence(threadId: string | null, knownPeople: Pers
 
     useEffect(() => (threadId === null ? undefined : threadPresence.join(threadId)), [threadId]);
 
-    // A page out of sight for a minute stops counting as viewing, so the server may notify the person.
-    useEffect(() => watchPageAway(document, (away) => threadPresence.setAway(away)), []);
+    // A page out of sight for a minute tells the server it is away, so the person may be notified. The page stays on
+    // the channel, so others still see them. A failed request leaves the person counted as viewing nothing more than
+    // before: the server then notifies, which is the safe side.
+    useEffect(() => {
+        if (threadId === null) {
+            return undefined;
+        }
+
+        const reporter = createAwayReporter((away) => {
+            void fetch(updatePresenceAway.url(threadId), {
+                method: 'PUT',
+                credentials: 'same-origin',
+                keepalive: true,
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
+                body: JSON.stringify({ away }),
+            }).catch(() => undefined);
+        });
+        const stopWatching = watchPageAway(document, reporter.report);
+
+        return () => {
+            stopWatching();
+            reporter.release();
+        };
+    }, [threadId]);
 }
 
 export function useThreadPresence(): PresenceSnapshot {

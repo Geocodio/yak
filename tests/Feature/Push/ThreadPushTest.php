@@ -48,6 +48,39 @@ it('skips a person viewing the thread', function () {
     $this->push->assertNothingSent();
 });
 
+function bindPresenceMember(User $user): void
+{
+    $pusher = Mockery::mock(Pusher\Pusher::class);
+    $pusher->shouldReceive('get')->andReturn(['users' => [['id' => $user->id]]]);
+    app()->instance(ThreadPresence::class, new class($pusher) extends ThreadPresence
+    {
+        public function __construct(private readonly Pusher\Pusher $fake) {}
+
+        protected function pusher(): ?Pusher\Pusher
+        {
+            return $this->fake;
+        }
+    });
+}
+
+it('skips a person on the presence channel who is not away', function () {
+    $this->push->subscription($this->user);
+    bindPresenceMember($this->user);
+
+    expect(sendPush($this->thread, [$this->user]))->toBe(0);
+    $this->push->assertNothingSent();
+});
+
+it('notifies a person on the presence channel whose page is away', function () {
+    $device = $this->push->subscription($this->user);
+    $this->push->respondWith();
+    bindPresenceMember($this->user);
+    app(ThreadPresence::class)->setAway($this->user, $this->thread, true);
+
+    expect(sendPush($this->thread, [$this->user]))->toBe(1);
+    $this->push->assertSentTo($device->endpoint);
+});
+
 it('skips a person with neither a Web Push device nor an alert token', function () {
     expect(sendPush($this->thread, [$this->user]))->toBe(0);
     $this->push->assertNothingSent();

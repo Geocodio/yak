@@ -49,3 +49,26 @@ it('counts a non-pusher broadcaster as not viewing', function () {
 
     expect(app(ThreadPresence::class)->isViewing(User::factory()->create(), Thread::factory()->create()))->toBeFalse();
 });
+
+it('is not viewing while a member of the channel is flagged away, and is again once back', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create();
+    $presence = presenceWith(fakePusher(['users' => [['id' => $user->id]]]));
+
+    $presence->setAway($user, $thread, true);
+    expect($presence->isViewing($user, $thread))->toBeFalse();
+
+    $presence->setAway($user, $thread, false);
+    expect($presence->isViewing($user, $thread))->toBeTrue();
+});
+
+it('keeps the away flag of one person and thread to themselves', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create();
+    $presence = presenceWith(fakePusher(['users' => [['id' => $user->id]]]));
+
+    $presence->setAway(User::factory()->create(), $thread, true);
+    $presence->setAway($user, Thread::factory()->create(), true);
+
+    expect($presence->isViewing($user, $thread))->toBeTrue();
+});
