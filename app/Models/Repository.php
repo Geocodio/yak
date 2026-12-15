@@ -33,6 +33,7 @@ use InvalidArgumentException;
  * @property string|null $test_command
  * @property array<int, string>|null $pr_review_path_excludes
  * @property array<int, string>|null $sentry_projects
+ * @property array<string, mixed>|null $sentry_policy
  * @property int $pr_reviews_30d_count
  * @property int $tasks_count
  * @property int $tasks_recent_count
@@ -124,6 +125,14 @@ class Repository extends Model
         return $query->whereJsonContains('sentry_projects', $slug);
     }
 
+    /**
+     * @return HasMany<SentryAlert, $this>
+     */
+    public function sentryAlerts(): HasMany
+    {
+        return $this->hasMany(SentryAlert::class);
+    }
+
     protected static function booted(): void
     {
         static::saving(function (self $repository): void {
@@ -186,6 +195,7 @@ class Repository extends Model
             'pr_review_enabled' => 'boolean',
             'pr_review_deep_enabled' => 'boolean',
             'sentry_projects' => 'array',
+            'sentry_policy' => 'array',
             'slash_commands' => 'array',
             'slash_commands_captured_at' => 'immutable_datetime',
             'pr_review_path_excludes' => 'array',

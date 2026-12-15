@@ -508,6 +508,14 @@ return [
             'org_slug' => env('YAK_SENTRY_ORG_SLUG'),
             'region_url' => env('YAK_SENTRY_REGION_URL', 'https://us.sentry.io'),
 
+            // Slug of the Sentry internal integration that receives the alert webhook. Yak creates its
+            // alerts with this integration as the action. Without it, alert sync is off.
+            'app_slug' => env('YAK_SENTRY_APP_SLUG') ?: null,
+
+            // Slug of the Sentry internal integration that receives the alert webhook. Yak creates its
+            // alerts with this integration as the action. Without it, alert sync is off.
+            'app_slug' => env('YAK_SENTRY_APP_SLUG') ?: null,
+
             // Optional extra opt-in: when set, an issue is only picked up if
             // its event carries a tag with this key. Off by default — the
             // alert rule you point at Yak is already the opt-in, and a tag
