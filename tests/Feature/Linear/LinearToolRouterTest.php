@@ -5,6 +5,7 @@ use App\DataTransferObjects\YakToolResult;
 use App\Models\LinearOauthConnection;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
+use App\Services\Linear\LinearIssueCheck;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -47,6 +48,29 @@ it('links a created ticket', function () {
         ->and($row->linked_by_user_id)->toBeNull();
 });
 
+it('adds no attachment to a held ticket', function () {
+    LinearOauthConnection::factory()->create();
+    fakeLinearIssue();
+    [$thread] = threadWithTask();
+
+    callLinkLinearIssue($thread, ['issue' => 'ENG-123']);
+
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request['query'] ?? '', 'attachmentCreate'));
+});
+
+it('adds the attachment when a person answers', function (bool $moveIt) {
+    LinearOauthConnection::factory()->create();
+    fakeLinearIssue();
+    [$thread] = threadWithTask();
+    callLinkLinearIssue($thread, ['issue' => 'ENG-123']);
+    $row = ThreadLinearIssue::query()->sole();
+
+    app(LinearIssueCheck::class)->answer($row, $moveIt);
+
+    expect($row->refresh()->attachment_id)->toBe('attachment-1');
+    expect(Http::recorded(fn (Request $request): bool => str_contains($request['query'] ?? '', 'attachmentCreate')))->toHaveCount(1);
+})->with([true, false]);
+
 it('holds an existing ticket the agent links', function () {
     LinearOauthConnection::factory()->create();
     fakeLinearIssue();
@@ -58,7 +82,7 @@ it('holds an existing ticket the agent links', function () {
     expect($result->content)->toBe('Linked ENG-123. A person needs to confirm before Yak updates it.')
         ->and($row->origin)->toBe('linked')
         ->and($row->check_state)->toBe('asking')
-        ->and($row->attachment_id)->not->toBeNull();
+        ->and($row->attachment_id)->toBeNull();
     Http::assertNotSent(fn (Request $request): bool => str_contains($request['query'] ?? '', 'issueUpdate'));
 });
 

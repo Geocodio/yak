@@ -36,7 +36,7 @@ class LinearIssueSync
     ) {}
 
     /**
-     * Adds the thread link to a newly linked ticket, then runs the check. A ticket that passes gets an assignee
+     * Adds the thread link to a newly linked ticket unless it is held, then runs the check. A ticket that passes gets an assignee
      * when it has none; one that looks off, or that Linear could not be read for, is held and nothing moves.
      */
     public function linked(ThreadLinearIssue $row): void
@@ -44,14 +44,11 @@ class LinearIssueSync
         $this->each([$row], function (ThreadLinearIssue $row): void {
             $thread = $row->thread;
 
-            if ($row->attachment_id === null) {
-                $attachmentId = $this->client->addThreadAttachment($row->linear_issue_id, $thread->isPrivate() ? 'Yak thread' : 'Yak thread: ' . $thread->shortName(), route('threads.show', ['thread' => $thread->public_id]));
-                $row->update(['attachment_id' => $attachmentId]);
-            }
-
             if ($this->isHeld($row)) {
                 return;
             }
+
+            $this->attach($row);
 
             $isReadable = $row->state_type !== null || $this->refresh($row);
 
@@ -63,6 +60,20 @@ class LinearIssueSync
 
             $this->bringCurrent($row, $thread);
         });
+    }
+
+    /**
+     * Adds the thread link to the ticket once; a row that has it keeps it.
+     */
+    public function attach(ThreadLinearIssue $row): void
+    {
+        if ($row->attachment_id !== null) {
+            return;
+        }
+
+        $thread = $row->thread;
+        $attachmentId = $this->client->addThreadAttachment($row->linear_issue_id, $thread->isPrivate() ? 'Yak thread' : 'Yak thread: ' . $thread->shortName(), route('threads.show', ['thread' => $thread->public_id]));
+        $row->update(['attachment_id' => $attachmentId]);
     }
 
     /**

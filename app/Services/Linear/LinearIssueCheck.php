@@ -38,11 +38,13 @@ class LinearIssueCheck
     {
         if (! $moveIt) {
             $row->update(['check_state' => 'left']);
+            app(LinearIssueSync::class)->attach($row);
 
             return;
         }
 
         $row->update(['check_state' => null]);
+        app(LinearIssueSync::class)->attach($row);
         app(LinearIssueSync::class)->catchUp($row);
     }
 
