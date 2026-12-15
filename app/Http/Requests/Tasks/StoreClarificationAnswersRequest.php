@@ -24,6 +24,18 @@ class StoreClarificationAnswersRequest extends FormRequest
             'decide' => ['sometimes', 'boolean'],
             'cancel' => ['sometimes', 'boolean'],
             'answers' => [Rule::requiredIf(! $this->boolean('decide') && ! $this->boolean('cancel')), 'array', 'max:10'],
+            ...self::answerRules(),
+        ];
+    }
+
+    /**
+     * The size and shape limits of the answers and the note.
+     *
+     * @return array<string, array<int, string>>
+     */
+    public static function answerRules(): array
+    {
+        return [
             'answers.*' => ['array'],
             'answers.*.choices' => ['present', 'array', 'max:' . ClarificationQuestion::MAX_OPTIONS],
             'answers.*.choices.*' => ['string', 'max:500'],

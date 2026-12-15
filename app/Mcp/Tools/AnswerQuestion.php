@@ -11,6 +11,7 @@ use App\Mcp\ToolRefused;
 use App\Services\ClarificationAnswerSubmitter;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
+use Illuminate\Support\Facades\Validator;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -37,6 +38,10 @@ class AnswerQuestion extends YakTool
         $person = $caller->requirePerson();
         $target = ThreadTarget::drive($caller, (string) $request->get('thread', ''));
         $head = $target->headTask() ?? throw new ToolRefused(StoreThreadClarificationAnswersRequest::CLOSED_SENTENCE);
+
+        $raw = ['answers' => $request->get('answers'), 'note' => $request->get('note')];
+        Validator::make($raw, ['answers' => ['required', 'array', 'max:10'], ...StoreClarificationAnswersRequest::answerRules()])->validate();
+        ThreadTarget::carryFromCaller($caller, $target);
 
         $answers = collect((array) $request->get('answers', []))
             ->filter(fn (mixed $answer): bool => is_array($answer))

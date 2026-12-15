@@ -18,9 +18,6 @@ final class ToolAttribution
     private static ?array $scoped = null;
 
     /**
-     * @param  array{forUser?: ?User, forName?: ?string, text?: ?string}  $extra
-     */
-    /**
      * The action the service records for the work inside `$work` carries the same `via`, for services that leave their own
      * action line, such as starting a plan or stopping a turn.
      *

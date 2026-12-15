@@ -41,6 +41,7 @@ class AnswerDecision extends YakTool
             throw new ToolRefused('This thread is closed.');
         }
 
+        ThreadTarget::carryFromCaller($caller, $target);
         $choice = DecisionChoice::tryFrom((string) $request->get('choice', '')) ?? throw new ToolRefused('Choose first, second or both.');
         $decision = ThreadDecision::query()->where('thread_id', $target->id)->whereKey((int) $request->get('decision', 0))->first()
             ?? throw new ToolRefused('That thread has no decision with that id. Use list_decisions to see them.');

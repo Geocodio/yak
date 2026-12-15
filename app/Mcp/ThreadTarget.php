@@ -69,4 +69,16 @@ class ThreadTarget
 
         return $target;
     }
+
+    /**
+     * Text of the calling thread goes into `$target`: the sensitive connections the caller read bind the target first.
+     *
+     * @throws ToolRefused
+     */
+    public static function carryFromCaller(ToolCaller $caller, Thread $target): void
+    {
+        if ($caller->thread !== null && ! $caller->thread->is($target) && ! app(ConnectionSensitivity::class)->carryInto($target, $caller->thread, $caller->person)) {
+            throw new ToolRefused('This thread read a sensitive connection, so its text may not go into that thread. Ask a person to do this from the thread page.');
+        }
+    }
 }

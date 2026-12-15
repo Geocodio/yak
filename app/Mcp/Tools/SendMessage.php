@@ -5,6 +5,7 @@ namespace App\Mcp\Tools;
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\EffortLevel;
 use App\Enums\MessageDelivery;
+use App\Enums\PublicTextCheckKind;
 use App\Enums\StackThreadMessageKind;
 use App\Exceptions\StackRuleViolation;
 use App\Mcp\ThreadTarget;
@@ -54,10 +55,18 @@ class SendMessage extends YakTool
     /**
      * A thread outside the stack, steered as its page does: the same checks, the same sender.
      */
-    private function sendToThread(Request $request, ToolCaller $caller, string $to, string $text): Response
+    private function sendToThread(Request $request, ToolCaller $caller, string $to, string $text, ?StackRuleViolation $notInStack): Response
     {
         $person = $caller->requirePerson();
-        $target = ThreadTarget::drive($caller, $to);
+
+        try {
+            $target = ThreadTarget::drive($caller, $to);
+        } catch (ToolRefused $refusal) {
+            // A name that is no thread of the stack and a thread the person may not see answer alike.
+            throw $notInStack ?? $refusal;
+        }
+
+        ThreadTarget::carryFromCaller($caller, $target);
 
         if ($caller->thread?->hasPublicRepoLimits()) {
             throw new ToolRefused('This thread may message only the threads of its own stack.');
@@ -70,6 +79,13 @@ class SendMessage extends YakTool
             'model' => ['nullable', 'string', ClaudeModelCatalog::rule()],
             'effort' => ['nullable', Rule::enum(EffortLevel::class)],
         ])->validate();
+
+        // Text from a thread without limits to a public thread waits for a person, as in a stack.
+        if ($caller->thread !== null && app(PublicTextChecks::class)->isNeeded($caller->thread, $target)) {
+            app(PublicTextChecks::class)->ask($caller->thread, $target, PublicTextCheckKind::Message, $text);
+
+            return Response::text(PublicTextChecks::waitingSentence($target->repo));
+        }
 
         $result = app(ThreadMessageSender::class)->send($target, $person, new ThreadMessageInput($text, $model, null, null, MessageDelivery::Steer, null, effort: $effort));
         ToolAttribution::record($caller, $target, 'message.sent');
@@ -88,18 +104,16 @@ class SendMessage extends YakTool
         $thread = $caller->thread;
         $to = (string) $request->get('to', '');
 
+        $notInStack = null;
+
         try {
             $target = $thread === null ? null : $this->rules->resolveTarget($thread, $to);
         } catch (StackRuleViolation $notInStack) {
-            if (ThreadTarget::find($to) === null) {
-                throw $notInStack;
-            }
-
             $target = null;
         }
 
         if ($thread === null || $target === null) {
-            return $this->sendToThread($request, $caller, $to, $text);
+            return $this->sendToThread($request, $caller, $to, $text, $notInStack);
         }
 
         try {

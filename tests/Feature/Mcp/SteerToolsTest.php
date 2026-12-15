@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\DecisionState;
+use App\Enums\PublicTextCheckKind;
 use App\Enums\ToolSource;
 use App\Enums\TurnState;
 use App\Http\Requests\Api\App\StoreThreadClarificationAnswersRequest;
@@ -13,6 +14,7 @@ use App\Mcp\Tools\CloseThread;
 use App\Mcp\Tools\InterruptThread;
 use App\Mcp\Tools\RequestAccess;
 use App\Mcp\Tools\SendMessage;
+use App\Models\PublicTextCheck;
 use App\Models\Thread;
 use App\Models\ThreadAccessRequest;
 use App\Models\ThreadDecision;
@@ -21,6 +23,8 @@ use App\Models\ThreadPlan;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Stacks\PublicTextChecks;
 use App\Services\Threads\ThreadParticipants;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -61,7 +65,7 @@ it('refuses every steering tool when no person is behind the turn, and when the 
     expect($noPersonError)->toBeTrue()->and($noPersonText)->toContain('No person is behind this turn');
 
     if ($tool !== RequestAccess::class) {
-        expect($hiddenError)->toBeTrue()->and($hiddenText)->toContain('There is no thread with that id that you may read');
+        expect($hiddenError)->toBeTrue()->and($hiddenText)->toContain($tool === SendMessage::class ? 'in this stack' : 'There is no thread with that id that you may read');
     }
 })->with([
     'answer_question' => [AnswerQuestion::class, ['answers' => ['q' => ['choices' => ['a']]]]],
@@ -184,4 +188,46 @@ it('refuses an unknown model and an unknown effort', function () {
     [$effortError] = steer(SendMessage::class, ['to' => $this->target->public_id, 'text' => 'Hi', 'effort' => 'extreme'], $this->ana, $this->caller);
 
     expect($modelError)->toBeTrue()->and($effortError)->toBeTrue();
+});
+
+it('refuses answers over the size limits of the dashboard form', function () {
+    YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
+
+    [$error, $text] = steer(AnswerQuestion::class, ['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => ['Small'], 'other' => str_repeat('a', 2001)]]], $this->ana);
+
+    expect($error)->toBeTrue()->and($text)->toContain('2000');
+});
+
+it('holds a message into a public thread for a person, as a stack does', function () {
+    Thread::query()->whereKey($this->target->id)->update(['has_public_repo_limits' => true]);
+
+    [$error, $text] = steer(SendMessage::class, ['to' => $this->target->public_id, 'text' => 'Please hurry.'], $this->ana, $this->caller);
+
+    expect($error)->toBeFalse()->and($text)->toBe(PublicTextChecks::waitingSentence('acme/widgets'))
+        ->and(PublicTextCheck::query()->where('to_thread_id', $this->target->id)->where('kind', PublicTextCheckKind::Message)->sole()->text)->toBe('Please hurry.');
+});
+
+it('refuses to carry text from a thread that read a sensitive connection', function (string $tool, array $arguments) {
+    $this->mock(ConnectionSensitivity::class, fn ($mock) => $mock->shouldReceive('carryInto')->andReturn(false));
+    YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
+    $decision = ThreadDecision::factory()->create(['thread_id' => $this->target->id]);
+    $arguments = array_map(fn ($value) => $value === 'DECISION' ? $decision->id : $value, $arguments);
+
+    [$error, $text] = steer($tool, ['thread' => $this->target->public_id, 'to' => $this->target->public_id, ...$arguments], $this->ana, $this->caller);
+
+    expect($error)->toBeTrue()->and($text)->toContain('sensitive connection');
+})->with([
+    'send_message' => [SendMessage::class, ['text' => 'Hello']],
+    'answer_question' => [AnswerQuestion::class, ['answers' => ['scope' => ['choices' => ['Small']]]]],
+    'answer_decision' => [AnswerDecision::class, ['decision' => 'DECISION', 'choice' => 'first']],
+]);
+
+it('answers alike for an unknown thread and one the person may not see', function () {
+    $private = Thread::factory()->private(User::factory()->create())->create();
+
+    $unknown = steer(SendMessage::class, ['to' => 'nonexistent', 'text' => 'Hi'], $this->ana, $this->caller);
+    $hidden = steer(SendMessage::class, ['to' => $private->public_id, 'text' => 'Hi'], $this->ana, $this->caller);
+
+    expect($unknown[0])->toBeTrue()->and($hidden[0])->toBeTrue()
+        ->and(preg_replace('/"[^"]*"/', '""', $hidden[1]))->toBe(preg_replace('/"[^"]*"/', '""', $unknown[1]));
 });
