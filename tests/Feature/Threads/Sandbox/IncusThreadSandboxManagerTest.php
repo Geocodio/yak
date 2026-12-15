@@ -2,6 +2,7 @@
 
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxFrozen;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\IncusSandboxManager;
@@ -166,7 +167,8 @@ test('exec treats a frozen instance as a failed transport', function () {
     $thread = Thread::factory()->create();
     Process::fake(['*' => Process::result('', 'Error: Instance is frozen', 1)]);
 
-    expect(fn () => incusManager()->exec($thread, ['true']))->toThrow(SandboxCommandFailed::class);
+    expect(fn () => incusManager()->exec($thread, ['true']))->toThrow(SandboxCommandFailed::class)
+        ->and(fn () => incusManager()->exec($thread, ['true']))->toThrow(SandboxFrozen::class, 'Sandbox exec failed (exit 1): Error: Instance is frozen');
 });
 
 test('available memory counts arc above minimum as free', function () {
