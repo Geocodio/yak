@@ -61,6 +61,8 @@ class TerminalSessions
         }
 
         if ($wake->ready) {
+            // The terminal's first heartbeat comes after the socket connects; a cold start that settles before it must not pause the sandbox.
+            $this->sandbox->markSessionOpen($thread);
             $token = $this->tokens->issue($user, $thread, $origin);
 
             return TerminalSessionResult::ready(
