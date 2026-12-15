@@ -1,124 +1,389 @@
-import { Head, useForm } from '@inertiajs/react';
-import { Button, Checkbox, Field, PageHeader, Select, Textarea, TextInput, Toggle } from '@geocodio/console-ui';
-import { Sparkles } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { GitHubRepoPicker } from '@/components/repositories/GitHubRepoPicker';
-import { InfoTip } from '@/components/repositories/settings/InfoTip';
-import { SettingRow, SettingsCard } from '@/components/repositories/settings/SettingsCard';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Button, Checkbox, EmptyState, Field, PageHeader, Select, Skeleton, TextInput } from '@geocodio/console-ui';
+import { AlertTriangle, CircleCheck, Info, Search } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AddRepositoryRow, ROW_GRID, type RowChoice } from '@/components/repositories/add/AddRepositoryRow';
+import { isWaitingOn } from '@/components/async/asyncState';
+import { useLiveProps } from '@/components/async/useLiveProps';
 import { AppLayout } from '@/layouts/AppLayout';
+import { MAX_BATCH_SIZE, addButtonLabel, filterCounts, filterRepositories, selectionSummary, toggleAll, type RepositoryFilter } from '@/lib/addRepositories';
+import { guessSentryProject } from '@/lib/sentryProjectGuess';
+import { unclaimedErrors } from '@/lib/unclaimedErrors';
+import { health } from '@/routes';
 import repos from '@/routes/repos';
+import type { Fetched } from '@/types/async';
 import type { PageProps } from '@/types/shared';
-import type { GitHubSearchRepo, RepositoryDocsLinks, RepositoryOptions } from '@/types/repositories';
+import type { AddableCatalog, AddableRepository, RepositoryDocsLinks, SentryProjectOption, RepositoryOptions } from '@/types/repositories';
 
-type Props = PageProps<{ options: RepositoryOptions; docsLinks: RepositoryDocsLinks }>;
+type Props = PageProps<{
+    options: RepositoryOptions;
+    docsLinks: RepositoryDocsLinks;
+    currentUserId: string;
+    installationUrl: string | null;
+    added: string[];
+    catalog: AddableCatalog;
+    sentryProjects: Fetched<SentryProjectOption[]>;
+}>;
 
-export default function Create({ options, docsLinks }: Props) {
-    const form = useForm({
-        name: '',
-        description: '',
-        git_url: '',
-        default_branch: 'main',
-        ci_system: 'github_actions',
-        sentry_projects: [] as string[],
-        pr_review_enabled: false,
-        apply_to_open_prs: true,
-        selected_github_repo: '',
-        selected_github_repo_id: null as number | null,
-    });
+type BulkItem = {
+    selected_github_repo: string;
+    selected_github_repo_id: number | null;
+    name: string;
+    description: string;
+    default_branch: string;
+    ci_system: string;
+    sentry_projects: string[];
+    pr_review_enabled: boolean;
+};
 
-    const onSelectGithubRepo = (repo: GitHubSearchRepo, guessedSentryProject: string | null) => {
-        form.setData((data) => ({
-            ...data,
-            selected_github_repo: repo.fullName,
-            selected_github_repo_id: repo.id,
-            name: repo.name,
-            description: repo.description ?? '',
-            git_url: repo.cloneUrl,
-            default_branch: repo.defaultBranch,
-            sentry_projects: data.sentry_projects.length === 0 && guessedSentryProject !== null ? [guessedSentryProject] : data.sentry_projects,
-        }));
+type BulkPayload = { repositories: BulkItem[]; apply_to_open_prs: boolean; default_responsible_user_id: string | null };
+
+const FILTERS: { key: RepositoryFilter; label: string }[] = [
+    { key: 'active', label: 'Active' },
+    { key: 'all', label: 'All' },
+    { key: 'selected', label: 'Selected' },
+];
+
+function SkeletonRows() {
+    return (
+        <ul className="divide-y divide-hair" data-testid="catalog-loading" aria-busy="true">
+            {Array.from({ length: 6 }, (_, index) => (
+                <li key={index} className="flex items-center gap-3 px-4 py-3.5">
+                    <Skeleton className="size-4" />
+                    <div className="flex flex-1 flex-col gap-1.5">
+                        <Skeleton className="h-3.5 w-40" />
+                        <Skeleton className="h-3 w-2/3" />
+                    </div>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+const DETECT_POLL_MS = 1500;
+const DETECT_MAX_TRIES = 20;
+
+/** The CI system is read from GitHub in the background: the endpoint answers `loading` until it is `ready`, so ask again. */
+async function detectCiSystem(fullName: string, signal: AbortSignal): Promise<{ ciSystem: string }> {
+    for (let attempt = 1; attempt <= DETECT_MAX_TRIES; attempt++) {
+        const response = await fetch(repos.githubDetect.url({ query: { full_name: fullName } }), { headers: { Accept: 'application/json' }, signal });
+        const data = (await response.json()) as { ciSystem: string; state: 'loading' | 'ready' };
+
+        if (data.state === 'ready') {
+            return data;
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, DETECT_POLL_MS));
+    }
+
+    return { ciSystem: 'none' };
+}
+
+export default function Create({ options, docsLinks, currentUserId, installationUrl, added, catalog, sentryProjects }: Props) {
+    const userId = usePage<PageProps>().props.auth.user?.id;
+    const sentryOptions = sentryProjects.data ?? [];
+
+    useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: ['catalog', 'sentryProjects'], isWaiting: isWaitingOn([sentryProjects]) || catalog.state === 'loading' });
+
+    const [choices, setChoices] = useState<Record<string, RowChoice>>({});
+    const [filter, setFilter] = useState<RepositoryFilter>('active');
+    const [search, setSearch] = useState('');
+    const [applyToOpenPrs, setApplyToOpenPrs] = useState(true);
+    const [responsibleUserId, setResponsibleUserId] = useState(currentUserId);
+    const submittedOrder = useRef<string[]>([]);
+    const now = useMemo(() => Date.now(), []);
+    const form = useForm<BulkPayload>({ repositories: [], apply_to_open_prs: true, default_responsible_user_id: null });
+
+    const repositories = catalog.repositories;
+    const selected = useMemo(() => new Set(Object.keys(choices)), [choices]);
+    const shown = filterRepositories(repositories, filter, search, selected, now);
+    const counts = filterCounts(repositories, search, selected, now);
+    const selectedRepositories = repositories.filter((repository) => selected.has(repository.fullName));
+    const reviewOnCount = selectedRepositories.filter((repository) => choices[repository.fullName]?.review).length;
+    const isAllShownSelected = shown.length > 0 && shown.every((repository) => selected.has(repository.fullName));
+
+    // A partly failed batch created some repositories: they leave the selection, and the list no longer offers them.
+    useEffect(() => {
+        if (added.length > 0) {
+            setChoices((current) => Object.fromEntries(Object.entries(current).filter(([fullName]) => !added.includes(fullName))));
+        }
+    }, [added.join('\n')]);
+
+    const rowErrors = useMemo(() => {
+        const byRepository: Record<string, string[]> = {};
+
+        for (const [key, message] of Object.entries(form.errors)) {
+            const match = /^repositories\.(\d+)\./.exec(key);
+            const fullName = match ? submittedOrder.current[Number(match[1])] : undefined;
+
+            if (fullName !== undefined) {
+                (byRepository[fullName] ??= []).push(message);
+            }
+        }
+
+        return byRepository;
+    }, [form.errors]);
+    const generalErrors = unclaimedErrors(form.errors as Record<string, string>, ['repositories']).concat(
+        Object.entries(form.errors).filter(([key]) => key === 'repositories').map(([, message]) => message),
+    ).concat(
+        // A row that the reloaded list no longer offers (it is on Yak now) has no place to show its error.
+        catalog.state === 'loading' ? [] : Object.entries(rowErrors).filter(([fullName]) => !repositories.some((repository) => repository.fullName === fullName)).flatMap(([fullName, messages]) => messages.map((message) => `${fullName}: ${message}`)),
+    );
+
+    const emptyCopy =
+        repositories.length === 0
+            ? { title: 'Every repository is already on Yak', body: 'The GitHub App has no repository left to add. Grant it more below.' }
+            : filter === 'selected'
+              ? { title: 'Nothing selected yet', body: 'Tick a repository to see it here.' }
+              : search.trim() !== ''
+                ? { title: `No repositories match “${search.trim()}”`, body: 'Try another name, or switch to All.' }
+                : { title: 'No active repositories to add', body: 'Switch to All to see archived and quiet repositories.' };
+
+    // Detection of the CI system runs three at a time, so selecting every row does not flood the server.
+    const detectionQueue = useRef<string[]>([]);
+    const activeDetections = useRef(0);
+    const detectionControllers = useRef(new Set<AbortController>());
+
+    const runDetections = () => {
+        while (activeDetections.current < 3 && detectionQueue.current.length > 0) {
+            const fullName = detectionQueue.current.shift() as string;
+
+            activeDetections.current++;
+
+            const controller = new AbortController();
+            detectionControllers.current.add(controller);
+
+            detectCiSystem(fullName, controller.signal)
+                .then((data) => change(fullName, (choice) => (choice.isDetectingCi ? { ciSystem: data.ciSystem, isDetectingCi: false } : {})))
+                .catch((error: unknown) => (change(fullName, (choice) => (choice.isDetectingCi ? { ciSystem: error instanceof DOMException && error.name === 'AbortError' ? '' : 'none', isDetectingCi: false } : {}))))
+                .finally(() => {
+                    detectionControllers.current.delete(controller);
+                    activeDetections.current--;
+                    runDetections();
+                });
+        }
     };
 
-    const clearGithubRepo = () => {
-        form.setData((data) => ({ ...data, selected_github_repo: '', selected_github_repo_id: null, name: '', git_url: '', default_branch: 'main' }));
+    /** Selects the given rows in one step, so each Sentry guess sees the projects the earlier rows of the same step took. */
+    const selectMany = (requested: AddableRepository[]) => {
+        const toSelect = requested.filter((repository) => !selected.has(repository.fullName)).slice(0, Math.max(0, MAX_BATCH_SIZE - selected.size));
+
+        setChoices((current) => {
+            const next = { ...current };
+            const taken = new Set(Object.values(next).flatMap((choice) => choice.sentryProjects));
+
+            for (const repository of toSelect) {
+                if (next[repository.fullName] !== undefined) {
+                    continue;
+                }
+
+                const guess = guessSentryProject(repository.name, sentryOptions.map((project) => (taken.has(project.value) ? { ...project, linkedTo: 'this batch' } : project)));
+
+                if (guess !== null) {
+                    taken.add(guess);
+                }
+
+                next[repository.fullName] = { review: true, name: repository.name, description: repository.description ?? '', defaultBranch: repository.defaultBranch, ciSystem: '', isDetectingCi: true, sentryProjects: guess === null ? [] : [guess], isExpanded: false };
+            }
+
+            return next;
+        });
+
+        detectionQueue.current.push(...toSelect.map((repository) => repository.fullName));
+        runDetections();
+    };
+
+    const change = (fullName: string, patch: Partial<RowChoice> | ((choice: RowChoice) => Partial<RowChoice>)) =>
+        setChoices((current) => (current[fullName] === undefined ? current : { ...current, [fullName]: { ...current[fullName], ...(typeof patch === 'function' ? patch(current[fullName]) : patch) } }));
+
+    /** A row deselected while it waits in the queue costs no GitHub call. */
+    const dropFromDetectionQueue = (isDropped: (fullName: string) => boolean) => {
+        detectionQueue.current = detectionQueue.current.filter((fullName) => !isDropped(fullName));
+    };
+
+    const toggle = (repository: AddableRepository) => {
+        if (selected.has(repository.fullName)) {
+            dropFromDetectionQueue((fullName) => fullName === repository.fullName);
+            setChoices((current) => Object.fromEntries(Object.entries(current).filter(([fullName]) => fullName !== repository.fullName)));
+        } else {
+            selectMany([repository]);
+        }
+    };
+
+    const toggleEveryShown = () => {
+        const next = toggleAll(selected, shown);
+
+        dropFromDetectionQueue((fullName) => !next.has(fullName) && shown.some((repository) => repository.fullName === fullName));
+
+        selectMany(shown.filter((repository) => next.has(repository.fullName)));
+        setChoices((current) => Object.fromEntries(Object.entries(current).filter(([fullName]) => next.has(fullName) || !shown.some((repository) => repository.fullName === fullName))));
+    };
+
+    const submit = () => {
+        // A detection that lands between the post and its redirect would use up the flashed result; the finishing job detects the blank ones.
+        detectionQueue.current = [];
+        detectionControllers.current.forEach((controller) => controller.abort());
+
+        submittedOrder.current = selectedRepositories.map((repository) => repository.fullName);
+
+        form.transform((): BulkPayload => ({
+            repositories: selectedRepositories.map((repository) => {
+                const choice = choices[repository.fullName];
+
+                return {
+                    selected_github_repo: repository.fullName,
+                    selected_github_repo_id: repository.id,
+                    name: choice.name,
+                    description: choice.description,
+                    default_branch: choice.defaultBranch,
+                    ci_system: choice.ciSystem,
+                    sentry_projects: choice.sentryProjects,
+                    pr_review_enabled: choice.review,
+                };
+            }),
+            apply_to_open_prs: applyToOpenPrs,
+            default_responsible_user_id: responsibleUserId === '' ? null : responsibleUserId,
+        }));
+        form.post(repos.bulkStore.url(), {
+            preserveScroll: true,
+            // A repository the search or filter hides would keep its error out of sight, so the list shows every selected row.
+            onError: (errors) => {
+                if (Object.keys(errors).some((key) => key.startsWith('repositories.'))) {
+                    setSearch('');
+                    setFilter('selected');
+                }
+            },
+        });
     };
 
     return (
         <>
-            <Head title="Add repository" />
-            <PageHeader crumbs={['Repositories', 'Add new']} />
-            <div className="min-h-0 flex-1 overflow-auto">
-                <div className="mx-auto w-full max-w-[760px] px-6 py-6">
-                    <h1 className="mb-1 text-[20px] font-semibold tracking-tight">Add repository</h1>
-                    <p className="mb-6 text-[13px] leading-relaxed text-muted">
-                        Pick the repository Yak should clone. See the{' '}
-                        <a href={docsLinks.adding} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">adding guide</a> for details.
-                    </p>
+            <Head title="Add repositories" />
+            <PageHeader crumbs={['Repositories', 'Add']} />
+            <div className="relative flex min-h-0 flex-1 flex-col">
+                <div className="min-h-0 flex-1 overflow-auto">
+                    <div className="mx-auto w-full max-w-[1180px] px-6 py-6">
+                        <h1 className="mb-1 text-[20px] font-semibold tracking-tight">Add repositories</h1>
+                        <p className="mb-5 text-[13px] leading-relaxed text-muted">
+                            Pick the repositories Yak should work in. See the{' '}
+                            <a href={docsLinks.adding} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">adding guide</a> for details.
+                        </p>
 
-                    <SettingsCard title="GitHub repository" description="Pick the repository Yak should clone.">
-                        <GitHubRepoPicker
-                            selected={form.data.selected_github_repo ? { fullName: form.data.selected_github_repo, defaultBranch: form.data.default_branch } : null}
-                            sentryProjects={options.sentryProjects}
-                            onSelect={onSelectGithubRepo}
-                            onClear={clearGithubRepo}
-                            onCiDetected={(ciSystem) => form.setData('ci_system', ciSystem)}
-                        />
-                    </SettingsCard>
-
-                    <SettingsCard title="Details">
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <Field label="Display name" error={form.errors.name}>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <TextInput className="flex-1" data-testid="repository-name" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
-                                    <InfoTip label="Shown in the dashboard and in task lists. Defaults to the GitHub repo name." />
-                                </div>
-                            </Field>
-                            <Field label="Default branch" error={form.errors.default_branch}>
-                                <TextInput className="font-mono text-[12px]" value={form.data.default_branch} onChange={(e) => form.setData('default_branch', e.target.value)} />
-                            </Field>
-                            <Field className="sm:col-span-2" label="Description" description="One-line description of what this repo does. Used to route natural-language tasks to the right repo." error={form.errors.description}>
-                                <Textarea rows={2} data-testid="repository-description" value={form.data.description} onChange={(e) => form.setData('description', e.target.value)} />
-                            </Field>
-                            <Field label="Git URL" description="HTTPS clone URL. Authenticated via the GitHub App." error={form.errors.git_url}>
-                                <TextInput
-                                    className="font-mono text-[12px]"
-                                    data-testid="repository-git-url"
-                                    value={form.data.git_url}
-                                    onChange={(e) => form.setData('git_url', e.target.value)}
-                                    disabled={form.data.selected_github_repo !== ''}
-                                />
-                            </Field>
-                            <Field label="CI system" error={form.errors.ci_system}>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <Select className="flex-1" options={options.ciSystems} value={form.data.ci_system} onChange={(v) => form.setData('ci_system', v ?? 'none')} />
-                                    <InfoTip label="Where Yak reads CI results from after it pushes a branch. Detected from the repo when you pick it." />
-                                </div>
-                            </Field>
-                        </div>
-                    </SettingsCard>
-
-                    <SettingsCard title="PR review">
-                        <SettingRow label="Review pull requests" description="Have Yak review every open, non-draft pull request on this repo.">
-                            <Toggle checked={form.data.pr_review_enabled} onCheckedChange={(v) => form.setData('pr_review_enabled', v)} label="Review pull requests" />
-                        </SettingRow>
-                        {form.data.pr_review_enabled && (
-                            <div className="pt-3">
-                                <Checkbox label="Also review the open PRs once the repository is added" checked={form.data.apply_to_open_prs} onCheckedChange={(v) => form.setData('apply_to_open_prs', v)} />
+                        {added.length > 0 && (
+                            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-card border border-hair bg-ok/10 px-4 py-3 text-[13px]" role="status" data-testid="added-banner">
+                                <span className="inline-flex items-center gap-2"><CircleCheck size={15} className="text-ok" aria-hidden />{added.length} added. The ones below could not be added.</span>
+                                <Link href={repos.adding.url({ query: { ids: added } })} className="text-accent-text hover:underline">View setup</Link>
                             </div>
                         )}
-                    </SettingsCard>
 
-                    <div className="mb-6 flex items-start gap-3 rounded-card border border-hair bg-panel-2 p-4">
-                        <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
-                            <Sparkles size={14} />
+                        {generalErrors.length > 0 && (
+                            <div className="mb-4 rounded-card border border-hair bg-panel-2 p-4 text-[13px] text-fail" role="alert" data-testid="repository-form-errors">
+                                <p className="mb-1 font-medium">The repositories could not be added.</p>
+                                <ul className="list-disc pl-5">
+                                    {generalErrors.map((message) => (
+                                        <li key={message}>{message}</li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+                            <section className="min-w-0 rounded-card border border-hair bg-panel" aria-label="Repositories that are not on Yak">
+                                <div className="flex flex-wrap items-center gap-3 border-b border-hair px-4 py-3">
+                                    <div className="relative min-w-[200px] flex-1">
+                                        <TextInput aria-label="Search repositories" placeholder="Search by name or description" className="w-full pl-8" value={search} onChange={(event) => setSearch(event.target.value)} data-testid="repository-search" />
+                                        <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-faint" aria-hidden />
+                                    </div>
+                                    <div className="flex gap-1" role="group" aria-label="Filter">
+                                        {FILTERS.map(({ key, label }) => (
+                                            <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)} className={`rounded-pill px-3 py-1 text-[12px] ${filter === key ? 'bg-accent-soft font-medium text-accent-text' : 'text-muted hover:bg-panel-2'}`} data-testid={`filter-${key}`}>
+                                                {label}{catalog.state === 'loading' ? '' : ` ${counts[key]}`}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {catalog.state === 'loading' ? (
+                                    <SkeletonRows />
+                                ) : (
+                                    catalog.error ? (
+                                        <div className="m-4 flex items-start gap-2 rounded-lg bg-fail/10 px-3 py-3 text-[13px]" role="alert" data-testid="catalog-error">
+                                            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-fail" aria-hidden />
+                                            <p>
+                                                {catalog.error}{' '}
+                                                <Link href={health.url()} className="text-accent-text underline">Open the health page</Link>
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <>
+                                            <div className={`${ROW_GRID} border-b border-hair px-4 py-2 text-[11px] font-medium tracking-wide text-muted uppercase`}>
+                                                <Checkbox label="Select all shown" hideLabel checked={isAllShownSelected ? true : shown.some((repository) => selected.has(repository.fullName)) ? 'indeterminate' : false} onCheckedChange={toggleEveryShown} />
+                                                <span>Repository</span>
+                                                <span className="hidden sm:block">Last push</span>
+                                                <span className="hidden sm:block">CI</span>
+                                                <span className="hidden sm:block">Review PRs</span>
+                                                <span />
+                                            </div>
+                                            {shown.length === 0 ? (
+                                                <EmptyState {...emptyCopy} />
+                                            ) : (
+                                                <ul className="divide-y divide-hair" data-testid="catalog-rows">
+                                                    {shown.map((repository) => (
+                                                        <AddRepositoryRow
+                                                            key={repository.fullName}
+                                                            repository={repository}
+                                                            choice={choices[repository.fullName]}
+                                                            errors={rowErrors[repository.fullName] ?? []}
+                                                            options={options}
+                                                            sentryProjects={sentryOptions}
+                                                            guessedSentryProject={null}
+                                                            now={now}
+                                                            onToggle={() => toggle(repository)}
+                                                            onChange={(patch) => change(repository.fullName, patch)}
+                                                        />
+                                                    ))}
+                                                </ul>
+                                            )}
+                                        </>
+                                    )
+                                )}
+
+                                <p className="border-t border-hair px-4 py-3 text-[12px] text-muted">
+                                    {catalog.state !== 'loading' && !catalog.error ? `${catalog.onYakCount} already on Yak. ` : ''}
+                                    The GitHub App only sees the repositories it was granted.{' '}
+                                    <a href={installationUrl ?? 'https://github.com/settings/apps'} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">Change repository access</a>
+                                </p>
+                            </section>
+
+                            <aside className="flex flex-col gap-4 lg:sticky lg:top-0 lg:self-start" aria-label="Settings for every repository">
+                                <div className="rounded-card border border-hair bg-panel p-4">
+                                    <h2 className="mb-3 text-[13px] font-semibold">For every repository you add</h2>
+                                    <div className="flex flex-col gap-4">
+                                        <Checkbox label="Review the pull requests that are open now" checked={applyToOpenPrs} onCheckedChange={setApplyToOpenPrs} />
+                                        <Field label="Responsible person" description="Gets the work that no person started, such as alerts and setup.">
+                                            <Select options={[...options.users, { value: '', label: 'Nobody' }]} value={responsibleUserId} onChange={(value) => setResponsibleUserId(value ?? '')} />
+                                        </Field>
+                                    </div>
+                                </div>
+                                <div className="flex items-start gap-2 rounded-card border border-hair bg-panel-2 p-4 text-[12.5px] leading-relaxed text-muted">
+                                    <Info size={14} className="mt-0.5 shrink-0" aria-hidden />
+                                    <p>After adding, Yak sets each repository up in a sandbox, two at a time. You can watch the progress on the next page.</p>
+                                </div>
+                                <p className="px-1 text-[12.5px] leading-relaxed text-muted">Previews, path excludes and the Claude account stay on each repository&rsquo;s settings page.</p>
+                            </aside>
                         </div>
-                        <p className="text-[13px] leading-relaxed text-muted">After saving, Yak runs a setup task.</p>
                     </div>
+                </div>
 
-                    <div className="flex items-center justify-end gap-2 border-t border-hair pt-4">
-                        <Button variant="primary" pending={form.processing} onClick={() => form.post(repos.store.url())} data-testid="save-repository">
-                            Add repository
-                        </Button>
+                <div className="sticky bottom-0 z-10 border-t border-hair bg-panel/95 px-6 py-3 backdrop-blur" data-testid="add-bar">
+                    <div className="mx-auto flex w-full max-w-[1180px] flex-wrap items-center justify-between gap-3">
+                        <p className="text-[13px] text-muted" data-testid="selection-summary">{selectedRepositories.length === 0 ? 'No repositories selected' : selectionSummary(selectedRepositories.length, reviewOnCount)}</p>
+                        <div className="flex items-center gap-2">
+                            <Button variant="tertiary" disabled={selectedRepositories.length === 0 || form.processing} onClick={() => setChoices({})}>Clear selection</Button>
+                            <Button variant="primary" disabled={selectedRepositories.length === 0} pending={form.processing} onClick={submit} data-testid="save-repository">
+                                {selectedRepositories.length === 0 ? 'Add repositories' : addButtonLabel(selectedRepositories.length)}
+                            </Button>
+                        </div>
                     </div>
                 </div>
             </div>

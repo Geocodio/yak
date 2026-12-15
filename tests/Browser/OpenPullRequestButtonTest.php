@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\CreatePullRequestJob;
+use App\Jobs\Threads\OpenThreadPullRequestJob;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\User;
@@ -8,7 +9,8 @@ use App\Models\YakTask;
 use Illuminate\Support\Facades\Queue;
 
 test('a private thread asks before opening a pull request and sends the acknowledgement', function () {
-    Queue::fake();
+    // Opening runs in its own queued job, which then queues the pull request.
+    Queue::fake()->except(OpenThreadPullRequestJob::class);
     $owner = User::factory()->create();
     $this->actingAs($owner);
     $thread = Thread::factory()->private($owner)->create();

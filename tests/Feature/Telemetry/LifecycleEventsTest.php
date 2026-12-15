@@ -9,6 +9,7 @@ use App\Enums\ThreadStatus;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\BranchDeployment;
 use App\Models\GitHubInstallationToken;
 use App\Models\PendingSteeringMessage;
@@ -274,7 +275,7 @@ test('the reconciler is a no-op when disabled or when GitHub is not configured',
 });
 
 test('creating a follow-up records the conversation round as a feature event', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $root = YakTask::factory()->success()->create(['pr_url' => 'https://github.com/acme/widgets/pull/5', 'source' => 'slack']);
 
     $child = app(FollowUpTaskFactory::class)->create($root, 'please also fix the tests', 'github', 'alex');
@@ -297,7 +298,7 @@ test('queueing a steering message records a feature event against the active tas
 });
 
 test('a CI result records ci.result timed from the last agent run', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake();
     Repository::factory()->create(['slug' => 'acme/widgets', 'ci_system' => 'github_actions']);
     $task = YakTask::factory()->awaitingCi()->create(['repo' => 'acme/widgets', 'attempts' => 1]);

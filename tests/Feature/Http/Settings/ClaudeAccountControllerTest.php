@@ -5,6 +5,9 @@ use App\Enums\ClaudeAccountStatus;
 use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\TurnState;
+use App\Jobs\Settings\DeleteClaudeAccountJob;
+use App\Jobs\Settings\ValidateClaudeAccountJob;
+use App\Models\ActionRun;
 use App\Models\ClaudeAccount;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -13,6 +16,10 @@ use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountValidator;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Threads\ThreadCommands;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
@@ -70,14 +77,42 @@ it('stores a validated account with an encrypted secret and makes the first one 
         ->and(DB::table('claude_accounts')->value('secret'))->not->toContain(NEW_SECRET);
 });
 
-it('saves nothing and flashes no secret when validation fails', function () {
+it('keeps the account listed as invalid and fails the run when the check fails', function () {
     fakeValidator(false, 'Claude rejected this token (401).');
 
-    $response = $this->from(route('settings.claude-accounts'))->post(route('settings.claude-accounts.store'), storePayload());
+    $this->post(route('settings.claude-accounts.store'), storePayload())->assertRedirect(route('settings.claude-accounts'));
 
-    $response->assertSessionHasErrors('secret');
-    expect(ClaudeAccount::query()->count())->toBe(0)
-        ->and(json_encode(session()->all()))->not->toContain(NEW_SECRET);
+    $account = ClaudeAccount::query()->firstOrFail();
+    $run = ActionRun::query()->where('kind', "claude-account.validate:{$account->id}")->firstOrFail();
+    expect($account->status)->toBe(ClaudeAccountStatus::Invalid)
+        ->and($account->last_error)->toBe('Claude rejected this token (401).')
+        ->and($run->status)->toBe('failed')->and($run->message)->toBe('Claude rejected this token (401).')
+        ->and(json_encode([$run->toArray(), session()->all()]))->not->toContain(NEW_SECRET);
+});
+
+it('saves the account at once as checking and runs the key check in a job', function () {
+    Queue::fake();
+    Process::fake();
+    Http::fake();
+
+    $this->post(route('settings.claude-accounts.store'), storePayload())
+        ->assertRedirect(route('settings.claude-accounts'))
+        ->assertSessionHas('claudeAccountRunKind');
+
+    Process::assertNothingRan();
+    Http::assertNothingSent();
+    $account = ClaudeAccount::query()->firstOrFail();
+    expect($account->status)->toBe(ClaudeAccountStatus::Checking)->and($account->validated_at)->toBeNull()->and($account->isUsable())->toBeFalse();
+    Queue::assertPushed(ValidateClaudeAccountJob::class, fn ($job) => $job instanceof ShouldBeEncrypted && $job->accountId === $account->id);
+    $this->get(route('settings.claude-accounts'))->assertInertia(fn (Assert $page) => $page->has('userActionRuns', 1));
+});
+
+it('lists a checking account for its owner', function () {
+    config(['inertia.testing.ensure_pages_exist' => false]);
+    $account = ClaudeAccount::factory()->for($this->user, 'owner')->create(['status' => ClaudeAccountStatus::Checking, 'validated_at' => null]);
+
+    $this->get(route('settings.claude-accounts'))->assertInertia(fn (Assert $page) => $page
+        ->loadDeferredProps('accounts', fn (Assert $reload) => $reload->has('accounts', 1)->where('accounts.0.id', $account->id)->where('accounts.0.status', 'checking')));
 });
 
 it('rejects a secret with the wrong prefix', function () {
@@ -104,13 +139,38 @@ it('rotates a secret, resets status and error, and keeps the old secret on failu
     $account = ClaudeAccount::factory()->for($this->user, 'owner')->invalid()->create(['secret' => 'sk-ant-oat01-old']);
 
     fakeValidator(false, 'nope');
-    $this->post(route('settings.claude-accounts.rotate', $account), ['secret' => NEW_SECRET])->assertSessionHasErrors('secret');
-    expect($account->fresh()->secret)->toBe('sk-ant-oat01-old');
+    $this->post(route('settings.claude-accounts.rotate', $account), ['secret' => NEW_SECRET])->assertRedirect();
+    expect($account->fresh()->secret)->toBe('sk-ant-oat01-old')
+        ->and(ActionRun::query()->where('kind', "claude-account.validate:{$account->id}")->latest('id')->firstOrFail()->message)->toBe('nope');
 
     fakeValidator();
     $this->post(route('settings.claude-accounts.rotate', $account), ['secret' => NEW_SECRET])->assertRedirect();
     $account->refresh();
     expect($account->secret)->toBe(NEW_SECRET)->and($account->status)->toBe(ClaudeAccountStatus::Active)->and($account->last_error)->toBeNull();
+});
+
+it('queues the replacement check and leaves the stored secret alone until it passes', function () {
+    Queue::fake();
+    $account = ClaudeAccount::factory()->for($this->user, 'owner')->create(['secret' => 'sk-ant-oat01-old']);
+
+    $this->post(route('settings.claude-accounts.rotate', $account), ['secret' => NEW_SECRET])->assertRedirect();
+
+    expect($account->fresh()->secret)->toBe('sk-ant-oat01-old');
+    Queue::assertPushed(ValidateClaudeAccountJob::class, fn ($job) => $job->replacementSecret === NEW_SECRET);
+});
+
+it('removes the account in a job and stops its idle runners there', function () {
+    Queue::fake();
+    $account = ClaudeAccount::factory()->for($this->user, 'owner')->create();
+    $commands = Mockery::mock(ThreadCommands::class);
+    $commands->shouldNotReceive('kill');
+    app()->instance(ThreadCommands::class, $commands);
+
+    $this->delete(route('settings.claude-accounts.destroy', $account))->assertRedirect(route('settings.claude-accounts'));
+
+    expect($account->fresh())->not->toBeNull();
+    Queue::assertPushed(DeleteClaudeAccountJob::class, fn ($job) => $job->accountId === $account->id);
+    expect(ActionRun::query()->where('kind', "claude-account.delete:{$account->id}")->firstOrFail()->status)->toBe('pending');
 });
 
 it('clears both blocked threads on rotation and starts each pending turn once', function () {

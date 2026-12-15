@@ -1,8 +1,14 @@
 <?php
 
+use App\Jobs\RefreshRemoteReadJob;
+use App\Jobs\Settings\RunSkillActionJob;
+use App\Models\ActionRun;
 use App\Models\User;
+use App\Services\SkillManager;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -17,6 +23,19 @@ beforeEach(function () {
 afterEach(function () {
     File::deleteDirectory($this->tmp);
 });
+
+/** The first visit queues the read of the catalog; the second shows what it stored. */
+function visitSkills(mixed $test, array $query = []): TestResponse
+{
+    $test->get(route('skills', $query));
+
+    return $test->get(route('skills', $query));
+}
+
+function lastRun(): ActionRun
+{
+    return ActionRun::query()->latest('id')->firstOrFail();
+}
 
 /**
  * Writes a `known_marketplaces.json` + marketplace manifest fixture with the
@@ -65,21 +84,21 @@ function writeInstalledPluginsFixture(string $tmp, array $keys): void
 }
 
 it('renders the page', function () {
-    $this->get(route('skills'))
+    visitSkills($this)
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Skills/Index')
-            ->has('installed')
-            ->has('bundled')
-            ->has('available')
-            ->has('available.items')
-            ->has('available.page')
-            ->has('available.lastPage')
-            ->has('available.total')
-            ->has('available.perPage')
-            ->has('categories')
-            ->has('recommended')
-            ->has('marketplaces')
+            ->has('catalog.data.installed')
+            ->has('catalog.data.bundled')
+            ->has('catalog.data.available')
+            ->has('catalog.data.available.items')
+            ->has('catalog.data.available.page')
+            ->has('catalog.data.available.lastPage')
+            ->has('catalog.data.available.total')
+            ->has('catalog.data.available.perPage')
+            ->has('catalog.data.categories')
+            ->has('catalog.data.recommended')
+            ->has('catalog.data.marketplaces')
             ->where('filters.search', '')
             ->where('filters.filter', 'all')
             ->where('filters.category', ''));
@@ -92,8 +111,9 @@ it('installs a plugin from a marketplace', function () {
         'name' => 'code-review',
         'marketplace' => 'claude-plugins-official',
     ])
-        ->assertRedirect()
-        ->assertSessionHas('success', 'Installed code-review.');
+        ->assertRedirect();
+
+    expect(lastRun()->status)->toBe('done')->and(lastRun()->result['message'])->toBe('Installed code-review.');
 
     Process::assertRan(fn ($p) => str_contains($p->command, 'plugins install')
         && str_contains($p->command, 'code-review@claude-plugins-official'));
@@ -105,8 +125,9 @@ it('installs a plugin from a url', function () {
     $this->post(route('skills.install'), [
         'url' => 'https://github.com/owner/plugin.git',
     ])
-        ->assertRedirect()
-        ->assertSessionHas('success', 'Plugin installed.');
+        ->assertRedirect();
+
+    expect(lastRun()->status)->toBe('done')->and(lastRun()->result['message'])->toBe('Plugin installed.');
 
     Process::assertRan(fn ($p) => str_contains($p->command, 'plugins install')
         && str_contains($p->command, 'https://github.com/owner/plugin.git'));
@@ -124,8 +145,9 @@ it('surfaces a claude cli failure verbatim as an error flash', function () {
         'name' => 'code-review',
         'marketplace' => 'claude-plugins-official',
     ])
-        ->assertRedirect()
-        ->assertSessionHas('error', 'claude plugins install \'code-review@claude-plugins-official\' failed: boom');
+        ->assertRedirect();
+
+    expect(lastRun()->status)->toBe('failed')->and(lastRun()->message)->toBe('claude plugins install \'code-review@claude-plugins-official\' failed: boom');
 });
 
 it('filters installed plugins by search', function () {
@@ -141,10 +163,10 @@ it('filters installed plugins by search', function () {
         ],
     ]));
 
-    $this->get(route('skills', ['search' => 'frontend']))
+    visitSkills($this, ['search' => 'frontend'])
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->has('installed', 1, fn (Assert $row) => $row
+            ->has('catalog.data.installed', 1, fn (Assert $row) => $row
                 ->where('name', 'frontend-design')
                 ->etc()));
 });
@@ -153,8 +175,9 @@ it('toggles a plugin enabled/disabled', function () {
     Process::fake(['*' => Process::result(output: '', exitCode: 0)]);
 
     $this->patch(route('skills.update', 'code-review@official'), ['enabled' => false])
-        ->assertRedirect()
-        ->assertSessionHas('success', 'Disabled code-review@official.');
+        ->assertRedirect();
+
+    expect(lastRun()->status)->toBe('done')->and(lastRun()->result['message'])->toBe('Disabled code-review@official.');
 
     Process::assertRan(fn ($p) => str_contains($p->command, 'plugins disable')
         && str_contains($p->command, 'code-review@official'));
@@ -164,8 +187,9 @@ it('uninstalls a plugin', function () {
     Process::fake(['*' => Process::result(output: '', exitCode: 0)]);
 
     $this->delete(route('skills.destroy', 'code-review@official'))
-        ->assertRedirect()
-        ->assertSessionHas('success', 'Uninstalled code-review@official.');
+        ->assertRedirect();
+
+    expect(lastRun()->status)->toBe('done')->and(lastRun()->result['message'])->toBe('Uninstalled code-review@official.');
 
     Process::assertRan(fn ($p) => str_contains($p->command, 'plugins uninstall')
         && str_contains($p->command, 'code-review@official'));
@@ -178,8 +202,9 @@ it('updates a plugin and reports the new version', function () {
     )]);
 
     $this->post(route('skills.upgrade', 'code-review@official'))
-        ->assertRedirect()
-        ->assertSessionHas('success', 'Updated code-review@official (2.1.0).');
+        ->assertRedirect();
+
+    expect(lastRun()->status)->toBe('done')->and(lastRun()->result['message'])->toBe('Updated code-review@official (2.1.0).');
 
     Process::assertRan(fn ($p) => str_contains($p->command, 'plugins update')
         && str_contains($p->command, 'code-review@official')
@@ -193,8 +218,9 @@ it('says so when a plugin is already at the latest version', function () {
     )]);
 
     $this->post(route('skills.upgrade', 'code-review@official'))
-        ->assertRedirect()
-        ->assertSessionHas('success', 'code-review@official is already at the latest version (0120fb83da5d).');
+        ->assertRedirect();
+
+    expect(lastRun()->status)->toBe('done')->and(lastRun()->result['message'])->toBe('code-review@official is already at the latest version (0120fb83da5d).');
 });
 
 it('paginates available plugins', function () {
@@ -203,26 +229,26 @@ it('paginates available plugins', function () {
         range(1, 30),
     ));
 
-    $this->get(route('skills'))
+    visitSkills($this)
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->has('available.items', 24)
-            ->where('available.page', 1)
-            ->where('available.lastPage', 2)
-            ->where('available.total', 30)
-            ->where('available.perPage', 24));
+            ->has('catalog.data.available.items', 24)
+            ->where('catalog.data.available.page', 1)
+            ->where('catalog.data.available.lastPage', 2)
+            ->where('catalog.data.available.total', 30)
+            ->where('catalog.data.available.perPage', 24));
 
-    $this->get(route('skills', ['page' => 2]))
+    visitSkills($this, ['page' => 2])
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->has('available.items', 6)
-            ->where('available.page', 2));
+            ->has('catalog.data.available.items', 6)
+            ->where('catalog.data.available.page', 2));
 
-    $this->get(route('skills', ['page' => 99]))
+    visitSkills($this, ['page' => 99])
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('available.page', 2)
-            ->has('available.items', 6));
+            ->where('catalog.data.available.page', 2)
+            ->has('catalog.data.available.items', 6));
 });
 
 it('sorts available plugins by category then name and computes category counts', function () {
@@ -236,17 +262,17 @@ it('sorts available plugins by category then name and computes category counts',
         ['name' => 'null-alpha', 'category' => null],
     ]);
 
-    $this->get(route('skills'))
+    visitSkills($this)
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->has('available.items', 7, fn (Assert $row) => $row->where('name', 'alpha-alpha')->etc())
-            ->where('available.items.1.name', 'alpha-bravo')
-            ->where('available.items.2.name', 'alpha-charlie')
-            ->where('available.items.3.name', 'zeta-alpha')
-            ->where('available.items.4.name', 'zeta-bravo')
-            ->where('available.items.5.name', 'null-alpha')
-            ->where('available.items.6.name', 'null-bravo')
-            ->where('categories', [
+            ->has('catalog.data.available.items', 7, fn (Assert $row) => $row->where('name', 'alpha-alpha')->etc())
+            ->where('catalog.data.available.items.1.name', 'alpha-bravo')
+            ->where('catalog.data.available.items.2.name', 'alpha-charlie')
+            ->where('catalog.data.available.items.3.name', 'zeta-alpha')
+            ->where('catalog.data.available.items.4.name', 'zeta-bravo')
+            ->where('catalog.data.available.items.5.name', 'null-alpha')
+            ->where('catalog.data.available.items.6.name', 'null-bravo')
+            ->where('catalog.data.categories', [
                 ['value' => 'alpha', 'label' => 'Alpha', 'count' => 3],
                 ['value' => 'zeta', 'label' => 'Zeta', 'count' => 2],
                 ['value' => 'other', 'label' => 'Other', 'count' => 2],
@@ -264,25 +290,25 @@ it('filters available plugins by category, including other for null category', f
         ['name' => 'null-alpha', 'category' => null],
     ]);
 
-    $this->get(route('skills', ['category' => 'alpha']))
+    visitSkills($this, ['category' => 'alpha'])
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->has('available.items', 3)
-            ->where('available.total', 3)
-            ->where('available.items.0.name', 'alpha-alpha')
-            ->where('categories', [
+            ->has('catalog.data.available.items', 3)
+            ->where('catalog.data.available.total', 3)
+            ->where('catalog.data.available.items.0.name', 'alpha-alpha')
+            ->where('catalog.data.categories', [
                 ['value' => 'alpha', 'label' => 'Alpha', 'count' => 3],
                 ['value' => 'zeta', 'label' => 'Zeta', 'count' => 2],
                 ['value' => 'other', 'label' => 'Other', 'count' => 2],
             ]));
 
-    $this->get(route('skills', ['category' => 'other']))
+    visitSkills($this, ['category' => 'other'])
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->has('available.items', 2)
-            ->where('available.total', 2)
-            ->where('available.items.0.name', 'null-alpha')
-            ->where('available.items.1.name', 'null-bravo'));
+            ->has('catalog.data.available.items', 2)
+            ->where('catalog.data.available.total', 2)
+            ->where('catalog.data.available.items.0.name', 'null-alpha')
+            ->where('catalog.data.available.items.1.name', 'null-bravo'));
 });
 
 it('recommends configured popular plugins first, then plugins sharing an installed category', function () {
@@ -298,28 +324,28 @@ it('recommends configured popular plugins first, then plugins sharing an install
 
     writeInstalledPluginsFixture($this->tmp, ['my-installed@acme']);
 
-    $this->get(route('skills'))
+    visitSkills($this)
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->has('recommended', 5)
-            ->where('recommended.0.name', 'code-review')
-            ->where('recommended.0.recommendedReason', 'popular')
-            ->where('recommended.1.name', 'context7')
-            ->where('recommended.1.recommendedReason', 'popular')
-            ->where('recommended.2.name', 'sibling-a')
-            ->where('recommended.2.recommendedReason', 'similar')
-            ->where('recommended.3.name', 'sibling-b')
-            ->where('recommended.3.recommendedReason', 'similar')
-            ->where('recommended.4.name', 'sibling-c')
-            ->where('recommended.4.recommendedReason', 'similar'));
+            ->has('catalog.data.recommended', 5)
+            ->where('catalog.data.recommended.0.name', 'code-review')
+            ->where('catalog.data.recommended.0.recommendedReason', 'popular')
+            ->where('catalog.data.recommended.1.name', 'context7')
+            ->where('catalog.data.recommended.1.recommendedReason', 'popular')
+            ->where('catalog.data.recommended.2.name', 'sibling-a')
+            ->where('catalog.data.recommended.2.recommendedReason', 'similar')
+            ->where('catalog.data.recommended.3.name', 'sibling-b')
+            ->where('catalog.data.recommended.3.recommendedReason', 'similar')
+            ->where('catalog.data.recommended.4.name', 'sibling-c')
+            ->where('catalog.data.recommended.4.recommendedReason', 'similar'));
 
-    $this->get(route('skills', ['search' => 'code']))
+    visitSkills($this, ['search' => 'code'])
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->where('recommended', []));
+        ->assertInertia(fn (Assert $page) => $page->where('catalog.data.recommended', []));
 });
 
 it('echoes the selected category back in filters', function () {
-    $this->get(route('skills', ['category' => 'testing']))
+    visitSkills($this, ['category' => 'testing'])
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('filters.category', 'testing'));
 });
@@ -342,11 +368,69 @@ it('dedupes recommendations by name across marketplaces and skips installed name
     ]));
     writeInstalledPluginsFixture($this->tmp, ['security-guidance@official']);
 
-    $this->get(route('skills'))
+    visitSkills($this)
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->has('recommended', 1, fn (Assert $row) => $row
+            ->has('catalog.data.recommended', 1, fn (Assert $row) => $row
                 ->where('name', 'code-review')
                 ->where('marketplace', 'official')
                 ->etc()));
+});
+
+it('makes no command line call in the request and queues the job for each change', function () {
+    Process::fake();
+    Queue::fake();
+
+    $this->post(route('skills.install'), ['name' => 'code-review', 'marketplace' => 'official'])->assertRedirect();
+    $this->patch(route('skills.update', 'code-review@official'), ['enabled' => true])->assertRedirect();
+    $this->post(route('skills.upgrade', 'code-review@official'))->assertRedirect();
+    $this->delete(route('skills.destroy', 'code-review@official'))->assertRedirect();
+    $this->post(route('marketplaces.refresh'))->assertRedirect();
+    $this->delete(route('mcp.destroy', 'old-server'))->assertRedirect();
+
+    Process::assertNothingRan();
+    Queue::assertPushed(RunSkillActionJob::class, 6);
+    expect(ActionRun::query()->where('status', 'pending')->count())->toBe(5); // The uninstall cancels the install.
+});
+
+it('shows the catalog as loading and reads it in a job', function () {
+    Process::fake();
+    Queue::fake();
+
+    $this->get(route('skills'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('catalog.state', 'loading')->where('catalog.data', null));
+
+    Process::assertNothingRan();
+    Queue::assertPushed(RefreshRemoteReadJob::class);
+});
+
+it('joins a second install click to the run already pending', function () {
+    Queue::fake();
+
+    $this->post(route('skills.install'), ['name' => 'code-review', 'marketplace' => 'official']);
+    $this->post(route('skills.install'), ['name' => 'code-review', 'marketplace' => 'official']);
+
+    expect(ActionRun::query()->where('kind', 'skills.install:code-review@official')->count())->toBe(1);
+});
+
+it('cancels a running install when the plugin is removed', function () {
+    Queue::fake();
+
+    $this->post(route('skills.install'), ['name' => 'code-review', 'marketplace' => 'official']);
+    $this->delete(route('skills.destroy', 'code-review@official'))->assertRedirect();
+
+    $install = ActionRun::query()->where('kind', 'skills.install:code-review@official')->firstOrFail();
+    expect($install->status)->toBe('failed')->and($install->message)->toBe('Cancelled');
+    Queue::assertPushed(RunSkillActionJob::class, fn ($job) => $job->action === 'uninstall' && $job->isQuiet);
+});
+
+it('does not let a cancelled install report done', function () {
+    Process::fake(['*' => Process::result(output: 'ok', exitCode: 0)]);
+    $run = ActionRun::factory()->create(['kind' => 'skills.install:code-review@official', 'status' => 'failed', 'message' => 'Cancelled']);
+
+    (new RunSkillActionJob('install', ['name' => 'code-review', 'marketplace' => 'official'], $run->id))->handle(app(SkillManager::class));
+
+    Process::assertNothingRan();
+    expect($run->fresh()->status)->toBe('failed');
 });

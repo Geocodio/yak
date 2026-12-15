@@ -2,6 +2,7 @@ import { threadIdOfUrl } from '@/components/shell/threadUrl';
 import { usePage } from '@inertiajs/react';
 import { useBrandFavicon } from '@geocodio/console-ui';
 import type { ReactNode } from 'react';
+import { ConnectAccountBanners } from '@/components/async/ConnectAccountBanners';
 import { AppCommandPalette } from '@/components/AppCommandPalette';
 import { EmbedBridge } from '@/embed/EmbedBridge';
 import { Toasts } from '@/components/Toasts';
@@ -70,6 +71,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-app max-lg:pt-[env(safe-area-inset-top)] max-lg:[&>header]:pl-12">
                 <MobileNavToggle />
                 <SetupBar />
+                <ConnectAccountBanners />
                 {children}
             </div>
             <MobileTabBar />

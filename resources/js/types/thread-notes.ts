@@ -8,8 +8,8 @@ export type NoteState = 'ready' | 'sent' | 'done' | 'outdated';
 export type ThreadNoteSetItem = {
     id: number;
     number: number;
-    surface: 'code' | 'shared_file' | 'app';
-    /** The repository path, or the file name of a shared file. */
+    surface: 'code' | 'shared_file' | 'app' | 'api_response';
+    /** The repository path, the file name of a shared file, or the path of an API response. */
     path: string;
     /** `file` for a shared file. */
     side: NoteSide;
@@ -41,6 +41,9 @@ export type SharedFileAnchor = { artifactId: string; fileName: string; version: 
 /** `app` is the name of a non-default app, or null for the default app (and for notes made before apps existed). */
 export type AppAnchor = { app: string | null; path: string; selector: string; tag: string; text: string; frameWidth: number; screenshotUrl: string | null };
 
+/** The API response a note is about. `requestId` is the request that holds it now, or null once the request was deleted. */
+export type ApiResponseAnchor = { responseId: string; requestId: string | null; /** The thread that owns the response: the page's own or a sub-thread's. */ threadId: string | null; /** The preview app that receives the request. */ app: string | null; requestName: string; method: string; path: string; status: number | null };
+
 type ThreadNoteBase = {
     id: number;
     number: number;
@@ -64,11 +67,13 @@ export type SharedFileNote = ThreadNoteBase & { surface: 'shared_file'; anchor: 
 
 export type AppNote = ThreadNoteBase & { surface: 'app'; anchor: AppAnchor };
 
+export type ApiResponseNote = ThreadNoteBase & { surface: 'api_response'; anchor: ApiResponseAnchor };
+
 /** A stored note as the Files view and the Preview tab read it; mirrors `ThreadNotesData` (`ThreadNoteItem`). */
-export type ThreadNote = CodeNote | SharedFileNote | AppNote;
+export type ThreadNote = CodeNote | SharedFileNote | AppNote | ApiResponseNote;
 
 /** The parts of a note a reader needs, kept apart per surface so `isCodeNote` can narrow the anchor. */
-export type NoteParts<Keys extends keyof ThreadNoteBase = never> = Pick<CodeNote, 'surface' | 'anchor' | Keys> | Pick<SharedFileNote, 'surface' | 'anchor' | Keys> | Pick<AppNote, 'surface' | 'anchor' | Keys>;
+export type NoteParts<Keys extends keyof ThreadNoteBase = never> = Pick<CodeNote, 'surface' | 'anchor' | Keys> | Pick<SharedFileNote, 'surface' | 'anchor' | Keys> | Pick<AppNote, 'surface' | 'anchor' | Keys> | Pick<ApiResponseNote, 'surface' | 'anchor' | Keys>;
 
 /** True for a note pinned to lines of code; narrows the note and its anchor. */
 export function isCodeNote<Note extends { surface: string }>(note: Note): note is Extract<Note, { surface: 'code' }> {
@@ -83,6 +88,11 @@ export function isSharedFileNote<Note extends { surface: string }>(note: Note): 
 /** True for a note pinned to an element of the running app. */
 export function isAppNote<Note extends { surface: string }>(note: Note): note is Extract<Note, { surface: 'app' }> {
     return note.surface === 'app';
+}
+
+/** True for a note about an API response. */
+export function isApiResponseNote<Note extends { surface: string }>(note: Note): note is Extract<Note, { surface: 'api_response' }> {
+    return note.surface === 'api_response';
 }
 
 /** The answer of `GET threads/{thread}/notes`. */

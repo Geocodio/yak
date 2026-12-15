@@ -54,6 +54,7 @@ function fakeAfterTurnCollaborators(?SandboxWake $wake = null, ?FakeSandboxManag
     $sandbox->shouldReceive('holdAwake')->byDefault();
     $sandbox->shouldReceive('releaseHold')->byDefault();
     $sandbox->shouldReceive('destroy')->byDefault();
+    $sandbox->shouldReceive('touch', 'markSessionOpen')->byDefault();
     $shell ??= new FakeSandboxManager;
 
     app()->instance(ThreadSandbox::class, $sandbox);

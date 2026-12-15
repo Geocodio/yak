@@ -2,6 +2,7 @@
     "component": "Repositories/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -176,9 +177,10 @@
         ]
     },
     "url": "/repos",
-    "version": "1b44958fda5b5101e0d20745fd224249",
+    "version": "4adde56f26004a95b2e6606c9921da87",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

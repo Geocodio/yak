@@ -4,12 +4,13 @@ namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\StorePushDeviceRequest;
+use App\Jobs\Settings\SendPushTestJob;
+use App\Models\ActionRun;
 use App\Models\PushDevice;
 use App\Models\User;
-use App\Services\Push\PushTestNotification;
+use App\Services\Remote\ActionRuns;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Notification;
 
 class PushDeviceController extends Controller
 {
@@ -58,13 +59,11 @@ class PushDeviceController extends Controller
     {
         $this->authorizeOwner($request, $pushDevice);
 
-        Notification::route('WebPush', $pushDevice->newCollection([$pushDevice]))->notify(new PushTestNotification);
+        /** @var User $user */
+        $user = $request->user();
+        ActionRuns::startAndDispatch($user, SendPushTestJob::runKind($pushDevice), $user, fn (ActionRun $run) => SendPushTestJob::dispatch($pushDevice->id, $run->id));
 
-        $failure = PushDevice::query()->whereKey($pushDevice->id)->value('last_error');
-
-        return $failure === null && PushDevice::query()->whereKey($pushDevice->id)->exists()
-            ? back()->with('success', 'Test notification sent.')
-            : back()->with('error', 'Test notification failed.');
+        return back();
     }
 
     private function authorizeOwner(Request $request, PushDevice $pushDevice): void

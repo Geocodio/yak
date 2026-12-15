@@ -270,6 +270,7 @@ it('the page asks the database the same number of questions for many connections
     };
     $one = Connection::factory()->create();
     ConnectionCall::factory()->count(7)->create(['connection_id' => $one->id, 'user_id' => $this->member->id]);
+    $count(); // The first visit fills the cached list of legacy servers.
     $before = $count();
 
     foreach (Connection::factory()->count(4)->create() as $connection) {

@@ -37,6 +37,8 @@ class ApiRequests
 
     public const SENDS_AT_ONCE = 3;
 
+    public const KEPT_PER_TURN = 5;
+
     /** A changing request that waited longer than this for the app is not sent. */
     public const CHANGING_WAIT_SECONDS = 60;
 
@@ -54,7 +56,7 @@ class ApiRequests
 
     public const SANDBOX_REMOVED = 'Restoring starts with fresh data, so old ids may not work.';
 
-    public function __construct(private ThreadEventPublisher $publisher, private SandboxCurl $curl) {}
+    public function __construct(private ThreadEventPublisher $publisher, private SandboxCurl $curl, private ApiRequestCards $cards) {}
 
     /**
      * A person's send. With `$request` the person edited that request: the server decides whether the send is a new
@@ -87,11 +89,16 @@ class ApiRequests
     }
 
     /**
-     * Claude's send: the same name in the same app adds a response to Yak's request. A request of a person is never changed.
+     * Claude's send: the same name in the same app adds a response to Yak's request. A request of a person is never
+     * changed. A new kept request over `$keptPerTurn` in the turn is refused, counted under the thread's row lock.
+     *
+     * @param  list<string>  $shownPaths  The paths into the JSON answer that the card shows.
+     * @param  int|null  $port  Sends to this port on 127.0.0.1 (the default branch in a recording) in place of the app's.
+     * @param  string|null  $fingerprintOverride  Stored as the code fingerprint, and never replaced by the job.
      *
      * @throws ApiRequestRefused
      */
-    public function sendForYak(Thread $thread, ApiRequestInput $input, string $name, int $expectedStatus, int $taskRunId, string $clientKey, ?string $app = null): ThreadApiResponse
+    public function sendForYak(Thread $thread, ApiRequestInput $input, string $name, int $expectedStatus, ?int $taskRunId, string $clientKey, ?string $app = null, bool $isKept = true, array $shownPaths = [], int $keptPerTurn = self::KEPT_PER_TURN, ?int $port = null, ?string $fingerprintOverride = null): ThreadApiResponse
     {
         $app = $this->appNamed($thread, $app);
 
@@ -99,9 +106,31 @@ class ApiRequests
             'sent_by' => ApiRequestSender::Yak->value,
             'task_run_id' => $taskRunId,
             'expected_status' => $expectedStatus,
-        ], fn (): ThreadApiRequest => ThreadApiRequest::query()
-            ->where(['thread_id' => $thread->id, 'app' => $app, 'created_by' => ApiRequestSender::Yak->value, 'name' => $name])
-            ->first() ?? ThreadApiRequest::query()->create(['thread_id' => $thread->id, 'app' => $app, 'name' => mb_substr($name, 0, 200), 'created_by' => ApiRequestSender::Yak->value]), $app);
+            'shown_paths' => $shownPaths === [] ? null : $shownPaths,
+            'base_branch_port' => $port,
+            'code_fingerprint' => $fingerprintOverride,
+        ], function () use ($thread, $name, $taskRunId, $app, $isKept, $keptPerTurn): ThreadApiRequest {
+            $existing = $isKept ? ThreadApiRequest::query()
+                ->where(['thread_id' => $thread->id, 'app' => $app, 'created_by' => ApiRequestSender::Yak->value, 'name' => $name, 'is_kept' => true])
+                ->first() : null;
+
+            if ($existing === null && $isKept && $this->keptInTurn($thread, $taskRunId) >= $keptPerTurn) {
+                throw new ApiRequestRefused('Keep at most ' . $keptPerTurn . ' requests per turn. Use keep: false to explore.');
+            }
+
+            return $existing ?? ThreadApiRequest::query()->create(['thread_id' => $thread->id, 'app' => $app, 'name' => mb_substr($name, 0, 200), 'created_by' => ApiRequestSender::Yak->value, 'is_kept' => $isKept]);
+        }, $app);
+    }
+
+    /** The kept requests that Claude sent in a turn (no turn means the sends that belong to none). */
+    private function keptInTurn(Thread $thread, ?int $turnId): int
+    {
+        return ThreadApiRequest::query()
+            ->where('thread_id', $thread->id)
+            ->where('created_by', ApiRequestSender::Yak->value)
+            ->where('is_kept', true)
+            ->whereHas('responses', fn ($query) => $turnId === null ? $query->whereNull('task_run_id') : $query->where('task_run_id', $turnId))
+            ->count();
     }
 
     /**
@@ -111,7 +140,7 @@ class ApiRequests
     {
         $isChanged = false;
 
-        foreach (ThreadApiResponse::query()->where('thread_id', $thread->id)->where('state', ApiResponseState::Waiting->value)->orderBy('id')->get() as $response) {
+        foreach (ThreadApiResponse::query()->whereNull('base_branch_port')->where('thread_id', $thread->id)->where('state', ApiResponseState::Waiting->value)->orderBy('id')->get() as $response) {
             if ($response->method !== 'GET' && $response->created_at->lt(now()->subSeconds(self::CHANGING_WAIT_SECONDS))) {
                 $isChanged = $this->conclude($response, ApiResponseState::Waiting, ApiResponseState::Failed, ['error' => 'The app is ready now. Send this request again if you still want it.']) || $isChanged;
 
@@ -137,13 +166,34 @@ class ApiRequests
     /** Ends every row that still waits for the app or for a free place. */
     public function failWaiting(Thread $thread, string $sentence): void
     {
-        $count = ThreadApiResponse::query()
+        $waiting = ThreadApiResponse::query()
             ->where('thread_id', $thread->id)
-            ->whereIn('state', [ApiResponseState::Waiting->value, ApiResponseState::Queued->value])
-            ->update(['state' => ApiResponseState::Failed->value, 'error' => $sentence, 'finished_at' => now(), 'updated_at' => now()]);
+            ->where(fn ($query) => $query
+                ->where('state', ApiResponseState::Queued->value)
+                ->orWhere(fn ($waitingRows) => $waitingRows->where('state', ApiResponseState::Waiting->value)->whereNull('base_branch_port')));
+        $yakTurns = (clone $waiting)->where('sent_by', ApiRequestSender::Yak->value)->pluck('task_run_id', 'id');
+        $count = $waiting->update(['state' => ApiResponseState::Failed->value, 'error' => $sentence, 'finished_at' => now(), 'updated_at' => now()]);
+
+        foreach ($yakTurns->keys() as $id) {
+            $this->answerClaude($id);
+        }
+
+        foreach ($yakTurns->unique() as $turnId) {
+            $this->cards->publishQuietly($thread->id, $turnId);
+        }
 
         if ($count > 0) {
             $this->publishQuietly($thread);
+        }
+    }
+
+    /** Claude's tool call waits for its row to end: the answer is sent once, and a failed send never fails the caller. */
+    private function answerClaude(int $responseId): void
+    {
+        try {
+            app(ApiToolAnswer::class)->send(ThreadApiResponse::query()->find($responseId));
+        } catch (Throwable $exception) {
+            Log::warning('The answer of an API request tool call could not be sent.', ['exception' => $exception::class]);
         }
     }
 
@@ -210,6 +260,28 @@ class ApiRequests
     }
 
     /**
+     * Ends a row that did not start (waiting or queued) as canceled with `$sentence`, which Claude reads as the
+     * answer. False when the row had started or ended in the meantime: nothing was canceled.
+     */
+    public function cancelUnsent(ThreadApiResponse $response, string $sentence): bool
+    {
+        foreach ([ApiResponseState::Waiting, ApiResponseState::Queued] as $from) {
+            if ($this->conclude($response, $from, ApiResponseState::Canceled, ['error' => $sentence], trim: false)) {
+                $thread = Thread::withoutGlobalScopes()->find($response->thread_id);
+
+                if ($thread !== null) {
+                    $this->startNext($thread);
+                    $this->publish($thread);
+                }
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Cancels what is still going and deletes the request with its responses. The delete runs under the thread's
      * row lock and only when nothing is still going; a row added meanwhile is canceled in the next round. The
      * sandbox is called outside the lock, in cancel().
@@ -272,12 +344,12 @@ class ApiRequests
     }
 
     /**
-     * Wakes the preview for a thread that has waiting rows, and queues them when it answers. Used after a row is
+     * Asks for the preview of a thread that has waiting rows, without waiting on the sandbox, and queues them when it is ready. Used after a row is
      * created and by the sweep. Never runs inside a transaction.
      */
     public function advance(Thread $thread): void
     {
-        $outcome = app(ThreadPreviewWaker::class)->wake($thread, 0);
+        $outcome = app(ThreadPreviewWaker::class)->requestWake($thread);
 
         match ($outcome->state) {
             'ready' => $this->resumeWaiting($thread),
@@ -353,6 +425,11 @@ class ApiRequests
             ThreadApiRequest::query()->find($response->thread_api_request_id)?->trimResponses();
         }
 
+        if ($isConcluded && $response->sent_by === ApiRequestSender::Yak) {
+            $this->answerClaude($response->id);
+            $this->cards->publishQuietly($response->thread_id, $response->task_run_id);
+        }
+
         return $isConcluded;
     }
 
@@ -374,7 +451,7 @@ class ApiRequests
             });
         }
 
-        $waiting = ThreadApiResponse::query()->where('state', ApiResponseState::Waiting->value)->distinct()->pluck('thread_id');
+        $waiting = ThreadApiResponse::query()->whereNull('base_branch_port')->where('state', ApiResponseState::Waiting->value)->distinct()->pluck('thread_id');
         $queued = ThreadApiResponse::query()->where('state', ApiResponseState::Queued->value)->distinct()->pluck('thread_id');
 
         foreach (Thread::withoutGlobalScopes()->whereIn('id', $waiting)->get() as $thread) {
@@ -415,9 +492,14 @@ class ApiRequests
         return $response->method === 'GET' ? $sentence : "{$sentence} " . self::MAYBE_DONE;
     }
 
+    /** The page of a thread shows the requests of its sub-threads too, so the parent hears about them as well. */
     private function publishFor(int $threadId): void
     {
-        $this->publisher->append($threadId, 'api_requests.changed', [], isStored: false);
+        $parentId = Thread::withoutGlobalScopes()->whereKey($threadId)->value('parent_thread_id');
+
+        foreach (array_filter([$threadId, $parentId]) as $id) {
+            $this->publisher->append((int) $id, 'api_requests.changed', [], isStored: false);
+        }
     }
 
     /**
@@ -444,10 +526,10 @@ class ApiRequests
                     return $existing;
                 }
 
-                $before = ThreadApiRequest::query()->where('thread_id', $thread->id)->count();
+                $before = ThreadApiRequest::query()->where('thread_id', $thread->id)->where('is_kept', true)->count();
                 $request = $resolveRequest();
 
-                if ($before >= self::MAXIMUM_REQUESTS && ThreadApiRequest::query()->where('thread_id', $thread->id)->count() > $before) {
+                if ($before >= self::MAXIMUM_REQUESTS && ThreadApiRequest::query()->where('thread_id', $thread->id)->where('is_kept', true)->count() > $before) {
                     throw new ApiRequestRefused('This thread has ' . self::MAXIMUM_REQUESTS . ' requests. Delete some first.');
                 }
 
@@ -472,7 +554,13 @@ class ApiRequests
 
         if ($isNew) {
             $this->publish($thread);
-            $this->advance($thread);
+
+            if ($response->base_branch_port === null) {
+                $this->advance($thread);
+            } elseif ($this->move($response, ApiResponseState::Waiting, ApiResponseState::Queued)) {
+                // The default branch runs on its own port: the preview of this branch is neither woken nor waited for.
+                $this->startNext($thread);
+            }
         }
 
         return $response->fresh() ?? $response;
@@ -511,22 +599,19 @@ class ApiRequests
         return $person !== null && $request->created_by === ApiRequestSender::Person && $request->created_by_user_id === $person->id;
     }
 
-    /** What the person sends equals what the request was sent with last. */
+    /** What the person sends equals what the request was sent with in any of its kept responses, so that an earlier response can be sent again. */
     private function isUnchanged(ThreadApiRequest $request, ApiRequestInput $input): bool
     {
-        $latest = $request->latestResponse;
-
-        return $latest !== null
-            && $latest->method === $input->method
-            && $latest->path === $input->path
-            && $latest->parameters == $input->parameters
-            && $latest->headers == $input->headers
-            && (string) $latest->body === $input->body
-            && $latest->key_label === $input->keyLabel;
+        return $request->responses()->select(['id', 'thread_api_request_id', 'method', 'path', 'parameters', 'headers', 'body', 'key_label'])->get()->contains(fn (ThreadApiResponse $kept): bool => $kept->method === $input->method
+            && $kept->path === $input->path
+            && $kept->parameters == $input->parameters
+            && $kept->headers == $input->headers
+            && (string) $kept->body === $input->body
+            && $kept->key_label === $input->keyLabel);
     }
 
     /** The app a send names; none means the default app, which is named in the settings when they declare apps. */
-    private function appNamed(Thread $thread, ?string $app): string
+    public function appNamed(Thread $thread, ?string $app): string
     {
         return $app ?? app(ThreadPreviewDevServer::class)->cachedManifest($thread)?->app(null)->name ?? 'default';
     }

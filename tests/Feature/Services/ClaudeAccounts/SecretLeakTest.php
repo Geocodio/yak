@@ -1,5 +1,8 @@
 <?php
 
+use App\Enums\ClaudeAccountStatus;
+use App\Jobs\Settings\ValidateClaudeAccountJob;
+use App\Models\ActionRun;
 use App\Models\ClaudeAccount;
 use App\Models\User;
 use App\Services\ClaudeAccounts\AccountNotifier;
@@ -23,6 +26,20 @@ beforeEach(function () {
     $this->actingAs($this->user);
 });
 
+/**
+ * The check runs in a job: the saved account is marked invalid and the run fails, and neither keeps the secret.
+ */
+function assertFailedValidationLeaksNothing(): void
+{
+    $account = ClaudeAccount::query()->firstOrFail();
+    $run = ActionRun::query()->where('kind', ValidateClaudeAccountJob::runKind($account))->firstOrFail();
+
+    expect($account->status)->toBe(ClaudeAccountStatus::Invalid)
+        ->and($run->status)->toBe('failed')
+        ->and((string) $account->last_error)->not->toContain(LEAKED_SECRET)
+        ->and(json_encode($run->fresh()->toArray()))->not->toContain(LEAKED_SECRET);
+}
+
 it('keeps a pasted secret out of the response, session, logs and notifications when validation fails', function (string $output) {
     Log::spy();
     Process::fake(['*' => Process::result(output: $output, errorOutput: "boom {$output}", exitCode: 1)]);
@@ -33,17 +50,15 @@ it('keeps a pasted secret out of the response, session, logs and notifications w
         'name' => 'Work',
     ]);
 
-    $response->assertSessionHasErrors('secret');
+    $response->assertRedirect();
     expect($response->getContent())->not->toContain(LEAKED_SECRET)
-        ->and(json_encode(session()->all()))->not->toContain(LEAKED_SECRET)
-        ->and(json_encode(session('errors')?->getBag('default')->toArray()))->not->toContain(LEAKED_SECRET);
+        ->and(json_encode(session()->all()))->not->toContain(LEAKED_SECRET);
+    assertFailedValidationLeaksNothing();
 
     Log::shouldNotHaveReceived('log');
     foreach (['debug', 'info', 'notice', 'warning', 'error', 'critical', 'alert', 'emergency'] as $level) {
         Log::shouldNotHaveReceived($level, fn (...$arguments) => str_contains(json_encode($arguments), LEAKED_SECRET));
     }
-
-    expect(ClaudeAccount::query()->count())->toBe(0);
 })->with([
     'plain output' => fn () => 'Invalid bearer token ' . LEAKED_SECRET,
     'json result' => fn () => json_encode(['is_error' => true, 'result' => 'authentication failed for ' . LEAKED_SECRET]),
@@ -56,9 +71,9 @@ it('redacts the secret when the process throws', function () {
 
     $response = $this->post(route('settings.claude-accounts.store'), ['kind' => 'setup_token', 'secret' => LEAKED_SECRET, 'name' => 'Work']);
 
-    $response->assertSessionHasErrors('secret');
-    expect($response->getContent())->not->toContain(LEAKED_SECRET)
-        ->and(json_encode(session('errors')?->getBag('default')->toArray()))->not->toContain(LEAKED_SECRET);
+    $response->assertRedirect();
+    expect($response->getContent())->not->toContain(LEAKED_SECRET);
+    assertFailedValidationLeaksNothing();
     Log::shouldNotHaveReceived('error', fn (...$arguments) => str_contains(json_encode($arguments), LEAKED_SECRET));
 });
 

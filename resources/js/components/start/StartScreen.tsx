@@ -2,6 +2,7 @@ import { Search, SquarePlus, Wrench, type LucideIcon } from 'lucide-react';
 import { useMemo, useRef, useState, type ComponentProps } from 'react';
 import { YakMark } from '@/components/brand/YakMark';
 import { StartThreadPanel } from '@/components/threads/start/StartThreadPanel';
+import type { Fetched } from '@/types/async';
 import type { OpenPullRequest } from '@/types/existing-work';
 import { ContourField } from './ContourField';
 import { MyPullRequests } from './MyPullRequests';
@@ -14,7 +15,7 @@ const EXAMPLES: { icon: LucideIcon; text: string; mode: StartExample['mode'] }[]
     { icon: Search, text: 'Find out why docs search feels slow', mode: 'research' },
 ];
 
-type Props = Omit<ComponentProps<typeof StartThreadPanel>, 'example' | 'startWork'> & { testId: string; myPullRequests: OpenPullRequest[] | null };
+type Props = Omit<ComponentProps<typeof StartThreadPanel>, 'example' | 'startWork'> & { testId: string; myPullRequests: Fetched<OpenPullRequest[]> };
 
 /**
  * The start screen: contour terrain behind a centred column with the mark, the
@@ -58,7 +59,7 @@ export function StartScreen({ testId, myPullRequests, ...panelProps }: Props) {
                     </div>
 
                     <PromptExamples examples={EXAMPLES} onPick={({ text, mode }) => setExample({ id: ++pickCount.current, text, mode })} testId="start-examples" />
-                    <MyPullRequests remembered={myPullRequests} onContinue={(work) => setStartWork({ id: ++pickCount.current, work })} />
+                    <MyPullRequests fetched={myPullRequests} onContinue={(work) => setStartWork({ id: ++pickCount.current, work })} />
                 </div>
             </div>
         </div>

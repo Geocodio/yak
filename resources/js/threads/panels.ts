@@ -73,7 +73,11 @@ export type PanelProps = {
     /** The thread's notes and what a person can do with them; undefined where notes are not wanted. */
     notes?: ThreadNotesHandle;
     /** Asks Preview to show a target, and a note's pin on it; a new `id` asks again. */
-    previewRequest?: { target: string; noteNumber: number | null; id: number; path?: string | null; app?: string | null } | null;
+    previewRequest?: { target: string; noteNumber: number | null; id: number; path?: string | null; app?: string | null; apiRequestId?: string; apiResponseId?: string; apiCompareWithId?: string } | null;
+    /** How many `api_requests.changed` events arrived; the Requests view reads its list again when it changes. */
+    apiRequestsVersion?: number;
+    /** Puts a message into the composer for the person to read and send; nothing is sent. */
+    onAskYak?: (message: string) => void;
     /** Opens a shared HTML file in Preview, on a note's pin when given. */
     onOpenSharedFile?: (fileId: string, noteNumber?: number) => void;
     /** The Changed / Everything switch, placed at the top of the file tree. */

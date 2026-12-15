@@ -6,6 +6,7 @@ use App\Enums\NotificationType;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Jobs\Middleware\ClaimsTaskAtomically;
+use App\Jobs\Middleware\LimitsConcurrentSetups;
 use App\Jobs\Middleware\PausesDuringDrain;
 use App\Jobs\RunYakReviewJob;
 use App\Jobs\SendNotificationJob;
@@ -20,6 +21,7 @@ use App\YakPromptBuilder;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -487,7 +489,7 @@ test('SetupYakJob dispatches to yak-claude queue', function () {
 |--------------------------------------------------------------------------
 */
 
-test('SetupYakJob has PausesDuringDrain and ClaimsTaskAtomically middleware', function () {
+test('SetupYakJob has PausesDuringDrain, LimitsConcurrentSetups and ClaimsTaskAtomically middleware', function () {
     Process::fake();
 
     $repository = Repository::factory()->create(['slug' => 'mw-repo', 'path' => '/home/yak/repos/mw-repo']);
@@ -496,9 +498,10 @@ test('SetupYakJob has PausesDuringDrain and ClaimsTaskAtomically middleware', fu
     $job = new SetupYakJob($task);
     $middleware = $job->middleware();
 
-    expect($middleware)->toHaveCount(2)
+    expect($middleware)->toHaveCount(3)
         ->and($middleware[0])->toBeInstanceOf(PausesDuringDrain::class)
-        ->and($middleware[1])->toBeInstanceOf(ClaimsTaskAtomically::class);
+        ->and($middleware[1])->toBeInstanceOf(LimitsConcurrentSetups::class)
+        ->and($middleware[2])->toBeInstanceOf(ClaimsTaskAtomically::class);
 });
 
 /*
@@ -880,6 +883,20 @@ test('setup opens a PR adding .yak/ files when the repository has none', functio
         && $request['title'] === 'Add Yak config for Cfg Repo'
         && str_contains($request['body'], "Yak's setup task prepared the sandbox for this repository")
         && str_contains($request['body'], 'Yak already uses these values. Merging makes them reviewable here.'));
+});
+
+test('the setup PR carries the CI system as it is when the PR opens, not as it was when the job loaded the repository', function () {
+    fakeYakFiles([]);
+    fakeGithubConfigPullRequestApi();
+    Repository::updated(function (Repository $repository): void {
+        if ($repository->wasChanged('setup_status') && $repository->setup_status === 'ready') {
+            DB::table('repositories')->where('id', $repository->id)->update(['ci_system' => 'drone']);
+        }
+    });
+
+    runSetupEmittingManifest();
+
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/git/blobs') && str_contains((string) base64_decode((string) $request['content'], true) . (string) $request['content'], 'ci: drone'));
 });
 
 test('setup opens the config PR only after the repository is ready', function () {

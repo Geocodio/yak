@@ -171,22 +171,22 @@ it('refuses without a token, with a revoked phone and with a computer token', fu
     $this->postJson(appThreadPath($thread, '/seen'), [], $computerHeaders)->assertUnauthorized();
 });
 
-it('bounds the GitHub permission check of the co-owner panel on the app route only', function () {
+it('reads the GitHub permission of the co-owner panel in the background on the app route too', function () {
     $user = User::factory()->withGitHub(login: 'test-person')->create();
     $task = YakTask::factory()->awaitingCoOwner()->create(['repo' => 'Acme/acme']);
     CoOwnerRequest::factory()->create(['task_id' => $task->id, 'asked_user_ids' => [$user->id], 'status' => CoOwnerRequestStatus::Pending]);
     $thread = Thread::query()->findOrFail($task->fresh()->thread_id);
-    $bounds = [];
-    $this->mock(GitHubWriteAccess::class)->shouldReceive('check')
-        ->andReturnUsing(function ($repository, $viewer, bool $isTimeBounded = false) use (&$bounds): string {
-            $bounds[] = $isTimeBounded;
+    $audiences = [];
+    $this->mock(GitHubWriteAccess::class)->shouldReceive('forPage')
+        ->andReturnUsing(function ($repository, $viewer, $audience) use (&$audiences): string {
+            $audiences[] = $audience->kind;
 
             return 'write';
         });
 
     $this->getJson(route('app.threads.show', $thread), phoneHeadersFor($user))->assertOk()->assertJsonPath('coOwner.viewer.access', 'write');
 
-    expect($bounds)->toContain(true)->not->toContain(false);
+    expect($audiences)->toContain('thread');
 });
 
 it('shows a GitHub review on a thread message', function () {

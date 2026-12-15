@@ -2,6 +2,7 @@
     "component": "PrReviews/ForPr",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -139,12 +140,14 @@
         "pr": {
             "repoSlug": "acme/widgets",
             "number": 482,
+            "repositoryId": null,
             "title": "Sort by due date",
             "url": "https://github.com/acme/widgets/pull/482"
         },
+        "actionRun": null,
         "runs": [
             {
-                "id": "b1gp32kd",
+                "id": "cb18yhb8",
                 "status": "reviewing",
                 "scope": "full",
                 "startedAt": "2026-03-02T09:10:00+00:00",
@@ -179,7 +182,7 @@
                 "errorIsTruncated": false,
                 "errorDetails": null,
                 "canRerun": false,
-                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/b1gp32kd/log",
+                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/cb18yhb8/log",
                 "isLive": true,
                 "latestActivity": null,
                 "pipeline": {
@@ -377,9 +380,10 @@
         }
     },
     "url": "/pr-reviews/for/acme/widgets/482",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "4adde56f26004a95b2e6606c9921da87",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

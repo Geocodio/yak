@@ -69,7 +69,33 @@ test.describe('the channels', () => {
     });
 });
 
+const unreadable = { state: 'unreachable', data: null, updatedAt: null, error: 'The command line tool did not answer.' };
+const loading = { state: 'loading', data: null, updatedAt: null, error: null };
+
 test.describe('the skills', () => {
+    test('lists the installed marketplaces and the available plugins once the catalog is ready', async ({ yak, page }) => {
+        await yak.open('settings/skills');
+
+        await expect(page.getByTestId('skills-catalog')).toHaveAttribute('data-state', 'ready');
+        await expect(page.getByTestId('marketplace-acme-plugins')).toBeVisible();
+        await expect(page.getByTestId('install-demo-plugin@acme-plugins')).toBeVisible();
+    });
+
+    test('shows a skeleton while the catalog is being read', async ({ yak, page }) => {
+        await yak.open('settings/skills', (props) => { props.catalog = loading; });
+
+        await expect(page.getByTestId('skills-catalog')).toHaveAttribute('data-state', 'loading');
+        await expect(page.getByTestId('install-demo-plugin@acme-plugins')).toHaveCount(0);
+    });
+
+    test('says so when the catalog cannot be read, with a retry', async ({ yak, page }) => {
+        await yak.open('settings/skills', (props) => { props.catalog = unreadable; });
+
+        await expect(page.getByTestId('skills-catalog')).toHaveAttribute('data-state', 'unreachable');
+        await expect(page.getByText('Could not reach the plugin marketplaces.')).toBeVisible();
+        await expect(page.getByRole('button', { name: /retry/i })).toBeVisible();
+    });
+
     test('installs a plugin and says so', async ({ yak, page }) => {
         await yak.open('settings/skills');
         yak.answer('POST', '/skills', () => {
@@ -87,7 +113,7 @@ test.describe('the skills', () => {
         await yak.open('settings/skills');
         yak.answer('GET', '/skills', (sent) => {
             yak.props.filters.category = sent.query.category ?? '';
-            yak.props.available.page = Number(sent.query.page ?? 1);
+            yak.props.catalog.data.available.page = Number(sent.query.page ?? 1);
         });
 
         await expect(page.getByTestId('category-testing')).toBeVisible();
@@ -121,7 +147,7 @@ test.describe('the review settings of a repository', () => {
 
     test('says that the gate is off', async ({ yak, page }) => {
         await yak.open('settings/repository-review', (props) => {
-            props.coOwnerGate.mode = 'off';
+            props.coOwnerGate.data.mode = 'off';
         });
 
         const status = page.getByTestId('co-owner-gate-status');

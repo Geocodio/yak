@@ -3,6 +3,7 @@
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
+use App\Jobs\WakeThreadSandboxJob;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadDiffFile;
@@ -13,6 +14,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     $this->withoutVite();
@@ -141,20 +143,24 @@ it('answers closed_destroyed for a closed thread', function () {
         ->assertStatus(409)->assertExactJson(['state' => 'closed_destroyed']);
 });
 
-it('wakes a paused sandbox for a person the private thread is shared with, like the owner', function () {
+it('queues the wake of a paused sandbox for a person the private thread is shared with, like the owner', function () {
+    Queue::fake();
     $thread = filesThread(ThreadSandboxState::Paused);
-
-    $this->sandboxes->queueExecResult(Process::result("f\t5\ta.txt\0"));
 
     $this->actingAs($this->viewer)->getJson(route('threads.files.tree', [$thread, 'scope' => 'repo']))
-        ->assertOk()->assertJsonPath('entries.0.name', 'a.txt');
+        ->assertStatus(409)->assertExactJson(['state' => 'waking', 'waitingForSlot' => false, 'restoring' => false]);
 
-    expect(collect($this->sandboxes->calls)->pluck('operation')->all())->toContain('resume');
+    Queue::assertPushed(WakeThreadSandboxJob::class, fn (WakeThreadSandboxJob $job): bool => $job->threadId === $thread->id);
+    expect($this->sandboxes->calls)->toBe([]);
 });
 
-it('wakes a paused sandbox for the owner and lists the folder', function () {
+it('answers waking for a paused sandbox, then lists the folder once the wake job ran', function () {
     $thread = filesThread(ThreadSandboxState::Paused);
     $this->sandboxes->queueExecResult(Process::result("f\t5\ta.txt\0"));
+    Queue::fake();
+
+    $this->actingAs($this->owner)->getJson(route('threads.files.tree', [$thread, 'scope' => 'repo']))->assertStatus(409)->assertJsonPath('state', 'waking');
+    Queue::pushed(WakeThreadSandboxJob::class)->each(fn (WakeThreadSandboxJob $job) => app()->call([$job, 'handle']));
 
     $this->actingAs($this->owner)->getJson(route('threads.files.tree', [$thread, 'scope' => 'repo']))
         ->assertOk()->assertJsonPath('entries.0.name', 'a.txt');

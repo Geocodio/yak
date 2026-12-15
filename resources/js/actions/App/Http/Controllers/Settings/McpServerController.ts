@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::index
-* @see app/Http/Controllers/Settings/McpServerController.php:19
+* @see app/Http/Controllers/Settings/McpServerController.php:14
 * @route '/mcp'
 */
 export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ index.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::index
-* @see app/Http/Controllers/Settings/McpServerController.php:19
+* @see app/Http/Controllers/Settings/McpServerController.php:14
 * @route '/mcp'
 */
 index.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ index.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::index
-* @see app/Http/Controllers/Settings/McpServerController.php:19
+* @see app/Http/Controllers/Settings/McpServerController.php:14
 * @route '/mcp'
 */
 index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::index
-* @see app/Http/Controllers/Settings/McpServerController.php:19
+* @see app/Http/Controllers/Settings/McpServerController.php:14
 * @route '/mcp'
 */
 index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::destroy
-* @see app/Http/Controllers/Settings/McpServerController.php:24
+* @see app/Http/Controllers/Settings/McpServerController.php:22
 * @route '/mcp/{name}'
 */
 export const destroy = (args: { name: string | number } | [name: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -60,7 +60,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::destroy
-* @see app/Http/Controllers/Settings/McpServerController.php:24
+* @see app/Http/Controllers/Settings/McpServerController.php:22
 * @route '/mcp/{name}'
 */
 destroy.url = (args: { name: string | number } | [name: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -87,7 +87,7 @@ destroy.url = (args: { name: string | number } | [name: string | number ] | stri
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::destroy
-* @see app/Http/Controllers/Settings/McpServerController.php:24
+* @see app/Http/Controllers/Settings/McpServerController.php:22
 * @route '/mcp/{name}'
 */
 destroy.delete = (args: { name: string | number } | [name: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({

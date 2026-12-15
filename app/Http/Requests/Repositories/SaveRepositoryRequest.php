@@ -21,18 +21,13 @@ class SaveRepositoryRequest extends FormRequest
         $repositoryId = $repository instanceof Repository ? $repository->id : null;
 
         $rules = [
-            'name' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string', 'max:1000'],
+            ...RepositoryRules::fields($repositoryId),
             'agent_instructions' => ['nullable', 'string', 'max:10000'],
             'git_url' => ['required', 'string', 'max:500', 'url:https'],
-            'default_branch' => ['required', 'string', 'max:255'],
             'public_site_url' => ['nullable', 'url', 'max:255'],
             'is_active' => ['boolean'],
             'is_default' => ['boolean'],
             'default_responsible_user_id' => ['nullable', 'integer', 'exists:users,id'],
-            'ci_system' => ['required', 'string', Rule::in(['github_actions', 'drone', 'none'])],
-            'sentry_projects' => ['nullable', 'array'],
-            'sentry_projects.*' => ['nullable', 'string', 'max:255', 'distinct', fn (string $attribute, mixed $value, \Closure $fail) => $this->failWhenLinkedElsewhere($value, $repositoryId, $fail)],
             'sentry_policy' => ['nullable', 'array'],
             ...SentryPolicyRules::fields(nullable: true, prefix: 'sentry_policy.'),
             'pr_review_enabled' => ['boolean'],
@@ -42,8 +37,6 @@ class SaveRepositoryRequest extends FormRequest
             ...(config('yak.threads.app_notes') ? ['preview_notes_policy_rewrite_enabled' => ['sometimes', 'boolean']] : []),
             'path_excludes' => ['nullable', 'array'],
             'path_excludes.*' => ['string', 'regex:#^[A-Za-z0-9_./*?\-]+$#'],
-            'selected_github_repo' => ['nullable', 'string', 'max:255', 'regex:#^(?!\.\.?/)[A-Za-z0-9_.-]+/(?!\.\.?$)[A-Za-z0-9_.-]+$#'],
-            'selected_github_repo_id' => ['nullable', 'integer'],
 
             // Preview manifest, submitted from the Previews section.
             'manifest' => ['sometimes', 'nullable', 'array'],
@@ -66,16 +59,5 @@ class SaveRepositoryRequest extends FormRequest
         }
 
         return $rules;
-    }
-
-    private function failWhenLinkedElsewhere(mixed $slug, ?int $repositoryId, \Closure $fail): void
-    {
-        $other = Repository::forSentryProject((string) $slug)
-            ->when($repositoryId !== null, fn ($query) => $query->where('id', '!=', $repositoryId))
-            ->first();
-
-        if ($other !== null) {
-            $fail("\"{$slug}\" is already linked to {$other->name}.");
-        }
     }
 }

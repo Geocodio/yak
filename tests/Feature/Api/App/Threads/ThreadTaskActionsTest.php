@@ -4,12 +4,17 @@ use App\Enums\CoOwnerRequestStatus;
 use App\Enums\StopKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Jobs\RenderVideoJob;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SendCoOwnerMessagesJob;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\SetupYakJob;
+use App\Jobs\Threads\AnswerThreadEarlyWarningJob;
+use App\Jobs\Threads\ApplyThreadCoOwnerDecisionJob;
+use App\Jobs\Threads\RunThreadTaskActionJob;
+use App\Models\ActionRun;
 use App\Models\Artifact;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
@@ -18,10 +23,10 @@ use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
+use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadFactory;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -36,6 +41,17 @@ beforeEach(function () {
     $this->user = User::factory()->create(['name' => 'Test person']);
     $this->headers = phoneHeadersFor($this->user);
 });
+
+/**
+ * Runs the queued job of a 202 answer and returns the run as it ended.
+ */
+function finishedThreadRun($response, string $jobClass): ActionRun
+{
+    $response->assertStatus(202);
+    runPushedJobs($jobClass);
+
+    return ActionRun::query()->findOrFail($response->json('run.id'));
+}
 
 /**
  * @param  array<string, mixed>  $attributes
@@ -101,8 +117,8 @@ it('lets a share recipient reach the action and hides the thread from a stranger
     expect($task->fresh()->status)->toBe(TaskStatus::Failed);
     Queue::assertNothingPushed();
 
-    // Tagging and declining belong to the person who asked for the change: the drive check passes and the requester check answers.
-    assertReachesTheAction($this->postJson(appThreadPath($thread, "/{$route}"), $body, phoneHeadersFor($viewer)), in_array($route, ['co-owner/tag', 'co-owner/decline'], true) ? 'not_requester' : null);
+    // The action is queued; who may tag or decline is checked when the job runs.
+    assertReachesTheAction($this->postJson(appThreadPath($thread, "/{$route}"), $body, phoneHeadersFor($viewer)), null);
 })->with('thread action routes');
 
 it('answers a thread without a fitting task with its nothing-to code', function (string $route, string $code) {
@@ -154,23 +170,28 @@ it('retries the failed head task and answers with the thread show', function () 
     $task = appActionTask($this->user, ['error_log' => 'boom', 'stop_kind' => StopKind::YakStopped, 'stop_summary' => 'Stopped.']);
     $thread = appActionThread($task);
 
-    $this->postJson(appThreadPath($thread, '/retry'), [], $this->headers)->assertOk()
+    $response = $this->postJson(appThreadPath($thread, '/retry'), [], $this->headers)->assertStatus(202)
         ->assertJsonPath('status', 'queued')
         ->assertJsonPath('thread.id', $thread->public_id)
-        ->assertJsonPath('actions.canRetry', false)
+        ->assertJsonPath('run.kind', 'task.retry')
         ->assertJsonStructure(['messages', 'composer', 'request', 'runDetails']);
+    Queue::assertNotPushed(RunYakJob::class);
 
+    expect(finishedThreadRun($response, RunThreadTaskActionJob::class)->status)->toBe('done');
     Queue::assertPushed(RunYakJob::class, 1);
     expect($task->fresh()->status)->toBe(TaskStatus::Pending)->and($task->fresh()->stop_kind)->toBeNull();
 
-    $this->postJson(appThreadPath($thread, '/retry'), [], $this->headers)->assertOk()->assertJsonPath('status', 'queued');
+    $second = $this->postJson(appThreadPath($thread, '/retry'), [], $this->headers)->assertStatus(202);
+    finishedThreadRun($second, RunThreadTaskActionJob::class);
     Queue::assertPushed(RunYakJob::class, 1);
 });
 
 it('refuses to retry a finished task with the task code', function () {
     $task = appActionTask($this->user, ['status' => TaskStatus::Success]);
 
-    $this->postJson(appThreadPath(appActionThread($task), '/retry'), [], $this->headers)->assertStatus(409)->assertJsonPath('error', 'task_not_retryable');
+    $run = finishedThreadRun($this->postJson(appThreadPath(appActionThread($task), '/retry'), [], $this->headers), RunThreadTaskActionJob::class);
+
+    expect($run->status)->toBe('failed')->and($run->result['reason'])->toBe('task_not_retryable');
 });
 
 it('cancels the head task once for two requests', function () {
@@ -278,12 +299,13 @@ it('requests a review of the pull request of the thread and refuses a repeat whi
     $task = appActionReviewTask($this->user);
     $thread = appActionThread($task);
 
-    $this->postJson(appThreadPath($thread, '/request-review'), [], $this->headers)->assertOk()->assertJsonPath('status', 'queued')->assertJsonPath('thread.id', $thread->public_id);
+    $first = $this->postJson(appThreadPath($thread, '/request-review'), [], $this->headers)->assertStatus(202)->assertJsonPath('status', 'queued')->assertJsonPath('thread.id', $thread->public_id);
+    expect(finishedThreadRun($first, RunThreadTaskActionJob::class)->status)->toBe('done');
 
     expect(YakTask::query()->where('mode', TaskMode::Review)->where('id', '!=', $task->id)->count())->toBe(1);
 
-    $this->postJson(appThreadPath($thread, '/request-review'), [], $this->headers)
-        ->assertStatus(409)->assertJsonPath('error', 'review_not_requested');
+    $repeat = finishedThreadRun($this->postJson(appThreadPath($thread, '/request-review'), [], $this->headers), RunThreadTaskActionJob::class);
+    expect($repeat->status)->toBe('failed');
     expect(YakTask::query()->where('mode', TaskMode::Review)->where('id', '!=', $task->id)->count())->toBe(1);
 });
 
@@ -351,9 +373,10 @@ describe('co-owner decisions', function () {
     });
 
     it('approves, opens the pull request and answers a repeat the same', function () {
-        $this->postJson(appThreadPath($this->thread, '/co-owner/approve'), [], $this->coOwnerHeaders)->assertOk()
-            ->assertJsonPath('status', 'approved')->assertJsonPath('coOwner.status', 'approved');
-        $this->postJson(appThreadPath($this->thread, '/co-owner/approve'), [], $this->coOwnerHeaders)->assertOk()->assertJsonPath('status', 'approved');
+        $first = $this->postJson(appThreadPath($this->thread, '/co-owner/approve'), [], $this->coOwnerHeaders)->assertStatus(202)->assertJsonPath('status', 'queued');
+        expect(finishedThreadRun($first, ApplyThreadCoOwnerDecisionJob::class)->status)->toBe('done');
+        $repeat = $this->postJson(appThreadPath($this->thread, '/co-owner/approve'), [], $this->coOwnerHeaders);
+        expect(finishedThreadRun($repeat, ApplyThreadCoOwnerDecisionJob::class)->status)->toBe('done');
 
         expect($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Approved);
     });
@@ -361,7 +384,9 @@ describe('co-owner decisions', function () {
     it('requests changes, rejects and withdraws', function (string $decision, string $status, string $actor, array $body) {
         $headers = $actor === 'requester' ? $this->headers : $this->coOwnerHeaders;
 
-        $this->postJson(appThreadPath($this->thread, "/co-owner/{$decision}"), $body, $headers)->assertOk()->assertJsonPath('status', $status);
+        $run = finishedThreadRun($this->postJson(appThreadPath($this->thread, "/co-owner/{$decision}"), $body, $headers), ApplyThreadCoOwnerDecisionJob::class);
+
+        expect($run->status)->toBe('done');
 
         expect($this->request->fresh()->status->value)->toBe($status);
     })->with([
@@ -379,22 +404,24 @@ describe('co-owner decisions', function () {
         appActionCoOwnerFakes();
         $this->request->update(['status' => CoOwnerRequestStatus::Rejected]);
 
-        $this->postJson(appThreadPath($this->thread, '/co-owner/approve'), [], $this->coOwnerHeaders)->assertStatus(409)->assertJsonPath('error', 'already_resolved');
+        $run = finishedThreadRun($this->postJson(appThreadPath($this->thread, '/co-owner/approve'), [], $this->coOwnerHeaders), ApplyThreadCoOwnerDecisionJob::class);
+
+        expect($run->status)->toBe('failed')->and($run->result['reason'])->toBe('already_resolved');
     });
 
     it('forgets the cached write access on check again', function () {
-        $key = "co-owner:write-access:{$this->repository->id}:4242";
-        Cache::put($key, 'read', now()->addMinutes(10));
+        $key = "co-owner-write-access:{$this->repository->id}:4242";
+        RemoteRead::put($key, 'read');
 
         $this->postJson(appThreadPath($this->thread, '/co-owner/check-access'), [], $this->coOwnerHeaders)->assertOk()->assertJsonPath('status', 'checked');
 
-        expect(Cache::get($key))->toBe('write');
+        expect(RemoteRead::peek($key, 600))->toBeNull();
     });
 
     it('decides on the task holding the latest request, not the head task', function () {
         $head = YakTask::factory()->create(['thread_id' => $this->thread->id, 'parent_task_id' => $this->task->id, 'repo' => 'o-r']);
 
-        $this->postJson(appThreadPath($this->thread, '/co-owner/reject'), [], $this->coOwnerHeaders)->assertOk();
+        finishedThreadRun($this->postJson(appThreadPath($this->thread, '/co-owner/reject'), [], $this->coOwnerHeaders), ApplyThreadCoOwnerDecisionJob::class);
 
         expect($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Rejected)->and($head->fresh()->status)->not->toBe($this->task->fresh()->status);
     });
@@ -408,25 +435,29 @@ describe('early warning', function () {
         $this->warned = YakTask::factory()->create(['repo' => 'o-r', 'started_by_user_id' => $this->user->id, 'early_warning' => ['areas' => [['name' => 'Billing', 'risk' => 'high']], 'state' => 'shown']]);
         $this->warnedThread = appActionThread($this->warned);
         $this->writer = User::factory()->withGitHub(1, 'a')->create(['name' => 'Wanda Writer']);
-        Cache::put("co-owner:write-access:{$this->repository->id}:1", 'write', now()->addMinutes(10));
+        RemoteRead::put("co-owner-write-access:{$this->repository->id}:1", 'write');
     });
 
     it('lists the candidates', function () {
+        $this->getJson(appThreadPath($this->warnedThread, '/co-owner/candidates'), $this->headers)->assertOk()->assertJsonPath('state', 'loading');
+        runPushedJobs(RefreshRemoteReadJob::class);
         $this->getJson(appThreadPath($this->warnedThread, '/co-owner/candidates'), $this->headers)->assertOk()->assertJsonFragment(['id' => $this->writer->id, 'name' => 'Wanda Writer']);
     });
 
     it('lets the requester tag a co-owner and answers with the thread', function () {
-        $this->postJson(appThreadPath($this->warnedThread, '/co-owner/tag'), ['user_id' => $this->writer->id], $this->headers)->assertOk()
-            ->assertJsonPath('status', 'tagged')->assertJsonPath('earlyWarning.state', 'tagged');
+        $run = finishedThreadRun($this->postJson(appThreadPath($this->warnedThread, '/co-owner/tag'), ['user_id' => $this->writer->id], $this->headers), AnswerThreadEarlyWarningJob::class);
+
+        expect($run->status)->toBe('done');
 
         expect($this->warned->fresh()->tagged_co_owner_user_id)->toBe($this->writer->id);
     });
 
     it('lets only the requester decline', function () {
-        $this->postJson(appThreadPath($this->warnedThread, '/co-owner/decline'), [], phoneHeadersFor($this->writer))->assertStatus(403)->assertJsonPath('error', 'not_requester');
-        expect($this->warned->fresh()->early_warning['state'])->toBe('shown');
+        $refused = finishedThreadRun($this->postJson(appThreadPath($this->warnedThread, '/co-owner/decline'), [], phoneHeadersFor($this->writer)), AnswerThreadEarlyWarningJob::class);
+        expect($refused->status)->toBe('failed')->and($refused->result['reason'])->toBe('not_requester')
+            ->and($this->warned->fresh()->early_warning['state'])->toBe('shown');
 
-        $this->postJson(appThreadPath($this->warnedThread, '/co-owner/decline'), [], $this->headers)->assertOk()->assertJsonPath('status', 'declined');
+        expect(finishedThreadRun($this->postJson(appThreadPath($this->warnedThread, '/co-owner/decline'), [], $this->headers), AnswerThreadEarlyWarningJob::class)->status)->toBe('done');
         expect($this->warned->fresh()->early_warning['state'])->toBe('declined');
     });
 });
@@ -436,7 +467,8 @@ describe('the installed app keeps its task routes for a task whose thread is ope
         $task = appActionTask($this->user);
         expect(appActionThread($task)->isOpen())->toBeTrue();
 
-        $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'queued']);
+        $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertStatus(202)->assertJsonPath('status', 'queued');
+        runPushedJobs(RunThreadTaskActionJob::class);
 
         expect($task->fresh()->status)->toBe(TaskStatus::Pending);
     });
@@ -464,7 +496,8 @@ describe('the installed app keeps its task routes for a task whose thread is ope
         ]);
         $task = appActionTask($this->user, ['mode' => TaskMode::Review, 'status' => TaskStatus::Success, 'context' => json_encode(['pr_number' => 41])]);
 
-        $this->postJson(appTaskPath($task, '/rerun-review'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'queued']);
+        $this->postJson(appTaskPath($task, '/rerun-review'), [], $this->headers)->assertStatus(202)->assertJsonPath('status', 'queued');
+        runPushedJobs(RunThreadTaskActionJob::class);
 
         expect($task->fresh()->status)->toBe(TaskStatus::Pending);
     });
@@ -513,7 +546,8 @@ describe('the installed app keeps its task routes for a task whose thread is ope
         });
 
         it('decides', function (string $decision, string $status, array $body) {
-            $this->postJson(appTaskPath($this->task, "/co-owner/{$decision}"), $body, $this->headers)->assertOk()->assertExactJson(['status' => $status]);
+            $this->postJson(appTaskPath($this->task, "/co-owner/{$decision}"), $body, $this->headers)->assertStatus(202)->assertJsonPath('status', 'queued');
+            runPushedJobs(ApplyThreadCoOwnerDecisionJob::class);
 
             expect($this->request->fresh()->status->value)->toBe($status);
         })->with([
@@ -531,18 +565,22 @@ describe('the installed app keeps its task routes for a task whose thread is ope
             $this->repository = Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'o/r']);
             $this->warned = YakTask::factory()->create(['repo' => 'o-r', 'started_by_user_id' => $this->user->id, 'early_warning' => ['areas' => [['name' => 'Billing', 'risk' => 'high']], 'state' => 'shown']]);
             $this->writer = User::factory()->withGitHub(1, 'a')->create(['name' => 'Wanda Writer']);
-            Cache::put("co-owner:write-access:{$this->repository->id}:1", 'write', now()->addMinutes(10));
+            RemoteRead::put("co-owner-write-access:{$this->repository->id}:1", 'write');
             expect(appActionThread($this->warned)->isOpen())->toBeTrue();
         });
 
         it('lists candidates, tags and declines', function () {
+            $this->getJson(appTaskPath($this->warned, '/co-owner/candidates'), $this->headers)->assertOk();
+            runPushedJobs(RefreshRemoteReadJob::class);
             $this->getJson(appTaskPath($this->warned, '/co-owner/candidates'), $this->headers)->assertOk()->assertJsonFragment(['id' => $this->writer->id]);
-            $this->postJson(appTaskPath($this->warned, '/co-owner/tag'), ['user_id' => $this->writer->id], $this->headers)->assertOk()->assertExactJson(['status' => 'tagged']);
+            $this->postJson(appTaskPath($this->warned, '/co-owner/tag'), ['user_id' => $this->writer->id], $this->headers)->assertStatus(202)->assertJsonPath('status', 'queued');
+            runPushedJobs(AnswerThreadEarlyWarningJob::class);
             expect($this->warned->fresh()->tagged_co_owner_user_id)->toBe($this->writer->id);
         });
 
         it('declines', function () {
-            $this->postJson(appTaskPath($this->warned, '/co-owner/decline'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'declined']);
+            $this->postJson(appTaskPath($this->warned, '/co-owner/decline'), [], $this->headers)->assertStatus(202)->assertJsonPath('status', 'queued');
+            runPushedJobs(AnswerThreadEarlyWarningJob::class);
             expect($this->warned->fresh()->early_warning['state'])->toBe('declined');
         });
     });

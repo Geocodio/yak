@@ -4,6 +4,7 @@ use App\Channels\Slack\InteractivityTracker;
 use App\Channels\Slack\SenderPolicy;
 use App\Enums\TaskStatus;
 use App\Jobs\RunYakJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
@@ -51,7 +52,7 @@ it('rejects requests with an invalid Slack signature', function () {
 
 it('submits the clicked option as the answer to a single pending question', function () {
     $secret = enableSlackForInteractive();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->withClarificationQuestions([sampleQuestion('scope', ['acme/web', 'acme/api'])->toArray()])->create(['source' => 'slack']);
 
@@ -68,7 +69,7 @@ it('submits the clicked option as the answer to a single pending question', func
 
 it('credits the Yak user behind the Slack account that clicked an option', function () {
     $secret = enableSlackForInteractive();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $jonas = User::factory()->create(['name' => 'Jonas Lund', 'slack_user_id' => 'U12345']);
     $task = YakTask::factory()->withClarificationQuestions([sampleQuestion('scope', ['acme/web', 'acme/api'])->toArray()])->create(['source' => 'slack']);
     $body = buildClarifyButtonBody($task->id, 'acme/web', questionId: 'scope');
@@ -80,7 +81,7 @@ it('credits the Yak user behind the Slack account that clicked an option', funct
 
 it('ignores clarification clicks from guests and Slack Connect users', function (array $user) {
     $secret = enableSlackForInteractive();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     app()->instance(SenderPolicy::class, new SenderPolicy);
     Http::fake([
         'slack.com/api/auth.test*' => Http::response(['ok' => true, 'team_id' => 'T_WORKSPACE']),
@@ -97,7 +98,7 @@ it('ignores clarification clicks from guests and Slack Connect users', function 
 
     $this->call('POST', '/webhooks/slack/interactive', content: $body,
         server: signSlackInteractivePayload($body, $secret)
-    )->assertOk()->assertJson(['skipped' => 'not_workspace_member']);
+    )->assertOk();
 
     Queue::assertNothingPushed();
     expect($task->fresh()->status)->toBe(TaskStatus::AwaitingClarification);
@@ -108,7 +109,7 @@ it('ignores clarification clicks from guests and Slack Connect users', function 
 
 it('ignores unrecognised action_ids', function () {
     $secret = enableSlackForInteractive();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->create([
         'status' => TaskStatus::AwaitingClarification,
@@ -133,7 +134,7 @@ it('ignores unrecognised action_ids', function () {
 
 it('ignores interactions for tasks not in AwaitingClarification', function () {
     $secret = enableSlackForInteractive();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->create([
         'status' => TaskStatus::Running,
@@ -150,7 +151,7 @@ it('ignores interactions for tasks not in AwaitingClarification', function () {
 
 it('ignores interactions for unknown tasks', function () {
     $secret = enableSlackForInteractive();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $body = buildClarifyButtonBody(99999, 'whatever');
 
@@ -163,7 +164,7 @@ it('ignores interactions for unknown tasks', function () {
 
 it('resolves repo and dispatches RunYakJob when a repo-clarification button is clicked', function () {
     $secret = enableSlackForInteractive();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     Repository::factory()->create(['slug' => 'acme/marketing-site', 'is_active' => true]);
 
@@ -193,7 +194,7 @@ it('replaces the original message via response_url when a click resolves', funct
     // from one that never reached the server, which made the buttons
     // feel broken when they actually worked.
     $secret = enableSlackForInteractive();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake();
 
     Repository::factory()->create(['slug' => 'acme/marketing-site', 'is_active' => true]);
@@ -230,7 +231,7 @@ it('records every signed interactive payload for the health check', function () 
     // "Slack app has no Request URL configured" failure mode. Any
     // payload that reaches the controller proves the URL is wired up.
     $secret = enableSlackForInteractive();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake();
 
     $task = YakTask::factory()->create([
@@ -263,7 +264,7 @@ it('does not record receipt when the signature is invalid', function () {
 
 it('does not ack when repo resolution fails to match an option', function () {
     $secret = enableSlackForInteractive();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake();
 
     Repository::factory()->create(['slug' => 'acme/marketing-site', 'is_active' => true]);
@@ -291,7 +292,7 @@ it('does not ack when repo resolution fails to match an option', function () {
 
 it('acks a click that answers the pending question', function () {
     $secret = enableSlackForInteractive();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake();
     $task = YakTask::factory()->withClarificationQuestions([sampleQuestion('scope', ['Small', 'Large'])->toArray()])->create(['source' => 'slack']);
     $body = buildClarifyButtonBody($task->id, 'Large', responseUrl: 'https://hooks.slack.com/actions/T0/1/a', questionId: 'scope');
@@ -304,7 +305,7 @@ it('acks a click that answers the pending question', function () {
 
 it('ignores a button left over from an earlier round', function (?string $questionId) {
     $secret = enableSlackForInteractive();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake();
     $task = YakTask::factory()->withClarificationQuestions([sampleQuestion('database', ['Small', 'Large'])->toArray()])->create(['source' => 'slack']);
     $body = buildClarifyButtonBody($task->id, 'Large', responseUrl: 'https://hooks.slack.com/actions/T0/1/a', questionId: $questionId);

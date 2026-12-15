@@ -35,6 +35,11 @@ private func list(
 }
 
 @Suite struct DrawerSectionsTests {
+    @Test func aThreadWhoseCloseIsQueuedShowsAsClosed() {
+        let content = makeContent(list(threads: [row("t0000001", status: "closing")]))
+        #expect(rows(content, .today).map(\.indicator) == [.closed])
+    }
+
     @Test func aChildShowsItsStep() throws {
         let list = try decoded(ThreadList.self, "scenario-overview-thread-list")
         let content = makeContent(list, expanded: ["thread:s7ackr00": true])

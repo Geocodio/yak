@@ -71,3 +71,15 @@ it('throws when the branch cannot be read', function (int $status) {
 
     app(AppService::class)->hasRequiredStatusChecks(1, 'acme/app', 'main');
 })->with([403, 500])->throws(RequestException::class);
+
+it('lists the names of the required checks from the branch protection summary', function () {
+    fakeBranchAndRules(branchWith(['enabled' => true, 'required_status_checks' => ['enforcement_level' => 'non_admins', 'checks' => [['context' => 'tests'], ['context' => 'lint']], 'contexts' => ['tests', 'build']]]), []);
+
+    expect(app(AppService::class)->requiredStatusChecks(1, 'acme/app', 'main'))->toBe(['present' => true, 'names' => ['tests', 'lint', 'build']]);
+});
+
+it('lists the names of the required checks of a ruleset', function () {
+    fakeBranchAndRules(branchWith(['enabled' => false]), [['type' => 'required_status_checks', 'parameters' => ['required_status_checks' => [['context' => 'ci']]]]]);
+
+    expect(app(AppService::class)->requiredStatusChecks(1, 'acme/app', 'main'))->toBe(['present' => true, 'names' => ['ci']]);
+});

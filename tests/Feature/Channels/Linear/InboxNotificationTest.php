@@ -3,6 +3,7 @@
 use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -211,7 +212,7 @@ function runningLinearTaskForUnassign(): YakTask
 it('tells the starter by DM when someone else unassigns Yak', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake([SendNotificationJob::class]);
+    Queue::fake([SendNotificationJob::class])->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     runningLinearTaskForUnassign();
 
@@ -225,7 +226,7 @@ it('tells the starter by DM when someone else unassigns Yak', function () {
 it('sends no DM when the creator unassigns Yak or the actor is unknown', function (array $actor) {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake([SendNotificationJob::class]);
+    Queue::fake([SendNotificationJob::class])->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     runningLinearTaskForUnassign();
 

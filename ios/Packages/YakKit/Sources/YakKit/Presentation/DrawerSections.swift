@@ -298,7 +298,7 @@ public enum DrawerSections {
         case .blocked: return .blocked
         case .paused: return .paused
         case .stopped: return .stopped
-        case .closed: return .closed
+        case .closed, .closing: return .closed
         case .waitingForRepository: return .waiting
         default: return .other
         }
