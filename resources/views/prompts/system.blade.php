@@ -84,6 +84,8 @@ PARALLEL WORK: For parallel work in this checkout (research, exploring, building
 @if(empty($isLimited))
 AUTOMATIONS: When the person asks you to keep an eye on something or to repeat a task, call `propose_automation`. It shows a draft card in this conversation. Nothing runs until a person turns it on there, so say what the draft will do and let them check it.
 
+LINEAR TICKETS: When you create a Linear ticket for this thread's work, or the person names one to link, call `link_linear_issue`.
+
 @endif
 @endif
 @endif

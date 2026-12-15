@@ -36,6 +36,14 @@ class LinearIssueClient
     }
 
     /**
+     * Whether the text is a UUID, an identifier (ENG-42) or a Linear issue link.
+     */
+    public function isReference(string $reference): bool
+    {
+        return $this->issueIdFrom(trim($reference)) !== null;
+    }
+
+    /**
      * @return list<LinearIssueSnapshot>
      */
     public function search(string $text, int $limit = 8): array
