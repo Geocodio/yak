@@ -101,6 +101,7 @@ use App\Http\Controllers\Threads\PullRequests\PullRequestsShowController;
 use App\Http\Controllers\Threads\RepositoryAccessController;
 use App\Http\Controllers\Threads\RepositorySetupStatusController;
 use App\Http\Controllers\Threads\RestoreRetryController;
+use App\Http\Controllers\Threads\SandboxWarmupController;
 use App\Http\Controllers\Threads\Stack\ChildDiffController;
 use App\Http\Controllers\Threads\Stack\ChildOverrideController;
 use App\Http\Controllers\Threads\Stack\PublicTextCheckController;
@@ -463,6 +464,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('threads/log', ThreadLogController::class)->name('threads.log');
     Route::get('threads/new', NewThreadController::class)->name('threads.new');
     Route::post('threads', StoreThreadController::class)->name('threads.store');
+    Route::post('sandbox-warmups', [SandboxWarmupController::class, 'store'])->middleware('throttle:60,1')->name('sandbox-warmups.store');
+    Route::post('sandbox-warmups/release', [SandboxWarmupController::class, 'release'])->middleware('throttle:60,1')->name('sandbox-warmups.release');
     Route::get('threads/{thread}', [ThreadController::class, 'show'])
         ->name('threads.show');
 

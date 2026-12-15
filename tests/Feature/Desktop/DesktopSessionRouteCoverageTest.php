@@ -179,6 +179,10 @@ function desktopCoverageAllowed(): array
             'threads.title.update',
             'threads.wip-rescue.dismiss',
         ],
+        'Starts or ends a sandbox for a thread the person is typing; it holds no credential' => [
+            'sandbox-warmups.release',
+            'sandbox-warmups.store',
+        ],
         'Repository and deployment settings and actions; issues no credential' => [
             'deployments.destroy',
             'deployments.hibernation.update',

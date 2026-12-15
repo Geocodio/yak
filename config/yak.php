@@ -210,6 +210,8 @@ return [
         'oom_retry_memory_limit' => env('YAK_SANDBOX_OOM_RETRY_MEMORY_LIMIT', '12GB'),
         'disk_limit' => env('YAK_SANDBOX_DISK_LIMIT', '30GB'),
         'workspace_path' => env('YAK_SANDBOX_WORKSPACE_PATH', '/workspace'),
+        // Start a sandbox while a person types a new thread, so the thread finds one running. Off: every thread starts its own.
+        'warm_while_typing' => (bool) env('YAK_SANDBOX_WARM_WHILE_TYPING', true),
         // A family alias, resolved to the newest model of that family when a child starts.
         'default_child_model' => env('YAK_SANDBOX_DEFAULT_CHILD_MODEL', 'sonnet'),
         'results_path' => env('YAK_SANDBOX_RESULTS_PATH', '/results'),
