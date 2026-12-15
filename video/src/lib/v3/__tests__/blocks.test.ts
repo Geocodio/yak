@@ -351,7 +351,7 @@ describe('shot kinds', () => {
       expect(framing(kind)).toBe('window');
     }
     expect(isDarkWindow('terminal')).toBe(true);
-    expect(isDarkWindow('code')).toBe(true);
+    expect(isDarkWindow('code')).toBe(false);
     expect(isDarkWindow('request')).toBe(false);
   });
 });

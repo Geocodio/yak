@@ -5,7 +5,7 @@ import type { WalkthroughData } from './walkthroughData.ts';
 import { runOrReplay } from './terminalRuns.ts';
 import { terminalViewHtml, type TerminalEntry } from './views/terminal.ts';
 import { codeViewHtml } from './views/code.ts';
-import { visualViewHtml } from './views/visual.ts';
+import { showPathError, visualFile, visualViewHtml } from './views/visual.ts';
 import { requestViewHtml } from './views/request.ts';
 import { ensureCursor, moveCursorTo, smoothScrollTo, clickPulse } from './cursor.ts';
 
@@ -76,10 +76,12 @@ export async function runAction(page: Page, action: Action, base: string, ctx?: 
   }
   if (action.show !== undefined) {
     if (!ctx) throw new Error('show needs a shoot context');
+    const file = visualFile(ctx.artifactsDir, action.show);
+    if (!file) throw new Error(showPathError(action.show));
     const blockNetwork = (r: Route) => (/^(data|about|blob):/.test(r.request().url()) ? r.continue() : r.abort());
     await page.route('**/*', blockNetwork);
     try {
-      await page.setContent(visualViewHtml(resolve(ctx.artifactsDir, action.show), ctx.data.theme));
+      await page.setContent(visualViewHtml(file, ctx.data.theme));
     } finally {
       await page.unroute('**/*', blockNetwork);
     }

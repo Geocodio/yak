@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -336,7 +336,7 @@ function nonPageScript(): Script {
       { id: 'term', chapter: 'Terminal', say, do: [{ run: 'echo hi', highlight: ['hi'] }] },
       { id: 'term2', chapter: 'Terminal', say, do: [{ run: 'echo yo' }] },
       { id: 'code', chapter: 'Code', say, do: [{ code: 'total.php', lines: '3-7' }] },
-      { id: 'vis', chapter: 'Diagram', say, do: [{ show: 'diagram.svg' }, { step: 1 }] },
+      { id: 'vis', chapter: 'Diagram', say, do: [{ show: 'visuals/diagram.svg' }, { step: 1 }] },
       { id: 'vis2', chapter: 'Diagram', say, do: [{ step: 2 }] },
     ],
     screenshots: [],
@@ -345,7 +345,8 @@ function nonPageScript(): Script {
 
 test('shoots a request, terminal, code and visual shot', { skip: skipWithoutChromium }, async () => {
   const artifactsDir = mkdtempSync(join(tmpdir(), 'yak-shoot-'));
-  writeFileSync(join(artifactsDir, 'diagram.svg'), DIAGRAM);
+  mkdirSync(join(artifactsDir, 'visuals'));
+  writeFileSync(join(artifactsDir, 'visuals/diagram.svg'), DIAGRAM);
   process.env.YAK_WALKTHROUGH_DIR = fixtureDir;
   const seen: Record<string, { cursor: number; entries: number; revealed: string | null }> = {};
   try {
@@ -365,11 +366,11 @@ test('shoots a request, terminal, code and visual shot', { skip: skipWithoutChro
       assert.ok(statSync(join(artifactsDir, entry.clip)).size > 0, `${entry.clip} exists`);
       assert.ok(existsSync(join(artifactsDir, entry.still)));
     }
-    assert.deepStrictEqual(manifest.shots.map((s) => [s.kind, s.title]), [
+    assert.match(manifest.shots.find((s) => s.kind === 'code')!.title!, /^total\.php · read from git at [0-9a-f]{9}$/);
+    assert.deepStrictEqual(manifest.shots.filter((s) => s.kind !== 'code').map((s) => [s.kind, s.title]), [
       ['request', 'API request · List orders, over the rate limit'],
       ['terminal', 'Terminal'],
       ['terminal', 'Terminal'],
-      ['code', 'total.php'],
       ['visual', 'Order flow'],
       ['visual', 'Order flow'],
     ]);

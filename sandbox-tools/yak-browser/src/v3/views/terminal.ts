@@ -4,11 +4,10 @@ import { highlightJson } from './json.ts';
 export type TerminalEntry = { command: string; output: string; exitCode: number; highlight: string[] };
 export type ViewEntry = TerminalEntry & { typed: boolean };
 
-const MAX_LINES = 40;
+const MAX_LINES = 22;
 
 const CSS = `
-.win{height:100vh;display:flex;flex-direction:column;background:var(--yak-surface);color:#f3efe6}
-.bar{padding:12px 20px;background:rgba(0,0,0,.22);font-family:var(--yak-font-body);font-size:14px;color:rgba(243,239,230,.7)}
+.win{height:66vh;display:flex;flex-direction:column;background:var(--yak-surface);color:#f3efe6}.spacer{height:34vh}
 .body{flex:1;overflow:hidden;padding:20px 28px;font-family:var(--yak-font-mono);font-size:17px;line-height:1.55}
 .entry{margin-bottom:14px}.cmd{white-space:pre-wrap;word-break:break-word}.ps{color:var(--yak-done);font-weight:600}
 .inp{outline:none;caret-color:#f3efe6}
@@ -93,6 +92,6 @@ export function terminalViewHtml(entries: ViewEntry[], theme: Theme): string {
   });
   return frameHtml({
     title: 'Terminal', theme, css: CSS,
-    body: `<div class="win"><div class="bar">Terminal</div><div class="body">${rows.join('')}</div></div>`,
+    body: `<div class="win"><div class="body">${rows.join('')}</div></div><div class="spacer" data-testid="caption-space"></div>`,
   });
 }

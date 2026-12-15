@@ -464,6 +464,9 @@ test('context: show file must exist and be self-contained', () => {
   assert.ok(lint('visuals/bad.html').includes('shots[1].do[0]: show: visuals/bad.html must be self-contained (no script, iframe, foreignObject or @import)'));
   assert.ok(lint('visuals/ext.html').some((e) => e.includes('must be self-contained')));
   assert.deepStrictEqual(lint('visuals/ok.html'), []);
+  assert.ok(lint('../secret.html').includes('shots[1].do[0]: show: ../secret.html must be an .html or .svg file under visuals/'));
+  assert.ok(lint('visuals/../notes.html').some((e) => e.includes('under visuals/')));
+  assert.ok(lint('visuals/notes.txt').includes('shots[1].do[0]: show: visuals/notes.txt must be an .html or .svg file under visuals/'));
 });
 
 test('code needs lines', () => {

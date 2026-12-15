@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,7 +9,7 @@ import { runAction, type ActionContext } from './actions.ts';
 import { readWalkthroughData } from './walkthroughData.ts';
 import { terminalViewHtml } from './views/terminal.ts';
 import { firstNavigate, needsBase } from './dryRun.ts';
-import { savedRun } from './terminalRuns.ts';
+import { savedRun, scrubSecrets } from './terminalRuns.ts';
 import { ensureCursor, moveCursorTo, hideCursor, showCursor } from './cursor.ts';
 import { runAssetPreflight, formatPreflightFailures } from './assets.ts';
 import { shotKind, type Manifest, type ManifestScreenshot, type ManifestShot, type Rect, type Script, type Shot, type ShotKind, type ScreenshotSpec } from './types.ts';
@@ -104,7 +105,12 @@ const OPENING_VIEW_KEYS = ['request', 'run', 'code', 'show'] as const;
 function titleFor(shot: Shot, ctx: ActionContext, carriedTitle: string | null): string | null {
   const kind = shotKind(shot);
   if (kind === 'request') return `API request \u00b7 ${shot.do.find((a) => a.request !== undefined)?.request}`;
-  if (kind === 'code') return shot.do.find((a) => a.code !== undefined)?.code ?? null;
+  if (kind === 'code') {
+    const path = shot.do.find((a) => a.code !== undefined)?.code;
+    if (path === undefined) return null;
+    const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ctx.projectRoot, encoding: 'utf8' }).trim().slice(0, 9);
+    return `${path} \u00b7 read from git at ${sha}`;
+  }
   if (kind === 'terminal') return 'Terminal';
   if (kind !== 'visual') return null;
   const file = shot.do.find((a) => a.show !== undefined)?.show;
@@ -302,7 +308,7 @@ function selectTargets(opts: ShootOptions): Script['shots'] {
  * A partial run starts mid-script: rebuild the terminal history from the saved runs of
  * the shots before it, and refuse a first shot that continues a view it cannot restore.
  */
-function primeFromEarlierShots(opts: ShootOptions, first: Shot, ctx: ActionContext): void {
+export function primeFromEarlierShots(opts: ShootOptions, first: Shot, ctx: ActionContext): void {
   const opensItself = OPENING_VIEW_KEYS.some((key) => first.do[0][key] !== undefined) || first.do[0].navigate !== undefined;
   if (!opensItself && shotKind(first) !== 'page') {
     throw new ShotFailedError(first.id, `shot "${first.id}" continues a view from an earlier shot; start from the shot that opens the view`);
@@ -310,7 +316,7 @@ function primeFromEarlierShots(opts: ShootOptions, first: Shot, ctx: ActionConte
   for (const shot of opts.script.shots.slice(0, opts.script.shots.findIndex((s) => s.id === first.id))) {
     shot.do.filter((a) => a.run !== undefined).forEach((action, index) => {
       const run = savedRun(opts.artifactsDir, shot.id, index, action.run);
-      if (run) ctx.transcript.push({ ...run, highlight: action.highlight ?? [] });
+      if (run) ctx.transcript.push({ ...run, output: scrubSecrets(run.output), highlight: action.highlight ?? [] });
     });
   }
 }

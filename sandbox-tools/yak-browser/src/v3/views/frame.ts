@@ -27,5 +27,5 @@ export function frameHtml(opts: { title: string; theme: Theme; body: string; css
     `--yak-font-mono:${stack(f.mono, "ui-monospace, 'SF Mono', Menlo, monospace")}`,
   ].join(';');
   const base = `:root{${vars}}*{box-sizing:border-box}body{margin:0;background:var(--yak-bg);color:var(--yak-ink);font-family:var(--yak-font-body)}`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(opts.title)}</title><style>${base}${opts.css ?? ''}</style></head><body>${opts.body}</body></html>`;
+  return `<!doctype html><html lang="en"><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"><meta charset="utf-8"><title>${escapeHtml(opts.title)}</title><style>${base}${opts.css ?? ''}</style></head><body>${opts.body}</body></html>`;
 }

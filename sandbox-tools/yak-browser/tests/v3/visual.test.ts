@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { visualViewHtml } from '../../src/v3/views/visual.ts';
 import { DEFAULT_THEME } from '../../src/v3/views/frame.ts';
 import { skipWithoutChromium } from '../support/browser.ts';
@@ -13,7 +13,9 @@ import { runAction } from '../../src/v3/actions.ts';
 
 const SVG = '<svg width="200" height="80"><g data-step="1"><rect width="50" height="50"/></g><g data-step="2"><rect x="60" width="50" height="50"/></g></svg>';
 const write = () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'yak-visual-')), 'flow.html');
+  const dir = mkdtempSync(join(tmpdir(), 'yak-visual-'));
+  mkdirSync(join(dir, 'visuals'));
+  const file = join(dir, 'visuals', 'flow.html');
   writeFileSync(file, SVG);
   return file;
 };
@@ -54,7 +56,9 @@ test('step without a context or without a visual fails fast', { skip: skipWithou
 
 test('visualViewHtml refuses anything that loads or runs', () => {
   const bad = ['<script>1</script>', '<svg onload="x()"></svg>', '<iframe></iframe>', '<svg><foreignObject/></svg>',
-    '<style>@import "a.css";</style>', '<div style="background:url(http://x/y.png)"></div>', '<img src="a.png">', '<a href="/x">x</a>'];
+    '<style>@import "a.css";</style>', '<div style="background:url(http://x/y.png)"></div>', '<img src="a.png">', '<a href="/x">x</a>',
+    '<img srcset="a.png 2x">', '<meta http-equiv="refresh" content="0;url=http://x.test">', '<div style="background:image-set(\'a.png\' 1x)"></div>',
+    '<style>.a{background:\\75rl(http://x.test/a.png)}</style>'];
   for (const html of bad) {
     const file = join(mkdtempSync(join(tmpdir(), 'yak-visual-')), 'bad.html');
     writeFileSync(file, html);
@@ -71,11 +75,29 @@ test('a navigate after show is not blocked', { skip: skipWithoutChromium }, asyn
   const page = await (await browser.newContext()).newPage();
   try {
     const file = write();
-    await runAction(page, { show: file }, server.url, { ...ctx, artifactsDir: '/' });
+    await runAction(page, { show: 'visuals/flow.html' }, server.url, { ...ctx, artifactsDir: dirname(dirname(file)) });
     await runAction(page, { navigate: '/second.html' }, server.url);
     assert.match(page.url(), /second\.html$/);
   } finally {
     await browser.close();
     await server.close();
   }
+});
+
+test('show refuses a path outside visuals/ or with another extension', { skip: skipWithoutChromium }, async () => {
+  const browser = await launchChromium();
+  const page = await (await browser.newContext()).newPage();
+  try {
+    const dir = dirname(dirname(write()));
+    for (const show of ['../etc/passwd.html', 'visuals/../flow.html', 'visuals/flow.txt']) {
+      await assert.rejects(runAction(page, { show }, 'http://localhost', { ...ctx, artifactsDir: dir }), /must be an \.html or \.svg file under visuals\//, show);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('every view starts with the content policy meta', () => {
+  const html = visualViewHtml(write(), DEFAULT_THEME);
+  assert.ok(html.includes('<head><meta http-equiv="Content-Security-Policy" content="default-src \'none\''));
 });

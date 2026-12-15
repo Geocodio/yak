@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { startStaticServer } from '../support/server.ts';
 import { skipWithoutChromium } from '../support/browser.ts';
-import { dryRunSelectors, firstNavigate } from '../../src/v3/dryRun.ts';
+import { dryRunSelectors, firstNavigate, needsBase } from '../../src/v3/dryRun.ts';
 import type { Script } from '../../src/v3/types.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -85,4 +85,12 @@ test('firstNavigate finds the first navigate in shot order, or nothing', () => {
   assert.strictEqual(firstNavigate(s), '/z');
   s.shots.pop();
   assert.strictEqual(firstNavigate(s), undefined);
+});
+
+test('needsBase is true for a page shot that never navigates', () => {
+  const s = script();
+  s.shots = [{ id: 'p', chapter: 'A', say: 'x', do: [{ scroll_to: '#a' }] }];
+  assert.strictEqual(needsBase(s), true);
+  s.shots = [{ id: 't', chapter: 'A', say: 'x', do: [{ run: 'echo hi' }] }];
+  assert.strictEqual(needsBase(s), false);
 });

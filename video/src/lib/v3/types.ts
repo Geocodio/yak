@@ -100,7 +100,7 @@ export function framing(kind: ShotKind | undefined): 'browser' | 'window' {
 }
 
 export function isDarkWindow(kind: ShotKind | undefined): boolean {
-  return kind === 'terminal' || kind === 'code';
+  return kind === 'terminal';
 }
 
 export const DEFAULT_FPS = 30;

@@ -3,10 +3,11 @@ import assert from 'node:assert';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runCommand, runOrReplay, savedRun, scrubSecrets } from '../../src/v3/terminalRuns.ts';
+import { runCommand, runOrReplay, saveRun, savedRun, scrubSecrets } from '../../src/v3/terminalRuns.ts';
 import { terminalViewHtml, ansiToHtml } from '../../src/v3/views/terminal.ts';
 import { DEFAULT_THEME } from '../../src/v3/views/frame.ts';
 import { runAction } from '../../src/v3/actions.ts';
+import { primeFromEarlierShots } from '../../src/v3/shoot.ts';
 import { skipWithoutChromium } from '../support/browser.ts';
 import { launchChromium } from '../../src/v3/playwright.ts';
 
@@ -53,11 +54,13 @@ test('a saved run is replayed without executing, and rerun executes again', asyn
   assert.strictEqual(readFileSync(log, 'utf8'), 'hit\nhit\n');
 });
 
-test('output over 40 lines shows 40 and a count', () => {
+test('output over 22 lines shows 22 and a count, and leaves the caption space', () => {
   const html = view([entry(Array.from({ length: 50 }, (_, i) => `line ${i}`).join('\n'))]);
-  assert.match(html, /line 39/);
-  assert.doesNotMatch(html, /line 40</);
-  assert.match(html, /… 10 more lines/);
+  assert.match(html, /line 21/);
+  assert.doesNotMatch(html, /line 22</);
+  assert.match(html, /… 28 more lines/);
+  assert.ok(html.includes('data-testid="caption-space"'));
+  assert.ok(!html.includes('class="bar"'));
 });
 
 test('ANSI green renders in the done colour, other escapes are stripped', () => {
@@ -139,4 +142,18 @@ test('secret-looking environment values are redacted in saved runs and the view'
 test('extended SGR colours are skipped, not read as colours', () => {
   const html = ansiToHtml('\x1b[38;5;2mx\x1b[0m\x1b[38;2;0;1;2my', DEFAULT_THEME);
   assert.ok(!html.includes('style'));
+});
+
+test('a saved run is scrubbed before it primes a partial run', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'yak-prime-'));
+  process.env.FAKE_TOKEN = 'abcdef-not-a-real-secret';
+  try {
+    saveRun(dir, 'a', 0, { command: 'echo x', output: 'key abcdef-not-a-real-secret', exitCode: 0 });
+    const script = { shots: [{ id: 'a', do: [{ run: 'echo x' }] }, { id: 'b', do: [{ run: 'echo y' }] }] } as any;
+    const ctx = { transcript: [] as any[] } as any;
+    primeFromEarlierShots({ script, artifactsDir: dir } as any, script.shots[1], ctx);
+    assert.strictEqual(ctx.transcript[0].output, 'key [redacted]');
+  } finally {
+    delete process.env.FAKE_TOKEN;
+  }
 });

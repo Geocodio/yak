@@ -14,7 +14,7 @@ export function firstNavigate(script: Script): string | undefined {
 /** True when any shot or screenshot navigates (so --base is needed). */
 export function needsBase(script: Script): boolean {
   const all: Action[] = [...script.shots.flatMap((s) => s.do ?? []), ...script.screenshots.flatMap((s) => s.do ?? [])];
-  return all.some((a) => a.navigate !== undefined);
+  return script.shots.some((s) => shotKind(s) === 'page') || all.some((a) => a.navigate !== undefined);
 }
 
 /**

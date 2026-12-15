@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ACTION_KEYS, PHYSICAL_ACTION_KEYS, shotKind, type Action, type Script } from './types.ts';
-import { visualProblem } from './views/visual.ts';
+import { showPathError, visualFile, visualProblem } from './views/visual.ts';
 import { estimatedCutSeconds } from './readingTime.ts';
 
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -59,8 +59,10 @@ function lintNewActionKinds(ref: string, action: Action, errors: string[], ctx?:
     }
   }
   if (typeof action.show === 'string' && ctx.artifactsDir) {
-    const file = join(ctx.artifactsDir, action.show);
-    if (!existsSync(file)) {
+    const file = visualFile(ctx.artifactsDir, action.show);
+    if (!file) {
+      errors.push(`${ref}: ${showPathError(action.show)}`);
+    } else if (!existsSync(file)) {
       errors.push(`${ref}: show: ${action.show} does not exist`);
     } else if ((visualProblem(readFileSync(file, 'utf8')))) {
       errors.push(`${ref}: show: ${action.show} must be self-contained (${visualProblem(readFileSync(file, 'utf8'))})`);
