@@ -19,7 +19,12 @@ export function watchPageAway(target: VisibilityTarget, onAway: (away: boolean) 
         stopTimer();
 
         if (target.visibilityState === 'hidden') {
-            timer = timers.setTimeout(() => onAway(true), delayMs);
+            // A zero delay is away at once: no timer runs while the page is frozen.
+            if (delayMs <= 0) {
+                onAway(true);
+            } else {
+                timer = timers.setTimeout(() => onAway(true), delayMs);
+            }
         } else {
             onAway(false);
         }

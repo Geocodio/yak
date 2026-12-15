@@ -44,7 +44,7 @@ Broadcast::channel('thread-viewing.{threadPublicId}', function (User $user, stri
         return false;
     }
 
-    return ['id' => $user->id, 'name' => $user->name];
+    return ['id' => $user->id];
 });
 
 Broadcast::channel('thread-presence.{threadPublicId}', function (User $user, string $threadPublicId): array|false {

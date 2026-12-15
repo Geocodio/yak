@@ -101,3 +101,15 @@ it('authorises in a fixed number of queries however many people took part', func
 
     expect($countFor(8))->toBe($countFor(2));
 });
+
+it('shares only the person id on the viewing channel', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create();
+
+    $response = authorizeChannel($user, 'presence-thread-viewing.' . $thread->public_id)->assertOk();
+    $channelData = json_decode($response->json('channel_data'), true);
+
+    expect($channelData['user_info'])->toBe(['id' => $user->id])
+        ->and($response->getContent())->not->toContain($user->email)
+        ->and($response->getContent())->not->toContain($user->name);
+});

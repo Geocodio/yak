@@ -71,6 +71,19 @@ test('joins while shown, leaves after the delay hidden, and joins again at once 
     assert.deepEqual(log, ['join', 'leave', 'join']);
 });
 
+test('a zero delay leaves the moment the page is hidden, with no timer', () => {
+    const f = fake();
+    const log = [];
+    watchViewing(f.target, () => (log.push('join'), () => log.push('leave')), 0, f.timers);
+    f.change('hidden');
+
+    assert.deepEqual(log, ['join', 'leave']);
+    assert.equal(f.state.timers.length, 0);
+
+    f.change('visible');
+    assert.deepEqual(log, ['join', 'leave', 'join']);
+});
+
 test('a page shown again before the delay never leaves', () => {
     const f = fake();
     const log = [];

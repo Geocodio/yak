@@ -4,6 +4,7 @@ import type { PersonRef } from '@/types/people';
 import type { SharedProps } from '@/types/shared';
 import type { ThreadData } from '@/types/threads';
 import { getEcho } from '../realtime/echo';
+import { useEmbed } from '@/embed/useEmbed';
 import { watchViewing } from './pageAway';
 import { othersOf } from './people';
 import { createThreadPresence, type PresenceChannelLike, type PresenceSnapshot } from './presenceStore';
@@ -34,6 +35,8 @@ export const threadPresence = createThreadPresence((channelName) => {
 export function useJoinThreadPresence(threadId: string | null, knownPeople: PersonRef[]): void {
     const signature = knownPeople.map((person) => `${person.id}:${person.colour}`).join(',');
     const stablePeople = useMemo(() => knownPeople, [signature]);
+    // The phone app freezes timers while it is in the background, so inside it a hidden page leaves viewing at once.
+    const isEmbedded = useEmbed() !== null;
 
     useEffect(() => {
         threadPresence.setKnownPeople(stablePeople);
@@ -56,8 +59,8 @@ export function useJoinThreadPresence(threadId: string | null, knownPeople: Pers
             echo.join(channelName);
 
             return () => echo.leave(channelName);
-        });
-    }, [threadId]);
+        }, isEmbedded ? 0 : undefined);
+    }, [threadId, isEmbedded]);
 }
 
 export function useThreadPresence(): PresenceSnapshot {
