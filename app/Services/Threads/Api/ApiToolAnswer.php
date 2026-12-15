@@ -8,7 +8,10 @@ use App\Enums\ApiResponseState;
 use App\Models\Thread;
 use App\Models\ThreadApiRequest;
 use App\Models\ThreadApiResponse;
+use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\YakToolAnswers;
+use App\Services\Walkthroughs\WalkthroughExport;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use Throwable;
 
 /**
@@ -46,7 +49,20 @@ class ApiToolAnswer
             throw $exception;
         }
 
+        $this->refreshWalkthroughExport($thread, $response);
         $this->discard($response);
+    }
+
+    /** A kept request that answers while the walkthrough is being recorded is handed to the recorder at once. */
+    private function refreshWalkthroughExport(?Thread $thread, ThreadApiResponse $response): void
+    {
+        if ($thread === null || $response->state !== ApiResponseState::Answered || ! ThreadApiRequest::query()->whereKey($response->thread_api_request_id)->where('is_kept', true)->exists()) {
+            return;
+        }
+
+        if (app(WalkthroughTurn::class)->isRecording(ThreadTurns::activeTurn($thread))) {
+            app(WalkthroughExport::class)->write($thread);
+        }
     }
 
     private function discard(ThreadApiResponse $response): void

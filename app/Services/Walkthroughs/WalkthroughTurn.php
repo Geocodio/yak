@@ -77,6 +77,8 @@ class WalkthroughTurn
             return;
         }
 
+        app(WalkthroughExport::class)->write($thread);
+
         try {
             $run = app(ThreadTurns::class)->start(
                 $task,
