@@ -9,6 +9,8 @@ export type HtmlFullscreenDependencies = {
     /** Tells the tab's page to leave fullscreen. */
     exitPage(tabId: number): void;
     layout(): void;
+    /** Runs the callback once the window has left OS full screen, or after about a second if that event never comes. */
+    afterWindowLeavesFullScreen(callback: () => void): void;
 };
 
 /** One tab's page in HTML fullscreen: it fills the window while the strip and the tab's notice stay out of the way. */
@@ -36,8 +38,8 @@ export class HtmlFullscreen {
         dependencies.layout();
     }
 
-    /** Puts the strip, the notice, the layout and the window's earlier full-screen state back. */
-    leave(): void {
+    /** Puts the strip, the notice and the layout back, and by default the window's earlier full-screen state too. */
+    leave(options: { restoreWindow: boolean } = { restoreWindow: true }): void {
         const { dependencies } = this;
         const state = this.current;
         if (state === null) return;
@@ -46,7 +48,7 @@ export class HtmlFullscreen {
         dependencies.setStripVisible(true);
         dependencies.setNoticeVisible(state.tabId, state.tabId === dependencies.activeTabId());
         if (!dependencies.isWindowAlive()) return;
-        dependencies.setWindowFullScreen(state.wasWindowFullScreen);
+        if (options.restoreWindow) dependencies.setWindowFullScreen(state.wasWindowFullScreen);
         dependencies.layout();
     }
 
@@ -60,14 +62,26 @@ export class HtmlFullscreen {
         this.pageLeft(tabId);
     }
 
-    /** The person left the window's full screen (green button, shortcut, menu): the page leaves too. */
+    /** The person left the window's full screen (green button, shortcut, menu): the page leaves too, and the window stays as they left it. */
     windowLeftFullScreen(): void {
-        this.endForWindow();
+        if (this.current === null) return;
+        this.dependencies.exitPage(this.current.tabId);
+        this.leave({ restoreWindow: false });
     }
 
-    /** The window is about to hide. */
-    beforeHide(): void {
-        this.endForWindow();
+    /** Hides the window once neither the page nor the window is in full screen; hiding in the middle of the exit animation leaves a blank Space. */
+    hideWindow(hide: () => void): void {
+        const { dependencies } = this;
+        if (this.current !== null) {
+            dependencies.exitPage(this.current.tabId);
+            this.leave({ restoreWindow: false });
+        }
+        if (!dependencies.isWindowFullScreen()) {
+            hide();
+            return;
+        }
+        dependencies.afterWindowLeavesFullScreen(hide);
+        dependencies.setWindowFullScreen(false);
     }
 
     /** Another tab became active. */

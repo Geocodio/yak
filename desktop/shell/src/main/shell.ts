@@ -220,6 +220,17 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             void views.get(tabId)?.webContents.executeJavaScript('document.fullscreenElement && document.exitFullscreen()').catch(() => undefined);
         },
         layout: () => layout(),
+        afterWindowLeavesFullScreen: (callback) => {
+            let hasRun = false;
+            const run = (): void => {
+                if (hasRun) return;
+                hasRun = true;
+                clearTimeout(fallback);
+                callback();
+            };
+            const fallback = setTimeout(run, 1000);
+            window.once('leave-full-screen', run);
+        },
     });
     window.on('leave-full-screen', () => htmlFullscreen.windowLeftFullScreen());
 
@@ -277,8 +288,9 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     window.on('close', (event) => {
         if (quitGuard.closeDecision(process.platform) === 'hide') {
             event.preventDefault();
-            htmlFullscreen.beforeHide();
-            window.hide();
+            htmlFullscreen.hideWindow(() => {
+                if (!window.isDestroyed()) window.hide();
+            });
         }
     });
 

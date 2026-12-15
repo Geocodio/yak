@@ -3,7 +3,7 @@ import { HtmlFullscreen } from '../htmlFullscreen';
 
 function setup(options: { active?: number | null; windowFullScreen?: boolean } = {}) {
     const calls: string[] = [];
-    const state = { active: options.active === undefined ? 1 : options.active, windowFullScreen: options.windowFullScreen ?? false };
+    const state: { active: number | null; windowFullScreen: boolean; afterLeave: (() => void) | null } = { afterLeave: null, active: options.active === undefined ? 1 : options.active, windowFullScreen: options.windowFullScreen ?? false };
     const fullscreen = new HtmlFullscreen({
         activeTabId: () => state.active,
         isWindowFullScreen: () => state.windowFullScreen,
@@ -13,6 +13,10 @@ function setup(options: { active?: number | null; windowFullScreen?: boolean } =
         setNoticeVisible: (tabId, value) => calls.push(`notice:${tabId}:${value}`),
         exitPage: (tabId) => calls.push(`exitPage:${tabId}`),
         layout: () => calls.push('layout'),
+        afterWindowLeavesFullScreen: (callback) => {
+            calls.push('wait');
+            state.afterLeave = callback;
+        },
     });
     return { fullscreen, calls, state };
 }
@@ -64,13 +68,32 @@ describe('HtmlFullscreen', () => {
         expect(fullscreen.tabId).toBe(1);
     });
 
-    it('hidingTheWindowLeavesFullscreenFirst', () => {
+    it('theirOwnExitFromOsFullScreenDoesNotPutTheWindowBackIn', () => {
+        const { fullscreen, calls } = setup({ windowFullScreen: true });
+        fullscreen.enter(1);
+        calls.length = 0;
+        fullscreen.windowLeftFullScreen();
+        expect(calls).toEqual(['exitPage:1', 'strip:true', 'notice:1:true', 'layout']);
+    });
+
+    it('hidingAWindowNotInOsFullScreenHidesAtOnce', () => {
         const { fullscreen, calls } = setup();
         fullscreen.enter(1);
         calls.length = 0;
-        fullscreen.beforeHide();
-        expect(calls[0]).toBe('exitPage:1');
-        expect(fullscreen.tabId).toBeNull();
+        const hide = () => calls.push('hide');
+        fullscreen.hideWindow(hide);
+        expect(calls).toEqual(['exitPage:1', 'strip:true', 'notice:1:true', 'layout', 'hide']);
+    });
+
+    it('hidingAWindowInOsFullScreenWaitsForItToLeave', () => {
+        const { fullscreen, calls, state } = setup();
+        fullscreen.enter(1);
+        state.windowFullScreen = true;
+        calls.length = 0;
+        fullscreen.hideWindow(() => calls.push('hide'));
+        expect(calls).toEqual(['exitPage:1', 'strip:true', 'notice:1:true', 'layout', 'wait', 'window:false']);
+        state.afterLeave?.();
+        expect(calls.at(-1)).toBe('hide');
     });
 
     it('switchingTabsLeavesFullscreen', () => {
