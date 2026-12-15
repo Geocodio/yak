@@ -199,6 +199,7 @@ image: new-version-card.webp
 ```
 
 - `kind` is `feature` or `fix`. A feature needs an `icon` (allowed names are in `app/Support/Changelog/ChangelogIcons.php`), a title of at most 60 characters and 1 to 3 bullets. `image` is optional.
+- `link` and `link_label` are optional and go together. `link` is a path of the app that starts with `/` and opens a page (no host, no POST-only route); `link_label` is the page's name as the nav shows it, at most 30 characters. When an entry is about a page someone can open, give it a link. Link only to a page every member can open, never an admin-only one: the check cannot see access rules inside controllers. The page shows "Open <label>" on the screenshot, or on a small tile when there is none.
 - A fix has no bullets. Its title is the whole entry, one sentence. Aim for 80 characters; the check stops at 140.
 - Do not set `released`. The date comes from the merge commit.
 - Write plain words: what changed for the person and how to use it. "Now X instead of Y" is fine. Each bullet is one sentence.

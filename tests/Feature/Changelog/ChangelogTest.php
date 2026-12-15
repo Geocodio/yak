@@ -36,6 +36,16 @@ it('finds the latest feature', function (): void {
     expect(Changelog::latestFeature()->slug)->toBe('gamma');
 });
 
+it('reads the link of an entry and leaves it empty when there is none', function (): void {
+    $entries = Changelog::entries()->keyBy('slug');
+
+    expect($entries['alpha']->link)->toBe('/observations')
+        ->and($entries['alpha']->linkLabel)->toBe('Observations')
+        ->and($entries['beta']->link)->toBeNull()
+        ->and($entries['beta']->linkLabel)->toBeNull()
+        ->and(ChangelogEntryParser::validate(base_path('tests/Fixtures/changelog/valid/alpha.md')))->toBe([]);
+});
+
 it('skips and reports an invalid entry', function (): void {
     Exceptions::fake();
     config(['yak.changelog.path' => base_path('tests/Fixtures/changelog/mixed')]);

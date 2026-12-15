@@ -10,7 +10,7 @@ use App\DataTransferObjects\ChangelogEntry;
 final class ChangelogEntryData
 {
     /**
-     * @return array{slug: string, title: string, kind: 'feature'|'fix', icon: string|null, imageUrl: string|null, bulletsHtml: list<string>, releasedAt: string}
+     * @return array{slug: string, title: string, kind: 'feature'|'fix', icon: string|null, imageUrl: string|null, link: array{href: string, label: string}|null, bulletsHtml: list<string>, releasedAt: string}
      */
     public static function from(ChangelogEntry $entry): array
     {
@@ -20,6 +20,7 @@ final class ChangelogEntryData
             'kind' => $entry->kind->value,
             'icon' => $entry->icon,
             'imageUrl' => $entry->imageUrl(),
+            'link' => $entry->link !== null && $entry->linkLabel !== null ? ['href' => $entry->link, 'label' => $entry->linkLabel] : null,
             'bulletsHtml' => $entry->bulletsHtml,
             'releasedAt' => $entry->releasedAt->toIso8601String(),
         ];
