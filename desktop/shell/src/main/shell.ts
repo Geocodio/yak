@@ -1,11 +1,12 @@
 import path from 'node:path';
-import { app, BaseWindow, ipcMain, session, shell as electronShell, WebContentsView } from 'electron';
+import { app, BaseWindow, ipcMain, powerMonitor, session, shell as electronShell, WebContentsView } from 'electron';
 import { acceptTabStatus, isBridgeSender, isTrustedSender, withTabStatuses, type TabStatus } from './bridge';
 import { resolveAppUrl } from './config';
 import { InstallationSet } from './installations/InstallationSet';
 import { InstallationsController } from './installations/InstallationsController';
 import { HtmlFullscreen } from './htmlFullscreen';
 import { decideFullscreenLayout } from './fullscreenLayout';
+import { startIdleInstallWatcher, writeAfterUpdateMarker } from './idleInstall';
 import { prepareUpdateInstall } from './updater';
 import { decideShowWindow, decideWindowVisibility, QuitGuard, restartToUpdate } from './windowClose';
 import { LoadWatcher } from './connection/LoadWatcher';
@@ -87,7 +88,7 @@ function preparePartition(partition: string, allowedUrl: () => string): void {
     }
 }
 
-export function buildShell(options: { startQuick: () => Promise<void>; restartToUpdate: () => void }): Shell {
+export function buildShell(options: { startQuick: () => Promise<void>; restartToUpdate: () => void; startHidden?: boolean }): Shell {
     const window = new BaseWindow({
         width: 1280,
         height: 840,
@@ -101,6 +102,8 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     const views = new Map<number, WebContentsView>();
     const tabStatuses = new Map<number, TabStatus>();
     let updateReadyVersion: string | null = null;
+    // The start after an idle install keeps the window hidden until the person asks for it.
+    let isKeptHiddenAfterUpdate = options.startHidden === true;
     const sessionKeeper = new SessionKeeper(quickLink);
     const installationSet = new InstallationSet();
     const persistence: { current: PersistedWindow } = { current: emptyPersistedWindow };
@@ -174,7 +177,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         createView: (tab, installation) => createView(tab, installation),
         clearInstallationData,
         showWindow: ({ steal }) => {
-            if (window.isDestroyed()) return;
+            if (window.isDestroyed() || isKeptHiddenAfterUpdate) return;
             showWindow();
             window.focus();
             if (steal && process.platform === 'darwin') app.focus({ steal: true });
@@ -237,6 +240,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
 
     /** Every way the window comes back goes through here, so a hide that is still waiting for full screen to end is dropped. */
     function showWindow(): void {
+        isKeptHiddenAfterUpdate = false;
         htmlFullscreen.cancelPendingHide();
         window.show();
     }
@@ -305,6 +309,22 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             void prepareForUpdate().then(() => app.quit());
         }
     });
+    const idleInstall = startIdleInstallWatcher({
+        systemIdleSeconds: () => powerMonitor.getSystemIdleTime(),
+        install: () =>
+            void restartToUpdate({
+                isAllowed: updateReadyVersion !== null,
+                guard: quitGuard,
+                prepareUpdateInstall: prepareForUpdate,
+                restart: () => {
+                    writeAfterUpdateMarker(app.getPath('userData'));
+                    options.restartToUpdate();
+                },
+            }),
+    });
+    window.on('show', () => idleInstall.windowShown());
+    window.on('hide', () => idleInstall.windowHidden());
+    window.on('closed', () => idleInstall.stop());
     window.on('close', (event) => {
         if (quitGuard.closeDecision(process.platform) === 'hide') {
             event.preventDefault();
@@ -518,6 +538,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
 
     function announceUpdateReady(version: string): void {
         updateReadyVersion = version;
+        idleInstall.updateReady();
         for (const [tabId, view] of views) {
             const record = tabs.state.tabs.find((tab) => tab.id === tabId);
             const installation = installationSet.get(record?.installationId ?? null);

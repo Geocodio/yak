@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { app } from 'electron';
 import { buildSettings } from './buildSettings';
+import { consumeAfterUpdateMarker } from './idleInstall';
 import { installMenu } from './menu';
 import { quickLink } from './quick/sharedQuickLink';
 import { decideShowWindow } from './windowClose';
@@ -60,7 +61,7 @@ if (!app.requestSingleInstanceLock()) {
 
     app.whenReady().then(() => {
         let updates: AutoUpdates | null = null;
-        const builtShell = buildShell({ startQuick, restartToUpdate: () => updates?.restartToUpdate() });
+        const builtShell = buildShell({ startHidden: consumeAfterUpdateMarker(app.getPath('userData'), process.argv), startQuick, restartToUpdate: () => updates?.restartToUpdate() });
         shell = builtShell;
         installMenu(builtShell);
 
