@@ -1,12 +1,13 @@
 <?php
 
-use App\DataTransferObjects\SandboxWake;
 use App\Enums\DiffFileStatus;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadStatus;
 use App\Exceptions\SandboxCommandFailed;
+use App\Jobs\WakeThreadSandboxJob;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadDiffFile;
@@ -14,12 +15,12 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
-use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadSharing;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ContractFixture;
@@ -80,10 +81,8 @@ it('lists the repository root with change markers', function () {
 });
 
 it('says the sandbox waits for a slot', function () {
-    [$thread, $user] = appFilesThread(['sandbox_state' => ThreadSandboxState::Stopped]);
-    $mock = Mockery::mock(ThreadSandbox::class);
-    $mock->shouldReceive('ensureAwake')->andReturn(SandboxWake::waitingForSlot());
-    app()->instance(ThreadSandbox::class, $mock);
+    Queue::fake();
+    [$thread, $user] = appFilesThread(['sandbox_state' => ThreadSandboxState::Stopped, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox]);
 
     $response = listAppFiles($thread, $user)->assertStatus(409)->assertExactJson([
         'error' => 'sandbox_unavailable',
@@ -91,6 +90,7 @@ it('says the sandbox waits for a slot', function () {
         'details' => ['state' => 'waking', 'canRestore' => false, 'waitingForSlot' => true, 'restoring' => false],
     ]);
 
+    Queue::assertPushed(WakeThreadSandboxJob::class, fn (WakeThreadSandboxJob $job): bool => $job->threadId === $thread->id);
     ContractFixture::assertMatches('app', 'error-sandbox-unavailable', $response->json());
 });
 

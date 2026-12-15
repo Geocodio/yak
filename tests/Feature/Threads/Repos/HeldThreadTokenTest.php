@@ -102,7 +102,7 @@ beforeEach(function () {
     $this->thread = Thread::factory()->create(['repo' => 'acme/app', 'owner_user_id' => $this->jane->id, 'visibility' => ThreadVisibility::Team, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'box']);
     app(ThreadGitHubCredentials::class)->ensureFresh($this->thread);
     expect($world->files)->toBe(['box' => 'write-1']);
-    Queue::fake();
+    Queue::fake([SyncSandboxKeysJob::class]);
 });
 
 function becomePrivate(Thread $thread, User $owner): void
@@ -198,7 +198,7 @@ it('goes back to reading when the teleport of the owner ends without a move', fu
     $pushes = $this->world->files['box'];
     expect($pushes)->toStartWith('write-');
 
-    Queue::fake();
+    Queue::fake([SyncSandboxKeysJob::class]);
     $end->call($this, app(Teleports::class), $teleport);
     runKeySync();
 

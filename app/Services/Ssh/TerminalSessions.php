@@ -4,12 +4,12 @@ namespace App\Services\Ssh;
 
 use App\DataTransferObjects\TerminalSessionResult;
 use App\Enums\ThreadBlockReason;
-use App\Exceptions\PushRightNotTaken;
+use App\Enums\ThreadSandboxState;
+use App\Jobs\WakeThreadSandboxJob;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadRecovery;
-use App\Services\Threads\ThreadSandbox;
 
 /**
  * The one rule for opening a shell in a thread's sandbox, shared by the web and the app.
@@ -18,13 +18,12 @@ class TerminalSessions
 {
     public function __construct(
         private readonly SshAccess $access,
-        private readonly ThreadSandbox $sandbox,
         private readonly TerminalTokens $tokens,
         private readonly SandboxCapacity $capacity,
     ) {}
 
     /**
-     * A web caller restores a failed sandbox inside the request (`$restoresInline`); the app reports it instead.
+     * Never wakes or restores a sandbox in the request: it answers waiting and queues the wake, and a web caller (`$restoresInline`) also retries a failed restore that way, where the app reports it instead.
      */
     public function open(User $user, Thread $thread, string $origin, bool $restoresInline = true): TerminalSessionResult
     {
@@ -54,27 +53,28 @@ class TerminalSessions
             return TerminalSessionResult::refused($denial);
         }
 
-        try {
-            $wake = $this->sandbox->ensureAwake($thread);
-        } catch (PushRightNotTaken) {
-            return TerminalSessionResult::refused(PushRightNotTaken::CODE);
+        WakeThreadSandboxJob::request($thread);
+        $thread->refresh();
+
+        if (($refusal = WakeThreadSandboxJob::takeRefusal($thread)) !== null) {
+            return TerminalSessionResult::refused($refusal);
         }
 
-        if ($wake->ready) {
-            $token = $this->tokens->issue($user, $thread, $origin);
+        if (! WakeThreadSandboxJob::isAwake($thread)) {
+            $isWaitingForSlot = $thread->blocked_reason === ThreadBlockReason::WaitingForSandbox;
+            $needsRestore = $thread->blocked_reason === ThreadBlockReason::RestoreFailed
+                || in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true);
 
-            return TerminalSessionResult::ready(
-                self::socketUrl() . '?token=' . $token,
-                $token,
-                now()->addSeconds((int) config('yak.ssh.terminal_token_ttl'))->toIso8601String(),
-            );
+            return TerminalSessionResult::waiting($isWaitingForSlot ? $this->capacity->needsEviction($thread)?->value : null, restoring: $needsRestore);
         }
 
-        if ($wake->waitingForSlot || $wake->restoring) {
-            return TerminalSessionResult::waiting($this->capacity->needsEviction($thread)?->value, restoring: $wake->restoring);
-        }
+        $token = $this->tokens->issue($user, $thread, $origin);
 
-        return TerminalSessionResult::restoreFailed();
+        return TerminalSessionResult::ready(
+            self::socketUrl() . '?token=' . $token,
+            $token,
+            now()->addSeconds((int) config('yak.ssh.terminal_token_ttl'))->toIso8601String(),
+        );
     }
 
     /**

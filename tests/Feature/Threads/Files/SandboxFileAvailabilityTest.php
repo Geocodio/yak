@@ -4,6 +4,7 @@ use App\DataTransferObjects\Files\SandboxUnavailable;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
+use App\Jobs\WakeThreadSandboxJob;
 use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Models\User;
@@ -88,11 +89,16 @@ it('says a starting sandbox is being restored', function () {
         ->and($unavailable->message())->toBe('The sandbox is being restored.');
 });
 
-it('wakes a sleeping sandbox for a driver', function (ThreadSandboxState $state) {
+it('answers waking at once and queues the wake of a sleeping sandbox for a driver', function (ThreadSandboxState $state) {
+    Queue::fake();
     $thread = availabilityThread($state);
 
-    expect(checkAvailability($thread))->toBeNull()
-        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
+    $unavailable = checkAvailability($thread);
+
+    expect($unavailable->state)->toBe('waking')->and($unavailable->restoring)->toBeFalse()
+        ->and($thread->fresh()->sandbox_state)->toBe($state)
+        ->and($this->sandboxes->calls)->toBe([]);
+    Queue::assertPushed(WakeThreadSandboxJob::class, fn (WakeThreadSandboxJob $job): bool => $job->threadId === $thread->id);
 })->with([ThreadSandboxState::Paused, ThreadSandboxState::Stopped]);
 
 it('never wakes a sleeping sandbox for a person who cannot drive the thread', function (ThreadSandboxState $state) {
