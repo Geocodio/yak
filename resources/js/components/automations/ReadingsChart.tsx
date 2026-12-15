@@ -21,7 +21,7 @@ export function ReadingsChart({ readings, rule }: { readings: AutomationReading[
                     <span
                         key={`${reading.at}-${index}`}
                         title={`${reading.value}, ${formatAgo(reading.at)}`}
-                        className={cn('relative min-w-0 flex-1 rounded-t-[3px]', reading.isFound ? 'bg-accent' : 'bg-[color-mix(in_srgb,var(--idle)_38%,var(--panel))]')}
+                        className={cn('relative min-w-0 flex-1 rounded-t-[3px]', reading.isFound ? 'bg-ok' : 'bg-[color-mix(in_srgb,var(--idle)_38%,var(--panel))]')}
                         style={{ height: `${height(reading.value)}%` }}
                     />
                 ))}
