@@ -495,8 +495,9 @@ final class AppModel {
 
     func markRevoked(_ instance: Instance) async {
         do { try await instances.markRevoked(instance.id) } catch { logFailure("Marking revoked failed") }
-        // Before the route changes, which stops the session: its copy store must refuse every later write.
-        await sessions.existingSession(for: instance.id)?.eraseOfflineCopies()
+        // Before the route changes, which stops the session: its copy store must refuse every later write. The whole
+        // cache goes, as when the session itself sees the revoke.
+        await sessions.eraseAfterRevoke(instance)
         refreshState = .idle
         await reloadRoute()
         await observers.removed(instance, reason: .revoked)

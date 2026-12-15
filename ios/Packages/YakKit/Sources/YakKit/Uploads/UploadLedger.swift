@@ -31,6 +31,8 @@ public actor UploadLedger {
     private var buffers: [UploadTaskDescription: Data] = [:]
     private var starting: Set<UUID> = []
     private var progress: [UUID: Double] = [:]
+    /// Items whose current attempt this ledger started, so it saw every report of the system for it.
+    private var startedThisRun: Set<UUID> = []
     private var failedItems: Set<UUID> = []
     private var flushTask: Task<Void, Never>?
     private let summaryBroadcast = Broadcast(UploadSummary())
@@ -133,9 +135,7 @@ public actor UploadLedger {
             path = endpoint.path
             multipart = endpoint.multipart
         case .newThread(let draft):
-            let withModel = NewThreadDraft(
-                repo: draft.repo, mode: draft.mode, repositories: draft.repositories,
-                claudeAccountId: draft.claudeAccountId, model: item.model ?? draft.model)
+            let withModel = draft.replacing(model: item.model, effort: item.effort)
             let endpoint = Endpoint.startThread(
                 withModel, description: item.text, sendKey: item.id, attachments: placeholders,
                 references: references)
@@ -163,9 +163,11 @@ public actor UploadLedger {
     /// Writes a fresh body and a `.prepared` record for an item whose answer asked for another attempt. The attempt
     /// count carries over, so the next task has the next description.
     public func renew(_ item: OutboxItem) throws(MultipartFileProblem) -> UploadRecord {
-        let attempts = load(item.id)?.attempts ?? 0
+        let known = load(item.id)
         var record = try prepare(item, origin: .app)
-        record.attempts = attempts
+        record.attempts = known?.attempts ?? 0
+        // A body that went out stays known as sent until the next attempt starts, so a cancel cannot take the task.
+        record.bodySent = known?.bodySent
         persist(record)
         return record
     }
@@ -187,6 +189,8 @@ public actor UploadLedger {
         let attempt = record.attempts + 1
         let previous = record
         record.attempts = attempt
+        record.bodySent = nil
+        startedThisRun.insert(item)
         record.phase = .uploading(session: session.identifier, task: 0)
         record.updatedAt = clock.now()
         progress[item] = nil
@@ -222,11 +226,24 @@ public actor UploadLedger {
         return failed
     }
 
+    /// True unless the record can show that the system task has sent only part of its body: a body that is all sent
+    /// may have started the task, and a task handed to the system in an earlier run with no progress saved cannot say.
+    public func mayHaveBeenSent(_ item: UUID) -> Bool {
+        guard let record = load(item), case .uploading = record.phase else { return false }
+        if record.bodySent == true { return true }
+        return !startedThisRun.contains(item)
+    }
+
     public func sent(_ description: UploadTaskDescription, bytes: Int64, of total: Int64) {
         guard total > 0, let record = load(description.item), record.attempts == description.attempt,
             case .uploading = record.phase
         else { return }
         progress[description.item] = min(max(Double(bytes) / Double(total), 0), 1)
+        if bytes >= total, record.bodySent != true {
+            var sentRecord = record
+            sentRecord.bodySent = true
+            persist(sentRecord)
+        }
         scheduleFlush()
     }
 

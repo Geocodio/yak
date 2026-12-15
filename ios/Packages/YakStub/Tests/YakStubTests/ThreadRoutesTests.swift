@@ -280,7 +280,7 @@ private func rowIDs(_ reply: StubReply, _ key: String) throws -> [String] {
 
     @Test func newThreadOptionsPerScenario() throws {
         let normal = try object(reply(.paired, "GET", "threads/new"))
-        #expect((normal["repos"] as? [Any])?.count == 2)
+        #expect((normal["repos"] as? [Any])?.count == 3)
         let none = try object(reply(.noRepositories, "GET", "threads/new"))
         #expect((none["repos"] as? [Any])?.isEmpty == true)
         #expect(none["defaultRepo"] is NSNull)

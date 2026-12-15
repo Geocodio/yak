@@ -45,14 +45,7 @@
             },
             "deploymentsRunning": 1,
             "prReviewsOpen": 0,
-            "observationsNew": 0,
-            "repositories": [
-                {
-                    "slug": "acme/site",
-                    "initials": "QI",
-                    "status": "Quiet"
-                }
-            ]
+            "observationsNew": 0
         },
         "setup": {
             "hasOwnAccount": false,

@@ -45,14 +45,7 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
-            "observationsNew": 8,
-            "repositories": [
-                {
-                    "slug": "est-et",
-                    "initials": "EE",
-                    "status": "Quiet"
-                }
-            ]
+            "observationsNew": 8
         },
         "setup": {
             "hasOwnAccount": false,

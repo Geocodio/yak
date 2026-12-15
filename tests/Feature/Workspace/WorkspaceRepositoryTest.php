@@ -31,7 +31,7 @@ it('leaves the workspace out of every list, picker, count, setup, deployment, re
     $picker = NewThreadData::for($user);
     expect(collect($picker['repos'])->pluck('slug')->all())->toBe(['acme/app']);
 
-    expect(OperationsPanelData::for($user)['counts']['repositories'] ?? null)->toBe(1);
+    expect(OperationsPanelData::for()['counts']['repositories'] ?? null)->toBe(1);
 
     expect(collect(app(PaletteSearch::class)->search($user, 'work')['repositories'])->pluck('slug')->all())->toBe([]);
 

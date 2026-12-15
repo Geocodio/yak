@@ -20,13 +20,16 @@ public struct Instance: Codable, Identifiable, Equatable, Sendable {
     public var canonicalURL: URL?
     /// Given when the instance is paired and never changed; nil only in memory before the store assigns one.
     public var tint: InstanceTint?
+    /// The id the server gave the person who signed in; nil for an entry stored before it was kept.
+    public var userID: String?
 
     public init(
         id: UUID = UUID(), url: URL, name: String, userName: String,
         needsYouCount: Int = 0, pushAvailable: Bool = false, lastUsedAt: Date,
         push: PushAvailability? = nil, canonicalURL: URL? = nil,
-        tint: InstanceTint? = nil
+        tint: InstanceTint? = nil, userID: String? = nil
     ) {
+        self.userID = userID
         self.id = id
         self.url = url
         self.name = name
@@ -40,7 +43,7 @@ public struct Instance: Codable, Identifiable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, url, name, userName, needsYouCount, pushAvailable, lastUsedAt, push, canonicalURL, tint
+        case id, url, name, userName, needsYouCount, pushAvailable, lastUsedAt, push, canonicalURL, tint, userID
     }
 
     public init(from decoder: any Decoder) throws {
@@ -54,6 +57,7 @@ public struct Instance: Codable, Identifiable, Equatable, Sendable {
         lastUsedAt = try container.decode(Date.self, forKey: .lastUsedAt)
         push = try container.decodeIfPresent(PushAvailability.self, forKey: .push)
         canonicalURL = try container.decodeIfPresent(URL.self, forKey: .canonicalURL)
+        userID = try container.decodeIfPresent(String.self, forKey: .userID)
         // A tint of the wrong type must not make the whole list unreadable; the store assigns a new one.
         do {
             tint = try container.decodeIfPresent(String.self, forKey: .tint).map(InstanceTint.init(rawValue:))

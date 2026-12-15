@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Enums\TaskStatus;
 use App\Facades\Telemetry;
 use App\Jobs\Deployments\ResolvePreviewRepairJob;
 use App\Models\Artifact;
@@ -66,6 +67,16 @@ class RecordPullRequestOutcome
             $column => $merged ? $mergedAt : $closedAt,
             'pr_state_checked_at' => now(),
         ]);
+
+        // A pull request that ended needs no more CI work: its tasks stop waiting for the default branch,
+        // and a task still waiting for CI on a merged one is done.
+        YakTask::whereIn('id', $tasks->pluck('id'))->whereNotNull('waiting_on_default_branch_at')
+            ->update(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null]);
+
+        if ($merged) {
+            YakTask::whereIn('id', $tasks->pluck('id'))->where('status', TaskStatus::AwaitingCi)
+                ->update(['status' => TaskStatus::Success, 'completed_at' => now()]);
+        }
 
         // A screenshot link lasts only while its pull request is open.
         Artifact::query()

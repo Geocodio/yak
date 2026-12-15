@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\RecordPullRequestOutcome;
 use App\Channels\GitHub\AppService;
 use App\Enums\NotificationType;
 use App\Enums\StopKind;
@@ -329,4 +330,40 @@ describe('a thread branch', function () {
         expect(sentTo('update-branch'))->toBeFalse();
         Queue::assertPushed(RetryRepositoryCiJob::class);
     });
+});
+
+test('a parked task whose pull request was merged is never unparked or retried', function () {
+    Queue::fake();
+    $this->task->update(['waiting_on_default_branch_at' => now(), 'default_branch_wait_checks' => ['Security Audit'], 'pr_merged_at' => now()]);
+    fakeGitHubChecks([], ['Security Audit' => 'success'], extra: [
+        '*pulls/7/update-branch' => Http::response(['message' => 'merge conflict'], 422),
+    ]);
+
+    app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
+
+    expect(sentTo('update-branch'))->toBeFalse();
+    Queue::assertNotPushed(ProcessCIResultJob::class);
+});
+
+test('a CI failure on a merged pull request starts no retry', function () {
+    Queue::fake();
+    $this->task->update(['pr_merged_at' => now()]);
+    fakeGitHubChecks(['Tests' => 'failure'], ['Tests' => 'success']);
+
+    (new ProcessCIResultJob($this->task, false, '## Tests'))->handle();
+
+    expect($this->task->fresh()->attempts)->toBe(1);
+    Queue::assertNotPushed(RetryYakJob::class);
+    expect($this->task->logs()->where('message', 'CI result for a merged or closed pull request ignored')->exists())->toBeTrue();
+});
+
+test('merging the pull request settles a task still waiting on the default branch', function () {
+    $this->task->update(['waiting_on_default_branch_at' => now(), 'default_branch_wait_checks' => ['Security Audit']]);
+
+    app(RecordPullRequestOutcome::class)->record((string) $this->task->pr_url, merged: true);
+
+    $task = $this->task->fresh();
+    expect($task->status)->toBe(TaskStatus::Success)
+        ->and($task->waiting_on_default_branch_at)->toBeNull()
+        ->and($task->default_branch_wait_checks)->toBeNull();
 });

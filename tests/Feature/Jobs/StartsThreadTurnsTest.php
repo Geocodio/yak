@@ -11,10 +11,12 @@ use App\Jobs\Concerns\StartsThreadTurns;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\ThreadTurns;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Queue\Queueable;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
@@ -28,7 +30,12 @@ class StartingJob
 
     public bool $prepared = false;
 
-    public function __construct(public YakTask $task) {}
+    public CarbonImmutable $queuedAt;
+
+    public function __construct(public YakTask $task)
+    {
+        $this->queuedAt = CarbonImmutable::now();
+    }
 
     public function start(Repository $repository): bool
     {
@@ -76,18 +83,25 @@ it('prepares the tree and writes the turn, naming its kind', function () {
         ->and($this->thread->refresh()->append_system_prompt)->not->toBeEmpty();
 });
 
-it('refreshes the sandbox GitHub token before preparing the tree', function () {
-    $preparedAtFirstRefresh = null;
+it('refreshes the GitHub token only when the turn is written, not again after the sandbox wake', function () {
     $credentials = Mockery::mock(ThreadGitHubCredentials::class);
-    $credentials->shouldReceive('ensureFresh')->atLeast()->once()->andReturnUsing(function () use (&$preparedAtFirstRefresh) {
-        $preparedAtFirstRefresh ??= $this->job->prepared;
-    });
+    $credentials->shouldReceive('ensureFresh')->once();
     app()->instance(ThreadGitHubCredentials::class, $credentials);
 
     $this->job->start($this->repository);
 
-    expect($preparedAtFirstRefresh)->toBeFalse()
-        ->and($this->job->prepared)->toBeTrue();
+    expect($this->job->prepared)->toBeTrue();
+});
+
+it('records the stage timings on the turn it writes', function () {
+    $this->job->queuedAt = now()->subSeconds(3);
+
+    $this->job->start($this->repository);
+
+    $run = TaskRun::query()->sole();
+    expect($run->queue_wait_ms)->toBeGreaterThanOrEqual(3000)->toBeLessThan(10_000)
+        ->and($run->sandbox_create_ms)->toBeInt()->toBeGreaterThanOrEqual(0)
+        ->and($run->git_prepare_ms)->toBeInt()->toBeGreaterThanOrEqual(0);
 });
 
 it('releases when another turn runs on the thread', function () {
@@ -153,4 +167,45 @@ it('fails the task with the missing-account message when no account is usable', 
 
     expect($started)->toBeFalse()
         ->and($this->job->failure)->toBe('No Claude account is available. Ask an admin to add a Yak system account.');
+});
+
+it('marks each step of a first setup as it begins, with the branches it works on', function () {
+    $this->repository->update(['default_branch' => 'develop']);
+    $job = new class($this->task) extends StartingJob
+    {
+        public function start(Repository $repository): bool
+        {
+            return $this->startThreadTurn($repository, TaskRunKind::Initial, fn (Thread $thread): string => 'do the work', function (SandboxShell $shell, Thread $thread): void {
+                $thread->forceFill(['branch' => 'yak/fix-footer-links'])->save();
+            });
+        }
+    };
+    $job->withFakeQueueInteractions();
+
+    $job->start($this->repository);
+
+    $events = ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'setup')->orderBy('sequence')->pluck('payload')->all();
+    expect(array_map(fn (array $event): array => [$event['step'], $event['branch']], $events))->toBe([
+        ['sandbox', null],
+        ['checkout', 'develop'],
+        ['agent', 'yak/fix-footer-links'],
+    ]);
+    // Each step carries its own time to the millisecond, for setup lengths in tenths of a second.
+    expect($events[0]['at'])->toMatch('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2}$/');
+});
+
+it('has no checkout step in a workspace, which holds files without a remote', function () {
+    $this->repository->update(['is_workspace' => true]);
+
+    $this->job->start($this->repository);
+
+    expect(ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'setup')->orderBy('sequence')->pluck('payload')->pluck('step')->all())->toBe(['sandbox', 'agent']);
+});
+
+it('sends no setup steps for a thread that ran before', function () {
+    TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Completed]);
+
+    $this->job->start($this->repository);
+
+    expect(ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'setup')->count())->toBe(0);
 });

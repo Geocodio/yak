@@ -4,22 +4,16 @@ import { useState } from 'react';
 
 export function DangerZone({
     slug,
-    isActive,
     canDelete,
     deleteBlockedReason,
-    onToggleActive,
     onDelete,
     processing,
-    togglingActive = false,
 }: {
     slug: string;
-    isActive: boolean;
     canDelete: boolean;
     deleteBlockedReason: string | null;
-    onToggleActive: () => void;
     onDelete: () => void;
     processing: boolean;
-    togglingActive?: boolean;
 }) {
     const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -32,14 +26,9 @@ export function DangerZone({
                         {canDelete ? 'Permanently delete this repository. This action cannot be undone.' : deleteBlockedReason}
                     </div>
                 </div>
-                <div className="flex gap-2">
-                    <Button pending={togglingActive} onClick={onToggleActive}>
-                        {isActive ? 'Deactivate' : 'Activate'}
-                    </Button>
-                    <Button variant="destructive" disabled={!canDelete} icon={<Trash2 size={13} />} onClick={() => setConfirmOpen(true)} data-testid="delete-repository">
-                        Delete
-                    </Button>
-                </div>
+                <Button variant="destructive" disabled={!canDelete} icon={<Trash2 size={13} />} onClick={() => setConfirmOpen(true)} data-testid="delete-repository">
+                    Delete
+                </Button>
             </div>
             <ConfirmDialog
                 open={confirmOpen}

@@ -3,6 +3,7 @@
 use App\Ai\Agents\PullRequestTitleWriter;
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Enums\CoOwnerRequestStatus;
+use App\Exceptions\PullRequestHasNoChanges;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
@@ -36,7 +37,7 @@ beforeEach(function () {
  *
  * @param  array<string, mixed>  $compare
  */
-function fakePrOpening(array $compare = ['files' => []]): void
+function fakePrOpening(array $compare = ['files' => [['filename' => 'app/Widget.php']]]): void
 {
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'ghs_test', 'expires_at' => now()->addHour()->toIso8601String()]),
@@ -69,7 +70,7 @@ test('creates PR via GitHub API with installation token', function () {
             'html_url' => 'https://github.com/org/my-repo/pull/42',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -112,7 +113,7 @@ test('syncs the description of a PR it just opened', function () {
         'api.github.com/repos/*/pulls?*' => Http::response([]),
         'api.github.com/repos/*/pulls' => Http::response(['number' => 1, 'html_url' => 'https://github.com/org/my-repo/pull/1']),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
     $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/SYNC-1', 'source' => 'manual']);
 
@@ -135,7 +136,7 @@ test('uses cached installation token when not expired', function () {
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -185,7 +186,7 @@ test('requests new installation token when cached token is expired', function ()
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -225,7 +226,7 @@ test('caches installation token in database after request', function () {
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -271,7 +272,7 @@ test('PR title has no prefix for fix mode tasks', function () {
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -317,7 +318,7 @@ test('PR title uses the AI-written title when the writer is enabled', function (
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -366,7 +367,7 @@ test('PR title falls back to the truncated description when the writer fails', f
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -409,7 +410,7 @@ test('PR title has no prefix for research mode tasks', function () {
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -471,8 +472,18 @@ test('PR title has no prefix when a changed file is outside .yak or the files ca
 })->with([
     'mixed files' => [['files' => [['filename' => '.yak/config.yml'], ['filename' => 'app/A.php']]]],
     'compare fails' => [['status' => 500]],
-    'no files' => [['files' => []]],
 ]);
+
+test('no pull request opens for a branch that changes nothing', function () {
+    fakePrOpening(['files' => []]);
+
+    $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/EMPTY-1', 'source' => 'manual', 'description' => 'Tune the config', 'mode' => 'fix', 'attempts' => 1]);
+
+    expect(fn () => app()->call([new CreatePullRequestJob($task), 'handle']))->toThrow(PullRequestHasNoChanges::class);
+
+    Http::assertNotSent(fn ($request) => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls'));
+    expect($task->fresh()->pr_url)->toBeNull();
+});
 
 test('PR title truncation preserves multi-byte characters at the boundary', function () {
     Http::fake([
@@ -486,7 +497,7 @@ test('PR title truncation preserves multi-byte characters at the boundary', func
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -540,7 +551,7 @@ test('PR title truncates long descriptions', function () {
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -591,7 +602,7 @@ test('PR body opens with the header sentence and holds the result summary as its
             'html_url' => 'https://github.com/org/test-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -648,7 +659,7 @@ test('PR body names the automated trigger in the header sentence', function (arr
             'html_url' => 'https://github.com/org/test-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -724,7 +735,7 @@ test('PR body for a ci-failure task leaves out the outcome line', function () {
             'html_url' => 'https://github.com/org/test-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -761,7 +772,7 @@ test('PR body splits the agent summary into its description and a collapsed chan
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Repository::factory()->create([
@@ -809,7 +820,7 @@ test('PR body omits the Files changed section and Yak warning footer', function 
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Repository::factory()->create([
@@ -861,7 +872,7 @@ test('the pull request address is saved before the labels are added', function (
 
             return Http::response(['ok' => true]);
         },
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
     Process::fake(['git diff --name-only *' => Process::result('')]);
     Repository::factory()->create(['slug' => 'org/my-repo', 'path' => '/home/yak/repos/my-repo']);
@@ -885,7 +896,7 @@ test('PR body includes permanent screenshot URLs', function () {
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -946,7 +957,7 @@ test('PR body prefers the rendered walkthrough over raw webm when both exist', f
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -1006,7 +1017,7 @@ test('PR body shows the rendering placeholder when no rendered walkthrough exist
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -1061,7 +1072,7 @@ test('PR body leaves the walkthrough block empty when nothing was captured', fun
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -1111,7 +1122,7 @@ test('PR body keeps the rendering placeholder when a v3 capture is waiting on it
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -1171,7 +1182,7 @@ test('PR body links the walkthrough to the walkthrough player page, not a signed
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -1231,7 +1242,7 @@ test('applies yak label to every PR', function () {
             'html_url' => 'https://github.com/org/my-repo/pull/5',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -1272,7 +1283,7 @@ test('applies yak-large-change label when LOC exceeds threshold', function () {
             'html_url' => 'https://github.com/org/my-repo/pull/7',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -1314,7 +1325,7 @@ test('does not apply yak-large-change label for small changes', function () {
             'html_url' => 'https://github.com/org/my-repo/pull/8',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
 
     Process::fake([
@@ -1568,7 +1579,7 @@ test('PR body names who started the task and who is responsible', function () {
             'html_url' => 'https://github.com/org/test-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
     Process::fake(['git diff --name-only *' => Process::result('')]);
     Repository::factory()->create(['slug' => 'org/test-repo', 'path' => '/home/yak/repos/test-repo']);
@@ -1601,7 +1612,7 @@ test('PR body leaves out ownership lines that are unknown', function () {
             'html_url' => 'https://github.com/org/test-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
     Process::fake(['git diff --name-only *' => Process::result('')]);
     Repository::factory()->create(['slug' => 'org/test-repo', 'path' => '/home/yak/repos/test-repo']);
@@ -1629,7 +1640,7 @@ function pullRequestBodyForThread(Thread $thread): string
         'api.github.com/repos/*/pulls?*' => Http::response([]),
         'api.github.com/repos/*/pulls' => Http::response(['number' => 1, 'html_url' => 'https://github.com/org/test-repo/pull/1']),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
-        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
     ]);
     Process::fake(['git diff --name-only *' => Process::result('')]);
     Repository::factory()->create(['slug' => 'org/test-repo', 'path' => '/home/yak/repos/test-repo']);
@@ -1676,4 +1687,55 @@ test('PR body never repeats mentions and issue references from a thread title', 
     $body = pullRequestBodyForThread($thread);
 
     expect($body)->not->toContain('octocat')->not->toContain('#12');
+});
+
+/*
+|--------------------------------------------------------------------------
+| Comment on an existing PR after a follow-up
+|--------------------------------------------------------------------------
+*/
+
+function runFollowUpOnExistingPr(array $attributes): string
+{
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'ghs_test', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/repos/*/pulls?*' => Http::response([['number' => 7, 'html_url' => 'https://github.com/org/my-repo/pull/7', 'title' => 'Fix', 'head' => ['ref' => 'yak/ASK']]]),
+        'api.github.com/repos/*/issues/7/comments' => Http::response(['id' => 1], 201),
+        'api.github.com/repos/*/pulls/7' => Http::response(['number' => 7, 'html_url' => 'https://github.com/org/my-repo/pull/7', 'title' => 'Fix', 'body' => '', 'head' => ['ref' => 'yak/ASK']]),
+        'api.github.com/repos/*' => Http::response([]),
+    ]);
+    Process::fake();
+    Repository::factory()->create(['slug' => 'org/my-repo', 'path' => '/home/yak/repos/my-repo']);
+
+    $task = YakTask::factory()->awaitingCi()->create($attributes + [
+        'repo' => 'org/my-repo',
+        'branch_name' => 'yak/ASK',
+        'source' => 'github',
+        'attempts' => 1,
+    ]);
+
+    app()->call([new CreatePullRequestJob($task), 'handle']);
+
+    $comments = Http::recorded(fn ($request) => str_ends_with($request->url(), '/issues/7/comments'));
+    expect($comments)->toHaveCount(1);
+
+    return $comments->first()[0]['body'];
+}
+
+test('a follow-up that only answered posts the answer without a pushed-changes heading', function () {
+    $body = runFollowUpOnExistingPr(['pushed_nothing' => true, 'result_summary' => 'The timeout is set in config/api.php.']);
+
+    expect($body)->toBe('The timeout is set in config/api.php.');
+});
+
+test('a follow-up that only answered with no text says it made no changes', function () {
+    $body = runFollowUpOnExistingPr(['pushed_nothing' => true, 'result_summary' => null]);
+
+    expect($body)->toBe('Done. I made no changes.');
+});
+
+test('a follow-up that pushed keeps the pushed-changes heading', function () {
+    $body = runFollowUpOnExistingPr(['pushed_nothing' => false, 'result_summary' => 'Raised the timeout.']);
+
+    expect($body)->toBe("Yak pushed changes addressing your feedback:\n\nRaised the timeout.");
 });

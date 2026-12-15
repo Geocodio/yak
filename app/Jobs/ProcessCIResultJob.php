@@ -114,6 +114,13 @@ class ProcessCIResultJob implements ShouldQueue
         TaskContext::set($this->task);
 
         try {
+            // A merged or closed pull request takes no more commits, so CI on it has nothing left to fix.
+            if ($this->task->pr_url !== null && ! $this->task->prIsOpen()) {
+                TaskLogger::info($this->task, 'CI result for a merged or closed pull request ignored', ['passed' => $this->passed]);
+
+                return;
+            }
+
             // CI can report long after yak:timeout-ci has already given up on
             // the task, and GitHub fires one check_suite event per suite, so
             // the same branch can produce several of these. Acting on a task

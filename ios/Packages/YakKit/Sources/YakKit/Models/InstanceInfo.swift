@@ -14,4 +14,6 @@ public struct InstanceInfo: Decodable, Sendable, Equatable {
     public let name: String
     public let api: APIRange
     public let pairing: PairingWays
+    /// True when the server signs in the Mac app; absent on a server that does not know it.
+    public let macApp: Bool?
 }

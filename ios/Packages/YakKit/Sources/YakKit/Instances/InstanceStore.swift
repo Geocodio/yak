@@ -36,6 +36,12 @@ public enum InstanceStoreError: Error, Equatable, Sendable {
     case unknownInstance
 }
 
+/// An instance whose place another person took, recorded until everything kept under the old id is erased.
+public struct ReplacedInstance: Codable, Equatable, Sendable {
+    public let old: UUID
+    public let new: UUID
+}
+
 extension InstanceStore {
     /// Moves the stored list and the active instance id from `old` to `new` once. True when something moved.
     /// A list already in `new` wins and `old` is left as it is. A list in `old` that does not decode is left there.
@@ -61,6 +67,7 @@ extension InstanceStore {
 public actor InstanceStore {
     fileprivate static let instancesKey = "instances.v1"
     fileprivate static let activeKey = "instances.active"
+    private static let replacedKey = "instances.replaced"
 
     private let defaults: KeyValueStore
     private let tokens: TokenStore
@@ -70,6 +77,7 @@ public actor InstanceStore {
     /// True while the load filled tints that are not yet stored.
     private var hasUnstoredTints: Bool
     private var activeID: UUID?
+    private var replaced: [ReplacedInstance]
 
     public init(
         defaults: KeyValueStore, tokens: TokenStore, now: @escaping @Sendable () -> Date,
@@ -85,6 +93,15 @@ public actor InstanceStore {
         self.activeID = defaults.data(forKey: Self.activeKey)
             .flatMap { String(data: $0, encoding: .utf8) }
             .flatMap(UUID.init(uuidString:))
+        self.replaced = Self.loadReplaced(from: defaults)
+    }
+
+    private static func loadReplaced(from defaults: KeyValueStore) -> [ReplacedInstance] {
+        guard let data = defaults.data(forKey: replacedKey) else { return [] }
+        do { return try JSONDecoder().decode([ReplacedInstance].self, from: data) } catch {
+            logFailure("Stored replaced instances are unreadable: \(type(of: error))")
+            return []
+        }
     }
 
     /// An unreadable list is treated as empty: the person pairs again instead of the app crashing.
@@ -146,8 +163,18 @@ public actor InstanceStore {
     }
 
     /// An entry with the same URL is replaced in place, so there is never a duplicate row.
+    /// With `separatesPeople`, an entry of the same address that belongs to another person (or to nobody known) is
+    /// replaced by a new instance with a new id, and the old entry and its token go in the same step, which also
+    /// records the old id for `replacedInstances`. The id keys every draft, waiting task and cache, so the new person
+    /// starts with none of them.
     @discardableResult
-    public func add(url: URL, name: String, userName: String, token: String, id: UUID? = nil) throws -> Instance {
+    public func add(
+        url: URL, name: String, userName: String, token: String, id: UUID? = nil, userID: String? = nil,
+        separatesPeople: Bool = false
+    ) throws -> Instance {
+        if separatesPeople, let old = instances.first(where: { $0.url == url }), old.userID != userID || userID == nil {
+            return try replace(old, url: url, name: name, userName: userName, token: token, id: id, userID: userID)
+        }
         let existingIndex = instances.firstIndex { $0.url == url }
         var instance =
             existingIndex.map { instances[$0] }
@@ -155,6 +182,7 @@ public actor InstanceStore {
         instance.name = name
         instance.userName = userName
         instance.lastUsedAt = now()
+        if let userID { instance.userID = userID }
         try tokens.setToken(token, for: instance.id)
         if let existingIndex {
             instances[existingIndex] = instance
@@ -167,12 +195,64 @@ public actor InstanceStore {
         return instance
     }
 
+    private func replace(
+        _ old: Instance, url: URL, name: String, userName: String, token: String, id: UUID?, userID: String?
+    ) throws -> Instance {
+        let instance = Instance(
+            id: id ?? UUID(), url: url, name: name, userName: userName, lastUsedAt: now(), tint: old.tint,
+            userID: userID)
+        try tokens.setToken(token, for: instance.id)
+        do { try tokens.removeToken(for: old.id) } catch {
+            do { try tokens.removeToken(for: instance.id) } catch {
+                logFailure("Token of a sign-in that was not stored stays in the Keychain: \(type(of: error))")
+            }
+            throw error
+        }
+        instances.removeAll { $0.id == old.id }
+        instances.append(instance)
+        activeID = instance.id
+        // Before the list: a stop in between leaves a record of an id that is still in the list, which is dropped.
+        replaced.append(ReplacedInstance(old: old.id, new: instance.id))
+        persistReplaced()
+        try persist()
+        return instance
+    }
+
+    /// The replaced instances whose data is still to be erased, oldest first. An id that is in the list is never among
+    /// them, and its record is dropped. Empty while the stored list is missing or does not decode, because then
+    /// nothing tells which ids are in use; the records stay.
+    public func replacedInstances() -> [ReplacedInstance] {
+        guard let data = defaults.data(forKey: Self.instancesKey),
+            let stored = try? JSONDecoder().decode([Instance].self, from: data)
+        else { return [] }
+        let present = Set(stored.map(\.id))
+        if replaced.contains(where: { present.contains($0.old) }) {
+            replaced.removeAll { present.contains($0.old) }
+            persistReplaced()
+        }
+        return replaced
+    }
+
+    /// Call when everything kept under the old id is erased.
+    public func forgetReplaced(_ old: UUID) {
+        replaced.removeAll { $0.old == old }
+        persistReplaced()
+    }
+
+    private func persistReplaced() {
+        do {
+            defaults.set(replaced.isEmpty ? nil : try JSONEncoder().encode(replaced), forKey: Self.replacedKey)
+        } catch { logFailure("Replaced instances not stored: \(type(of: error))") }
+    }
+
+    /// Stores what `me` says. The person is filled in when not known yet and never changed: only a sign-in does that.
     public func update(_ instance: UUID, from me: Me) throws {
         guard let index = instances.firstIndex(where: { $0.id == instance }) else {
             throw InstanceStoreError.unknownInstance
         }
         instances[index].name = me.instance.name
         instances[index].userName = me.user.name
+        if instances[index].userID == nil { instances[index].userID = me.user.id.value }
         instances[index].needsYouCount = me.needsYouCount
         let push = PushAvailability.make(me.push, build: build)
         instances[index].push = push
@@ -212,6 +292,18 @@ public actor InstanceStore {
             throw InstanceStoreError.unknownInstance
         }
         try tokens.removeToken(for: instance)
+    }
+
+    /// Removes the token only while the stored one is the token the revoked request carried, in one step on the
+    /// store, so a sign-in that is being stored cannot be deleted by the answer to the old one. No stored token and a
+    /// token that cannot be read count as revoked. False when a different token is stored.
+    public func markRevoked(_ instance: UUID, ifTokenIs token: String) throws -> Bool {
+        guard instances.contains(where: { $0.id == instance }) else {
+            throw InstanceStoreError.unknownInstance
+        }
+        if let stored = (try? tokens.token(for: instance)) ?? nil, !stored.isEmpty, stored != token { return false }
+        try tokens.removeToken(for: instance)
+        return true
     }
 
     public func remove(_ instance: UUID) throws {

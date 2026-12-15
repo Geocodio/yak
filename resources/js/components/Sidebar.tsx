@@ -8,6 +8,7 @@ import {
     Code2,
     DollarSign,
     ExternalLink,
+    Gauge,
     Eye,
     Heart,
     Inbox,
@@ -21,7 +22,7 @@ import {
     Zap,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
-import { analytics, channels, costs, deployments, health, logout, observations, prReviews, prompts, repos, skills, system } from '@/routes';
+import { analytics, channels, costs, deployments, health, logout, observations, prReviews, prompts, repos, skills, system, usage } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
 import { index as connectionsIndex } from '@/routes/connections';
 import { edit as profileEdit } from '@/routes/profile';
@@ -44,6 +45,7 @@ export const NAV_ITEMS: NavItem[] = [
     { label: 'PR reviews', icon: MessageSquare, url: prReviews.url() },
     { label: 'Prompts', icon: Type, url: prompts.url() },
     { label: 'Costs', icon: DollarSign, url: costs.url() },
+    { label: 'Usage', icon: Gauge, url: usage.url() },
     { label: 'Analytics', icon: BarChart3, url: analytics.url() },
     { label: 'Skills', icon: Puzzle, url: skills.url() },
     { label: 'Connections', icon: Server, url: connectionsIndex.url() },

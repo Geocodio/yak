@@ -8,6 +8,8 @@ import OpenQuestionsController from './OpenQuestionsController'
 import ThreadDecisionController from './ThreadDecisionController'
 import ThreadStepLimitController from './ThreadStepLimitController'
 import ThreadConnectionRequestController from './ThreadConnectionRequestController'
+import ThreadApiRequestController from './ThreadApiRequestController'
+import ThreadApiResponseController from './ThreadApiResponseController'
 import ThreadPlanController from './ThreadPlanController'
 import Stack from './Stack'
 import ThreadChecklistController from './ThreadChecklistController'
@@ -24,6 +26,7 @@ import RestoreRetryController from './RestoreRetryController'
 import ThreadLogController from './ThreadLogController'
 import NewThreadController from './NewThreadController'
 import StoreThreadController from './StoreThreadController'
+import SandboxWarmupController from './SandboxWarmupController'
 import ThreadListController from './ThreadListController'
 import ThreadSeenController from './ThreadSeenController'
 import ThreadStarController from './ThreadStarController'
@@ -63,6 +66,8 @@ const Threads = {
     ThreadDecisionController: Object.assign(ThreadDecisionController, ThreadDecisionController),
     ThreadStepLimitController: Object.assign(ThreadStepLimitController, ThreadStepLimitController),
     ThreadConnectionRequestController: Object.assign(ThreadConnectionRequestController, ThreadConnectionRequestController),
+    ThreadApiRequestController: Object.assign(ThreadApiRequestController, ThreadApiRequestController),
+    ThreadApiResponseController: Object.assign(ThreadApiResponseController, ThreadApiResponseController),
     ThreadPlanController: Object.assign(ThreadPlanController, ThreadPlanController),
     Stack: Object.assign(Stack, Stack),
     ThreadChecklistController: Object.assign(ThreadChecklistController, ThreadChecklistController),
@@ -79,6 +84,7 @@ const Threads = {
     ThreadLogController: Object.assign(ThreadLogController, ThreadLogController),
     NewThreadController: Object.assign(NewThreadController, NewThreadController),
     StoreThreadController: Object.assign(StoreThreadController, StoreThreadController),
+    SandboxWarmupController: Object.assign(SandboxWarmupController, SandboxWarmupController),
     ThreadListController: Object.assign(ThreadListController, ThreadListController),
     ThreadSeenController: Object.assign(ThreadSeenController, ThreadSeenController),
     ThreadStarController: Object.assign(ThreadStarController, ThreadStarController),

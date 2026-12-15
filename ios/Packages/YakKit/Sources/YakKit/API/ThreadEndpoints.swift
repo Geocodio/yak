@@ -8,10 +8,13 @@ private struct StartThreadBody: Encodable, Sendable {
     let claudeAccountId: Int?
     let model: String?
     let effort: EffortLevel?
+    let pullRequest: Int?
+    let branch: String?
     let sendKey: String
 
     enum CodingKeys: String, CodingKey {
-        case repo, mode, description, repositories, model, effort
+        case repo, mode, description, repositories, model, effort, branch
+        case pullRequest = "pull_request"
         case claudeAccountId = "claude_account_id"
         case sendKey = "send_key"
     }
@@ -103,6 +106,15 @@ extension Endpoint where Response == NewThreadOptions {
     }
 }
 
+extension Endpoint where Response == OpenWorkList {
+    /// Open pull requests and branches of a repository. `number` looks one pull request up by its number.
+    public static func openWork(repo: String, search: String, number: Int?) -> Endpoint<OpenWorkList> {
+        var query = [URLQueryItem(name: "repo", value: repo), URLQueryItem(name: "search", value: search)]
+        if let number { query.append(URLQueryItem(name: "number", value: String(number))) }
+        return Endpoint(method: .get, path: "threads/new/existing-work", query: query)
+    }
+}
+
 extension Endpoint where Response == ThreadCreated {
     public static func startThread(
         _ draft: NewThreadDraft, description: String, sendKey: UUID, attachments: [MultipartBody.Part],
@@ -112,6 +124,7 @@ extension Endpoint where Response == ThreadCreated {
             let body = StartThreadBody(
                 repo: draft.repo, mode: draft.mode, description: description, repositories: draft.repositories,
                 claudeAccountId: draft.claudeAccountId, model: draft.model, effort: draft.effort,
+                pullRequest: draft.pullRequest, branch: draft.pullRequest == nil ? draft.branch : nil,
                 sendKey: sendKey.uuidString)
             return Endpoint(method: .post, path: "threads", body: body)
         }
@@ -129,6 +142,11 @@ extension Endpoint where Response == ThreadCreated {
         }
         if let model = draft.model { parts.append(.field(name: "model", value: model)) }
         if let effort = draft.effort { parts.append(.field(name: "effort", value: effort.rawValue)) }
+        if let pullRequest = draft.pullRequest {
+            parts.append(.field(name: "pull_request", value: String(pullRequest)))
+        } else if let branch = draft.branch {
+            parts.append(.field(name: "branch", value: branch))
+        }
         parts.append(.field(name: "send_key", value: sendKey.uuidString))
         parts += attachmentParts(attachments, references: references)
         return Endpoint(

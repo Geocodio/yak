@@ -1,5 +1,6 @@
 <?php
 
+use App\Ai\Agents\YakRequestIntent;
 use App\Channels\GitHub\AppService;
 use App\Jobs\FlushFollowUpBatchJob;
 use App\Jobs\RunFollowUpJob;
@@ -11,7 +12,10 @@ use App\Services\ClarificationMessage;
 use App\Services\FollowUpTaskFactory;
 use Illuminate\Support\Facades\Queue;
 
-beforeEach(fn () => config()->set('yak.channels.github.installation_id', 4242));
+beforeEach(function () {
+    config()->set('yak.channels.github.installation_id', 4242);
+    YakRequestIntent::fake(['change']);
+});
 
 test('flushes buffered comments into one follow-up and clears the buffer', function () {
     Queue::fake();

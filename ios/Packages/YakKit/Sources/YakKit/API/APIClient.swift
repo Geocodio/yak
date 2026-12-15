@@ -159,7 +159,7 @@ public actor APIClient {
             throw .appTooOld(minimum: minimum)
         }
         if status == 401 { throw .unauthorized(code: error.code) }
-        if status == 429 {
+        if status == 429 || status >= 500 {
             let seconds = response.value(forHTTPHeaderField: "Retry-After").flatMap {
                 Int($0.trimmingCharacters(in: .whitespaces))
             }

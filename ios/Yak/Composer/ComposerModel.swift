@@ -398,7 +398,7 @@ final class ComposerModel {
         let taken: OutboxItem
         switch await backend.takeOutboxItem(item.id) {
         case .taken(let found): taken = found
-        case .unavailable:
+        case .unavailable, .mayHaveStarted:
             problem = String(localized: "composer.problem.notEditable")
             refusalCount += 1
             return false
