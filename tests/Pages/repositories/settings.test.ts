@@ -420,3 +420,12 @@ test.describe('the Sentry alerts and policy of a repository', () => {
         await expect(page.getByText('When to start a thread')).toBeVisible();
     });
 });
+
+test('shows a member the settings read-only', async ({ yak, page }) => {
+    await yak.open(general, (props) => {
+        (props.header as { canEdit: boolean }).canEdit = false;
+    });
+
+    await expect(page.getByTestId('settings-read-only')).toBeVisible();
+    await expect(page.getByTestId('repository-name')).toBeDisabled();
+});

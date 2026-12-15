@@ -8,7 +8,7 @@
                 "name": "Jane Cooper",
                 "email": "jane@example.com",
                 "initials": "JC",
-                "isAdmin": false
+                "isAdmin": true
             }
         },
         "flash": {
@@ -143,7 +143,7 @@
             "isPublic": false,
             "isVisibilityUnknown": false,
             "isActive": true,
-            "canEdit": false,
+            "canEdit": true,
             "prReviewEnabled": true,
             "deploymentsEnabled": false,
             "approval": {

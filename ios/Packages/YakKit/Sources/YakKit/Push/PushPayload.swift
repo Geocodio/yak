@@ -180,8 +180,9 @@ public enum PushDestination: Equatable, Sendable {
     /// one repository (`/repos/<slug>/edit`, the slug being one segment or `owner/name`).
     private static func isRepositoryPath(_ path: String) -> Bool {
         guard path.count <= 300 else { return false }
+        let segment = "[A-Za-z0-9_][A-Za-z0-9._-]*"
         return path.range(of: #"^/repos/create(\?[A-Za-z0-9%._=&-]*)?$"#, options: .regularExpression) != nil
-            || path.range(of: #"^/repos/[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?/edit$"#, options: .regularExpression) != nil
+            || path.range(of: "^/repos/\(segment)(/\(segment))?/edit$", options: .regularExpression) != nil
     }
 
     private static func safeURL(path: String, on instance: Instance) -> URL? {

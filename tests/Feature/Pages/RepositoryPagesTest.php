@@ -28,7 +28,7 @@ use Tests\Support\SavedPage;
  */
 beforeEach(function (): void {
     SavedPage::start();
-    $this->jane = User::factory()->create(['name' => 'Jane Cooper', 'email' => 'jane@example.com']);
+    $this->jane = User::factory()->admin()->create(['name' => 'Jane Cooper', 'email' => 'jane@example.com']);
     $this->actingAs($this->jane);
     $this->repository = Repository::factory()->create(['slug' => 'acme/site', 'name' => 'Site', 'ci_system' => 'github_actions', 'sandbox_snapshot' => 'acme-site-v1', 'sandbox_base_version' => 6, 'test_command' => 'make test']);
     fakeYakFiles([]);

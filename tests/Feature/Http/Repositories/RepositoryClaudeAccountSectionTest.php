@@ -48,6 +48,8 @@ it('never exposes another person account or a secret', function () {
 });
 
 it('does not render the section on the add page', function () {
+    $this->actingAs(User::factory()->admin()->create());
+
     $this->get(route('repos.create'))
         ->assertInertia(fn (Assert $page) => $page->missing('claudeAccounts'));
 });

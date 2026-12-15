@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Bus;
 it('adds a repository, lands on General, and saves a change with the save bar', function () {
     Bus::fake();
     fakeYakFiles([]);
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->admin()->create());
 
     $page = visit('/repos/create')
         ->assertSee('After saving, Yak runs a setup task.')
