@@ -104,6 +104,9 @@ public struct Me: Decodable, Sendable, Equatable {
     public let instance: InstanceDescription
     public let needsYouCount: Int
     public let realtime: Realtime?
+    /// This Mac's own private channel, `private-desktop.{deviceId}`; nil for a phone, on an older server, or
+    /// when realtime is not configured.
+    public let desktopChannel: String?
     public let terminal: Terminal
     public let attachments: AttachmentLimits
     public let push: PushState

@@ -46,6 +46,106 @@ private func eventJSON(sequence: Int) throws -> String {
     return String(decoding: try JSONSerialization.data(withJSONObject: event), as: UTF8.self)
 }
 
+private let desktopChannel = "private-desktop.12"
+
+private func desktopFrame(_ event: String, _ data: String) -> String {
+    let escaped = data.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+    return #"{"event":"\#(event)","channel":"\#(desktopChannel)","data":"\#(escaped)"}"#
+}
+
+@Suite struct PersonChannelTests {
+    @Test func subscribesWithTheSignedFrameAndDecodesBothEvents() async throws {
+        let server = FakeWebSocketServer()
+        let calls = AuthCallRecorder()
+        let realtime = makeRealtime(server: server, clock: ManualClock(), authorizer: recordingAuthorizer(calls))
+        let messages = StreamRecorder(await realtime.subscribe(personChannel: desktopChannel))
+        await realtime.start()
+        let connection = await server.waitForConnection(0)
+        await connection.serverSends(Frames.established(socketID: "1.1", activityTimeout: 30))
+        await connection.waitForSent(1)
+        #expect(await calls.values == [AuthCall(socketID: "1.1", channel: desktopChannel)])
+        let sentText = try #require(await connection.sent.first)
+        let sent = try #require(PusherFrame.decode(sentText))
+        #expect(sent.event == "pusher:subscribe")
+        #expect(sent.data?.contains(#""channel":"\#(desktopChannel)""#) == true)
+        #expect(sent.data?.contains(#""auth":"reverb-key:1.1""#) == true)
+        await connection.serverSends(Frames.subscribed(desktopChannel))
+        _ = try await messages.next { $0 == .subscribed }
+        let payload = String(decoding: try Fixtures.data("desktop-notification"), as: UTF8.self)
+        await connection.serverSends(desktopFrame("desktop.notification", payload))
+        await connection.serverSends(desktopFrame("needs-you.changed", "{}"))
+        let notification = try await messages.next {
+            if case .notification = $0 { return true } else { return false }
+        }
+        guard case .notification(let value) = notification else { return }
+        #expect(value.title == "Plain team thread" && value.kind == "thread" && value.needsYouCount == 0)
+        _ = try await messages.next { $0 == .needsYouChanged }
+        await realtime.stop()
+    }
+
+    @Test func aReconnectSubscribesAgainAndAnnouncesLiveThenSubscribed() async throws {
+        let server = FakeWebSocketServer()
+        let clock = ManualClock()
+        let calls = AuthCallRecorder()
+        let realtime = makeRealtime(server: server, clock: clock, authorizer: recordingAuthorizer(calls))
+        let messages = StreamRecorder(await realtime.subscribe(personChannel: desktopChannel))
+        await realtime.start()
+        let first = await server.waitForConnection(0)
+        await first.serverSends(Frames.established(socketID: "1.1", activityTimeout: 30))
+        await first.waitForSent(1)
+        await first.serverSends(Frames.subscribed(desktopChannel))
+        _ = try await messages.next { $0 == .subscribed }
+        await first.drop()
+        await clock.waitForSleeper(endingAt: .seconds(1))
+        await clock.advance(by: .seconds(1))
+        let second = await server.waitForConnection(1)
+        await second.serverSends(Frames.established(socketID: "2.2", activityTimeout: 30))
+        await second.waitForSent(1)
+        await second.serverSends(Frames.subscribed(desktopChannel))
+        _ = try await messages.next { $0 == .connection(.live) }
+        _ = try await messages.next { $0 == .subscribed }
+        #expect(await messages.values.filter { $0 == .subscribed }.count == 2)
+        #expect(await calls.values.last == AuthCall(socketID: "2.2", channel: desktopChannel))
+        await realtime.stop()
+    }
+
+    @Test func anAuthorizationFailureYieldsSubscriptionFailed() async throws {
+        let server = FakeWebSocketServer()
+        let failure = APIFailure.server(APIError(status: 403, code: "forbidden", message: "No.", details: [:]))
+        let realtime = makeRealtime(
+            server: server, clock: ManualClock(), authorizer: { _, _ throws(APIFailure) in throw failure })
+        let messages = StreamRecorder(await realtime.subscribe(personChannel: desktopChannel))
+        await realtime.start()
+        let connection = await server.waitForConnection(0)
+        await connection.serverSends(Frames.established(socketID: "1.1", activityTimeout: 30))
+        _ = try await messages.next { $0 == .subscriptionFailed(failure) }
+        await realtime.stop()
+    }
+
+    @Test func anUnknownEventIsIgnoredAndSuspendLeavesTheChannel() async throws {
+        let server = FakeWebSocketServer()
+        let realtime = makeRealtime(
+            server: server, clock: ManualClock(), authorizer: recordingAuthorizer(AuthCallRecorder()))
+        let messages = StreamRecorder(await realtime.subscribe(personChannel: desktopChannel))
+        await realtime.start()
+        let connection = await server.waitForConnection(0)
+        await connection.serverSends(Frames.established(socketID: "1.1", activityTimeout: 30))
+        await connection.waitForSent(1)
+        await connection.serverSends(desktopFrame("desktop.something-new", "{}"))
+        await connection.serverSends(Frames.subscribed(desktopChannel))
+        _ = try await messages.next { $0 == .subscribed }
+        #expect(
+            await messages.values == [
+                .connection(.offline), .connection(.reconnecting), .connection(.live), .subscribed,
+            ])
+        await realtime.suspend()
+        let leaveText = try #require(await connection.sent.last)
+        let leave = try #require(PusherFrame.decode(leaveText))
+        #expect(leave.event == "pusher:unsubscribe" && leave.data?.contains(desktopChannel) == true)
+        await realtime.stop()
+    }
+}
+
 @Suite struct PusherChannelTests {
     @Test func aReconnectAuthorizesAgainWithTheNewSocketID() async throws {
         let server = FakeWebSocketServer()

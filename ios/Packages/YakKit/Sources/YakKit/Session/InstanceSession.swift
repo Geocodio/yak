@@ -329,6 +329,13 @@ public actor InstanceSession {
         if !isCurrent(run) { await abandon(newRealtime) }
     }
 
+    /// This Mac's desktop channel, subscribed on the session's realtime connection. Nil until `me` has
+    /// answered, for a phone, and when realtime is not configured. The stream ends when the session stops.
+    public func desktopEvents() async -> AsyncStream<PersonChannelMessage>? {
+        guard let name = currentMe?.desktopChannel, let realtime else { return nil }
+        return await realtime.subscribe(personChannel: name)
+    }
+
     /// False once a stop, a start or an ending (a revoke included) has replaced the run.
     private func isCurrent(_ run: Int) -> Bool { runID == run && !hasEnded }
 

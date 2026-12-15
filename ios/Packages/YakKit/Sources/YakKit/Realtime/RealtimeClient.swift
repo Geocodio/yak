@@ -18,6 +18,18 @@ public enum ThreadChannelMessage: Equatable, Sendable {
     case pointer(sequence: Int)
 }
 
+/// What the per-person channel delivers.
+public enum PersonChannelMessage: Equatable, Sendable {
+    /// Every state change, current state first.
+    case connection(ConnectionState)
+    /// The channel is subscribed on a new socket; the app catches up on what it missed.
+    case subscribed
+    /// Authorization or subscription was refused; nil when the server's `pusher:subscription_error` said so.
+    case subscriptionFailed(APIFailure?)
+    case notification(DesktopNotification)
+    case needsYouChanged
+}
+
 public typealias ChannelAuthorizer =
     @Sendable (_ socketID: String, _ channelName: String) async throws(APIFailure) -> ChannelAuthorization
 
@@ -54,6 +66,14 @@ public actor RealtimeClient {
     private var threadInFlight: String?
     private var subscribeTask: Task<Void, Never>?
     private var isSuspended = false
+    private var person: PersonSubscription?
+    private var personTask: Task<Void, Never>?
+
+    private struct PersonSubscription {
+        let name: String
+        let continuation: AsyncStream<PersonChannelMessage>.Continuation
+        var hasAnnounced = false
+    }
 
     private struct ThreadSubscription {
         let continuation: AsyncStream<ThreadChannelMessage>.Continuation
@@ -86,12 +106,16 @@ public actor RealtimeClient {
         let finished = subscriptions.values
         subscriptions = [:]
         for subscription in finished { subscription.continuation.finish() }
+        person?.continuation.finish()
+        person = nil
         await closeConnection()
     }
 
     private func closeConnection() async {
         subscribeTask?.cancel()
         subscribeTask = nil
+        personTask?.cancel()
+        personTask = nil
         pendingThreads = []
         threadInFlight = nil
         let task = runTask
@@ -140,6 +164,80 @@ public actor RealtimeClient {
         guard stateBroadcast.value != state else { return }
         stateBroadcast.send(state)
         for subscription in subscriptions.values { subscription.continuation.yield(.connection(state)) }
+        person?.continuation.yield(.connection(state))
+    }
+
+    // MARK: - Person channel
+
+    /// One stream per call; a second call ends the first stream. The channel is subscribed again after
+    /// every reconnect and left on `suspend()` and `stop()`.
+    public func subscribe(personChannel name: String) -> AsyncStream<PersonChannelMessage> {
+        let (stream, continuation) = AsyncStream<PersonChannelMessage>.makeStream(bufferingPolicy: .unbounded)
+        person?.continuation.finish()
+        person = PersonSubscription(name: name, continuation: continuation)
+        continuation.yield(.connection(stateBroadcast.value))
+        if let socketID = currentSocketID { startPersonSubscription(socketID: socketID) }
+        return stream
+    }
+
+    public func unsubscribe(personChannel name: String) async {
+        guard let subscription = person, subscription.name == name else { return }
+        person = nil
+        personTask?.cancel()
+        personTask = nil
+        await sendUnsubscribe(channels: [name])
+        subscription.continuation.finish()
+    }
+
+    private func startPersonSubscription(socketID: String) {
+        personTask?.cancel()
+        personTask = Task { await self.subscribePersonChannel(socketID: socketID) }
+    }
+
+    private func subscribePersonChannel(socketID: String) async {
+        guard let name = person?.name else { return }
+        let authorization: ChannelAuthorization
+        do throws(APIFailure) {
+            authorization = try await authorizer(socketID, name)
+        } catch {
+            guard currentSocketID == socketID, !Task.isCancelled else { return }
+            person?.continuation.yield(.subscriptionFailed(error))
+            return
+        }
+        guard currentSocketID == socketID, !Task.isCancelled, person?.name == name, let connection else { return }
+        var data = ["auth": authorization.auth, "channel": name]
+        if let channelData = authorization.channelData { data["channel_data"] = channelData }
+        guard let payload = json(data) else {
+            person?.continuation.yield(.subscriptionFailed(nil))
+            return
+        }
+        do {
+            try await connection.send(PusherFrame(event: "pusher:subscribe", data: payload).encoded())
+        } catch {
+            log("person subscribe send failed: \(type(of: error))")
+        }
+    }
+
+    private func handlePersonFrame(_ frame: PusherFrame) {
+        guard var subscription = person else { return }
+        switch frame.event {
+        case "pusher_internal:subscription_succeeded":
+            guard !subscription.hasAnnounced else { return }
+            subscription.hasAnnounced = true
+            person = subscription
+            subscription.continuation.yield(.subscribed)
+        case "pusher:subscription_error":
+            subscription.continuation.yield(.subscriptionFailed(nil))
+        case "desktop.notification":
+            guard let notification = frame.data?.data(using: .utf8).flatMap(DesktopNotification.decode) else {
+                return log("dropped a desktop notification that does not decode")
+            }
+            subscription.continuation.yield(.notification(notification))
+        case "needs-you.changed":
+            subscription.continuation.yield(.needsYouChanged)
+        default:
+            break
+        }
     }
 
     // MARK: - Thread channels
@@ -177,6 +275,7 @@ public actor RealtimeClient {
     public func suspend() async {
         isSuspended = true
         await sendUnsubscribe(for: Array(subscriptions.keys))
+        if let name = person?.name { await sendUnsubscribe(channels: [name]) }
         await closeConnection()
     }
 
@@ -187,13 +286,15 @@ public actor RealtimeClient {
     }
 
     private func sendUnsubscribe(for threads: [String]) async {
+        await sendUnsubscribe(channels: threads.flatMap(Self.channelNames(for:)))
+    }
+
+    private func sendUnsubscribe(channels: [String]) async {
         guard currentSocketID != nil, let connection else { return }
-        for thread in threads {
-            for name in Self.channelNames(for: thread) {
-                guard let data = json(["channel": name]) else { continue }
-                let frame = PusherFrame(event: "pusher:unsubscribe", data: data).encoded()
-                do { try await connection.send(frame) } catch { log("unsubscribe send failed: \(type(of: error))") }
-            }
+        for name in channels {
+            guard let data = json(["channel": name]) else { continue }
+            let frame = PusherFrame(event: "pusher:unsubscribe", data: data).encoded()
+            do { try await connection.send(frame) } catch { log("unsubscribe send failed: \(type(of: error))") }
         }
     }
 
@@ -258,6 +359,7 @@ public actor RealtimeClient {
     }
 
     private func handleChannelFrame(_ frame: PusherFrame) {
+        if let channel = frame.channel, channel == person?.name { return handlePersonFrame(frame) }
         guard let channel = frame.channel, let thread = Self.thread(forChannel: channel),
             var subscription = subscriptions[thread]
         else { return }
@@ -399,6 +501,8 @@ public actor RealtimeClient {
             pendingThreads = []
             threadInFlight = nil
             enqueue(subscriptions.keys.sorted(), socketID: socketID)
+            person?.hasAnnounced = false
+            if person != nil { startPersonSubscription(socketID: socketID) }
             activityTimeout = .seconds(min(established.activityTimeout, 30))
             attempt = 0
             if hasNetwork { publish(.live) }
