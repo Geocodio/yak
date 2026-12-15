@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
+use App\Models\ActionRun;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\ThreadDraft;
@@ -32,6 +33,17 @@ final class ThreadComposerData
         ThreadBlockReason::RepositoryBecamePublic,
     ];
 
+    /** A close that is saving the work and stopping the sandbox pauses the composer until it finishes or fails. */
+    private static function isClosing(Thread $thread): bool
+    {
+        return ActionRun::query()
+            ->where('subject_type', $thread->getMorphClass())
+            ->where('subject_id', $thread->id)
+            ->where('kind', 'thread.close')
+            ->where('status', 'pending')
+            ->exists();
+    }
+
     /**
      * @return array{state: 'idle'|'working'|'stopped'|'disabled_closed'|'legacy'|'disabled_computer'|'disabled_blocked'|'readonly', model: ?string, effort: ?string, models: list<array{family: string, latest: array{value: string, label: string, description: string, efforts: list<string>}, older: list<array{value: string, label: string, efforts: list<string>}>}>, accountName: ?string, nextAttachmentNumber: int, context: ?array{tokens: int, input: int, cacheRead: int, cacheCreation: int}, contextWindows: array<string, int>, turn: ?array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int}, draft: string}
      */
@@ -40,7 +52,7 @@ final class ThreadComposerData
         $state = match (true) {
             ! app(ThreadAccess::class)->canDrive($viewer, $thread) => 'readonly',
             $thread->is_legacy && ! $thread->isOpen() => 'legacy',
-            ! $thread->isOpen() => 'disabled_closed',
+            ! $thread->isOpen(), self::isClosing($thread) => 'disabled_closed',
             $thread->owner_side === ThreadOwnerSide::Device => 'disabled_computer',
             in_array($thread->blocked_reason, self::DISABLING_BLOCKS, true) => 'disabled_blocked',
             ThreadTurns::activeTurn($thread) !== null => 'working',

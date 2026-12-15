@@ -229,12 +229,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +236,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -524,10 +524,11 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "rc25xgh4": "message-bc95a1ab-2553-3190-b9c1-2661a9aea85d"
+            "1ez8sjpf": "message-bc95a1ab-2553-3190-b9c1-2661a9aea85d"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -571,7 +572,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "1d2ed8ac826279e61cb881b81b959500",
     "sharedProps": [
         "errors",
         "auth",

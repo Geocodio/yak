@@ -1,12 +1,17 @@
-import { usePoll } from '@inertiajs/react';
+import { router, usePoll } from '@inertiajs/react';
 import { Button } from '@geocodio/console-ui';
 import { Check, CheckCircle2, ChevronDown, ChevronRight, CircleAlert, Clock, ExternalLink, MinusCircle, RefreshCw, Sparkles, TriangleAlert, Wrench, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { FetchedSection } from '@/components/async/FetchedSection';
+import { JobFailure } from '@/components/async/JobFailure';
+import { PendingAction } from '@/components/async/PendingAction';
+import { RUN_KIND, useRunOutcome, useThreadRun } from '@/components/threads/actions/threadActionRuns';
 import { cardDraftKey, useCardDraft } from '@/components/threads/cards/useCardDraft';
 import { formatSeconds } from '@/lib/formatSeconds';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { retry } from '@/routes/threads';
-import { rerun } from '@/routes/threads/ci';
+import { refresh, rerun } from '@/routes/threads/ci';
+import type { Fetched } from '@/types/async';
 import type { ThreadActions, ThreadCiCheck, ThreadCiChecks } from '@/types/threads';
 
 /** `1m 14s`, `42s` or `1h 5m` for a number of seconds, ticking to the second. */
@@ -128,8 +133,8 @@ function useRunningChecksCollapsed(): [boolean, () => void] {
     return [isCollapsed, toggle];
 }
 
-function RunningCard({ ciChecks }: { ciChecks: ThreadCiChecks }) {
-    const now = useNow(true);
+function RunningCard({ ciChecks, isUnreachable = false }: { ciChecks: ThreadCiChecks; isUnreachable?: boolean }) {
+    const now = useNow(!isUnreachable);
     const [isCollapsed, toggleCollapsed] = useRunningChecksCollapsed();
     const running = ciChecks.checks.filter((check) => check.status === 'running');
     const { counts } = ciChecks;
@@ -138,7 +143,7 @@ function RunningCard({ ciChecks }: { ciChecks: ThreadCiChecks }) {
     const link = checksUrl(ciChecks);
 
     return (
-        <section className="overflow-hidden rounded-card border border-border bg-panel" aria-labelledby="ci-title" data-testid="card-ci-checks" data-state="running">
+        <section className={`overflow-hidden rounded-card border border-border bg-panel${isUnreachable ? ' opacity-70 grayscale' : ''}`} data-unreachable={isUnreachable} aria-labelledby="ci-title" data-testid="card-ci-checks" data-state="running">
             <div className="relative">
                 <h2 className="text-[14px]">
                     <button type="button" className="group flex w-full flex-col text-left transition-colors hover:bg-panel-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" aria-expanded={!isCollapsed} aria-controls="ci-checks-list" onClick={toggleCollapsed} data-testid="ci-checks-toggle">
@@ -174,7 +179,13 @@ function RunningCard({ ciChecks }: { ciChecks: ThreadCiChecks }) {
 
 function FinishedCard({ threadId, ciChecks, actions, onShowLog }: { threadId: string; ciChecks: ThreadCiChecks; actions: ThreadActions; onShowLog: (() => void) | null }) {
     const action = useRouterAction();
+    const rerunRun = useThreadRun(RUN_KIND.rerunChecks);
+    const retryRun = useThreadRun(RUN_KIND.retry);
+    const isRerunning = rerunRun?.status === 'pending';
+    const isRetrying = retryRun?.status === 'pending';
     const [error, setError] = useCardDraft<string | null>(cardDraftKey(threadId, 'ci_checks', 'error'), null);
+    const [isQueuedAgain, setIsQueuedAgain] = useState(false);
+    useRunOutcome(rerunRun, () => setIsQueuedAgain(true));
     const [isPassedShown, setIsPassedShown] = useState(false);
     const { counts, diagnosis, defaultBranch } = ciChecks;
     const failing = ciChecks.checks.filter((check) => check.status === 'failed');
@@ -277,20 +288,29 @@ function FinishedCard({ threadId, ciChecks, actions, onShowLog }: { threadId: st
                 )}
             </div>
 
+            {isRerunning && <PendingAction run={rerunRun} status="Asking GitHub to re-run the failed checks" />}
+            {isRetrying && retryRun !== null && <PendingAction run={retryRun} status="Starting Yak on the fix" />}
+            {!isRerunning && isQueuedAgain && rerunRun?.status === 'done' && <p className="text-[12.5px] text-ok" role="status" data-testid="ci-queued-again">Queued again. The checks update here as GitHub runs them.</p>}
+            {rerunRun?.status === 'failed' && !isRerunning && (
+                <JobFailure title="Could not re-run the checks" message={rerunRun.message} onRetry={() => run('rerun', rerun.url(threadId), 'GitHub could not re-run the checks. Try again.')} isRetrying={action.isPending('rerun')} />
+            )}
+            {retryRun?.status === 'failed' && !isRetrying && (
+                <JobFailure title="Yak could not start the fix" message={retryRun.message} onRetry={() => run('retry', retry.url(threadId), 'Yak could not retry. Try again.')} isRetrying={action.isPending('retry')} />
+            )}
             {error !== null && <p role="alert" id="ci-error" className="rounded-control bg-fail-soft px-3 py-2 text-[13px]" data-testid="ci-error">{error}</p>}
             <div className="flex flex-wrap gap-2 max-sm:flex-col">
                 {!isShared && actions.canRetry && (
-                    <Button variant="primary" className="max-sm:h-11 max-sm:w-full" icon={<Wrench size={13} />} pending={action.isPending('retry')} pendingLabel="Starting…" disabled={action.busy} onClick={() => run('retry', retry.url(threadId), 'Yak could not retry. Try again.')} aria-describedby={error !== null ? 'ci-error' : undefined} data-testid="ci-retry">
+                    <Button variant="primary" className="max-sm:h-11 max-sm:w-full" icon={<Wrench size={13} />} pending={action.isPending('retry') || isRetrying} pendingLabel="Starting…" disabled={action.busy || isRetrying || isRerunning} onClick={() => run('retry', retry.url(threadId), 'Yak could not retry. Try again.')} aria-describedby={error !== null ? 'ci-error' : undefined} data-testid="ci-retry">
                         Let Yak fix it
                     </Button>
                 )}
                 {ciChecks.canRerun && (
-                    <Button variant={isShared && wait === null ? 'primary' : undefined} className="max-sm:h-11 max-sm:w-full" icon={<RefreshCw size={13} />} pending={action.isPending('rerun')} pendingLabel="Re-running…" disabled={action.busy} onClick={() => run('rerun', rerun.url(threadId), 'GitHub could not re-run the checks. Try again.')} aria-describedby={error !== null ? 'ci-error' : undefined} data-testid="ci-rerun">
+                    <Button variant={isShared && wait === null ? 'primary' : undefined} className="max-sm:h-11 max-sm:w-full" icon={<RefreshCw size={13} />} pending={action.isPending('rerun') || isRerunning} pendingLabel="Re-running…" disabled={action.busy || isRerunning || isRetrying} onClick={() => run('rerun', rerun.url(threadId), 'GitHub could not re-run the checks. Try again.')} aria-describedby={error !== null ? 'ci-error' : undefined} data-testid="ci-rerun">
                         Re-run failed checks
                     </Button>
                 )}
                 {isShared && actions.canRetry && (
-                    <Button className="max-sm:h-11 max-sm:w-full" icon={<Wrench size={13} />} pending={action.isPending('retry')} pendingLabel="Starting…" disabled={action.busy} onClick={() => run('retry', retry.url(threadId), 'Yak could not retry. Try again.')} data-testid="ci-retry">
+                    <Button className="max-sm:h-11 max-sm:w-full" icon={<Wrench size={13} />} pending={action.isPending('retry') || isRetrying} pendingLabel="Starting…" disabled={action.busy || isRetrying || isRerunning} onClick={() => run('retry', retry.url(threadId), 'Yak could not retry. Try again.')} data-testid="ci-retry">
                         Let Yak fix it anyway
                     </Button>
                 )}
@@ -302,21 +322,50 @@ function FinishedCard({ threadId, ciChecks, actions, onShowLog }: { threadId: st
     );
 }
 
-/** The GitHub checks behind a thread that waits on or stopped at CI: running, red because of the branch, or red on the default branch too. */
-export function CiChecksCard({ threadId, ciChecks, actions, onShowLog }: { threadId: string; ciChecks: ThreadCiChecks; actions: ThreadActions; onShowLog: (() => void) | null }) {
-    const isRunning = ciChecks.state === 'running';
-    const poll = usePoll(10_000, { only: ['ciChecks', 'card', 'stopped', 'actions'] }, { autoStart: false });
+const CHECKS_POLL_MS = 3_000;
 
-    // A re-run turns a finished card back into a running one, so polling follows the state, not the first render.
+function ChecksSkeleton() {
+    return (
+        <div className="flex flex-col gap-2.5 rounded-card bg-panel-2 px-5 py-4" data-testid="ci-checks-skeleton" aria-hidden>
+            {[0, 1, 2].map((row) => (
+                <div key={row} className="flex items-center gap-2.5">
+                    <span className="size-4 shrink-0 animate-pulse rounded-full bg-hair-strong motion-reduce:animate-none" />
+                    <span className="h-3 flex-1 animate-pulse rounded bg-hair-strong motion-reduce:animate-none" style={{ maxWidth: `${70 - row * 15}%` }} />
+                </div>
+            ))}
+        </div>
+    );
+}
+
+/** The GitHub checks behind a thread that waits on or stopped at CI: running, red because of the branch, or red on the default branch too. */
+export function CiChecksCard({ threadId, ciChecks, actions, onShowLog }: { threadId: string; ciChecks: Fetched<ThreadCiChecks>; actions: ThreadActions; onShowLog: (() => void) | null }) {
+    const isRunning = ciChecks.data?.state === 'running';
+    const isReading = ciChecks.state === 'loading' || ciChecks.state === 'refreshing';
+    const poll = usePoll(isReading ? CHECKS_POLL_MS : 10_000, { only: ['ciChecks', 'card', 'stopped', 'actions'] }, { autoStart: false });
+
+    // A re-run turns a finished card back into a running one, and a background read lands on its own, so polling follows the state, not the first render.
     useEffect(() => {
-        if (!isRunning) {
+        if (!isRunning && !isReading) {
             return undefined;
         }
 
         poll.start();
 
         return poll.stop;
-    }, [isRunning]);
+    }, [isRunning, isReading]);
 
-    return ciChecks.state === 'running' ? <RunningCard ciChecks={ciChecks} /> : <FinishedCard threadId={threadId} ciChecks={ciChecks} actions={actions} onShowLog={onShowLog} />;
+    return (
+        <FetchedSection
+            fetched={ciChecks}
+            label="Reading checks from GitHub"
+            source="GitHub"
+            testId="ci-checks-fetched"
+            skeleton={<ChecksSkeleton />}
+            onRetry={() => router.post(refresh.url(threadId), {}, { preserveScroll: true, only: ['ciChecks'] })}
+        >
+            {(checks) => (checks.state === 'running'
+                ? <RunningCard ciChecks={checks} isUnreachable={ciChecks.state === 'unreachable'} />
+                : <FinishedCard threadId={threadId} ciChecks={checks} actions={actions} onShowLog={onShowLog} />)}
+        </FetchedSection>
+    );
 }

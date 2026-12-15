@@ -49,7 +49,7 @@ class ApplyThreadCoOwnerDecisionJob extends ThreadActionJob
                 self::APPROVE => $this->approve($run, $decisions, $request, $user),
                 self::REQUEST_CHANGES => $this->requestChanges($run, $decisions, $request, $user),
                 self::REJECT => $this->reject($run, $decisions, $request, $user),
-                self::WITHDRAW => $this->withdraw($run, $decisions, $request, $user),
+                default => $this->withdraw($run, $decisions, $request, $user),
             };
         } catch (CoOwnerDecisionException $exception) {
             $run->forceFill(['result' => ['reason' => $exception->reason, 'keepsApproval' => $exception->reason === CoOwnerDecisionException::GITHUB_UNREACHABLE]])->save();

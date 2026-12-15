@@ -29,6 +29,7 @@ use App\Models\ThreadSession;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\SessionStore\SessionStore;
+use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSharing;
 use Illuminate\Support\Facades\Cache;
@@ -208,12 +209,17 @@ it('saves a check that fails on the default branch too', function (): void {
         'ci_diagnosis' => ['why' => 'acme/http-client 4.9 has two advisories, and the fix is a major version.', 'next' => 'Upgrade it in its own pull request, or merge this one as is.'],
     ]);
 
+    // The checks are read in the background; the saved page is the one a person sees once that read has landed.
+    ThreadCiChecks::sync($thread);
+
     SavedPage::thread('thread/cards/ci-failed', $thread);
 });
 
 it('saves checks that run', function (): void {
     fakeSavedChecks([savedCheckRun('browser / browser (1)', 'in_progress', null), savedCheckRun('tests / tests', 'in_progress', null), savedCheckRun('linter / linter')]);
     [$thread] = savedCardsThread([], 'awaitingCi', ['branch_name' => 'yak/ci-card', 'pr_url' => 'https://github.com/acme/app/pull/1234']);
+
+    ThreadCiChecks::sync($thread);
 
     SavedPage::thread('thread/cards/ci-running', $thread);
 });

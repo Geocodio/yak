@@ -11,8 +11,6 @@ use App\Models\User;
  * run shows while it works, a failed one until the person tries again or a day passes, a finished one for a few
  * minutes so the page can say what happened. A thread deletion runs on the person who started it, because the thread
  * is gone when it ends; its kind carries the thread's public id.
- *
- * @phpstan-type Runs array<string, array{id: int, kind: string, status: 'pending'|'done'|'failed', message: ?string, result: array<string, mixed>|null, startedAt: string, finishedAt: ?string}>
  */
 final class ThreadActionRunsData
 {
@@ -26,18 +24,22 @@ final class ThreadActionRunsData
     }
 
     /**
-     * @return Runs
+     * @return array<string, array<string, mixed>>
      */
     public static function for(Thread $thread, ?User $viewer): array
     {
         $runs = ActionRun::query()
             ->where('created_at', '>=', now()->subHours(self::FAILED_SHOWN_HOURS))
-            ->where(fn ($query) => $query
-                ->where(fn ($onThread) => $onThread->where('subject_type', $thread->getMorphClass())->where('subject_id', $thread->id))
-                ->when($viewer !== null, fn ($query) => $query->orWhere(fn ($onViewer) => $onViewer
-                    ->where('subject_type', $viewer->getMorphClass())
-                    ->where('subject_id', $viewer->id)
-                    ->where('kind', self::deleteKind($thread)))))
+            ->where(function ($query) use ($thread, $viewer): void {
+                $query->where(fn ($onThread) => $onThread->where('subject_type', $thread->getMorphClass())->where('subject_id', $thread->id));
+
+                if ($viewer !== null) {
+                    $query->orWhere(fn ($onViewer) => $onViewer
+                        ->where('subject_type', $viewer->getMorphClass())
+                        ->where('subject_id', $viewer->id)
+                        ->where('kind', self::deleteKind($thread)));
+                }
+            })
             ->orderBy('id')
             ->get()
             ->keyBy('kind');
