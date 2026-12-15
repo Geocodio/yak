@@ -29,6 +29,12 @@ targets:
     dependencies:
       - package: QuickCore
         product: QuickCore
+    info:
+      path: App/Resources/Info.plist
+      properties:
+        # The main window app a release build answers on the desktop socket, from the build settings.
+        YakTeamIdentifier: $(YAK_TEAM_ID)
+        YakShellBundleIdentifier: $(YAK_SHELL_BUNDLE_ID)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(YAK_BUNDLE_ID)

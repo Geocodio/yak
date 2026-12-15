@@ -33,7 +33,9 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
     private var messagePanel: MessagePanel?
     private var menuTasks: MenuTasksModel?
     private var menuBar: MenuBarController?
-    private let threadOpening: any ThreadOpening = BrowserThreadOpening()
+    private let threadOpening: any ThreadOpening = MainWindowThreadOpening()
+    private var desktopLink: DesktopLinkServer?
+    private var desktopLinkWatcher: Task<Void, Never>?
     private let hotkeyCenter = HotkeyCenter()
     private var galleryWindow: NSWindow?
     private var wakeObserver: (any NSObjectProtocol)?
@@ -74,7 +76,9 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
         let services = AppServices.make()
         let sessions = services.sessions
         self.services = services
-        connectWindow = ConnectWindowController(makeModel: { services.makeConnectModel() })
+        let opening = threadOpening
+        connectWindow = ConnectWindowController(
+            makeModel: { services.makeConnectModel(didConnect: { opening.open(path: "/", in: $0) }) })
         let hotkeyCenter = hotkeyCenter
         settingsWindow = SettingsWindowController(
             model: SettingsModel(
@@ -105,7 +109,28 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
             makePanelIfNeeded()
             registerHotkey()
             if sessions.installations.isEmpty { showConnect() }
+            await startDesktopLink(sessions: sessions, services: services)
             await sessions.start()
+        }
+    }
+
+    /// Answers the main window app on the desktop socket. A change of the installations or of how one is doing is
+    /// passed on to it.
+    private func startDesktopLink(sessions: QuickSessions, services: AppServices) async {
+        let bundle = Bundle.main
+        let logger = Logger(subsystem: bundle.bundleIdentifier ?? "quick", category: "desktopLink")
+        let handler = DesktopLinkHandler(sessions: sessions, openConnect: { [weak self] in self?.showConnect() })
+        let server = DesktopLinkServer(
+            handler: handler,
+            peerCheck: PeerCheck(
+                teamIdentifier: bundle.object(forInfoDictionaryKey: "YakTeamIdentifier") as? String,
+                shellBundleIdentifier: bundle.object(forInfoDictionaryKey: "YakShellBundleIdentifier") as? String),
+            folder: services.supportFolder, logger: logger)
+        desktopLink = server
+        await server.start()
+        let changes = sessions.sessionChanges()
+        desktopLinkWatcher = Task {
+            for await _ in changes { await server.announceIfListChanged() }
         }
     }
 
@@ -249,6 +274,8 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         hotkeyCenter.unregister()
         menuBar?.remove()
+        desktopLinkWatcher?.cancel()
+        desktopLink?.stop()
     }
 
     /// What the hotkey does: closes the open window; otherwise opens the Connect window when there is no installation
