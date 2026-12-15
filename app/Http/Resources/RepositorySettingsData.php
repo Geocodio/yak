@@ -2,37 +2,36 @@
 
 namespace App\Http\Resources;
 
-use App\Channels\Sentry\Service as SentryService;
 use App\DataTransferObjects\PreviewManifest;
 use App\DataTransferObjects\RepositorySettings;
 use App\Enums\TaskMode;
+use App\Jobs\Repositories\OpenConfigMigrationPullRequestJob;
+use App\Jobs\Repositories\ReviewOpenPullRequestsJob;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
-use App\Services\CoOwner\CoOwnerGateStatus;
+use App\Services\Repositories\RepositoryRemoteReads;
 use App\Services\RepositoryConfig;
 use App\Support\Docs;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
-use Inertia\Inertia;
 
 /**
  * Shapes the sectioned repository settings pages. The docblocks below are the
  * source of truth for the TypeScript types in `resources/js/types/repositorySettings.ts`.
  *
- * Every section page receives `header` ({@see self::header()}) and the deferred
- * `yakConfig` ({@see YakConfigData}, group `yak-config`), plus the props of its
+ * Every section page receives `header` ({@see self::header()}) and `yakConfig`
+ * (a `Fetched` {@see YakConfigData}), plus the props of its
  * own section:
  *
- * - general: `{repository: {slug, name, description, agentInstructions, gitUrl, path, defaultBranch, publicSiteUrl, isActive, isDefault, defaultResponsibleUserId, ciSystem, sentryProject, prReviewEnabled, githubFullName, githubUrl, githubNameDiverged}, options: {ciSystems, sentryProjects, users, defaultPathExcludes}, publicLimits: ?{@see PublicRepoLimitsData::for()}, sandbox: {snapshot, baseVersion, latestBaseVersion}, docsLinks, shadowDays: int, concernsPullRequest (deferred, group concerns-pull-request): ?{number, url}}`
- * - review: `{repository: {slug, defaultBranch, prReviewEnabled, pathExcludes}, options, docsLinks, coOwnerGate (deferred, group co-owner-gate)}`
+ * - general: `{repository: {slug, name, description, agentInstructions, gitUrl, path, defaultBranch, publicSiteUrl, isActive, isDefault, defaultResponsibleUserId, ciSystem, sentryProject, prReviewEnabled, githubFullName, githubUrl, githubNameDiverged}, options: {ciSystems, users, defaultPathExcludes}, sentryProjects: Fetched<list<{value, label}>>, publicLimits: ?{@see PublicRepoLimitsData::for()}, sandbox: {snapshot, baseVersion, latestBaseVersion}, docsLinks, shadowDays: int, concernsPullRequest: Fetched<{pullRequest: ?{number, url}}>}`
+ * - review: `{repository: {slug, defaultBranch, prReviewEnabled, pathExcludes}, options, docsLinks, coOwnerGate: Fetched<CoOwnerGateStatus>, requiredChecks: Fetched<{present, names}>}`
  * - previews: `{repository: {slug, deploymentsEnabled, previewRepairEnabled, previewNotesPolicyRewriteEnabled?}, manifest: {port, healthProbePath, coldStart, checkoutRefresh, wakeTimeoutSeconds}, runningPreviews: int, docsLinks}`
  * - sandbox: `{repository: {slug}, sandbox: {snapshot, baseVersion, latestBaseVersion}, setupHistory: list<{status, id, url, startedAgo, duration}>, stats: {tasks, tasks7d, reviews30d}, docsLinks}`
  * - accounts: `{repository: {slug}, claudeAccounts: RepositoryClaudeAccountData}`
  * - danger: `{repository: {slug, name, isActive}, canDelete: bool, deleteBlockedReason: ?string}`
  *
- * `options.users`, `ciSystems` and `sentryProjects` are `{value, label}` lists.
+ * `options.users` and `ciSystems` are `{value, label}` lists.
  */
 final class RepositorySettingsData
 {
@@ -49,11 +48,12 @@ final class RepositorySettingsData
     ];
 
     /**
-     * @return array{slug: string, name: string, githubUrl: ?string, isPublic: bool, isVisibilityUnknown: bool, isActive: bool, prReviewEnabled: bool, deploymentsEnabled: bool, approval: array{level: int, mode: 'off'|'shadow'|'enforce'}, configDocsUrl: string, sections: array<int, array{slug: string, label: string, url: string}>}
+     * @return array{id: int, slug: string, name: string, githubUrl: ?string, isPublic: bool, isVisibilityUnknown: bool, isActive: bool, prReviewEnabled: bool, deploymentsEnabled: bool, approval: array{level: int, mode: 'off'|'shadow'|'enforce'}, configDocsUrl: string, sections: array<int, array{slug: string, label: string, url: string}>}
      */
     public static function header(Repository $repository): array
     {
         return [
+            'id' => $repository->id,
             'slug' => $repository->slug,
             'name' => $repository->name,
             'githubUrl' => $repository->githubUrl(),
@@ -89,18 +89,13 @@ final class RepositorySettingsData
     }
 
     /**
-     * The deferred `.yak/` file strip shown on every section.
+     * The `.yak/` file strip shown on every section, read from GitHub in the background.
      *
      * @return array<string, mixed>
      */
     public static function yakConfigProp(Repository $repository): array
     {
-        return [
-            'yakConfig' => Inertia::defer(
-                fn () => YakConfigData::from($repository, app(RepositoryConfig::class)->snapshot($repository)),
-                'yak-config',
-            ),
-        ];
+        return ['yakConfig' => RepositoryRemoteReads::yakConfig($repository)];
     }
 
     /**
@@ -122,14 +117,8 @@ final class RepositorySettingsData
                 'sandbox' => fn () => self::sandboxData($repository),
                 'docsLinks' => self::docsLinks(),
                 'shadowDays' => fn () => self::shadowDays($repository),
-                'concernsPullRequest' => Inertia::defer(
-                    fn () => Cache::remember(
-                        "repository-settings:{$repository->id}:concerns-pr",
-                        60,
-                        fn (): array => ['pullRequest' => ApprovalSettingsPageData::concernsPullRequest($repository)],
-                    )['pullRequest'],
-                    'concerns-pull-request',
-                ),
+                'concernsPullRequest' => fn (): array => RepositoryRemoteReads::concernsPullRequest($repository),
+                'sentryProjects' => fn (): array => RepositoryRemoteReads::sentryProjects($user),
             ],
             'review' => [
                 'repository' => fn () => self::repositoryData($repository, [
@@ -137,10 +126,8 @@ final class RepositorySettingsData
                 ]),
                 'options' => fn () => self::options(['defaultPathExcludes']),
                 'docsLinks' => self::docsLinks(),
-                'coOwnerGate' => Inertia::defer(
-                    fn () => app(CoOwnerGateStatus::class)->for($repository),
-                    'co-owner-gate',
-                ),
+                'coOwnerGate' => fn (): array => RepositoryRemoteReads::coOwnerGate($repository),
+                'requiredChecks' => fn (): array => RepositoryRemoteReads::requiredChecks($repository),
             ],
             'previews' => [
                 'repository' => fn () => self::repositoryData($repository, ['slug', 'deploymentsEnabled', 'previewRepairEnabled', ...(config('yak.threads.app_notes') ? ['previewNotesPolicyRewriteEnabled'] : [])]),
@@ -173,7 +160,18 @@ final class RepositorySettingsData
             'header' => self::header($repository),
             ...$props,
             ...self::yakConfigProp($repository),
+            'actionRuns' => self::actionRuns($repository),
         ];
+    }
+
+    /**
+     * The latest config migration and open-PR review runs, while pending or finished in the last 10 minutes.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function actionRuns(Repository $repository): array
+    {
+        return ActionRunData::forKinds($repository, [OpenConfigMigrationPullRequestJob::KIND, ReviewOpenPullRequestsJob::KIND], 10);
     }
 
     /**
@@ -233,7 +231,7 @@ final class RepositorySettingsData
 
     /**
      * @param  array<int, string>|null  $only  Option groups to build, all when null.
-     * @return array{ciSystems?: array<int, array{value: string, label: string}>, sentryProjects?: array<int, array{value: string, label: string}>, defaultPathExcludes?: array<int, string>, users?: array<int, array{value: string, label: string}>}
+     * @return array{ciSystems?: array<int, array{value: string, label: string}>, defaultPathExcludes?: array<int, string>, users?: array<int, array{value: string, label: string}>}
      */
     public static function options(?array $only = null): array
     {
@@ -243,10 +241,6 @@ final class RepositorySettingsData
                 ['value' => 'github_actions', 'label' => 'GitHub Actions'],
                 ['value' => 'drone', 'label' => 'Drone'],
             ],
-            'sentryProjects' => fn () => collect(self::loadSentryProjects())
-                ->map(fn (array $project): array => ['value' => $project['slug'], 'label' => $project['name']])
-                ->values()
-                ->all(),
             'users' => fn () => User::query()->orderBy('name')->get(['id', 'name'])
                 ->map(fn (User $user): array => ['value' => (string) $user->id, 'label' => $user->name])
                 ->all(),
@@ -362,17 +356,5 @@ final class RepositorySettingsData
         }
 
         return "{$minutes}m";
-    }
-
-    /**
-     * @return array<int, array{slug: string, name: string}>
-     */
-    private static function loadSentryProjects(): array
-    {
-        try {
-            return Cache::remember('sentry-projects', 300, fn (): array => app(SentryService::class)->listProjects());
-        } catch (\Throwable) {
-            return [];
-        }
     }
 }

@@ -2,16 +2,17 @@
 
 namespace App\Http\Controllers\PrReviews;
 
-use App\Actions\EnqueuePrReview;
-use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ActionRunData;
 use App\Http\Resources\PrReviewRunData;
 use App\Http\Resources\ThreadRunLogData;
+use App\Jobs\Repositories\RerunPullRequestReviewJob;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\Remote\ActionRuns;
 use App\Services\Tasks\TaskActions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -31,6 +32,7 @@ class PrReviewForPrController extends Controller
 
         return Inertia::render('PrReviews/ForPr', [
             'pr' => fn () => $this->prData($repoSlug, $prNumber),
+            'actionRun' => fn (): ?array => $this->latestRerun($repoSlug, $prNumber),
             'runs' => fn () => $page()['runs'],
             'pullRequest' => fn () => $page()['panel'],
             'description' => fn () => $page()['description'],
@@ -70,16 +72,8 @@ class PrReviewForPrController extends Controller
         return $outcome->sentence === '' ? $back : $back->with('success', $outcome->sentence);
     }
 
-    public function rerun(string $repoSlug, int $prNumber, GitHubAppService $github): RedirectResponse
+    public function rerun(Request $request, string $repoSlug, int $prNumber): RedirectResponse
     {
-        $installationId = (int) config('yak.channels.github.installation_id');
-        $prPayload = $github->getPullRequest($installationId, $repoSlug, $prNumber);
-
-        if (! isset($prPayload['head']['sha'])) {
-            return redirect()->route('pr-reviews.for-pr', [$repoSlug, $prNumber])
-                ->with('error', 'Failed to fetch PR from GitHub.');
-        }
-
         $repository = Repository::where('slug', $repoSlug)->first();
 
         if ($repository === null) {
@@ -87,27 +81,29 @@ class PrReviewForPrController extends Controller
                 ->with('error', 'Repository not found.');
         }
 
-        $enqueue = app(EnqueuePrReview::class);
-        $originSkipReason = $enqueue->originSkipReason($repository, $prPayload);
+        $run = ActionRuns::start($repository, RerunPullRequestReviewJob::kind($prNumber), $request->user());
 
-        if ($originSkipReason !== null) {
-            return redirect()->route('pr-reviews.for-pr', [$repoSlug, $prNumber])
-                ->with('error', 'Yak will not review this pull request: ' . $originSkipReason . '.');
+        if ($run->wasRecentlyCreated) {
+            RerunPullRequestReviewJob::dispatch($run->id, $prNumber);
         }
 
-        $task = $enqueue->dispatch($repository, $prPayload, 'full');
-
-        if ($task === null) {
-            return redirect()->route('pr-reviews.for-pr', [$repoSlug, $prNumber])
-                ->with('error', 'A review is already queued for this PR.');
-        }
-
-        return redirect()->route('pr-reviews.for-pr', [$repoSlug, $prNumber])
-            ->with('success', 'Re-running review for this PR.');
+        return redirect()->route('pr-reviews.for-pr', [$repoSlug, $prNumber]);
     }
 
     /**
-     * @return array{repoSlug: string, number: int, title: string, url: string}
+     * The latest re-run request of this pull request while it is pending or finished in the last 10 minutes.
+     *
+     * @return ?array<string, mixed>
+     */
+    private function latestRerun(string $repoSlug, int $prNumber): ?array
+    {
+        $repository = Repository::where('slug', $repoSlug)->first();
+
+        return $repository === null ? null : (ActionRunData::forKinds($repository, [RerunPullRequestReviewJob::kind($prNumber)], 10)[RerunPullRequestReviewJob::kind($prNumber)] ?? null);
+    }
+
+    /**
+     * @return array{repoSlug: string, number: int, repositoryId: ?int, title: string, url: string}
      */
     private function prData(string $repoSlug, int $prNumber): array
     {
@@ -123,6 +119,7 @@ class PrReviewForPrController extends Controller
         return [
             'repoSlug' => $repoSlug,
             'number' => $prNumber,
+            'repositoryId' => Repository::where('slug', $repoSlug)->value('id'),
             'title' => $title,
             'url' => "https://github.com/{$repoSlug}/pull/{$prNumber}",
         ];

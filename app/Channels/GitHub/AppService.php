@@ -1830,13 +1830,24 @@ GRAPHQL;
      */
     public function hasRequiredStatusChecks(int $installationId, string $repoSlug, string $branch): bool
     {
+        return $this->requiredStatusChecks($installationId, $repoSlug, $branch)['present'];
+    }
+
+    /**
+     * The same read as {@see hasRequiredStatusChecks()}, with the names of the required checks when GitHub
+     * lists them.
+     *
+     * @return array{present: bool, names: list<string>}
+     */
+    public function requiredStatusChecks(int $installationId, string $repoSlug, string $branch): array
+    {
         $client = $this->installationClient($installationId)->timeout(20);
         $encodedBranch = self::encodeRef($branch);
 
         $branchResponse = $client->get("https://api.github.com/repos/{$repoSlug}/branches/{$encodedBranch}");
 
         if ($branchResponse->status() === 404) {
-            return false;
+            return ['present' => false, 'names' => []];
         }
 
         $protection = (array) $branchResponse->throw()->json('protection');
@@ -1845,18 +1856,38 @@ GRAPHQL;
         if (($protection['enabled'] ?? false) === true
             && ($required['enforcement_level'] ?? null) !== 'off'
             && (! empty($required['checks'] ?? []) || ! empty($required['contexts'] ?? []))) {
-            return true;
+            return ['present' => true, 'names' => self::checkNames((array) ($required['checks'] ?? []), (array) ($required['contexts'] ?? []))];
         }
 
         $rules = $client->get("https://api.github.com/repos/{$repoSlug}/rules/branches/{$encodedBranch}")->throw()->json();
 
         foreach ((array) $rules as $rule) {
             if (($rule['type'] ?? null) === 'required_status_checks' && ! empty($rule['parameters']['required_status_checks'] ?? [])) {
-                return true;
+                return ['present' => true, 'names' => self::checkNames((array) $rule['parameters']['required_status_checks'], [])];
             }
         }
 
-        return false;
+        return ['present' => false, 'names' => []];
+    }
+
+    /**
+     * @param  array<int, mixed>  $checks  Entries with a `context`, or plain names
+     * @param  array<int, mixed>  $contexts
+     * @return list<string>
+     */
+    private static function checkNames(array $checks, array $contexts): array
+    {
+        $names = [];
+
+        foreach ([...$checks, ...$contexts] as $check) {
+            $name = is_array($check) ? ($check['context'] ?? null) : $check;
+
+            if (is_string($name) && $name !== '') {
+                $names[$name] = $name;
+            }
+        }
+
+        return array_values($names);
     }
 
     /** A ref for a URL path: every segment is percent-encoded and the slashes are too. */
