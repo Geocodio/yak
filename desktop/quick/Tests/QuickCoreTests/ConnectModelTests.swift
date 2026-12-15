@@ -465,7 +465,8 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
     /// The sign-in is approved while the person cancels; the installation is still added.
     private func approveDuringCancel(_ harness: Harness, gate: Gate) async {
         await harness.foundYak()
-        harness.transport.route("device/code", .body(200, codeBody()))
+        // The code outlives the test: a second sign-in polls every millisecond and must not run out of code meanwhile.
+        harness.transport.route("device/code", .body(200, codeBody(expiresIn: 1_000_000)))
         harness.transport.route("device/token", .gated(gate, pairBody(userID: "1")), refusal("authorization_pending"))
         harness.model.signIn()
         await waitUntil("a poll is out") { gate.waitingCount == 1 }
