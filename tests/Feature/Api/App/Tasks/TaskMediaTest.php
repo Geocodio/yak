@@ -200,4 +200,17 @@ describe('signed pull request images', function () {
         expect($recorded['https://api.github.com/markdown']['timeout'] ?? null)->not->toBe(3)
             ->and(collect($recorded)->last()['timeout'])->toBe(8);
     });
+
+    it('serves a repeat request from the stored bytes without asking GitHub again', function () {
+        Http::fake(function ($request) {
+            return str_contains($request->url(), 'api.github.com')
+                ? Http::response('<img src="https://private-user-images.githubusercontent.com/1/2-' . MEDIA_PR_ASSET . '.png?jwt=abc">')
+                : Http::response('png-bytes', 200, ['Content-Type' => 'image/png']);
+        });
+
+        $this->get($this->imageLink)->assertOk();
+        Http::fake(fn () => throw new RuntimeException('GitHub must not be asked again'));
+
+        $this->get($this->imageLink)->assertOk()->assertHeader('Content-Type', 'image/png');
+    });
 });
