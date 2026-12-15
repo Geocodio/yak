@@ -16,6 +16,11 @@ final class ChangelogReleaseDates
 
     public static function for(string $slug, string $path): CarbonImmutable
     {
+        return self::resolve($slug, $path)->setTimezone((string) config('app.timezone'));
+    }
+
+    private static function resolve(string $slug, string $path): CarbonImmutable
+    {
         $releasedJson = dirname($path) . '/released.json';
 
         if (is_file($releasedJson)) {
@@ -41,6 +46,6 @@ final class ChangelogReleaseDates
         );
         $firstLine = trim(strtok($result->output(), "\n") ?: '');
 
-        return $result->successful() && $firstLine !== '' ? CarbonImmutable::parse($firstLine)->setTimezone(config('app.timezone')) : null;
+        return $result->successful() && $firstLine !== '' ? CarbonImmutable::parse($firstLine) : null;
     }
 }

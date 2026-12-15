@@ -6,6 +6,7 @@ use App\Support\Changelog\ChangelogEntryParser;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Process;
 
 beforeEach(function (): void {
     config([
@@ -121,13 +122,15 @@ it('reports a non-date released value as a problem, not a warning', function ():
 
 it('skips an entry that throws anything while loading', function (): void {
     Exceptions::fake();
+    Process::fake(fn () => throw new RuntimeException('git is unavailable'));
     $directory = sys_get_temp_dir() . '/changelog-throw-' . uniqid();
     mkdir($directory);
     file_put_contents("{$directory}/ok.md", "---\ntitle: Fine\nkind: fix\nreleased: 2026-12-01\n---\n");
-    file_put_contents("{$directory}/odd.md", "---\ntitle: Odd\nkind: fix\nreleased: 2026-13-45\n---\n");
+    file_put_contents("{$directory}/undated.md", "---\ntitle: Undated\nkind: fix\n---\n");
     config(['yak.changelog.path' => $directory]);
 
     expect(Changelog::entries()->pluck('slug')->all())->toBe(['ok']);
+    Exceptions::assertReported(RuntimeException::class);
 
     array_map('unlink', glob("{$directory}/*"));
     rmdir($directory);

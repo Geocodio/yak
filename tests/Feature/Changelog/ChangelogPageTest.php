@@ -2,7 +2,9 @@
 
 use App\Models\User;
 use App\Support\Changelog\Changelog;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\File;
+use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function (): void {
@@ -59,6 +61,25 @@ it('passes the previous visit and records this one', function (): void {
         ->assertInertia(fn (Assert $page) => $page->where('lastSeenAt', fn (string $value) => str_starts_with($value, '2026-12-11T09:00:00')));
 
     expect($user->refresh()->changelog_seen_at->toDateTimeString())->toBe(Changelog::entries()->first()->releasedAt->setTimezone(config('app.timezone'))->toDateTimeString());
+});
+
+it('stores a release time with a utc offset as the same instant, leaving nothing unread', function (): void {
+    $directory = sys_get_temp_dir() . '/changelog-offset-' . uniqid();
+    mkdir($directory);
+    file_put_contents("{$directory}/offset.md", "---\ntitle: Offset\nkind: fix\n---\n");
+    file_put_contents("{$directory}/released.json", '{"offset": "2026-12-12T09:30:00-05:00"}');
+    config(['yak.changelog.path' => $directory]);
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->get(route('changelog'))->assertOk();
+
+    expect($user->refresh()->changelog_seen_at->getTimestamp())->toBe(CarbonImmutable::parse('2026-12-12T09:30:00-05:00')->getTimestamp());
+    // The factory is a singleton, so the first request's shared props would carry over into this one.
+    Inertia::flushShared();
+    $this->actingAs($user)->get(route('observations'))->assertInertia(fn (Assert $page) => $page->missing('changelogUnread'));
+
+    array_map('unlink', glob("{$directory}/*"));
+    rmdir($directory);
 });
 
 it('records now when there are no entries', function (): void {

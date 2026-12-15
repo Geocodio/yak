@@ -85,7 +85,7 @@ final class Changelog
 
             $slug = basename($file, '.md');
             $releasedAt = isset($meta['released'])
-                ? CarbonImmutable::parse(ChangelogEntryParser::dateText($meta['released']))
+                ? CarbonImmutable::parse(ChangelogEntryParser::dateText($meta['released']), config('app.timezone'))
                 : ChangelogReleaseDates::for($slug, $file);
 
             return ChangelogEntryParser::parse($file, $releasedAt);
