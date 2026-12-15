@@ -5,15 +5,14 @@ namespace App\Channels\Linear;
 use App\Channels\Contracts\NotificationDriver as NotificationDriverContract;
 use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
-use App\Exceptions\LinearOAuthRefreshFailedException;
-use App\Models\LinearOauthConnection;
 use App\Models\YakTask;
 use App\Support\TaskPageUrl;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 
 class NotificationDriver implements NotificationDriverContract
 {
+    use ResolvesLinearAccessToken;
+
     private const GRAPHQL_ENDPOINT = 'https://api.linear.app/graphql';
 
     public function send(YakTask $task, NotificationType $type, string $message): void
@@ -300,28 +299,6 @@ class NotificationDriver implements NotificationDriverContract
     }
 
     /**
-     * Return a fresh OAuth access token, or null if Linear isn't
-     * connected / the connection was invalidated / refresh failed.
-     */
-    private function resolveAccessToken(): ?string
-    {
-        $connection = LinearOauthConnection::active();
-        if ($connection === null) {
-            return null;
-        }
-
-        try {
-            return $connection->freshAccessToken(app(OAuthService::class));
-        } catch (LinearOAuthRefreshFailedException $e) {
-            Log::warning('LinearNotificationDriver skipped: refresh failed', [
-                'message' => $e->getMessage(),
-            ]);
-
-            return null;
-        }
-    }
-
-    /**
      * Resolve the Linear issue UUID for GraphQL calls. Tasks stash the
      * UUID in context metadata; fall back to external_id if for some
      * reason context is empty.
@@ -339,5 +316,10 @@ class NotificationDriver implements NotificationDriverContract
     private function taskDashboardLink(YakTask $task): ?string
     {
         return TaskPageUrl::for($task);
+    }
+
+    protected function refreshFailureLogMessage(): string
+    {
+        return 'LinearNotificationDriver skipped: refresh failed';
     }
 }

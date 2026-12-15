@@ -2,8 +2,6 @@
 
 namespace App\Channels\Linear;
 
-use App\Exceptions\LinearOAuthRefreshFailedException;
-use App\Models\LinearOauthConnection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -17,6 +15,8 @@ use Illuminate\Support\Str;
  */
 class IssueFetcher
 {
+    use ResolvesLinearAccessToken;
+
     private const GRAPHQL_ENDPOINT = 'https://api.linear.app/graphql';
 
     private const TIMEOUT_SECONDS = 3;
@@ -222,21 +222,13 @@ class IssueFetcher
         return is_string($value) && trim($value) !== '' ? $value : null;
     }
 
-    private function resolveAccessToken(): ?string
+    protected function refreshFailureLogChannel(): ?string
     {
-        $connection = LinearOauthConnection::active();
-        if ($connection === null) {
-            return null;
-        }
+        return 'yak';
+    }
 
-        try {
-            return $connection->freshAccessToken(app(OAuthService::class));
-        } catch (LinearOAuthRefreshFailedException $e) {
-            Log::channel('yak')->warning('LinearIssueFetcher: OAuth refresh failed', [
-                'error' => $e->getMessage(),
-            ]);
-
-            return null;
-        }
+    protected function refreshFailureLogMessage(): string
+    {
+        return 'LinearIssueFetcher: OAuth refresh failed';
     }
 }

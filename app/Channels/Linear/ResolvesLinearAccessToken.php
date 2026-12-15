@@ -29,4 +29,17 @@ trait ResolvesLinearAccessToken
             return null;
         }
     }
+
+    /**
+     * The log channel for a failed token refresh; null uses the default channel.
+     */
+    protected function refreshFailureLogChannel(): ?string
+    {
+        return null;
+    }
+
+    protected function refreshFailureLogMessage(): string
+    {
+        return class_basename(static::class) . ' skipped: refresh failed';
+    }
 }
