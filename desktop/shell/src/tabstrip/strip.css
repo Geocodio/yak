@@ -1,0 +1,158 @@
+/* The 40px chrome above the app. Values are lifted from the app's design
+   tokens (resources/css/app.css: --sidebar/--panel/--text-2/…) so the strip
+   reads as part of the workspace. The app derives dark mode from
+   prefers-color-scheme (useSystemTheme), so keying on the same media query
+   keeps both halves of the window in the same theme. */
+:root {
+    --strip-bg: #f5f6f8; /* --sidebar */
+    --strip-hover: #eef0f2; /* --panel-2 */
+    --strip-active: #ffffff; /* --panel */
+    --strip-border: #e0e1e6; /* --border-strong */
+    --strip-text: #62666d; /* --text-2 */
+    --strip-text-active: #282a30; /* --text */
+    color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --strip-bg: #141517; /* .dark --sidebar */
+        --strip-hover: #232427; /* .dark --panel-2 */
+        --strip-active: #2a2b2f;
+        --strip-border: #303137; /* .dark --border-strong */
+        --strip-text: #9499a1; /* .dark --text-2 */
+        --strip-text-active: #e6e7ea; /* .dark --text */
+        color-scheme: dark;
+    }
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+    height: 100%;
+    overflow: hidden;
+}
+
+body {
+    font: 12px/1 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--strip-bg);
+    color: var(--strip-text);
+    user-select: none;
+}
+
+.strip {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 40px;
+    /* Room for the macOS traffic lights under titleBarStyle: hiddenInset. */
+    padding: 0 8px 0 84px;
+    border-bottom: 1px solid var(--strip-border);
+    -webkit-app-region: drag;
+}
+
+/* 84px (traffic lights) + 140px = 224px -- the app sidebar's width, so tabs
+   start exactly where the conversation list begins, Linear-style. */
+.nav {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    width: 140px;
+    flex-shrink: 0;
+}
+
+.navbtn {
+    -webkit-app-region: no-drag;
+    display: grid;
+    place-items: center;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.navbtn:hover:not(:disabled) {
+    background: var(--strip-hover);
+}
+
+.navbtn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.tab {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 200px;
+    min-width: 90px;
+    height: 28px;
+    padding: 0 6px 0 10px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    cursor: default;
+    -webkit-app-region: no-drag;
+}
+
+.tab:hover {
+    background: var(--strip-hover);
+}
+
+.tab.active {
+    background: var(--strip-active);
+    border-color: var(--strip-border);
+    color: var(--strip-text-active);
+}
+
+.tab .title {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    flex: 1;
+}
+
+.tab .close {
+    visibility: hidden;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 14px;
+    width: 16px;
+    height: 16px;
+    line-height: 1;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.tab:hover .close,
+.tab.active .close {
+    visibility: visible;
+}
+
+.tab .close:hover {
+    background: var(--strip-hover);
+}
+
+.new {
+    -webkit-app-region: no-drag;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 16px;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.new:hover {
+    background: var(--strip-hover);
+}

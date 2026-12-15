@@ -1,0 +1,100 @@
+import { app, Menu, type MenuItemConstructorOptions } from 'electron';
+import { homeUrl } from './config';
+import type { Shell } from './shell';
+
+/**
+ * Standard macOS menu plus the tab vocabulary. The Edit menu is not optional
+ * chrome: without its clipboard roles, ⌘C/⌘V/⌘X do nothing inside the web
+ * views. `extras` lets the updater append its "Restart to Update" item.
+ */
+export function installMenu(shell: Shell, extras: MenuItemConstructorOptions[] = []): void {
+    const jumpItems: MenuItemConstructorOptions[] = [1, 2, 3, 4, 5, 6, 7, 8].map((slot) => ({
+        label: `Tab ${slot}`,
+        accelerator: `Cmd+${slot}`,
+        click: () => shell.tabs.activateAt(slot - 1),
+    }));
+
+    const template: MenuItemConstructorOptions[] = [
+        {
+            label: app.name,
+            submenu: [
+                { role: 'about' },
+                ...extras,
+                { type: 'separator' },
+                { role: 'hide' },
+                { role: 'hideOthers' },
+                { role: 'unhide' },
+                { type: 'separator' },
+                { role: 'quit' },
+            ],
+        },
+        {
+            label: 'File',
+            submenu: [
+                {
+                    label: 'New Tab',
+                    accelerator: 'Cmd+T',
+                    click: () => shell.tabs.open(homeUrl()),
+                },
+                {
+                    label: 'Close Tab',
+                    accelerator: 'Cmd+W',
+                    click: () => {
+                        const { activeId } = shell.tabs.state;
+                        if (activeId !== null) shell.tabs.close(activeId);
+                    },
+                },
+            ],
+        },
+        { role: 'editMenu' },
+        {
+            label: 'View',
+            submenu: [
+                {
+                    label: 'Back',
+                    accelerator: 'Cmd+[',
+                    click: () => shell.navigateActiveTab('back'),
+                },
+                {
+                    label: 'Forward',
+                    accelerator: 'Cmd+]',
+                    click: () => shell.navigateActiveTab('forward'),
+                },
+                { type: 'separator' },
+                {
+                    label: 'Reload Tab',
+                    accelerator: 'Cmd+R',
+                    click: () => shell.reloadActiveTab(),
+                },
+                { type: 'separator' },
+                { role: 'togglefullscreen' },
+            ],
+        },
+        {
+            label: 'Window',
+            submenu: [
+                { role: 'minimize' },
+                { role: 'zoom' },
+                { type: 'separator' },
+                {
+                    label: 'Next Tab',
+                    accelerator: 'Ctrl+Tab',
+                    click: () => shell.tabs.cycle(1),
+                },
+                {
+                    label: 'Previous Tab',
+                    accelerator: 'Ctrl+Shift+Tab',
+                    click: () => shell.tabs.cycle(-1),
+                },
+                ...jumpItems,
+                {
+                    label: 'Last Tab',
+                    accelerator: 'Cmd+9',
+                    click: () => shell.tabs.activateLast(),
+                },
+            ],
+        },
+    ];
+
+    Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
