@@ -88,6 +88,7 @@ test('text in a field counts as unsaved, except in the thread composer', () => {
     assert.equal(holdsUnsavedText(field({ tagName: 'TEXTAREA', type: '', value: 'hello' })), true);
     assert.equal(holdsUnsavedText(field({ tagName: 'DIV', type: '', isContentEditable: true, text: 'hello' })), true);
     assert.equal(holdsUnsavedText(field({ type: 'search', value: 'hello' })), true);
+    assert.equal(holdsUnsavedText(field({ type: 'file', value: 'C:\\fakepath\\report.csv' })), true);
     assert.equal(holdsUnsavedText(field({ value: '   ' })), false);
     assert.equal(holdsUnsavedText(field({ type: 'checkbox', value: 'on' })), false);
     assert.equal(holdsUnsavedText(field({ type: 'password', value: 'secret' })), false);

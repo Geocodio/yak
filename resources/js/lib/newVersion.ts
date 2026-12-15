@@ -18,7 +18,8 @@ export const RELOAD_STALL_MS = 10_000;
 
 export type TextFieldSnapshot = { tagName: string; type: string; value: string; text: string; isContentEditable: boolean; isInThreadComposer: boolean };
 
-const TEXT_INPUT_TYPES = ['text', 'search', 'email', 'url', 'number'];
+// A chosen file counts too: a file input's value is its file name.
+const HELD_INPUT_TYPES = ['text', 'search', 'email', 'url', 'number', 'tel', 'file'];
 
 /**
  * True when a field holds text that a reload would lose. The thread composer saves its draft on the server, so it does
@@ -36,7 +37,7 @@ export function holdsUnsavedText(field: TextFieldSnapshot): boolean {
     }
 
     if (tagName === 'input') {
-        return TEXT_INPUT_TYPES.includes(field.type) && field.value.trim() !== '';
+        return HELD_INPUT_TYPES.includes(field.type) && field.value.trim() !== '';
     }
 
     return field.isContentEditable && field.text.trim() !== '';
