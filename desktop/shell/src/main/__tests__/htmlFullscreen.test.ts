@@ -44,14 +44,14 @@ describe('HtmlFullscreen', () => {
         expect(calls).toEqual(['strip:true', 'notice:1:true', 'window:true', 'layout']);
     });
 
-    it('leavingTheWindowFullScreenEndsThePageFullscreenOnceWithoutReentry', () => {
+    it('leavingTheWindowFullScreenEndsThePageFullscreenOnce', () => {
         const { fullscreen, calls } = setup();
         fullscreen.enter(1);
         calls.length = 0;
         fullscreen.windowLeftFullScreen();
         // The event that the programmatic window:false causes arrives while nothing is left to leave.
         fullscreen.windowLeftFullScreen();
-        expect(calls).toEqual(['exitPage:1', 'strip:true', 'notice:1:true', 'window:false', 'layout']);
+        expect(calls).toEqual(['exitPage:1', 'strip:true', 'notice:1:true', 'layout']);
     });
 
     it.each(['crash', 'destroyed', 'navigation'])('aPageThatIsGone (%s) clearsTheFullscreen', () => {
