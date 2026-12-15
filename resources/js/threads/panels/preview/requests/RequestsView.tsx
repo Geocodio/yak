@@ -83,7 +83,9 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
 
     // Yak's requests come first, as in the list.
     const firstRequest = requests.find((request) => request.createdBy === 'yak') ?? requests[0];
-    const selectedId = chosenId !== null && (chosenId === NEW_REQUEST || requests.some((request) => request.id === chosenId)) ? chosenId : (firstRequest?.id ?? NEW_REQUEST);
+    // A request that something asked for and that is not in the list was deleted: it is said so, and another request is not shown in its place.
+    const isOpenedRequestMissing = chosenId !== null && chosenId === openRequestId && !requests.some((request) => request.id === chosenId);
+    const selectedId = isOpenedRequestMissing ? '' : chosenId !== null && (chosenId === NEW_REQUEST || requests.some((request) => request.id === chosenId)) ? chosenId : (firstRequest?.id ?? NEW_REQUEST);
     const isNew = selectedId === NEW_REQUEST;
     const selected: ApiRequestItem | null = isNew ? null : (requests.find((request) => request.id === selectedId) ?? null);
     const shown = selected === null ? null : (selected.responses.find((response) => response.id === chosenResponseId) ?? selected.responses[0] ?? null);
@@ -287,6 +289,11 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
                 <span key={announcement?.id}>{announcement?.text}</span>
             </span>
             <RequestList requests={requests} meId={meId} selectedId={selectedId} hasNewRequest={isNew || NEW_REQUEST in drafts} isChanged={isUnsent} onSelect={open} onNew={startNew} />
+            {isOpenedRequestMissing ? (
+                <p className="flex-1 p-3 text-[12.5px] text-muted" data-testid="api-request-missing">
+                    This request was deleted.
+                </p>
+            ) : (
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
                 <RequestEditor
                     key={selectedId}
@@ -332,6 +339,7 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
                     <p className="p-3 text-[12.5px] text-muted">Send the request to see the response here.</p>
                 )}
             </div>
+            )}
         </div>
     );
 }

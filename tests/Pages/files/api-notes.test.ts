@@ -11,9 +11,9 @@ type Json = any;
 const author = { id: 1, name: 'Jane Cooper', firstName: 'Jane', initials: 'JC', avatarUrl: null, colour: 1 };
 
 /** A stored note on a response, as the notes route lists it. */
-const noteOn = (number: number, requestId: string, responseId: string, body: string, state = 'ready'): Json => ({
+const noteOn = (number: number, requestId: string, responseId: string, body: string, state = 'ready', threadId = 'thread01'): Json => ({
     id: number + 10, number, state, surface: 'api_response',
-    anchor: { responseId, requestId, requestName: 'Refuses a value above 1', method: 'GET', path: '/v2/geocode', status: 200 },
+    anchor: { responseId, requestId, threadId, requestName: 'Refuses a value above 1', method: 'GET', path: '/v2/geocode', status: 200 },
     body, isMine: true, canEdit: true, author, sendKey: null, sentAt: null, answeredAt: null, outcome: null, outcomeSummary: null, createdAt: '2026-03-02T09:30:00+00:00',
 });
 
@@ -137,4 +137,26 @@ test('a note on the response of a sub-thread is added from the parent page', asy
     const sent = await yak.waitForSent('POST', notesPath);
     expect(sent.body).toEqual({ surface: 'api_response', body: 'Same question on the second take.', anchor: { responseId: 'apireq01r' } });
     await expect(page.getByTestId('notes-tray')).toContainText('1 note for Yak');
+});
+
+test('a note on a sub-thread response opens that sub-thread, and a deleted request is said to be deleted', async ({ yak, page }) => {
+    answerNotes(yak, [noteOn(1, 'apireq03', 'apireq03r', 'Look at the second take.', 'ready', 'thread02'), noteOn(2, 'gone0000', 'gone0000r', 'Deleted since.', 'ready', 'thread02')]);
+    await yak.open('thread/api-requests', (props) => {
+        const own = props.thread.preview.targets[0];
+        props.thread.preview.targets.push({ ...structuredClone(own), threadId: 'thread02', title: 'Try a second take', kind: 'implement' });
+    }, previewTab);
+    for (const path of Object.keys(yak.answers).filter((key) => key.startsWith('/threads/thread01/api-'))) {
+        yak.answers[path.replace('/threads/thread01/', '/threads/thread02/')] = structuredClone(yak.answers[path]);
+    }
+    // The page's own requests have no apireq03 of the sub-thread's: only thread02 lists it.
+    yak.answers[list].requests = yak.answers[list].requests.filter((request: Json) => request.id !== 'apireq03');
+    await expect(page.getByTestId('notes-tray')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Open the response of note 1' }).click();
+    await expect(page.getByTestId('preview-target-picker')).toContainText('Try a second take');
+    await expect(item(page, 'apireq03')).toHaveAttribute('aria-current', 'true');
+    await expect(value(page, 'min_accuracy')).toHaveValue('1.5');
+
+    await page.getByRole('button', { name: 'Open the response of note 2' }).click();
+    await expect(page.getByTestId('api-request-missing')).toHaveText('This request was deleted.');
 });

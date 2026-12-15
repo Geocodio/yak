@@ -15,7 +15,7 @@ use Closure;
 /**
  * The notes of a thread as its page reads them. Mirrored by `ThreadNotesResponse` in resources/js/types/thread-notes.ts.
  *
- * @phpstan-type ThreadNoteItem array{id: int, number: int, state: string, surface: string, anchor: array{repo: string, path: string, side: string, startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}|array{app: ?string, path: string, selector: string, tag: string, text: string, frameWidth: int, screenshotUrl: ?string}|array{responseId: string, requestId: ?string, requestName: string, method: string, path: string, status: ?int}, body: string, isMine: bool, canEdit: bool, author: array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}|null, sendKey: ?string, sentAt: ?string, answeredAt: ?string, outcome: string|null, outcomeSummary: ?string, createdAt: string}
+ * @phpstan-type ThreadNoteItem array{id: int, number: int, state: string, surface: string, anchor: array{repo: string, path: string, side: string, startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}|array{app: ?string, path: string, selector: string, tag: string, text: string, frameWidth: int, screenshotUrl: ?string}|array{responseId: string, requestId: ?string, threadId: ?string, requestName: string, method: string, path: string, status: ?int}, body: string, isMine: bool, canEdit: bool, author: array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}|null, sendKey: ?string, sentAt: ?string, answeredAt: ?string, outcome: string|null, outcomeSummary: ?string, createdAt: string}
  */
 final class ThreadNotesData
 {
@@ -125,11 +125,11 @@ final class ThreadNotesData
     }
 
     /**
-     * The request that holds each noted response now, by the response's public id: one query for the whole answer.
-     * A response that was deleted has no entry.
+     * The request that holds each noted response now and the thread that owns it (the page's or a sub-thread's), by the
+     * response's public id: one query for the whole answer. A response that was deleted has no entry.
      *
      * @param  array<int, ThreadNote>  $notes
-     * @return array<string, string>
+     * @return array<string, array{requestId: string, threadId: string}>
      */
     private static function requestIds(array $notes): array
     {
@@ -139,25 +139,25 @@ final class ThreadNotesData
             return [];
         }
 
-        return ThreadApiResponse::query()->with('request:id,public_id')->whereIn('public_id', $responseIds)->get(['public_id', 'thread_api_request_id'])
-            ->filter(fn (ThreadApiResponse $response): bool => $response->request !== null)
-            ->mapWithKeys(fn (ThreadApiResponse $response): array => [$response->public_id => (string) $response->request?->public_id])->all();
+        return ThreadApiResponse::query()->with(['request:id,public_id', 'thread' => fn ($query) => $query->withoutGlobalScopes()->select(['id', 'public_id'])])->whereIn('public_id', $responseIds)->get(['public_id', 'thread_id', 'thread_api_request_id'])
+            ->filter(fn (ThreadApiResponse $response): bool => $response->request !== null && $response->thread !== null)
+            ->mapWithKeys(fn (ThreadApiResponse $response): array => [$response->public_id => ['requestId' => (string) $response->request?->public_id, 'threadId' => (string) $response->thread?->public_id]])->all();
     }
 
     /**
-     * @param  array<string, string>  $requestIds
-     * @return array{responseId: string, requestId: ?string, requestName: string, method: string, path: string, status: ?int}
+     * @param  array<string, array{requestId: string, threadId: string}>  $requestIds
+     * @return array{responseId: string, requestId: ?string, threadId: ?string, requestName: string, method: string, path: string, status: ?int}
      */
     private static function apiResponseAnchor(ThreadNote $note, array $requestIds): array
     {
         $anchor = $note->apiResponseAnchor();
 
-        return ['responseId' => $anchor['responseId'], 'requestId' => $requestIds[$anchor['responseId']] ?? null, 'requestName' => $anchor['requestName'], 'method' => $anchor['method'], 'path' => $anchor['path'], 'status' => $anchor['status']];
+        return ['responseId' => $anchor['responseId'], 'requestId' => $requestIds[$anchor['responseId']]['requestId'] ?? null, 'threadId' => $requestIds[$anchor['responseId']]['threadId'] ?? null, 'requestName' => $anchor['requestName'], 'method' => $anchor['method'], 'path' => $anchor['path'], 'status' => $anchor['status']];
     }
 
     /**
      * @param  Closure(ThreadNote): ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}  $author
-     * @param  array<string, string>  $requestIds
+     * @param  array<string, array{requestId: string, threadId: string}>  $requestIds
      * @return ThreadNoteItem
      */
     private static function item(ThreadNote $note, User $viewer, Closure $author, array $requestIds): array

@@ -3,9 +3,9 @@ import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import { statusWords } from '@/threads/api-requests/responseWords';
 import type { ApiResponseItem } from '@/types/api-requests';
 
-/** Whether a key press happens where a person is typing: a field, a CodeMirror editor or an editable element. */
+/** Whether a key press belongs to something else than the Requests view: a field, a CodeMirror editor, an editable element, or a dialog, menu or list that is open. */
 export function isTypingTarget(target: EventTarget | null): boolean {
-    return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.closest('.cm-editor, [contenteditable]:not([contenteditable="false"])') !== null);
+    return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.closest('.cm-editor, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]') !== null);
 }
 
 type Props = {

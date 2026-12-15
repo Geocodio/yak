@@ -138,11 +138,20 @@ final class NoteSetText
     public static function forClaude(array $card): string
     {
         $lines = ['Pinned notes:'];
+        $responseIds = [];
+
+        foreach ($card['notes'] as $note) {
+            if ($note['surface'] === 'api_response') {
+                $responseIds[] = $note['responseId'];
+            }
+        }
+
+        $responses = $responseIds === [] ? collect() : ThreadApiResponse::query()->whereIn('public_id', $responseIds)->get()->keyBy('public_id');
 
         foreach ($card['notes'] as $note) {
             if ($note['surface'] === 'api_response') {
                 $lines[] = "{$note['number']}. " . self::cleanName($note['authorName']) . ', on the API response ' . self::response($note) . ' (request "' . self::clean($note['requestName']) . '"): ' . self::clean($note['body']);
-                array_push($lines, ...self::responseDetails($note['responseId']));
+                array_push($lines, ...self::responseDetails($responses->get($note['responseId'])));
 
                 continue;
             }
@@ -204,10 +213,8 @@ final class NoteSetText
      *
      * @return list<string>
      */
-    private static function responseDetails(string $responseId): array
+    private static function responseDetails(?ThreadApiResponse $response): array
     {
-        $response = ThreadApiResponse::query()->where('public_id', $responseId)->first();
-
         if ($response === null) {
             return ['   The response was deleted, so only the note is left.'];
         }

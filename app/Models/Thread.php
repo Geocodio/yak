@@ -603,7 +603,7 @@ class Thread extends Model
     }
 
     /**
-     * This thread's id and the ids of its sub-threads: the threads whose API responses a note on this thread may point at.
+     * This thread's id and the ids of its direct sub-threads only (no deeper levels): the threads whose API responses a note on this thread may point at.
      *
      * @return list<int>
      */

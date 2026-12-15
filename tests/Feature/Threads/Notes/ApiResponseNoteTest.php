@@ -128,11 +128,11 @@ it('lists the note with the request that holds its response, and none once it is
 
     $item = fn () => ThreadNotesData::for($thread->refresh(), $priya)['notes'][0]['anchor'];
 
-    expect($item())->toBe(['responseId' => $response->public_id, 'requestId' => $response->request->public_id, 'requestName' => 'Geocode an address', 'method' => 'GET', 'path' => '/v2/geocode', 'status' => 200]);
+    expect($item())->toBe(['responseId' => $response->public_id, 'requestId' => $response->request->public_id, 'threadId' => $thread->public_id, 'requestName' => 'Geocode an address', 'method' => 'GET', 'path' => '/v2/geocode', 'status' => 200]);
 
     $response->request->delete();
 
-    expect($item()['requestId'])->toBeNull();
+    expect($item()['requestId'])->toBeNull()->and($item()['threadId'])->toBeNull();
 });
 
 it('never becomes outdated because a newer response exists, and keeps its response when the list is trimmed', function () {

@@ -42,7 +42,7 @@ export type SharedFileAnchor = { artifactId: string; fileName: string; version: 
 export type AppAnchor = { app: string | null; path: string; selector: string; tag: string; text: string; frameWidth: number; screenshotUrl: string | null };
 
 /** The API response a note is about. `requestId` is the request that holds it now, or null once the request was deleted. */
-export type ApiResponseAnchor = { responseId: string; requestId: string | null; requestName: string; method: string; path: string; status: number | null };
+export type ApiResponseAnchor = { responseId: string; requestId: string | null; /** The thread that owns the response: the page's own or a sub-thread's. */ threadId: string | null; requestName: string; method: string; path: string; status: number | null };
 
 type ThreadNoteBase = {
     id: number;

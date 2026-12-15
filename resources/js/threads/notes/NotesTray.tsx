@@ -22,7 +22,7 @@ function Minis({ notes, isLayerOn }: { notes: ThreadNote[]; isLayerOn: boolean }
 
                 // A note on an API response opens that response in the Requests view.
                 return isApiResponseNote(note) && note.anchor.requestId !== null ? (
-                    <button key={note.id} type="button" {...props} className="note-mini cursor-pointer" aria-label={`Open the response of note ${note.number}`} onClick={() => openApiRequest(note.anchor.requestId as string, note.anchor.responseId)}>
+                    <button key={note.id} type="button" {...props} className="note-mini cursor-pointer" aria-label={`Open the response of note ${note.number}`} onClick={() => openApiRequest(note.anchor.requestId as string, note.anchor.responseId, note.anchor.threadId ?? undefined)}>
                         {mini}
                     </button>
                 ) : (
