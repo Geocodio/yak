@@ -100,6 +100,7 @@ public actor InstanceSession {
     private var runID = 0
     private(set) var hasEnded = false
     private(set) var isUnpairing = false
+    private var runningUnpair: Task<Bool, any Error>?
     /// Awaited before each outbox update reaches a thread engine; a test holds an update here.
     private var forwardingGate: (@Sendable (OutboxUpdate) async -> Void)?
     private var nextToken = 0
@@ -780,6 +781,15 @@ public actor InstanceSession {
     /// Like `unpairLocalFirst`, and says whether Yak no longer lists this device: true when the server answered the
     /// removal or no longer knows the sign-in, false when it could not be reached or the call was skipped.
     public func unpairLocalFirstReportingServer() async throws -> Bool {
+        if let runningUnpair { return try await runningUnpair.value }
+        let task = Task { try await self.unpairLocalFirstOnce() }
+        runningUnpair = task
+        defer { runningUnpair = nil }
+        // Cancelling the caller that started the unpair cancels its server call; a caller that only waits does not.
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+    }
+
+    private func unpairLocalFirstOnce() async throws -> Bool {
         guard !isUnpairing else { return false }
         isUnpairing = true
         let deviceClient = client ?? oneOffClient()

@@ -185,17 +185,7 @@ public final class QuickSessions {
     /// stored on disk. Nil when the stored list cannot be read.
     public func waitingTaskCount(_ id: UUID) async -> Int? {
         if let items = await sessions[id]?.outbox()?.items() { return items.count }
-        let files = makeEnvironment().files
-        do {
-            var count = 0
-            if let data = try files.read(InstanceFolders.outbox(id) + "/items.json") {
-                count += try JSONDecoder().decode([OutboxItem].self, from: data).count
-            }
-            count += try files.list(InstanceFolders.outbox(id) + "/incoming").filter { $0.hasSuffix(".json") }.count
-            return count
-        } catch {
-            return nil
-        }
+        return OutboxInbox.storedItemCount(instance: id, files: makeEnvironment().files)
     }
 
     /// After the Mac wakes: a session that is too old starts again, the others catch up and send what waits. Each

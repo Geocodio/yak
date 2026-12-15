@@ -162,10 +162,8 @@ public enum HotkeyListening {
 
     public static func outcome(for hotkey: Hotkey, isOwnShortcut: Bool) -> Outcome {
         if isOwnShortcut { return .pass }
-        if hotkey.modifiers == 0 {
-            if hotkey.keyCode == 53 { return .cancel }
-            if hotkey.keyCode == 48 { return .leave }
-        }
+        if hotkey.modifiers == 0, hotkey.keyCode == UInt32(kVK_Escape) { return .cancel }
+        if hotkey.keyCode == UInt32(kVK_Tab), hotkey.modifiers & ~UInt32(shiftKey) == 0 { return .leave }
         return hotkey.isValid ? .choose(hotkey) : .ignore
     }
 }

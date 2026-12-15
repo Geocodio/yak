@@ -714,6 +714,17 @@ private let twoHost = "two.example.test"
             model.notice == "Removed from this Mac. You can also remove it in Yak under Settings, Devices.")
     }
 
+    @Test func aSecondUnpairWaitsForTheRunningOneAndGivesItsResult() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        let session = try #require(harness.sessions.session(one.id))
+        async let first = session.unpairLocalFirstReportingServer()
+        async let second = session.unpairLocalFirstReportingServer()
+        #expect(try await first)
+        #expect(try await second)
+    }
+
     @Test func theQuestionCountsEveryWaitingTask() {
         let question = SignOutQuestion(installation: UUID(), name: "Example", waitingCount: 3)
         #expect(question.message == "3 tasks have not started yet. Signing out loses them.")

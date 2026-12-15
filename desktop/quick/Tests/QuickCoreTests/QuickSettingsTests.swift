@@ -236,6 +236,11 @@ struct HotkeyListeningTests {
             HotkeyListening.outcome(for: Hotkey(keyCode: 48, modifiers: 0), isOwnShortcut: false) == .leave)
     }
 
+    @Test func shiftTabAlsoLeavesTheField() {
+        let backwards = Hotkey(keyCode: 48, modifiers: UInt32(shiftKey))
+        #expect(HotkeyListening.outcome(for: backwards, isOwnShortcut: false) == .leave)
+    }
+
     @Test func theShortcutsOfTheAppGoToTheApp() {
         let close = Hotkey(keyCode: 13, modifiers: command)
         #expect(HotkeyListening.outcome(for: close, isOwnShortcut: true) == .pass)
