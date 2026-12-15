@@ -92,7 +92,7 @@ final class ThreadComposerData
             'limit' => $hasLimit ? RunawayGuard::turnLimit($run) : null,
             'canAddSteps' => $hasLimit,
             'stepsToAdd' => (int) config('yak.max_turns'),
-            'startedAt' => $run->started_at->toIso8601String(),
+            'startedAt' => ($run->agent_started_at ?? $run->started_at)->toIso8601String(),
             'isRunning' => $run->turn_state === TurnState::Running,
         ];
     }
