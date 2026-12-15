@@ -27,8 +27,6 @@ function GitHubMark() {
 
 type Errors = {
     github?: string;
-    github_taken?: string;
-    github_taken_login?: string;
 };
 
 /** A full page navigation: the connect route redirects off-site to GitHub. */
@@ -77,7 +75,12 @@ export function GitHubAccountCard({
 }) {
     const action = useRouterAction();
     const errors = usePage().props.errors as Errors;
-    const takenName = errors.github_taken;
+    const taken = usePage().props.userActionRuns?.["github.connect"];
+    const takenResult =
+        taken?.status === "failed"
+            ? (taken.result?.taken as { name: string; login: string } | undefined)
+            : undefined;
+    const takenName = takenResult?.name;
 
     return (
         <div
@@ -155,7 +158,7 @@ export function GitHubAccountCard({
 
             {!github && takenName && (
                 <LinkFailure title="This GitHub account is already linked.">
-                    {`${errors.github_taken_login} is linked to ${takenName} in Yak. Each GitHub account can belong to one Yak user. Ask ${takenName.split(" ")[0]} to disconnect it on their profile, or sign in to GitHub with your own account.`}
+                    {`${takenResult?.login} is linked to ${takenName} in Yak. Each GitHub account can belong to one Yak user. Ask ${takenName.split(" ")[0]} to disconnect it on their profile, or sign in to GitHub with your own account.`}
                 </LinkFailure>
             )}
         </div>

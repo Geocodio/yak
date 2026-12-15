@@ -110,7 +110,7 @@ final class CoOwnerPanelData
             ],
             'connectUrl' => GitHubAccountController::connectUrl(route('tasks.show', ['task' => YakTask::query()->withoutGlobalScopes()->whereKey($request->root_task_id)->value('public_id')], false)),
             'requesterName' => $requester->name ?? $heldTask->author_name ?? 'Someone',
-            'linkError' => self::linkError(),
+            'linkError' => self::linkError($viewer),
         ];
     }
 
@@ -139,13 +139,16 @@ final class CoOwnerPanelData
     /**
      * @return array{kind: 'taken'|'failed', code: string|null, ownerName: string|null, ownerLogin: string|null}|null
      */
-    private static function linkError(): ?array
+    private static function linkError(User $viewer): ?array
     {
-        $errors = session('errors')?->getBag('default');
+        $run = UserActionRunsData::for($viewer)['github.connect'] ?? null;
+        $taken = $run !== null && $run['status'] === 'failed' && ! $viewer->hasLinkedGitHub() ? ($run['result']['taken'] ?? null) : null;
 
-        if ($errors?->has('github_taken') === true) {
-            return ['kind' => 'taken', 'code' => null, 'ownerName' => $errors->first('github_taken'), 'ownerLogin' => $errors->first('github_taken_login') ?: null];
+        if (is_array($taken)) {
+            return ['kind' => 'taken', 'code' => null, 'ownerName' => $taken['name'] ?? null, 'ownerLogin' => $taken['login'] ?? null];
         }
+
+        $errors = session('errors')?->getBag('default');
 
         if ($errors?->has('github') === true) {
             return ['kind' => 'failed', 'code' => preg_replace('/^error=/', '', $errors->first('github')), 'ownerName' => null, 'ownerLogin' => null];
