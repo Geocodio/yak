@@ -33,6 +33,10 @@ class DeploymentContainerManager
      * Longer than the work inside the lock: the lock wait and data step (360 s at most, one deadline), `incus start`
      * (300 s) and the settle step (60 s). A killed worker blocks starts of the preview until it expires.
      * The watchdog treats a preview that has been Starting longer than this as stuck.
+     *
+     * DeployBranchJob runs `createFromTemplate()` before `start()`: the copy (600 s), two config pokes (60 s) and
+     * the data step of `attach()` (300 s, its own deadline) add up to 960 s in the worst case, more than the
+     * 900 s the queue allows. A job killed there leaves the deployment in Starting for the watchdog.
      */
     public const LOCK_SECONDS = 1500;
 

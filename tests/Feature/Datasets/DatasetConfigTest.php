@@ -48,8 +48,8 @@ it('parses a valid data section', function () {
 it('parses the command form', function () {
     $yaml = commandYaml([
         'check_every_hours' => 6,
-        'version_file' => 'LOCATEDB_VERSION',
-        'secrets' => ['RELEASES_USERNAME', 'RELEASES_PASSWORD'],
+        'version_file' => 'DATA_VERSION',
+        'secrets' => ['STORE_USERNAME', 'STORE_PASSWORD'],
         'size_gb' => 900,
     ]);
     $result = (new RepositoryConfigParser)->parse('config.yml', $yaml);
@@ -62,10 +62,10 @@ it('parses the command form', function () {
         ->and($config->command)->toBe('.yak/data.sh')
         ->and($config->prefix)->toBeNull()
         ->and($config->versionKey)->toBeNull()
-        ->and($config->versionFile)->toBe('LOCATEDB_VERSION')
+        ->and($config->versionFile)->toBe('DATA_VERSION')
         ->and($config->checkEveryHours)->toBe(6)
         ->and($config->sizeGb)->toBe(900)
-        ->and($config->loginNames())->toBe(['RELEASES_USERNAME', 'RELEASES_PASSWORD']);
+        ->and($config->loginNames())->toBe(['STORE_USERNAME', 'STORE_PASSWORD']);
 });
 
 it('defaults the minimal command form', function () {

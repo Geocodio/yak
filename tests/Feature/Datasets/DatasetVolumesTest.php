@@ -24,7 +24,6 @@ it('builds the exact argv for each operation', function (string $method, array $
     'delete volume' => ['deleteVolume', ['yak-data-a'], 'incus storage volume delete tank yak-data-a'],
     'clone' => ['clone', ['yak-data-a', 'v1', 'yak-clone-thread-3'], 'incus storage volume copy tank/yak-data-a/v1 tank/yak-clone-thread-3'],
     'attach' => ['attach', ['c1', 'vol', '/data/geo'], 'incus config device add c1 data disk pool=tank source=vol path=/data/geo'],
-    'attach read only' => ['attach', ['c1', 'vol', '/data/geo', true], 'incus config device add c1 data disk pool=tank source=vol path=/data/geo readonly=true'],
     'detach' => ['detach', ['c1'], 'incus config device remove c1 data'],
 ]);
 
@@ -58,7 +57,6 @@ it('closes stdin for every command', function () {
     Process::fake();
 
     app(DatasetVolumes::class)->snapshot('v', 'v1');
-    app(DatasetVolumes::class)->volumeExists('v');
 
     foreach (ranProcesses() as $process) {
         expect($process->input)->toBe('');
@@ -92,16 +90,6 @@ it('throws on other failures', function () {
     app(DatasetVolumes::class)->snapshot('v', 'v1');
 })->throws(DatasetCommandFailed::class, 'pool full');
 
-it('reports whether a volume exists', function () {
-    Process::fake([
-        "*'show' 'tank' 'present'" => Process::result('name: present'),
-        '*' => Process::result('', 'not found', 1),
-    ]);
-
-    expect(app(DatasetVolumes::class)->volumeExists('present'))->toBeTrue()
-        ->and(app(DatasetVolumes::class)->volumeExists('absent'))->toBeFalse();
-});
-
 it('scrubs the secret from a failed clone message', function () {
     Process::fake(['*' => Process::result('', 'denied for sekrit-value', 1)]);
 
@@ -122,7 +110,6 @@ it('turns a timeout into a command failure, and into null for the used bytes', f
 
     expect(fn () => $volumes->snapshot('v', 'v1'))->toThrow(DatasetCommandFailed::class, 'timed out')
         ->and(fn () => $volumes->createVolume('v', null))->toThrow(DatasetCommandFailed::class)
-        ->and(fn () => $volumes->volumeExists('v'))->toThrow(DatasetCommandFailed::class)
         ->and($volumes->usedBytes('v'))->toBeNull();
 });
 
@@ -139,7 +126,6 @@ it('gives quick commands 30 seconds and slow ones 120 seconds', function () {
     $volumes->instanceStatus('c');
     $volumes->detach('c');
     $volumes->attach('c', 'v', '/data/geo');
-    $volumes->volumeExists('v');
     $volumes->deleteVolume('v');
     $volumes->deleteVolumeUnlessInUse('v');
     $volumes->deleteSnapshot('v', 's');
@@ -150,7 +136,6 @@ it('gives quick commands 30 seconds and slow ones 120 seconds', function () {
         'incus info c' => 30,
         'incus config device remove c data' => 30,
         'incus config device add c data disk pool=tank source=v path=/data/geo' => 30,
-        'incus storage volume show tank v' => 30,
         'incus storage volume delete tank v' => 120,
         'incus storage volume snapshot delete tank v s' => 120,
         'incus storage volume snapshot create tank v s' => 120,

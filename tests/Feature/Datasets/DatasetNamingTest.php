@@ -47,14 +47,6 @@ it('names clones by owner kind and numeric id', function () {
         ->and(DatasetClone::volumeNameFor($preview))->toBe("yak-clone-preview-{$preview->id}");
 });
 
-it('is not configured when any s3 setting is blank', function (string $key) {
-    configureDatasetS3();
-    expect(DatasetSource::fromConfig()->isConfigured())->toBeTrue();
-
-    configureDatasetS3([$key => '']);
-    expect(DatasetSource::fromConfig()->isConfigured())->toBeFalse();
-})->with(['endpoint', 'bucket', 'access_key', 'secret']);
-
 it('builds the credential file and lists the secrets to scrub', function () {
     configureDatasetS3();
     $source = DatasetSource::fromConfig();

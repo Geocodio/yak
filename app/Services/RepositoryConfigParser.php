@@ -33,7 +33,7 @@ class RepositoryConfigParser
     /** Upper-case names, without the ones that change how the command runs. */
     private const SECRET_NAME = '/^(?!YAK_)(?!(?:PATH|HOME|USER|SHELL|PWD|LD_PRELOAD|LD_LIBRARY_PATH)$)[A-Z][A-Z0-9_]{0,63}$/D';
 
-    private const PATH_GLOB = '#^[A-Za-z0-9_./*?\-]+$#';
+    private const PATH_GLOB = '#^[A-Za-z0-9_./*?\-]+$#D';
 
     /**
      * Known keys per file as a nested tree: each key maps to the tree of its

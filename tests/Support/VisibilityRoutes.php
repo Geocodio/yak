@@ -215,7 +215,7 @@ class VisibilityRoutes
             'repos', 'repos.create', 'repos.store', 'repos.github-search', 'repos.github-detect', 'repos.edit', 'repos.runs.index',
             'repos.update', 'repos.destroy', 'repos.toggle-active', 'repos.rerun-setup', 'repos.config.refresh',
             'repos.config.migrate', 'repos.review-open-prs', 'repos.concerns.draft', 'repos.risk-profile.show',
-            'repos.rebuild-deployments', 'repos.manifest.update',
+            'repos.rebuild-deployments', 'repos.manifest.update', 'repos.dataset.enable', 'repos.dataset.disable', 'repos.dataset.retry',
             'repos.claude-account.update', 'repos.unattended-claude-account.update', 'repos.approvals.show', 'repos.approvals.update', 'repos.approvals.check', 'repos.approvals.review', 'repos.settings.show',
             'skills', 'skills.install', 'skills.update', 'skills.upgrade', 'skills.destroy',
             'marketplaces.store', 'marketplaces.refresh', 'marketplaces.destroy',

@@ -71,9 +71,18 @@ class DatasetFetchCommand extends Command
         return self::SUCCESS;
     }
 
-    /** Prints the newest update: its status, error and last output line, with logins hidden. */
+    /** Prints the pause, the dataset status, the next check and the newest update: its status, error and last output line, with logins hidden. */
     private function showState(Dataset $dataset, DatasetConfig $config): void
     {
+        $secrets = DatasetSecrets::for($config);
+
+        if ($dataset->pause_reason !== null) {
+            $this->line('Paused: ' . $this->printable($secrets->redact($dataset->pause_reason)));
+        }
+
+        $this->line("Dataset status: {$dataset->status->value}");
+        $this->line('Next check: ' . ($dataset->next_check_at?->toDateTimeString() ?? 'none'));
+
         $update = $dataset->updates()->latest('id')->first();
 
         if ($update === null) {
@@ -83,8 +92,6 @@ class DatasetFetchCommand extends Command
         }
 
         $lines = array_values(array_filter(array_map('trim', explode("\n", (string) $update->output_tail)), fn (string $line): bool => $line !== ''));
-        $secrets = DatasetSecrets::for($config);
-
         $this->line("Newest update: {$update->status->value}");
         $this->line('Error: ' . ($update->error === null ? 'none' : $this->printable($secrets->redact($update->error))));
         $this->line('Last output line: ' . ($lines === [] ? 'none' : $this->printable($secrets->redact((string) end($lines)))));
@@ -93,7 +100,7 @@ class DatasetFetchCommand extends Command
     /** Text from a repository's command: no control characters, at most 300 characters, no console tags. */
     private function printable(string $text): string
     {
-        $clean = (string) preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/', '', $text);
+        $clean = (string) preg_replace('/[\x00-\x08\x0B-\x1F\x7F\x{80}-\x{9F}]/u', '', $text);
 
         return OutputFormatter::escape(mb_substr($clean, 0, 300));
     }

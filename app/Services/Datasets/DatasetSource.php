@@ -30,11 +30,6 @@ final class DatasetSource
         );
     }
 
-    public function isConfigured(): bool
-    {
-        return $this->endpoint !== '' && $this->bucket !== '' && $this->accessKey !== '' && $this->secret !== '';
-    }
-
     /**
      * The settings an operator still has to fill in, by environment variable.
      *

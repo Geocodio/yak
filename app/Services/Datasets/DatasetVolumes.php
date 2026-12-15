@@ -156,14 +156,9 @@ class DatasetVolumes
         $this->run('clone', ['incus', 'storage', 'volume', 'copy', "{$pool}/{$volume}/{$version}", "{$pool}/{$clone}"], timeout: self::CLONE_TIMEOUT);
     }
 
-    public function attach(string $container, string $volume, string $path, bool $readOnly = false): void
+    public function attach(string $container, string $volume, string $path): void
     {
-        $command = ['incus', 'config', 'device', 'add', $container, 'data', 'disk', 'pool=' . $this->pool(), "source={$volume}", "path={$path}"];
-        if ($readOnly) {
-            $command[] = 'readonly=true';
-        }
-
-        $this->run('attach', $command);
+        $this->run('attach', ['incus', 'config', 'device', 'add', $container, 'data', 'disk', 'pool=' . $this->pool(), "source={$volume}", "path={$path}"]);
     }
 
     public function detach(string $container): void
@@ -212,17 +207,6 @@ class DatasetVolumes
         }
 
         return $volumes;
-    }
-
-    public function volumeExists(string $volume): bool
-    {
-        $result = $this->process(['incus', 'storage', 'volume', 'show', $this->pool(), $volume]);
-
-        if ($result->exitCode() === self::TIMED_OUT) {
-            throw DatasetCommandFailed::for('check volume', self::TIMED_OUT, $result->errorOutput());
-        }
-
-        return $result->successful();
     }
 
     /**

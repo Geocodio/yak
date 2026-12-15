@@ -600,7 +600,16 @@ it('leaves settled_at empty when both tries failed', function () {
     expect(DatasetClone::first()->settled_at)->toBeNull();
 });
 
-it('destroys a thread whose withheld copy cannot leave, says it could not be checked for unsaved work, and deletes both volume names', function (string $status, array $failOnce) {
+/** A destroy whose data copy cannot leave holds the work; one more try a day after the first failure goes on. */
+function destroyAfterDataStuckForADay(Thread $thread, stdClass $incus, array $failOnce): void
+{
+    app(ThreadSandbox::class)->destroy($thread);
+    Carbon\Carbon::setTestNow(now()->addHours(25));
+    $incus->failOnce = $failOnce;
+    app(ThreadSandbox::class)->destroy($thread->fresh());
+}
+
+it('destroys a thread whose withheld copy could not leave for a day, says it could not be checked for unsaved work, and deletes both volume names', function (string $status, array $failOnce) {
     $directory = sys_get_temp_dir() . '/yak-dataset-' . uniqid();
     mkdir($directory, 0777, true);
     $git = LocalGitSandboxManager::withRepository($directory);
@@ -614,7 +623,7 @@ it('destroys a thread whose withheld copy cannot leave, says it could not be che
     $incus = simulateIncus(['yak-clone-thread-' . $thread->id], 'yak-clone-thread-' . $thread->id, $status);
     $incus->failOnce = $failOnce;
 
-    app(ThreadSandbox::class)->destroy($thread);
+    destroyAfterDataStuckForADay($thread, $incus, $failOnce);
 
     $operations = array_column($git->calls, 'operation');
     expect($operations)->toContain('destroy')->not->toContain('start')
@@ -626,6 +635,58 @@ it('destroys a thread whose withheld copy cannot leave, says it could not be che
     'disk cannot leave' => ['STOPPED', ['device remove']],
     'state unknown' => ['ERROR', []],
 ]);
+
+/** A stopped thread with a withheld copy that cannot leave; returns the incus fake and the sandbox manager. */
+function threadWithStuckCopy(int $number, string $managerClass = LocalGitSandboxManager::class): array
+{
+    $directory = sys_get_temp_dir() . '/yak-dataset-' . uniqid();
+    mkdir($directory, 0777, true);
+    $git = $managerClass::withRepository($directory);
+    app()->instance(SandboxManager::class, $git);
+    $thread = Thread::factory()->create(['repo' => 'acme/app', 'sandbox_container' => "yak-thread-{$number}", 'sandbox_state' => ThreadSandboxState::Stopped, 'runner_state' => RunnerState::None, 'branch' => $git->branch]);
+    simulateIncus();
+    app(DatasetClones::class)->attach($thread, test()->repository, "yak-thread-{$number}");
+    Dataset::first()->update(['secret_names' => ['DATA_TOKEN']]);
+    test()->repository->update(['github_visibility' => GitHubVisibility::Public]);
+    $incus = simulateIncus(['yak-clone-thread-' . $thread->id], 'yak-clone-thread-' . $thread->id);
+    $incus->failOnce = ['device remove'];
+
+    return [$thread, $incus, $git, $directory];
+}
+
+it('holds a thread sandbox and its work when the data copy cannot leave for the first time, and writes no notice', function () {
+    withReadyDataset($this->repository);
+    [$thread, $incus, $git, $directory] = threadWithStuckCopy(80);
+
+    app(ThreadSandbox::class)->destroy($thread);
+
+    expect(array_column($git->calls, 'operation'))->not->toContain('destroy')
+        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped)
+        ->and($thread->fresh()->sandbox_deleted_unchecked_reason)->toBeNull();
+
+    $incus->failOnce = [];
+    app(ThreadSandbox::class)->destroy($thread->fresh());
+    expect(array_column($git->calls, 'operation'))->not->toContain('destroy');
+    File::deleteDirectory($directory);
+});
+
+it('writes no notice when the destroy itself fails after a day of failures', function () {
+    withReadyDataset($this->repository);
+    $failing = new class extends LocalGitSandboxManager
+    {
+        public function destroy(Thread $thread): void
+        {
+            throw new RuntimeException('incus is down');
+        }
+    };
+    [$thread, $incus, $git, $directory] = threadWithStuckCopy(81, $failing::class);
+
+    expect(fn () => destroyAfterDataStuckForADay($thread, $incus, ['device remove']))->toThrow(RuntimeException::class, 'incus is down');
+
+    expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped)
+        ->and($thread->fresh()->sandbox_deleted_unchecked_reason)->toBeNull();
+    File::deleteDirectory($directory);
+});
 
 it('says the mount path is refused when a copy on such a path cannot leave before a destroy', function () {
     $directory = sys_get_temp_dir() . '/yak-dataset-' . uniqid();
@@ -640,7 +701,7 @@ it('says the mount path is refused when a copy on such a path cannot leave befor
     $incus = simulateIncus(['yak-clone-thread-' . $thread->id], 'yak-clone-thread-' . $thread->id);
     $incus->failOnce = ['device remove'];
 
-    app(ThreadSandbox::class)->destroy($thread);
+    destroyAfterDataStuckForADay($thread, $incus, ['device remove']);
 
     expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
         ->and($thread->fresh()->unpushed_commits_error)->toBeNull()
@@ -663,7 +724,7 @@ it('names the withheld reason first when a copy is withheld and on a refused pat
     $incus = simulateIncus(['yak-clone-thread-' . $thread->id], 'yak-clone-thread-' . $thread->id);
     $incus->failOnce = ['device remove'];
 
-    app(ThreadSandbox::class)->destroy($thread);
+    destroyAfterDataStuckForADay($thread, $incus, ['device remove']);
 
     expect($thread->fresh()->sandbox_deleted_unchecked_reason)->toBe('The sandbox was deleted and could not be checked for unsaved work first, because a data copy that Yak may not keep could not be removed: the repository is public and its data was downloaded with a login, and its mount path is no longer allowed.');
     File::deleteDirectory($directory);

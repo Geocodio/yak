@@ -97,15 +97,8 @@
         "mount_path": {
           "type": "string",
           "maxLength": 200,
-          "pattern": "^/(?!.*\\.\\.)[A-Za-z0-9_./-]+$",
-          "not": {
-            "enum": [
-              "/",
-              "/workspace",
-              "/results"
-            ]
-          },
-          "description": "Where the dataset is mounted in the sandbox: absolute, no '..', not / or /workspace or /results."
+          "pattern": "^/(workspace|data|mnt|srv)(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)+$",
+          "description": "Where the dataset is mounted in the sandbox: a folder strictly inside /workspace, /data, /mnt or /srv. Every folder name starts with a letter, digit, _ or - and then holds letters, digits, _, - or . (no trailing slash)."
         },
         "command": {
           "type": "string",
@@ -150,7 +143,7 @@
         "size_gb": {
           "type": "integer",
           "minimum": 1,
-          "description": "An optional size hint in GB shown to admins. The enforced cap is set by an admin."
+          "description": "The size limit of the data volume, approved by an admin. Without it the volume has no limit. A larger size needs a new approval."
         }
       },
       "oneOf": [

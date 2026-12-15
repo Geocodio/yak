@@ -44,6 +44,9 @@ class ThreadSandbox
     /** Seconds the sweep leaves a sandbox alone after its work could not be pushed. */
     private const PRESERVE_BACKOFF_SECONDS = 3600;
 
+    /** How long a data copy may fail to leave before a destroy goes on without the check for unsaved work. */
+    private const DATA_STUCK_GIVE_UP_SECONDS = 86400;
+
     public function __construct(
         private SandboxManager $sandboxes,
         private SandboxCapacity $capacity,
@@ -183,10 +186,17 @@ class ThreadSandbox
                 return;
             }
 
+            $isWoken = null;
+
             // Deleting a thread discards its sandbox as is: nothing is synced or pushed, so the branch stays untouched.
             if ($preserveWork) {
                 $priorState = $thread->sandbox_state;
                 $isWoken = $this->wakeForPreserveUnlessDataStops($thread);
+
+                // The data copy cannot leave yet: the wake stopped before the sandbox changed state, so the work stays and the sweep retries.
+                if ($isWoken === null) {
+                    return;
+                }
 
                 if ($isWoken) {
                     try {
@@ -214,10 +224,18 @@ class ThreadSandbox
                 }
             }
 
+            // The reasons come from the copy, so they are read before the copy is deleted.
+            $uncheckedNote = $isWoken === false ? $this->uncheckedNote($thread) : null;
+
             $this->sandboxes->destroy($thread);
             $this->datasetClones->destroyFor($thread);
             $this->record($thread, ThreadSandboxState::Destroyed);
             $this->revokeSharedPlaceholders($thread);
+            Cache::forget($this->dataStuckKey($thread));
+
+            if ($uncheckedNote !== null) {
+                Thread::withoutGlobalScopes()->whereKey($thread->id)->update(['sandbox_deleted_unchecked_reason' => $uncheckedNote]);
+            }
         } finally {
             $lock->release();
         }
@@ -648,24 +666,50 @@ class ThreadSandbox
         }
     }
 
-    /** A destroy never fails on data: when a copy that may not be held cannot leave, the preserve step is skipped. */
-    private function wakeForPreserveUnlessDataStops(Thread $thread): bool
+    /**
+     * Wakes a sandbox for the check for unsaved work. A data copy that may not stay and cannot leave stops the wake:
+     * the work stays and the preserve backoff is stored, like a failed push (null), and the sweep retries. Only when
+     * the copy has failed to leave for 24 hours does the destroy go on without the check (false). True: woken.
+     */
+    private function wakeForPreserveUnlessDataStops(Thread $thread): ?bool
     {
         try {
             $this->wakeForPreserve($thread);
+            Cache::forget($this->dataStuckKey($thread));
 
             return true;
         } catch (DatasetCommandFailed $failure) {
-            Log::warning('A thread sandbox is destroyed without a check for unsaved work, because its data copy could not leave', ['thread' => $thread->id, 'error' => $failure->getMessage()]);
+            $stuckSince = (int) Cache::get($this->dataStuckKey($thread), 0);
 
-            // The thread's notice shows it to a person.
-            $reasons = $this->datasetClones->reasonsCopyMayNotStay($thread);
-            $note = 'The sandbox was deleted and could not be checked for unsaved work first, because a data copy that Yak may not keep could not be removed'
-                . ($reasons === [] ? '.' : ': ' . implode(', and ', $reasons) . '.');
-            Thread::withoutGlobalScopes()->whereKey($thread->id)->update(['sandbox_deleted_unchecked_reason' => $note]);
+            if ($stuckSince === 0) {
+                Cache::put($this->dataStuckKey($thread), now()->getTimestamp(), self::DATA_STUCK_GIVE_UP_SECONDS * 2);
+            }
+
+            if ($stuckSince === 0 || now()->getTimestamp() - $stuckSince < self::DATA_STUCK_GIVE_UP_SECONDS) {
+                Log::warning('A thread sandbox is kept, because its data copy could not leave', ['thread' => $thread->id, 'error' => $failure->getMessage()]);
+                Cache::put($this->preserveBackoffKey($thread), true, self::PRESERVE_BACKOFF_SECONDS);
+
+                return null;
+            }
+
+            Log::warning('A thread sandbox is destroyed without a check for unsaved work, because its data copy could not leave for a day', ['thread' => $thread->id, 'error' => $failure->getMessage()]);
 
             return false;
         }
+    }
+
+    /** The sentence of the thread's notice: the sandbox was deleted without a check for unsaved work. */
+    private function uncheckedNote(Thread $thread): string
+    {
+        $reasons = $this->datasetClones->reasonsCopyMayNotStay($thread);
+
+        return 'The sandbox was deleted and could not be checked for unsaved work first, because a data copy that Yak may not keep could not be removed'
+            . ($reasons === [] ? '.' : ': ' . implode(', and ', $reasons) . '.');
+    }
+
+    private function dataStuckKey(Thread $thread): string
+    {
+        return 'thread-sandbox:data-stuck:' . $thread->id;
     }
 
     private function wakeForPreserve(Thread $thread): void

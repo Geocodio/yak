@@ -16,9 +16,4 @@ enum DatasetRefresh
 
     /** An older copy was swapped for a copy of the current data. */
     case Replaced;
-
-    public function isChange(): bool
-    {
-        return $this === self::Attached || $this === self::Replaced;
-    }
 }

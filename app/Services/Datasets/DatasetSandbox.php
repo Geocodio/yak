@@ -364,7 +364,7 @@ class DatasetSandbox
     /**
      * @param  list<string>  $command
      */
-    private function process(array $command, ?string $input = null, int $timeout = self::QUERY_TIMEOUT): ProcessResult
+    private function process(array $command, #[\SensitiveParameter] ?string $input = null, int $timeout = self::QUERY_TIMEOUT): ProcessResult
     {
         try {
             return Process::timeout($timeout)->input($input ?? '')->run($command);
@@ -376,7 +376,7 @@ class DatasetSandbox
     /**
      * @param  list<string>  $command
      */
-    private function must(string $operation, array $command, ?string $input = null, int $timeout = self::QUERY_TIMEOUT): ProcessResult
+    private function must(string $operation, array $command, #[\SensitiveParameter] ?string $input = null, int $timeout = self::QUERY_TIMEOUT): ProcessResult
     {
         $result = $this->process($command, $input, $timeout);
 

@@ -133,8 +133,6 @@ it('finds the active update and deletes updates with the repository', function (
     DatasetUpdate::factory()->for($dataset)->create(['status' => DatasetUpdateStatus::Failed]);
 
     expect($dataset->activeUpdate()->status)->toBe(DatasetUpdateStatus::Running)
-        ->and(DatasetUpdateStatus::Starting->isActive())->toBeTrue()
-        ->and(DatasetUpdateStatus::Changed->isActive())->toBeFalse()
         ->and($dataset->isEnabled())->toBeTrue();
 
     $dataset->repository->delete();

@@ -9,7 +9,7 @@ use App\Models\User;
 use App\Services\PersonMessages;
 
 /**
- * Tells every admin once when a data set does not download: at the first download, or after 7 days without
+ * Tells every admin once when a dataset does not download: at the first download, or after 7 days without
  * a successful check. The mark `admins_notified_at` stays until an update succeeds.
  */
 class DatasetNotifier
@@ -18,7 +18,8 @@ class DatasetNotifier
 
     public function __construct(private readonly PersonMessages $messages) {}
 
-    public function problem(Dataset $dataset): void
+    /** `$pause` is the sentence of a refusal; it is the message when the dataset has no output line. */
+    public function problem(Dataset $dataset, ?string $pause = null): void
     {
         $lastSuccess = $dataset->checked_at ?? $dataset->last_fetched_at;
         $isWorthTelling = $dataset->current_version_id === null || $lastSuccess === null || $lastSuccess->lte(now()->subDays(self::STALE_DAYS));
@@ -30,14 +31,15 @@ class DatasetNotifier
         $repository = $dataset->repository;
         $name = $repository->github_full_name ?? $repository->slug;
         $line = $this->lastLine($dataset);
+        $detail = $line !== '' ? ' Last output: `' . SlackText::escape(str_replace('`', '', $line)) . '`.' : ($pause === null ? '' : ' ' . SlackText::escape($pause));
         $text = 'The data of ' . SlackText::escape($name) . ' does not download.'
-            . ($line === '' ? '' : ' Last output: `' . SlackText::escape(str_replace('`', '', $line)) . '`.')
+            . $detail
             . ' Sandboxes keep the data they have. Retry on the server with `php artisan yak:dataset-fetch ' . SlackText::escape($repository->slug) . '`.';
 
         // The text is built first; the mark is set before sending, so a delivery that fails halfway never repeats the notice.
         $dataset->update(['admins_notified_at' => now()]);
 
-        $this->messages->send(array_values(User::query()->admins()->get()->all()), $text, new DatasetProblemMail($name, $line, $repository->slug), 'Dataset');
+        $this->messages->send(array_values(User::query()->admins()->get()->all()), $text, new DatasetProblemMail($name, $line, $repository->slug, $line === '' ? (string) $pause : ''), 'Dataset');
     }
 
     private function lastLine(Dataset $dataset): string

@@ -47,7 +47,8 @@ use Throwable;
  * limit), state 60, output 60. Then fingerprint 700; for the same data, delete 300 + one old snapshot
  * 120 = 420; otherwise clean stop 150 + delete 300 + snapshot 120 = 570, then deleting old snapshots 120
  * each (a failure there is only logged). The elapsed time counts from the start of the call, so the
- * config read and the first two queries are already spent when a step checks. Starting is not bounded by a sum: delete a leftover 300, create the sandbox
+ * config read and the first two queries are already spent when a step checks. Starting is not bounded by
+ * a sum: delete a leftover 300, create the sandbox
  * (copy 600, limits, volume, device, start, ready check, owner, checkout 600) and write the command
  * can add up to more than 870 when everything is slow. A job killed there leaves a `Starting` row,
  * which the next call ends as failed and cleans up.
@@ -99,13 +100,6 @@ class DatasetUpdates
         return $config === null ? null : $this->write($repository, $config);
     }
 
-    public function isDue(Dataset $dataset): bool
-    {
-        $config = DatasetConfig::fromRepository($dataset->repository);
-
-        return $config !== null && ! $dataset->needsApproval($config) && $dataset->activeUpdate() === null && $this->isDueByTime($dataset);
-    }
-
     public function advance(Dataset $dataset): void
     {
         $lock = Cache::lock('yak:dataset-advance:' . $dataset->id, self::LOCK_SECONDS);
@@ -128,12 +122,18 @@ class DatasetUpdates
 
     /**
      * Approves what the row asks for now (logins and size) and makes the dataset due. Returns the sentence that
-     * says why it refused, or null. A public repository, or one whose visibility is unknown, gets no login; the unknown case is named, because the hourly visibility sync fills it.
+     * says why it refused, or null. A public repository, or one whose visibility is unknown, gets no login
+     * and keeps no volume that came with one; the unknown case is named, because the hourly visibility sync
+     * fills it.
      */
     public function enable(Dataset $dataset, ?User $user): ?string
     {
-        if (($dataset->secret_names ?? []) !== [] && $dataset->repository->isPublicOnGitHub()) {
-            return $dataset->repository->github_visibility === null ? self::UNKNOWN_VISIBILITY_LOGIN : self::PUBLIC_LOGIN;
+        if ($dataset->hasHadLogin() && $dataset->repository->isPublicOnGitHub()) {
+            return match (true) {
+                $dataset->repository->github_visibility === null => self::UNKNOWN_VISIBILITY_LOGIN,
+                ($dataset->secret_names ?? []) !== [] => self::PUBLIC_LOGIN,
+                default => self::PUBLIC_HAD_LOGIN,
+            };
         }
 
         $dataset->update([
@@ -207,6 +207,10 @@ class DatasetUpdates
 
         if ($dataset->pause_reason !== $reason) {
             $dataset->update(['pause_reason' => $reason]);
+        }
+
+        if ($reason !== null && $dataset->current_version_id === null) {
+            $this->notifier->problem($dataset->fresh() ?? $dataset, $reason);
         }
 
         if ($reason === null && $this->isDueByTime($dataset)) {

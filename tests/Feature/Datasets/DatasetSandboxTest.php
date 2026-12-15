@@ -528,3 +528,16 @@ it('turns a timeout of the sandbox manager into a command failure and deletes th
 
     expect(array_filter(ranProcessCommands(), fn (string $command): bool => str_contains($command, 'incus delete --force yak-data-acme-app')))->toHaveCount(2);
 });
+
+it('turns a timeout of the copy into a command failure and deletes the sandbox', function () {
+    Process::fake(fn (PendingProcess $process) => str_contains(sandboxCommand($process), 'incus copy')
+        ? throw new ProcessTimedOutException(
+            new Symfony\Component\Process\Exception\ProcessTimedOutException(new Symfony\Component\Process\Process(['x']), 1),
+            new ProcessResult(new Symfony\Component\Process\Process(['x'])),
+        )
+        : Process::result());
+
+    expect(fn () => $this->sandbox->create($this->dataset, $this->repository, $this->config))->toThrow(DatasetCommandFailed::class, 'timed out');
+
+    expect(array_filter(ranProcessCommands(), fn (string $command): bool => str_contains($command, 'incus delete --force yak-data-acme-app')))->toHaveCount(2);
+});

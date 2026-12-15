@@ -7,12 +7,14 @@ use App\Enums\DatasetVersionStatus;
 use App\Enums\GitHubVisibility;
 use App\Exceptions\DatasetCommandFailed;
 use App\Jobs\AdvanceDatasetJob;
+use App\Mail\DatasetProblemMail;
 use App\Models\Dataset;
 use App\Models\DatasetClone;
 use App\Models\DatasetUpdate;
 use App\Models\DatasetVersion;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\User;
 use App\Services\Datasets\DatasetClones;
 use App\Services\Datasets\DatasetSandbox;
 use App\Services\Datasets\DatasetUpdates;
@@ -21,6 +23,7 @@ use App\Services\IncusSandboxManager;
 use App\Services\Threads\Contracts\SandboxManager;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
@@ -84,28 +87,6 @@ function ranMatching(string $needle): int
 {
     return count(array_filter(ranProcessCommands(), fn (string $command): bool => str_contains($command, $needle)));
 }
-
-it('is due when never checked or when the time passed', function () {
-    expect(($this->updates)()->isDue($this->dataset))->toBeTrue();
-
-    $this->dataset->update(['next_check_at' => now()->addHour()]);
-    expect(($this->updates)()->isDue($this->dataset->fresh()))->toBeFalse();
-
-    $this->dataset->update(['next_check_at' => now()->subMinute()]);
-    expect(($this->updates)()->isDue($this->dataset->fresh()))->toBeTrue();
-});
-
-it('is not due when it is off, needs a yes, runs, or the block is gone', function (Closure $arrange) {
-    $arrange($this);
-
-    expect(($this->updates)()->isDue($this->dataset->fresh()))->toBeFalse();
-})->with([
-    'not enabled' => [fn ($test) => $test->dataset->update(['enabled_at' => null])],
-    'other logins' => [fn ($test) => $test->dataset->update(['approved_secret_names' => ['STORE_USERNAME']])],
-    'larger size' => [fn ($test) => $test->dataset->update(['size_cap_gb' => 100])],
-    'update active' => [fn ($test) => activeUpdate($test->dataset)],
-    'block gone' => [fn () => fakeYakFiles(['config.yml' => "version: 1\n"])],
-]);
 
 it('writes the login names on every sync, also for the S3 form', function () {
     $this->dataset->update(['secret_names' => null]);
@@ -842,3 +823,40 @@ it('neither downloads nor publishes for a public repository whose volume once he
         ->and($this->dataset->updates()->count())->toBe(0)
         ->and($this->dataset->fresh()->pause_reason)->toBe('This repository is public and its data was downloaded with a login, so sandboxes get none of it. Yak keeps the data; make the repository private to use it again.');
 });
+
+it('tells the admins once when a dataset with no version is paused, with the pause sentence as the message', function () {
+    Mail::fake();
+    User::factory()->create(['is_admin' => true]);
+    app(SandboxManager::class)->poolPercent = 84.0;
+
+    ($this->advance)();
+    ($this->advance)();
+
+    Mail::assertSent(DatasetProblemMail::class, fn (DatasetProblemMail $mail): bool => str_contains($mail->pause, 'Updates are paused: the server has 84 GB free.'));
+    Mail::assertSent(DatasetProblemMail::class, 1);
+    expect($this->dataset->fresh()->admins_notified_at)->not->toBeNull();
+});
+
+it('tells no admin about a pause while a good version exists', function () {
+    Mail::fake();
+    User::factory()->create(['is_admin' => true]);
+    $version = DatasetVersion::factory()->create(['dataset_id' => $this->dataset->id]);
+    $this->dataset->update(['current_version_id' => $version->id, 'checked_at' => now()]);
+    app(SandboxManager::class)->poolPercent = 84.0;
+
+    ($this->advance)();
+
+    Mail::assertNothingSent();
+});
+
+it('refuses to enable a public repository whose volume came with a login, or whose visibility is unknown', function (?GitHubVisibility $visibility, string $sentence) {
+    $this->repository->update(['github_visibility' => $visibility]);
+    $this->dataset->update(['secret_names' => [], 'used_login_at' => now(), 'enabled_at' => null]);
+
+    expect(($this->updates)()->enable($this->dataset->fresh(), null))->toBe($sentence)
+        ->and($this->dataset->fresh()->isEnabled())->toBeFalse();
+    Queue::assertNothingPushed();
+})->with([
+    'public' => [GitHubVisibility::Public, 'This repository is public and its data was downloaded with a login, so sandboxes get none of it. Yak keeps the data; make the repository private to use it again.'],
+    'unknown' => [null, DatasetUpdates::UNKNOWN_VISIBILITY_LOGIN],
+]);

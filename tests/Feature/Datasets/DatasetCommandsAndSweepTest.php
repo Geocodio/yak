@@ -137,11 +137,13 @@ it('changes no field of an existing row for --status', function () {
 it('cuts the output line of --status, hides control characters and escapes console tags', function () {
     fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  command: .yak/data.sh\n"]);
     $dataset = Dataset::factory()->command()->create(['repository_id' => $this->repository->id, 'secret_names' => []]);
-    DatasetUpdate::factory()->create(['dataset_id' => $dataset->id, 'status' => DatasetUpdateStatus::Failed, 'output_tail' => "\e[31m<error>red</error>\x07\t" . str_repeat('x', 400) . "\n"]);
+    DatasetUpdate::factory()->create(['dataset_id' => $dataset->id, 'status' => DatasetUpdateStatus::Failed, 'output_tail' => "\e[31m<error>red</error>\x07\t\u{85}\u{9B}[0m" . str_repeat('x', 400) . "\n"]);
 
     $this->artisan('yak:dataset-fetch acme/app --status')
         ->expectsOutputToContain('<error>red</error>')
         ->doesntExpectOutputToContain("\e[31m")
+        ->doesntExpectOutputToContain("\u{85}")
+        ->doesntExpectOutputToContain("\u{9B}")
         ->doesntExpectOutputToContain(str_repeat('x', 301))
         ->assertExitCode(0);
 });
@@ -188,4 +190,18 @@ it('schedules the update check every minute without overlap and the sweep hourly
         ->and($updates->expiresAt)->toBe(15)
         ->and($events->contains(fn ($event) => str_contains($event->command, 'yak:dataset-sweep') && $event->expression === '0 * * * *'))->toBeTrue()
         ->and($events->contains(fn ($event) => str_contains($event->command, 'yak:dataset-fetch')))->toBeFalse();
+});
+
+it('shows the pause reason, the dataset status and the next check before the newest update for --status', function () {
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  command: .yak/data.sh\n"]);
+    $dataset = Dataset::factory()->command()->enabled()->create(['repository_id' => $this->repository->id, 'secret_names' => [], 'pause_reason' => "This server has no value for STORE_PASSWORD.\e[31m<error>", 'next_check_at' => now()->addMinutes(30)]);
+    DatasetUpdate::factory()->create(['dataset_id' => $dataset->id, 'status' => DatasetUpdateStatus::Failed]);
+
+    $this->artisan('yak:dataset-fetch acme/app --status')
+        ->expectsOutputToContain('Paused: This server has no value for STORE_PASSWORD.')
+        ->expectsOutputToContain('Dataset status: ' . $dataset->status->value)
+        ->expectsOutputToContain('Next check: ' . $dataset->fresh()->next_check_at->toDateTimeString())
+        ->expectsOutputToContain('Newest update: failed')
+        ->doesntExpectOutputToContain("\e[31m")
+        ->assertExitCode(0);
 });

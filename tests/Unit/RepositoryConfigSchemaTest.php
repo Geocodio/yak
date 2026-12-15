@@ -111,3 +111,15 @@ it('describes both forms of the data block with the parser limits', function () 
         ->and($properties['name']['maxLength'])->toBe(40)
         ->and($properties['version_file']['maxLength'])->toBe(200);
 });
+
+it('accepts only a folder strictly inside the allowed roots as a dataset mount path', function (string $path, bool $isValid) {
+    $schema = json_decode(file_get_contents(yakSchemaPath('config.yml')), true, flags: JSON_THROW_ON_ERROR);
+    $pattern = $schema['properties']['data']['properties']['mount_path']['pattern'];
+
+    expect(preg_match('~' . str_replace('~', '\~', $pattern) . '~', $path) === 1)->toBe($isValid);
+})->with([
+    ['/opt/x', false],
+    ['/workspace/', false],
+    ['/data', false],
+    ['/data/geo', true],
+]);

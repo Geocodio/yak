@@ -11,9 +11,4 @@ enum DatasetUpdateStatus: string
     case Failed = 'failed';
     case TimedOut = 'timed_out';
     case Lost = 'lost';
-
-    public function isActive(): bool
-    {
-        return $this === self::Starting || $this === self::Running;
-    }
 }
