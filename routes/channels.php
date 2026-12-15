@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\DeviceKind;
 use App\Http\Resources\PersonRefData;
 use App\Models\Thread;
 use App\Models\User;
@@ -17,10 +18,11 @@ Broadcast::channel('thread.{threadPublicId}', function (User $user, string $thre
 });
 
 /*
- * A person's desktop channel is theirs alone. The request refuses a device
- * that is not a Mac before this runs.
+ * A person's desktop channel is theirs alone, and only for a Mac's device
+ * token. A browser session on /broadcasting/auth carries no device and is refused.
  */
-Broadcast::channel('desktop.{userId}', fn (User $user, string $userId): bool => $user->id === (int) $userId);
+Broadcast::channel('desktop.{userId}', fn (User $user, string $userId): bool => request()->attributes->get('device')?->kind === DeviceKind::Mac
+    && (string) $user->id === $userId);
 
 Broadcast::channel('thread-presence.{threadPublicId}', function (User $user, string $threadPublicId): array|false {
     $thread = Thread::withoutGlobalScopes()->where('public_id', $threadPublicId)->first();

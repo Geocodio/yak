@@ -66,7 +66,14 @@ it('refuses another person\'s desktop channel', function () {
     $other = User::factory()->create();
 
     $this->postJson(BROADCAST_AUTH_PATH, ['socket_id' => '1234.5678', 'channel_name' => 'private-desktop.' . $other->id], $headers)
-        ->assertForbidden()->assertJsonMissingPath('auth');
+        ->assertForbidden()->assertJsonPath('error', 'forbidden')->assertJsonMissingPath('auth');
+});
+
+it('refuses the desktop channel to a browser session', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->postJson('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => 'private-desktop.' . $user->id])
+        ->assertForbidden();
 });
 
 it('refuses the desktop channel to a phone, even the person\'s own', function () {
@@ -83,6 +90,7 @@ it('validates the socket and channel', function (array $body) {
     'bad socket' => [['socket_id' => 'abc']],
     'other channel' => [['channel_name' => 'private-App.User.1']],
     'letters in a desktop id' => [['channel_name' => 'private-desktop.abc']],
+    'leading zero' => [['channel_name' => 'private-desktop.007']],
     'long channel' => [['channel_name' => 'private-thread.' . str_repeat('a', 186)]],
 ]);
 

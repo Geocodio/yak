@@ -119,6 +119,7 @@ it('advertises the desktop channel to a Mac only, and only with Reverb', functio
     config([
         'broadcasting.default' => 'reverb',
         'broadcasting.connections.reverb.key' => 'reverb-key',
+        'broadcasting.connections.reverb.secret' => 'reverb-secret',
         'broadcasting.connections.reverb.options' => ['host' => 'ws.example.test', 'port' => 443, 'scheme' => 'https'],
     ]);
     [$mac, $macHeaders] = macWithHeaders();
@@ -128,4 +129,33 @@ it('advertises the desktop channel to a Mac only, and only with Reverb', functio
 
     config(['broadcasting.default' => 'null']);
     $this->getJson('/api/app/v1/me', $macHeaders)->assertOk()->assertJsonPath('desktopChannel', null);
+});
+
+it('advertises no desktop channel while channel auth would answer unavailable', function () {
+    config([
+        'broadcasting.default' => 'reverb',
+        'broadcasting.connections.reverb.key' => 'reverb-key',
+        'broadcasting.connections.reverb.secret' => null,
+        'broadcasting.connections.reverb.options' => ['host' => 'ws.example.test', 'port' => 443, 'scheme' => 'https'],
+    ]);
+    [, $headers] = macWithHeaders();
+
+    $this->getJson('/api/app/v1/me', $headers)->assertOk()->assertJsonPath('desktopChannel', null);
+});
+
+it('matches the contract fixture for a Mac', function () {
+    config([
+        'app.version' => '2026.11.1',
+        'yak.instance_name' => 'Example Yak',
+        'yak.deployments.hostname_suffix' => 'previews.example.test',
+        'broadcasting.default' => 'reverb',
+        'broadcasting.connections.reverb.key' => 'reverb-key',
+        'broadcasting.connections.reverb.secret' => 'reverb-secret',
+        'broadcasting.connections.reverb.options' => ['host' => 'ws.example.test', 'port' => 443, 'scheme' => 'https'],
+    ]);
+    [, $headers] = macWithHeaders();
+
+    $response = $this->getJson('/api/app/v1/me', $headers)->assertOk();
+
+    ContractFixture::assertMatches('app', 'me-mac', $response->json(), ['user.id', 'device.id', 'device.pairedAt', 'instance.url', 'terminal.wsUrl', 'desktopChannel']);
 });

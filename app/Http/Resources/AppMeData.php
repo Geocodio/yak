@@ -38,6 +38,9 @@ final class AppMeData
         $apns = app(ApnsConfig::class);
         $isApnsConfigured = $apns->isConfigured();
 
+        $realtime = self::realtime();
+        $hasDesktopChannel = $realtime !== null && $device->kind === DeviceKind::Mac && filled(config('broadcasting.connections.reverb.secret'));
+
         return [
             'user' => [
                 'id' => $user->id,
@@ -58,8 +61,8 @@ final class AppMeData
                 'version' => config('app.version'),
             ],
             'needsYouCount' => NeedsYouCount::for($user),
-            'realtime' => $realtime = self::realtime(),
-            'desktopChannel' => $realtime !== null && $device->kind === DeviceKind::Mac ? DesktopChannel::privateNameFor($user) : null,
+            'realtime' => $realtime,
+            'desktopChannel' => $hasDesktopChannel ? DesktopChannel::privateNameFor($user) : null,
             'terminal' => ['wsUrl' => TerminalSessions::socketUrl()],
             'attachments' => [
                 'maxFiles' => (int) config('yak.attachments.max_files'),
