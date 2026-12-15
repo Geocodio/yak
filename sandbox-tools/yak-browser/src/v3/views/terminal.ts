@@ -8,8 +8,8 @@ const MAX_LINES = 22;
 
 const CSS = `
 .win{height:66vh;display:flex;flex-direction:column;background:var(--yak-surface);color:#f3efe6}.spacer{height:34vh}
-.body{flex:1;overflow:hidden;padding:20px 28px;font-family:var(--yak-font-mono);font-size:17px;line-height:1.55}
-.entry{margin-bottom:14px}.cmd{white-space:pre-wrap;word-break:break-word}.ps{color:var(--yak-done);font-weight:600}
+.body{flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:20px 28px;font-family:var(--yak-font-mono);font-size:17px;line-height:1.55}
+.entry{margin-bottom:14px;flex:none}.entry:last-child{margin-bottom:auto}.cmd{white-space:pre-wrap;word-break:break-word}.ps{color:var(--yak-done);font-weight:600}
 .inp{outline:none;caret-color:#f3efe6}
 .out{white-space:pre-wrap;word-break:break-word;margin-top:4px}.out[hidden]{display:none}
 .ln{display:block;min-height:1.55em}.hl{background:rgba(196,116,74,.35);margin:0 -28px;padding:0 24px;border-left:4px solid var(--yak-accent)}

@@ -109,6 +109,21 @@ test('run types the command into the prompt and reveals the output', { skip: ski
   }
 });
 
+test('the newest entry stays inside the window when earlier entries overflow it', { skip: skipWithoutChromium }, async () => {
+  const lines = Array.from({ length: 10 }, (_, i) => `line ${i}`).join('\n');
+  const entries = [...Array.from({ length: 8 }, () => entry(lines)), entry(lines, { typed: true })];
+  const browser = await launchChromium();
+  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  try {
+    await page.setContent(view(entries as any));
+    const body = (await page.locator('.body').boundingBox())!;
+    const last = (await page.locator('[data-term-entry="last"]').boundingBox())!;
+    assert.ok(last.y >= body.y && last.y + last.height <= body.y + body.height + 0.5, `last ${last.y}+${last.height} outside body ${body.y}+${body.height}`);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('a shot replays its saved run from index 0 even when the transcript holds earlier shots', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'term-'));
   const log = join(dir, 'log');
