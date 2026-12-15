@@ -89,7 +89,7 @@ const CSS = `
 const TAB = 4;
 const indentOf = (line: string): number => (line.match(/^[ \t]*/)![0].replace(/\t/g, ' '.repeat(TAB))).length;
 
-export const MAX_CODE_LINES = 30;
+export const MAX_CODE_LINES = 18;
 
 export type CodeViewOptions = { path: string; lines: [number, number]; diff: boolean; projectRoot: string; theme: Theme };
 
@@ -122,6 +122,6 @@ export async function codeViewHtml(opts: CodeViewOptions): Promise<string> {
     return `<div class="row${mark}" data-line="${n}"${testid}><span class="no">${n}</span><span class="txt" style="white-space:pre-wrap;padding-left:${indent + TAB}ch;text-indent:-${TAB}ch">${code}</span></div>`;
   });
   const title = `${path} · read from git at ${sha}`;
-  const body = `<div class="code" data-testid="code"><div class="bar">${escapeHtml(title)}</div><div class="src" style="font-size:min(17px,calc(52vh / ${Math.max(rows.length, 1) * 1.45}))">${rows.join('')}</div></div><div class="spacer" data-testid="caption-space"></div>`;
+  const body = `<div class="code" data-testid="code"><div class="bar">${escapeHtml(title)}</div><div class="src" style="font-size:16px">${rows.join('')}</div></div><div class="spacer" data-testid="caption-space"></div>`;
   return frameHtml({ title, theme, css: CSS, body });
 }

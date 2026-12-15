@@ -77,29 +77,31 @@ test('line numbers show and long lines wrap with a hanging indent', async () => 
   assert.ok(html.includes('padding-left:8ch;text-indent:-4ch'));
 });
 
-test('code is clamped to 30 lines and leaves the lower third for the caption', async () => {
+test('code is clamped to 18 lines and leaves the lower third for the caption', async () => {
   const { dir } = makeRepo();
   writeFileSync(join(dir, 'big.php'), Array.from({ length: 60 }, (_, i) => `$a${i} = ${i};`).join('\n') + '\n');
   git(dir, 'add', '.');
   git(dir, 'commit', '-q', '-m', 'big');
   const html = await codeViewHtml({ path: 'big.php', lines: [1, 60], diff: false, projectRoot: dir, theme: DEFAULT_THEME });
-  assert.strictEqual(html.split('class="row').length - 1, 30);
+  assert.strictEqual(html.split('class="row').length - 1, 18);
   assert.ok(html.includes('data-testid="caption-space"') && html.includes('height:66vh'));
 });
 
-test('30 lines fit in the top two thirds of the viewport', { skip: skipWithoutChromium }, async () => {
+test('18 lines fit in the top two thirds of a 1440x900 viewport at 16px or more', { skip: skipWithoutChromium }, async () => {
   const { dir } = makeRepo();
   writeFileSync(join(dir, 'big.php'), Array.from({ length: 40 }, (_, i) => `$a${i} = ${i};`).join('\n') + '\n');
   git(dir, 'add', '.');
   git(dir, 'commit', '-q', '-m', 'big');
-  const html = await codeViewHtml({ path: 'big.php', lines: [1, 30], diff: false, projectRoot: dir, theme: DEFAULT_THEME });
+  const html = await codeViewHtml({ path: 'big.php', lines: [1, 18], diff: false, projectRoot: dir, theme: DEFAULT_THEME });
   const browser = await launchChromium();
   try {
-    for (const [width, height] of [[1280, 720], [1440, 900]]) {
+    for (const [width, height] of [[1440, 900]]) {
       const page = await (await browser.newContext({ viewport: { width, height } })).newPage();
       await page.setContent(html);
       const box = await page.locator('[data-testid=code]').boundingBox();
       const scroll = await page.locator('.src').evaluate((el) => el.scrollHeight - el.clientHeight);
+      const font = await page.locator('.src').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      assert.ok(font >= 16, `font ${font}`);
       assert.ok(box!.height < (height * 2) / 3, `box ${box!.height} at ${height}`);
       assert.ok(scroll <= 1, `code overflows by ${scroll}px at ${height}`);
     }

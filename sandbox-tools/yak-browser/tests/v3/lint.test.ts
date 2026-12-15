@@ -387,9 +387,9 @@ test('rejects a hostname in run', () => {
   assert.ok(lintScriptStatic(s).includes('shots[0].do[0]: run contains a hostname'));
 });
 
-test('rejects code lines over 30', () => {
-  const s = withShots([{ do: [{ code: 'app/X.php', lines: '1-31' }] }]);
-  assert.ok(lintScriptStatic(s).some((e) => e.includes('code shows at most 30 lines')));
+test('rejects code lines over 18', () => {
+  const s = withShots([{ do: [{ code: 'app/X.php', lines: '1-19' }] }]);
+  assert.ok(lintScriptStatic(s).some((e) => e.includes('code shows at most 18 lines')));
 });
 
 test('rejects malformed code lines', () => {
@@ -468,5 +468,5 @@ test('context: show file must exist and be self-contained', () => {
 
 test('code needs lines', () => {
   const s = withShots([{ do: [{ code: 'app/X.php' }] }]);
-  assert.ok(lintScriptStatic(s).includes('shots[0].do[0]: code needs lines, at most 30'));
+  assert.ok(lintScriptStatic(s).includes('shots[0].do[0]: code needs lines, at most 18'));
 });

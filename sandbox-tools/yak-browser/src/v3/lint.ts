@@ -22,7 +22,7 @@ export type LintContext = {
   artifactsDir?: string;
 };
 
-const MAX_CODE_LINES = 30;
+const MAX_CODE_LINES = 18;
 
 function lintNewActionKinds(ref: string, action: Action, errors: string[], ctx?: LintContext): void {
   if (typeof action.run === 'string' && HOSTNAME_PATTERN.test(action.run)) {
