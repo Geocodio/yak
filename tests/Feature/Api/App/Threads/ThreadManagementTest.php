@@ -63,7 +63,7 @@ it('closes a thread, idempotently, and answers with its list row', function () {
 
     Queue::fake();
     $response = $this->postJson(appThreadPath($thread, '/close'), [], $headers)->assertStatus(202)
-        ->assertJsonPath('id', $thread->public_id)->assertJsonPath('status', 'stopped')->assertJsonPath('run.kind', 'thread.close')->assertJsonPath('run.status', 'pending');
+        ->assertJsonPath('id', $thread->public_id)->assertJsonPath('status', 'closing')->assertJsonPath('run.kind', 'thread.close')->assertJsonPath('run.status', 'pending');
     $this->postJson(appThreadPath($thread, '/close'), [], $headers)->assertStatus(202)->assertJsonPath('run.id', $response->json('run.id'));
     Queue::assertPushed(CloseThreadJob::class, 1);
     expect($thread->fresh()->status)->toBe(ThreadStatus::Open);

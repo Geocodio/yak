@@ -7,7 +7,7 @@ Moved to a queued run:
 - `POST threads/{id}/retry`, `POST threads/{id}/request-review`, `POST tasks/{id}/retry`, `POST tasks/{id}/rerun-review`: 202 `{status: "queued", run}`.
 - `POST threads/{id}/co-owner/{approve,reject,request-changes,withdraw}` and `POST tasks/{id}/co-owner/{...}`: 202 `{status: "queued", run}`.
 - `POST threads/{id}/co-owner/{tag,decline}` and `POST tasks/{id}/co-owner/{tag,decline}`: 202 `{status: "queued", run}`.
-- `POST threads/{id}/close`: 202 with the list row and a `run`; the row shows the state before the close.
+- `POST threads/{id}/close`: 202 with the list row and a `run`. The row's `status` is `closing` while the close runs, in this answer and in every thread list, and turns `closed` when the run is done. A failed or stale close shows the thread's own status again.
 - `DELETE threads/{id}`: 202 `{id, status: "deleting", run}` instead of `status: "deleted"`. The run belongs to the person, because the thread is gone when it ends; its `result.redirectTo` says where to go.
 - `POST threads/{id}/pull-request`: 202 `{status: "opening", run}` as before plus `run`; 200 `open` or `held` stays for a settled thread.
 

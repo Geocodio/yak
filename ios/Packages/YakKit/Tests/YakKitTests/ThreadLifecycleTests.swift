@@ -40,9 +40,9 @@ private let threadID = "t0pic001"
     let starred = try JSONDecoder().decode(ThreadRow.self, from: Fixtures.data("thread-star"))
     #expect(starred.isStarred && starred.canDelete && starred.status == .stopped && starred.children.isEmpty)
     let closed = try JSONDecoder().decode(ThreadRow.self, from: Fixtures.data("thread-close"))
-    #expect(closed.status == .closed && !closed.isStarred)
+    #expect(closed.status == .closing && !closed.isStarred)
     let deleted = try JSONDecoder().decode(ThreadDeleted.self, from: Fixtures.data("thread-deleted"))
-    #expect(deleted.status == "deleted")
+    #expect(deleted.status == "deleting")
 }
 
 @Test func theEndpointsUseTheContractPathsAndBodies() throws {

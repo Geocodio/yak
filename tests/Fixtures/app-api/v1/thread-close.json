@@ -41,7 +41,7 @@
         "key": "user:1",
         "name": "Test person"
     },
-    "status": "stopped",
+    "status": "closing",
     "step": null,
     "title": "Retry failed uploads",
     "type": "thread"
