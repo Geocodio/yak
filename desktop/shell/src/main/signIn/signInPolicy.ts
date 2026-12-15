@@ -136,7 +136,7 @@ export function quickStartNotice(status: 'pending' | 'running' | 'unavailable'):
     return status === 'unavailable' ? 'quickDidNotStart' : null;
 }
 
-export type NoticePage = Exclude<Notice, 'quickUnavailable'> | 'startingQuick' | 'quickDidNotStart';
+export type NoticePage = Exclude<Notice, 'quickUnavailable'> | 'startingQuick' | 'quickDidNotStart' | 'doesNotAnswer';
 
 /** Yak Quick answering "unavailable" mid-session reads the same as it failing to start. */
 export function pageForNotice(notice: Notice): NoticePage {

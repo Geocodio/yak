@@ -2,6 +2,7 @@ import path from 'node:path';
 import { app, BaseWindow, ipcMain, session, shell as electronShell, WebContentsView } from 'electron';
 import { resolveAppUrl } from './config';
 import { goneInstallations, InstallationSet } from './installations/InstallationSet';
+import { decideCrash, decideLoadFailure, nextRetryDelaySeconds } from './connection/retrySchedule';
 import { deepLinkTarget, parseDeepLink } from './links/deepLinks';
 import { installationPartition, routeLink, type TabKind } from './links/linkRules';
 import { isPermissionAllowed, isSafeExternalUrl } from './origin';
@@ -104,6 +105,7 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
     const noticeViews = new Map<number, WebContentsView>();
     const noticeKinds = new Map<number, NoticePage>();
     const signInStates = new Map<number, TabSignInState>();
+    const retryStates = new Map<number, { attempt: number; timer: NodeJS.Timeout | null; retryNow: () => void }>();
     const sessionKeeper = new SessionKeeper(quickLink);
     const redeemQueue = new RedeemQueue();
 
@@ -256,6 +258,29 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
         }, 500);
     }
 
+    function clearRetry(tabId: number): void {
+        const state = retryStates.get(tabId);
+        if (state?.timer) clearTimeout(state.timer);
+        retryStates.delete(tabId);
+    }
+
+    /** Shows "does not answer" over the tab and loads the wanted page again after the next delay. */
+    function scheduleRetry(tabId: number, view: WebContentsView, wantedUrl: string, installation: Installation): void {
+        const attempt = retryStates.get(tabId)?.attempt ?? 0;
+        const seconds = nextRetryDelaySeconds(attempt);
+        const retryNow = (): void => {
+            const state = retryStates.get(tabId);
+            if (state === undefined || view.webContents.isDestroyed()) return;
+            if (state.timer) clearTimeout(state.timer);
+            state.timer = null;
+            void view.webContents.loadURL(wantedUrl).catch(() => undefined);
+        };
+        const previous = retryStates.get(tabId);
+        if (previous?.timer) clearTimeout(previous.timer);
+        retryStates.set(tabId, { attempt: attempt + 1, timer: setTimeout(retryNow, seconds * 1000), retryNow });
+        showNotice(tabId, 'doesNotAnswer', installation, { seconds: String(seconds) });
+    }
+
     function removeNotice(tabId: number): void {
         const notice = noticeViews.get(tabId);
         if (notice === undefined) return;
@@ -266,7 +291,7 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
     }
 
     /** A local page over the tab; it has no preload and no Node, and its buttons are yak-notice: links caught here. */
-    function showNotice(tabId: number, page: NoticePage, installation: Installation | null): void {
+    function showNotice(tabId: number, page: NoticePage, installation: Installation | null, extraQuery: Record<string, string> = {}): void {
         if (!tabs.state.tabs.some((tab) => tab.id === tabId)) return;
         removeNotice(tabId);
         const notice = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true } });
@@ -282,7 +307,7 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
             void handleNoticeAction(tabId, url.slice('yak-notice:'.length));
         });
         const name = installation?.name ?? '';
-        void notice.webContents.loadFile(NOTICE_PAGE, { query: { notice: page, name } });
+        void notice.webContents.loadFile(NOTICE_PAGE, { query: { notice: page, name, ...extraQuery } });
     }
 
     function installationOfTab(tabId: number): Installation | null {
@@ -353,6 +378,10 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
         }
         if (action !== 'retry') return;
         const page = noticeKinds.get(tabId);
+        if (page === 'doesNotAnswer') {
+            retryStates.get(tabId)?.retryNow();
+            return;
+        }
         if (page === 'quickDidNotStart' || page === 'startingQuick') {
             void retryQuick();
         } else {
@@ -443,13 +472,29 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
             if (tab.id === activeTabId) pushNavState();
         });
 
-        // One free auto-reload per 30s window; a tab that keeps dying gets a
-        // visible "Crashed" label instead of a reload loop.
-        let lastCrashAt = 0;
+        // A page that never loaded waits for Yak behind a notice and retries on a schedule.
+        // A redeem is a POST that sign-in owns, so its failure is never retried here.
+        let hasLoadedBefore = false;
+        view.webContents.on('did-finish-load', () => {
+            hasLoadedBefore = true;
+            if (retryStates.has(tab.id)) {
+                clearRetry(tab.id);
+                if (noticeKinds.get(tab.id) === 'doesNotAnswer') removeNotice(tab.id);
+            }
+        });
+        view.webContents.on('did-fail-load', (_event, errorCode, _description, validatedUrl, isMainFrame) => {
+            if (!isMainFrame || decideLoadFailure(errorCode, hasLoadedBefore) === 'ignore') return;
+            if (new URL(validatedUrl, installation.url).pathname === '/desktop/session') return;
+            scheduleRetry(tab.id, view, validatedUrl, current());
+        });
+        view.webContents.once('destroyed', () => clearRetry(tab.id));
+
+        // One free reload per 30s window; a tab that keeps dying gets a visible "Crashed" label instead of a reload loop.
+        let lastReloadAt: number | null = null;
         view.webContents.on('render-process-gone', () => {
             const now = Date.now();
-            if (now - lastCrashAt > 30_000) {
-                lastCrashAt = now;
+            if (decideCrash(lastReloadAt, now) === 'reload') {
+                lastReloadAt = now;
                 view.webContents.reload();
             } else {
                 tabs.setTitle(tab.id, 'Crashed -- ⌘R to reload');
@@ -515,6 +560,7 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
         },
 
         onTabRemoved(id) {
+            clearRetry(id);
             removeNotice(id);
             const dropped = redeemQueue.drop(id);
             if (dropped !== null) settleWaiting(dropped.waitingTabIds, false);
