@@ -35,7 +35,7 @@ class YakPromptBuilder
         $repoInstructions = self::resolveRepoInstructions($task);
 
         $prompt = Prompts::render('system', [
-            'taskId' => $task->commitReference(),
+            'taskId' => $isLimited || $task->repository?->isPublicOnGitHub() === true ? null : $task->commitReference(),
             'devEnvironmentInstructions' => $devEnvironmentInstructions,
             'channelRules' => $channelRules,
             'repoInstructions' => $repoInstructions,

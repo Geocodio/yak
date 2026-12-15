@@ -998,3 +998,26 @@ test('an unpublished private thread gets no push exception', function () {
         ->toContain('even when asked')
         ->toContain('do not push any branch or tag at all');
 });
+
+test('a public repository gets no task key in the commit format', function () {
+    $repository = Repository::factory()->public()->create(['slug' => 'acme-widgets']);
+    $task = YakTask::factory()->pending()->create(['external_id' => 'ABC-12345678', 'repo' => $repository->slug]);
+
+    $prompt = YakPromptBuilder::systemPrompt($task, thread: new Thread);
+
+    expect($prompt)->toContain('COMMIT FORMAT')->not->toContain('ABC-12345678');
+});
+
+test('a thread with public repo limits gets no task key in the commit format', function () {
+    $task = YakTask::factory()->pending()->create(['external_id' => 'ABC-12345678']);
+    $thread = new Thread(['has_public_repo_limits' => true]);
+
+    expect(YakPromptBuilder::systemPrompt($task, thread: $thread))->not->toContain('ABC-12345678');
+});
+
+test('a private repository keeps the task key in the commit format', function () {
+    $repository = Repository::factory()->create(['slug' => 'acme-private']);
+    $task = YakTask::factory()->pending()->create(['external_id' => 'ABC-12345678', 'repo' => $repository->slug]);
+
+    expect(YakPromptBuilder::systemPrompt($task, thread: new Thread))->toContain('`[ABC-12345678] Short description`');
+});
