@@ -353,12 +353,15 @@ private func draftText(_ files: HeldFiles, _ path: String) -> String? {
             world.messages.messages.first?.detail == "This task may have started already"
         }
         #expect(world.messages.messages.first?.action == nil)
-        let items = await world.harness.outboxItems(world.instance)
-        let source = InstallationTasks(
-            id: world.instance.id, name: "Example", host: nil, health: .ready, list: nil, listAsOf: nil,
-            outbox: items, retryInSeconds: nil)
-        let row = ActiveTasks.make(sources: [source], now: Date()).waiting.rows.first
-        #expect(row?.subtitle == "This task may have started already" && row?.opening == nil)
+        // The outbox keeps retrying, so the menu is read from a snapshot in which the task rests again.
+        await waitUntil("the menu says so without Edit") {
+            let items = await world.harness.outboxItems(world.instance)
+            let source = InstallationTasks(
+                id: world.instance.id, name: "Example", host: nil, health: .ready, list: nil, listAsOf: nil,
+                outbox: items, retryInSeconds: nil)
+            let row = ActiveTasks.make(sources: [source], now: Date()).waiting.rows.first
+            return row?.subtitle == "This task may have started already" && row?.opening == nil
+        }
     }
 
     @Test func editOnATaskThatNeverLeftTheMacPutsItBackInTheWindow() async throws {
