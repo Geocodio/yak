@@ -235,8 +235,9 @@ class ThreadStarter
     }
 
     /**
-     * What GitHub last said about each repository decides. The start never waits on GitHub: a repository nobody has
-     * checked yet is refused with a reason that asks to try again, and the form's own access check has usually warmed it.
+     * What GitHub last said about each repository decides. The start never waits on GitHub: a registered repository
+     * nobody has checked yet is let through, because automations start threads with no person to try again, and the
+     * sandbox clone reports a repository GitHub cannot reach. A repository GitHub said it cannot reach is refused.
      *
      * @param  list<array{repo: string, role: string}>  $extraRepositories
      * @param  string|null  $promoted  the extra that arranging made the primary, checked like any repo a person picks
@@ -262,6 +263,8 @@ class ThreadStarter
 
     private function deniedReason(User $starter, string $slug): ?string
     {
-        return $this->access->lookup($slug, RemoteAudience::forUser($starter))['result']->reason;
+        $access = $this->access->lookup($slug, RemoteAudience::forUser($starter));
+
+        return $access['state'] === 'loading' ? null : $access['result']->reason;
     }
 }

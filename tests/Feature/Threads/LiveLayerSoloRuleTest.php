@@ -91,6 +91,7 @@ it('renders the thread page with the same props as before the live layer', funct
             'card',
             'ciChecks',
             'turnAnchors',
+            'userActionRuns',
             'isExpiredCoOwnerStop',
             'queuedMessages',
             'queue',

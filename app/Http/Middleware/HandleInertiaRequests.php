@@ -73,12 +73,11 @@ class HandleInertiaRequests extends Middleware
         $isEmbed = Auth::getDefaultDriver() === 'app-embed';
         $threadList = fn (): ?array => $user instanceof User ? $this->threadList ??= ThreadList::for($user) : null;
 
-        $actionRuns = ! $isEmbed && $user instanceof User ? UserActionRunsData::for($user) : [];
-
         return [
             ...parent::share($request),
-            // The signed-in person's recent settings actions by kind ("Checking…", "Connecting…"); absent while there are none.
-            ...($actionRuns !== [] ? ['userActionRuns' => $actionRuns] : []),
+            // The signed-in person's recent settings actions by kind ("Checking…", "Connecting…"); null while there are none.
+            // A closure, so JSON requests through this middleware never read them.
+            'userActionRuns' => fn (): ?array => ! $isEmbed && $user instanceof User ? (UserActionRunsData::for($user) ?: null) : null,
             'auth' => [
                 'user' => $user === null ? null : [
                     'id' => $user->id,

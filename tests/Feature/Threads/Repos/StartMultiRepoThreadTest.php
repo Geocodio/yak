@@ -153,3 +153,19 @@ it('hides progress of a private thread from other users and admins', function ()
     $this->actingAs(User::factory()->create())->getJson(route('threads.repositories.progress', $thread))->assertNotFound();
     $this->actingAs($admin)->getJson(route('threads.repositories.progress', $thread))->assertNotFound();
 });
+
+it('lets a registered repository nobody has checked yet through, without asking GitHub, and still refuses one GitHub cannot reach', function () {
+    Repository::factory()->create(['slug' => 'acme/fresh']);
+    Http::fake(['*' => Http::response(['message' => 'must not be called'], 500)]);
+
+    $this->actingAs($this->user)->post(route('threads.store'), startPayload([
+        'repositories' => [['repo' => 'acme/fresh', 'role' => 'changes']],
+    ]))->assertSessionHasNoErrors();
+
+    expect(Thread::query()->latest('id')->firstOrFail()->repositories()->pluck('repo')->all())->toContain('acme/fresh');
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/repos/acme/fresh'));
+
+    $this->actingAs($this->user)->post(route('threads.store'), startPayload([
+        'repositories' => [['repo' => 'acme/hidden', 'role' => 'changes']],
+    ]))->assertSessionHasErrors('repositories.0.repo');
+});
