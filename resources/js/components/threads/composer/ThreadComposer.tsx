@@ -167,6 +167,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     useEffect(() => {
         if (restoredDraft !== null) {
             form.setData('message', [restoredDraft.text, form.data.message].filter((part) => part.trim() !== '').join('\n\n'));
+            inputRef.current?.focus();
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [restoredDraft]);

@@ -578,7 +578,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         onOpenFile: openFile,
         previewRequest,
         apiRequestsVersion,
-        onAskYak: (text) => setRestoredDraft({ text }),
+        onAskYak: showsComposer ? (text) => { setRestoredDraft({ text }); if (isPhone) { setPhoneTab('chat'); } } : undefined,
         appNotes: isEmbed ? null : (appNotes ?? null),
         onOpenSharedFile: isEmbed ? undefined : openSharedFile,
         onSelectView: (id) => selectDock(id),

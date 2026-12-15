@@ -286,3 +286,32 @@ it('cancels what is going and deletes a request, and renames one', function () {
 
     expect(ThreadApiRequest::count())->toBe(0)->and(ThreadApiResponse::count())->toBe(0);
 });
+
+it('sends again an earlier response of a request without making a copy', function () {
+    wakerAnswers(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $thread = apiThread();
+    $own = $this->requests->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000001')->request;
+    $this->requests->send($thread, apiInput(['path' => '/v2/other']), $this->person, '00000000-0000-4000-8000-000000000002', $own);
+    $other = User::factory()->create();
+
+    $again = $this->requests->send($thread, apiInput(), $other, '00000000-0000-4000-8000-000000000003', $own->fresh());
+
+    expect($again->thread_api_request_id)->toBe($own->id)->and(ThreadApiRequest::count())->toBe(1);
+});
+
+it('tells the parent thread too when a sub-thread request changes', function () {
+    wakerAnswers(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $parent = apiThread();
+    $thread = apiThread();
+    $thread->forceFill(['parent_thread_id' => $parent->id])->save();
+    $published = [];
+    $this->mock(ThreadEventPublisher::class)->shouldReceive('append')->andReturnUsing(function (int $threadId, string $type) use (&$published): array {
+        $published[] = [$threadId, $type];
+
+        return ['sequence' => 0, 'type' => $type, 'data' => [], 'createdAt' => ''];
+    });
+
+    app(ApiRequests::class)->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000001');
+
+    expect($published)->toContain([$thread->id, 'api_requests.changed'], [$parent->id, 'api_requests.changed']);
+});

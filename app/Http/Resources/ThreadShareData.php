@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Thread;
+use App\Models\ThreadApiResponse;
 use App\Models\User;
 use App\Services\Threads\ThreadSecretFiles;
 use App\Services\Threads\ThreadSharing;
@@ -28,7 +29,7 @@ class ThreadShareData
             'secretFiles' => $secrets['files'],
             'memoryFolder' => $secrets['memoryFolder'],
             'memoryFiles' => $secrets['memoryFiles'],
-            'hasApiResponses' => $thread->apiResponses()->exists(),
+            'hasApiResponses' => ThreadApiResponse::query()->whereIn('thread_id', $thread->idsWithSubThreads())->exists(),
         ];
     }
 }

@@ -41,6 +41,16 @@ test('the share state says whether the thread has API responses', function () {
     $this->getJson("/threads/{$thread->public_id}/share")->assertOk()->assertJson(['hasApiResponses' => true]);
 });
 
+test('the share state counts the API responses of a sub-thread', function () {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->private($owner)->create();
+    $child = Thread::factory()->create(['parent_thread_id' => $thread->id]);
+    $this->mock(ThreadSecretFiles::class)->shouldReceive('for')->andReturn(['files' => [], 'memoryFolder' => null, 'memoryFiles' => []]);
+    ThreadApiResponse::factory()->create(['thread_api_request_id' => ThreadApiRequest::factory()->create(['thread_id' => $child->id])->id]);
+
+    $this->actingAs($owner)->getJson("/threads/{$thread->public_id}/share")->assertOk()->assertJson(['hasApiResponses' => true]);
+});
+
 test('a teammate and an admin get 404 for a private thread, the same as for a missing id', function () {
     $thread = Thread::factory()->private()->create();
     $missing = $this->actingAs(User::factory()->create())->putJson('/threads/999999/share', ['mode' => 'everyone']);

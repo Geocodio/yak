@@ -415,9 +415,14 @@ class ApiRequests
         return $response->method === 'GET' ? $sentence : "{$sentence} " . self::MAYBE_DONE;
     }
 
+    /** The page of a thread shows the requests of its sub-threads too, so the parent hears about them as well. */
     private function publishFor(int $threadId): void
     {
-        $this->publisher->append($threadId, 'api_requests.changed', [], isStored: false);
+        $parentId = Thread::withoutGlobalScopes()->whereKey($threadId)->value('parent_thread_id');
+
+        foreach (array_filter([$threadId, $parentId]) as $id) {
+            $this->publisher->append((int) $id, 'api_requests.changed', [], isStored: false);
+        }
     }
 
     /**
@@ -511,18 +516,15 @@ class ApiRequests
         return $person !== null && $request->created_by === ApiRequestSender::Person && $request->created_by_user_id === $person->id;
     }
 
-    /** What the person sends equals what the request was sent with last. */
+    /** What the person sends equals what the request was sent with in any of its kept responses, so that an earlier response can be sent again. */
     private function isUnchanged(ThreadApiRequest $request, ApiRequestInput $input): bool
     {
-        $latest = $request->latestResponse;
-
-        return $latest !== null
-            && $latest->method === $input->method
-            && $latest->path === $input->path
-            && $latest->parameters == $input->parameters
-            && $latest->headers == $input->headers
-            && (string) $latest->body === $input->body
-            && $latest->key_label === $input->keyLabel;
+        return $request->responses->contains(fn (ThreadApiResponse $kept): bool => $kept->method === $input->method
+            && $kept->path === $input->path
+            && $kept->parameters == $input->parameters
+            && $kept->headers == $input->headers
+            && (string) $kept->body === $input->body
+            && $kept->key_label === $input->keyLabel);
     }
 
     /** The app a send names; none means the default app, which is named in the settings when they declare apps. */
