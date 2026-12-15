@@ -205,6 +205,7 @@ function desktopCoverageAllowed(): array
             'repos.rerun-setup',
             'repos.review-open-prs',
             'repos.runs.retry',
+            'repos.sentry-alerts.retry',
             'repos.store',
             'repos.toggle-active',
             'repos.unattended-claude-account.update',
@@ -212,6 +213,7 @@ function desktopCoverageAllowed(): array
         ],
         'Automations of the person; a call address is refused in the controller, the rest issues no credential' => [
             'automations.built-in.update',
+            'automations.built-in.sentry-policy.update',
             'automations.destroy',
             'automations.run-now',
             'automations.store',
