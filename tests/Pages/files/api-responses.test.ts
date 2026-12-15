@@ -270,7 +270,7 @@ test('a response that is still sending is announced when the refresh brings its 
     });
     await value(page, 'min_total').fill('0.5');
     await page.getByTestId('api-send').click();
-    await expect(page.getByTestId('api-response-status')).toContainText('sending');
+    await expect(page.getByTestId('api-response-status')).toContainText('Sending');
     await expect(region).toHaveText('');
 
     // A response that another person sent finishes first: it stays silent.
@@ -341,4 +341,33 @@ test('Body and Headers are tabs, and the headers of the response are listed', as
     await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('api-response-headers')).toContainText('X-Version');
     await expect(page.getByTestId('api-response-headers')).toContainText('2');
+});
+
+test('Compare says it is reading, and says when the other response could not be loaded, with Retry', async ({ yak, page }) => {
+    await yak.open('thread/api-requests', undefined, previewTab);
+    addResponse(yak, 'apireq01', 'apireq01old', { status: 422, durationMs: 120, createdAt: '2026-03-02T09:00:00+00:00' }, '{"was":"before"}');
+    const stored = yak.answers[bodyOf('apireq01old')];
+    let isFailing = true;
+    yak.answer('GET', bodyOf('apireq01old'), () => (isFailing ? { status: 500, json: {} } : { json: stored }));
+    await page.getByTestId('preview-view-requests').click();
+    await page.getByTestId('api-request-item-apireq01').click();
+
+    await page.getByRole('button', { name: 'Compare', exact: true }).click();
+    await expect(page.getByTestId('api-compare-status')).toContainText('The responses could not be loaded.');
+
+    isFailing = false;
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByTestId('api-compare-body')).toBeVisible();
+});
+
+test('the status slot and the menu of responses say what happened and when', async ({ yak, page }) => {
+    await yak.open('thread/api-requests', undefined, previewTab);
+    addResponse(yak, 'apireq01', 'apireq01failed', { state: 'failed', status: null, durationMs: null, hasBody: false, bodyBytes: 0, error: 'The request failed.', errorKind: null, createdAt: '2026-03-02T10:00:00+00:00' }, null, [], true);
+    await page.getByTestId('preview-view-requests').click();
+    await page.getByTestId('api-request-item-apireq01').click();
+
+    await expect(page.getByTestId('api-response-status')).toHaveText('Failed');
+    const option = page.getByLabel('Response shown').locator('option').first();
+    await expect(option).toContainText('Failed');
+    await expect(option).toContainText(/\d+:\d{2}:\d{2}/);
 });

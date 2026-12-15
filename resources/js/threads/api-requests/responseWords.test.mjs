@@ -9,7 +9,7 @@ const words = (response, requestOverride = request, contextOverride = {}) => sta
 
 test('the waiting and failure sentences', () => {
     assert.equal(words({ state: 'waiting' }).text, 'Waking your preview. Your request is sent when the app answers.');
-    assert.equal(words({ state: 'queued' }).text, 'Waiting for a free sandbox.');
+    assert.equal(words({ state: 'queued' }).text, 'Waiting for the requests sent before it.');
     assert.equal(words({ state: 'failed', status: null, error: 'No answer after 100 seconds.' }).text, 'No answer after 100 seconds.');
     assert.equal(words({ state: 'failed', status: null, error: null }).text, 'The request failed.');
     assert.equal(threadClosedWords, 'This thread is closed. You can read the responses, but not send.');
@@ -22,10 +22,10 @@ test('sending shows the elapsed time', () => {
 });
 
 test('the code fingerprint sentences', () => {
-    assert.deepEqual(words({ codeFingerprint: 'b' }), { text: 'The code changed after this was sent. Send it again to check the current code.', isStale: true });
+    assert.deepEqual(words({ codeFingerprint: 'b' }), { text: 'The code changed after this was sent. Send it again to check the current code.', isStale: true, cutText: '' });
     assert.equal(words({}, request, { isTurnRunning: true }).text, 'Yak is changing the code. This response may come from unfinished work.');
     assert.equal(words({}, request, { isSameAsBefore: true }).text, 'Same response as before the code change. If you expected a difference, the app may have answered from a cache, or it may not have reloaded.');
-    assert.deepEqual(words({}), { text: '', isStale: false });
+    assert.deepEqual(words({}), { text: '', isStale: false, cutText: '' });
 });
 
 test('a null fingerprint on either side is never stale', () => {
@@ -34,7 +34,13 @@ test('a null fingerprint on either side is never stale', () => {
 });
 
 test('a cut body says how much is shown', () => {
-    assert.equal(words({ isBodyCut: true, bodyBytes: 6.4 * 1024 * 1024, cutBytes: 6.4 * 1024 * 1024 - 1048576 }).text, 'Showing the first 1 MB of 6.4 MB.');
+    const cut = { isBodyCut: true, bodyBytes: 6.4 * 1024 * 1024, cutBytes: 6.4 * 1024 * 1024 - 1048576 };
+    assert.equal(words(cut).cutText, 'Showing the first 1 MB of 6.4 MB.');
+    // The cut sentence stays next to the code sentences.
+    assert.equal(words({ ...cut, codeFingerprint: 'b' }).cutText, 'Showing the first 1 MB of 6.4 MB.');
+    assert.equal(words(cut, request, { isTurnRunning: true }).cutText, 'Showing the first 1 MB of 6.4 MB.');
+    assert.equal(words({ state: 'canceled', error: 'Canceled. The app may still have done the work.' }).text, 'Canceled. The app may still have done the work.');
+    assert.equal(words({ state: 'canceled', error: null }).text, 'Canceled.');
 });
 
 test('sizes and the announcement', () => {

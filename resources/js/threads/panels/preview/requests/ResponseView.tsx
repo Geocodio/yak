@@ -1,13 +1,16 @@
 import { ConfirmDialog, cn, toast } from '@geocodio/console-ui';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { THREAD_GROUP } from '@/commandPalette/threadPageActions';
+import type { PaletteAction } from '@/commandPalette/types';
+import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import { CodeViewer } from '@/components/editor/CodeViewer';
 import { baselineFor, comparableBody } from '@/threads/api-requests/compareResponses';
 import { isTextType, responseExtension } from '@/threads/api-requests/responseFile';
-import { announce, askWhyMessage, keyWords, sizeWords, stateWords, type ResponseContext } from '@/threads/api-requests/responseWords';
+import { announce, askWhyMessage, keyWords, sizeWords, stateLabel, stateWords, type ResponseContext } from '@/threads/api-requests/responseWords';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import type { ApiRequestItem, ApiResponseBody, ApiResponseItem } from '@/types/api-requests';
 import { CompareView } from './CompareView';
-import { isTypingTarget, ResponseNote } from './ResponseNote';
+import { ResponseNote } from './ResponseNote';
 import { ResponseMenu } from './ResponseMenu';
 
 type Props = {
@@ -82,7 +85,7 @@ export function ResponseView({ request, requests, response, context, isChanged, 
     const choices = [...request.responses.filter((candidate) => hasAnswered(candidate) && candidate.id !== response.id), ...(baseline !== null && !request.responses.some((candidate) => candidate.id === baseline.id) ? [baseline] : [])];
     const other = choices.find((candidate) => candidate.id === compareId) ?? baseline;
     const canCompare = other !== null && !isChanged;
-    const { body: otherBody } = useBody(loadBody, isComparing && canCompare ? other.id : null);
+    const { body: otherBody, hasFailed: hasOtherFailed, retry: retryOther } = useBody(loadBody, isComparing && canCompare ? other.id : null);
 
     // The response before this one, when the code changed between them: the body is read to tell whether the answer did too.
     const before = request.responses.slice(request.responses.findIndex((candidate) => candidate.id === response.id) + 1).find(hasAnswered) ?? null;
@@ -98,22 +101,12 @@ export function ResponseView({ request, requests, response, context, isChanged, 
 
     const canNote = notes !== undefined && hasAnswered(response);
 
-    // N opens Add note, except while a person is typing: there it is a letter.
-    useEffect(() => {
-        if (!canNote) {
-            return;
-        }
-
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key.toLowerCase() === 'n' && !event.metaKey && !event.ctrlKey && !event.altKey && !event.defaultPrevented && !isTypingTarget(event.target)) {
-                event.preventDefault();
-                setIsNoting(true);
-            }
-        };
-        window.addEventListener('keydown', onKeyDown);
-
-        return () => window.removeEventListener('keydown', onKeyDown);
-    }, [canNote]);
+    // N is the palette's Add note shortcut, which stays quiet while a person types or a menu or dialog is open.
+    const noteActions = useMemo<PaletteAction[]>(
+        () => (canNote ? [{ id: 'response-add-note', label: 'Add note', keywords: ['note', 'comment', 'response'], shortcut: 'addNote', run: () => setIsNoting(true) }] : []),
+        [canNote],
+    );
+    useCommandPaletteActions(THREAD_GROUP, noteActions);
 
     const words = stateWords(response, request, { ...context, isSameAsBefore });
     const isText = isTextType(response.contentType);
@@ -139,7 +132,7 @@ export function ResponseView({ request, requests, response, context, isChanged, 
         <div className="flex min-h-0 flex-1 flex-col gap-2 p-3" data-testid="api-response">
             <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
                 <span className="font-mono font-medium text-body" data-testid="api-response-status">
-                    {response.state === 'answered' ? `${announce(response)}, ${sizeWords(response.bodyBytes)}` : response.state}
+                    {response.state === 'answered' ? `${announce(response)}, ${sizeWords(response.bodyBytes)}` : stateLabel(response)}
                 </span>
                 <span className="ml-auto flex items-center gap-1.5">
                     <select
@@ -151,7 +144,7 @@ export function ResponseView({ request, requests, response, context, isChanged, 
                     >
                         {request.responses.map((candidate) => (
                             <option key={candidate.id} value={candidate.id}>
-                                {candidate.sentBy === 'yak' ? 'Yak' : (candidate.sentByUser?.name ?? 'You')} · {candidate.status ?? candidate.state}
+                                {candidate.sentBy === 'yak' ? 'Yak' : (candidate.sentByUser?.name ?? 'You')} · {candidate.status ?? stateLabel(candidate)} · {new Date(candidate.createdAt).toLocaleString()}
                             </option>
                         ))}
                     </select>
@@ -188,6 +181,11 @@ export function ResponseView({ request, requests, response, context, isChanged, 
             )}
             {isNoting && canNote && <ResponseNote response={response} notes={notes} onClose={() => setIsNoting(false)} />}
             {hasStateCard ? stateCard : words.text !== '' && <p className="text-[12.5px] text-muted">{words.text}</p>}
+            {!hasStateCard && words.cutText !== '' && (
+                <p className="text-[12.5px] text-muted" data-testid="api-response-cut">
+                    {words.cutText}
+                </p>
+            )}
             {keyWords(response) !== null && (
                 <p className="text-[12.5px] text-muted" data-testid="api-key-used">
                     {keyWords(response)}
@@ -202,7 +200,7 @@ export function ResponseView({ request, requests, response, context, isChanged, 
             )}
 
             {isComparing && canCompare ? (
-                <CompareView fileName={`response.${extension === 'html' ? 'txt' : extension}`} shown={response} shownBody={body} other={other} otherBody={otherBody} choices={choices} onChoose={setCompareId} />
+                <CompareView fileName={`response.${extension === 'html' ? 'txt' : extension}`} shown={response} shownBody={body} other={other} otherBody={otherBody} hasFailed={hasFailed || hasOtherFailed} onRetry={() => { retry(); retryOther(); }} choices={choices} onChoose={setCompareId} />
             ) : (
                 isFinished && (
                     <>

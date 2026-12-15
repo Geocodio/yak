@@ -15,22 +15,23 @@ export const threadClosedWords = 'This thread is closed. You can read the respon
 
 const seconds = (count: number) => `${count} ${count === 1 ? 'second' : 'seconds'}`;
 
-/** The sentence under a response and whether the response is out of date. */
-export function stateWords(response: ApiResponseItem, request: ApiRequestItem, context: ResponseContext): { text: string; isStale: boolean } {
-    const plain = (text: string) => ({ text, isStale: false });
+/** The sentence under a response, whether the response is out of date, and, apart from it, how much of a cut body is shown. */
+export function stateWords(response: ApiResponseItem, request: ApiRequestItem, context: ResponseContext): { text: string; isStale: boolean; cutText: string } {
+    const cutText = response.isBodyCut ? `Showing the first ${sizeWords(response.bodyBytes - response.cutBytes)} of ${sizeWords(response.bodyBytes)}.` : '';
+    const plain = (text: string) => ({ text, isStale: false, cutText });
 
     switch (response.state) {
         case 'waiting':
             return plain('Waking your preview. Your request is sent when the app answers.');
         case 'queued':
-            return plain('Waiting for a free sandbox.');
+            return plain('Waiting for the requests sent before it.');
         case 'sending': {
             const sentAtMs = response.sentAt === null ? Number.NaN : Date.parse(response.sentAt);
 
             return plain(context.nowMs === undefined || Number.isNaN(sentAtMs) ? 'Sending' : `Sending, ${seconds(Math.max(0, Math.round((context.nowMs - sentAtMs) / 1000)))}`);
         }
         case 'canceled':
-            return plain('Canceled.');
+            return plain(response.error ?? 'Canceled.');
         case 'failed': {
             if (context.isSandboxRemoved) {
                 return plain('Restoring starts with fresh data, so old ids may not work.');
@@ -41,19 +42,15 @@ export function stateWords(response: ApiResponseItem, request: ApiRequestItem, c
     }
 
     if (context.isTurnRunning) {
-        return { text: 'Yak is changing the code. This response may come from unfinished work.', isStale: false };
+        return { text: 'Yak is changing the code. This response may come from unfinished work.', isStale: false, cutText };
     }
 
     if (response.codeFingerprint !== null && context.threadFingerprint !== null && response.codeFingerprint !== context.threadFingerprint) {
-        return { text: 'The code changed after this was sent. Send it again to check the current code.', isStale: true };
+        return { text: 'The code changed after this was sent. Send it again to check the current code.', isStale: true, cutText };
     }
 
     if (context.isSameAsBefore) {
         return plain('Same response as before the code change. If you expected a difference, the app may have answered from a cache, or it may not have reloaded.');
-    }
-
-    if (response.isBodyCut) {
-        return plain(`Showing the first ${sizeWords(response.bodyBytes - response.cutBytes)} of ${sizeWords(response.bodyBytes)}.`);
     }
 
     return plain('');
@@ -88,6 +85,13 @@ export function announce(response: ApiResponseItem): string {
     const status = response.status === null ? 'No answer' : String(response.status);
 
     return response.durationMs === null ? status : `${status}, ${response.durationMs} ${response.durationMs === 1 ? 'millisecond' : 'milliseconds'}`;
+}
+
+const stateLabels: Record<string, string> = { waiting: 'Waiting', queued: 'Waiting', sending: 'Sending', canceled: 'Canceled', failed: 'Failed' };
+
+/** What the status slot of a response says: the status and time when it answered, else the state in words. */
+export function stateLabel(response: ApiResponseItem): string {
+    return response.state === 'failed' && response.errorKind === 'timeout' ? 'No answer' : (stateLabels[response.state] ?? response.state);
 }
 
 /** A send that got no answer in time. */

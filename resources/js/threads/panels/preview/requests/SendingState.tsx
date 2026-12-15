@@ -100,7 +100,7 @@ type Props = Target & {
 function WaitingCard({ thread, targetThreadId, canDrive, response, onCancel }: Pick<Props, 'thread' | 'targetThreadId' | 'canDrive' | 'response' | 'onCancel'>) {
     const target = thread.preview.targets.find((candidate) => candidate.threadId === targetThreadId) ?? thread.preview.targets[0];
     const { status, requestRestore, requestRetry, restoring } = usePreviewStatus(target.threadId, { state: 'waking_sandbox', url: target.url }, true);
-    const state = isTransitional(status.state) ? status.state : response.state === 'queued' ? 'waiting_for_slot' : 'waking_sandbox';
+    const state = isTransitional(status.state) ? status.state : 'waking_sandbox';
 
     return (
         <PreviewStateCard
@@ -118,7 +118,7 @@ function WaitingCard({ thread, targetThreadId, canDrive, response, onCancel }: P
             extra={
                 <div className="flex flex-col gap-2">
                     <p className="text-[12.5px] text-muted" data-testid="api-waiting">
-                        {response.state === 'queued' ? 'Waiting for a free sandbox.' : 'Waking your preview. Your request is sent when the app answers.'}
+                        Waking your preview. Your request is sent when the app answers.
                     </p>
                     <div>
                         <Button variant="secondary" onClick={onCancel}>
@@ -135,7 +135,19 @@ function WaitingCard({ thread, targetThreadId, canDrive, response, onCancel }: P
 export function SendingState({ thread, targetThreadId, canDrive, response, request, canSend, onCancel, onSendAgain, onAskYak }: Props) {
     const nowMs = useNow(response.state === 'sending');
 
-    if (response.state === 'waiting' || response.state === 'queued') {
+    // The app is ready: the request waits behind the others the thread sent, so there is nothing to wake.
+    if (response.state === 'queued') {
+        return (
+            <div className="flex items-center gap-3 text-[12.5px] text-muted" data-testid="api-waiting">
+                {stateWords(response, request, { threadFingerprint: null, isTurnRunning: false }).text}
+                <Button variant="secondary" onClick={onCancel}>
+                    Cancel request
+                </Button>
+            </div>
+        );
+    }
+
+    if (response.state === 'waiting') {
         return <WaitingCard thread={thread} targetThreadId={targetThreadId} canDrive={canDrive} response={response} onCancel={onCancel} />;
     }
 

@@ -58,13 +58,31 @@ test('waking: the waiting sentence, the steps, Cancel request, and the earlier r
     await expectEarlierResponse(page);
 });
 
-test('no free sandbox: the waiting sentence and Cancel request', async ({ yak, page }) => {
-    yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'waiting_for_slot', steps: [], log: [], error: null, url: null } });
+test('queued: one plain line and Cancel request, no wake steps', async ({ yak, page }) => {
+    yak.answer('POST', cancelPath('apireq01new'), { json: {} });
     await open(yak, page, 'apireq01', () => change(yak, 'apireq01', { state: 'queued', status: null, durationMs: null, hasBody: false, bodyBytes: 0, finishedAt: null, sentAt: null }));
 
-    await expect(page.getByTestId('api-waiting')).toHaveText('Waiting for a free sandbox.');
+    await expect(page.getByTestId('api-waiting')).toContainText('Waiting for the requests sent before it.');
+    await expect(page.getByTestId('preview-step')).toHaveCount(0);
+    await expect(page.getByText(/free sandbox/)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Cancel request' }).click();
+    await yak.waitForSent('POST', cancelPath('apireq01new'));
+    await expectEarlierResponse(page);
+});
+
+test('no free sandbox: the thread waits for a slot and says so with the wake card', async ({ yak, page }) => {
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'waiting_for_slot', steps: [], log: [], error: null, url: null } });
+    await open(yak, page, 'apireq01', () => change(yak, 'apireq01', { state: 'waiting', status: null, durationMs: null, hasBody: false, bodyBytes: 0, finishedAt: null, sentAt: null }));
+
+    await expect(page.getByTestId('api-waiting')).toHaveText('Waking your preview. Your request is sent when the app answers.');
     await expect(page.getByRole('button', { name: 'Cancel request' })).toBeVisible();
     await expectEarlierResponse(page);
+});
+
+test('canceled changing request keeps the sentence that the app may have done the work', async ({ yak, page }) => {
+    await open(yak, page, 'apireq04', () => change(yak, 'apireq04', { state: 'canceled', status: null, durationMs: null, hasBody: false, bodyBytes: 0, error: 'Canceled. The app may still have done the work.', sentAt: '2026-03-02T09:50:00+00:00' }));
+
+    await expect(page.getByText('Canceled. The app may still have done the work.', { exact: true })).toBeVisible();
 });
 
 test('sending: the elapsed time follows the clock, and Cancel stops it', async ({ yak, page }) => {
@@ -219,6 +237,13 @@ test('a cut body says how much is shown, and a body that is not text shows type 
     await open(yak, page, 'apireq01', () => change(yak, 'apireq01', { bodyBytes: 6_710_886, cutBytes: 6_710_886 - 1_048_576, isBodyCut: true }));
     await expect(page.getByText('Showing the first 1 MB of 6.4 MB.')).toBeVisible();
 
+    // The cut sentence stays next to the sentence about the code.
+    yak.answers[list].threadFingerprint = 'now';
+    requestOf(yak, 'apireq01').responses[0].codeFingerprint = 'before';
+    yak.append('api_requests.changed', {});
+    await expect(page.getByText('The code changed after this was sent. Send it again to check the current code.')).toBeVisible();
+    await expect(page.getByTestId('api-response-cut')).toHaveText('Showing the first 1 MB of 6.4 MB.');
+
     await page.getByLabel('Response shown').selectOption('apireq01r');
     change(yak, 'apireq01', { contentType: 'image/png', bodyBytes: 2048, hasBody: false, id: 'apireq01png' });
     yak.answers[bodyOf('apireq01png')] = { id: 'apireq01png', body: null, headers: [], contentType: 'image/png', bodyBytes: 2048, cutBytes: 0, isBodyCut: false };
@@ -323,5 +348,51 @@ test.describe('on a phone', () => {
         expect(overflow.page).toBeLessThanOrEqual(0);
         expect(overflow.view).toBeLessThanOrEqual(0);
         await expect(view).toBeVisible();
+    });
+});
+
+test('switching the Preview target shows that thread\'s requests, not the last thread\'s choice', async ({ yak, page }) => {
+    yak.answer('GET', '/threads/thread01/notes', { json: { notes: [noteOnThirdRequest], waitingSendKeys: [] } });
+    await yak.open('thread/api-requests', (props) => {
+        const own = props.thread.preview.targets[0];
+        props.thread.preview.targets.push({ ...structuredClone(own), threadId: 'thread02', title: 'Try a second take', kind: 'implement' });
+    }, previewTab);
+    for (const path of Object.keys(yak.answers).filter((key) => key.startsWith('/threads/thread01/api-'))) {
+        yak.answers[path.replace('/threads/thread01/', '/threads/thread02/')] = structuredClone(yak.answers[path]);
+    }
+    await page.getByTestId('preview-view-requests').click();
+    await expect(page.getByTestId('api-request-item-apireq01')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Open the response of note 1' }).click();
+    await expect(page.getByTestId('preview-target-picker')).toContainText('Try a second take');
+    await expect(page.getByTestId('api-request-item-apireq03')).toHaveAttribute('aria-current', 'true');
+
+    await expect(page.getByLabel('Path', { exact: true })).toBeEnabled();
+    await page.getByLabel('Path', { exact: true }).fill('/v1/typed-on-the-second-thread');
+    yak.answers['/threads/thread01/api-requests'].requests = (yak.answers[list].requests as Json[]).filter((request) => request.id !== 'apireq03');
+    await page.getByTestId('preview-target-picker').click();
+    await page.getByRole('option', { name: /^Branch preview/ }).click();
+    await expect(page.getByTestId('api-request-item-apireq03')).toHaveCount(0);
+    await expect(page.getByTestId('api-request-missing')).toHaveCount(0);
+    await expect(page.getByTestId('api-response')).toBeVisible();
+    // The draft belongs to the other thread and is kept under its key, not written into this thread's.
+    expect(await page.evaluate(() => window.sessionStorage.getItem('yak.apiDrafts.thread01') ?? '{}')).toBe('{}');
+    expect(await page.evaluate(() => window.sessionStorage.getItem('yak.apiDrafts.thread02') ?? '{}')).toContain('typed-on-the-second-thread');
+});
+
+test.describe('Ask Yak on a phone', () => {
+    test.use(phone);
+
+    test('Ask Yak why moves to the chat tab with the message in the composer', async ({ yak, page }) => {
+        await yak.open('thread/api-requests', undefined, previewTab);
+        change(yak, 'apireq01', { state: 'failed', status: null, durationMs: null, hasBody: false, bodyBytes: 0, error: 'No answer after 5 minutes.', errorKind: 'timeout', sentAt: '2026-03-02T09:50:00+00:00' });
+        await page.getByTestId('preview-view-requests').click();
+        await page.getByTestId('api-request-menu').click();
+        await page.getByTestId('api-request-item-apireq01').click();
+        await page.getByLabel('Response shown').selectOption('apireq01new');
+        await page.getByRole('button', { name: 'Ask Yak why' }).click();
+
+        await expect(composer(page)).toBeVisible();
+        await expect(composer(page)).toHaveValue(/No answer after 5 minutes/);
     });
 });

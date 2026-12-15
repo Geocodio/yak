@@ -16,6 +16,9 @@ type Props = {
     shownBody: ApiResponseBody | null;
     other: ApiResponseItem;
     otherBody: ApiResponseBody | null;
+    /** True when either body could not be read. */
+    hasFailed: boolean;
+    onRetry: () => void;
     /** The other answered responses of this request, and the one that is compared with now. */
     choices: ApiResponseItem[];
     onChoose: (responseId: string) => void;
@@ -64,7 +67,7 @@ const summary = (response: ApiResponseItem) => `${response.status ?? 'No answer'
 const describe = (response: ApiResponseItem) => `${summary(response)} · ${new Date(response.createdAt).toLocaleString()}`;
 
 /** The shown response next to another one: the headers that differ above, then the body in one column with only the changed lines open. */
-export function CompareView({ fileName, shown, shownBody, other, otherBody, choices, onChoose }: Props) {
+export function CompareView({ fileName, shown, shownBody, other, otherBody, hasFailed, onRetry, choices, onChoose }: Props) {
     const isReady = shownBody !== null && otherBody !== null;
     const changes = isReady ? changedHeaders(otherBody.headers, shownBody.headers) : [];
 
@@ -85,6 +88,20 @@ export function CompareView({ fileName, shown, shownBody, other, otherBody, choi
                     </select>
                 </label>
             </div>
+            {!isReady && (
+                <p className="flex items-center gap-2 text-[12.5px] text-muted" data-testid="api-compare-status">
+                    {hasFailed ? (
+                        <>
+                            The responses could not be loaded.
+                            <button type="button" onClick={onRetry} className="cursor-pointer text-accent-text hover:underline">
+                                Retry
+                            </button>
+                        </>
+                    ) : (
+                        'Reading…'
+                    )}
+                </p>
+            )}
             {isReady && (
                 <>
                     <ul className="flex flex-col gap-0.5 text-[12.5px]" aria-label="Headers that differ" data-testid="api-compare-headers">

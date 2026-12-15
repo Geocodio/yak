@@ -168,7 +168,7 @@ Limits: 5 minutes for a request from a person, 1 MB for a request body and for t
 | What happens | What you see | What you can do |
 |---|---|---|
 | The sandbox is asleep | "Waking your preview. Your request is sent when the app answers." with the wake steps | **Cancel request** |
-| No sandbox is free | "Waiting for a free sandbox." | **Cancel request** |
+| The request is queued behind others | "Waiting for the requests sent before it." | **Cancel request** |
 | The request is going out | "Sending" and the seconds so far | **Cancel** |
 | The app answers 500 or higher | The response, as for any status | **Ask Yak why** |
 | No answer in 5 minutes | "No answer after 5 minutes." For a request that changes data it adds "The app may still have done the work." | **Send again** and **Ask Yak why**, with **Ask Yak why** first for a request that changes data |
