@@ -16,6 +16,12 @@ Broadcast::channel('thread.{threadPublicId}', function (User $user, string $thre
     return $thread !== null && app(ThreadAccess::class)->canSee($user, $thread);
 });
 
+/*
+ * A person's desktop channel is theirs alone. The request refuses a device
+ * that is not a Mac before this runs.
+ */
+Broadcast::channel('desktop.{userId}', fn (User $user, string $userId): bool => $user->id === (int) $userId);
+
 Broadcast::channel('thread-presence.{threadPublicId}', function (User $user, string $threadPublicId): array|false {
     $thread = Thread::withoutGlobalScopes()->where('public_id', $threadPublicId)->first();
 

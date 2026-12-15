@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Push\Apns\ApnsConfig;
 use App\Services\Ssh\TerminalSessions;
 use App\Services\Threads\NeedsYouCount;
+use App\Support\DesktopChannel;
 
 /**
  * What the app needs at launch and when it switches instance. The push block carries the bundle id and environment, never the key.
@@ -22,6 +23,7 @@ final class AppMeData
      *     instance: array{name: string, url: string, version: ?string},
      *     needsYouCount: int,
      *     realtime: ?array{key: string, host: string, port: int, scheme: string},
+     *     desktopChannel: ?string,
      *     terminal: array{wsUrl: string},
      *     attachments: array{maxFiles: int, maxFileBytes: int},
      *     push: array{apns: bool, bundleId: ?string, environment: string},
@@ -56,7 +58,8 @@ final class AppMeData
                 'version' => config('app.version'),
             ],
             'needsYouCount' => NeedsYouCount::for($user),
-            'realtime' => self::realtime(),
+            'realtime' => $realtime = self::realtime(),
+            'desktopChannel' => $realtime !== null && $device->kind === DeviceKind::Mac ? DesktopChannel::privateNameFor($user) : null,
             'terminal' => ['wsUrl' => TerminalSessions::socketUrl()],
             'attachments' => [
                 'maxFiles' => (int) config('yak.attachments.max_files'),

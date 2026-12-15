@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Api\App;
 
+use App\Enums\DeviceKind;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\AuthenticateDevice;
 use App\Http\Requests\Api\App\BroadcastAuthRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Broadcast;
@@ -24,6 +26,10 @@ class BroadcastAuthController extends Controller
 
         if (! $isConfigured) {
             throw new ThreadActionRefused('unavailable', 'Live updates are off on this Yak. The app refreshes by polling.', [], 503);
+        }
+
+        if (str_starts_with($request->validated('channel_name'), 'private-desktop.') && AuthenticateDevice::device($request)->kind !== DeviceKind::Mac) {
+            throw new ThreadActionRefused('wrong_device_kind', 'The desktop channel is only for a Mac.', [], 403);
         }
 
         $signed = Broadcast::auth($request);

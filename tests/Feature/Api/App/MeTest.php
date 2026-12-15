@@ -114,3 +114,18 @@ it('does not offer live activities to a Mac', function () {
         ->assertJsonPath('device.kind', 'mac')
         ->assertJsonPath('features.liveActivities', false);
 });
+
+it('advertises the desktop channel to a Mac only, and only with Reverb', function () {
+    config([
+        'broadcasting.default' => 'reverb',
+        'broadcasting.connections.reverb.key' => 'reverb-key',
+        'broadcasting.connections.reverb.options' => ['host' => 'ws.example.test', 'port' => 443, 'scheme' => 'https'],
+    ]);
+    [$mac, $macHeaders] = macWithHeaders();
+
+    $this->getJson('/api/app/v1/me', $macHeaders)->assertOk()->assertJsonPath('desktopChannel', 'private-desktop.' . $mac->user_id);
+    $this->getJson('/api/app/v1/me', phoneHeadersFor($mac->user))->assertOk()->assertJsonPath('desktopChannel', null);
+
+    config(['broadcasting.default' => 'null']);
+    $this->getJson('/api/app/v1/me', $macHeaders)->assertOk()->assertJsonPath('desktopChannel', null);
+});

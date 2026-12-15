@@ -51,12 +51,38 @@ it('refuses another person\'s private thread and a missing thread alike', functi
     expect($hidden->json())->toBe($missing->json())->and($hidden->json('error'))->toBe('forbidden');
 });
 
+it('signs the desktop channel for a Mac of that person', function () {
+    [$mac, $headers] = macWithHeaders();
+    $channel = 'private-desktop.' . $mac->user_id;
+
+    $response = $this->postJson(BROADCAST_AUTH_PATH, ['socket_id' => '1234.5678', 'channel_name' => $channel], $headers)->assertOk();
+
+    expect($response->json('auth'))->toBe('test-key:' . hash_hmac('sha256', "1234.5678:{$channel}", 'test-secret'));
+    ContractFixture::assertMatches('app', 'broadcasting-auth-desktop', $response->json(), ['auth']);
+});
+
+it('refuses another person\'s desktop channel', function () {
+    [, $headers] = macWithHeaders();
+    $other = User::factory()->create();
+
+    $this->postJson(BROADCAST_AUTH_PATH, ['socket_id' => '1234.5678', 'channel_name' => 'private-desktop.' . $other->id], $headers)
+        ->assertForbidden()->assertJsonMissingPath('auth');
+});
+
+it('refuses the desktop channel to a phone, even the person\'s own', function () {
+    $owner = User::factory()->create();
+
+    $this->postJson(BROADCAST_AUTH_PATH, ['socket_id' => '1234.5678', 'channel_name' => 'private-desktop.' . $owner->id], phoneHeadersFor($owner))
+        ->assertForbidden()->assertJsonPath('error', 'wrong_device_kind')->assertJsonMissingPath('auth');
+});
+
 it('validates the socket and channel', function (array $body) {
     $this->postJson(BROADCAST_AUTH_PATH, $body + ['socket_id' => '1234.5678', 'channel_name' => 'private-thread.abcd1234'], phoneHeadersFor(User::factory()->create()))
         ->assertUnprocessable()->assertJsonPath('error', 'validation_failed');
 })->with([
     'bad socket' => [['socket_id' => 'abc']],
     'other channel' => [['channel_name' => 'private-App.User.1']],
+    'letters in a desktop id' => [['channel_name' => 'private-desktop.abc']],
     'long channel' => [['channel_name' => 'private-thread.' . str_repeat('a', 186)]],
 ]);
 
