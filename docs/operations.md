@@ -222,7 +222,7 @@ A sandbox does not change data while it runs. A thread start or a preview start 
 
 ### Failures
 
-When the first download fails, every admin hears about it once, by Slack direct message (when they allow it) and by email. The message names the repository, the last line of output with logins removed, and links to the repository settings. Yak sends no second message until an update succeeds and a later one fails. The same rule applies when a data set has had no successful check for 7 days.
+When the first download fails, every admin hears about it once, by Slack direct message (when they allow it) and by email. The message names the repository and shows the last line of output with logins removed. It says how to retry. No page shows data sets yet. Read the newest update on the server: `docker exec yak php artisan tinker --execute 'echo App\Models\DatasetUpdate::latest("id")->first(["status","error","output_tail"]);'`. Yak sends no second message until an update succeeds and a later one fails. The same rule applies when a data set has had no successful check for 7 days.
 
 ## Session Store
 

@@ -7,6 +7,7 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Services\Datasets\DatasetSandbox;
 use App\Services\Datasets\DatasetVolumes;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 
@@ -55,4 +56,26 @@ it('leaves a volume that a running sandbox still has attached and tries again la
     $job->shouldReceive('release')->once();
 
     $job->handle(app(DatasetVolumes::class), app(DatasetSandbox::class));
+});
+
+it('queues nothing when the delete itself is stopped', function () {
+    Queue::fake();
+    $repository = Repository::factory()->create();
+    Dataset::factory()->command()->create(['repository_id' => $repository->id]);
+    Repository::deleting(fn () => false);
+
+    expect($repository->delete())->toBeFalse();
+
+    Queue::assertNothingPushed();
+    expect(Dataset::count())->toBe(1);
+});
+
+it('retries with a growing wait and logs an error naming the volume when it gives up', function () {
+    Log::shouldReceive('channel')->with('yak')->andReturnSelf();
+    Log::shouldReceive('error')->once()->withArgs(fn (string $message, array $context) => $context['volume'] === 'yak-data-1-demo');
+
+    $job = new RemoveDatasetDataJob('yak-data-1-demo', []);
+    $job->failed(new RuntimeException('boom'));
+
+    expect($job->backoff)->toBe([60, 300, 600]);
 });

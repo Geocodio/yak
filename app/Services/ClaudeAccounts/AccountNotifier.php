@@ -20,7 +20,7 @@ class AccountNotifier
 {
     public function invalid(ClaudeAccount $account): void
     {
-        app(PersonMessages::class)->send($this->owners($account), "Claude account \"{$account->name}\" stopped working. Paste a new token to fix it: {$this->link()}", new AccountProblemMail("Claude account \"{$account->name}\" stopped working", 'Needs a new token', 'Paste a new token to fix it.'));
+        app(PersonMessages::class)->send($this->owners($account), "Claude account \"{$account->name}\" stopped working. Paste a new token to fix it: {$this->link()}", new AccountProblemMail("Claude account \"{$account->name}\" stopped working", 'Needs a new token', 'Paste a new token to fix it.'), 'Claude account');
     }
 
     public function usageLimit(ClaudeAccount $account, ?CarbonImmutable $resetsAt, ?User $driver): void
@@ -31,17 +31,18 @@ class AccountNotifier
             [...$this->owners($account), ...($driver !== null ? [$driver] : [])],
             "Claude account \"{$account->name}\" hit its usage limit.{$when} {$this->link()}",
             new AccountProblemMail("Claude account \"{$account->name}\" hit its usage limit", 'Usage limit', $when === '' ? 'Open Claude accounts to see its usage.' : trim($when)),
+            'Claude account',
         );
     }
 
     public function expiringSoon(ClaudeAccount $account): void
     {
-        app(PersonMessages::class)->send($this->owners($account), "Claude account \"{$account->name}\" expires soon. Replace its token before it stops working: {$this->link()}", new AccountProblemMail("Claude account \"{$account->name}\" expires soon", 'Expires soon', 'Replace its token before it stops working.'));
+        app(PersonMessages::class)->send($this->owners($account), "Claude account \"{$account->name}\" expires soon. Replace its token before it stops working: {$this->link()}", new AccountProblemMail("Claude account \"{$account->name}\" expires soon", 'Expires soon', 'Replace its token before it stops working.'), 'Claude account');
     }
 
     public function expired(ClaudeAccount $account): void
     {
-        app(PersonMessages::class)->send($this->owners($account), "Claude account \"{$account->name}\" has expired. Paste a new token to fix it: {$this->link()}", new AccountProblemMail("Claude account \"{$account->name}\" has expired", 'Needs a new token', 'Paste a new token to fix it.'));
+        app(PersonMessages::class)->send($this->owners($account), "Claude account \"{$account->name}\" has expired. Paste a new token to fix it: {$this->link()}", new AccountProblemMail("Claude account \"{$account->name}\" has expired", 'Needs a new token', 'Paste a new token to fix it.'), 'Claude account');
     }
 
     /**

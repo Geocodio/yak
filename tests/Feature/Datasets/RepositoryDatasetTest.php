@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\GitHubVisibility;
 use App\Jobs\AdvanceDatasetJob;
 use App\Models\Dataset;
 use App\Models\Repository;
@@ -10,7 +11,7 @@ beforeEach(function () {
     Queue::fake();
     putenv('YAK_DATASET_SECRET_STORE_PASSWORD=p');
     fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  command: .yak/data.sh\n  secrets: [STORE_PASSWORD]\n  size_gb: 50\n"]);
-    $this->repository = Repository::factory()->create(['slug' => 'acme-app', 'github_full_name' => 'acme/app']);
+    $this->repository = Repository::factory()->create(['slug' => 'acme-app', 'github_full_name' => 'acme/app', 'github_visibility' => GitHubVisibility::Private]);
     $this->admin = User::factory()->create(['is_admin' => true]);
 });
 
@@ -75,4 +76,36 @@ it('retries only after a failure, and two retries in a row start one update', fu
     $this->postJson(route('repos.dataset.retry', $this->repository))->assertRedirect();
 
     Queue::assertPushed(AdvanceDatasetJob::class, 1);
+});
+
+it('refuses logins for a public repository or one with an unknown visibility', function (?GitHubVisibility $visibility) {
+    $this->repository->update(['github_visibility' => $visibility]);
+
+    $this->actingAs($this->admin)
+        ->postJson(route('repos.dataset.enable', $this->repository), ['secret_names' => ['STORE_PASSWORD'], 'size_gb' => 50])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.settings.0', 'A public repository cannot use a login for its data.');
+
+    expect(Dataset::sole()->enabled_at)->toBeNull();
+    Queue::assertNothingPushed();
+})->with(['public' => [GitHubVisibility::Public], 'unknown' => [null]]);
+
+it('accepts logins for a private repository', function () {
+    $this->repository->update(['github_visibility' => GitHubVisibility::Private]);
+
+    $this->actingAs($this->admin)
+        ->postJson(route('repos.dataset.enable', $this->repository), ['secret_names' => ['STORE_PASSWORD'], 'size_gb' => 50])
+        ->assertRedirect();
+
+    expect(Dataset::sole()->isEnabled())->toBeTrue();
+});
+
+it('claims a retry once, and a failed dataset with no check time is claimed too', function () {
+    $dataset = Dataset::factory()->command()->enabled()->create(['repository_id' => $this->repository->id, 'last_error' => 'x', 'failed_attempts' => 1, 'next_check_at' => null]);
+
+    $this->actingAs($this->admin)->postJson(route('repos.dataset.retry', $this->repository))->assertRedirect();
+    $this->postJson(route('repos.dataset.retry', $this->repository))->assertRedirect();
+
+    Queue::assertPushed(AdvanceDatasetJob::class, 1);
+    expect($dataset->fresh()->next_check_at)->not->toBeNull();
 });

@@ -7,6 +7,8 @@ use App\Services\Datasets\DatasetSandbox;
 use App\Services\Datasets\DatasetVolumes;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Removes the data sandbox, the snapshots and the volume of a deleted repository's dataset. A volume that a
@@ -17,6 +19,9 @@ class RemoveDatasetDataJob implements ShouldQueue
     use Queueable;
 
     public int $tries = 12;
+
+    /** @var list<int> */
+    public array $backoff = [60, 300, 600];
 
     /**
      * @param  list<string>  $snapshotNames
@@ -37,5 +42,10 @@ class RemoveDatasetDataJob implements ShouldQueue
         if (! $volumes->deleteVolumeUnlessInUse($this->volumeName)) {
             $this->release(600);
         }
+    }
+
+    public function failed(Throwable $failure): void
+    {
+        Log::channel('yak')->error('Could not remove the data of a deleted repository; the sweep removes the volume when it is old and not in use', ['volume' => $this->volumeName, 'error' => $failure->getMessage()]);
     }
 }

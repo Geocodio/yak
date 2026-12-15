@@ -2,6 +2,7 @@
 
 namespace App\Services\Datasets;
 
+use App\Channels\Slack\SlackText;
 use App\Mail\DatasetProblemMail;
 use App\Models\Dataset;
 use App\Models\User;
@@ -26,18 +27,17 @@ class DatasetNotifier
             return;
         }
 
+        // The mark is set before sending, so a delivery that fails halfway never repeats the notice.
         $dataset->update(['admins_notified_at' => now()]);
 
         $repository = $dataset->repository;
         $name = $repository->github_full_name ?? $repository->slug;
-        $link = route('repos.settings.show', [$repository, 'sandbox']);
         $line = $this->lastLine($dataset);
+        $text = 'The data of ' . SlackText::escape($name) . ' does not download.'
+            . ($line === '' ? '' : ' Last output: `' . SlackText::escape(str_replace('`', '', $line)) . '`.')
+            . ' Sandboxes keep the data they have. Retry on the server with `php artisan yak:dataset-fetch ' . SlackText::escape($repository->slug) . '`.';
 
-        $this->messages->send(
-            array_values(User::query()->admins()->get()->all()),
-            "The data of {$name} does not download." . ($line === '' ? '' : " Last output: {$line}.") . " {$link}",
-            new DatasetProblemMail($name, $line, $link),
-        );
+        $this->messages->send(array_values(User::query()->admins()->get()->all()), $text, new DatasetProblemMail($name, $line, $repository->slug), 'Dataset');
     }
 
     private function lastLine(Dataset $dataset): string

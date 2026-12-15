@@ -1,6 +1,7 @@
 <?php
 
 use App\DataTransferObjects\DatasetUnitState;
+use App\Enums\DatasetUpdateStatus;
 use App\Mail\DatasetProblemMail;
 use App\Models\Dataset;
 use App\Models\DatasetUpdate;
@@ -41,7 +42,7 @@ it('tells every admin once, by direct message and email, with the repository, th
     $sent = dataMessages();
     expect($sent)->toHaveCount(1)
         ->and($sent[0]['channel'])->toBe('UADMIN')
-        ->and($sent[0]['text'])->toContain('acme/app')->toContain('curl: (22) 403')->toContain(route('repos.settings.show', [$this->repository, 'sandbox']))
+        ->and($sent[0]['text'])->toContain('acme/app')->toContain('curl: (22) 403')->not->toContain('/settings/')
         ->not->toContain('hunter22')->not->toContain('step 1');
     Mail::assertSent(DatasetProblemMail::class, 1);
     expect($this->dataset->fresh()->admins_notified_at)->not->toBeNull();
@@ -93,5 +94,53 @@ it('is called when an update ends as failed, and a success clears the mark', fun
     app(DatasetUpdates::class)->advance($this->dataset->fresh());
 
     expect($this->dataset->fresh()->admins_notified_at)->toBeNull();
+    putenv('YAK_DATASET_SECRET_DATA_TOKEN');
+});
+
+it('escapes the repository and the output line for Slack and shows the line in a code span', function () {
+    $this->dataset->updates()->latest('id')->first()->update(['output_tail' => "oops <!channel> and <https://x|y> `rm` & more\n"]);
+
+    app(DatasetNotifier::class)->problem($this->dataset->fresh());
+
+    $text = dataMessages()[0]['text'];
+    expect($text)->toContain('`oops &lt;!channel&gt; and &lt;https://x|y&gt; rm &amp; more`')
+        ->not->toContain('<!channel>')->not->toContain('<https://x|y>');
+});
+
+it('hides a login value that reached the output line', function () {
+    putenv('YAK_DATASET_SECRET_DATA_TOKEN=tok-secret-77');
+    $this->dataset->update(['secret_names' => ['DATA_TOKEN']]);
+    $this->dataset->updates()->latest('id')->first()->update(['output_tail' => "bad token tok-secret-77\n"]);
+
+    app(DatasetNotifier::class)->problem($this->dataset->fresh());
+
+    expect(dataMessages()[0]['text'])->toContain('bad token [redacted]')->not->toContain('tok-secret-77');
+    putenv('YAK_DATASET_SECRET_DATA_TOKEN');
+});
+
+it('tells again for a new failure after a success', function () {
+    $notifier = app(DatasetNotifier::class);
+    $notifier->problem($this->dataset->fresh());
+    $this->dataset->update(['admins_notified_at' => null, 'current_version_id' => null]);
+    $notifier->problem($this->dataset->fresh());
+
+    Mail::assertSent(DatasetProblemMail::class, 2);
+});
+
+it('does not break the end of an update when the notice fails', function () {
+    Process::fake();
+    $this->mock(DatasetNotifier::class)->shouldReceive('problem')->andThrow(new RuntimeException('mail is down'));
+    $sandbox = new FakeDatasetSandbox;
+    app()->instance(DatasetSandbox::class, $sandbox);
+    putenv('YAK_DATASET_SECRET_DATA_TOKEN=t');
+    $this->dataset->updates()->delete();
+    $this->dataset->update(['approved_secret_names' => ['DATA_TOKEN'], 'secret_names' => ['DATA_TOKEN'], 'next_check_at' => now()->subMinute()]);
+
+    $sandbox->unit = DatasetUnitState::Running;
+    app(DatasetUpdates::class)->advance($this->dataset->fresh());
+    $sandbox->unit = DatasetUnitState::Failed;
+    app(DatasetUpdates::class)->advance($this->dataset->fresh());
+
+    expect($this->dataset->updates()->latest('id')->first()->status)->toBe(DatasetUpdateStatus::Failed);
     putenv('YAK_DATASET_SECRET_DATA_TOKEN');
 });

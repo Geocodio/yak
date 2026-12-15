@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Repositories;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Repositories\EnableDatasetRequest;
+use App\Jobs\AdvanceDatasetJob;
+use App\Models\Dataset;
 use App\Models\Repository;
 use App\Services\Datasets\DatasetConfig;
 use App\Services\Datasets\DatasetUpdates;
@@ -29,8 +31,15 @@ class RepositoryDatasetController extends Controller
         sort($names);
         sort($wanted);
 
-        if ($names !== $wanted || $request->input('size_gb') !== null && (int) $request->input('size_gb') !== $config->sizeGb || $request->input('size_gb') === null && $config->sizeGb !== null) {
+        $submittedSize = $request->input('size_gb') === null ? null : (int) $request->input('size_gb');
+        $isSizeSame = $submittedSize === $config->sizeGb;
+
+        if ($names !== $wanted || ! $isSizeSame) {
             throw ValidationException::withMessages(['settings' => 'The settings changed. Check them again.']);
+        }
+
+        if ($wanted !== [] && $repository->isPublicOnGitHub()) {
+            throw ValidationException::withMessages(['settings' => DatasetUpdates::PUBLIC_LOGIN]);
         }
 
         $this->updates->enable($dataset, $request->user());
@@ -61,10 +70,12 @@ class RepositoryDatasetController extends Controller
             throw ValidationException::withMessages(['retry' => 'There is no failed update to retry.']);
         }
 
-        $isQueued = $dataset->activeUpdate() !== null || $dataset->next_check_at?->lte(now()) === true;
+        $isClaimed = $dataset->activeUpdate() === null && Dataset::query()->whereKey($dataset->id)
+            ->where(fn ($query) => $query->whereNull('next_check_at')->orWhere('next_check_at', '>', now()))
+            ->update(['next_check_at' => now()]) === 1;
 
-        if (! $isQueued) {
-            $this->updates->retryNow($dataset);
+        if ($isClaimed) {
+            AdvanceDatasetJob::dispatch($dataset->id);
         }
 
         return back()->with('success', 'An update is queued.');

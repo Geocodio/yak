@@ -515,6 +515,16 @@ it('deletes only left-over clone volumes that are old, matched by name, named by
     expect(array_keys($incus->volumes))->toEqualCanonicalizing([$live, 'yak-clone-thread-504', 'yak-clone-thread-505x', 'yak-data-acme-app', 'yak-clone-thread-506']);
 });
 
+it('deletes a left-over main volume that no dataset row names when it is old and not in use', function () {
+    withReadyDataset($this->repository);
+    $incus = simulateIncus(['yak-data-acme-app', 'yak-data-77-gone', 'yak-data-78-new', 'yak-data-79-busy', 'yak-data-notmine'], 'yak-data-79-busy');
+    $incus->volumes['yak-data-78-new'] = now()->subMinutes(10)->toIso8601ZuluString();
+
+    app(DatasetSweep::class)->run();
+
+    expect(array_keys($incus->volumes))->toEqualCanonicalizing(['yak-data-acme-app', 'yak-data-78-new', 'yak-data-79-busy', 'yak-data-notmine']);
+});
+
 it('deletes no left-over volume when the volume list cannot be read', function () {
     withReadyDataset($this->repository);
     $incus = simulateIncus(['yak-clone-thread-501']);

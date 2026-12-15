@@ -3,6 +3,7 @@
 namespace App\Services\Datasets;
 
 use App\Enums\DatasetVersionStatus;
+use App\Models\Dataset;
 use App\Models\DatasetClone;
 use App\Models\DatasetVersion;
 use App\Models\Thread;
@@ -20,6 +21,8 @@ use Throwable;
  */
 class DatasetSweep
 {
+    private const OWNED_VOLUME_PATTERN = '/^(yak-clone-(thread|preview)-\d+(-next)?|yak-data-\d+(-[a-z0-9-]+)?)$/';
+
     public function __construct(
         private readonly DatasetVolumes $volumes,
         private readonly DatasetVersions $versions,
@@ -72,7 +75,7 @@ class DatasetSweep
     }
 
     /**
-     * Volumes with the exact name of an owner's clone, older than an hour, that no live row names. One that is
+     * Volumes with the exact name of an owner's clone or of a dataset's main volume, older than an hour, that no live row names. One that is
      * in use stays. A list that cannot be read deletes nothing.
      */
     private function deleteLeftOverVolumes(): int
@@ -83,11 +86,11 @@ class DatasetSweep
             return 0;
         }
 
-        $named = DatasetClone::whereNull('destroyed_at')->pluck('volume_name')->all();
+        $named = [...DatasetClone::whereNull('destroyed_at')->pluck('volume_name')->all(), ...Dataset::pluck('volume_name')->all()];
         $deleted = 0;
 
         foreach ($volumes as $volume) {
-            if (! preg_match(DatasetClone::VOLUME_NAME_PATTERN, $volume['name']) || in_array($volume['name'], $named, true) || $volume['created_at']->isAfter(now()->subHour())) {
+            if (! preg_match(self::OWNED_VOLUME_PATTERN, $volume['name']) || in_array($volume['name'], $named, true) || $volume['created_at']->isAfter(now()->subHour())) {
                 continue;
             }
 

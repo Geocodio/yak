@@ -54,7 +54,7 @@ use Throwable;
  */
 class DatasetUpdates
 {
-    private const PUBLIC_LOGIN = 'A public repository cannot use a login for its data.';
+    public const PUBLIC_LOGIN = 'A public repository cannot use a login for its data.';
 
     private const PUBLIC_HAD_LOGIN = 'This repository is public and its data was downloaded with a login, so sandboxes get none of it. Yak keeps the data; make the repository private to use it again.';
 
@@ -526,7 +526,11 @@ class DatasetUpdates
         $this->removeSnapshot($update);
 
         if ($isFailure) {
-            $this->notifier->problem($dataset->fresh() ?? $dataset);
+            try {
+                $this->notifier->problem($dataset->fresh() ?? $dataset);
+            } catch (Throwable $failure) {
+                Log::channel('yak')->warning('Could not tell the admins about a dataset problem', ['dataset' => $dataset->id, 'error' => $failure->getMessage()]);
+            }
         }
     }
 

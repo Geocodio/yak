@@ -120,7 +120,11 @@ class Repository extends Model
         });
 
         static::deleting(function (self $repository): void {
-            $dataset = $repository->dataset()->with('versions')->first();
+            $repository->load('dataset.versions');
+        });
+
+        static::deleted(function (self $repository): void {
+            $dataset = $repository->dataset;
 
             if ($dataset !== null) {
                 RemoveDatasetDataJob::dispatch($dataset->volume_name, array_values($dataset->versions->map(fn (DatasetVersion $version): string => $version->version)->all()))->afterCommit();
