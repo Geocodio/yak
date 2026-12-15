@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::store
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:26
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:27
 * @route '/repos/bulk'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::store
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:26
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:27
 * @route '/repos/bulk'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::store
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:26
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:27
 * @route '/repos/bulk'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -35,7 +35,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::adding
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:58
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:60
 * @route '/repos/adding'
 */
 export const adding = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -50,7 +50,7 @@ adding.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::adding
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:58
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:60
 * @route '/repos/adding'
 */
 adding.url = (options?: RouteQueryOptions) => {
@@ -59,7 +59,7 @@ adding.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::adding
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:58
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:60
 * @route '/repos/adding'
 */
 adding.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -69,7 +69,7 @@ adding.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::adding
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:58
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:60
 * @route '/repos/adding'
 */
 adding.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

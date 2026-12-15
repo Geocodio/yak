@@ -37,6 +37,7 @@ class SaveRepositoryRequest extends FormRequest
             ...(config('yak.threads.app_notes') ? ['preview_notes_policy_rewrite_enabled' => ['sometimes', 'boolean']] : []),
             'path_excludes' => ['nullable', 'array'],
             'path_excludes.*' => ['string', 'regex:#^[A-Za-z0-9_./*?\-]+$#'],
+            'thread' => ['nullable', 'string', 'max:64'],
 
             // Preview manifest, submitted from the Previews section.
             'manifest' => ['sometimes', 'nullable', 'array'],

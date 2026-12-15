@@ -52,4 +52,23 @@ class PushPayloadFactory
             'id' => null,
         ];
     }
+
+    /**
+     * A request to connect a repository carries the asker's name and the repository, never a thread title; its link
+     * opens the form that adds the repository.
+     *
+     * @return array{title: string, body: string, url: string, tag: string, event: string, kind: 'thread'|'account', id: ?string}
+     */
+    public function forRepositoryRequest(string $askerName, string $repository, string $url): array
+    {
+        return [
+            'title' => 'Connect a repository',
+            'body' => "{$askerName} asked for {$repository} to be connected to Yak.",
+            'url' => $url,
+            'tag' => 'repository-request-' . md5(mb_strtolower($repository)),
+            'event' => 'repository_request',
+            'kind' => 'account',
+            'id' => null,
+        ];
+    }
 }

@@ -45,7 +45,7 @@ it('answers at once and queues the migration without calling GitHub', function (
     Queue::fake();
     Http::preventStrayRequests();
     $repository = Repository::factory()->create();
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_admin' => true]);
 
     $this->actingAs($user)->post(route('repos.config.migrate', $repository))->assertRedirect();
     $this->actingAs($user)->post(route('repos.config.migrate', $repository))->assertRedirect();
@@ -60,7 +60,7 @@ it('records the opened pull request on the run', function () {
     $this->mock(OpenConfigMigrationPullRequest::class)->shouldReceive('handle')->once()
         ->andReturn(['number' => 12, 'url' => 'https://github.com/acme/api/pull/12', 'created' => true]);
 
-    $this->actingAs(User::factory()->create())->post(route('repos.config.migrate', $repository))->assertRedirect();
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->post(route('repos.config.migrate', $repository))->assertRedirect();
 
     $run = ActionRun::where('kind', 'migrate-config')->firstOrFail();
     expect($run->status)->toBe('done')
@@ -71,7 +71,7 @@ it('fails the run with a fixed sentence when the action throws something unexpec
     $repository = Repository::factory()->create();
     $this->mock(OpenConfigMigrationPullRequest::class)->shouldReceive('handle')->once()->andThrow(new RuntimeException('GitHub App is not configured'));
 
-    $this->actingAs(User::factory()->create())->post(route('repos.config.migrate', $repository))->assertRedirect();
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->post(route('repos.config.migrate', $repository))->assertRedirect();
 
     $run = ActionRun::where('kind', 'migrate-config')->firstOrFail();
     expect($run->status)->toBe('failed')->and($run->message)->toBe('Something went wrong on our side. Try again.');

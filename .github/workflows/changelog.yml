@@ -1,0 +1,50 @@
+name: Changelog
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    name: Changelog
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Look for a changelog entry
+        id: entries
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          PULL_REQUEST_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          changed=$(git diff --name-only "origin/${BASE_REF}...HEAD" -- changelog/ | grep -v '^changelog/README.md$' | grep -v '^changelog/released.json$' || true)
+          if [ -n "$changed" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "changed=false" >> "$GITHUB_OUTPUT"
+          if printf '%s\n' "$PULL_REQUEST_BODY" | grep -Eq '^No changelog: .+'; then
+            exit 0
+          fi
+          echo "::error::No changelog entry. Add one in changelog/, or write \"No changelog: <why>\" in the PR description."
+          exit 1
+
+      # Fork PRs have no secrets for the setup; their entries are validated after merge by the test suite.
+      - name: Setup app
+        if: steps.entries.outputs.changed == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: ./.github/actions/setup-php-app
+        with:
+          flux-username: ${{ secrets.FLUX_USERNAME }}
+          flux-license-key: ${{ secrets.FLUX_LICENSE_KEY }}
+
+      - name: Validate entries
+        if: steps.entries.outputs.changed == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+        run: php artisan changelog:check

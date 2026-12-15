@@ -33,7 +33,7 @@ function addableItem(string $fullName, array $overrides = []): array
 beforeEach(function () {
     linkGitHubPerson();
     Queue::fake();
-    $this->user = User::factory()->create();
+    $this->user = User::factory()->create(['is_admin' => true]);
     $this->actingAs($this->user);
     Cache::put('sentry-projects', [], 300);
 });

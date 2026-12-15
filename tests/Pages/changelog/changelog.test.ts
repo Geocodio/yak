@@ -1,0 +1,114 @@
+import { expect, test } from '../support/yak.ts';
+
+test.describe('the changelog', () => {
+    test('shows each day with its features and smaller fixes', async ({ yak, page }) => {
+        await yak.open('changelog');
+
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText("What's new in Yak");
+        const today = page.getByTestId('changelog-day').filter({ hasText: 'Today' });
+        await expect(today.getByTestId('changelog-feature')).toContainText('Example feature gamma');
+        await expect(today.getByTestId('changelog-fixes')).toContainText('Smaller fixes');
+        await expect(today.getByTestId('changelog-fixes')).toContainText('Example fix beta');
+
+        const alpha = page.getByTestId('changelog-feature').filter({ hasText: 'Example feature alpha' });
+        await expect(alpha.locator('strong')).toHaveText('bold');
+        await expect(alpha.getByTestId('changelog-image')).toHaveAttribute('href', '/images/changelog/alpha.webp');
+        await expect(alpha.getByTestId('changelog-image')).toHaveAttribute('target', '_blank');
+    });
+
+    test('marks the last visit above the first day older than it', async ({ yak, page }) => {
+        await yak.open('changelog');
+
+        await expect(page.getByTestId('changelog-last-visit')).toHaveCount(1);
+        const divider = page.locator('[data-testid="changelog-day"] + [data-testid="changelog-last-visit"] + [data-testid="changelog-day"]');
+        await expect(divider).toContainText('Thursday');
+    });
+
+    test('has no last visit line when every day is newer or older than the visit', async ({ yak, page }) => {
+        await yak.open('changelog', (props) => {
+            props.lastSeenAt = '2026-12-01T00:00:00+00:00';
+        });
+        await expect(page.getByTestId('changelog-day')).toHaveCount(2);
+        await expect(page.getByTestId('changelog-last-visit')).toHaveCount(0);
+
+        await yak.open('changelog', (props) => {
+            props.lastSeenAt = '2026-12-12T12:00:00+00:00';
+        });
+        await expect(page.getByTestId('changelog-day')).toHaveCount(2);
+        await expect(page.getByTestId('changelog-last-visit')).toHaveCount(0);
+    });
+
+    test('marks the features that came out after the last visit as new', async ({ yak, page }) => {
+        await yak.open('changelog');
+        const features = page.getByTestId('changelog-feature');
+
+        await expect(features.filter({ hasText: 'Example feature gamma' }).getByTestId('changelog-new')).toHaveText('New');
+        await expect(features.filter({ hasText: 'Example feature alpha' }).getByTestId('changelog-new')).toHaveCount(0);
+    });
+
+    test('has no last visit line and nothing new on a first visit', async ({ yak, page }) => {
+        await yak.open('changelog-first-visit');
+
+        await expect(page.getByTestId('changelog-new')).toHaveCount(0);
+
+        await expect(page.getByTestId('changelog-day')).toHaveCount(2);
+        await expect(page.getByTestId('changelog-last-visit')).toHaveCount(0);
+    });
+
+    test('says so when there are no changes, and offers earlier ones when there are more', async ({ yak, page }) => {
+        await yak.open('changelog', (props) => {
+            props.earlierUrl = '/changelog?before=2026-12-10';
+        });
+        await expect(page.getByTestId('changelog-earlier')).toHaveAttribute('href', '/changelog?before=2026-12-10');
+
+        await yak.open('changelog', (props) => {
+            props.days = [];
+        });
+        await expect(page.getByTestId('changelog-empty')).toHaveText('No changes yet.');
+    });
+});
+
+test.describe("What's new in the rail", () => {
+    test('has a dot while there is something unread, but not on the changelog itself', async ({ yak, page }) => {
+        yak.serve('changelog');
+        await yak.open('shell/repositories', (props) => {
+            props.changelogUnread = true;
+        });
+        await expect(page.getByTestId('rail-changelog-dot')).toBeVisible();
+
+        await page.getByTestId('rail-changelog').click();
+        await expect(page).toHaveURL(/\/changelog$/);
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText("What's new in Yak");
+        await expect(page.getByTestId('rail-changelog')).toHaveAttribute('aria-current', 'page');
+        await expect(page.getByTestId('rail-changelog-dot')).toHaveCount(0);
+
+        await page.goBack();
+        await expect(page).toHaveURL(/\/repos$/);
+        await expect(page.getByTestId('rail-changelog')).toBeVisible();
+        await expect(page.getByTestId('rail-changelog-dot')).toHaveCount(0);
+    });
+
+    test('has no dot when nothing is unread', async ({ yak, page }) => {
+        await yak.open('shell/repositories');
+
+        await expect(page.getByTestId('rail-changelog')).toBeVisible();
+        await expect(page.getByTestId('rail-changelog-dot')).toHaveCount(0);
+    });
+});
+
+test.describe("What's new on a phone", () => {
+    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+    test('is in the navigation drawer, with the dot while something is unread', async ({ yak, page }) => {
+        yak.serve('changelog');
+        await yak.open('shell/repositories', (props) => {
+            props.changelogUnread = true;
+        });
+
+        await page.getByTestId('mobile-nav-toggle').click();
+        await expect(page.getByTestId('mobile-nav-changelog-dot')).toBeVisible();
+        await page.getByTestId('mobile-nav-changelog').click();
+        await expect(page).toHaveURL(/\/changelog$/);
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText("What's new in Yak");
+    });
+});
