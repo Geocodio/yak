@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\Changelog\Changelog;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -43,6 +44,20 @@ class ChangelogController extends Controller
         }
 
         return Inertia::render('Changelog/Index', $props);
+    }
+
+    public function dismiss(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+
+        $newest = Changelog::unseenFeatures(Changelog::baselineFor($user))->first();
+
+        if ($newest !== null) {
+            $user->forceFill(['changelog_popout_dismissed_at' => $newest->releasedAt])->save();
+        }
+
+        return back();
     }
 
     public function latest(): JsonResponse

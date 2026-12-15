@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Channels\ChannelRegistry;
 use App\Enums\TaskStatus;
+use App\Http\Resources\ChangelogPopoutData;
 use App\Http\Resources\NewThreadData;
 use App\Http\Resources\OperationsPanelData;
 use App\Http\Resources\SetupData;
@@ -113,7 +114,9 @@ class HandleInertiaRequests extends Middleware
             'setup' => fn () => ! $isEmbed && $user instanceof User ? SetupData::for($user) : null,
             'version' => fn (): ?array => ! $isEmbed && $user instanceof User ? VersionData::current() : null,
             // Present, and true, only while the newest changelog entry is one this person has not seen.
-            ...(! $isEmbed && $user instanceof User && ! $request->hasHeader('X-Inertia-Partial-Data') && self::hasUnreadChangelog($user) ? ['changelogUnread' => true] : []),
+            ...(! $isEmbed && $user instanceof User && ! $request->hasHeader('X-Inertia-Partial-Data') && self::hasUnreadChangelog($user)
+                ? ['changelogUnread' => true, ...self::changelogPopout($user)]
+                : []),
             'docs' => ['baseUrl' => (string) config('docs.base_url')],
             // The address to forward email to, shown wherever tasks start; null while the email channel is off.
             'emailToYakAddress' => fn () => app(ChannelRegistry::class)->for('email')?->enabled() === true
@@ -124,6 +127,18 @@ class HandleInertiaRequests extends Middleware
                 'maxFileBytes' => (int) config('yak.attachments.max_file_kb') * 1024,
             ],
         ];
+    }
+
+    /**
+     * The newest unseen feature for the popout, under its own key; empty when there is none.
+     *
+     * @return array{changelogPopout?: array{title: string, lineHtml: string, imageUrl: string|null, moreCount: int, releasedAt: string}}
+     */
+    private static function changelogPopout(User $user): array
+    {
+        $features = rescue(fn () => Changelog::unseenFeatures(Changelog::baselineFor($user)), null, true);
+
+        return $features === null || $features->isEmpty() ? [] : ['changelogPopout' => ChangelogPopoutData::from($features)];
     }
 
     private static function hasUnreadChangelog(User $user): bool

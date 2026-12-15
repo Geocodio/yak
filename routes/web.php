@@ -302,6 +302,7 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('changelog', [ChangelogController::class, 'index'])->name('changelog');
     Route::get('changelog/latest', [ChangelogController::class, 'latest'])->name('changelog.latest');
+    Route::post('changelog/dismiss', [ChangelogController::class, 'dismiss'])->name('changelog.dismiss');
 
     Route::get('health', [HealthController::class, 'index'])->name('health');
     Route::get('system/{path?}', SystemController::class)->where('path', '.*')->name('system');

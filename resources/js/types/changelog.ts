@@ -24,3 +24,12 @@ export type ChangelogPageData = {
     lastSeenAt: string | null;
     earlierUrl: string | null;
 };
+
+/** Mirrors ChangelogPopoutData in app/Http/Resources/ChangelogPopoutData.php. */
+export type ChangelogPopoutData = {
+    title: string;
+    lineHtml: string;
+    imageUrl: string | null;
+    moreCount: number;
+    releasedAt: string;
+};

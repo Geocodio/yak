@@ -1049,3 +1049,10 @@ details[open] > summary > .activity-chevron {
         opacity: 0;
     }
 }
+
+@keyframes whats-new-in {
+    from {
+        opacity: 0;
+        transform: translateX(-8px);
+    }
+}

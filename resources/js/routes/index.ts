@@ -471,7 +471,7 @@ observations.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\ChangelogController::changelog
-* @see app/Http/Controllers/ChangelogController.php:19
+* @see app/Http/Controllers/ChangelogController.php:20
 * @route '/changelog'
 */
 export const changelog = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -486,7 +486,7 @@ changelog.definition = {
 
 /**
 * @see \App\Http\Controllers\ChangelogController::changelog
-* @see app/Http/Controllers/ChangelogController.php:19
+* @see app/Http/Controllers/ChangelogController.php:20
 * @route '/changelog'
 */
 changelog.url = (options?: RouteQueryOptions) => {
@@ -495,7 +495,7 @@ changelog.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\ChangelogController::changelog
-* @see app/Http/Controllers/ChangelogController.php:19
+* @see app/Http/Controllers/ChangelogController.php:20
 * @route '/changelog'
 */
 changelog.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -505,7 +505,7 @@ changelog.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\ChangelogController::changelog
-* @see app/Http/Controllers/ChangelogController.php:19
+* @see app/Http/Controllers/ChangelogController.php:20
 * @route '/changelog'
 */
 changelog.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

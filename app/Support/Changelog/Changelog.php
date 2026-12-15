@@ -4,7 +4,9 @@ namespace App\Support\Changelog;
 
 use App\DataTransferObjects\ChangelogEntry;
 use App\Enums\ChangelogKind;
+use App\Models\User;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use InvalidArgumentException;
@@ -77,6 +79,32 @@ final class Changelog
             : (string) max([0, ...array_map('filemtime', self::files($directory)), is_file($releasedJson) ? filemtime($releasedJson) : 0]);
 
         return "changelog:{$name}:" . md5($directory) . ':' . $version;
+    }
+
+    /**
+     * Features count as unseen only after the person's last visit to the changelog, their last dismissal of the
+     * popout, and the day their account was made.
+     */
+    public static function baselineFor(User $user): CarbonInterface
+    {
+        /** @var CarbonInterface $baseline */
+        $baseline = collect([$user->changelog_seen_at, $user->changelog_popout_dismissed_at, $user->created_at ?? now()])
+            ->filter()
+            ->max();
+
+        return $baseline;
+    }
+
+    /**
+     * Features released after `$since`, newest first.
+     *
+     * @return Collection<int, ChangelogEntry>
+     */
+    public static function unseenFeatures(CarbonInterface $since): Collection
+    {
+        return self::entries()
+            ->filter(fn (ChangelogEntry $entry): bool => $entry->kind === ChangelogKind::Feature && $entry->releasedAt->greaterThan($since))
+            ->values();
     }
 
     public static function latestFeature(): ?ChangelogEntry

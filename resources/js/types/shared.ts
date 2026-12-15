@@ -1,3 +1,4 @@
+import type { ChangelogPopoutData } from './changelog';
 import type { ModelFamily } from './claudeAccounts';
 import type { NewThreadPageData } from './threads';
 import type { OperationsPanelData, ThreadListData } from './shell';
@@ -31,6 +32,8 @@ export type SharedProps = {
     version: { commit: string; url: string; deployedAt: string | null } | null;
     /** Present, and true, only when the newest changelog entry is newer than this person's last visit. */
     changelogUnread?: true;
+    /** Present only while there is a feature this person has not seen, and has not dismissed. */
+    changelogPopout?: ChangelogPopoutData;
     docs: { baseUrl: string };
     emailToYakAddress: string | null;
     attachmentLimits: { maxFiles: number; maxFileBytes: number };

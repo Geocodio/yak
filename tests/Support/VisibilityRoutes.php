@@ -230,7 +230,7 @@ class VisibilityRoutes
             // Account usage readings, no thread data; UsageLimitsPageTest covers that a person sees only their own and the shared accounts.
             'usage',
             // The product changelog is the same for everyone; the visit time is stored on the viewer only.
-            'changelog', 'changelog.latest',
+            'changelog', 'changelog.latest', 'changelog.dismiss',
             'profile.edit', 'profile.update', 'profile.direct-messages.update', 'profile.email-addresses.store',
             'profile.email-addresses.destroy', 'profile.email-addresses.resend', 'verification.resend', 'account.destroy',
             'email-addresses.confirm.show', 'email-addresses.confirm',

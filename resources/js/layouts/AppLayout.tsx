@@ -9,6 +9,7 @@ import { MobileNavSheet } from '@/components/MobileNavSheet';
 import { MobileTabBar } from '@/components/MobileTabBar';
 import { MobileNavToggle } from '@/components/shell/MobileNavToggle';
 import { NewVersionCard } from '@/components/shell/NewVersionCard';
+import { WhatsNewCard } from '@/components/shell/WhatsNewCard';
 import { SetupBar } from '@/components/setup/SetupBar';
 import { useMarkThreadSeen } from '@/components/shell/useMarkThreadSeen';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
@@ -77,6 +78,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <NewThreadDialogHost />
             <Toasts className={toastOffset} />
             <NewVersionCard className={newVersionOffset} />
+            <WhatsNewCard />
         </div>
     );
 }

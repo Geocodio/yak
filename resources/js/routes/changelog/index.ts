@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../wayfinder'
 /**
 * @see \App\Http\Controllers\ChangelogController::latest
-* @see app/Http/Controllers/ChangelogController.php:48
+* @see app/Http/Controllers/ChangelogController.php:63
 * @route '/changelog/latest'
 */
 export const latest = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ latest.definition = {
 
 /**
 * @see \App\Http\Controllers\ChangelogController::latest
-* @see app/Http/Controllers/ChangelogController.php:48
+* @see app/Http/Controllers/ChangelogController.php:63
 * @route '/changelog/latest'
 */
 latest.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ latest.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\ChangelogController::latest
-* @see app/Http/Controllers/ChangelogController.php:48
+* @see app/Http/Controllers/ChangelogController.php:63
 * @route '/changelog/latest'
 */
 latest.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ latest.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\ChangelogController::latest
-* @see app/Http/Controllers/ChangelogController.php:48
+* @see app/Http/Controllers/ChangelogController.php:63
 * @route '/changelog/latest'
 */
 latest.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -43,8 +43,43 @@ latest.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     method: 'head',
 })
 
+/**
+* @see \App\Http\Controllers\ChangelogController::dismiss
+* @see app/Http/Controllers/ChangelogController.php:49
+* @route '/changelog/dismiss'
+*/
+export const dismiss = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: dismiss.url(options),
+    method: 'post',
+})
+
+dismiss.definition = {
+    methods: ["post"],
+    url: '/changelog/dismiss',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\ChangelogController::dismiss
+* @see app/Http/Controllers/ChangelogController.php:49
+* @route '/changelog/dismiss'
+*/
+dismiss.url = (options?: RouteQueryOptions) => {
+    return dismiss.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\ChangelogController::dismiss
+* @see app/Http/Controllers/ChangelogController.php:49
+* @route '/changelog/dismiss'
+*/
+dismiss.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: dismiss.url(options),
+    method: 'post',
+})
+
 const changelog = {
     latest: Object.assign(latest, latest),
+    dismiss: Object.assign(dismiss, dismiss),
 }
 
 export default changelog
