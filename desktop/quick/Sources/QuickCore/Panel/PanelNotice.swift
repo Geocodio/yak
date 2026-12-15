@@ -24,7 +24,7 @@ public enum PanelNotice: Equatable, Sendable {
     case setupFailed(String)
     case refusedRepository(String, reason: String?)
     case refusedByYak(String)
-    case filesNotMoved, filesMissing
+    case filesNotMoved, filesMissing, windowChanged
     case notSaved
 
     public var text: String {
@@ -55,6 +55,7 @@ public enum PanelNotice: Equatable, Sendable {
         case .refusedByYak(let reason): reason
         case .filesNotMoved: String(localized: "Your files could not be moved. Add them again.")
         case .filesMissing: String(localized: "Some of your files are missing. Add them again.")
+        case .windowChanged: String(localized: "The window changed before Start. Press Start again.")
         case .notSaved: String(localized: "There is no space left on this Mac, so the task could not be saved.")
         }
     }
@@ -77,7 +78,7 @@ public enum PanelNotice: Equatable, Sendable {
         case .serverTooOld: .checkAgain
         case .notSaved: .copyText
         case .stillLoading, .offline, .notAnswering, .missingText, .setupFailed, .refusedByYak, .filesNotMoved,
-            .filesMissing:
+            .filesMissing, .windowChanged:
             nil
         }
     }

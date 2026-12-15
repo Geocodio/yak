@@ -460,6 +460,16 @@
           }
         }
       }
+    },
+    "The window changed before Start. Press Start again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window changed before Start. Press Start again."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

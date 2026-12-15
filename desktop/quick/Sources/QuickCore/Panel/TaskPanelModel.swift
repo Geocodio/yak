@@ -784,7 +784,7 @@ public final class TaskPanelModel {
         let isUnchanged = isUnchangedOnDisk && text == saved && attachments == stored?.attachments
         submittedDigest = submitted.map { isUnchanged ? digestOfContent : $0 }
         loadedFor = target.id
-        if !typed.isEmpty, !saved.isEmpty, !(await writeDraft()) { saveFailed = true }
+        if !typed.isEmpty, stored != nil, !(await writeDraft()) { saveFailed = true }
     }
 
     /// Writes the draft of `id` as `draft` gives it, and reports true only when that is on disk and `draft` gives the
@@ -850,9 +850,16 @@ public final class TaskPanelModel {
         return result
     }
 
+    func startAsPressed(_ seen: (id: UUID, text: String, wasLoaded: Bool)) async -> StartResult {
+        await run { await $0.performStart(seen: seen) }
+    }
+
     private func performStart(seen: (id: UUID, text: String, wasLoaded: Bool)) async -> StartResult {
         await ensureLoaded()
-        guard installation.id == seen.id, !seen.wasLoaded || text == seen.text else { return .stayedOpen }
+        guard installation.id == seen.id, !seen.wasLoaded || text == seen.text else {
+            startFailure = .windowChanged
+            return .stayedOpen
+        }
         let deadline = ContinuousClock.now + settleTimeout
         if !(await writeDraft()) { saveFailed = true }
         // Only Yak's own answer may say that a choice is gone, so lists from disk with a missing choice are asked for

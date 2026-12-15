@@ -115,7 +115,7 @@ struct ScaledClock: YakClock {
     let tokens = InMemoryTokenStore()
     let defaults = Memory()
     let folder: URL
-    let files: DiskFileStore
+    let files: HeldFiles
     let modelClock = TickClock()
     let settingsDefaults: UserDefaults
     var settings: QuickSettings { QuickSettings(defaults: settingsDefaults) }
@@ -128,7 +128,7 @@ struct ScaledClock: YakClock {
         settingsDefaults.removePersistentDomain(forName: suite)
         instances = InstanceStore(defaults: defaults, tokens: tokens, now: { Date() })
         folder = FileManager.default.temporaryDirectory.appending(path: "panel-model-\(UUID().uuidString)")
-        files = DiskFileStore(root: folder)
+        files = HeldFiles(DiskFileStore(root: folder))
         let environment = SessionEnvironment(
             http: transport, webSockets: NoSockets(), files: files, clock: ScaledClock(), makeID: UUID.init,
             appVersion: "1.0", systemDescription: "test", allowsInsecureRealtime: false,
@@ -181,4 +181,49 @@ struct ScaledClock: YakClock {
         guard let data = try files.read(OutboxInbox.itemsPath(instance.id)) else { return [] }
         return try JSONDecoder().decode([OutboxItem].self, from: data)
     }
+}
+
+/// A disk store that can hold the next write of a draft until the test lets it go.
+final class HeldFiles: FileStore, @unchecked Sendable {
+    private let disk: DiskFileStore
+    private let lock = NSLock()
+    private let release = DispatchSemaphore(value: 0)
+    private var holdsNext = false
+    private var isHolding = false
+
+    init(_ disk: DiskFileStore) { self.disk = disk }
+
+    func holdNextDraftWrite() { lock.withLock { holdsNext = true } }
+    var isHoldingAWrite: Bool { lock.withLock { isHolding } }
+    func letGo() { release.signal() }
+
+    func read(_ path: String) throws(FileStoreError) -> Data? { try disk.read(path) }
+    func write(_ data: Data, to path: String, protection: FileProtection) throws(FileStoreError) {
+        let mustHold = lock.withLock {
+            let hold = holdsNext && path.hasSuffix("new-thread.json")
+            if hold {
+                holdsNext = false
+                isHolding = true
+            }
+            return hold
+        }
+        if mustHold {
+            release.wait()
+            lock.withLock { isHolding = false }
+        }
+        try disk.write(data, to: path, protection: protection)
+    }
+    func remove(_ path: String) throws(FileStoreError) { try disk.remove(path) }
+    func exists(_ path: String) throws(FileStoreError) -> Bool { try disk.exists(path) }
+    func list(_ folder: String) throws(FileStoreError) -> [String] { try disk.list(folder) }
+    func read(_ path: String, maximumBytes: Int) throws(FileStoreError) -> Data? {
+        try disk.read(path, maximumBytes: maximumBytes)
+    }
+    func append(_ data: Data, to path: String, protection: FileProtection) throws(FileStoreError) {
+        try disk.append(data, to: path, protection: protection)
+    }
+    func move(_ source: String, to destination: String) throws(FileStoreError) {
+        try disk.move(source, to: destination)
+    }
+    func excludeFromBackup(_ path: String) throws(FileStoreError) { try disk.excludeFromBackup(path) }
 }

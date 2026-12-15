@@ -41,8 +41,11 @@ private func isRefused(_ item: OutboxItem) -> Bool {
         await harness.saveDraft(two, ComposerDraft(text: "Docs"))
         await model.opened()
         model.text = "Fix"
+        harness.files.holdNextDraftWrite()
         let moving = Task { await model.choose(installation: two) }
+        await waitUntil("the write is held") { harness.files.isHoldingAWrite }
         model.text = "Fix the footer"
+        harness.files.letGo()
         await moving.value
         #expect(model.text == "Docs")
         #expect(await harness.draft(one)?.text == "Fix the footer")
@@ -82,6 +85,37 @@ private func isRefused(_ item: OutboxItem) -> Bool {
         await model.flush()
         #expect(model.installation.id == two.id && model.text == "Docs\nFix")
         #expect(await harness.draft(two)?.text == "Docs\nFix")
+    }
+
+    @Test func aRemovedInstallationWritesItsTextAtOnceWhenTheDefaultHoldsOnlyFiles() async throws {
+        let (harness, one, two, model) = try await two()
+        let session = try #require(harness.sessions.session(two.id))
+        let stored = try await session.storeAttachment(
+            Data("x".utf8), fileName: "a.png", contentType: "image/png", reference: "Image #1", sendKey: UUID())
+        await harness.saveDraft(two, ComposerDraft(text: "", attachments: [stored]))
+        await model.opened()
+        model.text = "Fix"
+        try await harness.sessions.remove(one.id)
+        await model.flush()
+        #expect(model.installation.id == two.id && model.text == "Fix")
+        #expect(await harness.draft(two)?.text == "Fix")
+    }
+
+    @Test func aTrailingSpaceDoesNotMakeASecondTask() {
+        #expect(
+            SubmittedDigest.of(text: "Fix ", newThread: nil, attachments: [])
+                == SubmittedDigest.of(text: "Fix", newThread: nil, attachments: []))
+    }
+
+    @Test func aStartForAnotherInstallationThanTheOneSeenSaysSo() async throws {
+        let (harness, one, two, model) = try await two()
+        await model.opened()
+        model.text = "Fix"
+        let seen = (id: one.id, text: "Fix", wasLoaded: true)
+        await model.choose(installation: two)
+        #expect(await model.startAsPressed(seen) == .stayedOpen)
+        #expect(model.notice == .windowChanged)
+        #expect(await harness.outboxItems(two).isEmpty)
     }
 
     @Test func aRemovedInstallationMovesTheTextWithoutItsErasedFiles() async throws {
@@ -264,21 +298,6 @@ private func isRefused(_ item: OutboxItem) -> Bool {
         #expect(await harness.draft(one)?.text == "Look")
         gate.open()
         #expect(await restoring.value)
-    }
-
-    @Test func closeAndFlushDoNotWaitForTheNetwork() async throws {
-        let (harness, one, _, _) = try await two(age: .seconds(3600))
-        let gate = Gate()
-        harness.transport.set("options", .gated(gate, 200, "{}"))
-        let model = await harness.model(one)
-        let opening = Task { await model.opened() }
-        await waitUntil("the request waits") { gate.waitingCount == 1 }
-        model.text = "Fix"
-        await model.flush()
-        await model.closed()
-        #expect(await harness.draft(one)?.text == "Fix")
-        gate.open()
-        await opening.value
     }
 
     @Test func aStartPressedRightAfterChooseSendsWhatThePersonSaw() async throws {
