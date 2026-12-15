@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { nextNewVersionAction } from './newVersion.ts';
 
-const act = (state, event, { isHidden = false, hasMutationsInFlight = false } = {}) => nextNewVersionAction({ state, event, isHidden, hasMutationsInFlight });
+const act = (state, event, { isHidden = false, hasMutationsInFlight = false, hasAutoReloadedRecently = false } = {}) => nextNewVersionAction({ state, event, isHidden, hasMutationsInFlight, hasAutoReloadedRecently });
 
 test('a new version in a hidden tab reloads at once, without the card', () => {
     assert.deepEqual(act('none', 'version-changed', { isHidden: true }), { state: 'reloading', reload: 'now' });
@@ -53,4 +53,25 @@ test('a second new version leaves the card and the pill as they are', () => {
 
 test('a hidden tab with no new version does nothing', () => {
     assert.deepEqual(act('none', 'hidden', { isHidden: true }), { state: 'none', reload: 'no' });
+});
+
+test('a hidden tab that reloaded by itself in the last minute shows the card instead of reloading again', () => {
+    assert.deepEqual(act('none', 'version-changed', { isHidden: true, hasAutoReloadedRecently: true }), { state: 'card', reload: 'no' });
+});
+
+test('leaving the tab within a minute of reloading by itself keeps the card and the pill', () => {
+    assert.deepEqual(act('card', 'hidden', { isHidden: true, hasAutoReloadedRecently: true }), { state: 'card', reload: 'no' });
+    assert.deepEqual(act('pill', 'hidden', { isHidden: true, hasAutoReloadedRecently: true }), { state: 'pill', reload: 'no' });
+});
+
+test('Reload still reloads within a minute of reloading by itself', () => {
+    assert.deepEqual(act('card', 'reload', { hasAutoReloadedRecently: true }), { state: 'reloading', reload: 'now' });
+});
+
+test('a reload that has not left the page gives the pill back', () => {
+    assert.deepEqual(act('reloading', 'reload-stalled'), { state: 'pill', reload: 'no' });
+});
+
+test('a stalled reload means nothing outside reloading', () => {
+    assert.deepEqual(act('card', 'reload-stalled'), { state: 'card', reload: 'no' });
 });

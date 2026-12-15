@@ -40,7 +40,7 @@ test('the card says a new version is ready, folds into the pill, and the pill re
     const loaded = page.waitForEvent('load');
     await page.getByTestId('new-version-pill').click();
     await loaded;
-    await expect(page.getByTestId('new-version')).toHaveCount(0);
+    await expect(page.getByTestId('new-version')).toHaveAttribute('data-state', 'none');
 });
 
 test('the card leaves out the New line when the latest entry cannot be fetched', async ({ yak, page }) => {
@@ -74,5 +74,14 @@ test('a page that is left with the card on reloads by itself', async ({ yak, pag
         document.dispatchEvent(new Event('visibilitychange'));
     });
     await loaded;
-    await expect(page.getByTestId('new-version')).toHaveCount(0);
+    await expect(page.getByTestId('new-version')).toHaveAttribute('data-state', 'none');
+});
+
+test('on a phone the card arrives at the top without taking the focus', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await deployUnderTheOpenPage(yak);
+
+    await expect(card(page)).toBeVisible();
+    await expect(page.getByTestId('new-version-reload')).not.toBeFocused();
+    expect((await card(page).boundingBox())?.y).toBeLessThan(100);
 });

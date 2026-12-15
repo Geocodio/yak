@@ -1,8 +1,7 @@
 import { Button, cn, toast } from '@geocodio/console-ui';
 import { LoaderCircle, RotateCw, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { RELOADED_KEY } from '@/lib/newVersion';
-import { useNewVersion } from '@/lib/useNewVersion';
+import { takeLatestVersionNote, useNewVersion } from '@/lib/useNewVersion';
 
 const LEAVE_MS = 180;
 const LATEST_TOAST_MS = 2400;
@@ -16,35 +15,37 @@ export function NewVersionCard({ className }: { className?: string }) {
     const [isLeaving, setIsLeaving] = useState(false);
     const shownAs = useRef<'card' | 'pill'>('card');
     const reloadButton = useRef<HTMLButtonElement>(null);
+    const leaveTimer = useRef<number | undefined>(undefined);
 
     if (state === 'card' || state === 'pill') {
         shownAs.current = state;
     }
 
     useEffect(() => {
-        if (sessionStorage.getItem(RELOADED_KEY) !== null) {
-            sessionStorage.removeItem(RELOADED_KEY);
+        if (takeLatestVersionNote()) {
             toast.success('You are on the latest version', { durationMs: LATEST_TOAST_MS });
         }
+
+        return () => window.clearTimeout(leaveTimer.current);
     }, []);
 
-    // The card takes the focus only from nobody: a person who is typing keeps their place.
+    // The card takes the focus only from nobody: a person who is typing keeps their place. On a phone the focus would
+    // only draw a ring at the top of the screen, so it stays where it is.
     useEffect(() => {
-        if (state === 'card' && (document.activeElement === null || document.activeElement === document.body)) {
+        const isPhone = window.matchMedia('(width < 40rem)').matches;
+
+        if (state === 'card' && !isPhone && (document.activeElement === null || document.activeElement === document.body)) {
             reloadButton.current?.focus({ preventScroll: true });
         }
     }, [state]);
 
-    if (state === 'none') {
-        return null;
-    }
-
+    const isShown = state !== 'none';
     const isReloading = state === 'reloading';
     const isPill = shownAs.current === 'pill';
 
     function foldAway(): void {
         setIsLeaving(true);
-        window.setTimeout(() => {
+        leaveTimer.current = window.setTimeout(() => {
             setIsLeaving(false);
             later();
         }, LEAVE_MS);
@@ -55,14 +56,14 @@ export function NewVersionCard({ className }: { className?: string }) {
             role="status"
             aria-live="polite"
             data-testid="new-version"
-            data-state={isReloading ? 'reloading' : shownAs.current}
+            data-state={isShown ? (isReloading ? 'reloading' : shownAs.current) : 'none'}
             className={cn(
                 'fixed right-6 bottom-6 z-[60] flex justify-end [--new-version-rise:14px]',
                 'max-sm:inset-x-3 max-sm:top-[calc(env(safe-area-inset-top)+0.75rem)] max-sm:bottom-auto max-sm:justify-center max-sm:[--new-version-rise:-14px]',
                 className,
             )}
         >
-            {isPill ? (
+            {!isShown ? null : isPill ? (
                 <button
                     type="button"
                     data-testid="new-version-pill"
@@ -103,8 +104,8 @@ export function NewVersionCard({ className }: { className?: string }) {
                     {latest !== null && (
                         <div data-testid="new-version-latest" className="ml-11 flex items-baseline gap-2 border-t border-hair pt-2.5 text-xs leading-[1.45] text-muted">
                             <span className="shrink-0 font-semibold text-body">New</span>
-                            <span className="min-w-0">
-                                {latest.title}{' '}
+                            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                                <span>{latest.title}</span>
                                 <a href={latest.url} className="whitespace-nowrap text-accent-text underline-offset-[3px] hover:underline">
                                     See what's new
                                 </a>
@@ -121,7 +122,7 @@ export function NewVersionCard({ className }: { className?: string }) {
                             data-testid="new-version-reload"
                             onClick={reload}
                             aria-disabled={isReloading}
-                            className="group h-[34px] min-w-28 max-sm:h-11"
+                            className="group h-[34px] min-w-28 focus-visible:shadow-[0_0_0_2px_var(--panel),0_0_0_4px_var(--accent-ring)] focus-visible:outline-none max-sm:h-11"
                             icon={
                                 isReloading ? (
                                     <LoaderCircle className="motion-safe:animate-spin" strokeWidth={2.4} />

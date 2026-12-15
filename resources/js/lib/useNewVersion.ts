@@ -2,7 +2,7 @@ import { router } from '@inertiajs/react';
 import { useSyncExternalStore } from 'react';
 import { latest as latestChangelogEntry } from '@/routes/changelog';
 import { hasMutationsInFlight } from '@/threads/realtime/useRefreshThreadProps';
-import { nextNewVersionAction, RELOADED_KEY, type NewVersionEvent, type NewVersionState } from './newVersion';
+import { AUTO_RELOAD_WINDOW_MS, AUTO_RELOADED_AT_KEY, nextNewVersionAction, RELOAD_STALL_MS, RELOADED_KEY, type NewVersionEvent, type NewVersionState } from './newVersion';
 
 export type LatestChangelogEntry = { title: string; url: string };
 
@@ -10,11 +10,14 @@ export type LatestChangelogEntry = { title: string; url: string };
 const ARRIVE_DELAY_MS = 600;
 const LATEST_TIMEOUT_MS = 3000;
 const IDLE_CHECK_MS = 300;
+/** The note of a reload that the person asked for is said on the page it loaded, or not at all. */
+const LATEST_NOTE_MS = 5000;
 
 let state: NewVersionState = 'none';
 let latest: LatestChangelogEntry | null = null;
 let isNoting = false;
 let syncVisitsInFlight = 0;
+let latestVersionNotedAt: number | null = null;
 const listeners = new Set<() => void>();
 
 // A visit that the person started loads the whole new page by itself when the version changed; only a reload in the
@@ -36,8 +39,12 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 
+function hasAutoReloadedRecently(): boolean {
+    return Date.now() - Number(sessionStorage.getItem(AUTO_RELOADED_AT_KEY) ?? 0) < AUTO_RELOAD_WINDOW_MS;
+}
+
 function dispatch(event: NewVersionEvent): void {
-    const next = nextNewVersionAction({ state, event, isHidden: document.visibilityState === 'hidden', hasMutationsInFlight: hasMutationsInFlight() });
+    const next = nextNewVersionAction({ state, event, isHidden: document.visibilityState === 'hidden', hasMutationsInFlight: hasMutationsInFlight(), hasAutoReloadedRecently: hasAutoReloadedRecently() });
 
     if (next.state !== state) {
         state = next.state;
@@ -45,6 +52,7 @@ function dispatch(event: NewVersionEvent): void {
     }
 
     if (next.reload !== 'no') {
+        sessionStorage.setItem(event === 'reload' ? RELOADED_KEY : AUTO_RELOADED_AT_KEY, String(Date.now()));
         reloadWhenIdle();
     }
 }
@@ -58,6 +66,7 @@ function reloadWhenIdle(): void {
     }
 
     window.location.reload();
+    window.setTimeout(() => dispatch('reload-stalled'), RELOAD_STALL_MS);
 }
 
 async function fetchLatest(): Promise<LatestChangelogEntry | null> {
@@ -102,11 +111,22 @@ export function useNewVersion(): { state: NewVersionState; latest: LatestChangel
         state: useSyncExternalStore(subscribe, () => state),
         latest,
         later: () => dispatch('later'),
-        reload: () => {
-            if (state === 'card' || state === 'pill') {
-                sessionStorage.setItem(RELOADED_KEY, '1');
-            }
-            dispatch('reload');
-        },
+        reload: () => dispatch('reload'),
     };
+}
+
+/** Called once at boot: a reload that the person asked for has just loaded this page. */
+export function takeReloadedForVersion(): void {
+    if (sessionStorage.getItem(RELOADED_KEY) !== null) {
+        sessionStorage.removeItem(RELOADED_KEY);
+        latestVersionNotedAt = Date.now();
+    }
+}
+
+/** True once, on the page that a requested reload loaded, so that it says it is on the latest version. */
+export function takeLatestVersionNote(): boolean {
+    const isFresh = latestVersionNotedAt !== null && Date.now() - latestVersionNotedAt < LATEST_NOTE_MS;
+    latestVersionNotedAt = null;
+
+    return isFresh;
 }
