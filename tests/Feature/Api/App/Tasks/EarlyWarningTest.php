@@ -50,7 +50,7 @@ beforeEach(function () {
 
 function earlyWarningRun(string $kind): ActionRun
 {
-    return ActionRun::query()->where('kind', $kind)->latest('id')->firstOrFail();
+    return ActionRun::query()->where('kind', 'like', "{$kind}:%")->latest('id')->firstOrFail();
 }
 
 /**
@@ -107,7 +107,7 @@ it('answers 202 and calls neither GitHub nor Slack in the request', function (st
     $body = $action === 'tag' ? ['user_id' => $this->second->id] : [];
 
     $first = $this->postJson(earlyWarningPath($this->task, $action), $body, $this->headers)->assertStatus(202)
-        ->assertJsonPath('status', 'queued')->assertJsonPath('run.kind', "early-warning.{$action}")->assertJsonPath('run.status', 'pending');
+        ->assertJsonPath('status', 'queued')->assertJson(fn ($json) => $json->where('run.kind', fn (string $kind): bool => str_starts_with($kind, "early-warning.{$action}:u"))->etc())->assertJsonPath('run.status', 'pending');
     $this->postJson(earlyWarningPath($this->task, $action), $body, $this->headers)->assertStatus(202)->assertJsonPath('run.id', $first->json('run.id'));
 
     Queue::assertPushed(AnswerThreadEarlyWarningJob::class, 1);

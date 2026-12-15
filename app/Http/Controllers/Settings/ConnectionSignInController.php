@@ -8,6 +8,7 @@ use App\Enums\ConnectionKind;
 use App\Exceptions\ConnectionRefused;
 use App\Http\Controllers\Controller;
 use App\Jobs\Settings\CheckConnectionToolsJob;
+use App\Models\ActionRun;
 use App\Models\Connection;
 use App\Models\ConnectionCredential;
 use App\Models\ThreadConnectionRequest;
@@ -80,8 +81,7 @@ class ConnectionSignInController extends Controller
 
         $this->closeSignInCards($connection, $viewer);
 
-        $run = ActionRuns::start($viewer, CheckConnectionToolsJob::runKind($connection), $viewer);
-        CheckConnectionToolsJob::dispatch($connection->id, $viewer->id, $run->id);
+        ActionRuns::startAndDispatch($viewer, CheckConnectionToolsJob::runKind($connection), $viewer, fn (ActionRun $run) => CheckConnectionToolsJob::dispatch($connection->id, $viewer->id, $run->id));
 
         return redirect($this->localPath($returnTo) ?? route('connections.index', absolute: false))->with('success', 'Signed in to ' . $connection->name . '.');
     }

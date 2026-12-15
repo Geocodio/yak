@@ -17,24 +17,25 @@ use App\Services\Remote\ActionRuns;
  */
 class ThreadActionQueue
 {
+    /**
+     * The run kind of a co-owner decision or an early warning answer. It names the person and the task, so one
+     * person's click never joins the run of another person or of another task of the thread.
+     */
+    public static function personalKind(string $prefix, string $verb, int $userId, ?int $taskId): string
+    {
+        return "{$prefix}.{$verb}:u{$userId}:t" . ($taskId ?? 0);
+    }
+
     public function decision(Thread|YakTask $subject, User $user, string $verb, string $action, ?string $feedback = null, ?int $taskId = null): ActionRun
     {
-        $run = ActionRuns::start($subject, "co-owner.{$verb}", $user);
-
-        if ($run->wasRecentlyCreated) {
-            ApplyThreadCoOwnerDecisionJob::dispatch($run->id, $subject instanceof Thread ? $subject->id : null, $user->id, $action, $feedback, $taskId);
-        }
+        $run = ActionRuns::startAndDispatch($subject, self::personalKind('co-owner', $verb, $user->id, $this->taskIdOf($subject, $taskId, false)), $user, fn (ActionRun $run) => ApplyThreadCoOwnerDecisionJob::dispatch($run->id, $subject instanceof Thread ? $subject->id : null, $user->id, $action, $feedback, $taskId));
 
         return $run;
     }
 
     public function earlyWarning(Thread|YakTask $subject, User $user, string $verb, string $action, ?int $coOwnerUserId = null, ?int $taskId = null): ActionRun
     {
-        $run = ActionRuns::start($subject, "early-warning.{$verb}", $user);
-
-        if ($run->wasRecentlyCreated) {
-            AnswerThreadEarlyWarningJob::dispatch($run->id, $subject instanceof Thread ? $subject->id : null, $user->id, $action, $coOwnerUserId, $taskId);
-        }
+        $run = ActionRuns::startAndDispatch($subject, self::personalKind('early-warning', $verb, $user->id, $this->taskIdOf($subject, $taskId, true)), $user, fn (ActionRun $run) => AnswerThreadEarlyWarningJob::dispatch($run->id, $subject instanceof Thread ? $subject->id : null, $user->id, $action, $coOwnerUserId, $taskId));
 
         return $run;
     }
@@ -45,12 +46,21 @@ class ThreadActionQueue
      */
     public function taskAction(Thread|YakTask $subject, User $user, string $kind, string $action, ?int $taskId = null): ActionRun
     {
-        $run = ActionRuns::start($subject, $kind, $user);
-
-        if ($run->wasRecentlyCreated) {
-            RunThreadTaskActionJob::dispatch($run->id, $subject instanceof Thread ? $subject->id : null, $user->id, $action, $taskId);
-        }
+        $run = ActionRuns::startAndDispatch($subject, $kind, $user, fn (ActionRun $run) => RunThreadTaskActionJob::dispatch($run->id, $subject instanceof Thread ? $subject->id : null, $user->id, $action, $taskId));
 
         return $run;
+    }
+
+    /**
+     * The task a decision is about: the one named, the task that is the subject itself, or the thread's co-owner task
+     * (an early warning comes before any request, so it falls back to the head task).
+     */
+    private function taskIdOf(Thread|YakTask $subject, ?int $taskId, bool $isEarlyWarning): ?int
+    {
+        if ($taskId !== null || $subject instanceof YakTask) {
+            return $taskId ?? $subject->id;
+        }
+
+        return (ThreadTasks::coOwnerTask($subject) ?? ($isEarlyWarning ? ThreadTasks::head($subject) : null))?->id;
     }
 }

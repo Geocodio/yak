@@ -32,21 +32,26 @@ class SendPushTestJob implements ShouldQueue
 
     public function handle(): void
     {
-        $run = $this->run();
+        $run = $this->pendingRun();
+
+        if ($run === null) {
+            return;
+        }
+
         $device = PushDevice::query()->find($this->pushDeviceId);
 
         if ($device === null) {
-            $run?->fail('The device was removed.');
+            $run->fail('The device was removed.');
 
             return;
         }
 
-        $run?->heartbeat('Sending the test notification…');
+        $run->heartbeat('Sending the test notification…');
         Notification::route('WebPush', $device->newCollection([$device]))->notify(new PushTestNotification);
 
         $isDelivered = PushDevice::query()->whereKey($device->id)->value('last_error') === null
             && PushDevice::query()->whereKey($device->id)->exists();
 
-        $isDelivered ? $run?->succeed() : $run?->fail('The push service did not accept the test notification.');
+        $isDelivered ? $run->succeed() : $run->fail('The push service did not accept the test notification.');
     }
 }

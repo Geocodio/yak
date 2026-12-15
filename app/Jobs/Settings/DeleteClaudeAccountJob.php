@@ -37,16 +37,21 @@ class DeleteClaudeAccountJob implements ShouldQueue
 
     public function handle(ThreadCommands $commands): void
     {
-        $run = $this->run();
+        $run = $this->pendingRun();
+
+        if ($run === null) {
+            return;
+        }
+
         $account = ClaudeAccount::query()->find($this->accountId);
 
         if ($account === null) {
-            $run?->succeed();
+            $run->succeed();
 
             return;
         }
 
-        $run?->heartbeat('Stopping the runners that use it…');
+        $run->heartbeat('Stopping the runners that use it…');
         $activeStates = [TurnState::Pending, TurnState::WaitingForAccount, TurnState::WaitingForSandbox, TurnState::Running];
 
         Thread::query()
@@ -64,8 +69,8 @@ class DeleteClaudeAccountJob implements ShouldQueue
                 }
             });
 
-        $run?->heartbeat('Removing the account…');
+        $run->heartbeat('Removing the account…');
         $account->delete();
-        $run?->succeed();
+        $run->succeed();
     }
 }

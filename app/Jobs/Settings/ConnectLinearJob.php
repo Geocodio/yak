@@ -35,18 +35,23 @@ class ConnectLinearJob implements ShouldBeEncrypted, ShouldQueue
 
     public function handle(OAuthService $service): void
     {
-        $run = $this->run();
-        $run?->heartbeat('Reading your workspace');
+        $run = $this->pendingRun();
+
+        if ($run === null) {
+            return;
+        }
+
+        $run->heartbeat('Reading your workspace');
 
         try {
             $connection = $service->exchangeCode($this->code, $this->userId);
         } catch (Throwable $exception) {
             Log::warning('Linear connect failed', ['exception' => $exception::class]);
-            $run?->fail('Could not complete Linear connection: ' . mb_substr(str_replace($this->code, '[hidden]', $exception->getMessage()), 0, 200));
+            $run->fail('Linear did not accept the sign-in. Try again.');
 
             return;
         }
 
-        $run?->succeed(['workspaceName' => $connection->workspace_name]);
+        $run->succeed(['workspaceName' => $connection->workspace_name]);
     }
 }

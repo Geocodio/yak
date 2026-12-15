@@ -9,6 +9,7 @@ use App\Http\Resources\RepositorySettingsData;
 use App\Http\Resources\RepositorySummaryData;
 use App\Jobs\Repositories\RefreshRepositoryVisibilityJob;
 use App\Jobs\Repositories\ReviewOpenPullRequestsJob;
+use App\Models\ActionRun;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\User;
@@ -124,11 +125,7 @@ class RepositoryController extends Controller
 
     private function queueReviewOfOpenPullRequests(Repository $repository, ?User $user): void
     {
-        $run = ActionRuns::start($repository, ReviewOpenPullRequestsJob::KIND, $user);
-
-        if ($run->wasRecentlyCreated) {
-            ReviewOpenPullRequestsJob::dispatch($run->id);
-        }
+        $run = ActionRuns::startAndDispatch($repository, ReviewOpenPullRequestsJob::KIND, $user, fn (ActionRun $run) => ReviewOpenPullRequestsJob::dispatch($run->id));
     }
 
     /**

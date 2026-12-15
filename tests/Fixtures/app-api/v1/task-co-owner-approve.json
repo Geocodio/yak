@@ -2,7 +2,7 @@
     "run": {
         "finishedAt": "<volatile:null>",
         "id": "<volatile:int>",
-        "kind": "co-owner.approve",
+        "kind": "co-owner.approve:u1:t1",
         "message": null,
         "result": null,
         "startedAt": "<volatile:string>",

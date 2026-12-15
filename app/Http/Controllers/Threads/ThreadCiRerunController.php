@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Threads;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\Threads\RerunThreadCiChecksJob;
+use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Services\Remote\ActionRuns;
 use App\Services\Threads\ThreadTasks;
@@ -25,11 +26,7 @@ class ThreadCiRerunController extends Controller
             return back()->with('error', 'This thread has no checks to re-run.');
         }
 
-        $run = ActionRuns::start($thread, self::KIND, $request->user());
-
-        if ($run->wasRecentlyCreated) {
-            RerunThreadCiChecksJob::dispatch($run->id, $thread->id);
-        }
+        $run = ActionRuns::startAndDispatch($thread, self::KIND, $request->user(), fn (ActionRun $run) => RerunThreadCiChecksJob::dispatch($run->id, $thread->id));
 
         return back();
     }

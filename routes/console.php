@@ -6,6 +6,7 @@ use App\Jobs\Deployments\GarbageCollectTemplateSnapshotsJob;
 use App\Jobs\Deployments\HibernateIdleDeploymentsJob;
 use App\Jobs\Deployments\SweepExpiredDeploymentsJob;
 use App\Jobs\Deployments\WatchdogStuckDeploymentsJob;
+use App\Models\ActionRun;
 use App\Models\CiJobFailure;
 use App\Models\DeviceAuthorization;
 use App\Models\DevicePairingCode;
@@ -55,7 +56,7 @@ Schedule::command('yak:run-automations')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:thread-sandboxes')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:report-stuck-turns')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:reap-account-slots')->everyMinute()->withoutOverlapping(15);
-Schedule::command('model:prune', ['--model' => [DeviceAuthorization::class, DevicePairingCode::class, CiJobFailure::class]])->daily();
+Schedule::command('model:prune', ['--model' => [ActionRun::class, DeviceAuthorization::class, DevicePairingCode::class, CiJobFailure::class]])->daily();
 Schedule::call(function (): void {
     app(DeviceFlow::class)->clearRepeatableTokens();
     app(PairingCodes::class)->clearRepeatableTokens();

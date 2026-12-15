@@ -14,7 +14,18 @@ trait ReportsToActionRun
 {
     protected function run(): ?ActionRun
     {
-        return ActionRun::query()->find($this->actionRunId);
+        return $this->actionRunId === null ? null : ActionRun::query()->find($this->actionRunId);
+    }
+
+    /**
+     * The run while it is pending. A job whose run already ended (a stale run a person retried, a cancelled run)
+     * does nothing, so two jobs never work on the same request.
+     */
+    protected function pendingRun(): ?ActionRun
+    {
+        $run = $this->run();
+
+        return $run?->status === 'pending' ? $run : null;
     }
 
     public function failed(?Throwable $exception): void

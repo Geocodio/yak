@@ -19,7 +19,9 @@ abstract class ThreadActionJob implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 600;
+    public const TIMEOUT_SECONDS = 600;
+
+    public int $timeout = self::TIMEOUT_SECONDS;
 
     public function __construct(public readonly int $actionRunId)
     {

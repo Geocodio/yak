@@ -41,22 +41,27 @@ class ConnectGitHubAccountJob implements ShouldBeEncrypted, ShouldQueue
 
     public function handle(GitHubKeyDirectory $keyDirectory): void
     {
-        $run = $this->run();
+        $run = $this->pendingRun();
+
+        if ($run === null) {
+            return;
+        }
+
         $user = User::query()->find($this->userId);
 
         if ($user === null) {
-            $run?->fail('Your account could not be found.');
+            $run->fail('Your account could not be found.');
 
             return;
         }
 
-        $run?->heartbeat('Reading your GitHub account');
+        $run->heartbeat('Reading your GitHub account');
 
         try {
             $githubUser = $this->githubUser();
         } catch (Throwable $exception) {
             Log::warning('GitHub account connect failed', ['exception' => $exception::class]);
-            $run?->fail('GitHub did not accept the sign-in. Try again.');
+            $run->fail('GitHub did not accept the sign-in. Try again.');
 
             return;
         }
@@ -78,18 +83,16 @@ class ConnectGitHubAccountJob implements ShouldBeEncrypted, ShouldQueue
         if ($owner !== null) {
             $login = (string) $owner->github_login;
 
-            if ($run !== null) {
-                $run->forceFill(['result' => ['taken' => ['name' => $owner->name, 'login' => $login]]])->save();
-                $run->fail("{$login} is linked to {$owner->name} in Yak. Each GitHub account can belong to one Yak user.");
-            }
+            $run->forceFill(['result' => ['taken' => ['name' => $owner->name, 'login' => $login]]])->save();
+            $run->fail("{$login} is linked to {$owner->name} in Yak. Each GitHub account can belong to one Yak user.");
 
             return;
         }
 
-        $run?->heartbeat('Fetching your SSH keys');
+        $run->heartbeat('Fetching your SSH keys');
         $keyDirectory->refresh($user, true);
 
-        $run?->succeed(['login' => $user->github_login]);
+        $run->succeed(['login' => $user->github_login]);
     }
 
     private function githubUser(): SocialiteUser

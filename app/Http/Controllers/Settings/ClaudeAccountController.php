@@ -12,6 +12,7 @@ use App\Http\Resources\AwakeShareData;
 use App\Http\Resources\ClaudeAccountData;
 use App\Jobs\Settings\DeleteClaudeAccountJob;
 use App\Jobs\Settings\ValidateClaudeAccountJob;
+use App\Models\ActionRun;
 use App\Models\ClaudeAccount;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Remote\ActionRuns;
@@ -61,8 +62,7 @@ class ClaudeAccountController extends Controller
             'expires_at' => $this->expiryFor($request, $kind),
         ]);
 
-        $run = ActionRuns::start($user, ValidateClaudeAccountJob::runKind($account), $user);
-        ValidateClaudeAccountJob::dispatch($account->id, $run->id, $request->boolean('make_default'));
+        ActionRuns::startAndDispatch($user, ValidateClaudeAccountJob::runKind($account), $user, fn (ActionRun $run) => ValidateClaudeAccountJob::dispatch($account->id, $run->id, $request->boolean('make_default')));
 
         return redirect()->route('settings.claude-accounts')
             ->with('success', 'Account added. Yak is checking the key.')
@@ -72,13 +72,12 @@ class ClaudeAccountController extends Controller
     public function rotate(RotateClaudeAccountRequest $request, ClaudeAccount $account): RedirectResponse
     {
         $user = $request->user() ?? abort(401);
-        $run = ActionRuns::start($user, ValidateClaudeAccountJob::runKind($account), $user);
-        ValidateClaudeAccountJob::dispatch(
+        ActionRuns::startAndDispatch($user, ValidateClaudeAccountJob::runKind($account), $user, fn (ActionRun $run) => ValidateClaudeAccountJob::dispatch(
             $account->id,
             $run->id,
             replacementSecret: $request->string('secret')->toString(),
             replacementExpiresAt: $this->expiryFor($request, $account->kind)?->toIso8601String(),
-        );
+        ));
 
         return redirect()->route('settings.claude-accounts')
             ->with('success', 'Yak is checking the new secret.')
@@ -103,8 +102,7 @@ class ClaudeAccountController extends Controller
         Gate::authorize('manage', $account);
 
         $user = $request->user() ?? abort(401);
-        $run = ActionRuns::start($user, DeleteClaudeAccountJob::runKind($account), $user);
-        DeleteClaudeAccountJob::dispatch($account->id, $run->id);
+        ActionRuns::startAndDispatch($user, DeleteClaudeAccountJob::runKind($account), $user, fn (ActionRun $run) => DeleteClaudeAccountJob::dispatch($account->id, $run->id));
 
         return redirect()->route('settings.claude-accounts');
     }
@@ -124,6 +122,6 @@ class ClaudeAccountController extends Controller
      */
     private function present($query): array
     {
-        return array_values($query->checked()->orderBy('name')->get()->map(fn (ClaudeAccount $account): array => ClaudeAccountData::from($account))->all());
+        return array_values($query->listed()->orderBy('name')->get()->map(fn (ClaudeAccount $account): array => ClaudeAccountData::from($account))->all());
     }
 }

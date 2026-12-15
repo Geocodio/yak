@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\Deployments\RebuildRepositoryDeploymentsJob;
 use App\Jobs\Repositories\OpenConfigMigrationPullRequestJob;
 use App\Jobs\Repositories\ReviewOpenPullRequestsJob;
+use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Services\ConcernsDraft;
 use App\Services\Remote\ActionRuns;
@@ -56,22 +57,14 @@ class RepositoryActionController extends Controller
 
     public function migrateConfig(Request $request, Repository $repository): RedirectResponse
     {
-        $run = ActionRuns::start($repository, OpenConfigMigrationPullRequestJob::KIND, $request->user());
-
-        if ($run->wasRecentlyCreated) {
-            OpenConfigMigrationPullRequestJob::dispatch($run->id);
-        }
+        $run = ActionRuns::startAndDispatch($repository, OpenConfigMigrationPullRequestJob::KIND, $request->user(), fn (ActionRun $run) => OpenConfigMigrationPullRequestJob::dispatch($run->id));
 
         return back();
     }
 
     public function reviewOpenPrs(Request $request, Repository $repository): RedirectResponse
     {
-        $run = ActionRuns::start($repository, ReviewOpenPullRequestsJob::KIND, $request->user());
-
-        if ($run->wasRecentlyCreated) {
-            ReviewOpenPullRequestsJob::dispatch($run->id);
-        }
+        $run = ActionRuns::startAndDispatch($repository, ReviewOpenPullRequestsJob::KIND, $request->user(), fn (ActionRun $run) => ReviewOpenPullRequestsJob::dispatch($run->id));
 
         return back();
     }

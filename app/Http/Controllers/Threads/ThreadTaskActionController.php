@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Threads\Concerns\RespondsToThreadActions;
 use App\Http\Requests\Api\App\StoreThreadClarificationAnswersRequest;
 use App\Jobs\Threads\RunThreadTaskActionJob;
+use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\ClarificationAnswerSubmitter;
@@ -106,11 +107,7 @@ class ThreadTaskActionController extends Controller
     private function queue(Request $request, Thread $thread, string $kind, string $action): void
     {
         $user = $this->user($request);
-        $run = ActionRuns::start($thread, $kind, $user);
-
-        if ($run->wasRecentlyCreated) {
-            RunThreadTaskActionJob::dispatch($run->id, $thread->id, $user->id, $action);
-        }
+        $run = ActionRuns::startAndDispatch($thread, $kind, $user, fn (ActionRun $run) => RunThreadTaskActionJob::dispatch($run->id, $thread->id, $user->id, $action));
     }
 
     private function user(Request $request): User

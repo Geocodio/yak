@@ -12,6 +12,7 @@ use App\Http\Requests\Settings\StoreConnectionRequest;
 use App\Http\Requests\Settings\UpdateConnectionRequest;
 use App\Http\Resources\Redesign\ConnectionsPageData;
 use App\Jobs\Settings\CheckConnectionToolsJob;
+use App\Models\ActionRun;
 use App\Models\Connection;
 use App\Models\ConnectionCredential;
 use App\Models\Thread;
@@ -187,8 +188,7 @@ class ConnectionController extends Controller
 
     private function queueCheck(Connection $connection, User $viewer): void
     {
-        $run = ActionRuns::start($viewer, CheckConnectionToolsJob::runKind($connection), $viewer);
-        CheckConnectionToolsJob::dispatch($connection->id, $viewer->id, $run->id);
+        ActionRuns::startAndDispatch($viewer, CheckConnectionToolsJob::runKind($connection), $viewer, fn (ActionRun $run) => CheckConnectionToolsJob::dispatch($connection->id, $viewer->id, $run->id));
     }
 
     /**

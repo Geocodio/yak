@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\Settings\ConnectGitHubAccountJob;
+use App\Models\ActionRun;
 use App\Models\User;
 use App\Services\Remote\ActionRuns;
 use App\Services\Ssh\GitHubKeyDirectory;
@@ -59,8 +60,7 @@ class GitHubAccountController extends Controller
         }
 
         $user = $this->authenticatedUser();
-        $run = ActionRuns::start($user, ConnectGitHubAccountJob::RUN_KIND, $user);
-        ConnectGitHubAccountJob::dispatch($code, $user->id, $run->id);
+        ActionRuns::startAndDispatch($user, ConnectGitHubAccountJob::RUN_KIND, $user, fn (ActionRun $run) => ConnectGitHubAccountJob::dispatch($code, $user->id, $run->id));
 
         return redirect($destination);
     }

@@ -35,7 +35,7 @@ class ResolveExistingWorkJob implements ShouldQueue
         $thread = Thread::query()->withoutGlobalScopes()->find($this->threadId);
         $task = YakTask::query()->find($this->taskId);
 
-        if ($run === null || $thread === null || $task === null) {
+        if ($run === null || $run->status !== 'pending' || $thread === null || $task === null) {
             return;
         }
 

@@ -8,6 +8,7 @@ use App\Http\Requests\Api\App\OpenAppPullRequestRequest;
 use App\Http\Requests\Api\App\ReorderAppMergeOrderRequest;
 use App\Http\Resources\ActionRunData;
 use App\Jobs\Threads\OpenThreadPullRequestJob;
+use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Services\Remote\ActionRuns;
 use App\Services\Threads\PullRequests\AskToFix;
@@ -36,11 +37,7 @@ class PullRequestController extends Controller
             return response()->json(['status' => $settled]);
         }
 
-        $run = ActionRuns::start($thread, ThreadPullRequestController::KIND, $user);
-
-        if ($run->wasRecentlyCreated) {
-            OpenThreadPullRequestJob::dispatch($run->id, $thread->id, $user->id, $acknowledged);
-        }
+        $run = ActionRuns::startAndDispatch($thread, ThreadPullRequestController::KIND, $user, fn (ActionRun $run) => OpenThreadPullRequestJob::dispatch($run->id, $thread->id, $user->id, $acknowledged));
 
         return response()->json(['status' => 'opening', 'run' => ActionRunData::for($run)], 202);
     }

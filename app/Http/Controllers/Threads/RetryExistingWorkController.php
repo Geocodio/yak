@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Threads;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\Threads\ResolveExistingWorkJob;
+use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Remote\ActionRuns;
@@ -26,11 +27,15 @@ class RetryExistingWorkController extends Controller
             return back();
         }
 
-        $run = ActionRuns::start($thread, ResolveExistingWorkJob::KIND, $request->user());
-        $run->forceFill(['result' => $failed->result])->save();
         $task = YakTask::query()->where('thread_id', $thread->id)->oldest('id')->firstOrFail();
 
-        ResolveExistingWorkJob::dispatch($thread->id, $task->id, $run->id, $failed->result['pullRequest'] ?? null, $failed->result['branch'] ?? null);
+        ActionRuns::startAndDispatch(
+            $thread,
+            ResolveExistingWorkJob::KIND,
+            $request->user(),
+            fn (ActionRun $run) => ResolveExistingWorkJob::dispatch($thread->id, $task->id, $run->id, $failed->result['pullRequest'] ?? null, $failed->result['branch'] ?? null),
+            $failed->result ?? [],
+        );
 
         return back();
     }

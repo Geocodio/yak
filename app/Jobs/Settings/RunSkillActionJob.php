@@ -4,6 +4,7 @@ namespace App\Jobs\Settings;
 
 use App\ClaudeCli;
 use App\Exceptions\ClaudeCliException;
+use App\Exceptions\SkillActionRefused;
 use App\Facades\Telemetry;
 use App\Jobs\Concerns\ReportsToActionRun;
 use App\Models\ActionRun;
@@ -26,11 +27,13 @@ class RunSkillActionJob implements ShouldQueue
 {
     use Queueable, ReportsToActionRun;
 
-    public const MAX_SUFFIX = 48;
+    public const MAX_SUFFIX = 120;
 
     public int $tries = 1;
 
-    public int $timeout = 300;
+    public const TIMEOUT_SECONDS = 300;
+
+    public int $timeout = self::TIMEOUT_SECONDS;
 
     /**
      * @param  array<string, string|null>  $parameters
@@ -64,8 +67,10 @@ class RunSkillActionJob implements ShouldQueue
 
         try {
             $message = $this->perform($skills);
-        } catch (ClaudeCliException $exception) {
-            $this->isQuiet ? $this->finish(fn ($run) => $run->succeed()) : $this->finish(fn ($run) => $run->fail($exception->getMessage()));
+        } catch (SkillActionRefused|ClaudeCliException $exception) {
+            $isRefusal = $exception instanceof SkillActionRefused;
+            $isRefusal || report($exception);
+            $this->isQuiet ? $this->finish(fn ($run) => $run->succeed()) : $this->finish(fn ($run) => $run->fail($isRefusal ? $exception->getMessage() : 'Claude could not do that. Try again.'));
 
             return;
         } catch (Throwable $exception) {
@@ -161,15 +166,15 @@ class RunSkillActionJob implements ShouldQueue
         $server = $reader->all()->first(fn ($candidate) => $candidate->name === $name);
 
         if ($server === null) {
-            throw new ClaudeCliException("{$name} was not found.");
+            throw new SkillActionRefused("{$name} was not found.");
         }
 
         if ($server->source === 'deploy') {
-            throw new ClaudeCliException("{$name} is managed by Ansible.");
+            throw new SkillActionRefused("{$name} is managed by Ansible.");
         }
 
         if ($server->source === 'plugin') {
-            throw new ClaudeCliException("{$name} comes from the {$server->pluginName} plugin; remove it from Skills.");
+            throw new SkillActionRefused("{$name} comes from the {$server->pluginName} plugin; remove it from Skills.");
         }
 
         // Best effort: a server may not be logged in, and `mcp remove` below is what matters.

@@ -14,9 +14,9 @@ use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteRead;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -64,7 +64,7 @@ beforeEach(function () {
  */
 function threadCoOwnerRun(string $kind): ActionRun
 {
-    return ActionRun::query()->where('kind', $kind)->latest('id')->firstOrFail();
+    return ActionRun::query()->where('kind', 'like', "{$kind}:%")->latest('id')->firstOrFail();
 }
 
 it('approves from the thread and opens the pull request', function () {
@@ -124,12 +124,12 @@ it('rejects a stale decision with already_resolved', function () {
 });
 
 it('forgets the cached write access on check again', function () {
-    $key = "co-owner:write-access:{$this->repository->id}:4242";
-    Cache::put($key, 'read', now()->addMinutes(10));
+    $key = "co-owner-write-access:{$this->repository->id}:4242";
+    RemoteRead::put($key, 'read');
 
     $this->actingAs($this->coOwner)->post(route('threads.co-owner.check-access', $this->thread))->assertRedirect(route('threads.show', $this->thread));
 
-    expect(Cache::has($key))->toBeFalse();
+    expect(RemoteRead::peek($key, 600))->toBeNull();
 });
 
 it('decides on the task holding the latest request, not the head task', function () {
@@ -194,7 +194,7 @@ describe('early warning', function () {
         ]);
         $this->warnedThread = Thread::query()->findOrFail($this->warned->thread_id);
         $this->writer = User::factory()->withGitHub(1, 'a')->create(['name' => 'Wanda Writer']);
-        Cache::put("co-owner:write-access:{$this->repository->id}:1", 'write', now()->addMinutes(10));
+        RemoteRead::put("co-owner-write-access:{$this->repository->id}:1", 'write');
     });
 
     it('lets the requester tag a co-owner from the thread', function () {
@@ -261,7 +261,7 @@ describe('without waiting on GitHub', function () {
     });
 
     it('checks the access again inside the approval job, so a stale cached answer never approves', function () {
-        Cache::put("co-owner:write-access:{$this->repository->id}:4242", 'write', now()->addMinutes(10));
+        RemoteRead::put("co-owner-write-access:{$this->repository->id}:4242", 'write');
         threadCoOwnerFakes('read');
 
         $this->actingAs($this->coOwner)->post(route('threads.co-owner.approve', $this->thread))->assertRedirect();

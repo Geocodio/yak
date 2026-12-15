@@ -10,10 +10,12 @@ use App\Http\Requests\Tasks\TagCoOwnerRequest;
 use App\Http\Resources\EarlyWarningData;
 use App\Jobs\Threads\AnswerThreadEarlyWarningJob;
 use App\Jobs\Threads\ApplyThreadCoOwnerDecisionJob;
+use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\ActionRuns;
+use App\Services\Threads\ThreadActionQueue;
 use App\Services\Threads\ThreadTasks;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -77,16 +79,12 @@ class ThreadCoOwnerController extends Controller
 
     private function queueDecision(Request $request, Thread $thread, string $verb, string $action, ?string $feedback = null): RedirectResponse
     {
-        $this->taskFor($thread, isEarlyWarning: false);
+        $task = $this->taskFor($thread, isEarlyWarning: false);
 
-        return $this->respond($thread, function () use ($request, $thread, $verb, $action, $feedback): null {
+        return $this->respond($thread, function () use ($request, $thread, $task, $verb, $action, $feedback): null {
             $this->refuseClosed($thread);
             $user = $request->user() ?? abort(401);
-            $run = ActionRuns::start($thread, "co-owner.{$verb}", $user);
-
-            if ($run->wasRecentlyCreated) {
-                ApplyThreadCoOwnerDecisionJob::dispatch($run->id, $thread->id, $user->id, $action, $feedback);
-            }
+            ActionRuns::startAndDispatch($thread, ThreadActionQueue::personalKind('co-owner', $verb, $user->id, $task->id), $user, fn (ActionRun $run) => ApplyThreadCoOwnerDecisionJob::dispatch($run->id, $thread->id, $user->id, $action, $feedback));
 
             return null;
         });
@@ -94,16 +92,12 @@ class ThreadCoOwnerController extends Controller
 
     private function queueEarlyWarningAnswer(Request $request, Thread $thread, string $verb, string $action, ?int $coOwnerUserId = null): RedirectResponse
     {
-        $this->taskFor($thread, isEarlyWarning: true);
+        $task = $this->taskFor($thread, isEarlyWarning: true);
 
-        return $this->respond($thread, function () use ($request, $thread, $verb, $action, $coOwnerUserId): null {
+        return $this->respond($thread, function () use ($request, $thread, $task, $verb, $action, $coOwnerUserId): null {
             $this->refuseClosed($thread);
             $user = $request->user() ?? abort(401);
-            $run = ActionRuns::start($thread, "early-warning.{$verb}", $user);
-
-            if ($run->wasRecentlyCreated) {
-                AnswerThreadEarlyWarningJob::dispatch($run->id, $thread->id, $user->id, $action, $coOwnerUserId);
-            }
+            ActionRuns::startAndDispatch($thread, ThreadActionQueue::personalKind('early-warning', $verb, $user->id, $task->id), $user, fn (ActionRun $run) => AnswerThreadEarlyWarningJob::dispatch($run->id, $thread->id, $user->id, $action, $coOwnerUserId));
 
             return null;
         });
