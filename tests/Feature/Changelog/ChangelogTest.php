@@ -135,3 +135,39 @@ it('skips an entry that throws anything while loading', function (): void {
     array_map('unlink', glob("{$directory}/*"));
     rmdir($directory);
 });
+
+it('reads the newest release time from a small cached string', function (): void {
+    config(['cache.default' => 'file']);
+    Cache::store('file')->flush();
+
+    try {
+        $newest = Changelog::entries()->first()->releasedAt;
+        Cache::store('file')->flush();
+
+        expect(Changelog::latestReleasedAt()->equalTo($newest))->toBeTrue();
+
+        // Served from the cached string: the entries are not read again.
+        config(['yak.changelog.path' => base_path('tests/Fixtures/changelog/valid')]);
+        Process::fake();
+        expect(Changelog::latestReleasedAt()->equalTo($newest))->toBeTrue();
+
+        config(['yak.changelog.path' => base_path('tests/Fixtures/changelog/empty')]);
+        expect(Changelog::latestReleasedAt())->toBeNull();
+    } finally {
+        Cache::store('file')->flush();
+    }
+});
+
+it('dates an entry only by a real calendar date written in the front matter', function (): void {
+    $directory = sys_get_temp_dir() . '/changelog-date-' . uniqid();
+    mkdir($directory);
+    file_put_contents("{$directory}/ok.md", "---\ntitle: Example\nkind: fix\nreleased: 2026-12-15\n---\n");
+    file_put_contents("{$directory}/quoted.md", "---\ntitle: Example\nkind: fix\nreleased: \"2026-12-14\"\n---\n");
+    config(['yak.changelog.path' => $directory]);
+
+    expect(Changelog::entries()->mapWithKeys(fn ($entry): array => [$entry->slug => $entry->releasedAt->toDateString()])->all())
+        ->toBe(['ok' => '2026-12-15', 'quoted' => '2026-12-14']);
+
+    array_map('unlink', glob("{$directory}/*"));
+    rmdir($directory);
+});

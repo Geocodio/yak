@@ -129,7 +129,7 @@ class HandleInertiaRequests extends Middleware
     private static function hasUnreadChangelog(User $user): bool
     {
         // A changelog failure must never take down the shell.
-        $newest = rescue(fn () => Changelog::entries()->first()?->releasedAt, null, true);
+        $newest = rescue(fn () => Changelog::latestReleasedAt(), null, true);
 
         if ($newest === null) {
             return false;

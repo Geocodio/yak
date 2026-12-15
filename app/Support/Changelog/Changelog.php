@@ -21,14 +21,9 @@ final class Changelog
     {
         $directory = (string) config('yak.changelog.path');
         $files = self::files($directory);
-        $deployCommit = config('yak.version.commit');
-        $releasedJson = rtrim($directory, '/') . '/released.json';
-        $version = is_string($deployCommit)
-            ? $deployCommit
-            : (string) max([0, ...array_map('filemtime', $files), is_file($releasedJson) ? filemtime($releasedJson) : 0]);
 
         $cached = Cache::remember(
-            'changelog:' . md5($directory) . ':' . $version,
+            self::cacheKey('entries'),
             3600,
             fn (): array => collect($files)
                 ->map(fn (string $file): ?ChangelogEntry => self::load($file))
@@ -59,6 +54,31 @@ final class Changelog
         ));
     }
 
+    /**
+     * The newest release time, from a small cached value so a page load need not read every entry.
+     */
+    public static function latestReleasedAt(): ?CarbonImmutable
+    {
+        $iso = Cache::remember(self::cacheKey('latest'), 3600, fn (): string => self::entries()->first()?->releasedAt->toIso8601String() ?? '');
+
+        return $iso === '' ? null : CarbonImmutable::parse($iso);
+    }
+
+    /**
+     * Names the cached value for the current deploy (or, without one, the newest file change).
+     */
+    private static function cacheKey(string $name): string
+    {
+        $directory = (string) config('yak.changelog.path');
+        $deployCommit = config('yak.version.commit');
+        $releasedJson = rtrim($directory, '/') . '/released.json';
+        $version = is_string($deployCommit)
+            ? $deployCommit
+            : (string) max([0, ...array_map('filemtime', self::files($directory)), is_file($releasedJson) ? filemtime($releasedJson) : 0]);
+
+        return "changelog:{$name}:" . md5($directory) . ':' . $version;
+    }
+
     public static function latestFeature(): ?ChangelogEntry
     {
         return self::entries()->first(fn (ChangelogEntry $entry): bool => $entry->kind === ChangelogKind::Feature);
@@ -85,7 +105,7 @@ final class Changelog
 
             $slug = basename($file, '.md');
             $releasedAt = isset($meta['released'])
-                ? CarbonImmutable::parse(ChangelogEntryParser::dateText($meta['released']), config('app.timezone'))
+                ? CarbonImmutable::parse($meta['released'], config('app.timezone'))
                 : ChangelogReleaseDates::for($slug, $file);
 
             return ChangelogEntryParser::parse($file, $releasedAt);

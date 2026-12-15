@@ -69,6 +69,11 @@ final class ChangelogEntryParser
             return [...$empty, 'problems' => ['The front matter is not valid YAML: it is not a list of keys.']];
         }
 
+        // YAML turns an unquoted date into a timestamp or an integer, so the date is read as it is written.
+        if (preg_match('/^released:[ \t]*(.*?)[ \t]*$/m', $matches[1], $released) === 1 && $released[1] !== '') {
+            $meta['released'] = trim($released[1], '"\'');
+        }
+
         preg_match_all('/^- (.+)$/m', $matches[2], $bulletMatches);
         $bullets = $bulletMatches[1];
 
@@ -106,7 +111,7 @@ final class ChangelogEntryParser
             }
         }
 
-        if (isset($meta['released']) && ! self::isDate(self::dateText($meta['released']))) {
+        if (isset($meta['released']) && ! self::isDate($meta['released'])) {
             $problems[] = 'The released date must be a Y-m-d date.';
         }
 
@@ -143,21 +148,10 @@ final class ChangelogEntryParser
         return $problems;
     }
 
-    private static function isDate(string $text): bool
+    private static function isDate(mixed $text): bool
     {
-        return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $text, $parts) === 1
+        return is_string($text)
+            && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $text, $parts) === 1
             && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
-    }
-
-    /**
-     * YAML turns an unquoted date into a timestamp; this gives back the Y-m-d text.
-     */
-    public static function dateText(mixed $value): string
-    {
-        return match (true) {
-            is_int($value) => gmdate('Y-m-d', $value),
-            is_scalar($value) => (string) $value,
-            default => '',
-        };
     }
 }
