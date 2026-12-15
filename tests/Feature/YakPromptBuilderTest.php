@@ -64,6 +64,13 @@ test('system prompt names the variables the installation forwards, so the agent 
         ->toContain('never replace them with `gh auth token`');
 });
 
+test('a run on a public repository without a thread is not told about the forwarded variables, which its sandbox lacks', function () {
+    config()->set('yak.agent_passthrough_env', 'NODE_AUTH_TOKEN');
+    $repository = Repository::factory()->public()->create(['slug' => 'acme-widgets']);
+
+    expect(YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create(['repo' => $repository->slug])))->not->toContain('INSTALLATION VARIABLES');
+});
+
 test('system prompt has no installation variables section when the installation forwards none', function () {
     config()->set('yak.agent_passthrough_env', '');
 

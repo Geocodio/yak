@@ -54,7 +54,7 @@ class YakPromptBuilder
             $prompt = str_contains($prompt, $section) ? $prompt : rtrim($prompt) . "\n\n" . $section;
         }
 
-        return $isLimited ? $prompt : $prompt . self::installationTools();
+        return $isLimited ? $prompt : $prompt . self::installationTools(hasForwardedVariables: $task->repository?->isPublicOnGitHub() !== true);
     }
 
     /**
@@ -97,10 +97,11 @@ class YakPromptBuilder
     }
 
     /** The tools this installation adds to every sandbox, or an empty string when it adds none. */
-    private static function installationTools(): string
+    /** The sandbox of a public repository has the forwarded variables removed, so its prompt does not name them. */
+    private static function installationTools(bool $hasForwardedVariables): string
     {
         $description = trim((string) config('yak.sandbox.base_extras_description'));
-        $variables = IncusSandboxManager::passthroughNames();
+        $variables = $hasForwardedVariables ? IncusSandboxManager::passthroughNames() : [];
 
         return ($description === '' ? '' : "\n\nINSTALLATION TOOLS: Every sandbox of this installation also has: {$description}")
             . ($variables === [] ? '' : "\n\nINSTALLATION VARIABLES: The sandbox environment already holds " . implode(', ', array_map(fn (string $name): string => "`{$name}`", $variables)) . '. Use them as they are for private registries (GitHub Packages, npm) and never replace them with `gh auth token`: the Yak bot token cannot read GitHub Packages.');
