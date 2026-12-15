@@ -197,97 +197,132 @@
         ],
         "systemResults": {
             "queue-worker": {
-                "status": "ok",
-                "message": "Running, PID 4242",
-                "checkedAgo": null,
-                "actionLabel": null,
-                "actionUrl": null
+                "state": "ready",
+                "data": {
+                    "status": "ok",
+                    "message": "Running, PID 4242",
+                    "checkedAgo": null,
+                    "actionLabel": null,
+                    "actionUrl": null
+                },
+                "updatedAt": "2026-03-02T09:30:00+00:00",
+                "error": null
             },
             "redis": {
-                "status": "fail",
-                "message": "Unreachable: Connection refused",
-                "checkedAgo": null,
-                "actionLabel": null,
-                "actionUrl": null
+                "state": "ready",
+                "data": {
+                    "status": "fail",
+                    "message": "Unreachable: Connection refused",
+                    "checkedAgo": null,
+                    "actionLabel": null,
+                    "actionUrl": null
+                },
+                "updatedAt": "2026-03-02T09:30:00+00:00",
+                "error": null
             },
             "last-task-completed": {
-                "status": "ok",
-                "message": "No completed tasks yet",
-                "checkedAgo": null,
-                "actionLabel": null,
-                "actionUrl": null
+                "state": "ready",
+                "data": {
+                    "status": "ok",
+                    "message": "No completed tasks yet",
+                    "checkedAgo": null,
+                    "actionLabel": null,
+                    "actionUrl": null
+                },
+                "updatedAt": "2026-03-02T09:30:00+00:00",
+                "error": null
             },
             "video-render": {
-                "status": "ok",
-                "message": "No renders in the last 24h",
-                "checkedAgo": null,
-                "actionLabel": null,
-                "actionUrl": null
+                "state": "ready",
+                "data": {
+                    "status": "ok",
+                    "message": "No renders in the last 24h",
+                    "checkedAgo": null,
+                    "actionLabel": null,
+                    "actionUrl": null
+                },
+                "updatedAt": "2026-03-02T09:30:00+00:00",
+                "error": null
             },
             "voiceover": {
-                "status": "ok",
-                "message": "On · 0 lines generated (24h)",
-                "checkedAgo": null,
-                "actionLabel": null,
-                "actionUrl": null
+                "state": "ready",
+                "data": {
+                    "status": "ok",
+                    "message": "On · 0 lines generated (24h)",
+                    "checkedAgo": null,
+                    "actionLabel": null,
+                    "actionUrl": null
+                },
+                "updatedAt": "2026-03-02T09:30:00+00:00",
+                "error": null
             },
             "incus-daemon": {
-                "status": "ok",
-                "message": "Reachable — 1 containers",
-                "checkedAgo": null,
-                "actionLabel": null,
-                "actionUrl": null
+                "state": "loading",
+                "data": null,
+                "updatedAt": null,
+                "error": null
             },
             "disk-space": {
-                "status": "ok",
-                "message": "Root: 40% used, 572.2 GB free",
-                "checkedAgo": null,
-                "actionLabel": null,
-                "actionUrl": null
+                "state": "loading",
+                "data": null,
+                "updatedAt": null,
+                "error": null
             },
             "sandbox-base-template": {
-                "status": "fail",
-                "message": "Base template 'yak-base' has no 'ready' snapshot — re-run the `incus` Ansible role",
-                "checkedAgo": null,
-                "actionLabel": null,
-                "actionUrl": null
+                "state": "loading",
+                "data": null,
+                "updatedAt": null,
+                "error": null
             },
             "claude-accounts": {
-                "status": "fail",
-                "message": "No usable Claude account. Add one or replace an expired secret under Settings, Claude accounts.",
-                "checkedAgo": null,
-                "actionLabel": null,
-                "actionUrl": null
+                "state": "ready",
+                "data": {
+                    "status": "fail",
+                    "message": "No usable Claude account. Add one or replace an expired secret under Settings, Claude accounts.",
+                    "checkedAgo": null,
+                    "actionLabel": null,
+                    "actionUrl": null
+                },
+                "updatedAt": "2026-03-02T09:30:00+00:00",
+                "error": null
             },
             "repositories": {
-                "status": "ok",
-                "message": "No active repositories",
-                "checkedAgo": null,
-                "actionLabel": null,
-                "actionUrl": null
+                "state": "loading",
+                "data": null,
+                "updatedAt": null,
+                "error": null
             },
             "webhook-signatures": {
-                "status": "ok",
-                "message": "No rejected webhooks",
-                "checkedAgo": null,
-                "actionLabel": null,
-                "actionUrl": null
+                "state": "ready",
+                "data": {
+                    "status": "ok",
+                    "message": "No rejected webhooks",
+                    "checkedAgo": null,
+                    "actionLabel": null,
+                    "actionUrl": null
+                },
+                "updatedAt": "2026-03-02T09:30:00+00:00",
+                "error": null
             },
             "telemetry": {
-                "status": "ok",
-                "message": "Enabled — no events recorded yet",
-                "checkedAgo": null,
-                "actionLabel": null,
-                "actionUrl": null
+                "state": "ready",
+                "data": {
+                    "status": "ok",
+                    "message": "Enabled — no events recorded yet",
+                    "checkedAgo": null,
+                    "actionLabel": null,
+                    "actionUrl": null
+                },
+                "updatedAt": "2026-03-02T09:30:00+00:00",
+                "error": null
             }
         },
         "channelResults": {
             "email": {
-                "status": "fail",
-                "message": "Outbound mailer is \"array\", so confirmation links and acknowledgments never arrive. Set MAIL_MAILER=postmark.",
-                "checkedAgo": null,
-                "actionLabel": null,
-                "actionUrl": null
+                "state": "loading",
+                "data": null,
+                "updatedAt": null,
+                "error": null
             }
         }
     },

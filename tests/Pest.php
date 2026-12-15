@@ -3,6 +3,7 @@
 use App\Channels\Slack\SenderPolicy;
 use App\DataTransferObjects\ConfigFile;
 use App\DataTransferObjects\ConfigSnapshot;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
 use App\Models\User;
 use App\Providers\ChannelServiceProvider;
@@ -20,8 +21,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\ParallelTesting;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Support\Testing\Fakes\QueueFake;
+use Illuminate\Testing\TestResponse;
 use Pest\Browser\Api\AwaitableWebpage;
 use Tests\Support\FakeSessionFileSync;
 use Tests\TestCase;
@@ -574,3 +578,18 @@ pest()->group('browser')->in('Browser');
 pest()->group('contract')->in('Contract');
 
 require_once __DIR__ . '/Feature/Teleport/CliTestHelpers.php';
+
+/**
+ * Opens a page twice: the first request queues the background reads and the queue runs them (a sync queue at
+ * once, a faked queue here), the second shows what they read.
+ */
+function primedRepositoryGet(string $url): TestResponse
+{
+    test()->get($url);
+
+    if (Queue::getFacadeRoot() instanceof QueueFake) {
+        Queue::pushed(RefreshRemoteReadJob::class)->each(fn (RefreshRemoteReadJob $job) => $job->handle());
+    }
+
+    return test()->get($url);
+}

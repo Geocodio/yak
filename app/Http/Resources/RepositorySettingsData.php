@@ -89,13 +89,14 @@ final class RepositorySettingsData
     }
 
     /**
-     * The `.yak/` file strip shown on every section, read from GitHub in the background.
+     * The `.yak/` file strip shown on every section, read from GitHub in the background, and the action runs
+     * the strip and the section's buttons report.
      *
      * @return array<string, mixed>
      */
     public static function yakConfigProp(Repository $repository): array
     {
-        return ['yakConfig' => RepositoryRemoteReads::yakConfig($repository)];
+        return ['yakConfig' => RepositoryRemoteReads::yakConfig($repository), 'actionRuns' => self::actionRuns($repository)];
     }
 
     /**
@@ -160,7 +161,6 @@ final class RepositorySettingsData
             'header' => self::header($repository),
             ...$props,
             ...self::yakConfigProp($repository),
-            'actionRuns' => self::actionRuns($repository),
         ];
     }
 

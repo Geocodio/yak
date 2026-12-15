@@ -190,12 +190,14 @@
         "pr": {
             "repoSlug": "acme/api",
             "number": 50,
+            "repositoryId": null,
             "title": "Sort by due date",
             "url": "https://github.com/acme/api/pull/50"
         },
+        "actionRun": null,
         "runs": [
             {
-                "id": "92skjfkf",
+                "id": "smnqjr5p",
                 "status": "reviewed",
                 "scope": "full",
                 "startedAt": "2026-03-02T09:30:00+00:00",
@@ -244,7 +246,7 @@
                 "errorIsTruncated": false,
                 "errorDetails": null,
                 "canRerun": true,
-                "logUrl": "/pr-reviews/for/acme/api/50/runs/92skjfkf/log",
+                "logUrl": "/pr-reviews/for/acme/api/50/runs/smnqjr5p/log",
                 "isLive": false,
                 "latestActivity": null,
                 "pipeline": null

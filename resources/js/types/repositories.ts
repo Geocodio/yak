@@ -44,7 +44,6 @@ export type RepositoryDetail = {
 
 export type RepositoryOptions = {
     ciSystems: { value: string; label: string }[];
-    sentryProjects: { value: string; label: string }[];
     users: { value: string; label: string }[];
     defaultPathExcludes: string[];
 };

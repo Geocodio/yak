@@ -86,7 +86,7 @@ it('saves the approvals page with open pull requests', function (): void {
     YakTask::factory()->create(['mode' => TaskMode::Review, 'status' => 'running', 'external_id' => $url, 'context' => json_encode(['head_sha' => str_repeat('b', 40)])]);
     $repository->update(['approval_checked_at' => now()]);
 
-    SavedPage::matches('settings/approvals', $this->get(route('repos.approvals.show', $repository)));
+    SavedPage::matches('settings/approvals', primedRepositoryGet(route('repos.approvals.show', $repository)));
 });
 
 it('saves the approvals page of a repository without concerns or required checks', function (): void {
@@ -96,7 +96,7 @@ it('saves the approvals page of a repository without concerns or required checks
     savedApprovalsGitHub(hasRequiredChecks: false);
     cache()->forever("approval-check-error:{$repository->id}", 'Could not list open pull requests on GitHub.');
 
-    SavedPage::matches('settings/approvals-bare', $this->get(route('repos.approvals.show', $repository)));
+    SavedPage::matches('settings/approvals-bare', primedRepositoryGet(route('repos.approvals.show', $repository)));
 });
 
 it('saves the review settings of a repository with an enforced gate and no fallback owner', function (): void {
@@ -109,7 +109,7 @@ it('saves the review settings of a repository with an enforced gate and no fallb
     fakeRiskMapGitHub([]);
     Cache::flush();
 
-    SavedPage::matches('settings/repository-review', $this->get(route('repos.settings.show', ['repository' => $repository, 'section' => 'review'])));
+    SavedPage::matches('settings/repository-review', primedRepositoryGet(route('repos.settings.show', ['repository' => $repository, 'section' => 'review'])));
 });
 
 it('saves the review settings of a repository with a fallback owner', function (): void {
@@ -123,7 +123,7 @@ it('saves the review settings of a repository with a fallback owner', function (
     fakeRiskMapGitHub([]);
     Cache::flush();
 
-    SavedPage::matches('settings/repository-review-fallback', $this->get(route('repos.settings.show', ['repository' => $repository, 'section' => 'review'])));
+    SavedPage::matches('settings/repository-review-fallback', primedRepositoryGet(route('repos.settings.show', ['repository' => $repository, 'section' => 'review'])));
 });
 
 it('saves the automations of a team', function (): void {

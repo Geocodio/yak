@@ -1,18 +1,26 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, usePage, useForm } from '@inertiajs/react';
 import { Button, Checkbox, Field, PageHeader, Select, Textarea, TextInput, Toggle } from '@geocodio/console-ui';
 import { Sparkles } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { isWaitingOn } from '@/components/async/asyncState';
+import { useLiveProps } from '@/components/async/useLiveProps';
 import { GitHubRepoPicker } from '@/components/repositories/GitHubRepoPicker';
 import { InfoTip } from '@/components/repositories/settings/InfoTip';
 import { SettingRow, SettingsCard } from '@/components/repositories/settings/SettingsCard';
 import { AppLayout } from '@/layouts/AppLayout';
 import repos from '@/routes/repos';
+import type { Fetched } from '@/types/async';
 import type { PageProps } from '@/types/shared';
 import type { GitHubSearchRepo, RepositoryDocsLinks, RepositoryOptions } from '@/types/repositories';
 
-type Props = PageProps<{ options: RepositoryOptions; docsLinks: RepositoryDocsLinks }>;
+type Props = PageProps<{ options: RepositoryOptions; docsLinks: RepositoryDocsLinks; sentryProjects: Fetched<{ value: string; label: string }[]> }>;
 
-export default function Create({ options, docsLinks }: Props) {
+export default function Create({ options, docsLinks, sentryProjects }: Props) {
+    const userId = usePage<PageProps>().props.auth.user?.id;
+    const isCiTouched = useRef(false);
+
+    useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: ['sentryProjects'], isWaiting: isWaitingOn([sentryProjects]) });
+
     const form = useForm({
         name: '',
         description: '',
@@ -58,10 +66,14 @@ export default function Create({ options, docsLinks }: Props) {
                     <SettingsCard title="GitHub repository" description="Pick the repository Yak should clone.">
                         <GitHubRepoPicker
                             selected={form.data.selected_github_repo ? { fullName: form.data.selected_github_repo, defaultBranch: form.data.default_branch } : null}
-                            sentryProjects={options.sentryProjects}
+                            sentryProjects={sentryProjects.data ?? []}
                             onSelect={onSelectGithubRepo}
                             onClear={clearGithubRepo}
-                            onCiDetected={(ciSystem) => form.setData('ci_system', ciSystem)}
+                            onCiDetected={(ciSystem) => {
+                                if (!isCiTouched.current) {
+                                    form.setData('ci_system', ciSystem);
+                                }
+                            }}
                         />
                     </SettingsCard>
 
@@ -90,7 +102,10 @@ export default function Create({ options, docsLinks }: Props) {
                             </Field>
                             <Field label="CI system" error={form.errors.ci_system}>
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <Select className="flex-1" options={options.ciSystems} value={form.data.ci_system} onChange={(v) => form.setData('ci_system', v ?? 'none')} />
+                                    <Select className="flex-1" options={options.ciSystems} value={form.data.ci_system} onChange={(v) => {
+                                        isCiTouched.current = true;
+                                        form.setData('ci_system', v ?? 'none');
+                                    }} />
                                     <InfoTip label="Where Yak reads CI results from after it pushes a branch. Detected from the repo when you pick it." />
                                 </div>
                             </Field>
