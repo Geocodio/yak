@@ -7,52 +7,82 @@ use App\DataTransferObjects\PreviewManifest;
 use App\DataTransferObjects\PreviewWakeOutcome;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
+use App\Jobs\Threads\WakeThreadPreviewJob;
 use App\Models\Thread;
 use App\Services\DeploymentContainerManager;
 use App\Services\Threads\ThreadSandbox;
-use Illuminate\Support\Sleep;
 
 /**
  * Brings a thread's sandbox and dev server up for a preview request and holds
  * the request for at most the hold limit. Reads Yak's own sandbox state, never
- * the hypervisor. A closed thread, a local machine thread or a destroyed
+ * the hypervisor. A visit never waits here; the queued job does the waking. A closed thread, a local machine thread or a destroyed
  * sandbox is never woken or restored by a view.
  */
 class ThreadPreviewWaker
 {
-    private const POLL_MICROSECONDS = 250_000;
-
     public function __construct(
         private ThreadSandbox $sandbox,
         private ThreadPreviewDevServer $devServer,
         private DeploymentContainerManager $containers,
         private ThreadPreviewManifestReader $reader,
+        private ThreadPreviewStatus $status,
     ) {}
 
     /**
+     * Answers a preview visit at once. A preview that is ready is served; anything else queues the wake and
+     * reports where it stands from Yak's own state, so the waking page can show its steps and poll.
+     *
      * @param  bool  $retryFailure  true when a person asked to try a failed preview again
      */
-    public function wake(Thread $thread, int $holdSeconds, bool $retryFailure = false): PreviewWakeOutcome
+    public function requestWake(Thread $thread, bool $retryFailure = false): PreviewWakeOutcome
     {
         $thread->refresh();
 
-        if (! $thread->isOpen()) {
-            return PreviewWakeOutcome::closed();
+        $unwakeable = $this->unwakeable($thread);
+
+        if ($unwakeable !== null) {
+            return $unwakeable;
         }
 
-        if ($thread->owner_side === ThreadOwnerSide::Device) {
-            return PreviewWakeOutcome::localMachine();
+        if ($thread->sandbox_state === ThreadSandboxState::Running && $thread->sandbox_ip !== null && ($port = $this->devServer->readyPort($thread)) !== null) {
+            return PreviewWakeOutcome::ready($thread->sandbox_ip, $port);
         }
 
-        if (in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true)) {
-            return PreviewWakeOutcome::destroyed();
+        $state = $this->status->state($thread);
+
+        // A failed start stays failed until a person retries it, so a visit does not queue the same failure again.
+        if ($state !== 'failing' || $retryFailure) {
+            WakeThreadPreviewJob::dispatch($thread->id, $retryFailure);
+        }
+
+        return match ($state) {
+            'waiting_for_slot' => PreviewWakeOutcome::waitingForSlot(['Waking the sandbox']),
+            'failing', 'invalid_manifest' => PreviewWakeOutcome::failing($this->devServer->error($thread) ?? 'The dev server did not start.'),
+            'no_manifest' => PreviewWakeOutcome::noManifest(),
+            'starting_dev_server' => PreviewWakeOutcome::waking(['Waking the sandbox', 'Starting the dev server']),
+            default => PreviewWakeOutcome::waking(['Waking the sandbox']),
+        };
+    }
+
+    /**
+     * The wake itself, for the queued job: wakes the sandbox and starts the dev server, and reports how far it got.
+     *
+     * @param  bool  $retryFailure  true when a person asked to try a failed preview again
+     */
+    public function wake(Thread $thread, bool $retryFailure = false): PreviewWakeOutcome
+    {
+        $thread->refresh();
+
+        $unwakeable = $this->unwakeable($thread);
+
+        if ($unwakeable !== null) {
+            return $unwakeable;
         }
 
         if ($thread->sandbox_state === ThreadSandboxState::Running && ($port = $this->devServer->readyPort($thread)) !== null) {
             return $this->ready($thread, $port, []);
         }
 
-        $deadline = now()->addSeconds($holdSeconds);
         $steps = [];
 
         if ($thread->sandbox_state !== ThreadSandboxState::Running) {
@@ -67,12 +97,7 @@ class ThreadPreviewWaker
                 return PreviewWakeOutcome::failing('The sandbox could not be woken.', $steps);
             }
 
-            while ($thread->sandbox_state !== ThreadSandboxState::Running && now()->lessThan($deadline)) {
-                Sleep::usleep(self::POLL_MICROSECONDS);
-                $thread->refresh();
-            }
-
-            if ($thread->sandbox_state !== ThreadSandboxState::Running) {
+            if ($thread->refresh()->sandbox_state !== ThreadSandboxState::Running) {
                 return PreviewWakeOutcome::waking($steps);
             }
         }
@@ -80,17 +105,29 @@ class ThreadPreviewWaker
         $steps[] = 'Starting the dev server';
         $state = $this->devServer->ensureStarted($thread, $retryFailure);
 
-        while ($state === 'starting' && now()->lessThan($deadline)) {
-            Sleep::usleep(self::POLL_MICROSECONDS);
-            $state = $this->devServer->state($thread);
-        }
-
         return match ($state) {
             'ready' => ($port = $this->devServer->readyPort($thread)) === null ? PreviewWakeOutcome::waking($steps) : $this->ready($thread, $port, $steps),
             'no_manifest' => PreviewWakeOutcome::noManifest(),
             'invalid_manifest', 'failing' => PreviewWakeOutcome::failing($this->devServer->error($thread) ?? 'The dev server did not start.', $steps),
             default => PreviewWakeOutcome::waking($steps),
         };
+    }
+
+    private function unwakeable(Thread $thread): ?PreviewWakeOutcome
+    {
+        if (! $thread->isOpen()) {
+            return PreviewWakeOutcome::closed();
+        }
+
+        if ($thread->owner_side === ThreadOwnerSide::Device) {
+            return PreviewWakeOutcome::localMachine();
+        }
+
+        if (in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true)) {
+            return PreviewWakeOutcome::destroyed();
+        }
+
+        return null;
     }
 
     /** Whether the cached manifest declares the app; null when no manifest is cached yet. */
