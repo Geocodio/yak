@@ -16,6 +16,7 @@ final readonly class ToolCaller
         public ?User $person,
         public ?Thread $thread,
         public ToolSource $source,
+        public ?string $callId = null,
     ) {}
 
     /**

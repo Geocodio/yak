@@ -6,6 +6,7 @@ use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
 use App\Enums\ToolSource;
 use App\Mcp\ToolCaller;
+use App\Mcp\ToolPending;
 use App\Mcp\YakToolCatalog;
 use App\Models\Thread;
 use Laravel\Mcp\Request;
@@ -27,10 +28,12 @@ class McpToolRouter implements YakToolRouter
             return $this->inner->handle($thread, $call);
         }
 
-        app()->instance(ToolCaller::class, new ToolCaller(app(ActiveRequester::class)->for($thread), $thread, ToolSource::Thread));
+        app()->instance(ToolCaller::class, new ToolCaller(app(ActiveRequester::class)->for($thread), $thread, ToolSource::Thread, $call->callId));
 
         try {
             $response = app()->call([$tool, 'handle'], ['request' => new Request($call->input)]);
+        } catch (ToolPending) {
+            return YakToolResult::pending();
         } finally {
             app()->forgetInstance(ToolCaller::class);
         }

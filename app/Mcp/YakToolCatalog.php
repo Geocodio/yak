@@ -36,6 +36,7 @@ use App\Mcp\Tools\SpawnThread;
 use App\Mcp\Tools\ThreadPullRequest;
 use App\Mcp\Tools\ThreadStatus;
 use App\Mcp\Tools\UpdateSteps;
+use App\Mcp\Tools\WaitForThread;
 use App\Mcp\Tools\YakTool;
 use App\Models\Thread;
 use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
@@ -58,7 +59,7 @@ class YakToolCatalog
         ThreadStatus::class, ThreadPullRequest::class, ListDecisions::class,
         AnswerQuestion::class, ApprovePlan::class, InterruptThread::class, CloseThread::class, AnswerDecision::class, RequestAccess::class,
         RequestReview::class, FixCi::class, RequestPreview::class,
-        ListAutomations::class, AutomationRuns::class, RunAutomation::class,
+        ListAutomations::class, AutomationRuns::class, RunAutomation::class, WaitForThread::class,
     ];
 
     /** @var list<class-string<YakTool>>|null */
