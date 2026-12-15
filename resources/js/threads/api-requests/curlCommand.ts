@@ -48,7 +48,8 @@ function words(text: string): string[] {
 }
 
 const flagsWithValue = new Set(['-o', '--output', '-A', '--user-agent', '-e', '--referer', '-m', '--max-time', '--connect-timeout', '-b', '--cookie', '-c', '--cookie-jar', '-w', '--write-out', '--proxy', '-x', '--retry', '-F', '--form', '--cacert', '--cert', '--key']);
-const dataFlags = new Set(['-d', '--data', '--data-raw', '--data-binary', '--data-ascii']);
+const dataFlags = new Set(['-d', '--data', '--data-raw', '--data-binary', '--data-ascii', '--data-urlencode']);
+const shortFlagsWithValue = new Set(['X', 'H', 'd', 'u', 'o', 'A', 'e', 'm', 'b', 'c', 'w', 'x', 'F']);
 
 /** A pasted curl command as a draft, and the host it named; null when the text is not a curl command. */
 export function parseCurl(text: string): { draft: ApiDraft; host: string | null } | null {
@@ -67,7 +68,10 @@ export function parseCurl(text: string): { draft: ApiDraft; host: string | null 
         let flag = tokens[index];
         let value: string | undefined;
 
-        if (flag.startsWith('--') && flag.includes('=')) {
+        if (/^-[A-Za-z]./.test(flag) && shortFlagsWithValue.has(flag[1])) {
+            value = flag.slice(2);
+            flag = flag.slice(0, 2);
+        } else if (flag.startsWith('--') && flag.includes('=')) {
             value = flag.slice(flag.indexOf('=') + 1);
             flag = flag.slice(0, flag.indexOf('='));
         }
@@ -85,8 +89,11 @@ export function parseCurl(text: string): { draft: ApiDraft; host: string | null 
             }
         } else if (dataFlags.has(flag)) {
             data.push(take());
+        } else if (flag === '--json') {
+            data.push(take());
+            headers.push({ name: 'Content-Type', value: 'application/json', isOn: true }, { name: 'Accept', value: 'application/json', isOn: true });
         } else if (flag === '-u' || flag === '--user') {
-            headers.push({ name: 'Authorization', value: `Basic ${btoa(take())}`, isOn: true });
+            headers.push({ name: 'Authorization', value: `Basic ${btoa(String.fromCharCode(...new TextEncoder().encode(take())))}`, isOn: true });
         } else if (flag === '--url') {
             url = take();
         } else if (flagsWithValue.has(flag)) {
@@ -128,10 +135,10 @@ export function curlFor(draft: ApiDraft, port: number, key: ApiTestKeyItem | nul
     const encode = (row: { name: string; value: string }) => `${encodeURIComponent(row.name)}=${encodeURIComponent(row.value)}`;
     const pairs = draft.parameters.filter((row) => row.isOn).map(encode);
     const url = quoted(`http://localhost:${port}${draft.path}${pairs.length > 0 ? `?${pairs.join('&')}` : ''}`);
-    const parts = ['curl'];
+    const parts = ['curl -g'];
 
     if (draft.method !== 'GET' || draft.body !== '') {
-        parts.push(`-X ${draft.method}`);
+        parts.push(`-X ${quoted(draft.method)}`);
     }
 
     let target = url;

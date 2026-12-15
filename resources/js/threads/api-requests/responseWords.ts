@@ -3,13 +3,17 @@ import type { ApiRequestItem, ApiResponseItem } from '../../types/api-requests.t
 export type ResponseContext = {
     threadFingerprint: string | null;
     isTurnRunning: boolean;
-    isThreadClosed?: boolean;
     isSandboxRemoved?: boolean;
     /** True when the body equals the one from before the code change. */
     isSameAsBefore?: boolean;
     /** The current time in milliseconds, to show how long a send has been going. */
     nowMs?: number;
 };
+
+/** Shown above the request when the thread is closed. */
+export const threadClosedWords = 'This thread is closed. You can read the responses, but not send.';
+
+const seconds = (count: number) => `${count} ${count === 1 ? 'second' : 'seconds'}`;
 
 /** The sentence under a response and whether the response is out of date. */
 export function stateWords(response: ApiResponseItem, request: ApiRequestItem, context: ResponseContext): { text: string; isStale: boolean } {
@@ -23,7 +27,7 @@ export function stateWords(response: ApiResponseItem, request: ApiRequestItem, c
         case 'sending': {
             const sentAtMs = response.sentAt === null ? Number.NaN : Date.parse(response.sentAt);
 
-            return plain(context.nowMs === undefined || Number.isNaN(sentAtMs) ? 'Sending' : `Sending, ${Math.max(0, Math.round((context.nowMs - sentAtMs) / 1000))} seconds`);
+            return plain(context.nowMs === undefined || Number.isNaN(sentAtMs) ? 'Sending' : `Sending, ${seconds(Math.max(0, Math.round((context.nowMs - sentAtMs) / 1000)))}`);
         }
         case 'canceled':
             return plain('Canceled.');
@@ -32,9 +36,7 @@ export function stateWords(response: ApiResponseItem, request: ApiRequestItem, c
                 return plain('Restoring starts with fresh data, so old ids may not work.');
             }
 
-            const isRead = (request.method || response.method).toUpperCase() === 'GET';
-
-            return plain(isRead ? 'No answer after 5 minutes.' : 'No answer after 5 minutes. The app may still have done the work.');
+            return plain(response.error ?? 'The request failed.');
         }
     }
 
@@ -65,7 +67,8 @@ export function sizeWords(bytes: number): string {
         return `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}`;
     }
 
-    return bytes < 1024 * 1024 ? `${trim(bytes / 1024)} KB` : `${trim(bytes / 1024 / 1024)} MB`;
+    // A value that rounds up to 1024 KB is already 1 MB.
+    return Number(trim(bytes / 1024)) < 1024 ? `${trim(bytes / 1024)} KB` : `${trim(bytes / 1024 / 1024)} MB`;
 }
 
 /** What a screen reader hears when a response arrives: "422, 84 milliseconds". */

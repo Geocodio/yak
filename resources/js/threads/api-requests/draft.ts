@@ -32,6 +32,24 @@ function normalized(draft: ApiDraft): unknown[] {
     return [draft.method, draft.path, rows(draft.parameters), rows(draft.headers), draft.body, draft.keyLabel];
 }
 
+const isRows = (value: unknown): boolean =>
+    Array.isArray(value) && value.every((row) => row !== null && typeof row === 'object' && typeof row.name === 'string' && typeof row.value === 'string' && typeof row.isOn === 'boolean');
+
+function isDraft(value: unknown): value is ApiDraft {
+    const draft = value as Record<string, unknown> | null;
+
+    return (
+        draft !== null &&
+        typeof draft === 'object' &&
+        typeof draft.method === 'string' &&
+        typeof draft.path === 'string' &&
+        typeof draft.body === 'string' &&
+        (draft.keyLabel === null || typeof draft.keyLabel === 'string') &&
+        isRows(draft.parameters) &&
+        isRows(draft.headers)
+    );
+}
+
 const storageKey = (threadId: number | string) => `yak.apiDrafts.${threadId}`;
 
 /** The drafts of this browser tab by request id; empty when storage is missing or holds something else. */
@@ -39,7 +57,11 @@ export function readDrafts(threadId: number | string): Record<string, ApiDraft> 
     try {
         const parsed: unknown = JSON.parse(window.sessionStorage.getItem(storageKey(threadId)) ?? '{}');
 
-        return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, ApiDraft>) : {};
+        if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            return {};
+        }
+
+        return Object.fromEntries(Object.entries(parsed).filter(([, draft]) => isDraft(draft)));
     } catch {
         return {};
     }

@@ -22,6 +22,7 @@ export function comparableBody(body: string, contentType: string | null): string
         return body;
     }
 
+    // ponytail: integer-like keys reorder and integers above 2^53 lose precision through JSON.parse; a lossless printer if that matters.
     try {
         return JSON.stringify(JSON.parse(body), null, 2);
     } catch {

@@ -42,12 +42,32 @@ test('data without a method means POST, -X wins, and every data flag is read', (
         assert.equal(parsed.draft.path, '/v2/parse');
     }
     assert.equal(parseCurl("curl -X PATCH -d 'a=1' /v2/parse").draft.method, 'PATCH');
-    assert.equal(parseCurl('curl -XDELETE /v2/parse').draft.method, 'GET');
+    assert.equal(parseCurl('curl -XDELETE /v2/parse').draft.method, 'DELETE');
 });
 
 test('-u becomes a basic authorization header', () => {
     const parsed = parseCurl('curl -u user:pass https://api.example.test/x');
     assert.deepEqual(parsed.draft.headers, [{ name: 'Authorization', value: `Basic ${Buffer.from('user:pass').toString('base64')}`, isOn: true }]);
+});
+
+test('glued short flags, --json and --data-urlencode never become the url', () => {
+    const parsed = parseCurl(`curl -XPOST -H'X-A: b' -d'a=1' /v2/parse`);
+    assert.equal(parsed.draft.method, 'POST');
+    assert.deepEqual(parsed.draft.headers, [{ name: 'X-A', value: 'b', isOn: true }]);
+    assert.equal(parsed.draft.body, 'a=1');
+    const json = parseCurl(`curl --json '{"a":1}' /v2/parse`);
+    assert.equal(json.draft.path, '/v2/parse');
+    assert.equal(json.draft.method, 'POST');
+    assert.equal(json.draft.body, '{"a":1}');
+    assert.deepEqual(json.draft.headers.map((row) => row.name), ['Content-Type', 'Accept']);
+    const encoded = parseCurl(`curl --data-urlencode 'q=a b' /v2/parse`);
+    assert.equal(encoded.draft.path, '/v2/parse');
+    assert.equal(encoded.draft.body, 'q=a b');
+});
+
+test('-u with non-Latin1 text does not throw', () => {
+    const parsed = parseCurl('curl -u "user:pässwörd€" /x');
+    assert.equal(parsed.draft.headers[0].value, `Basic ${Buffer.from('user:pässwörd€').toString('base64')}`);
 });
 
 const draft = { method: 'POST', path: '/v2/geocode', parameters: [{ name: 'q', value: "it's", isOn: true }, { name: 'off', value: '1', isOn: false }], headers: [{ name: 'Content-Type', value: 'application/json', isOn: true }], body: `{"a":"it's"}`, keyLabel: 'test' };
@@ -67,4 +87,11 @@ test('curlFor uses $API_KEY and never a key value', () => {
     assert.match(run({ label: 'test', placement: 'query', name: 'api_key' }, []), /\/v2\/geocode\?api_key=SECRET/);
     assert.match(curlFor(draft, 3000, { label: 'test', placement: 'bearer', name: null }), /\$API_KEY/);
     assert.doesNotMatch(run(null), /SECRET/);
+});
+
+test('curlFor quotes the method and turns globbing off', () => {
+    const command = curlFor({ ...draft, method: "PO'ST", path: '/v2/a[1]{2}' }, 3000, null);
+    assert.match(command, /^curl -g /);
+    const printed = execFileSync('sh', ['-c', command.replace(/^curl/, "printf '%s\\n'")]).toString().split('\n');
+    assert.equal(printed[printed.indexOf('-X') + 1], "PO'ST");
 });

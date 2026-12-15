@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { announce, sizeWords, stateWords } from './responseWords.ts';
+import { announce, sizeWords, stateWords, threadClosedWords } from './responseWords.ts';
 
 const answered = { state: 'answered', method: 'GET', status: 200, durationMs: 84, codeFingerprint: 'a', isBodyCut: false, bodyBytes: 10, cutBytes: 0, sentAt: null };
 const request = { method: 'GET' };
@@ -10,13 +10,15 @@ const words = (response, requestOverride = request, contextOverride = {}) => sta
 test('the waiting and failure sentences', () => {
     assert.equal(words({ state: 'waiting' }).text, 'Waking your preview. Your request is sent when the app answers.');
     assert.equal(words({ state: 'queued' }).text, 'Waiting for a free sandbox.');
-    assert.equal(words({ state: 'failed', status: null }).text, 'No answer after 5 minutes.');
-    assert.equal(words({ state: 'failed', status: null, method: 'POST' }, { method: 'POST' }).text, 'No answer after 5 minutes. The app may still have done the work.');
+    assert.equal(words({ state: 'failed', status: null, error: 'No answer after 100 seconds.' }).text, 'No answer after 100 seconds.');
+    assert.equal(words({ state: 'failed', status: null, error: null }).text, 'The request failed.');
+    assert.equal(threadClosedWords, 'This thread is closed. You can read the responses, but not send.');
     assert.equal(words({ state: 'failed', status: null }, request, { isSandboxRemoved: true }).text, 'Restoring starts with fresh data, so old ids may not work.');
 });
 
 test('sending shows the elapsed time', () => {
     assert.equal(words({ state: 'sending', sentAt: '2026-12-14T10:00:00Z' }, request, { nowMs: Date.parse('2026-12-14T10:00:12Z') }).text, 'Sending, 12 seconds');
+    assert.equal(words({ state: 'sending', sentAt: '2026-12-14T10:00:00Z' }, request, { nowMs: Date.parse('2026-12-14T10:00:01Z') }).text, 'Sending, 1 second');
 });
 
 test('the code fingerprint sentences', () => {
@@ -40,5 +42,6 @@ test('sizes and the announcement', () => {
     assert.equal(sizeWords(512), '512 bytes');
     assert.equal(sizeWords(2048), '2 KB');
     assert.equal(sizeWords(1048576), '1 MB');
+    assert.equal(sizeWords(1048575), '1 MB');
     assert.equal(announce({ status: 422, durationMs: 84 }), '422, 84 milliseconds');
 });

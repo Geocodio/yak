@@ -39,6 +39,8 @@ test('drafts are read and written through sessionStorage, and a throwing storage
     assert.deepEqual(readDrafts(8), {});
     store.set('yak.apiDrafts.9', 'not json');
     assert.deepEqual(readDrafts(9), {});
+    store.set('yak.apiDrafts.10', JSON.stringify({ good: draftOf(sent), bad: { ...draftOf(sent), parameters: [{ name: 'q' }] }, worse: 5, noBody: { method: 'GET', path: '/', parameters: [], headers: [] } }));
+    assert.deepEqual(readDrafts(10), { good: draftOf(sent) });
     globalThis.window = {
         sessionStorage: {
             getItem: () => {
