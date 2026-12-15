@@ -256,11 +256,16 @@
             ]
         },
         "defaultRepo": "acme/app",
-        "myPullRequests": [],
+        "myPullRequests": {
+            "state": "loading",
+            "data": null,
+            "updatedAt": null,
+            "error": null
+        },
         "follows": null
     },
     "url": "/threads/new",
-    "version": "4f4feb9839ffd81ba90e1b8c1c8ed1de",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",

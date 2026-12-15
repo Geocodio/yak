@@ -18,7 +18,7 @@ class NewThreadController extends Controller
     {
         return Inertia::render('Threads/New', [
             ...NewThreadData::for($request->user()),
-            'myPullRequests' => fn (): ?array => $request->user() === null ? [] : $work->rememberedMine($request->user()),
+            'myPullRequests' => fn (): array => $work->readMine($request->user() ?? abort(403)),
             'follows' => $this->follows($request),
             'emailToYakAddress' => app(ChannelRegistry::class)->for('email')?->enabled() === true
                 ? (string) config('yak.channels.email.inbound_address')

@@ -1,11 +1,14 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { Button, cn } from '@geocodio/console-ui';
-import { GitPullRequest, GitPullRequestDraft, Unplug } from 'lucide-react';
+import { GitPullRequest, GitPullRequestDraft, RefreshCw, Unplug, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { fetchJsonWithRetry } from '@/lib/fetchJsonWithRetry';
-import { myPullRequests, show } from '@/routes/threads';
+import { useLiveProps } from '@/components/async/useLiveProps';
+import { formatAgo } from '@/lib/format';
+import { myPullRequests as myPullRequestsRoute, show } from '@/routes/threads';
 import { ownPullRequestLine, workOfPullRequest } from '@/threads/existingWork';
+import type { Fetched } from '@/types/async';
 import type { OpenPullRequest, PickedWork } from '@/types/existing-work';
+import type { PageProps } from '@/types/shared';
 
 const CARD = 'overflow-hidden rounded-xl border border-hair bg-panel';
 
@@ -51,14 +54,17 @@ function NoAnswer({ onRetry }: { onRetry: () => void }) {
 }
 
 /**
- * The viewer's open pull requests, last on the start screen. The page brings what GitHub answered last time
- * (`remembered`), so the list is there from the first frame and only its rows change when GitHub answers again.
- * Placeholders show when there is no such answer yet, and the section leaves when there is nothing to list.
+ * The viewer's open pull requests, last on the start screen. The page brings what a job read from GitHub last time
+ * (`fetched`), so the list is there from the first frame and only its rows change when the job reads again; the page
+ * reloads the prop when the job is done. Placeholders show while nothing is read yet, and the section leaves when there
+ * is nothing to list.
  */
-export function MyPullRequests({ remembered, onContinue }: { remembered: OpenPullRequest[] | null; onContinue: (work: PickedWork) => void }) {
+export function MyPullRequests({ fetched, onContinue }: { fetched: Fetched<OpenPullRequest[]>; onContinue: (work: PickedWork) => void }) {
+    const remembered = fetched.data;
+    const userId = usePage<PageProps>().props.auth.user?.id;
     const [pullRequests, setPullRequests] = useState(remembered);
-    const [attempt, setAttempt] = useState(0);
-    const [hasFailed, setHasFailed] = useState(false);
+    const [isRetrying, setIsRetrying] = useState(false);
+    const hasFailed = fetched.state === 'unreachable' && fetched.data === null && !isRetrying;
     const [isEntering, setIsEntering] = useState(false);
     const [isLeaving, setIsLeaving] = useState(false);
     const sectionRef = useRef<HTMLElement>(null);
@@ -87,32 +93,31 @@ export function MyPullRequests({ remembered, onContinue }: { remembered: OpenPul
         }
     };
 
+    useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: ['myPullRequests'], isWaiting: fetched.state !== 'ready' || isRetrying });
+
     useEffect(() => {
-        const controller = new AbortController();
-        fetchJsonWithRetry<{ pullRequests: OpenPullRequest[] }>(myPullRequests.url(), { signal: controller.signal, retryDelaysMs: [] })
-            .then((answer) => {
-                waiting.current = answer.pullRequests;
+        setIsRetrying(false);
 
-                if ((shown.current?.length ?? 0) === 0) {
-                    showAnswer(answer.pullRequests);
-                } else {
-                    showWaitingAnswer(document.activeElement);
-                }
-            })
-            .catch(() => {
-                if (!controller.signal.aborted) {
-                    setHasFailed(true);
-                }
-            });
+        if (fetched.data === null) {
+            return;
+        }
 
-        return () => controller.abort();
-    }, [attempt]);
+        waiting.current = fetched.data;
+
+        if ((shown.current?.length ?? 0) === 0) {
+            showAnswer(fetched.data);
+        } else {
+            showWaitingAnswer(document.activeElement);
+        }
+        // Only a new answer from the page matters.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [fetched.data]);
 
     const retry = () => {
         // The button goes away, so the focus stays with its section.
         sectionRef.current?.focus();
-        setHasFailed(false);
-        setAttempt((current) => current + 1);
+        setIsRetrying(true);
+        void fetch(myPullRequestsRoute.url({ query: { retry: 1 } }), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
     };
 
     if (pullRequests?.length === 0) {
@@ -134,7 +139,22 @@ export function MyPullRequests({ remembered, onContinue }: { remembered: OpenPul
             onAnimationEnd={(event) => event.target === event.currentTarget && setPullRequests([])}
             data-testid="my-pull-requests"
         >
-            <h2 id="my-pull-requests-title" className="start-glow mb-2 text-[13px] font-semibold text-muted">Or continue one of your pull requests</h2>
+            <div className="mb-2 flex items-center gap-2">
+                <h2 id="my-pull-requests-title" className="start-glow flex-1 text-[13px] font-semibold text-muted">Or continue one of your pull requests</h2>
+                {fetched.state === 'refreshing' && fetched.updatedAt !== null && (
+                    <span role="status" className="flex items-center gap-1.5 text-[12px] text-faint" data-testid="my-pull-requests-refreshing">
+                        <RefreshCw size={12} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                        {formatAgo(fetched.updatedAt)}
+                    </span>
+                )}
+            </div>
+            {fetched.state === 'unreachable' && fetched.data !== null && (
+                <div role="status" className="mb-2 flex items-center gap-2 rounded-card border border-hair bg-warn-soft px-3.5 py-2 text-[12.5px] text-warn" data-testid="my-pull-requests-stale">
+                    <WifiOff size={13} className="shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 flex-1">Could not reach GitHub.{fetched.updatedAt !== null && ` List from ${formatAgo(fetched.updatedAt)}.`}</span>
+                    <Button onClick={retry}>Retry</Button>
+                </div>
+            )}
             {pullRequests === null ? (
                 hasFailed ? <NoAnswer onRetry={retry} /> : <PlaceholderRows />
             ) : (

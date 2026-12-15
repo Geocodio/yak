@@ -2,10 +2,12 @@
 
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskMode;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteRead;
 use App\Support\Docs;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
@@ -20,7 +22,7 @@ beforeEach(function () {
     $this->actingAs($this->user);
 
     // Prevent external API calls during tests.
-    Cache::put('github-installation-repos', [], 300);
+    RemoteRead::put('github-installation-repos:12345', [], 300);
     Cache::put('sentry-projects', [], 300);
 });
 
@@ -384,7 +386,7 @@ test('delete allowed with zero tasks', function () {
 test('github search returns the json shape and hides already-added repos', function () {
     config(['yak.channels.github.installation_id' => 12345]);
     Repository::factory()->create(['slug' => 'acme/already-added']);
-    Cache::put('github-installation-repos', [
+    RemoteRead::put('github-installation-repos:12345', [
         [
             'full_name' => 'acme/already-added',
             'name' => 'already-added',
@@ -403,7 +405,7 @@ test('github search returns the json shape and hides already-added repos', funct
             'private' => false,
             'language' => 'PHP',
         ],
-    ], 300);
+    ]);
 
     $response = $this->getJson(route('repos.github-search'))
         ->assertOk()
@@ -424,7 +426,7 @@ test('github search reports an unconfigured installation instead of an empty lis
 
 test('github search reports an unreachable GitHub instead of an empty list', function () {
     config(['yak.channels.github.installation_id' => 12345]);
-    Cache::forget('github-installation-repos');
+    RemoteRead::forget('github-installation-repos:12345');
 
     $this->mock(AppService::class)
         ->shouldReceive('listInstallationRepositories')
@@ -432,6 +434,8 @@ test('github search reports an unreachable GitHub instead of an empty list', fun
 
     // An outage must not look identical to "nothing matched" -- that sends
     // people looking for a repository they think was never added.
+    $this->getJson(route('repos.github-search'))->assertOk()->assertJsonPath('state', 'loading');
+    Queue::pushed(RefreshRemoteReadJob::class)->first()->handle();
     $this->getJson(route('repos.github-search'))
         ->assertOk()
         ->assertJsonPath('repos', [])
@@ -440,14 +444,14 @@ test('github search reports an unreachable GitHub instead of an empty list', fun
 
 test('github search returns a null error when it succeeds', function () {
     config(['yak.channels.github.installation_id' => 12345]);
-    Cache::put('github-installation-repos', [
+    RemoteRead::put('github-installation-repos:12345', [
         [
             'full_name' => 'acme/website',
             'name' => 'website',
             'default_branch' => 'main',
             'clone_url' => 'https://github.com/acme/website.git',
         ],
-    ], 300);
+    ]);
 
     $this->getJson(route('repos.github-search'))
         ->assertOk()
@@ -456,7 +460,7 @@ test('github search returns a null error when it succeeds', function () {
 
 test('github search filters results by query', function () {
     config(['yak.channels.github.installation_id' => 12345]);
-    Cache::put('github-installation-repos', [
+    RemoteRead::put('github-installation-repos:12345', [
         [
             'full_name' => 'acme/website',
             'name' => 'website',
@@ -471,7 +475,7 @@ test('github search filters results by query', function () {
             'clone_url' => 'https://github.com/acme/api-server.git',
             'pushed_at' => null,
         ],
-    ], 300);
+    ]);
 
     $response = $this->getJson(route('repos.github-search', ['q' => 'web']))->assertOk();
 
@@ -487,7 +491,7 @@ test('a repo already tracked under an old slug is not offered again after a gith
         'github_full_name' => 'acme/infrastructure',
     ]);
 
-    Cache::put('github-installation-repos', [
+    RemoteRead::put('github-installation-repos:12345', [
         [
             'id' => 555,
             'full_name' => 'acme/infrastructure',
@@ -497,7 +501,7 @@ test('a repo already tracked under an old slug is not offered again after a gith
             'clone_url' => 'https://github.com/acme/infrastructure.git',
             'pushed_at' => '2026-04-10T12:00:00Z',
         ],
-    ], 300);
+    ]);
 
     $response = $this->getJson(route('repos.github-search'))->assertOk();
 

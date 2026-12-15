@@ -89,3 +89,9 @@ Contract fixtures: `thread-star`, `thread-close`, `thread-deleted` and `search`.
 #### Research report (2026-12-03)
 
 New field on thread show, so the protocol stays 1: `researchReport`, null or the newest research report of the thread (`title`, `summary`, `readingTime`, `figures`, `url`, `writtenAt`, `runId`, `afterSequence`).
+
+#### Reads that answer from a background job (2026-12-15)
+
+New fields, so the protocol stays 1. `GET threads/new/repository-access` and `GET threads/new/existing-work` no longer wait on GitHub: they answer at once from what a background job read last, and add `state` (`loading`, `ready`, `refreshing` or `unreachable`). The fields they had stay where they were.
+
+While `state` is `loading`, repository access answers `allowed: false` with a reason that says Yak is still checking, and the existing-work list is empty; ask again in a moment. `existing-work` also carries `data` (the list), `updatedAt` and `error`, and still answers 503 with `error: github_unavailable` when GitHub could not be reached and nothing was read before.

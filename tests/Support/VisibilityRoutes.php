@@ -98,6 +98,7 @@ class VisibilityRoutes
         'threads.agents.stop-all' => ['POST', '/threads/{thread}/agents/stop'],
         'threads.agents.messages.store' => ['POST', '/threads/{thread}/agents/{agent}/messages', ['message' => 'Look at the config too.']],
         'threads.retry' => ['POST', '/threads/{thread}/retry'],
+        'threads.continue-work.retry' => ['POST', '/threads/{thread}/continue-work/retry', [], 409],
         'threads.run-next' => ['POST', '/threads/{thread}/run-next'],
         'threads.rerun' => ['POST', '/threads/{child}/rerun'],
         'threads.ci.rerun' => ['POST', '/threads/{thread}/ci/rerun'],

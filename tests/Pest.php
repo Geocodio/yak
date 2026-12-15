@@ -3,10 +3,12 @@
 use App\Channels\Slack\SenderPolicy;
 use App\DataTransferObjects\ConfigFile;
 use App\DataTransferObjects\ConfigSnapshot;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
 use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\PreviewAccess;
+use App\Services\Remote\RemoteAudience;
 use App\Services\RepositoryConfig;
 use App\Services\RepositoryConfigParser;
 use App\Services\Threads\Contracts\BrokerStreams;
@@ -14,12 +16,14 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\FakeBrokerStreams;
 use App\Services\Threads\FakeSandboxManager;
+use App\Services\Threads\Repos\RepositoryAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\ParallelTesting;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Pest\Browser\Api\AwaitableWebpage;
@@ -568,6 +572,29 @@ function previewCookie(string $host, ?int $userId = null): string
 function parallelToken(): string
 {
     return (string) (ParallelTesting::token() ?: '0');
+}
+
+/**
+ * Runs the outside reads that a `Queue::fake()` caught, as a queue worker would.
+ */
+function runRemoteReads(): void
+{
+    foreach (Queue::pushed(RefreshRemoteReadJob::class) as $job) {
+        $job->handle();
+    }
+}
+
+/**
+ * Reads whether Yak can reach each repository, so a start with them as extras finds the answer ready.
+ * Call it after faking GitHub.
+ */
+function warmRepositoryAccess(User $user, string ...$slugs): void
+{
+    foreach ($slugs as $slug) {
+        app(RepositoryAccess::class)->lookup($slug, RemoteAudience::forUser($user));
+    }
+
+    runRemoteReads();
 }
 
 pest()->group('browser')->in('Browser');
