@@ -37,7 +37,7 @@ final class OperationsPanelData
                 'observations' => Observation::query()->count(),
             ],
             'deploymentsRunning' => BranchDeployment::query()->where('status', DeploymentStatus::Running->value)->count(),
-            'prReviewsOpen' => PrReview::query()->whereNull('dismissed_at')->count(),
+            'prReviewsOpen' => PrReview::query()->whereNull('dismissed_at')->whereNull('pr_closed_at')->count(),
             'observationsNew' => Observation::query()->where('created_at', '>=', now()->subDay())->count(),
         ];
     }
