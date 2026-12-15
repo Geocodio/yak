@@ -563,7 +563,6 @@ it('reads a 5 MB file of maps within a memory bound', function () {
 
     $answer = ($this->endpoints)();
     $peak = memory_get_peak_usage(true) - $baseline;
-    fwrite(STDERR, "\nOPENAPI_PEAK_MB size=" . round($size / 1048576, 2) . ' peak=' . round($peak / 1048576) . "\n");
 
     expect($size)->toBeGreaterThan(4 * 1024 * 1024)->and($answer['state'])->toBe('ready')->and($peak)->toBeLessThan(300 * 1024 * 1024);
 });
@@ -632,7 +631,6 @@ it('cuts an operation with very many parameters that share a big enum', function
 
     $answer = ($this->endpoints)();
     $growth = memory_get_peak_usage(true) - $baseline;
-    fwrite(STDERR, "\nOPENAPI_GROWTH_MB " . round($growth / 1048576) . "\n");
     $endpoint = $answer['endpoints'][0];
     $options = array_sum(array_map(fn (array $parameter): int => count($parameter['options']), $endpoint['parameters']));
 

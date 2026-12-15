@@ -18,16 +18,24 @@ final class TimeLimit
     /** The exit code of the wrapper when `timeout` stopped the command at or after its limit. */
     public const TIMED_OUT = 198;
 
-    /** Arguments: seconds, then the command. 124 and 137 count as the limit only when the time has passed. */
+    /** Arguments: seconds, then the command. 124 and 137 count as the limit only when the time has passed, measured in microseconds with `$EPOCHREALTIME` (bash 5, either decimal separator) and in whole seconds of `$SECONDS` without it. */
     public const SCRIPT = <<<'BASH'
 seconds=$1
 shift
 command -v timeout >/dev/null 2>&1 || exec "$@"
 started=$SECONDS
+started_us=${EPOCHREALTIME//[.,]/}
 timeout --kill-after=3 "$seconds" "$@"
 code=$?
-if { [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; } && [ $((SECONDS - started)) -ge "$seconds" ]; then
-  exit 198
+if [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; then
+  if [ -n "$started_us" ]; then
+    elapsed_us=$((${EPOCHREALTIME//[.,]/} - started_us))
+  else
+    elapsed_us=$(((SECONDS - started) * 1000000))
+  fi
+  if [ "$elapsed_us" -ge $((seconds * 1000000)) ]; then
+    exit 198
+  fi
 fi
 exit "$code"
 BASH;

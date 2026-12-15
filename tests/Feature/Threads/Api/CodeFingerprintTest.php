@@ -423,6 +423,21 @@ it('ends with 198 only when timeout stopped the command at its limit', function 
     expect($result->exitCode())->toBe($expected);
 })->with([[124, 0, 124], [124, 1, 198], [137, 2, 198], [3, 2, 3]]);
 
+it('never reports a timeout for a command that stops at once, however the clock ticks', function () {
+    if (trim(Process::run(['bash', '-c', 'echo "${EPOCHREALTIME}"'])->output()) === '') {
+        $this->markTestSkipped('This bash has no EPOCHREALTIME, so only whole seconds can be compared here.');
+    }
+
+    $bin = "{$this->tempDir}/bin";
+    mkdir($bin);
+    file_put_contents("{$bin}/timeout", "#!/bin/sh\nexit 124\n");
+    chmod("{$bin}/timeout", 0755);
+
+    foreach (range(1, 20) as $run) {
+        expect(Process::env(['PATH' => "{$bin}:" . getenv('PATH')])->run(TimeLimit::command(1, ['true']))->exitCode())->toBe(124);
+    }
+});
+
 it('ends a slow git at the limit inside the sandbox and leaves no directory and no process', function () {
     if (trim(Process::run(['bash', '-c', 'command -v timeout'])->output()) === '') {
         $this->markTestSkipped('GNU timeout is not installed here, so the limit inside the sandbox cannot run.');
