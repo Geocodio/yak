@@ -4,7 +4,6 @@ namespace App\Services\Tasks;
 
 use App\Actions\DispatchRepositorySetupTask;
 use App\Channels\GitHub\AppService as GitHubAppService;
-use App\Channels\Linear\NotificationDriver as LinearNotificationDriver;
 use App\Console\Commands\TimeoutAwaitingCiCommand;
 use App\DataTransferObjects\TaskActionOutcome;
 use App\DataTransferObjects\TaskStop;
@@ -36,6 +35,7 @@ use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\Devices\ShortLockWait;
 use App\Services\IncusSandboxManager;
+use App\Services\Linear\LinearIssueSync;
 use App\Services\TaskLogger;
 use App\Services\Threads\ThreadAgents;
 use App\Services\Threads\ThreadFactory;
@@ -236,16 +236,7 @@ class TaskActions
             );
         }
 
-        if ($task->source === 'linear') {
-            $linear = app(LinearNotificationDriver::class);
-            $cancelledStateId = (string) config('yak.channels.linear.cancelled_state_id');
-
-            if ($cancelledStateId !== '') {
-                $linear->setIssueState($task, $cancelledStateId);
-            }
-
-            $linear->syncSessionPlan($task);
-        }
+        app(LinearIssueSync::class)->cancelled($task);
 
         return new TaskActionOutcome('cancelled', 'Task cancelled.');
     }

@@ -560,6 +560,7 @@ test('cancel moves a Linear issue to the cancelled state once', function () {
         'external_id' => 'LIN-9',
         'linear_agent_session_id' => 'session-cancel',
     ]);
+    linkLinearIssue($task);
 
     $this->post(route('threads.cancel', $task->thread));
 

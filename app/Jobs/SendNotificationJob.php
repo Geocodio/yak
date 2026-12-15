@@ -118,7 +118,13 @@ class SendNotificationJob implements ShouldQueue
             $directMessage = $this->stop !== null ? StopMessage::forDirectMessage($this->task, $this->stop) : PublicRepoSentence::appendTo($personalizedMessage, $this->sentenceFor(true));
 
             if (count($linearIssues) > 0) {
-                app(LinearIssueSync::class)->notify($this->task, $this->type, $this->stop !== null ? StopMessage::forSourceChannel($this->task, $this->stop) : PublicRepoSentence::appendTo($personalizedMessage, $this->sentenceFor(false)));
+                $linearMessage = $this->stop !== null ? StopMessage::forSourceChannel($this->task, $this->stop) : PublicRepoSentence::appendTo($personalizedMessage, $this->sentenceFor(false));
+
+                Telemetry::time('notification.sent', fn () => app(LinearIssueSync::class)->notify($this->task, $this->type, $linearMessage), [
+                    'type' => $this->type->value,
+                    'channel' => 'linear',
+                    'length' => mb_strlen($linearMessage),
+                ], task: $this->task);
             }
 
             if ($driver !== null) {

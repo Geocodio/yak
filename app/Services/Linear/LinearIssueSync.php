@@ -49,42 +49,38 @@ class LinearIssueSync
                 $row->update(['attachment_id' => $attachmentId]);
             }
 
-            $this->refresh($row);
+            $isReadable = $row->state_type !== null || $this->refresh($row);
 
-            $isUnreadable = $row->origin !== 'started_thread' && $row->state_type === null;
-
-            if ($isUnreadable || $this->check->looksOff($row, $thread)) {
+            if ((! $isReadable && $row->origin !== 'started_thread') || $this->check->looksOff($row, $thread)) {
                 $row->update(['check_state' => 'asking']);
 
                 return;
             }
 
-            $this->assignWhenEmpty($row, $thread);
+            $this->bringCurrent($row, $thread);
         });
     }
 
     /**
-     * Brings a ticket whose hold was released to where the family's work is: in review while a pull request is open,
-     * else started once the thread has begun work.
+     * Brings a ticket whose hold was released to where the family's work is.
      */
     public function catchUp(ThreadLinearIssue $row): void
     {
-        $this->each([$row], function (ThreadLinearIssue $row): void {
-            $thread = $row->thread;
-            $hasOpenPullRequest = ThreadRepository::query()
-                ->whereIn('thread_id', $this->familyIds($thread))
-                ->where('role', '!=', 'context')
-                ->where('pull_request_state', 'open')
-                ->exists();
+        $this->each([$row], fn (ThreadLinearIssue $row) => $this->bringCurrent($row, $row->thread));
+    }
 
-            if ($hasOpenPullRequest) {
-                $this->moveState($row, 'review');
-            } elseif ($thread->hasStartedWork()) {
-                $this->moveState($row, 'started');
-            }
+    /**
+     * In review while a pull request is open, else started once the thread has begun work; then the assignee.
+     */
+    private function bringCurrent(ThreadLinearIssue $row, Thread $thread): void
+    {
+        if ($this->hasOpenPullRequest($thread)) {
+            $this->moveState($row, 'review');
+        } elseif ($thread->hasStartedWork()) {
+            $this->moveState($row, 'started');
+        }
 
-            $this->assignWhenEmpty($row, $thread);
-        });
+        $this->assignWhenEmpty($row, $thread);
     }
 
     public function workStarted(YakTask $task): void
@@ -128,9 +124,15 @@ class LinearIssueSync
     public function notify(YakTask $task, NotificationType $type, string $message): void
     {
         $isPrivate = $this->isPrivate($task);
+        $isProgress = $this->driver->activityTypeFor($type) === 'thought';
+        $opensSession = $type !== NotificationType::Acknowledgment;
 
-        $this->each($this->issues->forTask($task), function (ThreadLinearIssue $row) use ($task, $type, $message, $isPrivate): void {
-            $sessionId = $isPrivate ? null : $this->sessionFor($row);
+        $this->each($this->issues->forTask($task), function (ThreadLinearIssue $row) use ($task, $type, $message, $isPrivate, $isProgress, $opensSession): void {
+            if ($isProgress) {
+                $this->startWhenNotStarted($row);
+            }
+
+            $sessionId = $isPrivate ? null : $this->sessionFor($row, $opensSession);
 
             if ($sessionId !== null) {
                 $this->driver->sendToSession($sessionId, $task, $type, $message);
@@ -138,8 +140,30 @@ class LinearIssueSync
 
             $doneStateId = (string) config('yak.channels.linear.done_state_id');
 
-            if ($type === NotificationType::Result && $task->pr_url === null && $row->origin === 'started_thread' && $doneStateId !== '' && ! $this->isHeld($row)) {
-                $this->client->setState($row->linear_issue_id, $doneStateId);
+            if ($type === NotificationType::Result && $task->pr_url === null && $row->origin === 'started_thread' && $doneStateId !== '' && ! $this->isHeld($row) && ! $this->hasOpenPullRequest($row->thread)) {
+                $this->setState($row, $doneStateId, 'completed');
+            }
+        });
+    }
+
+    /**
+     * A task was cancelled: a ticket that started the thread moves to the configured cancelled state, and its session
+     * plan shows where the work stopped.
+     */
+    public function cancelled(YakTask $task): void
+    {
+        $cancelledStateId = (string) config('yak.channels.linear.cancelled_state_id');
+        $isPrivate = $this->isPrivate($task);
+
+        $rows = $this->issues->forTask($task)->where('origin', 'started_thread');
+
+        $this->each($rows, function (ThreadLinearIssue $row) use ($task, $cancelledStateId, $isPrivate): void {
+            if ($cancelledStateId !== '' && ! $this->isHeld($row)) {
+                $this->setState($row, $cancelledStateId, 'canceled');
+            }
+
+            if (! $isPrivate && $row->agent_session_id !== null) {
+                $this->driver->syncSessionPlan($task, null, $row->agent_session_id);
             }
         });
     }
@@ -200,11 +224,11 @@ class LinearIssueSync
     }
 
     /**
-     * The ticket's agent session, opened on first use. Null when Linear refuses to open one.
+     * The ticket's agent session, opened on first use when $mayOpen. Null when Linear refuses to open one.
      */
-    private function sessionFor(ThreadLinearIssue $row): ?string
+    private function sessionFor(ThreadLinearIssue $row, bool $mayOpen = true): ?string
     {
-        if ($row->agent_session_id === null) {
+        if ($row->agent_session_id === null && $mayOpen) {
             $row->update(['agent_session_id' => $this->client->openAgentSession($row->linear_issue_id)]);
         }
 
@@ -212,18 +236,20 @@ class LinearIssueSync
     }
 
     /**
-     * Webhook rows carry no state until the ticket is read.
+     * Webhook rows carry no state until the ticket is read. Returns false when Linear could not be read.
      */
-    private function refresh(ThreadLinearIssue $row): void
+    private function refresh(ThreadLinearIssue $row): bool
     {
-        if ($row->state_type !== null) {
-            return;
+        try {
+            $snapshot = $this->client->find($row->linear_issue_id);
+        } catch (\Throwable $exception) {
+            Log::warning('LinearIssueSync: could not read a Linear ticket', ['linear_issue_id' => $row->linear_issue_id, 'error' => $exception->getMessage()]);
+
+            return false;
         }
 
-        $snapshot = $this->client->find($row->linear_issue_id);
-
         if ($snapshot === null) {
-            return;
+            return false;
         }
 
         $row->update([
@@ -235,6 +261,43 @@ class LinearIssueSync
             'assignee_email' => $snapshot->assigneeEmail,
             'refreshed_at' => now(),
         ]);
+
+        return true;
+    }
+
+    /**
+     * A ticket that is not started yet moves to its team's started state before progress is posted.
+     */
+    private function startWhenNotStarted(ThreadLinearIssue $row): void
+    {
+        if ($row->state_type === null) {
+            $this->refresh($row);
+        }
+
+        if ($row->state_type === null || in_array($row->state_type, ['backlog', 'unstarted', 'triage'], true)) {
+            $this->moveState($row, 'started');
+        }
+    }
+
+    private function hasOpenPullRequest(Thread $thread): bool
+    {
+        return ThreadRepository::query()
+            ->whereIn('thread_id', $this->familyIds($thread))
+            ->where('role', '!=', 'context')
+            ->where('pull_request_state', 'open')
+            ->exists();
+    }
+
+    /**
+     * Moves the ticket and keeps the cached state in step, so later checks see where it is.
+     *
+     * @param  'started'|'completed'|'canceled'  $stateType
+     */
+    private function setState(ThreadLinearIssue $row, string $stateId, string $stateType): void
+    {
+        if ($this->client->setState($row->linear_issue_id, $stateId)) {
+            $row->update(['state_type' => $stateType, 'state_name' => null]);
+        }
     }
 
     private function assignWhenEmpty(ThreadLinearIssue $row, Thread $thread): void
@@ -258,7 +321,7 @@ class LinearIssueSync
         $stateId = $this->isHeld($row) ? null : $this->stateIdFor($row, $kind);
 
         if ($stateId !== null && $stateId !== '') {
-            $this->client->setState($row->linear_issue_id, $stateId);
+            $this->setState($row, $stateId, $kind === 'done' ? 'completed' : 'started');
         }
     }
 

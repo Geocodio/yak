@@ -5,6 +5,7 @@ use App\Models\LinearOauthConnection;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Models\ThreadParticipant;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Linear\LinearIssueCheck;
@@ -24,6 +25,7 @@ function fakeLinearForSync(): void
                 ['id' => 'state-review', 'name' => 'In Review', 'type' => 'started', 'position' => 2],
                 ['id' => 'state-done', 'name' => 'Done', 'type' => 'completed', 'position' => 3],
             ]]]]]]),
+            str_contains($query, 'issue(id: $id)') && config('yak.test_issue_missing', false) => Http::response(['data' => ['issue' => null]]),
             str_contains($query, 'issue(id: $id)') => Http::response(['data' => ['issue' => ['id' => 'issue-a', 'identifier' => 'ENG-1', 'title' => 'Old', 'url' => 'https://linear.app/t/issue/ENG-1', 'team' => ['id' => 'team-1'], 'state' => ['name' => 'Done', 'type' => 'completed'], 'assignee' => null]]]),
             str_contains($query, 'users(filter') => Http::response(['data' => ['users' => ['nodes' => [['id' => 'linear-user-1']]]]]),
             str_contains($query, 'agentSessionCreateOnIssue') => Http::response(['data' => ['agentSessionCreateOnIssue' => ['success' => true, 'agentSession' => ['id' => 'opened-session']]]]),
@@ -205,4 +207,92 @@ it('posts no activity text when the thread is hidden by the visibility scope', f
     app(LinearIssueSync::class)->notify($task->fresh(), NotificationType::Progress, 'Secret progress.');
 
     Http::assertNotSent(fn (Request $request): bool => str_contains($request['query'] ?? '', 'agentActivityCreate'));
+});
+
+it('releases a held completed ticket so it moves to Done on merge, once', function (): void {
+    $thread = Thread::factory()->create(['sandbox_container' => 'sandbox-1']);
+    $row = ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_issue_id' => 'issue-a', 'state_type' => 'completed', 'check_state' => 'asking']);
+
+    app(LinearIssueCheck::class)->answer($row, true);
+    expect($row->refresh()->state_type)->toBe('started');
+
+    app(LinearIssueSync::class)->familyMerged($thread);
+    app(LinearIssueSync::class)->familyMerged($thread);
+
+    assertIssueMoved('issue-a', 'state-done');
+    expect(Http::recorded(fn (Request $request): bool => ($request['variables']['stateId'] ?? null) === 'state-done'))->toHaveCount(1);
+    expect($row->refresh()->state_type)->toBe('completed');
+});
+
+it('moves an unstarted ticket to started on the first progress of a thread from any source', function (): void {
+    $thread = Thread::factory()->create();
+    $task = syncTaskOn($thread);
+    ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_issue_id' => 'issue-a', 'state_type' => 'unstarted', 'agent_session_id' => 'session-a']);
+
+    app(LinearIssueSync::class)->notify($task, NotificationType::Progress, 'Working.');
+    app(LinearIssueSync::class)->notify($task, NotificationType::Progress, 'Still working.');
+
+    assertIssueMoved('issue-a', 'state-started');
+    expect(Http::recorded(fn (Request $request): bool => ($request['variables']['stateId'] ?? null) === 'state-started'))->toHaveCount(1);
+});
+
+it('moves a ticket linked mid-work to started, or to in review when a pull request is open', function (): void {
+    $working = Thread::factory()->create(['sandbox_container' => 'sandbox-1']);
+    $reviewing = Thread::factory()->create(['sandbox_container' => 'sandbox-2']);
+    ThreadRepository::factory()->withPullRequest()->create(['thread_id' => $reviewing->id]);
+    $first = ThreadLinearIssue::factory()->create(['thread_id' => $working->id, 'linear_issue_id' => 'issue-a', 'state_type' => 'unstarted']);
+    $second = ThreadLinearIssue::factory()->create(['thread_id' => $reviewing->id, 'linear_issue_id' => 'issue-b', 'state_type' => 'unstarted']);
+
+    app(LinearIssueSync::class)->linked($first);
+    app(LinearIssueSync::class)->linked($second);
+
+    assertIssueMoved('issue-a', 'state-started');
+    assertIssueMoved('issue-b', 'state-review');
+});
+
+it('holds a ticket that Linear answers with nothing and assigns nobody', function (): void {
+    config()->set('yak.test_issue_missing', true);
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    $row = ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_issue_id' => '4f9d2f1e-5c3a-4b0e-9a57-0c1d2e3f4a5b', 'origin' => 'created', 'state_type' => null, 'state_name' => null]);
+
+    app(LinearIssueSync::class)->linked($row);
+
+    expect($row->refresh()->check_state)->toBe('asking');
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request['query'] ?? '', 'users(filter') || str_contains($request['query'] ?? '', 'issueUpdate'));
+});
+
+it('holds a ticket assigned to someone outside the thread', function (): void {
+    $thread = Thread::factory()->create();
+    $row = ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_issue_id' => 'issue-a', 'assignee_email' => 'stranger@example.com']);
+
+    app(LinearIssueSync::class)->linked($row);
+
+    expect($row->refresh()->check_state)->toBe('asking');
+});
+
+it('does not move a ticket to done on a result while a pull request is open, and opens no session on an acknowledgment', function (): void {
+    config()->set('yak.channels.linear.done_state_id', 'configured-done');
+    $thread = Thread::factory()->create();
+    $task = syncTaskOn($thread);
+    ThreadRepository::factory()->withPullRequest()->create(['thread_id' => $thread->id]);
+    $row = ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_issue_id' => 'issue-a', 'origin' => 'started_thread', 'state_type' => 'started', 'agent_session_id' => null]);
+
+    app(LinearIssueSync::class)->notify($task, NotificationType::Acknowledgment, 'On it.');
+    app(LinearIssueSync::class)->notify($task, NotificationType::Result, 'Answered.');
+
+    assertIssueMoved('issue-a', 'configured-done', expected: false);
+    expect($row->refresh()->agent_session_id)->not->toBeNull();
+    expect(Http::recorded(fn (Request $request): bool => str_contains($request['query'] ?? '', 'agentSessionCreateOnIssue')))->toHaveCount(1);
+});
+
+it('shows a cancelled task on the session of the ticket that started the thread', function (): void {
+    config()->set('yak.channels.linear.cancelled_state_id', 'configured-cancelled');
+    $thread = Thread::factory()->create();
+    $task = syncTaskOn($thread);
+    ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_issue_id' => 'issue-a', 'origin' => 'started_thread', 'agent_session_id' => 'session-a']);
+
+    app(LinearIssueSync::class)->cancelled($task);
+
+    assertIssueMoved('issue-a', 'configured-cancelled');
 });

@@ -73,6 +73,24 @@ it('creates a follow-up task and dispatches RunFollowUpJob when prompted on an o
     Bus::assertDispatched(RunFollowUpJob::class);
 });
 
+it('follows up on the newest task of the thread that owns the session', function (): void {
+    Bus::fake()->except(ProcessWebhookJob::class);
+
+    $root = YakTask::factory()->create(['source' => 'linear', 'linear_agent_session_id' => 'sess-head', 'pr_url' => 'https://github.com/org/repo/pull/10']);
+    linkLinearIssue($root);
+    $head = YakTask::factory()->create(['thread_id' => $root->thread_id, 'parent_task_id' => $root->id, 'source' => 'slack', 'linear_agent_session_id' => null, 'pr_url' => 'https://github.com/org/repo/pull/10']);
+
+    postLinearPrompted([
+        'type' => 'AgentSessionEvent',
+        'action' => 'prompted',
+        'organizationId' => TEST_WORKSPACE_ID,
+        'agentSession' => ['id' => 'sess-head'],
+        'agentActivity' => ['user' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL], 'content' => ['body' => 'also handle empty state']],
+    ], $this->secret)->assertSuccessful();
+
+    expect(YakTask::where('parent_task_id', $head->id)->exists())->toBeTrue();
+});
+
 // --- Stop signal cancels the task ---
 
 it('cancels the task when prompted with a stop signal', function (): void {

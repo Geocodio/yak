@@ -20,6 +20,7 @@ use App\Models\LinearOauthConnection;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
+use App\Models\ThreadLinearIssue;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
@@ -425,6 +426,16 @@ class WebhookController extends Controller
     }
 
     /**
+     * The task a thread works on now, for the thread whose linked ticket owns this agent session.
+     */
+    private function headTaskOfSession(string $sessionId): ?YakTask
+    {
+        $row = ThreadLinearIssue::query()->where('agent_session_id', $sessionId)->first();
+
+        return $row?->thread->tasks()->withoutGlobalScopes()->latest('id')->first();
+    }
+
+    /**
      * Dispatch the right agent job for the task's mode. Research tasks
      * go through ResearchYakJob (no code changes; answers, reports or tool actions); every
      * other mode goes through RunYakJob (writes code, pushes a branch,
@@ -496,7 +507,7 @@ class WebhookController extends Controller
             return $this->refuseUnknownPerson($sessionId);
         }
 
-        $task = YakTask::where('linear_agent_session_id', $sessionId)->latest()->first();
+        $task = $this->headTaskOfSession($sessionId) ?? YakTask::where('linear_agent_session_id', $sessionId)->latest()->first();
 
         if ($task === null) {
             app(NotificationDriver::class)->postAgentActivity(
