@@ -25,7 +25,9 @@ it('groups entries by day with features before fixes', function (): void {
             ->where('days.0.detail', 'Saturday, 12 Dec')
             ->where('days.0.isToday', true)
             ->where('days.0.features.0.slug', 'gamma')
+            ->where('days.0.features.0.link', ['href' => '/automations', 'label' => 'Automations'])
             ->where('days.0.fixes.0.slug', 'beta')
+            ->where('days.0.fixes.0.link', null)
             ->where('days.1.date', '2026-12-10')
             ->where('days.1.label', 'Thursday')
             ->where('days.1.detail', '10 Dec'));

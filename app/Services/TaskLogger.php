@@ -17,11 +17,17 @@ class TaskLogger
         $message = SecretRedactor::redact($message);
         $metadata = $metadata === null ? null : SecretRedactor::redactArray($metadata);
 
-        Log::channel('yak')->{$level}($message, [
+        $reason = is_array($metadata) && is_string($metadata['error'] ?? null) ? self::firstLine($metadata['error']) : '';
+
+        Log::channel('yak')->{$level}($reason === '' ? $message : "{$message}: {$reason}", [
             'task_id' => $task->id,
             'repo' => $task->repo,
             'source' => $task->source,
             ...(is_array($metadata) ? $metadata : []),
+            ...($reason === '' ? [] : [
+                'fingerprint' => [$message, self::groupingKey($reason)],
+                'tags' => ['task_source' => (string) $task->source],
+            ]),
         ]);
 
         // Stamp the log with the in-flight attempt number so the task detail
@@ -38,6 +44,35 @@ class TaskLogger
             'metadata' => $metadata,
             'created_at' => now(),
         ]);
+    }
+
+    /**
+     * The first non-empty line of an error, cut to a length that fits an issue title.
+     */
+    private static function firstLine(string $error): string
+    {
+        foreach (preg_split('/\R/', $error) ?: [] as $line) {
+            if (trim($line) !== '') {
+                return mb_strimwidth(trim($line), 0, 200, '…');
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * Strips the parts of a failure reason that change from task to task (URLs, hashes, ids, numbers),
+     * so one cause groups into one Sentry issue instead of one per task.
+     */
+    private static function groupingKey(string $reason): string
+    {
+        $key = preg_replace(
+            ['#\b\w+://\S+#', '/\b[0-9a-f]{7,}\b/i', '/\d+/', '/\s+/'],
+            ['<url>', '<hash>', '<n>', ' '],
+            mb_strtolower($reason),
+        );
+
+        return trim((string) $key);
     }
 
     /**

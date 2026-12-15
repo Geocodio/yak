@@ -168,6 +168,33 @@ test.describe('the review graph', () => {
         await expect(page.getByTestId('pipeline-node-first')).toHaveAttribute('aria-pressed', 'true');
     });
 
+    test('shows a review that waits for a worker as queued, with no step running', async ({ yak, page }) => {
+        await yak.open('pr-reviews/for-pr-first-only', (props) => {
+            const run = props.runs[0];
+            const stored = run.pipeline!;
+            run.status = 'queued';
+            run.pipeline = {
+                ...stored,
+                state: 'queued',
+                first: { state: 'waiting', model: null, steps: null, costUsd: null, startedAt: null, finishedAt: null },
+                decision: { state: 'waiting', result: null, reasons: [] },
+                postFirst: { state: 'waiting', at: null, event: null },
+                lead: { ...stored.lead, state: 'waiting', model: null, steps: null, costUsd: null, startedAt: null, finishedAt: null, failure: null },
+                specialists: [],
+                merge: { state: 'waiting', candidates: null },
+                prove: { state: 'waiting', total: null, done: 0, current: null, candidates: [] },
+                postDeep: { state: 'waiting', at: null, event: null },
+                check: { state: 'skipped', conclusion: null, title: null },
+            };
+        });
+
+        const pipeline = page.getByTestId('review-pipeline');
+        await expect(pipeline).toContainText('Queued.');
+        await expect(pipeline).not.toContainText('The first review is running.');
+        await expect(page.getByTestId('pipeline-node-first')).toHaveAttribute('data-state', 'waiting');
+        await expect(page.getByTestId('pipeline-node-first')).toContainText('Waiting');
+    });
+
     test('shows no graph for a review stored without pipeline data', async ({ yak, page }) => {
         await yak.open(forPr, (props) => {
             props.runs[0].pipeline = null;

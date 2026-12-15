@@ -87,9 +87,20 @@ export function WhatsNewCard() {
                 {popout.lineHtml !== '' ? <Prose html={popout.lineHtml} className="line-clamp-2 text-[13px] leading-normal text-muted" /> : null}
             </div>
             <div className="flex items-center justify-between gap-2 text-xs">
-                <span data-testid="whats-new-more" className="text-muted">
-                    {popout.moreCount > 0 ? `and ${popout.moreCount} more` : null}
-                </span>
+                {popout.link !== null ? (
+                    <Link
+                        href={popout.link.href}
+                        data-testid="whats-new-open"
+                        onClick={close}
+                        className="inline-flex items-center rounded-control border border-hair-strong px-2.5 py-1 font-semibold text-body hover:bg-panel-2"
+                    >
+                        Open {popout.link.label}
+                    </Link>
+                ) : (
+                    <span data-testid="whats-new-more" className="text-muted">
+                        {popout.moreCount > 0 ? `and ${popout.moreCount} more` : null}
+                    </span>
+                )}
                 <Link
                     href={changelog.url()}
                     data-testid="whats-new-link"
@@ -99,7 +110,7 @@ export function WhatsNewCard() {
                     }}
                     className="inline-flex items-center gap-1 font-semibold text-accent-text underline-offset-[3px] hover:underline"
                 >
-                    See what's new
+                    {popout.link !== null ? `See all ${popout.moreCount + 1}` : "See what's new"}
                     <ArrowRight aria-hidden="true" className="size-3.5" />
                 </Link>
             </div>

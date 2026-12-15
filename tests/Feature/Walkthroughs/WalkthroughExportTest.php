@@ -178,6 +178,7 @@ it('writes before the recording turn starts, and a failed write does not stop th
     $execs = collect(app(SandboxManager::class)->calls)->where('operation', 'exec');
     expect(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(1)
         ->and($execs->count())->toBe(2)
+        ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'pushRecorder')->count())->toBe(1)
         ->and(writtenFile(app(SandboxManager::class), 'requests.json'))->toHaveCount(1);
 })->with([false, true]);
 
@@ -208,7 +209,8 @@ it('a recording turn that a person starts gets the export first, and its answers
 
     app(ThreadMessageSender::class)->send($thread->refresh(), User::factory()->create(), new ThreadMessageInput('Record', null, 'record_walkthrough', null, MessageDelivery::Steer, null));
 
-    expect(writtenFile(app(SandboxManager::class), 'requests.json'))->toHaveCount(1);
+    expect(writtenFile(app(SandboxManager::class), 'requests.json'))->toHaveCount(1)
+        ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'pushRecorder')->count())->toBe(1);
 
     $before = count(app(SandboxManager::class)->calls);
     app(ApiToolAnswer::class)->send(answeredResponse(keptRequest($thread, ['name' => 'Second'])));

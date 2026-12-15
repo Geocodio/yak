@@ -1,7 +1,7 @@
 import type { Page } from 'playwright/test';
 import { expect, test } from '../support/yak.ts';
 
-const popout = { title: 'Example feature gamma', lineHtml: '<p>One <strong>point</strong>.</p>', imageUrl: null, moreCount: 0, releasedAt: '2026-12-12T00:00:00+00:00' };
+const popout = { title: 'Example feature gamma', lineHtml: '<p>One <strong>point</strong>.</p>', imageUrl: null, link: null, moreCount: 0, releasedAt: '2026-12-12T00:00:00+00:00' };
 
 async function waitForCard(page: Page): Promise<void> {
     await expect(page.getByTestId('whats-new')).toHaveCount(0);
@@ -71,6 +71,32 @@ test.describe("the What's new card", () => {
 
         await expect(page).toHaveURL(/\/changelog$/);
         await expect(page.getByTestId('whats-new')).toHaveCount(0);
+    });
+
+    test('offers the page the feature is about and the count of all new features when it has a link', async ({ yak, page }) => {
+        yak.serve('changelog');
+        await yak.open('shell/repositories', (props) => {
+            props.changelogPopout = { ...popout, link: { href: '/changelog', label: 'Automations' }, moreCount: 2 };
+        });
+        await waitForCard(page);
+
+        await expect(page.getByTestId('whats-new-more')).toHaveCount(0);
+        await expect(page.getByTestId('whats-new-link')).toHaveText('See all 3');
+        await expect(page.getByTestId('whats-new-open')).toHaveText('Open Automations');
+    });
+
+    test('goes to the page from Open and tells the server it was dismissed', async ({ yak, page }) => {
+        yak.serve('changelog');
+        await yak.open('shell/repositories', (props) => {
+            props.changelogPopout = { ...popout, link: { href: '/changelog', label: 'Automations' } };
+        });
+        await waitForCard(page);
+
+        await page.getByTestId('whats-new-open').click();
+
+        await expect(page).toHaveURL(/\/changelog$/);
+        await expect(page.getByTestId('whats-new')).toHaveCount(0);
+        await yak.waitForSent('POST', '/changelog/dismiss');
     });
 
     test('stays away from the changelog page', async ({ yak, page }) => {

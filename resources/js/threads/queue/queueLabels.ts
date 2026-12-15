@@ -30,3 +30,13 @@ export function pauseLine(pause: NonNullable<ThreadQueue['pause']>, isShared: bo
 export function requestsWaiting(count: number): string {
     return count === 1 ? '1 request waiting' : `${count} requests waiting`;
 }
+
+/** The first line of a waiting message as plain text: inline markdown markers and a leading list, quote or heading mark dropped. */
+export function previewLine(text: string): string {
+    return (text.trim().split('\n')[0] ?? '')
+        .replace(/^\s*(?:#{1,6}|[-*+>]|\d+\.)\s+/, '')
+        .replace(/(\*\*|__|~~)(.+?)\1/g, '$2')
+        .replace(/(^|[^\w*])[*_]([^*_\s][^*_]*?)[*_](?![\w*])/g, '$1$2')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+}
