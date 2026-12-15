@@ -1,9 +1,9 @@
 import path from 'node:path';
 import { app, BaseWindow, ipcMain, session, shell as electronShell, WebContentsView } from 'electron';
 import { resolveAppUrl } from './config';
-import { InstallationSet } from './installations/InstallationSet';
+import { goneInstallations, InstallationSet } from './installations/InstallationSet';
 import { deepLinkTarget, parseDeepLink } from './links/deepLinks';
-import { decideLink, installationPartition, previewPartition } from './links/linkRules';
+import { installationPartition, routeLink, type TabKind } from './links/linkRules';
 import { isPermissionAllowed, isSafeExternalUrl } from './origin';
 import {
     dropUnknownInstallations,
@@ -139,14 +139,12 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
         isListKnown = true;
         const { removed } = installationSet.apply(answer);
         const knownIds = installationSet.all.map((installation) => installation.id);
-        const gone = new Set(removed);
-        for (const tab of tabs.state.tabs) {
-            if (tab.installationId !== null && !knownIds.includes(tab.installationId)) gone.add(tab.installationId);
-        }
-        for (const id of Object.keys(persisted.installations)) {
-            if (!knownIds.includes(id)) gone.add(id);
-        }
-        tabs.closeWhere((tab) => tab.installationId === null || gone.has(tab.installationId));
+        const gone = goneInstallations(removed, knownIds, [
+            ...tabs.state.tabs.map((tab) => tab.installationId),
+            ...Object.keys(persisted.installations),
+        ]);
+        const goneSet = new Set(gone);
+        tabs.closeWhere((tab) => tab.installationId === null || goneSet.has(tab.installationId));
         for (const id of gone) void clearInstallationData(id);
         // A changed list may mean the person signed in: tabs that show "Signed out" try again.
         resumeSignedOut();
@@ -162,11 +160,9 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
     }
 
     async function clearInstallationData(installationId: string): Promise<void> {
-        for (const partition of [installationPartition(installationId), previewPartition(installationId)]) {
-            const storage = session.fromPartition(partition);
-            await storage.clearStorageData().catch(() => undefined);
-            await storage.clearCache().catch(() => undefined);
-        }
+        const storage = session.fromPartition(installationPartition(installationId));
+        await storage.clearStorageData().catch(() => undefined);
+        await storage.clearCache().catch(() => undefined);
     }
 
     /** The strip and the shortcuts follow the active installation; an installation without tabs gets its home page. */
@@ -409,12 +405,11 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
         view.webContents.on('did-navigate', (_event, url) => onLanding(url));
     }
 
-    /** Opens a link a tab of the installation asked for, by the link policy. */
-    function openLink(installation: Installation, url: string, activate: boolean): void {
-        const decision = decideLink(url, { origin: installation.url, previewHostSuffix: installation.previewHostSuffix });
-        if (decision === 'tab') {
+    /** Opens an address in a tab of the installation, or in the browser when the route says so. */
+    function openRoute(installation: Installation, route: 'tab' | 'previewTab' | 'external', url: string, activate: boolean): void {
+        if (route === 'tab') {
             tabs.open(url, activate, { installationId: installation.id });
-        } else if (decision === 'previewTab') {
+        } else if (route === 'previewTab') {
             tabs.open(url, activate, { installationId: installation.id, preview: true });
         } else if (isSafeExternalUrl(url)) {
             void electronShell.openExternal(url);
@@ -424,19 +419,19 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
     function createView(tab: TabRecord, installation: Installation): void {
         const installationId = installation.id;
         const isPreview = tab.preview;
-        const partition = isPreview ? previewPartition(installationId) : installationPartition(installationId);
-        // A preview never gets the installation's session, and no tab gets a preload.
-        preparePartition(partition, isPreview ? () => 'about:blank' : () => installationSet.get(installationId)?.url ?? 'about:blank');
+        const partition = installationPartition(installationId);
+        // Previews share the installation's partition (the server's bounce trades the session for a cookie of the preview host); no tab gets a preload.
+        preparePartition(partition, () => installationSet.get(installationId)?.url ?? 'about:blank');
         const view = new WebContentsView({ webPreferences: { partition } });
         views.set(tab.id, view);
         window.contentView.addChildView(view);
         layout();
         view.setVisible(tab.id === activeTabId);
         if (!isPreview) watchSignIn(tab.id, view, installation);
-        const decide = (url: string) => {
-            const current = installationSet.get(installationId) ?? installation;
-            return decideLink(url, { origin: current.url, previewHostSuffix: current.previewHostSuffix });
-        };
+        const kind: TabKind = isPreview ? 'preview' : 'installation';
+        const current = (): Installation => installationSet.get(installationId) ?? installation;
+        const routeOf = (trigger: 'redirect' | 'click' | 'open', url: string) =>
+            routeLink(kind, trigger, url, { origin: current().url, previewHostSuffix: current().previewHostSuffix });
 
         view.webContents.on('page-title-updated', (_event, title) => tabs.setTitle(tab.id, title));
         view.webContents.on('did-navigate', (_event, url) => {
@@ -467,27 +462,26 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
         // window.open report a foreground disposition and jump to the front.
         // An in-page link to a foreign site (an email body, say) leaves the
         // shell: the tab never shows another origin with the bridge attached.
-        const routeNavigation = (event: { preventDefault(): void }, url: string): void => {
-            const decision = decide(url);
-            if (decision === (isPreview ? 'previewTab' : 'tab')) return;
+        const routeNavigation = (trigger: 'redirect' | 'click') => (event: { preventDefault(): void }, url: string): void => {
+            const route = routeOf(trigger, url);
+            if (route === 'stay') return;
             event.preventDefault();
-            const current = installationSet.get(installationId) ?? installation;
-            openLink(current, url, true);
+            openRoute(current(), route, url, true);
         };
-        view.webContents.on('will-navigate', routeNavigation);
-        view.webContents.on('will-redirect', routeNavigation);
+        view.webContents.on('will-navigate', routeNavigation('click'));
+        view.webContents.on('will-redirect', routeNavigation('redirect'));
         view.webContents.on('select-bluetooth-device', (event, _devices, callback) => {
             event.preventDefault();
             callback('');
         });
         // A subframe may not navigate off-origin either; it is blocked, never handed to the system.
         view.webContents.on('will-frame-navigate', (event) => {
-            if (event.isMainFrame || event.url.startsWith('about:') || decide(event.url) === (isPreview ? 'previewTab' : 'tab')) return;
+            if (event.isMainFrame || event.url.startsWith('about:') || routeOf('redirect', event.url) === 'stay') return;
             event.preventDefault();
         });
 
         view.webContents.setWindowOpenHandler((details) => {
-            openLink(installationSet.get(installationId) ?? installation, details.url, details.disposition !== 'background-tab');
+            openRoute(current(), routeOf('open', details.url) as 'tab' | 'previewTab' | 'external', details.url, details.disposition !== 'background-tab');
             return { action: 'deny' };
         });
 
@@ -589,13 +583,14 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
     ipcMain.on('tabs:back', () => navigateActiveTab('back'));
     ipcMain.on('tabs:forward', () => navigateActiveTab('forward'));
 
-    /** Focuses an open tab of the installation already on this path, else opens one. */
+    /** Focuses an open tab of the installation already on this path and query, else opens one. */
     function openOrFocusTab(installation: Installation, url: string): void {
         const wanted = new URL(url);
         const existing = tabs.state.tabs.find((tab) => {
             if (tab.installationId !== installation.id || tab.preview) return false;
             try {
-                return new URL(tab.url).pathname === wanted.pathname;
+                const open = new URL(tab.url);
+                return open.pathname === wanted.pathname && open.search === wanted.search;
             } catch {
                 return false;
             }
@@ -617,8 +612,11 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
         }
         const installation = installationSet.get(link.installation);
         if (installation === null) return;
+        // An installation without tabs gets the linked page as its first tab instead of its home page.
+        const hadTabs = tabs.state.tabs.some((tab) => tab.installationId === installation.id);
+        if (hadTabs) switchInstallation(installation.id);
         openOrFocusTab(installation, deepLinkTarget(link, installation.url));
-        switchInstallation(installation.id);
+        if (!hadTabs) switchInstallation(installation.id);
         window.show();
         app.focus({ steal: true });
     }

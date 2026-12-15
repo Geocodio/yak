@@ -29,12 +29,30 @@ export function decideLink(url: string, installation: LinkInstallation): LinkDec
     return 'external';
 }
 
-/** The installation's own session lives here; only its own tabs use it. */
+/** The installation's session lives here; its tabs and its preview tabs use it, with no preload. */
 export function installationPartition(installationId: string): string {
     return `persist:installation-${installationId}`;
 }
 
-/** Previews of an installation share one partition of their own, apart from the installation's session. */
-export function previewPartition(installationId: string): string {
-    return `persist:preview-${installationId}`;
+export type TabKind = 'installation' | 'preview';
+export type LinkTrigger = 'redirect' | 'click' | 'open';
+export type LinkRoute = 'stay' | 'tab' | 'previewTab' | 'external';
+
+/**
+ * What a tab does with an address it is about to show. A redirect between the installation and one of its preview hosts
+ * stays in the tab (the sign-in bounce goes there and back); a click or a window.open opens the right kind of tab. A preview
+ * is branch code, so its window.open only ever opens another preview of the installation; the rest goes to the browser.
+ */
+export function routeLink(kind: TabKind, trigger: LinkTrigger, url: string, installation: LinkInstallation): LinkRoute {
+    const decision = decideLink(url, installation);
+    if (decision === 'external') {
+        return 'external';
+    }
+    if (kind === 'installation') {
+        if (decision === 'tab') return trigger === 'open' ? 'tab' : 'stay';
+        return trigger === 'redirect' ? 'stay' : 'previewTab';
+    }
+    if (decision === 'previewTab') return trigger === 'open' ? 'previewTab' : 'stay';
+    if (trigger === 'redirect') return 'stay';
+    return trigger === 'click' ? 'tab' : 'external';
 }

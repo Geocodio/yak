@@ -55,3 +55,12 @@ export class InstallationSet {
         return true;
     }
 }
+
+/** Installations whose tabs, saved tabs and stored data go: the ones just removed and any id still in use that is no longer listed. */
+export function goneInstallations(removed: string[], knownIds: string[], inUseIds: (string | null)[]): string[] {
+    const gone = new Set(removed);
+    for (const id of inUseIds) {
+        if (id !== null && !knownIds.includes(id)) gone.add(id);
+    }
+    return [...gone];
+}
