@@ -14,7 +14,7 @@ trait ReportsToActionRun
 {
     protected function run(): ?ActionRun
     {
-        return $this->actionRunId === null ? null : ActionRun::query()->find($this->actionRunId);
+        return ActionRun::query()->find($this->actionRunId);
     }
 
     /**

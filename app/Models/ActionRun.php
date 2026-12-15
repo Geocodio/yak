@@ -75,7 +75,7 @@ class ActionRun extends Model
      */
     public function prunable(): Builder
     {
-        return static::query()->where('created_at', '<', now()->subDays(self::PRUNE_AFTER_DAYS));
+        return self::query()->where('created_at', '<', now()->subDays(self::PRUNE_AFTER_DAYS));
     }
 
     /**
