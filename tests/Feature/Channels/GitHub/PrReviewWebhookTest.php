@@ -5,6 +5,7 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Jobs\RunYakReviewJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
+use App\Jobs\WithdrawApprovalsOnPushJob;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\YakTask;
@@ -30,7 +31,7 @@ function signGhPayload(string $payload): string
 }
 
 it('handles pull_request events at the legacy /webhooks/ci/github URL', function () {
-    Bus::fake()->except(ProcessWebhookJob::class);
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
 
     Repository::factory()->create([
         'slug' => 'acme/api',
@@ -60,7 +61,7 @@ it('handles pull_request events at the legacy /webhooks/ci/github URL', function
 });
 
 it('enqueues a full review task for pull_request.opened on a non-draft PR', function () {
-    Bus::fake()->except(ProcessWebhookJob::class);
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
 
     Repository::factory()->create([
         'slug' => 'acme/api',
@@ -96,7 +97,7 @@ it('enqueues a full review task for pull_request.opened on a non-draft PR', func
 });
 
 it('skips draft PRs', function () {
-    Bus::fake()->except(ProcessWebhookJob::class);
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
 
     Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
@@ -122,7 +123,7 @@ it('skips draft PRs', function () {
 });
 
 it('reviews Yak-authored PRs by default', function () {
-    Bus::fake()->except(ProcessWebhookJob::class);
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
 
     Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
@@ -148,7 +149,7 @@ it('reviews Yak-authored PRs by default', function () {
 });
 
 it('skips Yak-authored PRs when self review is disabled', function () {
-    Bus::fake()->except(ProcessWebhookJob::class);
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
     config()->set('yak.pr_review.self_review_enabled', false);
 
     Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
@@ -175,7 +176,7 @@ it('skips Yak-authored PRs when self review is disabled', function () {
 });
 
 it('skips when the repo has pr_review_enabled = false', function () {
-    Bus::fake()->except(ProcessWebhookJob::class);
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
 
     Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => false]);
 
@@ -200,7 +201,7 @@ it('skips when the repo has pr_review_enabled = false', function () {
 });
 
 it('triggers on ready_for_review', function () {
-    Bus::fake()->except(ProcessWebhookJob::class);
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
     Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
     $payload = [
@@ -225,7 +226,7 @@ it('triggers on ready_for_review', function () {
 });
 
 it('triggers full review on reopened', function () {
-    Bus::fake()->except(ProcessWebhookJob::class);
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
     Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
     $payload = [
@@ -250,7 +251,7 @@ it('triggers full review on reopened', function () {
 });
 
 it('does not trigger a review on synchronize (new commits)', function () {
-    Bus::fake()->except(ProcessWebhookJob::class);
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
     $repo = Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
     // Even if a prior review exists, a push to the PR must not auto-trigger
@@ -288,7 +289,7 @@ it('does not trigger a review on synchronize (new commits)', function () {
 });
 
 it('triggers an incremental review when yak is re-requested as reviewer', function () {
-    Bus::fake()->except(ProcessWebhookJob::class);
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
     $repo = Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
     $priorTask = YakTask::factory()->create([
@@ -328,7 +329,7 @@ it('triggers an incremental review when yak is re-requested as reviewer', functi
 });
 
 it('falls back to full when yak is re-requested with no prior review', function () {
-    Bus::fake()->except(ProcessWebhookJob::class);
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
     Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
     $payload = [
@@ -356,7 +357,7 @@ it('falls back to full when yak is re-requested with no prior review', function 
 });
 
 it('ignores review_requested when the requested reviewer is not yak', function () {
-    Bus::fake()->except(ProcessWebhookJob::class);
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
     Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
     $payload = [
@@ -381,7 +382,7 @@ it('ignores review_requested when the requested reviewer is not yak', function (
 });
 
 it('dedups same PR + head SHA', function () {
-    Bus::fake()->except(ProcessWebhookJob::class);
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
 
     $repo = Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
@@ -416,7 +417,7 @@ it('dedups same PR + head SHA', function () {
 });
 
 it('holds a review for a PR opened while the repository is being set up, then runs it once setup completes', function () {
-    Bus::fake()->except(ProcessWebhookJob::class);
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
 
     $repository = Repository::factory()->pendingSetup()->create([
         'slug' => 'acme/api',
@@ -451,7 +452,7 @@ it('holds a review for a PR opened while the repository is being set up, then ru
 });
 
 it('forces a full review from approval level 2 up', function () {
-    Bus::fake()->except(ProcessWebhookJob::class);
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
     $repo = Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
     $repo->setApproval(2, 'shadow', null);
 
@@ -467,7 +468,7 @@ it('forces a full review from approval level 2 up', function () {
 });
 
 it('stores a review task for a pull request with a very long multibyte description', function () {
-    Bus::fake()->except(ProcessWebhookJob::class);
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
     $repo = Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
     $body = str_repeat('🚀 更新 ünïcödé ', 20000);
 

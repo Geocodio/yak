@@ -5,6 +5,7 @@ use App\Jobs\Deployments\DeployBranchJob;
 use App\Jobs\Deployments\DestroyDeploymentJob;
 use App\Jobs\Deployments\UpdateDeploymentJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
+use App\Jobs\WithdrawApprovalsOnPushJob;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Providers\ChannelServiceProvider;
@@ -18,7 +19,7 @@ beforeEach(function () {
         'app_bot_login' => 'yak-bot[bot]',
     ]);
     (new ChannelServiceProvider(app()))->boot();
-    Bus::fake()->except(ProcessWebhookJob::class);
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
 });
 
 function signGitHubWebhook(string $body): string
