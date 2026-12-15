@@ -33,6 +33,9 @@ class DatasetClones
     /** The time the running data step must end by, as a timestamp. */
     private ?int $deadline = null;
 
+    /** @var array<string, true> owner and mount path pairs whose refusal is logged already */
+    private array $loggedRefusedPaths = [];
+
     public function __construct(
         private readonly DatasetVolumes $volumes,
         private readonly DatasetVersions $versions,
@@ -197,12 +200,25 @@ class DatasetClones
         }
     }
 
-    /** Whether the live copy of the owner sits at a mount path that no longer passes the rule. */
-    public function copyHasRefusedPath(Thread|BranchDeployment $owner): bool
+    /**
+     * Why the live copy of the owner may not stay, the withheld reason first. Empty when it may stay.
+     *
+     * @return list<string>
+     */
+    public function reasonsCopyMayNotStay(Thread|BranchDeployment $owner): array
     {
         $row = $this->rowFor($owner);
 
-        return $row !== null && $row->destroyed_at === null && ! DatasetConfig::isAllowedMountPath($row->mount_path ?? $row->version->dataset->mount_path);
+        if ($row === null || $row->destroyed_at !== null) {
+            return [];
+        }
+
+        $dataset = $row->version->dataset;
+
+        return array_values(array_filter([
+            $dataset->isWithheld() ? 'the repository is public and its data was downloaded with a login' : null,
+            DatasetConfig::isAllowedMountPath($row->mount_path ?? $dataset->mount_path) ? null : 'its mount path is no longer allowed',
+        ]));
     }
 
     /** Whether the container runs now. */
@@ -368,6 +384,7 @@ class DatasetClones
         if (! $this->volumes->deleteVolumeUnlessInUse($next)) {
             $this->volumes->detach($container);
             $row->update(['destroyed_at' => now()]);
+            $this->mustHaveTime(self::SLOW_SECONDS);
             $this->volumes->deleteVolume($next);
         }
 
@@ -446,13 +463,20 @@ class DatasetClones
             && ($row->mount_path === null || $row->mount_path === $dataset->mount_path);
     }
 
-    /** A mount path that no longer passes the rule gets no copy and no change inside the sandbox; the reason is logged. */
+    /** A mount path that no longer passes the rule gets no copy and no change inside the sandbox; the reason is logged once per owner. */
     private function hasAllowedPath(Thread|BranchDeployment $owner, string $mountPath): bool
     {
         if (DatasetConfig::isAllowedMountPath($mountPath)) {
             return true;
         }
 
+        $key = $owner->getMorphClass() . ':' . $owner->getKey() . ':' . $mountPath;
+
+        if (isset($this->loggedRefusedPaths[$key])) {
+            return false;
+        }
+
+        $this->loggedRefusedPaths[$key] = true;
         Log::warning('The mount path of a dataset is not allowed; the sandbox gets no dataset there', ['owner' => $owner->getMorphClass() . ':' . $owner->getKey(), 'mount_path' => $mountPath]);
 
         return false;

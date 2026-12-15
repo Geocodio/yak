@@ -855,3 +855,33 @@ it('skips the clean-up deletes once the deadline has passed and leaves the volum
     expect($incus->volumes)->toBe([]);
     $this->travelBack();
 });
+
+it('checks the deadline before it deletes a left-over next volume that was in use', function () {
+    $this->travelTo(now());
+    $name = 'yak-clone-thread-' . $this->thread->id;
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'c');
+    secondVersion();
+    $incus = simulateIncus([$name, "{$name}-next"], "{$name}-next");
+    $incus->secondsPerCommand = 100;
+
+    $this->clones->refresh($this->thread, $this->repository, 'c');
+
+    expect(countRan("volume delete tank {$name}-next"))->toBe(1)
+        ->and(DatasetClone::first()->destroyed_at)->not->toBeNull();
+    $this->travelBack();
+});
+
+it('logs a refused mount path once per owner, however often it is checked', function () {
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'c');
+    DatasetClone::query()->update(['mount_path' => '/etc/yak']);
+    simulateIncus(status: 'RUNNING');
+    Log::spy();
+
+    $this->clones->refresh($this->thread, $this->repository, 'c');
+    $this->clones->settleStarted($this->thread, 'c');
+    $this->clones->settleStarted($this->thread, 'c');
+
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message): bool => str_contains($message, 'mount path'));
+});

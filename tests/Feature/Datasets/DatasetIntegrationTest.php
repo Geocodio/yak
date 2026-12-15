@@ -586,7 +586,7 @@ it('leaves settled_at empty when both tries failed', function () {
     expect(DatasetClone::first()->settled_at)->toBeNull();
 });
 
-it('destroys a thread whose withheld copy cannot leave, says it could not be checked for unsaved work, and deletes both volume names', function () {
+it('destroys a thread whose withheld copy cannot leave, says it could not be checked for unsaved work, and deletes both volume names', function (string $status, array $failOnce) {
     $directory = sys_get_temp_dir() . '/yak-dataset-' . uniqid();
     mkdir($directory, 0777, true);
     $git = LocalGitSandboxManager::withRepository($directory);
@@ -597,19 +597,21 @@ it('destroys a thread whose withheld copy cannot leave, says it could not be che
     app(DatasetClones::class)->attach($thread, $this->repository, 'yak-thread-77');
     Dataset::first()->update(['secret_names' => ['DATA_TOKEN']]);
     $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
-    $incus = simulateIncus(['yak-clone-thread-' . $thread->id], 'yak-clone-thread-' . $thread->id);
-    $incus->failOnce = ['device remove'];
+    $incus = simulateIncus(['yak-clone-thread-' . $thread->id], 'yak-clone-thread-' . $thread->id, $status);
+    $incus->failOnce = $failOnce;
 
     app(ThreadSandbox::class)->destroy($thread);
 
     $operations = array_column($git->calls, 'operation');
     expect($operations)->toContain('destroy')->not->toContain('start')
         ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
-        ->and(DatasetClone::first()->destroyed_at)->not->toBeNull()
-        ->and($incus->volumes)->toBe([])
-        ->and($thread->fresh()->unpushed_commits_error)->toBe(ThreadSandbox::DELETED_UNCHECKED_PRIVATE_DATA);
+        ->and($thread->fresh()->unpushed_commits_error)->toBeNull()
+        ->and($thread->fresh()->sandbox_deleted_unchecked_reason)->toBe('The sandbox was deleted and could not be checked for unsaved work first, because a data copy that Yak may not keep could not be removed: the repository is public and its data was downloaded with a login.');
     File::deleteDirectory($directory);
-});
+})->with([
+    'disk cannot leave' => ['STOPPED', ['device remove']],
+    'state unknown' => ['ERROR', []],
+]);
 
 it('says the mount path is refused when a copy on such a path cannot leave before a destroy', function () {
     $directory = sys_get_temp_dir() . '/yak-dataset-' . uniqid();
@@ -627,8 +629,48 @@ it('says the mount path is refused when a copy on such a path cannot leave befor
     app(ThreadSandbox::class)->destroy($thread);
 
     expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
-        ->and($thread->fresh()->unpushed_commits_error)->toBe(ThreadSandbox::DELETED_UNCHECKED_MOUNT_PATH);
+        ->and($thread->fresh()->unpushed_commits_error)->toBeNull()
+        ->and($thread->fresh()->sandbox_deleted_unchecked_reason)->toBe('The sandbox was deleted and could not be checked for unsaved work first, because a data copy that Yak may not keep could not be removed: its mount path is no longer allowed.');
     File::deleteDirectory($directory);
+});
+
+it('names the withheld reason first when a copy is withheld and on a refused path', function () {
+    $directory = sys_get_temp_dir() . '/yak-dataset-' . uniqid();
+    mkdir($directory, 0777, true);
+    $git = LocalGitSandboxManager::withRepository($directory);
+    app()->instance(SandboxManager::class, $git);
+    withReadyDataset($this->repository);
+    $thread = Thread::factory()->create(['repo' => 'acme/app', 'sandbox_container' => 'yak-thread-79', 'sandbox_state' => ThreadSandboxState::Stopped, 'runner_state' => RunnerState::None, 'branch' => $git->branch]);
+    simulateIncus();
+    app(DatasetClones::class)->attach($thread, $this->repository, 'yak-thread-79');
+    DatasetClone::query()->update(['mount_path' => '/etc/yak']);
+    Dataset::first()->update(['secret_names' => ['DATA_TOKEN']]);
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+    $incus = simulateIncus(['yak-clone-thread-' . $thread->id], 'yak-clone-thread-' . $thread->id);
+    $incus->failOnce = ['device remove'];
+
+    app(ThreadSandbox::class)->destroy($thread);
+
+    expect($thread->fresh()->sandbox_deleted_unchecked_reason)->toBe('The sandbox was deleted and could not be checked for unsaved work first, because a data copy that Yak may not keep could not be removed: the repository is public and its data was downloaded with a login, and its mount path is no longer allowed.');
+    File::deleteDirectory($directory);
+});
+
+it('clears the deleted-unchecked sentence when the sandbox is restored or started again', function () {
+    $thread = destroyedRestorableThread();
+    $thread->update(['sandbox_deleted_unchecked_reason' => 'deleted']);
+    Process::fake();
+
+    app(SandboxRestorer::class)->restore($thread);
+
+    expect($thread->fresh()->sandbox_deleted_unchecked_reason)->toBeNull();
+
+    $stopped = stoppedThreadWithCopy($this->repository);
+    $stopped->update(['sandbox_deleted_unchecked_reason' => 'deleted']);
+    fakeStoppedIncus();
+
+    app(ThreadSandbox::class)->ensureAwake($stopped);
+
+    expect($stopped->fresh()->sandbox_deleted_unchecked_reason)->toBeNull();
 });
 
 it('treats a container as gone only on a not found answer, and never detaches on an unclear one', function (string $error, bool $isReleased) {

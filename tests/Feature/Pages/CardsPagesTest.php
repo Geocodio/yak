@@ -257,6 +257,7 @@ $notices = [
         return $thread;
     },
     'push-failed' => fn () => savedCardsThread(['unpushed_commits_error' => 'WIP push failed (exit 128): could not reach GitHub', 'unpushed_commits_attempts' => 1], 'running')[0],
+    'sandbox-deleted' => fn () => savedCardsThread(['sandbox_deleted_unchecked_reason' => 'The sandbox was deleted and could not be checked for unsaved work first, because a data copy that Yak may not keep could not be removed: its mount path is no longer allowed.'], 'running')[0],
     'work-rescued' => fn () => savedCardsThread(['wip_rescue' => ['repo' => 'acme/app', 'branch' => 'yak/fix', 'rescue_branch' => 'yak/fix-yak-wip', 'remote_commit' => 'abc1234', 'at' => now()->toIso8601String()]], 'running')[0],
     'publish-held' => function () {
         $root = Thread::factory()->private(test()->jane)->create(['public_id' => 'thread01', 'repo' => 'acme/app', 'created_by_user_id' => test()->jane->id, 'title' => 'Add rate limit headers']);

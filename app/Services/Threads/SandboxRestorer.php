@@ -130,7 +130,7 @@ class SandboxRestorer
             throw $exception;
         }
 
-        $values = ['sandbox_state' => ThreadSandboxState::Running->value, 'sandbox_state_changed_at' => now()];
+        $values = ['sandbox_state' => ThreadSandboxState::Running->value, 'sandbox_state_changed_at' => now(), 'sandbox_deleted_unchecked_reason' => null];
 
         if ($thread->sandbox_container !== null) {
             Thread::withoutGlobalScopes()->where('sandbox_container', $thread->sandbox_container)->update($values);

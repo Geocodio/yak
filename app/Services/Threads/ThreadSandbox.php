@@ -34,12 +34,6 @@ class ThreadSandbox
 {
     private const TOUCH_THROTTLE_SECONDS = 30;
 
-    /** The notice of a destroy that skipped the check for unsaved work because a private data copy could not leave. */
-    public const DELETED_UNCHECKED_PRIVATE_DATA = 'The sandbox was deleted and could not be checked for unsaved work first, because a copy of private data in it could not be removed.';
-
-    /** The same for a data copy at a mount path that is no longer allowed. */
-    public const DELETED_UNCHECKED_MOUNT_PATH = 'The sandbox was deleted and could not be checked for unsaved work first, because a data copy at a mount path Yak no longer allows could not be removed.';
-
     /**
      * Longer than the sum of the limits of the commands inside: the data step (300 s deadline, 360 s with the quick
      * commands after it), the settle step (60 s) and the start. A killed worker blocks
@@ -665,8 +659,10 @@ class ThreadSandbox
             Log::warning('A thread sandbox is destroyed without a check for unsaved work, because its data copy could not leave', ['thread' => $thread->id, 'error' => $failure->getMessage()]);
 
             // The thread's notice shows it to a person.
-            $note = $this->datasetClones->copyHasRefusedPath($thread) ? self::DELETED_UNCHECKED_MOUNT_PATH : self::DELETED_UNCHECKED_PRIVATE_DATA;
-            Thread::withoutGlobalScopes()->whereKey($thread->id)->update(['unpushed_commits_error' => $note]);
+            $reasons = $this->datasetClones->reasonsCopyMayNotStay($thread);
+            $note = 'The sandbox was deleted and could not be checked for unsaved work first, because a data copy that Yak may not keep could not be removed'
+                . ($reasons === [] ? '.' : ': ' . implode(', and ', $reasons) . '.');
+            Thread::withoutGlobalScopes()->whereKey($thread->id)->update(['sandbox_deleted_unchecked_reason' => $note]);
 
             return false;
         }
@@ -748,6 +744,11 @@ class ThreadSandbox
         ]);
 
         $values = ['sandbox_state' => $state->value, 'sandbox_state_changed_at' => now()];
+
+        // A sandbox that runs again is no longer the one that was deleted without a check.
+        if ($state === ThreadSandboxState::Running) {
+            $values['sandbox_deleted_unchecked_reason'] = null;
+        }
 
         if ($thread->sandbox_container !== null) {
             Thread::withoutGlobalScopes()->where('sandbox_container', $thread->sandbox_container)->update($values);
