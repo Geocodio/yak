@@ -22,7 +22,7 @@ class ObservationQuery
     public const PER_PAGE = 50;
 
     /**
-     * @param  array{source?: string, reason?: string, until?: ?CarbonInterface, ids?: ?list<int>}  $narrowing  filters of the web page only; `until` keeps what is older than it
+     * @param  array{source?: string, reason?: string, until?: ?CarbonInterface, ids?: ?list<int>, foldFollowUps?: bool}  $narrowing  filters of the web page only; `until` keeps what is older than it; `foldFollowUps` leaves out the rows that {@see self::followUps()} attaches to their opened thread
      * @return LengthAwarePaginator<int, Observation>
      */
     public static function page(?string $repo, ?string $outcome, ?int $page = null, ?string $search = null, array $narrowing = []): LengthAwarePaginator
@@ -44,6 +44,10 @@ class ObservationQuery
                         ->orWhereIn('subject', self::visiblePreviews(Observation::query()->where('source', PreviewFailureReporter::SOURCE)->distinct()->pluck('subject')))))
                 ->orWhereRaw("lower(subject) like ? escape '!'", [$pattern])))
             ->when($reason !== '', fn (Builder $query) => $query->whereIn('kind', ObservationKind::withReason($reason, self::kinds())))
+            ->when($narrowing['foldFollowUps'] ?? false, fn (Builder $query) => $query->whereNot(fn (Builder $query) => $query
+                ->where('outcome', Observation::OUTCOME_DECLINED)
+                ->whereNotNull('yak_task_id')
+                ->whereExists(self::openedThreads($narrowing['source'] ?? '', 'observations'))))
             ->when($narrowing['until'] ?? null, fn (Builder $query, CarbonInterface $until) => $query->where('created_at', '<', $until))
             ->when(isset($narrowing['ids']), fn (Builder $query) => $query->whereIn('id', $narrowing['ids'] ?? []))
             ->orderByDesc('created_at')
@@ -53,6 +57,81 @@ class ObservationQuery
         self::withholdHiddenPreviews($observations->getCollection());
 
         return $observations;
+    }
+
+    /**
+     * The rows where Yak opened a thread, about the same task as the row of `$followUpTable` and no later than it.
+     *
+     * @return Builder<Observation>
+     */
+    private static function openedThreads(string $source, string $followUpTable): Builder
+    {
+        return Observation::query()
+            ->from('observations as opened')
+            ->selectRaw('1')
+            ->where('opened.outcome', Observation::OUTCOME_ACTED)
+            ->whereColumn('opened.yak_task_id', "{$followUpTable}.yak_task_id")
+            ->whereColumn('opened.created_at', '<=', "{$followUpTable}.created_at")
+            ->when($source !== '', fn (Builder $query) => $query->whereIn('opened.source', ObservationSource::sourcesIn($source)));
+    }
+
+    /** How many follow-ups each opening row carries at most; the page names how many more there are. */
+    public const FOLLOW_UPS_PER_OPENING = 20;
+
+    /**
+     * The rows where Yak took no action on a thread it had opened, newest first, by the id of the row that opened it.
+     * A row belongs to the latest opening row of its thread that is no newer than it, also when that opening is on
+     * another page. Each opening carries its newest {@see self::FOLLOW_UPS_PER_OPENING} rows and the count of all.
+     *
+     * @param  Collection<int, Observation>  $openings
+     * @return array<int, array{rows: Collection<int, Observation>, total: int}>
+     */
+    public static function followUps(Collection $openings): array
+    {
+        $openingIds = $openings->where('outcome', Observation::OUTCOME_ACTED)->whereNotNull('yak_task_id')->pluck('id');
+
+        if ($openingIds->isEmpty()) {
+            return [];
+        }
+
+        $openingOf = Observation::query()
+            ->from('observations as opened')
+            ->select('opened.id')
+            ->where('opened.outcome', Observation::OUTCOME_ACTED)
+            ->whereColumn('opened.yak_task_id', 'observations.yak_task_id')
+            ->whereColumn('opened.created_at', '<=', 'observations.created_at')
+            ->orderByDesc('opened.created_at')
+            ->orderByDesc('opened.id')
+            ->limit(1);
+
+        $followUps = Observation::query()
+            ->select('observations.*')
+            ->selectSub($openingOf, 'opening_id')
+            ->where('outcome', Observation::OUTCOME_DECLINED)
+            ->whereIn('yak_task_id', $openings->whereIn('id', $openingIds)->pluck('yak_task_id')->unique());
+
+        $ranked = Observation::query()
+            ->fromSub($followUps, 'follow_ups')
+            ->select('follow_ups.*')
+            ->selectRaw('row_number() over (partition by opening_id order by created_at desc, id desc) as follow_up_rank')
+            ->selectRaw('count(*) over (partition by opening_id) as follow_up_total')
+            ->whereIn('opening_id', $openingIds);
+
+        $rows = Observation::query()
+            ->fromSub($ranked, 'observations')
+            ->where('follow_up_rank', '<=', self::FOLLOW_UPS_PER_OPENING)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        self::withholdHiddenPreviews($rows);
+
+        return $rows->groupBy('opening_id')
+            ->map(fn (Collection $group): array => [
+                'rows' => $group->values(),
+                'total' => (int) $group->first()?->getAttribute('follow_up_total'),
+            ])
+            ->all();
     }
 
     /**

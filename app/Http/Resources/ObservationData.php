@@ -8,6 +8,7 @@ use App\Support\ObservationKind;
 use App\Support\ObservationSource;
 use App\Support\ObservationStory;
 use App\Support\TaskPageUrl;
+use Illuminate\Support\Collection;
 
 /**
  * Flattens an {@see Observation} into the shape the Observations page
@@ -20,6 +21,8 @@ final class ObservationData
      * @param  array<int, YakTask>  $tasks  the tasks the viewer may see, by id
      * @param  array<int, ?string>  $taskUrls  task id to page url, from {@see TaskPageUrl::forVisibleTaskIds()}
      * @param  array<int, string>  $previewBranches  from {@see ObservationStory::previewBranches()}
+     * @param  array<string, ?string>  $ciSystems  repository slug to its `ci_system`
+     * @param  ?array{rows: Collection<int, Observation>, total: int}  $followUps  the newest rows of no action on the thread this one opened, and how many there are in all
      * @return array{
      *     id: int,
      *     repo: ?string,
@@ -35,6 +38,9 @@ final class ObservationData
      *     createdAt: string,
      *     createdTooltip: string,
      *     sourceGroup: string,
+     *     ciSystem: ?string,
+     *     followUps: list<array{id: int, kindLabel: string, why: string, createdAt: string, createdTooltip: string, referenceUrl: ?string, sourceGroup: string, sourceLabel: string}>,
+     *     followUpTotal: int,
      *     taskId: ?int,
      *     title: string,
      *     reason: string,
@@ -45,7 +51,7 @@ final class ObservationData
      *     thread: ?array{url: ?string, state: string, pullRequest: ?array{number: ?int, url: string}, finding: ?string, openedAt: ?string, pullRequestOpenedAt: ?string, mergedAt: ?string, finishedAt: ?string},
      * }
      */
-    public static function from(Observation $observation, array $tasks = [], array $taskUrls = [], array $previewBranches = []): array
+    public static function from(Observation $observation, array $tasks = [], array $taskUrls = [], array $previewBranches = [], array $ciSystems = [], ?array $followUps = null): array
     {
         $kind = ObservationKind::of($observation);
         $story = new ObservationStory($observation, $previewBranches);
@@ -54,9 +60,13 @@ final class ObservationData
 
         return [
             ...self::common($observation),
+            'sourceLabel' => self::sourceLabel($observation, $ciSystems),
             // Yak files a request under this stand-in until somebody picks its repository.
             'repo' => $observation->repo === 'unknown' ? null : $observation->repo,
             'sourceGroup' => ObservationSource::group($observation->source),
+            'ciSystem' => self::ciSystem($observation, $ciSystems),
+            'followUps' => $followUps === null ? [] : array_values($followUps['rows']->map(fn (Observation $followUp): array => self::followUp($followUp, $tasks, $ciSystems))->all()),
+            'followUpTotal' => $followUps['total'] ?? 0,
             'taskId' => $task?->id,
             'title' => $story->title(),
             'reason' => $kind->reason(),
@@ -66,6 +76,48 @@ final class ObservationData
             'error' => $story->error(),
             'thread' => $thread,
         ];
+    }
+
+    /**
+     * One line under the row that opened the thread: the short form of a row of no action.
+     *
+     * @param  array<int, YakTask>  $tasks
+     * @param  array<string, ?string>  $ciSystems
+     * @return array{id: int, kindLabel: string, why: string, createdAt: string, createdTooltip: string, referenceUrl: ?string, sourceGroup: string, sourceLabel: string}
+     */
+    private static function followUp(Observation $observation, array $tasks, array $ciSystems): array
+    {
+        $kind = ObservationKind::of($observation);
+        $task = $observation->yak_task_id === null ? null : ($tasks[$observation->yak_task_id] ?? null);
+
+        return [
+            'id' => $observation->id,
+            'kindLabel' => $kind->label,
+            'why' => self::why($observation, $kind, $task, null),
+            'createdAt' => $observation->created_at->toIso8601String(),
+            'createdTooltip' => $observation->created_at->toDayDateTimeString(),
+            'referenceUrl' => $observation->reference_url,
+            'sourceGroup' => ObservationSource::group($observation->source),
+            'sourceLabel' => self::sourceLabel($observation, $ciSystems),
+        ];
+    }
+
+    /**
+     * Which CI system a CI observation came from, so the page can show its mark; null for the other sources.
+     *
+     * @param  array<string, ?string>  $ciSystems
+     */
+    private static function ciSystem(Observation $observation, array $ciSystems): ?string
+    {
+        return ObservationSource::group($observation->source) === 'ci' && $observation->repo !== null ? ($ciSystems[$observation->repo] ?? null) : null;
+    }
+
+    /**
+     * @param  array<string, ?string>  $ciSystems
+     */
+    private static function sourceLabel(Observation $observation, array $ciSystems): string
+    {
+        return self::ciSystem($observation, $ciSystems) === 'github_actions' ? 'GitHub Actions' : ObservationSource::label($observation->source);
     }
 
     /**

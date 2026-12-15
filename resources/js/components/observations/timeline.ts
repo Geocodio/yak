@@ -74,3 +74,45 @@ export function weekDays(hours: ObservationWeek['hours'], now: Date = new Date()
 export function endOfDay(date: Date): string {
     return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).toISOString().replace(/\.\d+Z$/, 'Z');
 }
+
+/** The clock time of a moment, in the viewer's locale. */
+export function clock(iso: string): string {
+    return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+/** The time of a follow-up: the clock on the day of the row it belongs to, else the day too (`Today 1:59 PM`, `Dec 11 1:59 PM`). */
+export function followUpWhen(iso: string, parentIso: string, now: Date = new Date()): string {
+    const date = new Date(iso);
+
+    if (dayKey(date) === dayKey(new Date(parentIso))) {
+        return clock(iso);
+    }
+
+    const day = dayKey(date) === dayKey(now)
+        ? 'Today'
+        : date.toLocaleDateString('en-US', date.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+
+    return `${day} ${clock(iso)}`;
+}
+
+/** What a link to the source reads as: the kind of page on GitHub, else the kind of source, else the source's own name. */
+export function sourceLinkLabel(sourceGroup: string, url: string, sourceLabel: string): string {
+    let path = '';
+
+    try {
+        const link = new URL(url);
+        path = link.hostname === 'github.com' ? link.pathname : '';
+    } catch {
+        path = '';
+    }
+
+    if (/^\/[^/]+\/[^/]+\/pull\/\d+/.test(path)) {
+        return 'Pull request';
+    }
+
+    if (/^\/[^/]+\/[^/]+\/actions\/runs\/\d+\/job\/\d+/.test(path)) {
+        return 'GitHub job';
+    }
+
+    return sourceGroup === 'sentry' ? 'Sentry issue' : sourceGroup === 'previews' ? 'Preview' : sourceLabel;
+}

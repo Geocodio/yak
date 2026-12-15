@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { endOfDay, repeatLabel, timelineOf, weekDays } from './timeline.ts';
+import { endOfDay, followUpWhen, repeatLabel, sourceLinkLabel, timelineOf, weekDays } from './timeline.ts';
 
 const local = (day, hour) => new Date(2026, 11, day, hour).toISOString();
 const row = (id, createdAt, change = {}) => ({
@@ -43,4 +43,24 @@ test('counts hours on local days and keeps the total when an hour lies before th
 test('ends a day at the next local midnight', () => {
     assert.equal(new Date(endOfDay(new Date(2026, 11, 14, 9))).getTime(), new Date(2026, 11, 15).getTime());
     assert.match(endOfDay(new Date(2026, 11, 14)), /T\d\d:\d\d:\d\dZ$/);
+});
+
+test('dates a follow-up by its clock on the day of its row, and by its day on another', () => {
+    const parent = new Date(2026, 11, 11, 9).toISOString();
+    const now = new Date(2026, 11, 14, 18);
+
+    assert.match(followUpWhen(new Date(2026, 11, 11, 14, 41).toISOString(), parent, now), /^2:41\s?PM$/);
+    assert.match(followUpWhen(new Date(2026, 11, 14, 13, 59).toISOString(), parent, now), /^Today 1:59\s?PM$/);
+    assert.match(followUpWhen(new Date(2026, 11, 12, 8, 5).toISOString(), parent, now), /^Dec 12 8:05\s?AM$/);
+    assert.match(followUpWhen(new Date(2027, 0, 2, 8, 5).toISOString(), parent, now), /^Jan 2, 2027 8:05\s?AM$/);
+});
+
+test('names the page a source link leads to', () => {
+    assert.equal(sourceLinkLabel('sentry', 'https://sentry.example.com/issues/1', 'Sentry'), 'Sentry issue');
+    assert.equal(sourceLinkLabel('ci', 'https://github.com/acme/app/actions/runs/7/job/9', 'GitHub Actions'), 'GitHub job');
+    assert.equal(sourceLinkLabel('ci', 'https://github.com/acme/app/pull/41', 'CI'), 'Pull request');
+    assert.equal(sourceLinkLabel('previews', 'https://yak.example.com/deployments/1', 'Previews'), 'Preview');
+    assert.equal(sourceLinkLabel('ci', 'https://github.com/acme/app/actions/runs/7', 'GitHub Actions'), 'GitHub Actions');
+    assert.equal(sourceLinkLabel('ci', 'https://drone.example.com/acme/app/42', 'CI'), 'CI');
+    assert.equal(sourceLinkLabel('email', 'not a link', 'Email'), 'Email');
 });

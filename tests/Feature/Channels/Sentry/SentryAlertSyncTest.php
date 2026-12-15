@@ -3,10 +3,12 @@
 use App\Channels\Sentry\SentryAlertSync;
 use App\Channels\Sentry\SentryPolicy;
 use App\Enums\BuiltInAutomation;
+use App\Jobs\SyncSentryAlertsJob;
 use App\Models\Observation;
 use App\Models\Repository;
 use App\Models\SentryAlert;
 use App\Services\Automations\BuiltInAutomations;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Support\Facades\Http;
 
 require_once __DIR__ . '/helpers.php';
@@ -169,3 +171,11 @@ it('keeps one alert for a project that moves to another repository, whichever re
         // Either the alert was re-pointed (one create in all) or replaced (one delete, one more create); never two alive.
         ->and(count(sentrySent('POST', '/workflows/')) - count(sentrySent('DELETE', '/workflows/')))->toBe(1);
 })->with([true, false]);
+
+it('lets a save queue another sync while one is running, and waits for the shared lock instead of counting tries', function () {
+    $job = new SyncSentryAlertsJob(1);
+
+    expect($job)->toBeInstanceOf(ShouldBeUniqueUntilProcessing::class)
+        ->and($job->tries)->toBe(0)
+        ->and($job->retryUntil()->getTimestamp())->toBeGreaterThan(now()->addMinutes(5)->getTimestamp());
+});
