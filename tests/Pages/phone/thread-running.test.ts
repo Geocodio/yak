@@ -1,8 +1,24 @@
 import { expect, test } from '../support/yak.ts';
+import { flash } from '../settings/helpers.ts';
 import { boxOf, phone } from './helpers.ts';
 
 test.describe('a running thread on a phone', () => {
     test.use({ ...phone, viewport: { width: 375, height: 812 } });
+
+    test('shows a toast at the top, clear of the composer and its Send button', async ({ yak, page }) => {
+        await yak.open('thread/questions/live', (props) => {
+            props.question!.questions = [props.question!.questions[1]];
+        });
+        flash(yak, { success: 'Sent to Yak.' });
+        await page.getByTestId('question-q2').getByRole('radio').first().click();
+        await page.getByTestId('questions-submit').click();
+        const toast = page.getByLabel('Notifications').getByText('Sent to Yak.');
+        await expect(toast).toBeVisible();
+
+        const [note, send] = [await boxOf(toast), await boxOf(page.getByTestId('thread-send'))];
+        expect(note.y + note.height).toBeLessThanOrEqual(send.y);
+        expect(note.y).toBeLessThan(120);
+    });
 
     test('lays out as tabs, with the overview behind its own tab', async ({ yak, page }) => {
         await yak.open('thread/phone/running');

@@ -1,10 +1,10 @@
 import { threadIdOfUrl } from '@/components/shell/threadUrl';
 import { usePage } from '@inertiajs/react';
-import { ToastHost, useBrandFavicon } from '@geocodio/console-ui';
+import { useBrandFavicon } from '@geocodio/console-ui';
 import type { ReactNode } from 'react';
 import { AppCommandPalette } from '@/components/AppCommandPalette';
 import { EmbedBridge } from '@/embed/EmbedBridge';
-import { FlashToasts } from '@/components/FlashToasts';
+import { Toasts } from '@/components/Toasts';
 import { MobileNavSheet } from '@/components/MobileNavSheet';
 import { MobileTabBar } from '@/components/MobileTabBar';
 import { MobileNavToggle } from '@/components/shell/MobileNavToggle';
@@ -23,8 +23,7 @@ function PanelFrameShell({ url, children }: { url: string; children: ReactNode }
     return (
         <div className="flex h-dvh w-full flex-col bg-app" data-testid="panel-frame-shell">
             {children}
-            <FlashToasts />
-            <ToastHost />
+            <Toasts />
         </div>
     );
 }
@@ -32,8 +31,9 @@ function PanelFrameShell({ url, children }: { url: string; children: ReactNode }
 export function AppLayout({ children }: { children: ReactNode }) {
     const { props, url } = usePage<SharedProps>();
     const activeTaskCount = props.nav?.activeTaskCount ?? 0;
-    // A thread page has no tab bar below `sm`; its composer and tools row sit at the bottom instead.
-    const toastOffset = threadIdOfUrl(url) !== null ? 'max-sm:bottom-[calc(9rem+env(safe-area-inset-bottom))] sm:max-lg:bottom-[calc(5.75rem+env(safe-area-inset-bottom))]' : 'max-lg:bottom-[calc(5.75rem+env(safe-area-inset-bottom))]';
+    // On a phone toasts sit at the top, clear of the composer and the tab bar, whatever their height. Up to `lg` they
+    // sit above the tab bar.
+    const toastOffset = 'max-sm:top-[calc(1rem+env(safe-area-inset-top))] max-sm:bottom-auto sm:max-lg:bottom-[calc(5.75rem+env(safe-area-inset-bottom))]';
 
     // The tab favicon wears a pip while tasks are running, so a backgrounded
     // Yak tab still says whether anything is in flight.
@@ -45,8 +45,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <div className="flex h-dvh w-full flex-col bg-app" data-testid="embed-shell">
                 {children}
                 <EmbedBridge />
-                <FlashToasts />
-                <ToastHost />
+                <Toasts />
             </div>
         );
     }
@@ -68,10 +67,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
             </div>
             <MobileTabBar />
             <MobileNavSheet />
-            <FlashToasts />
             <AppCommandPalette />
             <NewThreadDialogHost />
-            <ToastHost className={toastOffset} />
+            <Toasts className={toastOffset} />
         </div>
     );
 }
