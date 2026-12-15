@@ -39,7 +39,8 @@ export function WhatsNewCard() {
     function close(): void {
         isDismissed = true;
         setDismissedVersion((version) => version + 1);
-        router.post(dismiss.url(), {}, { preserveState: true, preserveScroll: true });
+        // Async, so a click on a link right after the close does not cancel it.
+        router.post(dismiss.url(), {}, { preserveState: true, preserveScroll: true, async: true });
     }
 
     useEffect(() => {
