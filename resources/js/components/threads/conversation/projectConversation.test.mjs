@@ -464,6 +464,15 @@ test('keeps the latest API requests card of a turn at the place of its latest ev
     assert.equal(items.find((item) => item.kind === 'apiRequests').apiRequests.lines.length, 2);
 });
 
+test('a redrawn API requests card keeps the place of the card it replaces', () => {
+    const redraw = { ...cardEvent(4, 7, ['Lists orders']), data: { ...cardEvent(4, 7, ['Lists orders']).data, isStale: true, isRedraw: true } };
+    const { items } = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'hi' }]), cardEvent(2, 7, ['Lists orders']), assistant(3, 'm2', [{ type: 'text', text: 'later' }]), redraw));
+
+    const ordered = mergeConversation([], [], items).map((entry) => entry.item);
+    assert.deepEqual(ordered.map((item) => item.key), ['m1:0', 'api-requests:7', 'm2:0']);
+    assert.equal(items.find((item) => item.kind === 'apiRequests').apiRequests.isStale, true);
+});
+
 test('keeps one API requests card per turn', () => {
     const { items } = project(feedOf(cardEvent(1, 7, ['A']), cardEvent(2, 8, ['B'])));
 

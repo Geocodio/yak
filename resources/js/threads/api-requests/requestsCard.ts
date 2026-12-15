@@ -35,7 +35,11 @@ export function comparisonText(comparison: 'same' | 'changed'): string {
     return comparison === 'same' ? 'Same response as before the change' : 'The response changed';
 }
 
-/** "status: shipped", with the last part of the path as the name; a path that is not in the response says so. */
-export function shownText(show: { path: string; value: string | null }): string {
+/** "status: shipped", with the last part of the path as the name; a path that is not in the response says so, and a value that cannot be read says why. */
+export function shownText(show: { path: string; value: string | null; isUnknown: boolean }): string {
+    if (show.isUnknown) {
+        return `${show.path.split('.').at(-1)}: not shown, the body was cut or is not JSON`;
+    }
+
     return show.value === null ? `${show.path} is not in the response` : `${show.path.split('.').at(-1)}: ${show.value}`;
 }

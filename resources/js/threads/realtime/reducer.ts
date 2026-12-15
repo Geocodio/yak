@@ -146,7 +146,12 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
         case 'api_requests.card': {
             const data = event.data as ThreadEventEnvelope<'api_requests.card'>['data'];
 
-            return { ...next, apiRequestCards: { ...state.apiRequestCards, [String(data.turnId)]: { sequence: event.sequence, data } } };
+            const key = String(data.turnId);
+
+            // A redraw only changes what the card says; it stays where the last send of its turn ended.
+            const sequence = data.isRedraw === true ? (state.apiRequestCards[key]?.sequence ?? event.sequence) : event.sequence;
+
+            return { ...next, apiRequestCards: { ...state.apiRequestCards, [key]: { sequence, data } } };
         }
         case 'agent.started':
         case 'agent.progress':

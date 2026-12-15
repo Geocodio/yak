@@ -132,7 +132,7 @@ export type ApiRequestsCardLine = {
     comparison: 'same' | 'changed' | null;
     earlierResponseId: string | null;
     /** The values Claude asked to see, read from the stored response; a null value means the path is not in it. */
-    shows: { path: string; value: string | null }[];
+    shows: { path: string; value: string | null; isUnknown: boolean }[];
     codeFingerprint: string | null;
 };
 
@@ -143,6 +143,8 @@ export type ApiRequestsCardData = {
     fingerprint: string | null;
     /** True when a line was sent before the last code change. */
     isStale: boolean;
+    /** Set when the card is drawn again after a code change: the page keeps it where it was. */
+    isRedraw?: boolean;
 };
 
 export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'api_requests.card' | 'decision' | 'public_limit' | 'setup';

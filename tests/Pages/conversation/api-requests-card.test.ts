@@ -40,7 +40,7 @@ test('lists the requests with their status, the difference, the shown values and
     await yak.open('thread/api-requests');
     answerMissing(yak);
     yak.append('api_requests.card', card([
-        line('apireq01', 'Lists large orders', { comparison: 'changed', earlierResponseId: 'apireq01e', shows: [{ path: 'data.0.status', value: 'shipped' }, { path: 'data.0.total', value: null }] }),
+        line('apireq01', 'Lists large orders', { comparison: 'changed', earlierResponseId: 'apireq01e', shows: [{ path: 'data.0.status', value: 'shipped', isUnknown: false }, { path: 'data.0.total', value: null, isUnknown: false }] }),
         line('apireq02', 'Refuses a bad total', { expectedStatus: 422 }),
         line('gone01', 'Removed request'),
     ]));

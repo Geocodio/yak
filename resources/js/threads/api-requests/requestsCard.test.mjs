@@ -24,6 +24,7 @@ test('a line that differs says what it expected and got', () => {
 test('the comparison and the shown values read as the spec says', () => {
     assert.equal(comparisonText('same'), 'Same response as before the change');
     assert.equal(comparisonText('changed'), 'The response changed');
-    assert.equal(shownText({ path: 'data.0.status', value: 'shipped' }), 'status: shipped');
-    assert.equal(shownText({ path: 'data.0.total', value: null }), 'data.0.total is not in the response');
+    assert.equal(shownText({ path: 'data.0.status', value: 'shipped', isUnknown: false }), 'status: shipped');
+    assert.equal(shownText({ path: 'data.0.total', value: null, isUnknown: false }), 'data.0.total is not in the response');
+    assert.equal(shownText({ path: 'data.0.total', value: null, isUnknown: true }), 'total: not shown, the body was cut or is not JSON');
 });
