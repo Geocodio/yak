@@ -256,3 +256,39 @@ test('a missed address lookup clears the previous address', function () {
 
     expect($thread->fresh()->sandbox_ip)->toBeNull();
 });
+
+test('start, resume and pushRecorder copy the current recorder into the sandbox when it differs', function () {
+    $bundlePath = base_path('sandbox-tools/yak-browser/dist/yak-browser.js');
+    @mkdir(dirname($bundlePath), 0755, true);
+    $original = file_exists($bundlePath) ? file_get_contents($bundlePath) : null;
+    file_put_contents($bundlePath, "#!/usr/bin/env node\n");
+    Process::fake(['*' => Process::result()]);
+    $thread = Thread::factory()->create();
+
+    try {
+        incusManager()->start($thread);
+        incusManager()->resume($thread);
+        incusManager()->pushRecorder($thread);
+    } finally {
+        $original === null ? unlink($bundlePath) : file_put_contents($bundlePath, $original);
+    }
+
+    Process::assertRanTimes(fn ($p) => is_string($p->command) && str_contains($p->command, 'incus file push') && str_contains($p->command, "yak-thread-{$thread->id}/usr/local/bin/yak-browser"), 3);
+});
+
+test('the recorder is not copied again when the sandbox already has the same file', function () {
+    $bundlePath = base_path('sandbox-tools/yak-browser/dist/yak-browser.js');
+    @mkdir(dirname($bundlePath), 0755, true);
+    $original = file_exists($bundlePath) ? file_get_contents($bundlePath) : null;
+    file_put_contents($bundlePath, "#!/usr/bin/env node\n");
+    $hash = hash_file('sha256', $bundlePath);
+    Process::fake(['*sha256sum*' => Process::result("{$hash}  /usr/local/bin/yak-browser\n"), '*' => Process::result()]);
+
+    try {
+        incusManager()->pushRecorder(Thread::factory()->create());
+    } finally {
+        $original === null ? unlink($bundlePath) : file_put_contents($bundlePath, $original);
+    }
+
+    Process::assertNotRan(fn ($p) => is_string($p->command) && str_contains($p->command, 'incus file push'));
+});
