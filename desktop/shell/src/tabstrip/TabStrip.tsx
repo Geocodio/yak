@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { NavState } from '../main/shell';
-import type { TabsState } from '../main/TabManager';
+import type { NavState, StripState } from '../main/shell';
 import type { TabStripBridge } from '../preload/tabstrip';
 
 declare global {
@@ -29,7 +28,7 @@ function Chevron({ direction }: { direction: 'left' | 'right' }) {
 }
 
 export function TabStrip() {
-    const [state, setState] = useState<TabsState>({ tabs: [], activeId: null });
+    const [state, setState] = useState<StripState>({ tabs: [], activeId: null, installations: [], activeInstallationId: null });
     const [nav, setNav] = useState<NavState>({ canGoBack: false, canGoForward: false });
     const dragFrom = useRef<number | null>(null);
 
@@ -48,6 +47,22 @@ export function TabStrip() {
                     <Chevron direction="right" />
                 </button>
             </div>
+            {state.installations.length > 1 && (
+                <div className="installations" role="tablist" aria-label="Installations">
+                    {state.installations.map((installation) => (
+                        <button
+                            key={installation.id}
+                            role="tab"
+                            aria-selected={installation.id === state.activeInstallationId}
+                            className={`installation${installation.id === state.activeInstallationId ? ' active' : ''} ${installation.state}`}
+                            title={installation.name}
+                            onClick={() => window.tabStrip.switchInstallation(installation.id)}
+                        >
+                            {installation.letter}
+                        </button>
+                    ))}
+                </div>
+            )}
             {state.tabs.map((tab, index) => (
                 <div
                     key={tab.id}

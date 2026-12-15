@@ -21,6 +21,7 @@
             signedOut: { title: 'Signed out of ' + name, action: 'Sign in', href: 'yak-notice:signIn' },
             startingQuick: { title: 'Starting Yak Quick', spinner: true },
             quickDidNotStart: { title: 'Yak Quick did not start', action: 'Try again', href: 'yak-notice:retry' },
+            noInstallations: { title: 'Add an installation', detail: 'Connect this app to a Yak installation to get started', action: 'Connect', href: 'yak-notice:signIn' },
             tooOld: { title: name + ' is too old for this app', detail: 'Ask whoever runs it to update Yak' },
         };
         const notice = notices[query.get('notice')] || notices.couldNotSignIn;

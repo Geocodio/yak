@@ -6,6 +6,7 @@ module.exports = {
     files: ['out/**/*', 'package.json'],
     // Without a feed the build ships no update configuration.
     publish: process.env.YAK_UPDATE_URL ? [{ provider: 'generic', url: process.env.YAK_UPDATE_URL }] : null,
+    protocols: [{ name: 'Yak', schemes: ['yak-desktop'] }],
     afterPack: 'scripts/signQuick.cjs',
     mac: {
         target: [

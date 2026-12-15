@@ -1,5 +1,4 @@
 import { app, Menu, type MenuItemConstructorOptions } from 'electron';
-import { homeUrl } from './config';
 import type { Shell } from './shell';
 
 /**
@@ -34,7 +33,7 @@ export function installMenu(shell: Shell, extras: MenuItemConstructorOptions[] =
                 {
                     label: 'New Tab',
                     accelerator: 'Cmd+T',
-                    click: () => shell.tabs.open(homeUrl()),
+                    click: () => shell.newTab(),
                 },
                 {
                     label: 'Close Tab',

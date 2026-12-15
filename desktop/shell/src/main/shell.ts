@@ -1,11 +1,21 @@
 import path from 'node:path';
 import { app, BaseWindow, ipcMain, session, shell as electronShell, WebContentsView } from 'electron';
-import { homeUrl, resolveAppUrl } from './config';
-import { isPermissionAllowed, isSafeExternalUrl, isSameOrigin as sharesOrigin } from './origin';
-import { savePersistedTabs } from './persistence';
+import { resolveAppUrl } from './config';
+import { InstallationSet } from './installations/InstallationSet';
+import { deepLinkTarget, parseDeepLink } from './links/deepLinks';
+import { decideLink, installationPartition, previewPartition } from './links/linkRules';
+import { isPermissionAllowed, isSafeExternalUrl } from './origin';
+import {
+    dropUnknownInstallations,
+    emptyPersistedWindow,
+    sameOriginTabs,
+    savePersistedWindow,
+    withInstallationTabs,
+    type PersistedWindow,
+} from './persistence';
 import { TabManager, type TabRecord, type TabsState } from './TabManager';
 import { quickLink } from './quick/sharedQuickLink';
-import type { Installation } from './quick/QuickLink';
+import type { Installation, InstallationsAnswer } from './quick/QuickLink';
 import { ensureQuickRunning } from './quick/quickProcess';
 import { SessionKeeper } from './signIn/SessionKeeper';
 import {
@@ -25,35 +35,42 @@ export const TAB_STRIP_HEIGHT = 40;
 export type Shell = {
     window: BaseWindow;
     tabs: TabManager;
-    /** Focus an existing tab already on this path, else open a new one. */
-    openOrFocusTab(url: string): void;
+    /** Opens the saved tabs, each under its installation. */
+    restore(saved: PersistedWindow): void;
+    /** A new tab on the active installation's home page. */
+    newTab(): void;
+    /** Opens a `yak-desktop://open` address; anything the policy refuses is dropped. */
+    openDeepLink(url: string): Promise<void>;
     reloadActiveTab(): void;
     navigateActiveTab(direction: 'back' | 'forward'): void;
 };
 
 export type NavState = { canGoBack: boolean; canGoForward: boolean };
 
-/** Used only when Yak Quick knows no installation at the shell's address. */
-const FALLBACK_PARTITION = 'persist:yak';
+/** What the strip draws: the tabs of the active installation and the installations to switch between. */
+export type StripState = TabsState & {
+    installations: Pick<Installation, 'id' | 'name' | 'letter' | 'state'>[];
+    activeInstallationId: string | null;
+};
 
 const NOTICE_PAGE = path.join(__dirname, '../pages/notice.html');
 
-type Resolution = { status: 'ready'; installation: Installation | null } | { status: 'unavailable' };
+type LoadStatus = 'ready' | 'unavailable';
 
 const preparedPartitions = new Set<string>();
 
 /** Permission handlers and the user agent suffix the server's redeem route requires, set when a partition is first used. */
-function preparePartition(partition: string): void {
+function preparePartition(partition: string, allowedUrl: () => string): void {
     if (preparedPartitions.has(partition)) return;
     preparedPartitions.add(partition);
     const appSession = session.fromPartition(partition);
     appSession.setUserAgent(`${appSession.getUserAgent()} YakDesktop/${app.getVersion()}`);
     // Deny by default; the decision lives in isPermissionAllowed.
     appSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
-        callback(isPermissionAllowed(permission, details.requestingUrl, resolveAppUrl()));
+        callback(isPermissionAllowed(permission, details.requestingUrl, allowedUrl()));
     });
     appSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) =>
-        isPermissionAllowed(permission, requestingOrigin, resolveAppUrl()),
+        isPermissionAllowed(permission, requestingOrigin, allowedUrl()),
     );
     appSession.setDevicePermissionHandler(() => false);
     for (const event of ['select-hid-device', 'select-serial-port', 'select-usb-device'] as const) {
@@ -67,10 +84,6 @@ function preparePartition(partition: string): void {
             callback();
         });
     }
-}
-
-function isSameOrigin(url: string): boolean {
-    return sharesOrigin(url, resolveAppUrl());
 }
 
 export function buildShell(options: { startQuick: () => Promise<void> }): Shell {
@@ -89,20 +102,96 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
     const signInStates = new Map<number, TabSignInState>();
     const sessionKeeper = new SessionKeeper(quickLink);
 
-    let resolution: Promise<Resolution> | null = null;
+    const installationSet = new InstallationSet();
+    let loading: Promise<LoadStatus> | null = null;
+    let isListKnown = false;
+    let persisted: PersistedWindow = emptyPersistedWindow;
 
-    /** Waits for Yak Quick and picks the installation at the shell's address. */
-    function resolveInstallation(): Promise<Resolution> {
-        resolution ??= (async (): Promise<Resolution> => {
-            if (resolveAppUrl() === 'about:blank') return { status: 'ready', installation: null };
-            if ((await ensureQuickRunning(quickLink, options.startQuick)) === 'unavailable') return { status: 'unavailable' };
+    /** Waits for Yak Quick and takes its list of installations once; a retry starts over. */
+    function loadInstallations(): Promise<LoadStatus> {
+        loading ??= (async (): Promise<LoadStatus> => {
+            if ((await ensureQuickRunning(quickLink, options.startQuick)) === 'unavailable') return 'unavailable';
             const answer = await quickLink.installations();
-            if ('error' in answer) return { status: 'unavailable' };
-            const installation = answer.installations.find((candidate) => isSameOrigin(candidate.url)) ?? null;
-            return { status: 'ready', installation };
+            if ('error' in answer) return 'unavailable';
+            applyAnswer(answer);
+            return 'ready';
         })();
-        return resolution;
+        return loading;
     }
+
+    async function refreshInstallations(): Promise<void> {
+        if (loading === null || (await loading) !== 'ready') return;
+        const answer = await quickLink.installations();
+        if (!('error' in answer)) applyAnswer(answer);
+    }
+
+    quickLink.onInstallationsChanged(() => void refreshInstallations());
+
+    /** Takes a new list: tabs and stored data of installations that are gone are removed, then the window shows the active one. */
+    function applyAnswer(answer: InstallationsAnswer): void {
+        if ('error' in answer) return;
+        const isFirstList = !isListKnown;
+        isListKnown = true;
+        const { removed } = installationSet.apply(answer);
+        const knownIds = installationSet.all.map((installation) => installation.id);
+        const gone = new Set(removed);
+        for (const tab of tabs.state.tabs) {
+            if (tab.installationId !== null && !knownIds.includes(tab.installationId)) gone.add(tab.installationId);
+        }
+        for (const id of Object.keys(persisted.installations)) {
+            if (!knownIds.includes(id)) gone.add(id);
+        }
+        tabs.closeWhere((tab) => tab.installationId === null || gone.has(tab.installationId));
+        for (const id of gone) void clearInstallationData(id);
+        persisted = dropUnknownInstallations(persisted, knownIds);
+        savePersistedWindow(persisted);
+        if (isFirstList) {
+            // The saved installation is shown again; YAK_SHELL_URL points development at one installation.
+            if (persisted.activeInstallation !== null) installationSet.switchTo(persisted.activeInstallation);
+            const preferred = resolveAppUrl() === 'about:blank' ? null : installationSet.forOrigin(resolveAppUrl());
+            if (preferred !== null) installationSet.switchTo(preferred.id);
+        }
+        showScope();
+    }
+
+    async function clearInstallationData(installationId: string): Promise<void> {
+        for (const partition of [installationPartition(installationId), previewPartition(installationId)]) {
+            const storage = session.fromPartition(partition);
+            await storage.clearStorageData().catch(() => undefined);
+            await storage.clearCache().catch(() => undefined);
+        }
+    }
+
+    /** The strip and the shortcuts follow the active installation; an installation without tabs gets its home page. */
+    function showScope(): void {
+        const active = installationSet.active;
+        tabs.setScope(active);
+        emptyNotice.setVisible(isListKnown && active === null);
+        if (active === null) return;
+        const visible = tabs.scoped;
+        if (visible.length === 0) {
+            const installation = installationSet.get(active);
+            if (installation !== null) tabs.open(new URL('/', installation.url).toString(), true, { installationId: active });
+            return;
+        }
+        if (!visible.some((tab) => tab.id === tabs.state.activeId)) {
+            tabs.activate(tabs.lastActiveFor(active) ?? visible[0].id);
+        }
+        for (const tab of visible) void startTab(tab);
+    }
+
+    function switchInstallation(installationId: string): void {
+        if (installationSet.switchTo(installationId)) showScope();
+    }
+
+    const emptyNotice = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true } });
+    emptyNotice.setVisible(false);
+    emptyNotice.webContents.on('will-navigate', (event, url) => {
+        if (!url.startsWith('yak-notice:')) return;
+        event.preventDefault();
+        void quickLink.openConnect().catch(() => undefined);
+    });
+    void emptyNotice.webContents.loadFile(NOTICE_PAGE, { query: { notice: 'noInstallations', name: '' } });
 
     const tabStrip = new WebContentsView({
         webPreferences: {
@@ -113,6 +202,7 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
     function layout(): void {
         const { width, height } = window.getContentBounds();
         tabStrip.setBounds({ x: 0, y: 0, width, height: TAB_STRIP_HEIGHT });
+        emptyNotice.setBounds({ x: 0, y: TAB_STRIP_HEIGHT, width, height: height - TAB_STRIP_HEIGHT });
         for (const view of [...views.values(), ...noticeViews.values()]) {
             view.setBounds({ x: 0, y: TAB_STRIP_HEIGHT, width, height: height - TAB_STRIP_HEIGHT });
         }
@@ -135,15 +225,31 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
 
     let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
-    function pushState(state: TabsState): void {
-        tabStrip.webContents.send('tabs:state', state);
+    function stripState(): StripState {
+        return {
+            tabs: tabs.scoped,
+            activeId: tabs.state.activeId,
+            installations: installationSet.all.map(({ id, name, letter, state }) => ({ id, name, letter, state })),
+            activeInstallationId: installationSet.active,
+        };
+    }
 
-        // Debounced restore snapshot; foreign URLs (an OAuth hop, a bad
-        // redirect) are dropped so a relaunch always lands on the app.
+    function pushState(_state: TabsState): void {
+        tabStrip.webContents.send('tabs:state', stripState());
+
+        // Debounced restore snapshot per installation; foreign URLs (an OAuth hop, a bad redirect) are dropped so a
+        // relaunch always lands on the app. Nothing is saved before Yak Quick has said which installations exist.
         clearTimeout(saveTimer);
         saveTimer = setTimeout(() => {
-            const snapshot = tabs.serialize();
-            savePersistedTabs({ ...snapshot, urls: snapshot.urls.filter(isSameOrigin) });
+            if (!isListKnown) return;
+            let next: PersistedWindow = { ...persisted, activeInstallation: installationSet.active };
+            for (const installation of installationSet.all) {
+                if (tabs.state.tabs.some((tab) => tab.installationId === installation.id && !tab.preview)) {
+                    next = withInstallationTabs(next, installation.id, sameOriginTabs(tabs.serialize(installation.id), installation.url));
+                }
+            }
+            persisted = next;
+            savePersistedWindow(next);
         }, 500);
     }
 
@@ -171,7 +277,7 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
             event.preventDefault();
             void handleNoticeAction(tabId, url.slice('yak-notice:'.length), installation);
         });
-        const name = installation?.name ?? new URL(resolveAppUrl()).host;
+        const name = installation?.name ?? '';
         void notice.webContents.loadFile(NOTICE_PAGE, { query: { notice: page, name } });
     }
 
@@ -187,7 +293,7 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
         removeNotice(tabId);
         const view = views.get(tabId);
         if (page === 'quickDidNotStart' && view === undefined) {
-            resolution = null;
+            loading = null;
             void startTab(record);
         } else if (view !== undefined && installation !== null) {
             const wanted = signInStates.get(tabId)?.wantedPath ?? '/';
@@ -233,15 +339,34 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
         view.webContents.on('did-navigate', (_event, url) => onLanding(url));
     }
 
-    function createView(tab: TabRecord, installation: Installation | null): void {
-        const partition = installation === null ? FALLBACK_PARTITION : `persist:installation-${installation.id}`;
-        preparePartition(partition);
+    /** Opens a link a tab of the installation asked for, by the link policy. */
+    function openLink(installation: Installation, url: string, activate: boolean): void {
+        const decision = decideLink(url, { origin: installation.url, previewHostSuffix: installation.previewHostSuffix });
+        if (decision === 'tab') {
+            tabs.open(url, activate, { installationId: installation.id });
+        } else if (decision === 'previewTab') {
+            tabs.open(url, activate, { installationId: installation.id, preview: true });
+        } else if (isSafeExternalUrl(url)) {
+            void electronShell.openExternal(url);
+        }
+    }
+
+    function createView(tab: TabRecord, installation: Installation): void {
+        const installationId = installation.id;
+        const isPreview = tab.preview;
+        const partition = isPreview ? previewPartition(installationId) : installationPartition(installationId);
+        // A preview never gets the installation's session, and no tab gets a preload.
+        preparePartition(partition, isPreview ? () => 'about:blank' : () => installationSet.get(installationId)?.url ?? 'about:blank');
         const view = new WebContentsView({ webPreferences: { partition } });
         views.set(tab.id, view);
         window.contentView.addChildView(view);
         layout();
         view.setVisible(tab.id === activeTabId);
-        if (installation !== null) watchSignIn(tab.id, view, installation);
+        if (!isPreview) watchSignIn(tab.id, view, installation);
+        const decide = (url: string) => {
+            const current = installationSet.get(installationId) ?? installation;
+            return decideLink(url, { origin: current.url, previewHostSuffix: current.previewHostSuffix });
+        };
 
         view.webContents.on('page-title-updated', (_event, title) => tabs.setTitle(tab.id, title));
         view.webContents.on('did-navigate', (_event, url) => {
@@ -272,29 +397,27 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
         // window.open report a foreground disposition and jump to the front.
         // An in-page link to a foreign site (an email body, say) leaves the
         // shell: the tab never shows another origin with the bridge attached.
-        const leaveForForeign = (event: { preventDefault(): void }, url: string): void => {
-            if (isSameOrigin(url)) return;
+        const routeNavigation = (event: { preventDefault(): void }, url: string): void => {
+            const decision = decide(url);
+            if (decision === (isPreview ? 'previewTab' : 'tab')) return;
             event.preventDefault();
-            if (isSafeExternalUrl(url)) void electronShell.openExternal(url);
+            const current = installationSet.get(installationId) ?? installation;
+            openLink(current, url, true);
         };
-        view.webContents.on('will-navigate', leaveForForeign);
-        view.webContents.on('will-redirect', leaveForForeign);
+        view.webContents.on('will-navigate', routeNavigation);
+        view.webContents.on('will-redirect', routeNavigation);
         view.webContents.on('select-bluetooth-device', (event, _devices, callback) => {
             event.preventDefault();
             callback('');
         });
         // A subframe may not navigate off-origin either; it is blocked, never handed to the system.
         view.webContents.on('will-frame-navigate', (event) => {
-            if (event.isMainFrame || event.url.startsWith('about:') || isSameOrigin(event.url)) return;
+            if (event.isMainFrame || event.url.startsWith('about:') || decide(event.url) === (isPreview ? 'previewTab' : 'tab')) return;
             event.preventDefault();
         });
 
         view.webContents.setWindowOpenHandler((details) => {
-            if (isSameOrigin(details.url)) {
-                tabs.open(details.url, details.disposition !== 'background-tab');
-            } else {
-                if (isSafeExternalUrl(details.url)) void electronShell.openExternal(details.url);
-            }
+            openLink(installationSet.get(installationId) ?? installation, details.url, details.disposition !== 'background-tab');
             return { action: 'deny' };
         });
 
@@ -303,21 +426,23 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
     }
 
     async function startTab(tab: TabRecord): Promise<void> {
-        const stillOpen = (): boolean => tabs.state.tabs.some((candidate) => candidate.id === tab.id);
+        const stillShown = (): boolean => tabs.scoped.some((candidate) => candidate.id === tab.id);
+        if (views.has(tab.id) || !stillShown()) return;
         const pendingTimer = setTimeout(() => {
             const page = quickStartNotice('pending');
-            if (page !== null) showNotice(tab.id, page, null);
+            if (page !== null && !views.has(tab.id)) showNotice(tab.id, page, null);
         }, 400);
-        const result = await resolveInstallation();
+        const status = await loadInstallations();
         clearTimeout(pendingTimer);
-        if (!stillOpen()) return;
-        const page = quickStartNotice(result.status === 'ready' ? 'running' : 'unavailable');
+        if (!stillShown() || views.has(tab.id)) return;
+        const page = quickStartNotice(status === 'ready' ? 'running' : 'unavailable');
         if (page !== null) {
             showNotice(tab.id, page, null);
             return;
         }
         removeNotice(tab.id);
-        createView(tab, result.status === 'ready' ? result.installation : null);
+        const installation = installationSet.get(tab.installationId);
+        if (installation !== null) createView(tab, installation);
     }
 
     const tabs = new TabManager({
@@ -355,6 +480,7 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
         pushNavState();
     });
 
+    window.contentView.addChildView(emptyNotice);
     window.contentView.addChildView(tabStrip);
     if (process.env.ELECTRON_RENDERER_URL) {
         void tabStrip.webContents.loadURL(process.env.ELECTRON_RENDERER_URL);
@@ -365,10 +491,22 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
     window.on('resize', layout);
     layout();
 
-    ipcMain.on('tabs:new', () => tabs.open(homeUrl()));
+    function newTab(): void {
+        const installation = installationSet.get(installationSet.active);
+        if (installation === null) {
+            void quickLink.openConnect().catch(() => undefined);
+            return;
+        }
+        tabs.open(new URL('/', installation.url).toString(), true, { installationId: installation.id });
+    }
+
+    ipcMain.on('tabs:new', newTab);
     ipcMain.on('tabs:close', (_event, id: number) => tabs.close(id));
     ipcMain.on('tabs:activate', (_event, id: number) => tabs.activate(id));
     ipcMain.on('tabs:reorder', (_event, from: number, to: number) => tabs.reorder(from, to));
+    ipcMain.on('installations:switch', (_event, id: unknown) => {
+        if (typeof id === 'string') switchInstallation(id);
+    });
 
     function navigateActiveTab(direction: 'back' | 'forward'): void {
         const history = activeView()?.webContents.navigationHistory;
@@ -379,10 +517,11 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
     ipcMain.on('tabs:back', () => navigateActiveTab('back'));
     ipcMain.on('tabs:forward', () => navigateActiveTab('forward'));
 
-    function openOrFocusTab(url: string): void {
-        if (!isSameOrigin(url)) return;
+    /** Focuses an open tab of the installation already on this path, else opens one. */
+    function openOrFocusTab(installation: Installation, url: string): void {
         const wanted = new URL(url);
         const existing = tabs.state.tabs.find((tab) => {
+            if (tab.installationId !== installation.id || tab.preview) return false;
             try {
                 return new URL(tab.url).pathname === wanted.pathname;
             } catch {
@@ -392,16 +531,48 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
         if (existing !== undefined) {
             tabs.activate(existing.id);
         } else {
-            tabs.open(url);
+            tabs.open(url, true, { installationId: installation.id });
         }
+    }
+
+    /** A link from Yak Quick is untrusted: it needs a known installation and a plain path on that installation's origin. */
+    async function openDeepLink(url: string): Promise<void> {
+        const link = parseDeepLink(url);
+        if (link === null) return;
+        if ((await loadInstallations()) !== 'ready') return;
+        if (installationSet.get(link.installation) === null) {
+            await refreshInstallations();
+        }
+        const installation = installationSet.get(link.installation);
+        if (installation === null) return;
+        openOrFocusTab(installation, deepLinkTarget(link, installation.url));
+        switchInstallation(installation.id);
         window.show();
         app.focus({ steal: true });
+    }
+
+    function restore(saved: PersistedWindow): void {
+        persisted = saved;
+        const entries = Object.entries(saved.installations).filter(([, data]) => data.urls.length > 0);
+        if (entries.length === 0) {
+            // Nothing saved: a placeholder tab carries the start-up notices until Yak Quick has answered.
+            tabs.open('about:blank');
+            return;
+        }
+        for (const [installationId, data] of entries) tabs.restore(data, { installationId });
+        const first = saved.activeInstallation !== null && saved.installations[saved.activeInstallation] !== undefined ? saved.activeInstallation : entries[0][0];
+        tabs.setScope(first);
+        const visible = tabs.scoped;
+        if (visible.length > 0) tabs.activate(tabs.lastActiveFor(first) ?? visible[0].id);
+        for (const tab of visible) void startTab(tab);
     }
 
     return {
         window,
         tabs,
-        openOrFocusTab,
+        restore,
+        newTab,
+        openDeepLink,
         reloadActiveTab() {
             const { activeId } = tabs.state;
             if (activeId !== null) views.get(activeId)?.webContents.reload();

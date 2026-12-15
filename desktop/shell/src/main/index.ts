@@ -1,15 +1,26 @@
 import { execFile } from 'node:child_process';
 import { app } from 'electron';
 import { buildSettings } from './buildSettings';
-import { homeUrl, resolveAppUrl } from './config';
 import { installMenu } from './menu';
 import { quickLink } from './quick/sharedQuickLink';
 import { quickAppPath, shouldRegisterLoginItem } from './quick/quickProcess';
-import { loadPersistedTabs, sameOriginTabs } from './persistence';
+import { loadPersistedWindow } from './persistence';
 import { buildShell, type Shell } from './shell';
 import { shouldCheckForUpdates, startAutoUpdates } from './updater';
 
 let shell: Shell | null = null;
+
+/** Addresses that arrived before the window was built, such as the one that launched the app. */
+const pendingDeepLinks: string[] = [];
+
+app.on('open-url', (event, url) => {
+    event.preventDefault();
+    if (shell === null) {
+        pendingDeepLinks.push(url);
+    } else {
+        void shell.openDeepLink(url);
+    }
+});
 
 function startQuick(): Promise<void> {
     const appPath = quickAppPath({
@@ -45,13 +56,8 @@ if (!app.requestSingleInstanceLock()) {
         shell = builtShell;
         installMenu(builtShell);
 
-        const persisted = loadPersistedTabs();
-        const restorable = persisted === null ? null : sameOriginTabs(persisted, resolveAppUrl());
-        if (restorable !== null && restorable.urls.length > 0) {
-            builtShell.tabs.restore(restorable);
-        } else {
-            builtShell.tabs.open(homeUrl());
-        }
+        builtShell.restore(loadPersistedWindow());
+        for (const url of pendingDeepLinks.splice(0)) void builtShell.openDeepLink(url);
 
         if (app.isPackaged) {
             registerQuickLoginItem();

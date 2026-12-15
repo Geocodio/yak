@@ -156,3 +156,41 @@ body {
 .new:hover {
     background: var(--strip-hover);
 }
+
+.installations {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: 8px;
+    padding-right: 8px;
+    border-right: 1px solid var(--strip-border);
+    -webkit-app-region: no-drag;
+}
+
+.installation {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.installation:hover {
+    background: var(--strip-hover);
+}
+
+.installation.active {
+    background: var(--strip-active);
+    border-color: var(--strip-border);
+    color: var(--strip-text-active);
+}
+
+.installation.signedOut,
+.installation.unreachable,
+.installation.tooOld {
+    opacity: 0.55;
+}

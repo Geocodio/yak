@@ -1,4 +1,5 @@
-export type TabRecord = { id: number; url: string; title: string };
+export type TabRecord = { id: number; url: string; title: string; installationId: string | null; preview: boolean };
+export type TabMeta = { installationId?: string | null; preview?: boolean };
 export type TabsState = { tabs: TabRecord[]; activeId: number | null };
 export type PersistedTabs = { urls: string[]; activeIndex: number };
 
@@ -25,6 +26,11 @@ export class TabManager {
 
     private nextId = 1;
 
+    /** Undefined shows every tab; otherwise only the tabs of that installation take part in shortcuts and closing rules. */
+    private scopeId: string | null | undefined = undefined;
+
+    private readonly lastActiveByInstallation = new Map<string | null, number>();
+
     public constructor(private readonly delegate: TabDelegate) {}
 
     public get state(): TabsState {
@@ -36,8 +42,8 @@ export class TabManager {
      * ⌘-click / background-tab open, which adds the tab behind the current one
      * so the caller keeps working the tab they're on.
      */
-    public open(url: string, activate = true): TabRecord {
-        const tab: TabRecord = { id: this.nextId++, url, title: url };
+    public open(url: string, activate = true, meta: TabMeta = {}): TabRecord {
+        const tab: TabRecord = { id: this.nextId++, url, title: url, installationId: meta.installationId ?? null, preview: meta.preview ?? false };
         this.tabs.push(tab);
         this.delegate.onTabAdded({ ...tab });
         if (activate || this.activeId === null) {
@@ -48,17 +54,47 @@ export class TabManager {
     }
 
     public close(id: number): void {
-        // Never close the last tab -- at least one must always stay visible.
-        if (this.tabs.length <= 1) return;
+        // Never close the last visible tab -- at least one must always stay visible.
+        if (this.scoped.length <= 1) return;
+        this.remove(id);
+    }
 
+    /** Removes every tab the predicate matches, with no last tab rule: an installation that is gone keeps no tab. */
+    public closeWhere(matches: (tab: TabRecord) => boolean): void {
+        for (const tab of this.tabs.filter(matches)) this.remove(tab.id);
+    }
+
+    public setScope(installationId: string | null | undefined): void {
+        this.scopeId = installationId;
+        this.delegate.onStateChanged(this.state);
+    }
+
+    /** The tabs the strip shows, in order. */
+    public get scoped(): TabRecord[] {
+        return this.tabs.filter((tab) => this.inScope(tab));
+    }
+
+    public lastActiveFor(installationId: string | null): number | undefined {
+        const id = this.lastActiveByInstallation.get(installationId);
+        return this.tabs.some((tab) => tab.id === id) ? id : undefined;
+    }
+
+    private inScope(tab: TabRecord): boolean {
+        return this.scopeId === undefined || tab.installationId === this.scopeId;
+    }
+
+    private remove(id: number): void {
         const index = this.tabs.findIndex((tab) => tab.id === id);
         if (index === -1) return;
 
+        const scopedBefore = this.scoped;
         this.tabs.splice(index, 1);
         this.delegate.onTabRemoved(id);
 
         if (this.activeId === id) {
-            const neighbor = this.tabs[index] ?? this.tabs[index - 1] ?? null;
+            const scopedIndex = scopedBefore.findIndex((tab) => tab.id === id);
+            const remaining = this.scoped;
+            const neighbor = remaining[scopedIndex] ?? remaining[scopedIndex - 1] ?? this.tabs[index] ?? this.tabs[index - 1] ?? null;
             this.setActive(neighbor === null ? null : neighbor.id);
         }
 
@@ -73,28 +109,33 @@ export class TabManager {
 
     /** ⌘1–8: zero-based index; out of range is a no-op. */
     public activateAt(index: number): void {
-        const tab = this.tabs[index];
+        const tab = this.scoped[index];
         if (tab !== undefined) this.activate(tab.id);
     }
 
     /** ⌘9: always the last tab, however many there are. */
     public activateLast(): void {
-        this.activateAt(this.tabs.length - 1);
+        this.activateAt(this.scoped.length - 1);
     }
 
     /** ⌃Tab / ⌃⇧Tab with wrap-around. */
     public cycle(delta: 1 | -1): void {
-        if (this.tabs.length < 2 || this.activeId === null) return;
-        const index = this.tabs.findIndex((tab) => tab.id === this.activeId);
-        const next = (index + delta + this.tabs.length) % this.tabs.length;
-        this.activate(this.tabs[next].id);
+        const visible = this.scoped;
+        if (visible.length < 2 || this.activeId === null) return;
+        const index = visible.findIndex((tab) => tab.id === this.activeId);
+        if (index === -1) return;
+        const next = (index + delta + visible.length) % visible.length;
+        this.activate(visible[next].id);
     }
 
+    /** Indexes count the visible tabs. */
     public reorder(from: number, to: number): void {
-        const tab = this.tabs[from];
-        if (tab === undefined || this.tabs[to] === undefined) return;
-        this.tabs.splice(from, 1);
-        this.tabs.splice(to, 0, tab);
+        const visible = this.scoped;
+        const tab = visible[from];
+        const target = visible[to];
+        if (tab === undefined || target === undefined) return;
+        this.tabs.splice(this.tabs.indexOf(tab), 1);
+        this.tabs.splice(this.tabs.indexOf(target) + (to > from ? 1 : 0), 0, tab);
         this.delegate.onStateChanged(this.state);
     }
 
@@ -113,20 +154,27 @@ export class TabManager {
         this.delegate.onStateChanged(this.state);
     }
 
-    public serialize(): PersistedTabs {
-        return {
-            urls: this.tabs.map((tab) => tab.url),
-            activeIndex: Math.max(0, this.tabs.findIndex((tab) => tab.id === this.activeId)),
-        };
+    /** The tabs of one installation (all tabs when the predicate is omitted); preview tabs are not worth saving. */
+    public serialize(installationId?: string): PersistedTabs {
+        const own = this.tabs.filter((tab) => !tab.preview && (installationId === undefined || tab.installationId === installationId));
+        const active = own.findIndex((tab) => tab.id === this.activeId);
+        const remembered = own.findIndex((tab) => tab.id === this.lastActiveFor(installationId ?? null));
+        return { urls: own.map((tab) => tab.url), activeIndex: Math.max(0, active !== -1 ? active : remembered) };
     }
 
-    public restore(data: PersistedTabs): void {
-        for (const url of data.urls) this.open(url);
-        this.activateAt(data.activeIndex);
+    /** Opens the saved tabs for an installation behind the current tab and picks the saved active one. */
+    public restore(data: PersistedTabs, meta: TabMeta = {}): void {
+        const wasEmpty = this.activeId === null;
+        const opened = data.urls.map((url) => this.open(url, false, meta));
+        const active = opened[data.activeIndex] ?? opened[0];
+        if (active !== undefined) this.lastActiveByInstallation.set(meta.installationId ?? null, active.id);
+        if (active !== undefined && wasEmpty) this.activate(active.id);
     }
 
     private setActive(id: number | null): void {
         this.activeId = id;
+        const tab = this.tabs.find((candidate) => candidate.id === id);
+        if (tab !== undefined) this.lastActiveByInstallation.set(tab.installationId, tab.id);
         this.delegate.onActiveChanged(id);
     }
 }

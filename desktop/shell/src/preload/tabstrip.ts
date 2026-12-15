@@ -1,11 +1,11 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { NavState } from '../main/shell';
-import type { TabsState } from '../main/TabManager';
+import type { NavState, StripState } from '../main/shell';
 
 export type TabStripBridge = {
-    onState(callback: (state: TabsState) => void): () => void;
+    onState(callback: (state: StripState) => void): () => void;
     onNav(callback: (nav: NavState) => void): () => void;
     newTab(): void;
+    switchInstallation(id: string): void;
     closeTab(id: number): void;
     activate(id: number): void;
     reorder(from: number, to: number): void;
@@ -15,7 +15,7 @@ export type TabStripBridge = {
 
 const bridge: TabStripBridge = {
     onState(callback) {
-        const listener = (_event: IpcRendererEvent, state: TabsState) => callback(state);
+        const listener = (_event: IpcRendererEvent, state: StripState) => callback(state);
         ipcRenderer.on('tabs:state', listener);
         return () => ipcRenderer.removeListener('tabs:state', listener);
     },
@@ -25,6 +25,7 @@ const bridge: TabStripBridge = {
         return () => ipcRenderer.removeListener('tabs:nav', listener);
     },
     newTab: () => ipcRenderer.send('tabs:new'),
+    switchInstallation: (id) => ipcRenderer.send('installations:switch', id),
     closeTab: (id) => ipcRenderer.send('tabs:close', id),
     activate: (id) => ipcRenderer.send('tabs:activate', id),
     reorder: (from, to) => ipcRenderer.send('tabs:reorder', from, to),

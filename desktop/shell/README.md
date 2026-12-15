@@ -8,7 +8,7 @@ app. The only local UI is the tab strip (`src/tabstrip`, React).
 
 ```sh
 npm ci
-YAK_SHELL_URL=http://localhost:8000 npm run dev   # without it the shell opens about:blank
+YAK_SHELL_URL=http://localhost:8000 npm run dev   # shows the installation at that address first
 npm test
 npm run build
 ```

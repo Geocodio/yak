@@ -210,3 +210,43 @@ describe('TabManager', () => {
         expect(restored.state.tabs).toEqual([]);
     });
 });
+
+describe('TabManager scope', () => {
+    it('limits shortcuts, cycling and the last tab rule to the scoped installation', () => {
+        const { delegate } = (() => {
+            const events: string[] = [];
+            return { delegate: { onTabAdded: () => {}, onTabRemoved: (id: number) => events.push(`removed ${id}`), onActiveChanged: () => {}, onStateChanged: () => {} } };
+        })();
+        const tabs = new TabManager(delegate);
+        const a1 = tabs.open('https://a.example.test/1', true, { installationId: 'a' });
+        const b1 = tabs.open('https://b.example.test/1', true, { installationId: 'b' });
+        const a2 = tabs.open('https://a.example.test/2', true, { installationId: 'a' });
+        tabs.setScope('a');
+
+        tabs.activateAt(1);
+        expect(tabs.state.activeId).toBe(a2.id);
+        tabs.cycle(1);
+        expect(tabs.state.activeId).toBe(a1.id);
+        tabs.setScope('b');
+        tabs.close(b1.id);
+        expect(tabs.state.tabs.map((tab) => tab.id)).toContain(b1.id);
+    });
+
+    it('closeWhere removes every tab of an installation, even the last', () => {
+        const tabs = new TabManager({ onTabAdded: () => {}, onTabRemoved: () => {}, onActiveChanged: () => {}, onStateChanged: () => {} });
+        tabs.open('https://a.example.test/1', true, { installationId: 'a' });
+        tabs.open('https://b.example.test/1', true, { installationId: 'b' });
+        tabs.closeWhere((tab) => tab.installationId === 'a');
+        tabs.closeWhere((tab) => tab.installationId === 'b');
+        expect(tabs.state).toEqual({ tabs: [], activeId: null });
+    });
+
+    it('serializes one installation without its preview tabs', () => {
+        const tabs = new TabManager({ onTabAdded: () => {}, onTabRemoved: () => {}, onActiveChanged: () => {}, onStateChanged: () => {} });
+        tabs.open('https://a.example.test/1', true, { installationId: 'a' });
+        tabs.open('https://p.preview.example.test/', true, { installationId: 'a', preview: true });
+        tabs.open('https://a.example.test/2', true, { installationId: 'a' });
+        tabs.open('https://b.example.test/1', true, { installationId: 'b' });
+        expect(tabs.serialize('a')).toEqual({ urls: ['https://a.example.test/1', 'https://a.example.test/2'], activeIndex: 1 });
+    });
+});
