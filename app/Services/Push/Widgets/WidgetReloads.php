@@ -2,15 +2,20 @@
 
 namespace App\Services\Push\Widgets;
 
+use App\Enums\DeviceKind;
 use App\Enums\PushTokenKind;
+use App\Events\NeedsYouChangedBroadcast;
 use App\Jobs\Push\CheckWidgetReloadsJob;
 use App\Jobs\Push\SendWidgetReloadJob;
+use App\Models\Device;
 use App\Models\DevicePushToken;
 use App\Services\Push\Apns\ApnsConfig;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 /**
- * Sends a widget reload push when what a person's widgets show has changed, at most once a minute per device.
+ * Sends a widget reload push when what a person's widgets show has changed, at most once a minute per device, and nudges a person's Macs when their needs-you rows change.
  * A change inside a minute that already sent is covered by one delayed send at the minute's end.
  */
 final class WidgetReloads
@@ -26,8 +31,8 @@ final class WidgetReloads
      */
     public function somethingChanged(): void
     {
-        // An installation without a widget token never queues a check. The query runs only while no check is pending.
-        if (Cache::has('widget-reloads:check') || ! DevicePushToken::query()->where('kind', PushTokenKind::Widget)->exists()) {
+        // An installation without a widget token or a Mac never queues a check. The query runs only while no check is pending.
+        if (Cache::has('widget-reloads:check') || ! (DevicePushToken::query()->where('kind', PushTokenKind::Widget)->exists() || $this->liveMacs()->exists())) {
             return;
         }
 
@@ -36,39 +41,72 @@ final class WidgetReloads
         }
     }
 
+    /**
+     * Compares what each widget-holding or Mac-holding person shows with what was last sent. A changed widget view starts widget reloads, and a changed set of needs-you rows nudges the person's Macs.
+     */
     public function check(): void
     {
-        if (! $this->config->isConfigured()) {
-            return;
-        }
+        $tokens = $this->config->isConfigured()
+            ? DevicePushToken::query()->deliverable()->where('kind', PushTokenKind::Widget)->with('device.user')->get()
+                ->groupBy(fn (DevicePushToken $token): int => (int) $token->device?->user_id)
+            : collect();
+        $macs = $this->liveMacs()->with('user')->get()->groupBy('user_id');
 
-        $tokens = DevicePushToken::query()
-            ->deliverable()
-            ->where('kind', PushTokenKind::Widget)
-            ->with('device.user')
-            ->get()
-            ->groupBy(fn (DevicePushToken $token): int => (int) $token->device?->user_id);
-
-        foreach ($tokens as $deviceTokens) {
-            $user = $deviceTokens->first()?->device?->user;
+        foreach ($tokens->keys()->merge($macs->keys())->unique() as $userId) {
+            $user = $tokens->get($userId)?->first()?->device?->user ?? $macs->get($userId)?->first()?->user;
 
             if ($user === null) {
                 continue;
             }
 
-            $fingerprint = WidgetFingerprint::for($user);
-            $key = "widget-reloads:state:{$user->id}";
+            $snapshot = WidgetFingerprint::snapshot($user);
 
-            if (Cache::get($key) === $fingerprint) {
-                continue;
+            if ($tokens->has($userId) && $this->isNew("widget-reloads:state:{$user->id}", $snapshot['widget'])) {
+                foreach ($tokens->get($userId) as $token) {
+                    $this->send($token);
+                }
             }
 
-            Cache::put($key, $fingerprint, now()->addDays(7));
-
-            foreach ($deviceTokens as $token) {
-                $this->send($token);
+            if ($macs->has($userId) && $this->isNew("needs-you-nudges:state:{$user->id}", $snapshot['needsYou'])) {
+                foreach ($macs->get($userId) as $mac) {
+                    $this->nudge($mac);
+                }
             }
         }
+    }
+
+    /**
+     * Whether the fingerprint differs from the one last seen under the key. It stores the new one.
+     */
+    private function isNew(string $key, string $fingerprint): bool
+    {
+        if (Cache::get($key) === $fingerprint) {
+            return false;
+        }
+
+        Cache::put($key, $fingerprint, now()->addDays(7));
+
+        return true;
+    }
+
+    /**
+     * A failing broadcast is reported and never stops the check of the next person.
+     */
+    private function nudge(Device $mac): void
+    {
+        try {
+            event(new NeedsYouChangedBroadcast($mac));
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    /**
+     * @return Builder<Device>
+     */
+    private function liveMacs(): Builder
+    {
+        return Device::query()->where('kind', DeviceKind::Mac->value)->whereNull('revoked_at');
     }
 
     public function send(DevicePushToken $token): void

@@ -14,7 +14,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Throwable;
 
 /**
- * One notification to every Mac of one person. It runs after the surrounding transaction commits, so the needs-you number it reads is the committed one. A Mac whose broadcast fails is reported and the others still get theirs.
+ * One notification to every Mac of one person. It runs after the surrounding transaction commits, so the needs-you number it reads is the committed one. A Mac whose broadcast fails is reported and the others still get theirs. The retries only cover a failing count: broadcasts are caught inside.
  */
 class SendDesktopNotificationJob implements ShouldQueueAfterCommit
 {
