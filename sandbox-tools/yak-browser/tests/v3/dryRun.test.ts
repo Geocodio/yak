@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { startStaticServer } from '../support/server.ts';
 import { skipWithoutChromium } from '../support/browser.ts';
-import { dryRunSelectors } from '../../src/v3/dryRun.ts';
+import { dryRunSelectors, firstNavigate } from '../../src/v3/dryRun.ts';
 import type { Script } from '../../src/v3/types.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -76,4 +76,13 @@ test('a run action is never executed in a dry run', { skip: skipWithoutChromium 
   const result = await dryRunSelectors(s, undefined, emptyProjectRoot());
   assert.deepStrictEqual(result.selectorErrors, []);
   assert.strictEqual(existsSync(marker), false);
+});
+
+test('firstNavigate finds the first navigate in shot order, or nothing', () => {
+  assert.strictEqual(firstNavigate(script()), '/');
+  const s = script();
+  s.shots = [{ id: 'a', chapter: 'One', say: 'Text.', do: [{ run: 'ls' }] }, { id: 'b', chapter: 'One', say: 'Text.', do: [{ click: '#x' }, { navigate: '/z' }] }];
+  assert.strictEqual(firstNavigate(s), '/z');
+  s.shots.pop();
+  assert.strictEqual(firstNavigate(s), undefined);
 });

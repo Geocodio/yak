@@ -1,14 +1,14 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { launchChromium } from './playwright.ts';
-import { resolve } from 'node:path';
 import { runAction, type ActionContext } from './actions.ts';
 import { readWalkthroughData } from './walkthroughData.ts';
 import { terminalViewHtml } from './views/terminal.ts';
-import { firstNavigate } from './dryRun.ts';
+import { firstNavigate, needsBase } from './dryRun.ts';
+import { savedRun } from './terminalRuns.ts';
 import { ensureCursor, moveCursorTo, hideCursor, showCursor } from './cursor.ts';
 import { runAssetPreflight, formatPreflightFailures } from './assets.ts';
 import { shotKind, type Manifest, type ManifestScreenshot, type ManifestShot, type Rect, type Script, type Shot, type ShotKind, type ScreenshotSpec } from './types.ts';
@@ -299,6 +299,23 @@ function selectTargets(opts: ShootOptions): Script['shots'] {
 }
 
 /**
+ * A partial run starts mid-script: rebuild the terminal history from the saved runs of
+ * the shots before it, and refuse a first shot that continues a view it cannot restore.
+ */
+function primeFromEarlierShots(opts: ShootOptions, first: Shot, ctx: ActionContext): void {
+  const opensItself = OPENING_VIEW_KEYS.some((key) => first.do[0][key] !== undefined) || first.do[0].navigate !== undefined;
+  if (!opensItself && shotKind(first) !== 'page') {
+    throw new ShotFailedError(first.id, `shot "${first.id}" continues a view from an earlier shot; start from the shot that opens the view`);
+  }
+  for (const shot of opts.script.shots.slice(0, opts.script.shots.findIndex((s) => s.id === first.id))) {
+    shot.do.filter((a) => a.run !== undefined).forEach((action, index) => {
+      const run = savedRun(opts.artifactsDir, shot.id, index, action.run);
+      if (run) ctx.transcript.push({ ...run, highlight: action.highlight ?? [] });
+    });
+  }
+}
+
+/**
  * Spec §5. Shoots every shot (or a subset, with `only` or `from`) into
  * <artifactsDir>/shots/<id>.webm + stills/<id>.png and writes manifest.json.
  * Each shot is retried once before ShotFailedError is thrown. The manifest
@@ -320,8 +337,8 @@ export async function shoot(opts: ShootOptions): Promise<Manifest> {
     rerun: opts.rerun ?? false,
   };
 
+  if (needsBase(opts.script) && !opts.base) throw new Error('a shot navigates, so shoot needs --base');
   const opening = firstNavigate(opts.script);
-  if (opening !== undefined && !opts.base) throw new Error('a shot navigates, so shoot needs --base');
   if (opening !== undefined && opts.skipPreflight !== true) {
     const failures = await runAssetPreflight({ base: new URL(opening, opts.base).toString(), projectRoot: opts.projectRoot });
     if (failures.length > 0) throw new PreflightError(formatPreflightFailures(failures));
@@ -330,6 +347,7 @@ export async function shoot(opts: ShootOptions): Promise<Manifest> {
   const isPartialRun = opts.only !== undefined || opts.from !== undefined;
   const existing = isPartialRun ? readManifest(opts.artifactsDir) : null;
   const targets = selectTargets(opts);
+  if (isPartialRun) primeFromEarlierShots(opts, targets[0], ctx);
 
   const browser = await launchChromium();
   const entries: ManifestShot[] = [];

@@ -333,8 +333,8 @@ function nonPageScript(): Script {
     version: 3, title: 'Non-page shots', intro: 'The change is shown from four angles.', summary: ['One', 'Two'], outro: 'Ready for review.',
     shots: [
       { id: 'req', chapter: 'Request', say, do: [{ request: 'List orders, over the rate limit', compare: true }] },
-      { id: 'term', chapter: 'Terminal', say, do: [{ run: 'echo hello', highlight: ['hello'] }] },
-      { id: 'term2', chapter: 'Terminal', say, do: [{ run: 'echo again' }] },
+      { id: 'term', chapter: 'Terminal', say, do: [{ run: 'echo hi', highlight: ['hi'] }] },
+      { id: 'term2', chapter: 'Terminal', say, do: [{ run: 'echo yo' }] },
       { id: 'code', chapter: 'Code', say, do: [{ code: 'total.php', lines: '3-7' }] },
       { id: 'vis', chapter: 'Diagram', say, do: [{ show: 'diagram.svg' }, { step: 1 }] },
       { id: 'vis2', chapter: 'Diagram', say, do: [{ step: 2 }] },
@@ -350,7 +350,7 @@ test('shoots a request, terminal, code and visual shot', { skip: skipWithoutChro
   const seen: Record<string, { cursor: number; entries: number; revealed: string | null }> = {};
   try {
     const manifest = await shoot({
-      script: nonPageScript(), artifactsDir, width: 900, height: 700, projectRoot: makeRepo(),
+      script: nonPageScript(), artifactsDir, width: 640, height: 480, projectRoot: makeRepo(),
       inspect: async (shot, page) => {
         seen[shot.id] = {
           cursor: await page.locator('#__yak_cursor').count(),
@@ -398,6 +398,33 @@ test('a script with no navigate needs no base and skips the asset preflight', { 
   try {
     const manifest = await shoot({ script, artifactsDir, width: 900, height: 700, projectRoot: mkdtempSync(join(tmpdir(), 'yak-empty-')) });
     assert.strictEqual(manifest.shots.length, 1);
+  } finally {
+    delete process.env.YAK_WALKTHROUGH_DIR;
+  }
+});
+
+test('--only on a terminal shot redraws earlier entries without running them again', { skip: skipWithoutChromium }, async () => {
+  const artifactsDir = mkdtempSync(join(tmpdir(), 'yak-shoot-'));
+  process.env.YAK_WALKTHROUGH_DIR = fixtureDir;
+  const say = 'This view shows the change in plain words for the reviewer.';
+  const marker = join(artifactsDir, 'ran-a');
+  const script = nonPageScript();
+  script.shots = [
+    { id: 'a', chapter: 'Terminal', say, do: [{ run: `echo a >> ${marker}` }] },
+    { id: 'b', chapter: 'Terminal', say, do: [{ run: 'echo b' }] },
+    { id: 'c', chapter: 'Diagram', say, do: [{ step: 1 }] },
+  ];
+  const root = mkdtempSync(join(tmpdir(), 'yak-empty-'));
+  let entries = 0;
+  try {
+    await shoot({ script, artifactsDir, width: 640, height: 480, projectRoot: root, only: 'a' });
+    await shoot({
+      script, artifactsDir, width: 640, height: 480, projectRoot: root, only: 'b',
+      inspect: async (_shot, page) => { entries = await page.locator('.entry').count(); },
+    });
+    assert.strictEqual(entries, 2);
+    assert.strictEqual(readFileSync(marker, 'utf8'), 'a\n', 'the first command ran once');
+    await assert.rejects(() => shoot({ script, artifactsDir, width: 640, height: 480, projectRoot: root, only: 'c' }), /start from the shot that opens the view/);
   } finally {
     delete process.env.YAK_WALKTHROUGH_DIR;
   }
