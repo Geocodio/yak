@@ -28,3 +28,9 @@ test('markChanged marks new lines, ignores a gained comma and structural lines',
   const newLines = ['{', '  "resets_at": "t",', '  "reference": "x",', '}'];
   assert.deepStrictEqual(markChanged(newLines, oldLines), [false, true, false, false]);
 });
+
+test('highlightJson keeps a string with escaped quotes in one token', () => {
+  const out = highlightJson('{"m":"say \\"hi 5\\" now"}');
+  assert.match(out, /<span class="s">&quot;say \\&quot;hi 5\\&quot; now&quot;<\/span>/);
+  assert.ok(!out.includes('<span class="n">5</span>'));
+});

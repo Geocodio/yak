@@ -15,8 +15,8 @@ const CSS = `
 .line{display:flex;gap:12px;align-items:center;padding:12px 28px;background:#fff;border-bottom:1px solid #ddd5c7;font-family:var(--yak-font-mono);font-size:17px}
 .m{background:var(--yak-surface);color:#fff;border-radius:6px;padding:3px 10px;font-weight:600}
 .key{margin-left:auto;font-family:var(--yak-font-body);font-size:15px;color:var(--yak-muted);background:#ece5d9;border-radius:999px;padding:4px 12px}
-.stage{flex:1;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);min-height:0}
-.col{padding:18px 28px 33vh;overflow:hidden}.col+.col{border-left:2px solid #ddd5c7;background:#fbf8f3}
+.stage{flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:max-content;justify-content:start;align-items:start}.spacer{flex:1;min-height:33vh}
+.col{padding:18px 28px;max-width:50vw}.col+.col{border-left:2px solid #ddd5c7;background:#fbf8f3}
 .lab{font-size:14px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--yak-muted);margin-bottom:10px}
 .st{font-family:var(--yak-font-mono);font-size:18px;font-weight:600;margin-bottom:10px}.ok{color:#4d6a2c}.bad{color:#a6491f}
 pre{margin:0;font-family:var(--yak-font-mono);font-size:15px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
@@ -100,6 +100,7 @@ export function requestViewHtml(request: ExportedRequest, opts: { compare: boole
   const body = `<div class="app"><div class="name">${escapeHtml(request.name)}</div>
 <div class="line"><span class="m">${escapeHtml(request.method)}</span><span>${url}</span>${key}</div>
 <div class="stage"${compare ? ' data-testid="compare"' : ''}>${cols}</div>
+<div class="spacer" data-testid="caption-space"></div>
 ${compare ? `<div class="foot">${FOOTER}</div>` : ''}</div>`;
   return frameHtml({ title: request.name, theme: opts.theme, body, css: CSS });
 }

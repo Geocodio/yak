@@ -1,21 +1,28 @@
 import { escapeHtml } from './frame.ts';
 
 const FOLD = '__FOLD__';
-const TOKEN = /(&quot;(?:[^&]|&(?!quot;))*?&quot;)(\s*:)?|\b(true|false|null)\b|(-?\b\d+(?:\.\d+)?\b)/g;
+const TOKEN = /("(?:[^"\\]|\\.)*")(\s*:)?|\b(true|false|null)\b|(-?\b\d+(?:\.\d+)?\b)/g;
 
-/** Escapes and colours pretty-printed JSON: k keys, s strings, n numbers, b booleans and null. */
+/** Escapes and colours pretty-printed JSON: k keys, s strings, n numbers, b booleans and null. Tokenises the raw text, then escapes each piece. */
 export function highlightJson(pretty: string): string {
-  return escapeHtml(pretty)
-    .replace(TOKEN, (_m, str: string | undefined, colon: string | undefined, word: string | undefined, num: string | undefined) => {
-      if (str !== undefined) {
-        const fold = str.match(new RegExp(`^&quot;${FOLD}(\\d+)&quot;$`));
-        if (fold && !colon) {
-          return `<span class="f">[ ${fold[1]} result${fold[1] === '1' ? '' : 's'}, folded ]</span>`;
-        }
-        return `<span class="${colon ? 'k' : 's'}">${str}</span>${colon ?? ''}`;
+  let out = '';
+  let last = 0;
+  for (const m of pretty.matchAll(TOKEN)) {
+    out += escapeHtml(pretty.slice(last, m.index));
+    last = m.index! + m[0].length;
+    const [, str, colon, word, num] = m;
+    if (str !== undefined) {
+      const fold = str.match(new RegExp(`^"${FOLD}(\\d+)"$`));
+      if (fold && !colon) {
+        out += `<span class="f">[ ${fold[1]} result${fold[1] === '1' ? '' : 's'}, folded ]</span>`;
+      } else {
+        out += `<span class="${colon ? 'k' : 's'}">${escapeHtml(str)}</span>${escapeHtml(colon ?? '')}`;
       }
-      return `<span class="${word !== undefined ? 'b' : 'n'}">${word ?? num}</span>`;
-    });
+    } else {
+      out += `<span class="${word !== undefined ? 'b' : 'n'}">${word ?? num}</span>`;
+    }
+  }
+  return out + escapeHtml(pretty.slice(last));
 }
 
 /** Replaces arrays of objects longer than maxItems with a fold marker so the changed parts stay on screen. */

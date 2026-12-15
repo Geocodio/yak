@@ -69,3 +69,12 @@ test('readWalkthroughData falls back to defaults when files are missing', () => 
   assert.deepStrictEqual(data, { requests: [], theme: DEFAULT_THEME });
   assert.strictEqual(readWalkthroughData(new URL('../fixtures/walkthrough', import.meta.url).pathname).requests.length, 1);
 });
+
+test('layout: the compare box sizes to its content and a spacer keeps the lower third free', () => {
+  const html = requestViewHtml(request, { compare: true, theme });
+  assert.match(html, /\.stage\{flex:none;/);
+  assert.ok(!/\.stage\{[^}]*flex:1/.test(html) && !html.includes('33vh;overflow') && !html.includes('overflow:hidden'));
+  assert.match(html, /\.spacer\{flex:1;min-height:33vh\}/);
+  const stageAt = html.indexOf('class="stage" data-testid="compare"');
+  assert.ok(stageAt > 0 && html.indexOf('data-testid="caption-space"') > html.indexOf('</div>', html.lastIndexOf('data-testid="after"')));
+});
