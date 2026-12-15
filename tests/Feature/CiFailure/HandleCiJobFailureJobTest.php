@@ -146,7 +146,7 @@ it('ignores runs triggered by an untrusted event with an untrusted_event observa
 
     expect(CiJobFailure::count())->toBe(0)
         ->and(ciFailureTasks()->count())->toBe(0)
-        ->and(Observation::where('kind', 'ci_failure.untrusted_event')->count())->toBe(1);
+        ->and(Observation::where('kind', 'ci_failure.untrusted_event')->value('reference_url'))->toStartWith('https://github.com/acme/widgets/actions/runs/77/job/');
 })->with(['issues', 'issue_comment', 'pull_request_target']);
 
 it('ignores a failure on a tag', function () {
@@ -280,6 +280,20 @@ it('declines an already claimed job while the fix PR is open', function () {
 
     expect(ciFailureTasks()->count())->toBe(1)
         ->and(Observation::where('kind', 'ci_failure.already_claimed')->count())->toBe(1);
+});
+
+it('links a declined failure to its job, built from the ids when the payload has no link', function () {
+    fakeFailureGitHub();
+    $task = YakTask::factory()->create([
+        'repo' => 'acme/widgets', 'source' => 'ci-failure', 'status' => TaskStatus::Success,
+        'pr_url' => 'https://github.com/acme/widgets/pull/5', 'pr_merged_at' => null, 'pr_closed_at' => null,
+    ]);
+    CiFailureClaim::factory()->create(['job_name' => 'Static Analysis', 'yak_task_id' => $task->id]);
+
+    runFailureJob($this->repository, ['id' => 9001, 'html_url' => '']);
+
+    expect(Observation::where('kind', 'ci_failure.already_claimed')->sole()->reference_url)
+        ->toBe('https://github.com/acme/widgets/actions/runs/77/job/9001');
 });
 
 it('does not suppress a branch that already contains the fix merge sha', function () {

@@ -147,6 +147,7 @@ test('does not create a task while a live claim covers the test', function () {
 
     expect(YakTask::where('repo', 'dup-repo')->count())->toBe(1);
     expect(Observation::where('kind', 'flaky_test.already_claimed')->count())->toBe(1);
+    expect(Observation::where('kind', 'flaky_test.already_claimed')->value('reference_url'))->toBe('https://github.com/org/repo/actions/runs/456');
     Queue::assertNotPushed(RunYakJob::class);
 });
 
