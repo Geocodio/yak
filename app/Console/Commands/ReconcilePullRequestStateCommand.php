@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Actions\RecordPullRequestOutcome;
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskMode;
+use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
@@ -117,6 +118,7 @@ class ReconcilePullRequestStateCommand extends Command
         }
 
         $closed += $this->reconcileRepositoryRows($github, $outcome, $facts, $installationId, $limit);
+        $closed += $this->reconcileReviewedPullRequests($github, $outcome, $facts, $installationId, $limit);
 
         $this->components->info("Checked {$checked} open PR(s); recorded {$closed} newly merged/closed.");
 
@@ -153,6 +155,50 @@ class ReconcilePullRequestStateCommand extends Command
             $facts->recordPullRequest($pr, Repository::githubNameFor($row->repo));
             $outcome->record(
                 (string) $row->pull_request_url,
+                merged: (bool) ($pr['merged'] ?? ($pr['merged_at'] ?? null) !== null),
+                mergedAt: $pr['merged_at'] ?? null,
+                closedAt: $pr['closed_at'] ?? null,
+                via: 'reconcile',
+            );
+            $closed++;
+        }
+
+        return $closed;
+    }
+
+    /**
+     * Pull requests of people that Yak reviewed have no task of their own, so their
+     * open reviews are checked here. A missed `pull_request.closed` webhook otherwise
+     * leaves the review counted as open for good.
+     */
+    private function reconcileReviewedPullRequests(AppService $github, RecordPullRequestOutcome $outcome, PullRequestFacts $facts, int $installationId, int $limit): int
+    {
+        $closed = 0;
+
+        $pullRequests = PrReview::query()
+            ->whereNull('dismissed_at')
+            ->whereNull('pr_closed_at')
+            ->select('pr_url', 'repo', 'pr_number')
+            ->distinct()
+            ->limit($limit)
+            ->get();
+
+        foreach ($pullRequests as $review) {
+            try {
+                $pr = $github->getPullRequest($installationId, Repository::githubNameFor($review->repo), (int) $review->pr_number);
+            } catch (Throwable $e) {
+                Log::channel('yak')->warning('PR reconcile: GitHub lookup failed', ['pr_url' => $review->pr_url, 'error' => $e->getMessage()]);
+
+                continue;
+            }
+
+            if (($pr['state'] ?? 'open') !== 'closed') {
+                continue;
+            }
+
+            $facts->recordPullRequest($pr, Repository::githubNameFor($review->repo));
+            $outcome->record(
+                (string) $review->pr_url,
                 merged: (bool) ($pr['merged'] ?? ($pr['merged_at'] ?? null) !== null),
                 mergedAt: $pr['merged_at'] ?? null,
                 closedAt: $pr['closed_at'] ?? null,
