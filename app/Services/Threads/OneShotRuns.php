@@ -15,6 +15,7 @@ use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\AccountFailure;
 use App\Services\ClaudeAccounts\AccountFailureKind;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\IncusSandboxManager;
 use App\Services\TaskLogger;
 use App\Services\Threads\Contracts\BrokerStreams;
@@ -148,6 +149,10 @@ class OneShotRuns
                         $runnerError ??= StreamEventHandler::runnerError($line);
                         $assistantMessages += ($line['type'] ?? null) === 'assistant' && ($countsEveryAssistantLine || (! isset($line['parent_tool_use_id']) && ! isset($line['agent_id']))) ? 1 : 0;
                         $resultEvent = ($line['type'] ?? null) === 'result' ? $line : $resultEvent;
+                    }
+
+                    if (! $entry->fromBroker && ($line['type'] ?? null) === 'rate_limit_event') {
+                        app(UsageReadings::class)->record($account, $line, CarbonImmutable::now());
                     }
 
                     $change = $tracker->apply($line, CarbonImmutable::now());
