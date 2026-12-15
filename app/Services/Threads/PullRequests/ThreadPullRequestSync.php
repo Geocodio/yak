@@ -5,12 +5,12 @@ namespace App\Services\Threads\PullRequests;
 use App\Enums\RepositoryRole;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
+use App\Jobs\Threads\SyncLinearIssuesJob;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
-use App\Services\Linear\LinearIssueSync;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Carbon\CarbonInterface;
@@ -143,13 +143,13 @@ class ThreadPullRequestSync
             return;
         }
 
-        app(LinearIssueSync::class)->familyMerged($thread->rootThread());
-
         $this->closer->close($thread, 'pr_merged');
 
         // Each close asks the family guard again, so a thread whose family still has work stays open.
         foreach ($family as $member) {
             $this->closer->close($member->refresh(), 'pr_merged');
         }
+
+        SyncLinearIssuesJob::familyMerged($thread->rootThread());
     }
 }

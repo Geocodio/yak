@@ -24,6 +24,7 @@ use App\Jobs\RunYakJob;
 use App\Jobs\RunYakReviewJob;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\SetupYakJob;
+use App\Jobs\Threads\SyncLinearIssuesJob;
 use App\Models\Artifact;
 use App\Models\PendingSteeringMessage;
 use App\Models\PrReview;
@@ -35,7 +36,6 @@ use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\Devices\ShortLockWait;
 use App\Services\IncusSandboxManager;
-use App\Services\Linear\LinearIssueSync;
 use App\Services\TaskLogger;
 use App\Services\Threads\ThreadAgents;
 use App\Services\Threads\ThreadFactory;
@@ -236,7 +236,7 @@ class TaskActions
             );
         }
 
-        app(LinearIssueSync::class)->cancelled($task);
+        SyncLinearIssuesJob::taskCancelled($task);
 
         return new TaskActionOutcome('cancelled', 'Task cancelled.');
     }
