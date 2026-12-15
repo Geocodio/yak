@@ -444,7 +444,7 @@ it('enables with what the row asks for now and makes the dataset due', function 
     $this->dataset->update(['enabled_at' => null, 'approved_secret_names' => null, 'size_cap_gb' => null, 'next_check_at' => now()->addDay()]);
     $this->dataset->update(['declared_size_gb' => 900]);
 
-    expect(($this->updates)()->enable($this->dataset->fresh(), null))->toBeNull();
+    expect(($this->updates)()->enable($this->dataset->fresh(), null, $this->dataset->secret_names ?? [], $this->dataset->declared_size_gb))->toBeNull();
 
     $dataset = $this->dataset->fresh();
     expect($dataset->isEnabled())->toBeTrue()
@@ -853,10 +853,35 @@ it('refuses to enable a public repository whose volume came with a login, or who
     $this->repository->update(['github_visibility' => $visibility]);
     $this->dataset->update(['secret_names' => [], 'used_login_at' => now(), 'enabled_at' => null]);
 
-    expect(($this->updates)()->enable($this->dataset->fresh(), null))->toBe($sentence)
+    expect(($this->updates)()->enable($this->dataset->fresh(), null, $this->dataset->secret_names ?? [], $this->dataset->declared_size_gb))->toBe($sentence)
         ->and($this->dataset->fresh()->isEnabled())->toBeFalse();
     Queue::assertNothingPushed();
 })->with([
     'public' => [GitHubVisibility::Public, 'This repository is public and its data was downloaded with a login, so sandboxes get none of it. Yak keeps the data; make the repository private to use it again.'],
     'unknown' => [null, DatasetUpdates::UNKNOWN_VISIBILITY_LOGIN],
 ]);
+
+it('refuses to enable when the row changed since the admin looked, and writes no approval', function (array $change) {
+    $this->dataset->update(['enabled_at' => null, 'approved_secret_names' => null, 'size_cap_gb' => null, 'secret_names' => ['STORE_PASSWORD'], 'declared_size_gb' => 10]);
+    $confirmedNames = ['STORE_PASSWORD'];
+    $this->dataset->update($change);
+
+    expect(($this->updates)()->enable($this->dataset->fresh(), null, $confirmedNames, 10))->toBe('The settings changed. Check them again.');
+
+    $dataset = $this->dataset->fresh();
+    expect($dataset->isEnabled())->toBeFalse()
+        ->and($dataset->approved_secret_names)->toBeNull()
+        ->and($dataset->size_cap_gb)->toBeNull();
+    Queue::assertNothingPushed();
+})->with([
+    'other logins' => [['secret_names' => ['STORE_PASSWORD', 'OTHER_TOKEN']]],
+    'larger size' => [['declared_size_gb' => 500]],
+]);
+
+it('writes exactly the confirmed values when they match', function () {
+    $this->dataset->update(['enabled_at' => null, 'approved_secret_names' => null, 'size_cap_gb' => null, 'secret_names' => ['B', 'A'], 'declared_size_gb' => 10]);
+
+    expect(($this->updates)()->enable($this->dataset->fresh(), null, ['A', 'B'], 10))->toBeNull();
+
+    expect($this->dataset->fresh()->approved_secret_names)->toBe(['A', 'B'])->and($this->dataset->fresh()->size_cap_gb)->toBe(10);
+});

@@ -55,6 +55,8 @@ use Throwable;
  */
 class DatasetUpdates
 {
+    public const SETTINGS_CHANGED = 'The settings changed. Check them again.';
+
     public const PUBLIC_LOGIN = 'A public repository cannot use a login for its data.';
 
     public const UNKNOWN_VISIBILITY_LOGIN = 'Yak does not know yet whether this repository is public, so it cannot use data downloaded with a login. Try again after the next repository sync.';
@@ -123,34 +125,52 @@ class DatasetUpdates
     }
 
     /**
-     * Approves what the row asks for now (logins and size) and makes the dataset due. Returns the sentence that
-     * says why it refused, or null. A public repository, or one whose visibility is unknown, gets no login
-     * and keeps no volume that came with one; the unknown case is named, because the hourly visibility sync
-     * fills it.
+     * Approves the logins and size the admin confirmed and makes the dataset due. Under a row lock the row must still
+     * hold exactly those values, else nothing is written. Returns the sentence that says why it refused, or null. A
+     * public repository, or one whose visibility is unknown, gets no login and keeps no volume that came with one; the
+     * unknown case is named, because the hourly visibility sync fills it.
+     *
+     * @param  list<string>  $confirmedNames
      */
-    public function enable(Dataset $dataset, ?User $user): ?string
+    public function enable(Dataset $dataset, ?User $user, array $confirmedNames, ?int $confirmedSizeGb): ?string
     {
-        if ($dataset->hasHadLogin() && $dataset->repository->isPublicOnGitHub()) {
-            return match (true) {
-                $dataset->repository->github_visibility === null => self::UNKNOWN_VISIBILITY_LOGIN,
-                ($dataset->secret_names ?? []) !== [] => self::PUBLIC_LOGIN,
-                default => self::PUBLIC_HAD_LOGIN,
-            };
+        $refusal = DB::transaction(function () use ($dataset, $user, $confirmedNames, $confirmedSizeGb): ?string {
+            $locked = Dataset::query()->with('repository')->lockForUpdate()->findOrFail($dataset->id);
+            $names = $locked->secret_names ?? [];
+            $sorted = [$names, $confirmedNames];
+            sort($sorted[0]);
+            sort($sorted[1]);
+
+            if ($sorted[0] !== $sorted[1] || $locked->declared_size_gb !== $confirmedSizeGb) {
+                return self::SETTINGS_CHANGED;
+            }
+
+            if ($locked->hasHadLogin() && $locked->repository->isPublicOnGitHub()) {
+                return match (true) {
+                    $locked->repository->github_visibility === null => self::UNKNOWN_VISIBILITY_LOGIN,
+                    $names !== [] => self::PUBLIC_LOGIN,
+                    default => self::PUBLIC_HAD_LOGIN,
+                };
+            }
+
+            $locked->update([
+                'enabled_at' => $locked->enabled_at ?? now(),
+                'enabled_by_user_id' => $user?->id,
+                'approved_secret_names' => $confirmedNames,
+                'size_cap_gb' => $confirmedSizeGb,
+                'next_check_at' => now(),
+                'failed_attempts' => 0,
+                'pause_reason' => null,
+            ]);
+
+            return null;
+        });
+
+        if ($refusal === null) {
+            AdvanceDatasetJob::dispatch($dataset->id);
         }
 
-        $dataset->update([
-            'enabled_at' => $dataset->enabled_at ?? now(),
-            'enabled_by_user_id' => $user?->id,
-            'approved_secret_names' => $dataset->secret_names ?? [],
-            'size_cap_gb' => $dataset->declared_size_gb,
-            'next_check_at' => now(),
-            'failed_attempts' => 0,
-            'pause_reason' => null,
-        ]);
-
-        AdvanceDatasetJob::dispatch($dataset->id);
-
-        return null;
+        return $refusal;
     }
 
     /** Turns updates off and keeps the data. The next `advance` ends an active update and deletes its sandbox. */

@@ -45,7 +45,7 @@ it('updates, clones, swaps versions and retires the old snapshot', function () {
     $updates = app(DatasetUpdates::class);
     $clones = app(DatasetClones::class);
     $dataset = $updates->sync($this->repository);
-    expect($updates->enable($dataset, null))->toBeNull();
+    expect($updates->enable($dataset, null, $dataset->secret_names ?? [], $dataset->declared_size_gb))->toBeNull();
 
     runUpdate($dataset, '2026-12-14 03:00:00', 'one');
     $v1 = $dataset->fresh()->currentVersion;

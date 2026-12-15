@@ -53,7 +53,7 @@ function contractWorld(string $script, array $source): void
 
     $updates = app(DatasetUpdates::class);
     $test->dataset = $updates->sync($test->repository);
-    expect($updates->enable($test->dataset, null))->toBeNull();
+    expect($updates->enable($test->dataset, null, $test->dataset->secret_names ?? [], $test->dataset->declared_size_gb))->toBeNull();
     $test->clock = CarbonImmutable::parse('2026-12-14 03:00:00');
 }
 

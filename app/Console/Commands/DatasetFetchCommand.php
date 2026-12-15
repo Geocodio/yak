@@ -51,7 +51,7 @@ class DatasetFetchCommand extends Command
         $this->showState($dataset, $config);
 
         if ($dataset->needsApproval($config)) {
-            $refusal = $updates->enable($dataset, null);
+            $refusal = $updates->enable($dataset, null, $config->loginNames(), $config->sizeGb);
 
             if ($refusal !== null) {
                 $this->error($refusal);

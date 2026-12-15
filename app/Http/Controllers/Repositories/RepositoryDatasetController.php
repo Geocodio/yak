@@ -35,10 +35,10 @@ class RepositoryDatasetController extends Controller
         $isSizeSame = $submittedSize === $config->sizeGb;
 
         if ($names !== $wanted || ! $isSizeSame) {
-            throw ValidationException::withMessages(['settings' => 'The settings changed. Check them again.']);
+            throw ValidationException::withMessages(['settings' => DatasetUpdates::SETTINGS_CHANGED]);
         }
 
-        $refusal = $this->updates->enable($dataset, $request->user());
+        $refusal = $this->updates->enable($dataset, $request->user(), $wanted, $config->sizeGb);
 
         if ($refusal !== null) {
             throw ValidationException::withMessages(['settings' => $refusal]);
