@@ -6,11 +6,13 @@ use App\Mcp\Tools\AddRepository;
 use App\Mcp\Tools\AnswerDecision;
 use App\Mcp\Tools\AnswerQuestion;
 use App\Mcp\Tools\ApprovePlan;
+use App\Mcp\Tools\AutomationRuns;
 use App\Mcp\Tools\CloseThread;
 use App\Mcp\Tools\FindThreads;
 use App\Mcp\Tools\FinishRun;
 use App\Mcp\Tools\FixCi;
 use App\Mcp\Tools\InterruptThread;
+use App\Mcp\Tools\ListAutomations;
 use App\Mcp\Tools\ListDecisions;
 use App\Mcp\Tools\ListThreads;
 use App\Mcp\Tools\OfferChoice;
@@ -26,6 +28,7 @@ use App\Mcp\Tools\RequestPreview;
 use App\Mcp\Tools\RequestRefresh;
 use App\Mcp\Tools\RequestReview;
 use App\Mcp\Tools\RequestWalkthrough;
+use App\Mcp\Tools\RunAutomation;
 use App\Mcp\Tools\SendMessage;
 use App\Mcp\Tools\SetChecklist;
 use App\Mcp\Tools\SetMergeOrder;
@@ -55,6 +58,7 @@ class YakToolCatalog
         ThreadStatus::class, ThreadPullRequest::class, ListDecisions::class,
         AnswerQuestion::class, ApprovePlan::class, InterruptThread::class, CloseThread::class, AnswerDecision::class, RequestAccess::class,
         RequestReview::class, FixCi::class, RequestPreview::class,
+        ListAutomations::class, AutomationRuns::class, RunAutomation::class,
     ];
 
     /** @var list<class-string<YakTool>>|null */
