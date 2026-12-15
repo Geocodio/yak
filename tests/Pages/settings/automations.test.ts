@@ -336,6 +336,92 @@ test.describe('the jobs that Yak starts by itself', () => {
         await expect(page.getByRole('link', { name: 'Set up Fix new Sentry issues on the Channels page' })).toBeVisible();
     });
 
+    test.describe('the Sentry defaults', () => {
+        type Summary = { activeCount: number; failedCount: number; repositoryCount: number; isConfigured: boolean };
+        const openSentry = async (yak: { open: (name: string, change?: (props: any) => void) => Promise<unknown> }, change: (row: any) => void = () => {}) => {
+            await yak.open('settings/automations', (props) => {
+                const row = props.builtIns.find((item: { id: string }) => item.id === 'sentry');
+                row.sentryAlertSummary = { activeCount: 4, failedCount: 0, repositoryCount: 2, isConfigured: true };
+                change(row);
+            });
+        };
+        const card = (page: Page) => page.getByTestId('built-in-row').filter({ hasText: 'Fix new Sentry issues' });
+        const policy = { minimumLevel: 'error', eventCount: 5, window: '1d', dailyLimit: 5, includeBacklog: true };
+
+        test('saves each default at once with all five fields', async ({ yak, page }) => {
+            await openSentry(yak);
+            await card(page).getByRole('button', { name: /Fix new Sentry issues/ }).first().click();
+            const defaults = page.getByTestId('sentry-defaults');
+
+            await defaults.getByRole('combobox', { name: 'Lowest level' }).click();
+            await page.getByRole('option', { name: 'Fatal' }).click();
+            expect((await yak.waitForSent('PUT', '/automations/built-in/sentry/policy')).body).toEqual({ ...policy, minimumLevel: 'fatal' });
+
+            const events = defaults.getByLabel('Events before a thread starts');
+            await events.fill('12');
+            await events.press('Enter');
+            expect((await yak.waitForSent('PUT', '/automations/built-in/sentry/policy', 2)).body).toEqual({ ...policy, minimumLevel: 'fatal', eventCount: 12 });
+
+            await defaults.getByRole('combobox', { name: 'Window' }).click();
+            await page.getByRole('option', { name: '1 week' }).click();
+            expect((await yak.waitForSent('PUT', '/automations/built-in/sentry/policy', 3)).body).toMatchObject({ window: '1w' });
+
+            const limit = defaults.getByLabel('Threads per repository per day');
+            await limit.fill('0');
+            await limit.press('Enter');
+            await expect(limit).toHaveValue('5');
+            await limit.fill('8');
+            await limit.blur();
+            expect((await yak.waitForSent('PUT', '/automations/built-in/sentry/policy', 4)).body).toMatchObject({ dailyLimit: 8 });
+
+            await defaults.getByRole('checkbox', { name: /Work through unresolved issues/ }).click();
+            expect((await yak.waitForSent('PUT', '/automations/built-in/sentry/policy', 5)).body).toMatchObject({ includeBacklog: false });
+        });
+
+        test('shows the defaults disabled to a teammate who is no admin', async ({ yak, page }) => {
+            await openSentry(yak, (row) => {
+                row.canEdit = false;
+            });
+            await card(page).getByRole('button', { name: /Fix new Sentry issues/ }).first().click();
+            const defaults = page.getByTestId('sentry-defaults');
+
+            await expect(defaults.getByRole('combobox', { name: 'Lowest level' })).toBeDisabled();
+            await expect(defaults.getByLabel('Threads per repository per day')).toBeDisabled();
+            await expect(defaults.getByRole('checkbox', { name: /Work through unresolved issues/ })).toHaveAttribute('aria-disabled', 'true');
+        });
+
+        const statusOf = async (yak: Parameters<typeof openSentry>[0], page: Page, summary: Summary) => {
+            await openSentry(yak, (row) => {
+                row.sentryAlertSummary = summary;
+            });
+            await card(page).getByRole('button', { name: /Fix new Sentry issues/ }).first().click();
+
+            return page.getByTestId('sentry-alert-status');
+        };
+
+        test('says when the alerts are in sync', async ({ yak, page }) => {
+            await expect(await statusOf(yak, page, { activeCount: 4, failedCount: 0, repositoryCount: 2, isConfigured: true })).toContainText('Alerts in sync in 4 Sentry projects, across 2 repositories');
+        });
+
+        test('says how many alerts failed', async ({ yak, page }) => {
+            await expect(await statusOf(yak, page, { activeCount: 3, failedCount: 1, repositoryCount: 2, isConfigured: true })).toContainText('1 alert could not be set up: see the repository settings');
+        });
+
+        test('asks for the integration slug when Yak has none', async ({ yak, page }) => {
+            const status = await statusOf(yak, page, { activeCount: 0, failedCount: 0, repositoryCount: 0, isConfigured: false });
+
+            await expect(status).toContainText('sentry_app_slug');
+            await expect(status.getByRole('link', { name: 'Sentry setup guide' })).toHaveAttribute('href', /channels\/#sentry-optional$/);
+        });
+
+        test('leaves the other built-in jobs without defaults', async ({ yak, page }) => {
+            await openSentry(yak);
+            await page.getByTestId('built-in-row').filter({ hasText: 'Fix CI failures' }).getByRole('button').first().click();
+
+            await expect(page.getByTestId('sentry-defaults')).toHaveCount(0);
+        });
+    });
+
     test('an example writes the whole request, and the Linear one needs Linear', async ({ yak, page }) => {
         await yak.open('settings/automations', (props) => {
             props.automations = [];

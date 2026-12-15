@@ -9,6 +9,7 @@ import { updateBuiltIn } from './automationActions';
 import { worksIn } from './automationText';
 import { BuiltInRepositoriesDialog } from './BuiltInRepositoriesDialog';
 import { FoundCard } from './FoundCard';
+import { SentryDefaults } from './SentryDefaults';
 
 /** A job that Yak starts by itself. Its prompt and its start are fixed; an admin switches it and picks its repositories. */
 export function BuiltInItem({ row, onHistory }: { row: BuiltInAutomationRow; onHistory: () => void }) {
@@ -75,6 +76,7 @@ export function BuiltInItem({ row, onHistory }: { row: BuiltInAutomationRow; onH
                         </div>
                         {found !== null && <FoundCard found={found} />}
                     </div>
+                    {row.sentryPolicy !== null && row.sentryAlertSummary !== null && <SentryDefaults row={row} policy={row.sentryPolicy} summary={row.sentryAlertSummary} />}
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-2.5 border-t border-hair bg-panel-2/50 px-3.5 py-2 text-[12.5px] text-muted @3xl:pl-[58px]">
                         <span>Works in</span>
                         <button
