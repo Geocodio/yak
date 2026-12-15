@@ -176,12 +176,12 @@ A data set is large read-only data, such as a database fixture. A repository dec
 
 A thread or a preview never starts a download. An update starts when all of these hold:
 
-- An admin turned the data set on. `php artisan yak:dataset-fetch acme/app` does that and queues an update. It approves the logins and the size that the config asks for. A change to the logins or a larger size needs a new yes.
+- An admin turned the data set on. Two ways exist, and both queue an update. The first is a request from an admin, `POST repos/{repository}/dataset/enable`, with the login names and the size the admin saw (`secret_names`, `size_gb`). It answers 422 with "The settings changed. Check them again." when the repository's config no longer asks for exactly those. The second is `php artisan yak:dataset-fetch acme/app`, which approves what the config asks for now. A change to the logins or a larger size needs a new yes. A member gets 403 from the three requests. There is no admin page for them yet.
 - The data set is due. `data.check_every_hours` (default 24) sets how often Yak checks. A failed update is tried again after 10 minutes, then after 1 hour, then at the normal interval.
 - The storage pool is below its watermark (`YAK_THREADS_POOL_WATERMARK_PERCENT`, 80). Above it, an update does not start and a running one stops. Yak waits 30 minutes and tries again.
 - The repository is not public when the data needs a login (see below).
 
-`yak:dataset-updates` runs every minute and queues one step at a time. Run `yak:dataset-fetch acme/app` again to start an update now. An update that ends with the same files as the current version adds no version.
+`yak:dataset-updates` runs every minute and queues one step at a time. `POST repos/{repository}/dataset/disable` turns updates off and keeps the data. `POST repos/{repository}/dataset/retry` starts an update now, only after a failure, and two in a row start one update. `yak:dataset-fetch acme/app` also starts one now. An update that ends with the same files as the current version adds no version.
 
 ### Logins
 
@@ -218,7 +218,11 @@ The S3 credential goes only to the short-lived data sandbox. The sandbox for thi
 
 ### What a sandbox does with new data
 
-A sandbox does not change data while it runs. A thread start or a preview start swaps in a newer version at its next start. The swap has a 300 second deadline. When it runs out of time, the sandbox starts with the data it had, and the next start tries again. A preview that stays `Starting` longer than the lock lifetime (25 minutes) is moved on by the watchdog. A missing or failed data set never blocks a sandbox from starting.
+A sandbox does not change data while it runs. A thread start or a preview start swaps in a newer version at its next start. The swap has a 300 second deadline. When it runs out of time, the sandbox starts with the data it had, and the next start tries again. A preview that stays `Starting` longer than the lock lifetime (25 minutes) is moved on by the watchdog. A missing or failed data set never blocks a sandbox from starting. Threads and previews share the 300 second deadline. A thread start that only saves work, to keep its branch, gives no newer data.
+
+### Failures
+
+When the first download fails, every admin hears about it once, by Slack direct message (when they allow it) and by email. The message names the repository, the last line of output with logins removed, and links to the repository settings. Yak sends no second message until an update succeeds and a later one fails. The same rule applies when a data set has had no successful check for 7 days.
 
 ## Session Store
 

@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Services\Datasets;
+
+use App\Mail\DatasetProblemMail;
+use App\Models\Dataset;
+use App\Models\User;
+use App\Services\PersonMessages;
+
+/**
+ * Tells every admin once when a data set does not download: at the first download, or after 7 days without
+ * a successful check. The mark `admins_notified_at` stays until an update succeeds.
+ */
+class DatasetNotifier
+{
+    private const STALE_DAYS = 7;
+
+    public function __construct(private readonly PersonMessages $messages) {}
+
+    public function problem(Dataset $dataset): void
+    {
+        $lastSuccess = $dataset->checked_at ?? $dataset->last_fetched_at;
+        $isWorthTelling = $dataset->current_version_id === null || $lastSuccess === null || $lastSuccess->lte(now()->subDays(self::STALE_DAYS));
+
+        if ($dataset->admins_notified_at !== null || ! $isWorthTelling) {
+            return;
+        }
+
+        $dataset->update(['admins_notified_at' => now()]);
+
+        $repository = $dataset->repository;
+        $name = $repository->github_full_name ?? $repository->slug;
+        $link = route('repos.settings.show', [$repository, 'sandbox']);
+        $line = $this->lastLine($dataset);
+
+        $this->messages->send(
+            array_values(User::query()->admins()->get()->all()),
+            "The data of {$name} does not download." . ($line === '' ? '' : " Last output: {$line}.") . " {$link}",
+            new DatasetProblemMail($name, $line, $link),
+        );
+    }
+
+    private function lastLine(Dataset $dataset): string
+    {
+        $tail = (string) $dataset->updates()->latest('id')->value('output_tail');
+        $lines = array_values(array_filter(array_map('trim', explode("\n", $tail)), fn (string $line): bool => $line !== ''));
+        $line = (string) end($lines);
+        $config = DatasetConfig::fromRepository($dataset->repository);
+
+        return mb_substr($config === null ? $line : DatasetSecrets::for($config)->redact($line), 0, 300);
+    }
+}

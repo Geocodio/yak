@@ -96,7 +96,7 @@ A repository that was added before it had a `.yak/` directory shows "Settings ar
 
 ### Datasets
 
-A repository can declare a large dataset in `.yak/config.yml` that Yak clones into its sandboxes. See [Repository config](repo-config.md#datasets).
+A repository can declare a large data set in `.yak/config.yml` that Yak downloads once and clones into its sandboxes and previews. An admin approves the logins and the size before the first download. Data downloaded with a login is never given to a public repository's sandboxes. Deleting the repository removes its data. See [Repository config](repo-config.md#datasets) and [Operations](operations.md#datasets).
 
 ## The Setup Task
 

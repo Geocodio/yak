@@ -83,6 +83,7 @@ class DatasetUpdates
         private readonly DatasetVolumes $volumes,
         private readonly DatasetVersions $versions,
         private readonly SandboxManager $pool,
+        private readonly DatasetNotifier $notifier,
     ) {}
 
     /**
@@ -488,6 +489,7 @@ class DatasetUpdates
                 'last_error' => null,
                 'pause_reason' => null,
                 'failed_attempts' => 0,
+                'admins_notified_at' => null,
                 'checked_at' => now(),
                 'next_check_at' => now()->addHours($dataset->check_every_hours),
             ]);
@@ -522,6 +524,10 @@ class DatasetUpdates
 
         $this->removeSandbox($update);
         $this->removeSnapshot($update);
+
+        if ($isFailure) {
+            $this->notifier->problem($dataset->fresh() ?? $dataset);
+        }
     }
 
     private function removeSandbox(DatasetUpdate $update): void

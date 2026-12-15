@@ -188,11 +188,11 @@ CLI messages are in [Teleport](teleport.md#troubleshooting). On the server:
 
 A thread or preview sandbox starts without its data when the data set is not turned on, has no version yet, or the clone failed. The repository settings and the thread's environment note show the state.
 
-- **Not turned on.** An admin must approve the data set once: `docker exec yak php artisan yak:dataset-fetch acme/app`. The argument is the slug or the GitHub name. The command turns updates on and queues an update. It does not wait for the download.
+- **Not turned on.** An admin must approve the data set once, with `POST repos/{repository}/dataset/enable` (see [Operations](operations.md#datasets)) or `docker exec yak php artisan yak:dataset-fetch acme/app`. The command takes the slug or the GitHub name, turns updates on and queues an update. It does not wait for the download.
 - **No value for a login.** The update says which name is missing. Set `YAK_DATASET_SECRET_<NAME>` in the container env, or `yak_dataset_secrets` in Ansible.
 - **Paused for disk.** An update stops above `YAK_THREADS_POOL_WATERMARK_PERCENT` (80) and tries again after 30 minutes. Free space on the pool.
 - **Public repository.** Data downloaded with a login is never given to a public repository's sandboxes. Yak keeps the data. Make the repository private to use it again.
-- **A failed update.** The last output line is on the repository settings page. Yak tries again after 10 minutes, then 1 hour, then at the normal interval. `yak:dataset-fetch` tries now.
+- **A failed update.** The last output line is on the repository settings page. Yak tries again after 10 minutes, then 1 hour, then at the normal interval. `POST repos/{repository}/dataset/retry` or `yak:dataset-fetch` tries now. Admins get one message for a first failure.
 - **A clone failed.** Search `docker logs yak` for "Dataset clone failed". The swap of new data has a 300 second deadline, so a slow clone ends and the next start tries again.
 - **A preview stuck in Starting.** The watchdog moves a preview that has been `Starting` longer than the lock lifetime (25 minutes) on.
 
