@@ -199,7 +199,7 @@ image: new-version-card.webp
 ```
 
 - `kind` is `feature` or `fix`. A feature needs an `icon` (allowed names are in `app/Support/Changelog/ChangelogIcons.php`), a title of at most 60 characters and 1 to 3 bullets. `image` is optional.
-- A fix has no bullets. Its title is the whole entry, one sentence of at most about 80 characters.
+- A fix has no bullets. Its title is the whole entry, one sentence. Aim for 80 characters; the check stops at 140.
 - Do not set `released`. The date comes from the merge commit.
 - Write plain words: what changed for the person and how to use it. "Now X instead of Y" is fine. Each bullet is one sentence.
 - The repo is public. No PR numbers, file names, or internal or customer names. Use example data such as acme and Jane Cooper.

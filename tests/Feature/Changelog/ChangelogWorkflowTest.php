@@ -12,7 +12,11 @@ it('warns on pull requests without an entry and keeps the body out of the script
     $step = collect($workflow['jobs']['changelog']['steps'])->firstWhere('id', 'entries');
     expect($step['env']['PULL_REQUEST_BODY'])->toBe('${{ github.event.pull_request.body }}')
         ->and($step['run'])->not->toContain('github.event.pull_request.body')
-        ->and($step['run'])->not->toContain('${{');
+        ->and($step['run'])->not->toContain('${{')
+        ->and($workflow['permissions'])->toBe(['contents' => 'read']);
+
+    $validate = collect($workflow['jobs']['changelog']['steps'])->firstWhere('name', 'Validate entries');
+    expect($validate['run'])->toBe('php artisan changelog:check');
 });
 
 it('stamps release dates from full git history before the Docker build', function () {
