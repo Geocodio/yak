@@ -5,6 +5,7 @@ use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 const PR_IMAGE_ASSET = 'f38ea4ee-97ce-48fc-a48e-a049c20f7cd4';
@@ -47,6 +48,32 @@ test('streams the signed image from the rendered stored PR body', function () {
         && $request['context'] === 'acme/app'
         && str_contains($request['text'], PR_IMAGE_ASSET));
     Http::assertSent(fn ($request) => $request->url() === html_entity_decode($signedUrl));
+});
+
+test('caches binary image bytes as text the database cache store accepts', function () {
+    config()->set('cache.default', 'database');
+    $signedUrl = 'https://private-user-images.githubusercontent.com/1/2-' . PR_IMAGE_ASSET . '.png?jwt=abc';
+    $pngBytes = "\x89PNG\r\n\x1a\nIHDR\xff\xfe";
+
+    Http::fake([
+        'api.github.com/markdown' => Http::response('<p><img src="' . $signedUrl . '" alt="shot"></p>'),
+        'private-user-images.githubusercontent.com/*' => Http::response($pngBytes, 200, ['Content-Type' => 'image/png']),
+    ]);
+
+    $this->get(route('tasks.pr-images.show', [$this->task, PR_IMAGE_ASSET]))
+        ->assertOk()
+        ->assertContent($pngBytes);
+
+    $cachedValue = DB::table('cache')->where('key', 'like', '%pr-image:%')->value('value');
+    expect($cachedValue)->toBeString()
+        ->and(mb_check_encoding($cachedValue, 'UTF-8'))->toBeTrue();
+
+    Http::fake(['*' => Http::response('', 500)]);
+
+    $this->get(route('tasks.pr-images.show', [$this->task, PR_IMAGE_ASSET]))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'image/png')
+        ->assertContent($pngBytes);
 });
 
 test('returns 404 for an asset that is not in the stored PR body', function () {
