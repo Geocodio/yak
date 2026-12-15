@@ -60,8 +60,8 @@ class PullRequestImageController extends Controller
         $imageKey = "pr-image:{$task->id}:" . sha1($asset);
         $cachedImage = Cache::get($imageKey);
 
-        if (is_array($cachedImage)) {
-            return $this->imageResponse($cachedImage['body'], $cachedImage['contentType']);
+        if (is_array($cachedImage) && is_string($cachedImage['base64'] ?? null)) {
+            return $this->imageResponse((string) base64_decode($cachedImage['base64']), $cachedImage['contentType']);
         }
 
         $cacheKey = "pr-body-html:{$task->id}";
@@ -91,8 +91,10 @@ class PullRequestImageController extends Controller
         abort_unless($image->successful() && Str::startsWith($contentType, ['image/', 'video/']), 404);
 
         // The signed URL expires, so the bytes are kept for the other requests of the same page and the next visits.
+        // They are base64-encoded because the database cache store keeps values in a utf8mb4 text column,
+        // which rejects raw image bytes.
         if (strlen($image->body()) <= self::MAX_CACHED_BYTES) {
-            Cache::put($imageKey, ['body' => $image->body(), 'contentType' => $contentType], now()->addMinutes(self::IMAGE_CACHE_MINUTES));
+            Cache::put($imageKey, ['base64' => base64_encode($image->body()), 'contentType' => $contentType], now()->addMinutes(self::IMAGE_CACHE_MINUTES));
         }
 
         return $this->imageResponse($image->body(), $contentType);
