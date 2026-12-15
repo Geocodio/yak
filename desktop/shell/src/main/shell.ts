@@ -6,6 +6,7 @@ import { InstallationSet } from './installations/InstallationSet';
 import { InstallationsController } from './installations/InstallationsController';
 import { HtmlFullscreen } from './htmlFullscreen';
 import { decideFullscreenLayout } from './fullscreenLayout';
+import { prepareUpdateInstall } from './updater';
 import { decideShowWindow, decideWindowVisibility, QuitGuard, restartToUpdate } from './windowClose';
 import { LoadWatcher } from './connection/LoadWatcher';
 import { decideCrash } from './connection/retrySchedule';
@@ -290,7 +291,20 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         clearTimeout(saveTimer);
         saveNow();
     });
-    app.on('before-quit', () => quitGuard.prepareToQuit());
+    // A downloaded update installs when the app quits, so Yak Quick is asked to save and quit first; the quit resumes after.
+    let updatePreparation: Promise<void> | null = null;
+    let isUpdatePrepared = false;
+    async function prepareForUpdate(): Promise<void> {
+        await (updatePreparation ??= prepareUpdateInstall(quickLink));
+        isUpdatePrepared = true;
+    }
+    app.on('before-quit', (event) => {
+        quitGuard.prepareToQuit();
+        if (updateReadyVersion !== null && !isUpdatePrepared) {
+            event.preventDefault();
+            void prepareForUpdate().then(() => app.quit());
+        }
+    });
     window.on('close', (event) => {
         if (quitGuard.closeDecision(process.platform) === 'hide') {
             event.preventDefault();
@@ -494,9 +508,10 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     });
     ipcMain.handle('desktop:update-version', (event) => (isBridgeSender(senderOf(event)) ? updateReadyVersion : null));
     ipcMain.on('desktop:restart-to-update', (event) => {
-        restartToUpdate({
+        void restartToUpdate({
             isAllowed: isBridgeSender(senderOf(event)) && updateReadyVersion !== null,
             guard: quitGuard,
+            prepareUpdateInstall: prepareForUpdate,
             restart: options.restartToUpdate,
         });
     });

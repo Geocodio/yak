@@ -17,6 +17,7 @@ public enum DesktopLinkRequest: Equatable, Sendable {
     case installations
     case sessionCode(installation: UUID, path: String)
     case openConnect
+    case quit
 }
 
 public enum DesktopLinkErrorCode: String, Equatable, Sendable {
@@ -39,6 +40,7 @@ extension DesktopLinkRequest {
         switch object["type"] as? String {
         case "installations": return .request(id: id, .installations)
         case "openConnect": return .request(id: id, .openConnect)
+        case "quit": return .request(id: id, .quit)
         case "sessionCode":
             guard let text = object["installation"] as? String, let installation = UUID(uuidString: text),
                 let path = object["path"] as? String

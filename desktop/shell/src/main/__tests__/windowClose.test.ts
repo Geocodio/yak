@@ -20,22 +20,27 @@ it('showsTheWindowOnlyWithAReason', () => {
 });
 
 describe('restart to update', () => {
-    it('marksTheAppAsQuittingBeforeTheInstallerClosesTheWindow', () => {
+    it('marksTheAppAsQuittingBeforeTheInstallerClosesTheWindow', async () => {
         const order: string[] = [];
         const guard = new QuitGuard(() => order.push('saved'));
-        restartToUpdate({
+        await restartToUpdate({
             isAllowed: true,
             guard,
+            prepareUpdateInstall: async () => {
+                order.push('quickQuit');
+            },
             // The installer closes the window while it runs; the window must close for real then.
             restart: () => order.push(`closed:${guard.closeDecision('darwin')}`),
         });
-        expect(order).toEqual(['saved', 'closed:close']);
+        expect(order).toEqual(['saved', 'quickQuit', 'closed:close']);
     });
 
-    it('doesNothingWhenTheSenderOrTheUpdateIsNotReady', () => {
+    it('doesNothingWhenTheSenderOrTheUpdateIsNotReady', async () => {
         const guard = new QuitGuard(() => undefined);
         const restart = vi.fn();
-        restartToUpdate({ isAllowed: false, guard, restart });
+        const prepareUpdateInstall = vi.fn(async () => {});
+        await restartToUpdate({ isAllowed: false, guard, prepareUpdateInstall, restart });
+        expect(prepareUpdateInstall).not.toHaveBeenCalled();
         expect(restart).not.toHaveBeenCalled();
         expect(guard.closeDecision('darwin')).toBe('hide');
     });

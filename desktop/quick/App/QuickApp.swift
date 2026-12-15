@@ -136,7 +136,10 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
     private func startDesktopLink(sessions: QuickSessions, services: AppServices) async {
         let bundle = Bundle.main
         let logger = Logger(subsystem: bundle.bundleIdentifier ?? "quick", category: "desktopLink")
-        let handler = DesktopLinkHandler(sessions: sessions, openConnect: { [weak self] in self?.showConnect() })
+        let handler = DesktopLinkHandler(
+            sessions: sessions, openConnect: { [weak self] in self?.showConnect() },
+            flushDrafts: { [weak self] in await self?.panel?.flush() },
+            terminate: { Self.terminateOutsideTask() })
         let server = DesktopLinkServer(
             handler: handler,
             peerCheck: PeerCheck(

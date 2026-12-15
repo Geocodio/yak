@@ -145,6 +145,18 @@ private final class FakeSessions: DesktopLinkSessions {
         #expect(shown == 1)
     }
 
+    @Test func quitFlushesTheDraftsThenTerminatesAndAnswersOk() async throws {
+        var steps: [String] = []
+        let line = try JSONSerialization.data(withJSONObject: ["id": "q1", "type": "quit"])
+        let handler = DesktopLinkHandler(
+            sessions: sessions, flushDrafts: { steps.append("flush") }, terminate: { steps.append("terminate") })
+        let reply = await handler.answer(line: line)
+        let answer = try #require(JSONSerialization.jsonObject(with: reply) as? [String: Any])
+        #expect(answer["ok"] as? Bool == true)
+        #expect(answer["id"] as? String == "q1")
+        #expect(steps == ["flush", "terminate"])
+    }
+
     @Test func garbageAnswersAnErrorAndDoesNotCrash() async {
         let handler = DesktopLinkHandler(sessions: sessions)
         let reply = await handler.answer(line: Data("\u{0}{{{".utf8))

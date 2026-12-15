@@ -38,8 +38,14 @@ export class QuitGuard {
 }
 
 /** The installer closes every window before before-quit fires, so the app is marked as quitting before it runs. */
-export function restartToUpdate(options: { isAllowed: boolean; guard: QuitGuard; restart: () => void }): void {
+export async function restartToUpdate(options: {
+    isAllowed: boolean;
+    guard: QuitGuard;
+    prepareUpdateInstall: () => Promise<void>;
+    restart: () => void;
+}): Promise<void> {
     if (!options.isAllowed) return;
     options.guard.prepareToQuit();
+    await options.prepareUpdateInstall();
     options.restart();
 }

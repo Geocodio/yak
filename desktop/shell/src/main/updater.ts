@@ -16,6 +16,11 @@ export type UpdaterLike = {
 
 export type AutoUpdates = { restartToUpdate(): void; stop(): void };
 
+/** Yak Quick saves its open window and quits before an update replaces the app; the installer would otherwise leave it running. */
+export async function prepareUpdateInstall(quickLink: { quit(): Promise<void> }): Promise<void> {
+    await quickLink.quit();
+}
+
 /** Only a packaged app with a feed configured at build time looks for updates. */
 export function shouldCheckForUpdates(settings: BuildSettings, isPackaged: boolean): boolean {
     return isPackaged && settings.updateFeedUrl !== null;

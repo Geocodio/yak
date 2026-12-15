@@ -103,6 +103,35 @@ describe('QuickLink', () => {
         await expect(refused).rejects.toThrow('refused');
     });
 
+    it('quitResolvesOnTheAnswer', async () => {
+        const quick = link();
+        const done = quick.quit();
+        const peer = await firstPeer();
+        const request = await nextRequest(peer, 0);
+        expect(request).toMatchObject({ type: 'quit' });
+        peer.socket.write(`${JSON.stringify({ id: request.id, ok: true })}\n`);
+        await expect(done).resolves.toBeUndefined();
+    });
+
+    it('quitResolvesAfterThreeSecondsWithoutAnAnswer', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const quick = link();
+        let isDone = false;
+        const done = quick.quit().then(() => {
+            isDone = true;
+        });
+        await vi.advanceTimersByTimeAsync(2999);
+        expect(isDone).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        await expect(done).resolves.toBeUndefined();
+    });
+
+    it('quitResolvesAtOnceWhenYakQuickIsNotRunning', async () => {
+        const quick = new QuickLink(path.join(folder, 'missing.sock'));
+        links.push(quick);
+        await expect(quick.quit()).resolves.toBeUndefined();
+    });
+
     it.each([
         ['installations', 5000, 'quickUnavailable', (quick: QuickLink) => quick.installations()],
         ['sessionCode', 12_000, 'unreachable', (quick: QuickLink) => quick.sessionCode('11111111-1111-1111-1111-111111111111', '/')],

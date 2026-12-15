@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { shouldCheckForUpdates, startAutoUpdates, type UpdaterLike } from '../updater';
+import { prepareUpdateInstall, shouldCheckForUpdates, startAutoUpdates, type UpdaterLike } from '../updater';
 
 class FakeUpdater extends EventEmitter {
     autoDownload = false;
@@ -92,5 +92,16 @@ describe('shouldCheckForUpdates', () => {
 
     it('aPackagedAppWithAFeedChecks', () => {
         expect(shouldCheckForUpdates(settings, true)).toBe(true);
+    });
+});
+
+describe('prepareUpdateInstall', () => {
+    it('waitsForYakQuickToQuit', async () => {
+        let hasQuit = false;
+        const quit = vi.fn(async () => {
+            hasQuit = true;
+        });
+        await prepareUpdateInstall({ quit });
+        expect(hasQuit).toBe(true);
     });
 });

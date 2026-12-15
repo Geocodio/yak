@@ -24,6 +24,7 @@ import Testing
 
     @Test func anOpenConnectRequestParses() {
         #expect(parse(#"{"id":"a3","type":"openConnect"}"#) == .request(id: "a3", .openConnect))
+        #expect(parse(#"{"id":"1","type":"quit"}"#) == .request(id: "1", .quit))
     }
 
     @Test func anUnknownTypeAnswersAnError() throws {
