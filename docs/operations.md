@@ -104,7 +104,7 @@ Queue depth, throughput and worker state show on the System page.
 | `yak:drain {--wait=300} {--max-wait=2700} {--poll=5}` | Before recreating the container by hand. The playbook runs it for you. See [Deploys and draining](#deploys-and-draining). | `php artisan yak:drain --max-wait=600` |
 | `yak:resume` | Clear the drain flag so workers pick up jobs again. | `php artisan yak:resume` |
 | `yak:resume-interrupted-tasks {--max-resumes=3}` | Requeue tasks a drain force-failed. A task is resumed at most `--max-resumes` times. | `php artisan yak:resume-interrupted-tasks` |
-| `yak:dataset-fetch {repository}` | Turn on updates for a repository's data set and queue an update now. The argument is the slug or the GitHub name, such as `acme/app`. It approves the logins and the size the repository's config asks for. | `php artisan yak:dataset-fetch acme/app` |
+| `yak:dataset-fetch {repository} {--status}` | Turn on updates for a repository's data set and queue an update now. The argument is the slug or the GitHub name, such as `acme/app`. It approves the logins and the size the repository's config asks for, and refuses a login for a public repository. It prints the status, error and last output line of the newest update first. With `--status` it only prints them and changes nothing. | `php artisan yak:dataset-fetch acme/app` |
 | `yak:setup-repo {slug}` | Re-run a repository's setup task. | `php artisan yak:setup-repo acme-storefront` |
 | `yak:thread-sandboxes` | Run the sandbox lifecycle now, for example after raising a cap. | `php artisan yak:thread-sandboxes` |
 | `yak:reap-account-slots`, `yak:ssh-sweep`, `yak:prune-session-store` | Run a scheduled sweep by hand. | `php artisan yak:reap-account-slots` |
@@ -213,6 +213,7 @@ The S3 credential goes only to the short-lived data sandbox. The sandbox for thi
 - Yak keeps the newest 30 update records of each data set.
 - The size limit of the volume is the size an admin approved. With no size, the volume has no limit.
 - Removing the `data` block from the config stops new downloads. Sandboxes keep the last data until the repository is deleted.
+- A warning in the log, "A main data volume exists and no dataset names it", means the pool holds a `yak-data-*` volume that no dataset row names, for example after a database restore or a second install on the same pool. The sweep never deletes such a volume. Check that no repository uses it, then remove it by hand: `incus storage volume delete <pool> <name>`.
 - Deleting a repository deletes its data set records and queues the removal of its data sandbox, snapshots and volume. A volume that a running sandbox still has attached stays until that sandbox stops. The job tries again every 10 minutes, and the sweep removes the clones.
 - `version_file` is read from the config but has no effect yet. A data set has one version.
 
@@ -222,7 +223,7 @@ A sandbox does not change data while it runs. A thread start or a preview start 
 
 ### Failures
 
-When the first download fails, every admin hears about it once, by Slack direct message (when they allow it) and by email. The message names the repository and shows the last line of output with logins removed. It says how to retry. No page shows data sets yet. Read the newest update on the server: `docker exec yak php artisan tinker --execute 'echo App\Models\DatasetUpdate::latest("id")->first(["status","error","output_tail"]);'`. Yak sends no second message until an update succeeds and a later one fails. The same rule applies when a data set has had no successful check for 7 days.
+When the first download fails, every admin hears about it once, by Slack direct message (when they allow it) and by email. The message names the repository and shows the last line of output with logins removed. It says how to retry. No page shows data sets yet. Read the newest update on the server: `docker exec yak php artisan yak:dataset-fetch acme/app --status`. Yak sends no second message until an update succeeds and a later one fails. The same rule applies when a data set has had no successful check for 7 days.
 
 ## Session Store
 

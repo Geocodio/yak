@@ -186,7 +186,7 @@ CLI messages are in [Teleport](teleport.md#troubleshooting). On the server:
 
 ## Datasets are not attached
 
-A thread or preview sandbox starts without its data when the data set is not turned on, has no version yet, or the clone failed. The thread's environment note shows the state. No page lists the data sets yet. Read the newest update on the server (it shows its status, the error and the last output): `docker exec yak php artisan tinker --execute 'echo App\Models\DatasetUpdate::latest("id")->first(["status","error","output_tail"]);'`.
+A thread or preview sandbox starts without its data when the data set is not turned on, has no version yet, or the clone failed. The thread's environment note shows the state. No page lists the data sets yet. Read the newest update on the server (it shows its status, the error and the last output): `docker exec yak php artisan yak:dataset-fetch acme/app --status`.
 
 - **Not turned on.** An admin must approve the data set once, with `POST repos/{repository}/dataset/enable` (see [Operations](operations.md#datasets)) or `docker exec yak php artisan yak:dataset-fetch acme/app`. The command takes the slug or the GitHub name, turns updates on and queues an update. It does not wait for the download.
 - **No value for a login.** The update says which name is missing. Set `YAK_DATASET_SECRET_<NAME>` in the container env, or `yak_dataset_secrets` in Ansible.

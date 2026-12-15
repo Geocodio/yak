@@ -38,11 +38,11 @@ class RepositoryDatasetController extends Controller
             throw ValidationException::withMessages(['settings' => 'The settings changed. Check them again.']);
         }
 
-        if ($wanted !== [] && $repository->isPublicOnGitHub()) {
-            throw ValidationException::withMessages(['settings' => DatasetUpdates::PUBLIC_LOGIN]);
-        }
+        $refusal = $this->updates->enable($dataset, $request->user());
 
-        $this->updates->enable($dataset, $request->user());
+        if ($refusal !== null) {
+            throw ValidationException::withMessages(['settings' => $refusal]);
+        }
 
         return back()->with('success', 'Data turned on. An update is queued.');
     }

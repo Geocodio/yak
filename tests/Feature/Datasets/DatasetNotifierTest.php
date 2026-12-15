@@ -68,7 +68,7 @@ it('tells again after 7 days without a successful check, and again only after a 
     Mail::assertSent(DatasetProblemMail::class, 1);
 });
 
-it('is called when an update ends as failed, and a success clears the mark', function () {
+it('tells on a first failure, clears the mark on a real success and tells again after a new failure', function () {
     Process::fake();
     putenv('YAK_DATASET_SECRET_STORE_PASSWORD');
     fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  command: .yak/data.sh\n  secrets: [DATA_TOKEN]\n"]);
@@ -85,7 +85,6 @@ it('is called when an update ends as failed, and a success clears the mark', fun
 
     Mail::assertSent(DatasetProblemMail::class, 1);
 
-    $this->dataset->update(['admins_notified_at' => now()]);
     $this->travelTo(now()->addDay());
     $this->dataset->update(['next_check_at' => now()->subMinute()]);
     $sandbox->unit = DatasetUnitState::Running;
@@ -93,7 +92,17 @@ it('is called when an update ends as failed, and a success clears the mark', fun
     $sandbox->unit = DatasetUnitState::Succeeded;
     app(DatasetUpdates::class)->advance($this->dataset->fresh());
 
-    expect($this->dataset->fresh()->admins_notified_at)->toBeNull();
+    expect($this->dataset->fresh()->admins_notified_at)->toBeNull()
+        ->and($this->dataset->fresh()->current_version_id)->not->toBeNull();
+
+    $this->travelTo(now()->addDays(8));
+    $this->dataset->update(['next_check_at' => now()->subMinute()]);
+    $sandbox->unit = DatasetUnitState::Running;
+    app(DatasetUpdates::class)->advance($this->dataset->fresh());
+    $sandbox->unit = DatasetUnitState::Failed;
+    app(DatasetUpdates::class)->advance($this->dataset->fresh());
+
+    Mail::assertSent(DatasetProblemMail::class, 2);
     putenv('YAK_DATASET_SECRET_DATA_TOKEN');
 });
 
@@ -118,13 +127,13 @@ it('hides a login value that reached the output line', function () {
     putenv('YAK_DATASET_SECRET_DATA_TOKEN');
 });
 
-it('tells again for a new failure after a success', function () {
-    $notifier = app(DatasetNotifier::class);
-    $notifier->problem($this->dataset->fresh());
-    $this->dataset->update(['admins_notified_at' => null, 'current_version_id' => null]);
-    $notifier->problem($this->dataset->fresh());
+it('builds the notice before it sets the mark', function () {
+    $dataset = $this->dataset->fresh();
+    $dataset->setRelation('repository', null);
 
-    Mail::assertSent(DatasetProblemMail::class, 2);
+    expect(fn () => app(DatasetNotifier::class)->problem($dataset))->toThrow(ErrorException::class);
+    expect($this->dataset->fresh()->admins_notified_at)->toBeNull();
+    Mail::assertNothingSent();
 });
 
 it('does not break the end of an update when the notice fails', function () {

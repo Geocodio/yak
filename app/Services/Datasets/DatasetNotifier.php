@@ -27,15 +27,15 @@ class DatasetNotifier
             return;
         }
 
-        // The mark is set before sending, so a delivery that fails halfway never repeats the notice.
-        $dataset->update(['admins_notified_at' => now()]);
-
         $repository = $dataset->repository;
         $name = $repository->github_full_name ?? $repository->slug;
         $line = $this->lastLine($dataset);
         $text = 'The data of ' . SlackText::escape($name) . ' does not download.'
             . ($line === '' ? '' : ' Last output: `' . SlackText::escape(str_replace('`', '', $line)) . '`.')
             . ' Sandboxes keep the data they have. Retry on the server with `php artisan yak:dataset-fetch ' . SlackText::escape($repository->slug) . '`.';
+
+        // The text is built first; the mark is set before sending, so a delivery that fails halfway never repeats the notice.
+        $dataset->update(['admins_notified_at' => now()]);
 
         $this->messages->send(array_values(User::query()->admins()->get()->all()), $text, new DatasetProblemMail($name, $line, $repository->slug), 'Dataset');
     }

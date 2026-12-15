@@ -2,6 +2,7 @@
 
 use App\Enums\DatasetUpdateStatus;
 use App\Enums\DatasetVersionStatus;
+use App\Enums\GitHubVisibility;
 use App\Jobs\AdvanceDatasetJob;
 use App\Models\Dataset;
 use App\Models\DatasetClone;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     config(['yak.sandbox.incus_pool' => 'tank']);
-    $this->repository = Repository::factory()->create(['slug' => 'demo', 'github_full_name' => 'acme/app']);
+    $this->repository = Repository::factory()->create(['slug' => 'demo', 'github_full_name' => 'acme/app', 'github_visibility' => GitHubVisibility::Private]);
 });
 
 /** @return list<int> */
@@ -79,6 +80,36 @@ it('turns a dataset on for an operator and starts an update', function () {
     expect($dataset->fresh()->next_check_at->lte(now()))->toBeTrue();
 
     putenv('YAK_DATASET_SECRET_STORE_USERNAME');
+    putenv('YAK_DATASET_SECRET_STORE_PASSWORD');
+});
+
+it('refuses a login for a public repository and writes nothing', function () {
+    Queue::fake();
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  command: .yak/data.sh\n  secrets: [STORE_PASSWORD]\n"]);
+
+    $this->artisan('yak:dataset-fetch acme/app')->expectsOutputToContain('A public repository cannot use a login for its data.')->assertExitCode(1);
+
+    expect(Dataset::sole()->isEnabled())->toBeFalse();
+    Queue::assertNothingPushed();
+});
+
+it('reads the state of the newest update without starting one, with the output redacted', function () {
+    Queue::fake();
+    putenv('YAK_DATASET_SECRET_STORE_PASSWORD=hunter-22');
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  command: .yak/data.sh\n  secrets: [STORE_PASSWORD]\n"]);
+    $dataset = Dataset::factory()->command()->enabled()->create(['repository_id' => $this->repository->id, 'secret_names' => ['STORE_PASSWORD'], 'approved_secret_names' => ['STORE_PASSWORD'], 'next_check_at' => now()->addDay()]);
+    DatasetUpdate::factory()->create(['dataset_id' => $dataset->id, 'status' => DatasetUpdateStatus::Failed, 'error' => 'The command stopped with an error.', 'output_tail' => "start\nlogin failed hunter-22\n"]);
+
+    $this->artisan('yak:dataset-fetch acme/app --status')
+        ->expectsOutputToContain('failed')
+        ->expectsOutputToContain('The command stopped with an error.')
+        ->expectsOutputToContain('login failed [redacted]')
+        ->doesntExpectOutputToContain('hunter-22')
+        ->assertExitCode(0);
+
+    Queue::assertNothingPushed();
+    expect($dataset->fresh()->next_check_at->isFuture())->toBeTrue();
     putenv('YAK_DATASET_SECRET_STORE_PASSWORD');
 });
 

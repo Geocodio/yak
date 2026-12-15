@@ -124,9 +124,16 @@ class DatasetUpdates
         }
     }
 
-    /** Approves what the row asks for now (logins and size) and makes the dataset due. Only changes rows. */
-    public function enable(Dataset $dataset, ?User $user): void
+    /**
+     * Approves what the row asks for now (logins and size) and makes the dataset due. Returns the sentence that
+     * says why it refused, or null. A public repository, or one whose visibility is unknown, gets no login.
+     */
+    public function enable(Dataset $dataset, ?User $user): ?string
     {
+        if (($dataset->secret_names ?? []) !== [] && $dataset->repository->isPublicOnGitHub()) {
+            return self::PUBLIC_LOGIN;
+        }
+
         $dataset->update([
             'enabled_at' => $dataset->enabled_at ?? now(),
             'enabled_by_user_id' => $user?->id,
@@ -138,6 +145,8 @@ class DatasetUpdates
         ]);
 
         AdvanceDatasetJob::dispatch($dataset->id);
+
+        return null;
     }
 
     /** Turns updates off and keeps the data. The next `advance` ends an active update and deletes its sandbox. */

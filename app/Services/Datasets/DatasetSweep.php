@@ -17,11 +17,13 @@ use Throwable;
  * released, stopped sandboxes and sleeping previews give up copies of old data
  * (under the lock that guards their start), and superseded snapshots nobody
  * clones any more are deleted. The pool belongs to one Yak install: every volume
- * in it that matches a clone name is this install's.
+ * in it that matches a clone name is this install's. The sweep never deletes a main
+ * data volume; it logs one that no dataset names, and only the removal job of a
+ * deleted repository deletes one.
  */
 class DatasetSweep
 {
-    private const OWNED_VOLUME_PATTERN = '/^(yak-clone-(thread|preview)-\d+(-next)?|yak-data-\d+(-[a-z0-9-]+)?)$/';
+    private const MAIN_VOLUME_PATTERN = '/^yak-data-\d+(-[a-z0-9-]+)?$/';
 
     public function __construct(
         private readonly DatasetVolumes $volumes,
@@ -75,8 +77,9 @@ class DatasetSweep
     }
 
     /**
-     * Volumes with the exact name of an owner's clone or of a dataset's main volume, older than an hour, that no live row names. One that is
-     * in use stays. A list that cannot be read deletes nothing.
+     * Clone volumes of an owner, older than an hour, that no live row names. One that is in use stays. A list
+     * that cannot be read deletes nothing. A main data volume that no dataset names is only reported, once per
+     * sweep: a restored database or a second install on the pool must never lose hours of download.
      */
     private function deleteLeftOverVolumes(): int
     {
@@ -86,11 +89,18 @@ class DatasetSweep
             return 0;
         }
 
-        $named = [...DatasetClone::whereNull('destroyed_at')->pluck('volume_name')->all(), ...Dataset::pluck('volume_name')->all()];
+        $named = DatasetClone::whereNull('destroyed_at')->pluck('volume_name')->all();
+        $mainNames = Dataset::pluck('volume_name')->all();
         $deleted = 0;
 
         foreach ($volumes as $volume) {
-            if (! preg_match(self::OWNED_VOLUME_PATTERN, $volume['name']) || in_array($volume['name'], $named, true) || $volume['created_at']->isAfter(now()->subHour())) {
+            if (preg_match(self::MAIN_VOLUME_PATTERN, $volume['name']) && ! in_array($volume['name'], $mainNames, true)) {
+                Log::warning('A main data volume exists and no dataset names it; remove it by hand when no repository uses it', ['volume' => $volume['name']]);
+
+                continue;
+            }
+
+            if (! preg_match(DatasetClone::VOLUME_NAME_PATTERN, $volume['name']) || in_array($volume['name'], $named, true) || $volume['created_at']->isAfter(now()->subHour())) {
                 continue;
             }
 
