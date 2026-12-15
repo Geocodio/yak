@@ -2,6 +2,7 @@
 
 namespace App\Channels\Linear;
 
+use App\DataTransferObjects\LinearIssueSnapshot;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\NotificationType;
 use App\Enums\TaskMode;
@@ -18,6 +19,7 @@ use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\LinearOauthConnection;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
+use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
@@ -26,6 +28,7 @@ use App\Services\ClarificationMessage;
 use App\Services\CoOwner\CoOwnerDecisionException;
 use App\Services\CoOwner\CoOwnerDecisions;
 use App\Services\FollowUpTaskFactory;
+use App\Services\Linear\ThreadLinearIssues;
 use App\Services\RepoClarificationResolver;
 use App\Services\RepoDetector;
 use App\Services\ResponsiblePersonResolver;
@@ -291,6 +294,8 @@ class WebhookController extends Controller
 
         TaskLogger::info($task, 'Task created', ['source' => 'linear', 'repo' => $repoSlug]);
 
+        $this->linkStartingIssue($task, $description->metadata);
+
         if ($detection->needsClarification) {
             return $this->askWhichRepo($task, $repoOptions);
         }
@@ -317,6 +322,27 @@ class WebhookController extends Controller
         SendEarlyWarningJob::dispatch($task);
 
         return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Records the issue that started the thread as the thread's first linked ticket.
+     *
+     * @param  array<string, mixed>  $metadata
+     */
+    private function linkStartingIssue(YakTask $task, array $metadata): void
+    {
+        $thread = $task->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($task->thread_id);
+
+        if ($thread === null || empty($metadata['linear_issue_id'])) {
+            return;
+        }
+
+        app(ThreadLinearIssues::class)->link($thread, new LinearIssueSnapshot(
+            id: (string) $metadata['linear_issue_id'],
+            identifier: (string) ($metadata['linear_issue_identifier'] ?? ''),
+            title: (string) ($metadata['title'] ?? ''),
+            url: (string) ($metadata['linear_issue_url'] ?? ''),
+        ), 'started_thread', $task->startedBy, $task->linear_agent_session_id);
     }
 
     /**
