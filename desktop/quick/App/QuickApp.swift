@@ -14,6 +14,8 @@ struct QuickApp: App {
             .commands {
                 // Command-? would show a system alert and close the hotkey window.
                 CommandGroup(replacing: .help) {}
+                // No Settings window yet; Command-comma would open an empty one.
+                CommandGroup(replacing: .appSettings) {}
             }
     }
 }
@@ -171,12 +173,12 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
             guard let installation = services?.sessions.installations.first(where: { $0.id == problem.installation })
             else { return }
             showConnect(for: installation)
-        case .offline: tasks.refreshNow()
+        case .offline: tasks.refreshNow(ignoringPause: true)
         case .notAnswering:
             let sessions = services?.sessions
             Task { @MainActor in
                 await sessions?.recheck(problem.installation)
-                tasks.refreshNow(problem.installation)
+                tasks.refreshNow(problem.installation, ignoringPause: true)
             }
         case .appTooOld, .serverTooOld: break
         }

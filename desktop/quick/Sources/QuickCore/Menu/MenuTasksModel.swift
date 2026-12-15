@@ -14,6 +14,8 @@ public final class MenuTasksModel {
         var listAsOf: Date?
         var outbox: [OutboxItem] = []
         var nextAttempt: Date?
+        /// No request before this time: the last answer had no data, or asked to wait.
+        var pausedUntil: Date?
         var session: InstanceSession?
         var loop: Task<Void, Never>?
         var outboxTask: Task<Void, Never>?
@@ -24,6 +26,7 @@ public final class MenuTasksModel {
     @ObservationIgnored private var known: [UUID: Known] = [:]
     @ObservationIgnored private var isMenuOpen = false
     @ObservationIgnored private var watcher: Task<Void, Never>?
+    @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var healths: [UUID: InstallationHealth] = [:]
 
     public init(sessions: QuickSessions, clock: any YakClock = SystemClock()) {
@@ -48,6 +51,8 @@ public final class MenuTasksModel {
     public func stop() {
         watcher?.cancel()
         watcher = nil
+        ticker?.cancel()
+        ticker = nil
         for id in Array(known.keys) { forget(id) }
     }
 
@@ -55,13 +60,30 @@ public final class MenuTasksModel {
     public func setMenuOpen(_ isOpen: Bool) {
         guard isOpen != isMenuOpen else { return }
         isMenuOpen = isOpen
-        if isOpen { refreshNow() }
+        ticker?.cancel()
+        ticker = nil
+        if isOpen {
+            refreshNow()
+            // The line "Trying again in N seconds" counts down while the menu is open.
+            let clock = clock
+            ticker = Task { [weak self] in
+                while !Task.isCancelled {
+                    do { try await clock.sleep(for: .seconds(1)) } catch { return }
+                    self?.recompute()
+                }
+            }
+        }
         recompute()
     }
 
-    /// Asks one installation, or all of them, now.
-    public func refreshNow(_ id: UUID? = nil) {
-        for key in Array(known.keys) where id == nil || key == id { restartLoop(key) }
+    /// Asks one installation, or all of them, now. An installation that is paused (its last answer had no data, or asked
+    /// to wait) is left alone unless `ignoringPause` is set, which only a "Try now" of the person does.
+    public func refreshNow(_ id: UUID? = nil, ignoringPause: Bool = false) {
+        let now = clock.now()
+        for key in Array(known.keys) where id == nil || key == id {
+            if !ignoringPause, let until = known[key]?.pausedUntil, until > now { continue }
+            restartLoop(key)
+        }
     }
 
     // MARK: Following the installations
@@ -147,18 +169,24 @@ public final class MenuTasksModel {
             await previous?.value
             while !Task.isCancelled {
                 guard let self, let session = self.known[id]?.session else { return }
-                let result = await self.fetch(id, session)
+                // Without a client nothing is asked; the loop waits for a session change to start it again.
+                guard let result = await self.fetch(id, session) else { return }
                 guard !Task.isCancelled else { return }
                 let delay = MenuRefresh.delay(after: result, isMenuOpen: self.isMenuOpen)
-                self.known[id]?.nextAttempt = self.clock.now().addingTimeInterval(Double(delay.components.seconds))
+                let next = self.clock.now().addingTimeInterval(Double(delay.components.seconds))
+                self.known[id]?.nextAttempt = next
+                self.known[id]?.pausedUntil = MenuRefresh.pauses(result) ? next : nil
                 self.recompute()
                 do { try await self.clock.sleep(for: delay) } catch { return }
             }
         }
     }
 
-    private func fetch(_ id: UUID, _ session: InstanceSession) async -> MenuRefresh.Result {
-        guard let client = await session.apiClient() else { return .failed(status: 0, retryAfter: nil) }
+    /// One request for the list of an installation. The menu has its own loop and does not use `ThreadListFeed`: the
+    /// feed has no slow rate for a closed menu and ignores Retry-After, and the menu must never ask a server again
+    /// faster than it said it may. Nil when the installation has no client (signed out, too old, stopped).
+    private func fetch(_ id: UUID, _ session: InstanceSession) async -> MenuRefresh.Result? {
+        guard let client = await session.apiClient() else { return nil }
         let result: MenuRefresh.Result
         do {
             let list = try await client.send(.threads(filter: .mine))

@@ -1654,9 +1654,21 @@
     "Yak Quick, %lld need you" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yak Quick, %lld need you"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Yak Quick, %lld needs you"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Yak Quick, %lld need you"
+                }
+              }
+            }
           }
         }
       }
@@ -1687,6 +1699,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "now"
+          }
+        }
+      }
+    },
+    "Show all in Yak (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show all in Yak (%@)"
           }
         }
       }

@@ -102,7 +102,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             switch entry {
             case .row(let row): rowViews[row.id]?.update(.init(row: row), isActionable: row.opening != nil)
             case .header(let id, let title, let count): headerViews[id]?.update(title: title, count: count)
-            case .problem(let problem): rowViews[entry.id]?.update(.init(problem: problem), isActionable: true)
+            case .problem(let problem):
+                rowViews[entry.id]?.update(.init(problem: problem), isActionable: problem.actionTitle != nil)
             default: break
             }
         }
@@ -128,14 +129,15 @@ final class MenuBarController: NSObject, NSMenuDelegate {
                 view.onClick = { [actions] in actions.open(row) }
                 register(view, id: row.id)
                 menu.addItem(viewItem(view))
-            case .showAll(_, let installation):
+            case .showAll(_, let installation, let letter):
                 let item = NSMenuItem(
-                    title: String(localized: "Show all in Yak"), action: #selector(showAll(_:)), keyEquivalent: "")
+                    title: letter.map { String(localized: "Show all in Yak (\($0))") }
+                        ?? String(localized: "Show all in Yak"), action: #selector(showAll(_:)), keyEquivalent: "")
                 item.target = self
                 item.representedObject = installation
                 menu.addItem(item)
             case .problem(let problem):
-                let view = MenuRowView(content: .init(problem: problem))
+                let view = MenuRowView(content: .init(problem: problem), isActionable: problem.actionTitle != nil)
                 view.onClick = { [actions] in actions.solve(problem) }
                 register(view, id: entry.id)
                 menu.addItem(viewItem(view))

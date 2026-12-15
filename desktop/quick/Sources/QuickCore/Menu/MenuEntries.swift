@@ -6,7 +6,8 @@ public enum MenuEntry: Equatable, Identifiable, Sendable {
     case header(id: String, title: String, count: Int)
     case row(ActiveTaskRow)
     /// "Show all in Yak", after a group with more tasks than rows.
-    case showAll(id: String, installation: UUID)
+    /// `letter` tells the installations apart when tasks of several are shown.
+    case showAll(id: String, installation: UUID, letter: String?)
     case problem(InstallationProblem)
     case separator(id: String)
 
@@ -15,7 +16,7 @@ public enum MenuEntry: Equatable, Identifiable, Sendable {
         case .quiet: "quiet"
         case .header(let id, _, _): id
         case .row(let row): row.id
-        case .showAll(let id, _): id
+        case .showAll(let id, _, _): id
         case .problem(let problem): "problem|\(problem.installation.uuidString)|\(problem.title)"
         case .separator(let id): id
         }
@@ -32,8 +33,13 @@ extension ActiveTasks {
             if !entries.isEmpty { entries.append(.separator(id: "separator-\(key)")) }
             entries.append(.header(id: "header-\(key)", title: title, count: group.count))
             entries += group.rows.map(MenuEntry.row)
-            if group.hasMore, let first = group.rows.first {
-                entries.append(.showAll(id: "all-\(key)", installation: first.installation))
+            if group.hasMore {
+                for source in group.sources {
+                    entries.append(
+                        .showAll(
+                            id: "all-\(key)-\(source.installation.uuidString)", installation: source.installation,
+                            letter: source.letter))
+                }
             }
         }
         section("waiting", String(localized: "Waiting to start"), waiting)

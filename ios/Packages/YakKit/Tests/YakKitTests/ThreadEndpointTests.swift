@@ -247,6 +247,21 @@ private func jsonBody<R>(_ endpoint: Endpoint<R>) throws -> [String: Any] {
     }
 }
 
+@Test func readsRetryAfterOnA500() async throws {
+    let transport = FakeTransport(
+        .json(500, #"{"error":"unavailable","message":"m"}"#, headers: ["Retry-After": "90"]))
+    do {
+        _ = try await makeClient(transport).send(.thread("a"))
+        Issue.record("no failure")
+    } catch {
+        guard case .server(let failure) = error else {
+            Issue.record("not a server failure")
+            return
+        }
+        #expect(failure.retryAfterSeconds == 90)
+    }
+}
+
 @Test func updatesAQueuedMessageWithOnlyTheGivenKeys() throws {
     let endpoint = Endpoint<StatusResponse>.updateQueuedMessage("t", uuid: "u", mode: .steer, text: nil)
     #expect(try jsonBody(endpoint) as NSDictionary == ["mode": "steer"])

@@ -71,6 +71,8 @@ final class PanelTransport: HTTPTransport, @unchecked Sendable {
                 "options"
             } else if path.hasSuffix("/threads") && request.httpMethod == "POST" {
                 "start"
+            } else if path.hasSuffix("/threads") {
+                "threads"
             } else {
                 "other"
             }

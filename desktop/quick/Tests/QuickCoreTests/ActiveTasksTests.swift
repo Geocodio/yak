@@ -305,3 +305,39 @@ struct MenuEntriesTests {
         #expect(ActiveTasks.make(sources: [], now: ActiveTasksTests.now).entries() == [.quiet])
     }
 }
+
+@Suite("MenuRefreshPauses")
+struct MenuRefreshPauseTests {
+    @Test func aServerErrorFollowsItsRetryAfter() {
+        #expect(MenuRefresh.delay(after: .failed(status: 503, retryAfter: 90), isMenuOpen: true) == .seconds(90))
+        #expect(MenuRefresh.delay(after: .failed(status: 503, retryAfter: 2), isMenuOpen: true) == .seconds(5))
+    }
+
+    @Test func onlyAnswersWithoutDataOrWithARetryAfterPause() {
+        #expect(MenuRefresh.pauses(.failed(status: 429, retryAfter: nil)))
+        #expect(MenuRefresh.pauses(.failed(status: 403, retryAfter: nil)))
+        #expect(MenuRefresh.pauses(.failed(status: 503, retryAfter: 30)))
+        #expect(!MenuRefresh.pauses(.failed(status: 503, retryAfter: nil)))
+        #expect(!MenuRefresh.pauses(.failed(status: nil, retryAfter: nil)))
+        #expect(!MenuRefresh.pauses(.answered))
+        #expect(!MenuRefresh.pauses(.cancelled))
+    }
+}
+
+@Suite("MenuShowAll")
+struct MenuShowAllTests {
+    @Test func everyInstallationWithMoreTasksGetsItsOwnShowAll() {
+        func busy(_ name: String) -> InstallationTasks {
+            ActiveTasksTests.installation(
+                name,
+                list: ActiveTasksTests.list(threads: (1...6).map { ActiveTasksTests.row("\(name)\($0)", "T\($0)") }))
+        }
+        let sources = [busy("Garden"), busy("Site")]
+        let entries = ActiveTasks.make(sources: sources, now: ActiveTasksTests.now).entries()
+        let targets = entries.compactMap { entry -> UUID? in
+            if case .showAll(_, let installation, _) = entry { installation } else { nil }
+        }
+        #expect(Set(targets) == Set(sources.map(\.id)))
+        #expect(Set(entries.map(\.id)).count == entries.count)
+    }
+}

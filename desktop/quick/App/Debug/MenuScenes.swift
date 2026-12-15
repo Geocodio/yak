@@ -87,7 +87,7 @@
         private static var two: [InstallationTasks] {
             [
                 source(
-                    "Geo",
+                    "Garden",
                     needsYou: [
                         row(
                             "1", "Fix sign-up limits", status: .blocked, reason: .question,

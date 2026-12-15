@@ -19,10 +19,20 @@ public enum MenuRefresh {
         switch result {
         case .answered, .cancelled: return rate
         case .failed(let status, let retryAfter):
-            guard let status, !(500..<600).contains(status) else { return rate }
+            guard let status else { return rate }
+            if (500..<600).contains(status) {
+                return retryAfter.map { max(.seconds($0), rate) } ?? rate
+            }
             if status == 429, let retryAfter { return max(.seconds(retryAfter), closedInterval) }
             return closedInterval
         }
+    }
+
+    /// The installation is left alone until the delay is over: the server answered without data, or asked to wait.
+    /// A failure of the network or a bare 5xx keeps the usual rate and pauses nothing.
+    public static func pauses(_ result: Result) -> Bool {
+        guard case .failed(let status, let retryAfter) = result, let status else { return false }
+        return !(500..<600).contains(status) || retryAfter != nil
     }
 
     /// Only the network failing or the server failing says the installation does not answer.

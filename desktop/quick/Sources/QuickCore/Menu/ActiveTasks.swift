@@ -79,8 +79,21 @@ public struct ActiveTaskGroup: Equatable, Sendable {
     public let rows: [ActiveTaskRow]
     /// More than the rows shown: "Show all in Yak" follows.
     public let hasMore: Bool
+    /// The installations that hold the tasks of the group, most recent first; each gets its own "Show all".
+    public let sources: [ActiveTaskSource]
 
-    static let empty = ActiveTaskGroup(count: 0, rows: [], hasMore: false)
+    init(count: Int, rows: [ActiveTaskRow], hasMore: Bool, sources: [ActiveTaskSource] = []) {
+        self.count = count
+        self.rows = rows
+        self.hasMore = hasMore
+        self.sources = sources
+    }
+}
+
+public struct ActiveTaskSource: Equatable, Sendable {
+    public let installation: UUID
+    /// The letter of the installation; nil while only one installation is shown.
+    public let letter: String?
 }
 
 public enum InstallationProblemKind: Equatable, Sendable {
@@ -231,8 +244,8 @@ public struct ActiveTasks: Equatable, Sendable {
 
     private static func isUnreachable(_ health: InstallationHealth) -> Bool {
         switch health {
-        case .offline, .notAnswering, .signedOut, .appTooOld, .serverTooOld: true
-        case .starting, .ready: false
+        case .offline, .notAnswering: true
+        case .starting, .ready, .signedOut, .appTooOld, .serverTooOld: false
         }
     }
 
@@ -247,13 +260,22 @@ public struct ActiveTasks: Equatable, Sendable {
         }.map(\.element.row)
         return ActiveTaskGroup(
             count: sorted.count, rows: Array(sorted.prefix(ActiveTaskGroup.limit)),
-            hasMore: sorted.count > ActiveTaskGroup.limit)
+            hasMore: sorted.count > ActiveTaskGroup.limit, sources: sources(of: sorted))
+    }
+
+    private static func sources(of rows: [ActiveTaskRow]) -> [ActiveTaskSource] {
+        var sources: [ActiveTaskSource] = []
+        for row in rows where !sources.contains(where: { $0.installation == row.installation }) {
+            sources.append(ActiveTaskSource(installation: row.installation, letter: row.installationLetter))
+        }
+        return sources
     }
 
     /// The heading shows the servers' number; "Show all" follows when it is more than the rows we hold.
     private static func withCount(_ group: ActiveTaskGroup, _ count: Int) -> ActiveTaskGroup {
         guard count > 0 || !group.rows.isEmpty else { return group }
-        return ActiveTaskGroup(count: count, rows: group.rows, hasMore: group.hasMore || count > group.rows.count)
+        return ActiveTaskGroup(
+            count: count, rows: group.rows, hasMore: group.hasMore || count > group.rows.count, sources: group.sources)
     }
 
     private static func waitingRows(
@@ -294,7 +316,7 @@ public struct ActiveTasks: Equatable, Sendable {
     /// running without one.
     private static func runningStep(of row: ThreadRow) -> String? {
         if row.status == .running { return row.step ?? runningChildStep(of: row) ?? "" }
-        return runningChildStep(of: row).map { $0 }
+        return runningChildStep(of: row)
     }
 
     private static func runningChildStep(of row: ThreadRow) -> String? {
