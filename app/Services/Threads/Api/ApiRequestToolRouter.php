@@ -48,7 +48,7 @@ class ApiRequestToolRouter implements YakToolRouter
         $name = is_string($input['name'] ?? null) ? mb_substr(trim($input['name']), 0, 200) : '';
         $expected = $input['expected_status'] ?? null;
         $shows = $input['shows'] ?? [];
-        $isKept = ($input['keep'] ?? true) !== false;
+        $isKept = ($input['keep'] ?? true) !== false || ($input['base_branch_port'] ?? null) !== null;
         $app = is_string($input['app'] ?? null) && $input['app'] !== '' ? $input['app'] : null;
 
         if ($name === '' || ! is_int($expected) || $expected < 100 || $expected > 599) {

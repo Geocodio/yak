@@ -22,6 +22,7 @@ use App\Services\Threads\YakToolAnswers;
 use App\Services\VideoThemeResolver;
 use App\Services\Walkthroughs\WalkthroughExport;
 use App\Services\Walkthroughs\WalkthroughTurn;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 
@@ -78,7 +79,8 @@ it('writes requests and theme in the shape the recorder reads', function (): voi
         ->and($theme['fonts'])->toHaveKeys(['display', 'body', 'mono']);
 
     $call = collect($sandboxes->calls)->firstWhere('operation', 'exec');
-    expect($call['arguments']['command'])->toBe(['sh', '-c', 'install -d -m 700 ~/.yak/walkthrough && cat > ~/.yak/walkthrough/requests.json']);
+    expect($call['arguments']['command'])->toBe(['sh', '-c', 'install -d -m 700 ~/.yak/walkthrough && cat > ~/.yak/walkthrough/requests.json.tmp && mv ~/.yak/walkthrough/requests.json.tmp ~/.yak/walkthrough/requests.json'])
+        ->and($call['arguments']['timeout'])->toBe(10);
 });
 
 it('leaves out requests of a person, hidden requests, other apps and requests nobody answered', function (): void {
@@ -288,4 +290,31 @@ it('a request with only a default branch response is not exported', function ():
     answeredResponse(keptRequest($this->thread), ['code_fingerprint' => 'base:0123456789abcdef0123456789abcdef01234567']);
 
     expect(app(WalkthroughExport::class)->requests($this->thread))->toBe([]);
+});
+
+it('does not pair a default branch response with another method or path', function (): void {
+    $request = keptRequest($this->thread);
+    answeredResponse($request, ['code_fingerprint' => 'base:0123456789abcdef0123456789abcdef01234567', 'path' => '/v1/other']);
+    answeredResponse($request, ['code_fingerprint' => 'old-code', 'method' => 'POST']);
+    answeredResponse($request, ['code_fingerprint' => 'new-code']);
+
+    expect(app(WalkthroughExport::class)->requests($this->thread)[0]['previous'])->toBeNull();
+});
+
+it('a held lock logs and never throws', function (): void {
+    Log::spy();
+    answeredResponse(keptRequest($this->thread));
+    $lock = Cache::lock("walkthrough-export:{$this->thread->id}", 30);
+    $lock->get();
+    WalkthroughExport::$lockWaitSeconds = 1;
+
+    try {
+        app(WalkthroughExport::class)->write($this->thread);
+    } finally {
+        WalkthroughExport::$lockWaitSeconds = 10;
+        $lock->release();
+    }
+
+    expect(collect(app(SandboxManager::class)->calls)->where('operation', 'exec'))->toBeEmpty();
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message): bool => str_contains($message, "thread {$this->thread->id}"))->once();
 });

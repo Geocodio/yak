@@ -204,3 +204,26 @@ it('fails a base row claimed while the sandbox is stopped, and never wakes the p
     expect($row->fresh()->state)->toBe(ApiResponseState::Failed)
         ->and($row->fresh()->error)->toBe('The sandbox was not running, so the default branch could not be reached.');
 });
+
+it('keeps a base send even when keep is false', function () {
+    recordingTurn($this->run);
+    sendNormalAndAnswer();
+    app(SandboxManager::class)->queueExecResult(Process::result(BASE_SHA . "\n"));
+
+    routeBase(['keep' => false]);
+
+    $base = ThreadApiResponse::query()->whereNotNull('base_branch_port')->sole();
+    expect($base->request->is_kept)->toBeTrue()
+        ->and(ThreadApiRequest::query()->count())->toBe(1);
+});
+
+it('fails a queued base row when a thread ends, and leaves a waiting one', function () {
+    $request = ThreadApiRequest::factory()->byYak()->create(['thread_id' => $this->thread->id, 'is_kept' => true]);
+    $queued = ThreadApiResponse::factory()->inState(ApiResponseState::Queued)->create(['thread_api_request_id' => $request->id, 'base_branch_port' => 3100]);
+    $waiting = ThreadApiResponse::factory()->inState(ApiResponseState::Waiting)->create(['thread_api_request_id' => $request->id, 'base_branch_port' => 3100]);
+
+    app(ApiRequests::class)->failWaiting($this->thread, 'The thread ended.');
+
+    expect($queued->refresh()->state)->toBe(ApiResponseState::Failed)
+        ->and($waiting->refresh()->state)->toBe(ApiResponseState::Waiting);
+});

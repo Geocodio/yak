@@ -10,6 +10,7 @@ use App\Models\ThreadApiResponse;
 use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\VideoThemeResolver;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -41,6 +42,12 @@ class WalkthroughExport
 
     public const REDACTED = '[redacted]';
 
+    /** Seconds one exec may take; the runner gives a tool call 120 s. */
+    public const EXEC_TIMEOUT_SECONDS = 10;
+
+    /** Seconds a write waits for another write of the same thread. */
+    public static int $lockWaitSeconds = 10;
+
     public function __construct(private readonly SandboxManager $sandboxes, private readonly ApiRequests $requests, private readonly VideoThemeResolver $themes) {}
 
     /**
@@ -52,8 +59,10 @@ class WalkthroughExport
             $theme = $this->themes->resolve((array) config('yak.video.theme'));
             $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
 
-            $this->put($thread, 'requests.json', json_encode($this->requests($thread), $flags));
-            $this->put($thread, 'theme.json', json_encode(['colors' => $theme['colors'], 'fonts' => $theme['fonts']], $flags));
+            Cache::lock("walkthrough-export:{$thread->id}", 30)->block(self::$lockWaitSeconds, function () use ($thread, $theme, $flags): void {
+                $this->put($thread, 'requests.json', json_encode($this->requests($thread), $flags));
+                $this->put($thread, 'theme.json', json_encode(['colors' => $theme['colors'], 'fonts' => $theme['fonts']], $flags));
+            });
         } catch (Throwable $exception) {
             Log::warning("Walkthrough export failed for thread {$thread->id}: " . $exception->getMessage());
         }
@@ -62,7 +71,8 @@ class WalkthroughExport
     private function put(Thread $thread, string $file, string|false $json): void
     {
         try {
-            $result = $this->sandboxes->exec($thread, ['sh', '-c', 'install -d -m 700 ' . self::DIRECTORY . ' && cat > ' . self::DIRECTORY . '/' . $file], stdin: $json === false ? '[]' : $json);
+            $path = self::DIRECTORY . '/' . $file;
+            $result = $this->sandboxes->exec($thread, ['sh', '-c', 'install -d -m 700 ' . self::DIRECTORY . " && cat > {$path}.tmp && mv {$path}.tmp {$path}"], stdin: $json === false ? '[]' : $json, timeout: self::EXEC_TIMEOUT_SECONDS);
 
             if ($result->failed()) {
                 Log::warning("Walkthrough export of {$file} failed for thread {$thread->id}: " . trim($result->errorOutput()));
@@ -101,7 +111,9 @@ class WalkthroughExport
                 continue;
             }
 
-            $previous = $answered->first($isBase) ?? $answered->first(fn (ThreadApiResponse $response): bool => $response->id < $newest->id && $response->code_fingerprint !== $newest->code_fingerprint);
+            $isSameRequest = fn (ThreadApiResponse $response): bool => $response->method === $newest->method && $response->path === $newest->path;
+            $previous = $answered->first(fn (ThreadApiResponse $response): bool => $isBase($response) && $isSameRequest($response))
+                ?? $answered->first(fn (ThreadApiResponse $response): bool => $response->id < $newest->id && $response->code_fingerprint !== $newest->code_fingerprint && $isSameRequest($response));
 
             $exported[] = [
                 'name' => $request->name,

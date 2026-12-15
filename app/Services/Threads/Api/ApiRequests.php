@@ -167,9 +167,10 @@ class ApiRequests
     public function failWaiting(Thread $thread, string $sentence): void
     {
         $waiting = ThreadApiResponse::query()
-            ->whereNull('base_branch_port')
             ->where('thread_id', $thread->id)
-            ->whereIn('state', [ApiResponseState::Waiting->value, ApiResponseState::Queued->value]);
+            ->where(fn ($query) => $query
+                ->where('state', ApiResponseState::Queued->value)
+                ->orWhere(fn ($waitingRows) => $waitingRows->where('state', ApiResponseState::Waiting->value)->whereNull('base_branch_port')));
         $yakTurns = (clone $waiting)->where('sent_by', ApiRequestSender::Yak->value)->pluck('task_run_id', 'id');
         $count = $waiting->update(['state' => ApiResponseState::Failed->value, 'error' => $sentence, 'finished_at' => now(), 'updated_at' => now()]);
 
