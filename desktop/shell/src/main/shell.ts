@@ -35,6 +35,7 @@ import {
     safeWantedPath,
     tabsShowing,
     tabUrlFor,
+    type Notice,
     type NoticePage,
     type TabSignInState,
 } from './signIn/signInPolicy';
@@ -116,7 +117,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     const retryStates = new Map<number, RetryState>();
     const sessionKeeper = new SessionKeeper(quickLink);
     // A flight that never lands fails every tab it held; the redeem starters let a waiter take over a closed owner's flight.
-    const redeemQueue = new RedeemQueue((_installationId, tabIds) => settleWaiting(tabIds, false));
+    const redeemQueue = new RedeemQueue((_installationId, tabIds) => settleWaiting(tabIds, 'couldNotSignIn'));
     const redeemStarters = new Map<number, () => void>();
 
     const installationSet = new InstallationSet();
@@ -139,7 +140,11 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     }
 
     async function refreshInstallations(): Promise<void> {
-        if (loading === null || (await loading) !== 'ready') return;
+        if (loading === null) return;
+        if ((await loading) === 'unavailable') {
+            void retryQuick();
+            return;
+        }
         const answer = await quickLink.installations();
         if (!('error' in answer)) applyAnswer(answer);
     }
@@ -274,11 +279,12 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
 
     // Closing the window hides it and keeps the tabs, unless the app is quitting; quitting writes the last change at once.
     let isQuitting = false;
-    app.on('before-quit', () => {
+    function prepareToQuit(): void {
         isQuitting = true;
         clearTimeout(saveTimer);
         saveNow();
-    });
+    }
+    app.on('before-quit', prepareToQuit);
     window.on('close', (event) => {
         if (decideWindowClose(isQuitting, process.platform) === 'hide') {
             event.preventDefault();
@@ -361,17 +367,24 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         for (const tabId of tabsShowing(noticeEntries(), ['signedOut'], installationId)) resumeTab(tabId);
     }
 
-    /** The tabs that waited for a redeem load their page when it worked and show the notice when it did not. */
-    function settleWaiting(tabIds: number[], succeeded: boolean): void {
+    /** The notice of a redeem that failed; a missing Yak Quick is started again rather than only reported. */
+    function showSignInNotice(tabId: number, notice: Notice, installation: Installation | null): void {
+        showNotice(tabId, pageForNotice(notice), installation);
+        if (notice === 'quickUnavailable') void retryQuick();
+    }
+
+    /** The tabs that waited for a redeem load their page when it worked and show the owner's notice when it did not. */
+    function settleWaiting(tabIds: number[], outcome: Notice | null): void {
         for (const tabId of tabIds) {
-            if (succeeded) resumeTab(tabId, true);
-            else showNotice(tabId, 'couldNotSignIn', installationOfTab(tabId));
+            if (outcome === null) resumeTab(tabId, true);
+            else showSignInNotice(tabId, outcome, installationOfTab(tabId));
         }
     }
 
-    function endFlight(installationId: string, tabId: number, succeeded: boolean): void {
+    /** `outcome` is null when the redeem worked, else the notice the owner shows. */
+    function endFlight(installationId: string, tabId: number, outcome: Notice | null): void {
         const waiting = redeemQueue.finish(installationId, tabId);
-        if (waiting !== null) settleWaiting(waiting, succeeded);
+        if (waiting !== null) settleWaiting(waiting, outcome);
     }
 
     /** Starts Yak Quick again and restarts every tab that shows the same notice. */
@@ -429,7 +442,8 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             if (event === null) return;
             if (event.kind === 'landedElsewhere') {
                 loginHandled = false;
-                endFlight(installation.id, tabId, true);
+                endFlight(installation.id, tabId, null);
+                if (['couldNotSignIn', 'signedOut'].includes(noticeKinds.get(tabId) ?? '')) removeNotice(tabId);
                 return;
             }
             if (event.kind === 'landedOnLogin') {
@@ -439,8 +453,8 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             const now = Date.now();
             const decision = decideSignIn(state(), event, now);
             if (decision.action === 'showNotice') {
-                endFlight(installation.id, tabId, false);
-                showNotice(tabId, pageForNotice(decision.notice), installation);
+                endFlight(installation.id, tabId, decision.notice);
+                showSignInNotice(tabId, decision.notice, installation);
             } else if (decision.action === 'redeem') {
                 signInStates.set(tabId, markRedeemed(state(), now));
                 if (redeemQueue.request(installation.id, tabId) === 'wait') return;
@@ -449,11 +463,17 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         };
 
         const beginRedeem = (path: string): void => {
-            void sessionKeeper.redeem(view, installation, path).then((notice) => {
-                if (notice === null) return;
-                endFlight(installation.id, tabId, false);
-                showNotice(tabId, pageForNotice(notice), installation);
-            });
+            void sessionKeeper
+                .redeem(view, installation, path)
+                .then((notice) => {
+                    if (notice === null) return;
+                    endFlight(installation.id, tabId, notice);
+                    showSignInNotice(tabId, notice, installation);
+                })
+                .catch(() => {
+                    endFlight(installation.id, tabId, 'couldNotSignIn');
+                    showSignInNotice(tabId, 'couldNotSignIn', installation);
+                });
         };
         // A waiter that inherits a closed owner's flight redeems for its own wanted path.
         redeemStarters.set(tabId, () => beginRedeem(safeWantedPath(state().wantedPath, installation.url)));
@@ -512,22 +532,19 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             if (tabStatuses.delete(tab.id)) pushState(tabs.state);
             tabs.setUrl(tab.id, tabUrlFor(url, signInStates.get(tab.id) ?? initialSignInState, installation.url));
             if (tab.id === activeTabId) pushNavState();
+            // A committed navigation is a real answer; a refused load ends in did-finish-load with no navigation.
+            retryStates.get(tab.id)?.succeeded();
+            if (noticeKinds.get(tab.id) === 'doesNotAnswer') removeNotice(tab.id);
         });
         view.webContents.on('did-navigate-in-page', (_event, url) => {
             tabs.setUrl(tab.id, url);
             if (tab.id === activeTabId) pushNavState();
         });
 
-        // A page that never loaded waits for Yak behind a notice and retries on a schedule.
+        // A page that fails to load waits for Yak behind a notice and retries on a schedule; a failed full load never keeps the old page.
         // A redeem is a POST that sign-in owns, so its failure is never retried here.
-        let hasLoadedBefore = false;
-        view.webContents.on('did-finish-load', () => {
-            hasLoadedBefore = true;
-            retryStates.get(tab.id)?.succeeded();
-            if (noticeKinds.get(tab.id) === 'doesNotAnswer') removeNotice(tab.id);
-        });
         view.webContents.on('did-fail-load', (_event, errorCode, _description, validatedUrl, isMainFrame) => {
-            if (!isMainFrame || decideLoadFailure(errorCode, hasLoadedBefore) === 'ignore') return;
+            if (!isMainFrame || decideLoadFailure(errorCode) === 'ignore') return;
             if (new URL(validatedUrl, installation.url).pathname === '/desktop/session') return;
             scheduleRetry(tab.id, view, validatedUrl, current(), isPreview);
         });
@@ -549,7 +566,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         // anything foreign goes to the real browser. A plain ⌘-click reports
         // 'background-tab' (open behind the current tab); ⌘⇧-click and
         // window.open report a foreground disposition and jump to the front.
-        // An in-page link to a foreign site (an email body, say) leaves the
+        // An in-page link to a foreign site (in a message from the agent, say) leaves the
         // shell: the tab never shows another origin with the bridge attached.
         const routeNavigation = (trigger: 'redirect' | 'click') => (event: { preventDefault(): void }, url: string): void => {
             const route = routeOf(trigger, url);
@@ -681,7 +698,10 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     });
     ipcMain.handle('desktop:update-version', (event) => (isBridgeSender(senderOf(event)) ? updateReadyVersion : null));
     ipcMain.on('desktop:restart-to-update', (event) => {
-        if (isBridgeSender(senderOf(event)) && updateReadyVersion !== null) options.restartToUpdate();
+        if (!isBridgeSender(senderOf(event)) || updateReadyVersion === null) return;
+        // The installer closes every window before before-quit fires; a close with isQuitting still false would only hide the window.
+        prepareToQuit();
+        options.restartToUpdate();
     });
 
     function announceUpdateReady(version: string): void {

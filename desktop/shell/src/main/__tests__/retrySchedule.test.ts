@@ -6,13 +6,13 @@ describe('retry schedule', () => {
         expect([0, 1, 2, 3, 4, 5, 6, 40].map(nextRetryDelaySeconds)).toEqual([2, 4, 8, 16, 30, 60, 60, 60]);
     });
 
-    it('aLoadFailureOfAnOpenPageKeepsThePage', () => {
-        expect(decideLoadFailure(-105, false)).toBe('showNotice');
-        expect(decideLoadFailure(-105, true)).toBe('ignore');
+    it('aFailedFullLoadShowsTheNotice', () => {
+        expect(decideLoadFailure(-105)).toBe('showNotice');
+        expect(decideLoadFailure(-102)).toBe('showNotice');
     });
 
     it('anAbortedLoadIsNotAFailure', () => {
-        expect(decideLoadFailure(-3, false)).toBe('ignore');
+        expect(decideLoadFailure(-3)).toBe('ignore');
     });
 
     it('aCrashReloadsOnceThenShowsCrashed', () => {
