@@ -1,5 +1,5 @@
 import { Button } from '@geocodio/console-ui';
-import { Check, Pencil, Plus } from 'lucide-react';
+import { Check, Pencil } from 'lucide-react';
 import { usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
@@ -10,8 +10,9 @@ import { RunsOnChips } from './RunsOnChips';
 import { whenText } from './schedule';
 import { TriggerTile } from './TriggerTile';
 import { WhoIsItFor } from './WhoIsItFor';
+import { WritePicker } from './WritePicker';
 
-/** A proposed automation. Nothing runs until a person turns it on; the tools that change things are allowed one by one here. */
+/** A proposed automation. Nothing runs until a person turns it on; the tools that change things are allowed in its picker. */
 export function DraftCard({ row, page, onChange, onDiscard }: { row: AutomationRow; page: Pick<AutomationsPageProps, 'picker' | 'teamAccountIds' | 'connections'>; onChange: () => void; onDiscard: () => void }) {
     const { isDesktopSession } = usePage<{ isDesktopSession?: boolean }>().props;
     const isRefusedHere = isDesktopSession === true && row.trigger === 'call';
@@ -41,26 +42,14 @@ export function DraftCard({ row, page, onChange, onDiscard }: { row: AutomationR
                     <dt className="text-muted">Then</dt>
                     <dd className="m-0 whitespace-pre-line text-body wrap-anywhere">{row.prompt}</dd>
                     <dt className="text-muted">May do</dt>
-                    <dd className="m-0 flex flex-wrap gap-1.5">
-                        {reads !== null && <Chip label={reads} />}
-                        {row.repository !== null && <Chip label="Open pull requests" />}
-                        {writes.map((tool) => {
-                            const isOn = allowed.includes(tool.name);
-
-                            return (
-                                <button
-                                    key={tool.name}
-                                    type="button"
-                                    aria-pressed={isOn}
-                                    onClick={() => setAllowed((now) => (isOn ? now.filter((name) => name !== tool.name) : [...now, tool.name]))}
-                                    className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border border-hair bg-panel px-2 text-[12.5px] text-body transition-colors duration-150 hover:border-hair-strong aria-pressed:border-[var(--accent-edge)] aria-pressed:bg-[var(--accent-tint)] motion-reduce:transition-none"
-                                    data-testid="draft-write-tool"
-                                >
-                                    {isOn ? <Check size={13} className="text-ok" aria-hidden="true" /> : <Plus size={13} className="text-faint" aria-hidden="true" />}
-                                    {tool.label}
-                                </button>
-                            );
-                        })}
+                    <dd className="m-0 grid min-w-0 gap-2">
+                        {(reads !== null || row.repository !== null) && (
+                            <span className="flex flex-wrap gap-x-4 gap-y-1">
+                                {reads !== null && <Allowed label={reads} />}
+                                {row.repository !== null && <Allowed label="Open pull requests" />}
+                            </span>
+                        )}
+                        {writes.length > 0 && <WritePicker tools={writes} allowed={allowed} onChange={setAllowed} disabled={isTurningOn} />}
                         {reads === null && row.repository === null && writes.length === 0 && <span className="text-muted">Only read what you give it</span>}
                     </dd>
                     <dt className="text-muted">Tell</dt>
@@ -106,9 +95,9 @@ export function DraftCard({ row, page, onChange, onDiscard }: { row: AutomationR
     );
 }
 
-function Chip({ label }: { label: string }) {
+function Allowed({ label }: { label: string }) {
     return (
-        <span className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-hair bg-panel-2/60 px-2 text-[12.5px] text-body">
+        <span className="inline-flex items-center gap-1.5 text-body">
             <Check size={13} className="text-ok" aria-hidden="true" />
             {label}
         </span>
