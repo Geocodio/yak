@@ -246,3 +246,34 @@ it('offers delete on a private root row to the owner and to a person it is share
         expect($row['canDelete'])->toBeTrue();
     }
 });
+
+test('the thread list endpoint narrows by repository and counts each repository with its working threads', function () {
+    $user = User::factory()->create();
+    $yak = Thread::factory()->create(['repo' => 'acme/yak', 'created_by_user_id' => null]);
+    Thread::factory()->create(['repo' => 'acme/docs', 'created_by_user_id' => null]);
+    Thread::factory()->create(['repo' => 'acme/docs', 'created_by_user_id' => null]);
+
+    $response = $this->actingAs($user)->getJson(route('threads.list', ['filter' => 'everyone', 'repos' => ['acme/yak']]))
+        ->assertOk()
+        ->assertJsonCount(1, 'threads')
+        ->assertJsonPath('threads.0.id', $yak->public_id);
+
+    expect(collect($response->json('facets.repos'))->keyBy('key')->map(fn (array $facet): int => $facet['count'])->all())
+        ->toBe(['acme/docs' => 2, 'acme/yak' => 1]);
+});
+
+test('a picked repository without threads in the tab stays in the facets with count zero', function () {
+    $user = User::factory()->create();
+    Thread::factory()->create(['repo' => 'acme/yak', 'created_by_user_id' => $user->id]);
+
+    $this->actingAs($user)->getJson(route('threads.list', ['repos' => ['acme/gone']]))
+        ->assertOk()
+        ->assertJsonCount(0, 'threads')
+        ->assertJsonFragment(['key' => 'acme/gone', 'count' => 0, 'workingCount' => 0]);
+});
+
+test('repos must be an array of strings', function () {
+    $this->actingAs(User::factory()->create());
+
+    $this->getJson(route('threads.list', ['repos' => 'acme/yak']))->assertUnprocessable();
+});

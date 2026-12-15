@@ -31,6 +31,7 @@ import NewThreadController from './NewThreadController'
 import StoreThreadController from './StoreThreadController'
 import SandboxWarmupController from './SandboxWarmupController'
 import ThreadListController from './ThreadListController'
+import ThreadListViewController from './ThreadListViewController'
 import ThreadSeenController from './ThreadSeenController'
 import ThreadStarController from './ThreadStarController'
 import ThreadDraftController from './ThreadDraftController'
@@ -93,6 +94,7 @@ const Threads = {
     StoreThreadController: Object.assign(StoreThreadController, StoreThreadController),
     SandboxWarmupController: Object.assign(SandboxWarmupController, SandboxWarmupController),
     ThreadListController: Object.assign(ThreadListController, ThreadListController),
+    ThreadListViewController: Object.assign(ThreadListViewController, ThreadListViewController),
     ThreadSeenController: Object.assign(ThreadSeenController, ThreadSeenController),
     ThreadStarController: Object.assign(ThreadStarController, ThreadStarController),
     ThreadDraftController: Object.assign(ThreadDraftController, ThreadDraftController),

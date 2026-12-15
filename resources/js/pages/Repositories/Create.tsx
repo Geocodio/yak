@@ -1,6 +1,6 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { Button, Checkbox, EmptyState, Field, PageHeader, Select, Skeleton, TextInput } from '@geocodio/console-ui';
-import { AlertTriangle, CircleCheck, Info, Search } from 'lucide-react';
+import { AlertTriangle, CircleCheck, Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AddRepositoryRow, ROW_GRID, type RowChoice } from '@/components/repositories/add/AddRepositoryRow';
 import { isWaitingOn } from '@/components/async/asyncState';
@@ -81,7 +81,7 @@ async function detectCiSystem(fullName: string, signal: AbortSignal): Promise<{ 
     return { ciSystem: 'none' };
 }
 
-export default function Create({ options, docsLinks, currentUserId, installationUrl, added, catalog, sentryProjects, prefill }: Props) {
+export default function Create({ options, currentUserId, installationUrl, added, catalog, sentryProjects, prefill }: Props) {
     const userId = usePage<PageProps>().props.auth.user?.id;
     const sentryOptions = sentryProjects.data ?? [];
 
@@ -281,11 +281,9 @@ export default function Create({ options, docsLinks, currentUserId, installation
                 <div className="min-h-0 flex-1 overflow-auto">
                     <div className="mx-auto w-full max-w-[1180px] px-6 py-6">
                         <h1 className="mb-1 text-[20px] font-semibold tracking-tight">Add repositories</h1>
-                        <p className="mb-5 text-[13px] leading-relaxed text-muted">
-                            Pick the repositories Yak should work in. See the{' '}
-                            <a href={docsLinks.adding} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">adding guide</a> for details.
+                        <p className="mb-5 text-[13px] text-muted" data-testid="not-on-yak-count">
+                            {catalog.state === 'loading' || catalog.error ? '\u00a0' : `${repositories.length} ${repositories.length === 1 ? 'repository is' : 'repositories are'} not on Yak`}
                         </p>
-
                         {added.length > 0 && (
                             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-card border border-hair bg-ok/10 px-4 py-3 text-[13px]" role="status" data-testid="added-banner">
                                 <span className="inline-flex items-center gap-2"><CircleCheck size={15} className="text-ok" aria-hidden />{added.length} added. The ones below could not be added.</span>
@@ -365,28 +363,22 @@ export default function Create({ options, docsLinks, currentUserId, installation
                                     )
                                 )}
 
-                                <p className="border-t border-hair px-4 py-3 text-[12px] text-muted">
-                                    {catalog.state !== 'loading' && !catalog.error ? `${catalog.onYakCount} already on Yak. ` : ''}
-                                    The GitHub App only sees the repositories it was granted.{' '}
-                                    <a href={installationUrl ?? 'https://github.com/settings/apps'} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">Change repository access</a>
+                                <p className="flex items-center justify-between gap-3 border-t border-hair px-4 py-3 text-[12px] text-muted">
+                                    <span>{catalog.state !== 'loading' && !catalog.error ? `${catalog.onYakCount} already on Yak` : ''}</span>
+                                    <a href={installationUrl ?? 'https://github.com/settings/apps'} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">Change GitHub access</a>
                                 </p>
-                            </section>
+                           </section>
 
                             <aside className="flex flex-col gap-4 lg:sticky lg:top-0 lg:self-start" aria-label="Settings for every repository">
                                 <div className="rounded-card border border-hair bg-panel p-4">
                                     <h2 className="mb-3 text-[13px] font-semibold">For every repository you add</h2>
                                     <div className="flex flex-col gap-4">
                                         <Checkbox label="Review the pull requests that are open now" checked={applyToOpenPrs} onCheckedChange={setApplyToOpenPrs} />
-                                        <Field label="Responsible person" description="Gets the work that no person started, such as alerts and setup.">
+                                        <Field label="Responsible person">
                                             <Select options={[...options.users, { value: '', label: 'Nobody' }]} value={responsibleUserId} onChange={(value) => setResponsibleUserId(value ?? '')} />
                                         </Field>
                                     </div>
                                 </div>
-                                <div className="flex items-start gap-2 rounded-card border border-hair bg-panel-2 p-4 text-[12.5px] leading-relaxed text-muted">
-                                    <Info size={14} className="mt-0.5 shrink-0" aria-hidden />
-                                    <p>After adding, Yak sets each repository up in a sandbox, two at a time. You can watch the progress on the next page.</p>
-                                </div>
-                                <p className="px-1 text-[12.5px] leading-relaxed text-muted">Previews, path excludes and the Claude account stay on each repository&rsquo;s settings page.</p>
                             </aside>
                         </div>
                     </div>
