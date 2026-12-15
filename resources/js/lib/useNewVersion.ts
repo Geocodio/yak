@@ -2,7 +2,7 @@ import { router } from '@inertiajs/react';
 import { useSyncExternalStore } from 'react';
 import { latest as latestChangelogEntry } from '@/routes/changelog';
 import { hasMutationsInFlight } from '@/threads/realtime/useRefreshThreadProps';
-import { AUTO_RELOAD_WINDOW_MS, AUTO_RELOADED_AT_KEY, holdsUnsavedText, nextNewVersionAction, RELOAD_STALL_MS, RELOADED_KEY, type NewVersionEvent, type NewVersionState } from './newVersion';
+import { AUTO_RELOAD_WINDOW_MS, AUTO_RELOADED_AT_KEY, holdsUnsavedWork, nextNewVersionAction, RELOAD_STALL_MS, RELOADED_KEY, type NewVersionEvent, type NewVersionState } from './newVersion';
 
 export type LatestChangelogEntry = { title: string; url: string };
 
@@ -44,16 +44,16 @@ function hasAutoReloadedRecently(): boolean {
 }
 
 function hasUnsavedText(): boolean {
-    return Array.from(document.querySelectorAll<HTMLElement>('input, textarea, [contenteditable]:not([contenteditable="false"])')).some((element) =>
-        holdsUnsavedText({
-            tagName: element.tagName,
-            type: element instanceof HTMLInputElement ? element.type : '',
-            value: element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element.value : '',
-            text: element.textContent ?? '',
-            isContentEditable: element.isContentEditable,
-            isInThreadComposer: element.closest('[data-testid="thread-composer"]') !== null,
-        }),
-    );
+    const fields = Array.from(document.querySelectorAll<HTMLElement>('input, textarea, [contenteditable]:not([contenteditable="false"])')).map((element) => ({
+        tagName: element.tagName,
+        type: element instanceof HTMLInputElement ? element.type : '',
+        value: element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element.value : '',
+        text: element.textContent ?? '',
+        isContentEditable: element.isContentEditable,
+        isInThreadComposer: element.closest('[data-testid="thread-composer"]') !== null,
+    }));
+
+    return holdsUnsavedWork(fields, document.querySelector('[data-testid="thread-composer"] [data-testid="draft-attachment"]') !== null);
 }
 
 function dispatch(event: NewVersionEvent): void {

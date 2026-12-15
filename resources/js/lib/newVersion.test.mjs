@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { holdsUnsavedText, nextNewVersionAction } from './newVersion.ts';
+import { holdsUnsavedText, holdsUnsavedWork, nextNewVersionAction } from './newVersion.ts';
 
 const act = (state, event, { isHidden = false, hasMutationsInFlight = false, hasAutoReloadedRecently = false, hasUnsavedText = false } = {}) => nextNewVersionAction({ state, event, isHidden, hasMutationsInFlight, hasAutoReloadedRecently, hasUnsavedText });
 
@@ -93,4 +93,10 @@ test('text in a field counts as unsaved, except in the thread composer', () => {
     assert.equal(holdsUnsavedText(field({ type: 'checkbox', value: 'on' })), false);
     assert.equal(holdsUnsavedText(field({ type: 'password', value: 'secret' })), false);
     assert.equal(holdsUnsavedText(field({ tagName: 'TEXTAREA', type: '', value: 'hello', isInThreadComposer: true })), false);
+});
+
+test('draft attachments in the thread composer count as unsaved work', () => {
+    assert.equal(holdsUnsavedWork([], true), true);
+    assert.equal(holdsUnsavedWork([], false), false);
+    assert.equal(holdsUnsavedWork([field({ value: 'hello' })], false), true);
 });

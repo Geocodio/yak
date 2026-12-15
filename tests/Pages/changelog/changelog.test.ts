@@ -81,6 +81,11 @@ test.describe("What's new in the rail", () => {
         await expect(page.getByRole('heading', { level: 1 })).toHaveText("What's new in Yak");
         await expect(page.getByTestId('rail-changelog')).toHaveAttribute('aria-current', 'page');
         await expect(page.getByTestId('rail-changelog-dot')).toHaveCount(0);
+
+        await page.goBack();
+        await expect(page).toHaveURL(/\/repos$/);
+        await expect(page.getByTestId('rail-changelog')).toBeVisible();
+        await expect(page.getByTestId('rail-changelog-dot')).toHaveCount(0);
     });
 
     test('has no dot when nothing is unread', async ({ yak, page }) => {

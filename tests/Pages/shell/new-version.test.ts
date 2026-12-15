@@ -28,7 +28,7 @@ test('the card says a new version is ready, folds into the pill, and the pill re
     await deployUnderTheOpenPage(yak);
 
     await expect(card(page)).toContainText('A new version of Yak is ready');
-    await expect(card(page)).toContainText("This page won't update until you reload. Anything you typed stays.");
+    await expect(card(page)).toContainText("This page won't update until you reload.");
     await expect(page.getByTestId('new-version-latest')).toContainText(latest.title);
     await expect(page.getByTestId('new-version-latest').getByRole('link', { name: "See what's new" })).toHaveAttribute('href', '/changelog');
     await expect(page.getByTestId('new-version-reload')).toBeFocused();

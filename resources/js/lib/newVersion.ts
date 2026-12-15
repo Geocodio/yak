@@ -82,3 +82,11 @@ export function nextNewVersionAction(input: { state: NewVersionState; event: New
 
     return unchanged;
 }
+
+/**
+ * True when a reload would lose something the person made: text in a field outside the thread composer, or files
+ * attached in the thread composer (they live only in the page until the message is sent).
+ */
+export function holdsUnsavedWork(fields: TextFieldSnapshot[], hasDraftAttachments: boolean): boolean {
+    return hasDraftAttachments || fields.some(holdsUnsavedText);
+}

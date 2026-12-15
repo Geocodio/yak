@@ -7,6 +7,7 @@ import { SectionPanel } from '@/components/shell/SectionPanel';
 import { sectionForUrl, type RailSection } from '@/components/shell/sections';
 import { ThreadListPanel } from '@/components/shell/ThreadListPanel';
 import { VersionLine } from '@/components/shell/VersionLine';
+import { isChangelogUnread } from '@/lib/changelogSeen';
 import { YAK_MARK } from '@/lib/brand';
 import { changelog, logout } from '@/routes';
 import type { SharedProps } from '@/types/shared';
@@ -76,7 +77,7 @@ export function MobileNavSheet() {
             >
                 <Sparkles size={18} />
                 <span className="flex-1">What's new</span>
-                {props.changelogUnread && url.split(/[?#]/)[0] !== changelog.url() ? <span className="size-2 rounded-full bg-accent" data-testid="mobile-nav-changelog-dot" /> : null}
+                {isChangelogUnread(props.changelogUnread) && url.split(/[?#]/)[0] !== changelog.url() ? <span className="size-2 rounded-full bg-accent" data-testid="mobile-nav-changelog-dot" /> : null}
             </Link>
             {user ? (
                 <div className="mt-2 flex items-center gap-2 border-t border-hair px-2 pt-3" data-testid="mobile-nav-user">

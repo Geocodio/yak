@@ -3,6 +3,7 @@ import { BrandMarkIcon, Menu, Tooltip, cn } from '@geocodio/console-ui';
 import { BookOpen, Layers, PanelLeftOpen, LayoutList, LogOut, Settings as SettingsIcon, Gauge, Sparkles, Zap } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { RailSection } from '@/components/shell/sections';
+import { isChangelogUnread } from '@/lib/changelogSeen';
 import { YAK_MARK } from '@/lib/brand';
 import { changelog, home, logout } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
@@ -83,7 +84,7 @@ export function IconRail({ active, isAutomations = false, onSelect, onShowThread
                 <Tooltip label="What's new" side="right">
                     <Link href={changelog.url()} aria-label="What's new" aria-current={isChangelog ? 'page' : undefined} className={railControl(isChangelog)} data-testid="rail-changelog">
                         <Sparkles size={18} />
-                        {props.changelogUnread && !isChangelog ? (
+                        {isChangelogUnread(props.changelogUnread) && !isChangelog ? (
                             <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-accent ring-2 ring-sidebar" data-testid="rail-changelog-dot" />
                         ) : null}
                     </Link>

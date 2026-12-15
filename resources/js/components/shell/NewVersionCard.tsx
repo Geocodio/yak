@@ -98,7 +98,7 @@ export function NewVersionCard({ className }: { className?: string }) {
                         </span>
                         <div className="flex min-w-0 flex-col gap-[3px] pt-px">
                             <span className="text-sm leading-[1.35] font-semibold">A new version of Yak is ready</span>
-                            <span className="text-[13px] leading-normal text-muted">This page won't update until you reload. Anything you typed stays.</span>
+                            <span className="text-[13px] leading-normal text-muted">This page won't update until you reload.</span>
                         </div>
                     </div>
                     {latest !== null && (

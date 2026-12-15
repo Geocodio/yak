@@ -1,7 +1,8 @@
 import { Head, Link } from '@inertiajs/react';
-import { Fragment } from 'react';
+import { Fragment, useEffect } from 'react';
 import { ChangelogDay } from '@/components/changelog/ChangelogDay';
 import { lastVisitIndex } from '@/components/changelog/changelogDates';
+import { markChangelogOpened } from '@/lib/changelogSeen';
 import { AppLayout } from '@/layouts/AppLayout';
 import type { ChangelogPageData } from '@/types/changelog';
 import type { PageProps } from '@/types/shared';
@@ -19,6 +20,8 @@ function LastVisit() {
 }
 
 export default function Index({ days, lastSeenAt, earlierUrl }: Props) {
+    useEffect(markChangelogOpened, []);
+
     const dividerAt = lastVisitIndex(days, lastSeenAt);
     let order = 0;
 
