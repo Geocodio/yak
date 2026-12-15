@@ -27,6 +27,7 @@ export default defineConfig({
             rollupOptions: {
                 input: {
                     tabstrip: 'src/preload/tabstrip.ts',
+                    page: 'src/preload/page.ts',
                 },
             },
         },

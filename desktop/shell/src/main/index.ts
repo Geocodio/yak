@@ -6,7 +6,7 @@ import { quickLink } from './quick/sharedQuickLink';
 import { quickAppPath, shouldRegisterLoginItem } from './quick/quickProcess';
 import { loadPersistedWindow } from './persistence';
 import { buildShell, type Shell } from './shell';
-import { shouldCheckForUpdates, startAutoUpdates } from './updater';
+import { shouldCheckForUpdates, startAutoUpdates, type AutoUpdates } from './updater';
 
 let shell: Shell | null = null;
 
@@ -52,7 +52,8 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     app.whenReady().then(() => {
-        const builtShell = buildShell({ startQuick });
+        let updates: AutoUpdates | null = null;
+        const builtShell = buildShell({ startQuick, restartToUpdate: () => updates?.restartToUpdate() });
         shell = builtShell;
         installMenu(builtShell);
 
@@ -63,8 +64,8 @@ if (!app.requestSingleInstanceLock()) {
             registerQuickLoginItem();
         }
         if (shouldCheckForUpdates(buildSettings, app.isPackaged) && buildSettings.updateFeedUrl !== null) {
-            // The update installs when the app quits; nothing restarts it behind the person's back.
-            startAutoUpdates(buildSettings.updateFeedUrl, () => {});
+            // The update installs when the app quits, or when the person clicks "Restart to update"; nothing restarts it behind their back.
+            updates = startAutoUpdates(buildSettings.updateFeedUrl, (version) => builtShell.announceUpdateReady(version));
         }
     });
 }

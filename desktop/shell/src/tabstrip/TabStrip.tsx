@@ -19,6 +19,8 @@ function shortTitle(title: string, url: string): string {
     }
 }
 
+const DOT_LABEL = { working: 'Working', needsYou: 'Needs you', failed: 'Failed' } as const;
+
 function Chevron({ direction }: { direction: 'left' | 'right' }) {
     return (
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -83,6 +85,7 @@ export function TabStrip() {
                     }}
                     onClick={() => window.tabStrip.activate(tab.id)}
                 >
+                    {tab.status !== 'none' && <span className={`dot ${tab.status}`} role="img" aria-label={DOT_LABEL[tab.status]} />}
                     <span className="title">{shortTitle(tab.title, tab.url)}</span>
                     {state.tabs.length > 1 && (
                         <button

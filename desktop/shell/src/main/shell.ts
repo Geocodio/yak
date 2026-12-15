@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { app, BaseWindow, ipcMain, session, shell as electronShell, WebContentsView } from 'electron';
+import { acceptTabStatus, isTrustedSender, withTabStatuses, type TabStatus } from './bridge';
 import { resolveAppUrl } from './config';
 import { goneInstallations, InstallationSet } from './installations/InstallationSet';
 import { decideCrash, decideLoadFailure, nextRetryDelaySeconds } from './connection/retrySchedule';
@@ -48,12 +49,14 @@ export type Shell = {
     openDeepLink(url: string): Promise<void>;
     reloadActiveTab(): void;
     navigateActiveTab(direction: 'back' | 'forward'): void;
+    /** Tells the pages that have the bridge, now and when they load later, that an update waits for a restart. */
+    announceUpdateReady(version: string): void;
 };
 
 export type NavState = { canGoBack: boolean; canGoForward: boolean };
 
 /** What the strip draws: the tabs of the active installation and the installations to switch between. */
-export type StripState = TabsState & {
+export type StripState = { tabs: (TabRecord & { status: TabStatus })[]; activeId: number | null } & {
     installations: Pick<Installation, 'id' | 'name' | 'letter' | 'state'>[];
     activeInstallationId: string | null;
 };
@@ -91,7 +94,7 @@ function preparePartition(partition: string, allowedUrl: () => string): void {
     }
 }
 
-export function buildShell(options: { startQuick: () => Promise<void> }): Shell {
+export function buildShell(options: { startQuick: () => Promise<void>; restartToUpdate: () => void }): Shell {
     const window = new BaseWindow({
         width: 1280,
         height: 840,
@@ -102,6 +105,8 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
     });
 
     const views = new Map<number, WebContentsView>();
+    const tabStatuses = new Map<number, TabStatus>();
+    let updateReadyVersion: string | null = null;
     const noticeViews = new Map<number, WebContentsView>();
     const noticeKinds = new Map<number, NoticePage>();
     const signInStates = new Map<number, TabSignInState>();
@@ -232,7 +237,7 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
 
     function stripState(): StripState {
         return {
-            tabs: tabs.scoped,
+            tabs: withTabStatuses(tabs.scoped, tabStatuses),
             activeId: tabs.state.activeId,
             installations: installationSet.all.map(({ id, name, letter, state }) => ({ id, name, letter, state })),
             activeInstallationId: installationSet.active,
@@ -449,9 +454,18 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
         const installationId = installation.id;
         const isPreview = tab.preview;
         const partition = installationPartition(installationId);
-        // Previews share the installation's partition (the server's bounce trades the session for a cookie of the preview host); no tab gets a preload.
+        // Previews share the installation's partition (the server's bounce trades the session for a cookie of the preview host) but never get the bridge.
+        // An installation tab loads the page preload, which exposes the bridge only on pages of the installation's origin, at every load.
         preparePartition(partition, () => installationSet.get(installationId)?.url ?? 'about:blank');
-        const view = new WebContentsView({ webPreferences: { partition } });
+        const view = new WebContentsView({
+            webPreferences: isPreview
+                ? { partition }
+                : {
+                      partition,
+                      preload: path.join(__dirname, '../preload/page.js'),
+                      additionalArguments: [`--yak-origin=${new URL(installation.url).origin}`, `--yak-version=${app.getVersion()}`],
+                  },
+        });
         views.set(tab.id, view);
         window.contentView.addChildView(view);
         layout();
@@ -464,6 +478,8 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
 
         view.webContents.on('page-title-updated', (_event, title) => tabs.setTitle(tab.id, title));
         view.webContents.on('did-navigate', (_event, url) => {
+            // Each page load sets its own dot; the last page's does not carry over.
+            if (tabStatuses.delete(tab.id)) pushState(tabs.state);
             tabs.setUrl(tab.id, tabUrlFor(url, signInStates.get(tab.id) ?? initialSignInState, installation.url));
             if (tab.id === activeTabId) pushNavState();
         });
@@ -567,6 +583,7 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
             const view = views.get(id);
             if (view === undefined) return;
             views.delete(id);
+            tabStatuses.delete(id);
             signInStates.delete(id);
             window.contentView.removeChildView(view);
             view.webContents.close();
@@ -610,6 +627,45 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
             return;
         }
         tabs.open(new URL('/', installation.url).toString(), true, { installationId: installation.id });
+    }
+
+    /** The tab and page behind a bridge message; the handlers below act only when acceptTabStatus-style checks pass. */
+    function senderOf(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): Parameters<typeof acceptTabStatus>[0] {
+        const found = [...views].find(([, view]) => view.webContents.id === event.sender.id);
+        const record = found === undefined ? undefined : tabs.state.tabs.find((tab) => tab.id === found[0]);
+        const installation = installationSet.get(record?.installationId ?? null);
+        return {
+            isMainFrame: event.senderFrame !== null && event.senderFrame === event.sender.mainFrame,
+            url: event.senderFrame?.url ?? '',
+            tab: record === undefined || installation === null ? null : { id: record.id, isPreview: record.preview, installationOrigin: new URL(installation.url).origin },
+        };
+    }
+
+    function isBridgeSender(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
+        const sender = senderOf(event);
+        return sender.tab !== null && !sender.tab.isPreview && sender.isMainFrame && isTrustedSender(sender.url, sender.tab.installationOrigin);
+    }
+
+    ipcMain.on('desktop:tab-status', (event, raw: unknown) => {
+        const accepted = acceptTabStatus(senderOf(event), raw);
+        if (accepted === null) return;
+        if (accepted.status === 'none') tabStatuses.delete(accepted.tabId);
+        else tabStatuses.set(accepted.tabId, accepted.status);
+        pushState(tabs.state);
+    });
+    ipcMain.handle('desktop:update-version', (event) => (isBridgeSender(event) ? updateReadyVersion : null));
+    ipcMain.on('desktop:restart-to-update', (event) => {
+        if (isBridgeSender(event) && updateReadyVersion !== null) options.restartToUpdate();
+    });
+
+    function announceUpdateReady(version: string): void {
+        updateReadyVersion = version;
+        for (const [tabId, view] of views) {
+            const record = tabs.state.tabs.find((tab) => tab.id === tabId);
+            const installation = installationSet.get(record?.installationId ?? null);
+            if (record === undefined || record.preview || installation === null || view.webContents.isDestroyed()) continue;
+            if (isTrustedSender(view.webContents.getURL(), new URL(installation.url).origin)) view.webContents.send('desktop:update-ready', version);
+        }
     }
 
     ipcMain.on('tabs:new', newTab);
@@ -694,5 +750,6 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
             if (activeId !== null) views.get(activeId)?.webContents.reload();
         },
         navigateActiveTab,
+        announceUpdateReady,
     };
 }

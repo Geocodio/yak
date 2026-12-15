@@ -7,7 +7,7 @@ import { IconRail } from '@/components/shell/IconRail';
 import { SectionPanel } from '@/components/shell/SectionPanel';
 import { isAutomationsUrl, sectionForUrl, type RailSection } from '@/components/shell/sections';
 import { ThreadListPanel } from '@/components/shell/ThreadListPanel';
-import { VersionLine } from '@/components/shell/VersionLine';
+import { RestartToUpdate, VersionLine } from '@/components/shell/VersionLine';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useMarkThreadSeen } from '@/components/shell/useMarkThreadSeen';
 import { useThreadDocked } from '@/components/shell/useThreadDocked';
@@ -111,6 +111,7 @@ export function ShellSidebar() {
                 <div className="flex h-full w-[300px] min-h-0 flex-col">
                     {active === 'threads' ? <ThreadListPanel onCollapse={collapse} /> : <SectionPanel section={active} onCollapse={collapse} />}
                     <VersionLine />
+                    <RestartToUpdate />
                 </div>
             </div>
         </aside>

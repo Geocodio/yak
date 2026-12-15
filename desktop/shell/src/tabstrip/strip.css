@@ -194,3 +194,22 @@ body {
 .installation.tooOld {
     opacity: 0.55;
 }
+
+.tab .dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+.tab .dot.working {
+    background: #3b82f6;
+}
+
+.tab .dot.needsYou {
+    background: #e8590c;
+}
+
+.tab .dot.failed {
+    background: #dc2626;
+}

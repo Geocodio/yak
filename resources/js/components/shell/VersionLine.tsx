@@ -1,4 +1,6 @@
 import { usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
+import { desktopBridge } from '@/lib/desktop';
 import { formatAgoLong, formatFullTimestamp } from '@/lib/format';
 import type { SharedProps } from '@/types/shared';
 
@@ -21,5 +23,28 @@ export function VersionLine() {
             </a>
             {version.deployedAt ? <span>· deployed {formatAgoLong(version.deployedAt)}</span> : null}
         </div>
+    );
+}
+
+/** In the Mac app, once an update is downloaded: a line that restarts into it when the person clicks. Nothing shows in a browser. */
+export function RestartToUpdate() {
+    const [readyVersion, setReadyVersion] = useState<string | null>(null);
+
+    useEffect(() => desktopBridge()?.onUpdateReady(setReadyVersion), []);
+
+    if (readyVersion === null) {
+        return null;
+    }
+
+    return (
+        <button
+            type="button"
+            className="shrink-0 border-t border-hair px-4 py-2 text-left text-[11px] text-muted hover:text-body hover:underline"
+            title={`Version ${readyVersion} is ready`}
+            onClick={() => desktopBridge()?.restartToUpdate()}
+            data-testid="restart-to-update"
+        >
+            Restart to update
+        </button>
     );
 }
