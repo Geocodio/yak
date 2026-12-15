@@ -20,10 +20,14 @@ final class FakeUploadSession: UploadSession, @unchecked Sendable {
     private var live: Set<UploadTaskDescription> = []
     private var problem: UploadStartProblem?
     private var hook: (@Sendable (UploadTaskDescription) async -> Void)?
+    private var cancelledItems: [UUID] = []
 
     init(identifier: String) { self.identifier = identifier }
 
     var started: [Started] { lock.withLock { startedTasks } }
+
+    /// The items `cancel` was asked for, in order.
+    var cancelled: [UUID] { lock.withLock { cancelledItems } }
 
     var liveSet: Set<UploadTaskDescription> {
         get { lock.withLock { live } }
@@ -55,4 +59,11 @@ final class FakeUploadSession: UploadSession, @unchecked Sendable {
     }
 
     func liveTasks() async -> Set<UploadTaskDescription> { liveSet }
+
+    func cancel(item: UUID) async {
+        lock.withLock {
+            cancelledItems.append(item)
+            live = live.filter { $0.item != item }
+        }
+    }
 }

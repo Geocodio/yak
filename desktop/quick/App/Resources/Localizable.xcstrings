@@ -1190,6 +1190,206 @@
           }
         }
       }
+    },
+    "Started in %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Started in %@"
+          }
+        }
+      }
+    },
+    "Started, waiting for setup" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Started, waiting for setup"
+          }
+        }
+      }
+    },
+    "%@ is being set up. Yak begins after that." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is being set up. Yak begins after that."
+          }
+        }
+      }
+    },
+    "Starting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting"
+          }
+        }
+      }
+    },
+    "Sending 1 file" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending 1 file"
+          }
+        }
+      }
+    },
+    "Sending %@ files" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending %@ files"
+          }
+        }
+      }
+    },
+    "Yak starts when they are there. %@ sent" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yak starts when they are there. %@ sent"
+          }
+        }
+      }
+    },
+    "Saved, not started yet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved, not started yet"
+          }
+        }
+      }
+    },
+    "Yak starts it when you are back online" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yak starts it when you are back online"
+          }
+        }
+      }
+    },
+    "Sign in to %@ to start it" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to %@ to start it"
+          }
+        }
+      }
+    },
+    "Update Yak Quick to start it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update Yak Quick to start it."
+          }
+        }
+      }
+    },
+    "%@ needs an update before it can start this." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ needs an update before it can start this."
+          }
+        }
+      }
+    },
+    "This task may have started already" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This task may have started already"
+          }
+        }
+      }
+    },
+    "Could not start the task" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not start the task"
+          }
+        }
+      }
+    },
+    "Back online, 1 task started" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back online, 1 task started"
+          }
+        }
+      }
+    },
+    "Back online, %@ tasks started" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back online, %@ tasks started"
+          }
+        }
+      }
+    },
+    "In %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In %@"
+          }
+        }
+      }
+    },
+    "Edit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit"
+          }
+        }
+      }
+    },
+    "Show" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        }
+      }
+    },
+    "Fix and retry" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fix and retry"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

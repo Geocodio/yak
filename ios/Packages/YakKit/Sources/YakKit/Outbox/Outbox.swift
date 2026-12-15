@@ -34,6 +34,10 @@ public actor Outbox {
     private var slowTimers: [UUID: Task<Void, Never>] = [:]
     private var retryTimers: [UUID: Task<Void, Never>] = [:]
     private var sendTasks: [UUID: Task<Void, Never>] = [:]
+    /// Items whose direct request has been handed to the transport.
+    private var requestsOut: Set<UUID> = []
+    /// Items `cancelSending` is working on; `pump` leaves them alone until it has finished.
+    private var cancelling: Set<UUID> = []
     private var isShutDown = false
     private let changeBroadcast = Broadcast<[OutboxItem]>([])
     private var deliveryReceivers: [Int: AsyncStream<OutboxDelivery>.Continuation] = [:]
@@ -312,6 +316,56 @@ public actor Outbox {
         return item
     }
 
+    /// Cancel on an item that is on its way: its upload or request stops and the item goes to the caller with its
+    /// files, which may send them again under the same id. Nothing is taken when the item is not sending any more,
+    /// and nothing when the answer had already come: that is delivered as usual. A request that was already out may
+    /// have reached the server, which holds the id and takes a repeat of the same content once.
+    public func cancelSending(_ id: UUID) async -> OutboxTakeOutcome {
+        guard !isShutDown, !cancelling.contains(id), let first = stored.firstIndex(where: { $0.id == id }) else {
+            return .unavailable
+        }
+        switch stored[first].state {
+        case .sending, .slow: break
+        default: return .unavailable
+        }
+        // A request that is out, or a body that is all sent, may already have started the task: it stays.
+        if requestsOut.contains(id) { return .mayHaveStarted }
+        cancelling.insert(id)
+        defer { cancelling.remove(id) }
+        if let ledger = uploads?.ledger, await ledger.mayHaveBeenSent(id) { return .mayHaveStarted }
+        if requestsOut.contains(id) { return .mayHaveStarted }
+        if let task = sendTasks[id] {
+            task.cancel()
+            await task.value
+        }
+        if let uploads {
+            await uploads.session.cancel(item: id)
+            if case .answered? = await uploads.ledger.record(for: id)?.phase { await applyUploadState(id) }
+        }
+        // Nothing awaits from here to the removal, so the item is judged as it stands now.
+        guard !isShutDown, let index = stored.firstIndex(where: { $0.id == id }) else { return .unavailable }
+        switch stored[index].state {
+        case .sending, .slow, .waiting, .queued: break
+        case .refused: return .unavailable
+        }
+        let item = stored.remove(at: index)
+        do {
+            try persist()
+        } catch {
+            stored.insert(item, at: min(index, stored.count))
+            return .notSaved
+        }
+        slowTimers.removeValue(forKey: id)?.cancel()
+        retryTimers.removeValue(forKey: id)?.cancel()
+        sendTasks[id] = nil
+        failedUploads.remove(id)
+        waitingOnUpload.remove(id)
+        publish()
+        await uploads?.ledger.remove(id)
+        pump()
+        return .taken(item)
+    }
+
     /// Removes the attachment folders that no item here and no name in `draftFolders` holds: what a stop between
     /// storing a file and saving its draft left behind. An item waiting in the inbox keeps its folder. Does nothing
     /// unless every holder is accounted for: `draftFolders` is nil when a draft could not be read, and an unreadable
@@ -438,7 +492,8 @@ public actor Outbox {
     private func pump() {
         guard pauseState == nil, !isShutDown else { return }
         var seen: Set<String> = []
-        for item in stored where seen.insert(item.queueKey).inserted && item.state == .queued {
+        for item in stored where seen.insert(item.queueKey).inserted && item.state == .queued && !cancelling.contains(item.id)
+        {
             start(item.id)
         }
     }
@@ -480,15 +535,19 @@ public actor Outbox {
             pump()
             return
         }
+        var flagBefore = true
         if !Task.isCancelled, let index = stored.firstIndex(where: { $0.id == id }) {
+            flagBefore = stored[index].mayHaveReachedServer
             stored[index].mayHaveReachedServer = true
             do { try persist() } catch { logFailure("outbox list not saved: \(type(of: error))") }
         }
+        requestsOut.insert(id)
         do throws(APIFailure) {
             outcome = .success(try await deliver(item, attachments: parts))
         } catch {
             outcome = .failure(error)
         }
+        requestsOut.remove(id)
         guard !isShutDown else { return }
         slowTimers.removeValue(forKey: id)?.cancel()
         sendTasks[id] = nil
@@ -503,6 +562,10 @@ public actor Outbox {
             publish()
             removeAttachments(of: item)
         case .failure(let failure):
+            if case .network(let code) = failure, Self.neverLeftTheDevice.contains(code), !flagBefore {
+                stored[index].mayHaveReachedServer = false
+                do { try persist() } catch { logFailure("outbox list not saved: \(type(of: error))") }
+            }
             let decision = OutboxRetryPolicy.decision(for: failure, attempt: attempt)
             apply(decision, toItemAt: index, attempt: attempt)
             // A cancelled attempt waits for the next trigger; pumping here would resend it in a tight loop.
@@ -510,6 +573,12 @@ public actor Outbox {
         }
         pump()
     }
+
+    /// Failures that prove no byte of the request left the device, so the server cannot hold the item.
+    private static let neverLeftTheDevice: Set<URLError.Code> = [
+        .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed,
+        .internationalRoamingOff,
+    ]
 
     private func apply(_ decision: OutboxDecision, toItemAt index: Int, attempt: Int) {
         let id = stored[index].id

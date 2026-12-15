@@ -26,6 +26,9 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
     private var services: AppServices?
     private var connectWindow: ConnectWindowController?
     private var panel: TaskPanel?
+    private var taskMessages: TaskMessages?
+    private var messagePanel: MessagePanel?
+    private let threadOpening: any ThreadOpening = BrowserThreadOpening()
     private let hotkeyCenter = HotkeyCenter()
     private var galleryWindow: NSWindow?
     private var wakeObserver: (any NSObjectProtocol)?
@@ -73,9 +76,14 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
         ) { _ in
             Task { @MainActor in await sessions.wake() }
         }
+        let messages = TaskMessages(sessions: sessions, files: services.files)
+        taskMessages = messages
+        messagePanel = MessagePanel(messages: messages, perform: { [weak self] in self?.perform($0) })
         Task {
             // The stored installations are known after a read from disk, so the hotkey works while the Yaks answer.
             await sessions.loadInstallations()
+            // The messages listen before the sessions start, so a task that goes out at launch is heard.
+            messages.start()
             makePanelIfNeeded()
             registerHotkey()
             if sessions.installations.isEmpty { showConnect() }
@@ -96,6 +104,24 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
         guard panel == nil, let services, let installation = services.sessions.defaultInstallation else { return }
         let model = TaskPanelModel(sessions: services.sessions, files: services.files, installation: installation)
         panel = TaskPanel(source: model, openConnect: { [weak self] in self?.showConnect(for: $0) })
+        taskMessages?.restorer = model
+    }
+
+    /// What the button of a message does.
+    private func perform(_ action: TaskMessageAction) {
+        guard let services,
+            let installation = services.sessions.installations.first(where: { $0.id == action.installation })
+        else { return }
+        switch action.kind {
+        case .openThread(let path): threadOpening.open(path: path, in: installation)
+        case .show: threadOpening.open(path: "/", in: installation)
+        case .signIn: showConnect(for: installation)
+        case .edit, .fixAndRetry, .cancel:
+            makePanelIfNeeded()
+            Task {
+                if await taskMessages?.bringBack(action) == .restored { panel?.show() }
+            }
+        }
     }
 
     /// Quits from a later turn of the run loop. Quitting waits for the flush in a task of the main actor, which cannot

@@ -6,14 +6,17 @@ import Testing
 
 /// Options with the given repositories, one usable default account unless `accounts` says otherwise.
 func panelOptions(
-    repos: [String] = ["example/web", "example/api"], accounts: [ClaudeAccount]? = nil, failedSetup: Set<String> = []
+    repos: [String] = ["example/web", "example/api"], accounts: [ClaudeAccount]? = nil, failedSetup: Set<String> = [],
+    runningSetup: Set<String> = []
 ) -> NewThreadOptions {
     let work = ClaudeAccount(
         id: LenientID("1"), name: "Work", kind: "team", isDefault: true, defaultModel: "opus", usable: true,
         status: "ok")
     return NewThreadOptions(
         repos: repos.map {
-            NewThreadRepository(slug: $0, name: $0, setupStatus: failedSetup.contains($0) ? "failed" : "ready")
+            NewThreadRepository(
+                slug: $0, name: $0,
+                setupStatus: failedSetup.contains($0) ? "failed" : runningSetup.contains($0) ? "running" : "ready")
         },
         picker: AccountPicker(accounts: accounts ?? [work], defaultsByRepo: [:]), defaultRepo: repos.first, models: [])
 }
@@ -121,18 +124,23 @@ struct ScaledClock: YakClock {
     var settings: QuickSettings { QuickSettings(defaults: settingsDefaults) }
     let network = AsyncStream<Bool>.makeStream()
     let sessions: QuickSessions
+    /// The background upload link of every instance, when the harness was made with uploads.
+    let uploads: UploadRig?
 
-    init() {
+    init(uploads hasUploads: Bool = false) {
         let suite = "panel-model-\(UUID().uuidString)"
         settingsDefaults = UserDefaults(suiteName: suite)!
         settingsDefaults.removePersistentDomain(forName: suite)
         instances = InstanceStore(defaults: defaults, tokens: tokens, now: { Date() })
         folder = FileManager.default.temporaryDirectory.appending(path: "panel-model-\(UUID().uuidString)")
         files = HeldFiles(DiskFileStore(root: folder))
+        let rig = hasUploads ? UploadRig(files: files) : nil
+        uploads = rig
+        let link: (@Sendable (UUID) -> UploadLink?)? = rig.map { rig in { @Sendable id in rig.link(for: id) } }
         let environment = SessionEnvironment(
             http: transport, webSockets: NoSockets(), files: files, clock: ScaledClock(), makeID: UUID.init,
             appVersion: "1.0", systemDescription: "test", allowsInsecureRealtime: false,
-            keepsLocalDataWhenSignedOut: true)
+            uploads: link, keepsLocalDataWhenSignedOut: true)
         let updates = network.stream
         sessions = QuickSessions(
             instances: instances, tokens: tokens, defaults: defaults, makeEnvironment: { environment },
@@ -190,8 +198,15 @@ final class HeldFiles: FileStore, @unchecked Sendable {
     private let release = DispatchSemaphore(value: 0)
     private var holdsNext = false
     private var isHolding = false
+    private var observer: @Sendable (String) -> Void = { _ in }
 
     init(_ disk: DiskFileStore) { self.disk = disk }
+
+    /// Called with the path before every write reaches the disk.
+    var onWrite: (@Sendable (String) -> Void) {
+        get { lock.withLock { observer } }
+        set { lock.withLock { observer = newValue } }
+    }
 
     func holdNextDraftWrite() { lock.withLock { holdsNext = true } }
     var isHoldingAWrite: Bool { lock.withLock { isHolding } }
@@ -199,6 +214,7 @@ final class HeldFiles: FileStore, @unchecked Sendable {
 
     func read(_ path: String) throws(FileStoreError) -> Data? { try disk.read(path) }
     func write(_ data: Data, to path: String, protection: FileProtection) throws(FileStoreError) {
+        onWrite(path)
         let mustHold = lock.withLock {
             let hold = holdsNext && path.hasSuffix("new-thread.json")
             if hold {
@@ -226,4 +242,83 @@ final class HeldFiles: FileStore, @unchecked Sendable {
         try disk.move(source, to: destination)
     }
     func excludeFromBackup(_ path: String) throws(FileStoreError) { try disk.excludeFromBackup(path) }
+}
+
+/// A background session that only records what it was asked to start and cancel.
+final class ScriptedUploadSession: UploadSession, @unchecked Sendable {
+    let identifier = "test.upload"
+    private let lock = NSLock()
+    private var startedTasks: [UploadTaskDescription] = []
+    private var cancelledItems: [UUID] = []
+
+    var started: [UploadTaskDescription] { lock.withLock { startedTasks } }
+    var cancelled: [UUID] { lock.withLock { cancelledItems } }
+
+    func start(_ request: URLRequest, bodyPath: String, description: UploadTaskDescription)
+        async throws(UploadStartProblem) -> Int
+    {
+        lock.withLock {
+            startedTasks.append(description)
+            return startedTasks.count
+        }
+    }
+
+    func liveTasks() async -> Set<UploadTaskDescription> { lock.withLock { Set(startedTasks) } }
+
+    func cancel(item: UUID) async { lock.withLock { cancelledItems.append(item) } }
+}
+
+/// One ledger per installation over one scripted session, the way the app's upload sessions hand out links.
+final class UploadRig: @unchecked Sendable {
+    let session = ScriptedUploadSession()
+    private let files: any FileStore
+    private let lock = NSLock()
+    private var links: [UUID: UploadLink] = [:]
+
+    init(files: any FileStore) { self.files = files }
+
+    func link(for instance: UUID) -> UploadLink {
+        lock.withLock {
+            if let existing = links[instance] { return existing }
+            let link = UploadLink(
+                ledger: UploadLedger(instance: instance, files: files, clock: ScaledClock()), session: session)
+            links[instance] = link
+            return link
+        }
+    }
+
+    /// A new process: a ledger that reads the same files, with nothing it started itself.
+    func relaunch(_ instance: UUID) {
+        lock.withLock {
+            links[instance] = UploadLink(
+                ledger: UploadLedger(instance: instance, files: files, clock: ScaledClock()), session: session)
+        }
+    }
+
+    /// The server's answer to the upload of an item: `status` and the body it sends.
+    func answer(_ item: UUID, on instance: UUID, status: Int = 201, body: String = #"{"id":"t1"}"#) async {
+        let description = UploadTaskDescription(item: item, attempt: 1)
+        let ledger = link(for: instance).ledger
+        await ledger.received(description, data: Data(body.utf8))
+        await ledger.completed(
+            description, session: session.identifier, task: 1, status: status, headers: [:], failed: false)
+    }
+
+    /// True once the ledger has saved that the task runs.
+    func isUploading(_ item: UUID, on instance: UUID) async -> Bool {
+        if case .uploading? = await link(for: instance).ledger.record(for: item)?.phase { true } else { false }
+    }
+
+    /// The bytes sent so far, for the progress of an item.
+    func progress(_ item: UUID, on instance: UUID, attempt: Int = 1, bytes: Int64, of total: Int64) async {
+        await link(for: instance).ledger.sent(
+            UploadTaskDescription(item: item, attempt: attempt), bytes: bytes, of: total)
+    }
+
+    /// The system reports the task as failed in transport.
+    func fail(_ item: UUID, on instance: UUID, attempt: Int = 1) async {
+        await link(for: instance).ledger.completed(
+            UploadTaskDescription(item: item, attempt: attempt), session: session.identifier, task: attempt,
+            status: nil, headers: [:], failed: true)
+    }
 }

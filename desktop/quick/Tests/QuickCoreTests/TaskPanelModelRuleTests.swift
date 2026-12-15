@@ -340,10 +340,9 @@ private func isRefused(_ item: OutboxItem) -> Bool {
         let model = await harness.model(one)
         await model.opened()
         await waitUntil("the pause runs") { harness.modelClock.sleeperCount > 0 }
-        for _ in 0..<20 { await Task.yield() }
         let asked = harness.transport.count("options")
         #expect(asked >= 1)
-        for _ in 0..<20 { await Task.yield() }
+        // Nothing moves the pause on: the clock is stepped by hand.
         #expect(harness.transport.count("options") == asked)
         try harness.transport.setOptions(panelOptions(repos: ["example/back"]))
         await harness.sessions.networkChanged(isOnline: false)

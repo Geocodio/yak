@@ -23,7 +23,7 @@
             UserDefaults.standard.string(forKey: "renderStates").map { URL(fileURLWithPath: $0, isDirectory: true) }
         }
 
-        static var all: [DebugScene] { ConnectScenes.all + StateGallery.scenes }
+        static var all: [DebugScene] { ConnectScenes.all + StateGallery.scenes + MessageScenes.all }
 
         static func render(into folder: URL) {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -53,6 +53,78 @@
             guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
             host.cacheDisplay(in: host.bounds, to: bitmap)
             try? bitmap.representation(using: .png, properties: [:])?.write(to: file)
+        }
+    }
+
+    /// The messages after Start, each state alone and the three of a busy moment together.
+    @MainActor private enum MessageScenes {
+        private static let installation = UUID()
+
+        private static func message(
+            _ id: String, _ kind: TaskMessage.Kind, _ title: String, _ detail: String,
+            action: (TaskMessageAction.Kind, String)? = nil
+        ) -> TaskMessage {
+            TaskMessage(
+                id: id, kind: kind, title: title, detail: detail,
+                action: action.map {
+                    TaskMessageAction(kind: $0.0, title: $0.1, installation: installation, item: UUID())
+                })
+        }
+
+        static var all: [DebugScene] {
+            let started = message(
+                "started", .started, "Started in web", "Remove the old banner from the landing page",
+                action: (.openThread(path: "/threads/t1"), "Open thread"))
+            let starting = message(
+                "starting", .starting, "Starting", "Remove the old banner from the landing page")
+            let sending = message(
+                "sending", .sendingFiles(count: 2, progress: 0.6), "Sending 2 files",
+                "Yak starts when they are there. 60% sent", action: (.cancel, "Cancel"))
+            let sent = message(
+                "sent", .sendingFiles(count: 2, progress: 1), "Sending 2 files", "This task may have started already",
+                action: nil)
+            let setup = message(
+                "setup", .waitingForSetup, "Started, waiting for setup", "docs is being set up. Yak begins after that.",
+                action: (.openThread(path: "/threads/t2"), "Open thread"))
+            let offline = message(
+                "offline", .savedOffline, "Saved, not started yet", "Yak starts it when you are back online",
+                action: (.edit, "Edit"))
+            let back = message(
+                "back", .backOnline(count: 2), "Back online, 2 tasks started", "In web and api",
+                action: (.show, "Show"))
+            let refused = message(
+                "refused", .refused, "Could not start the task", "The Work account has reached its limit",
+                action: (.fixAndRetry, "Fix and retry"))
+            let signedOut = message(
+                "signed-out", .savedSignedOut, "Saved, not started yet", "Sign in to Example to start it",
+                action: (.signIn, "Sign in"))
+            let needsUpdate = message(
+                "needs-update", .savedNeedsUpdate, "Saved, not started yet", "Update Yak Quick to start it.",
+                action: nil)
+            let longest = message(
+                "longest", .refused, "Could not start the task",
+                "The shared account of the whole platform engineering organization has reached its limit for today",
+                action: (.fixAndRetry, "Fix and retry"))
+            let states: [(String, [TaskMessage])] = [
+                ("started", [started]), ("starting", [starting]), ("sending-files", [sending]),
+                ("sending-files-sent", [sent]),
+                ("waiting-for-setup", [setup]), ("saved-offline", [offline]), ("back-online", [back]),
+                ("refused", [refused]), ("signed-out", [signedOut]), ("needs-update", [needsUpdate]),
+                ("longest", [longest]),
+                ("three", [refused, started, offline]),
+            ]
+            return states.map { name, list in
+                let width = MessageStackView.cardWidth + 2 * MessageStackView.shadowMargin
+                let height =
+                    CGFloat(list.count) * 60 + CGFloat(list.count - 1) * MessageStackView.spacing
+                    + 2 * MessageStackView.shadowMargin
+                return DebugScene(
+                    name: "messages-\(name)", size: CGSize(width: width, height: height),
+                    view: AnyView(
+                        MessageStackView(messages: list)
+                            .frame(width: width, height: height, alignment: .top)
+                            .background(Color(nsColor: Theme.quickBackdrop))))
+            }
         }
     }
 

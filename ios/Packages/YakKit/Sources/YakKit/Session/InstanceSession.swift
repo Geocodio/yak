@@ -115,6 +115,9 @@ public actor InstanceSession {
     private var overview: OverviewActions?
     private var lifecycle: ThreadLifecycle?
     private var currentOutbox: Outbox?
+    private var outboxRelay: Task<Void, Never>?
+    private var outboxUpdateReceivers: [Int: AsyncStream<OutboxUpdate>.Continuation] = [:]
+    private var nextOutboxUpdateReceiver = 0
     private var feed: ThreadListFeed?
     private var realtime: RealtimeClient?
     private var connectionForwarder: Task<Void, Never>?
@@ -141,6 +144,38 @@ public actor InstanceSession {
         return await cache?.threadFilters()
     }
     public func outbox() -> Outbox? { currentOutbox }
+
+    /// Every change of this session's outbox, whichever outbox it holds at the time, in the order it happened. The
+    /// outbox of a later start is covered too. A receiver hears the list an outbox holds when the session begins to
+    /// follow it, then every change; what happened before the receiver subscribed is not replayed.
+    public func outboxUpdates() -> AsyncStream<OutboxUpdate> {
+        let (stream, continuation) = AsyncStream.makeStream(of: OutboxUpdate.self)
+        nextOutboxUpdateReceiver += 1
+        let identifier = nextOutboxUpdateReceiver
+        outboxUpdateReceivers[identifier] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { await self?.dropOutboxUpdateReceiver(identifier) }
+        }
+        return stream
+    }
+
+    private func dropOutboxUpdateReceiver(_ identifier: Int) { outboxUpdateReceivers[identifier] = nil }
+
+    /// Forwards what `outbox` announces to the receivers of `outboxUpdates()`; the outbox it replaces is no longer
+    /// listened to.
+    private func relayUpdates(of outbox: Outbox) async {
+        let updates = await outbox.updates()
+        // A stop and start while the stream was being taken has put a newer outbox in place; that one is followed.
+        if let currentOutbox, currentOutbox !== outbox { return }
+        outboxRelay?.cancel()
+        outboxRelay = Task { [weak self] in
+            for await update in updates { await self?.relay(update) }
+        }
+    }
+
+    private func relay(_ update: OutboxUpdate) {
+        for receiver in outboxUpdateReceivers.values { receiver.yield(update) }
+    }
     public func connectionStates() -> AsyncStream<ConnectionState> { connectionBroadcast.stream() }
     /// The signed-in client for a feature's requests. Nil unless the session is active. Fetch it again for each
     /// request; a client kept past `stop()` or a revoke still carries the old token.
@@ -246,6 +281,8 @@ public actor InstanceSession {
         lifecycle = ThreadLifecycle(
             client: client, cache: newCache, feed: newFeed, offlineCopies: offlineCopies(), outbox: newOutbox)
         Task {
+            // The relay listens before the outbox loads, so no delivery of the run goes unheard.
+            await relayUpdates(of: newOutbox)
             await newCache.removeRemovedFeatureData()
             await newOutbox.load()
             await newOutbox.sweepAttachmentFolders(keeping: await newCache.composerAttachmentFolders())
@@ -344,6 +381,10 @@ public actor InstanceSession {
     /// held, until the next `start()` replaces it.
     private func releaseParts(keepingOutbox: Bool = false) async {
         await currentOutbox?.shutDown()
+        if !keepingOutbox {
+            outboxRelay?.cancel()
+            outboxRelay = nil
+        }
         cache = nil
         overview = nil
         lifecycle = nil
@@ -423,6 +464,7 @@ public actor InstanceSession {
                 instance: instance.id, client: client, files: environment.files, clock: environment.clock,
                 makeID: environment.makeID, uploads: environment.uploads?(instance.id))
             await held.pause(reason)
+            await relayUpdates(of: held)
             await held.load()
             currentOutbox = held
         }
@@ -601,6 +643,13 @@ public actor InstanceSession {
             }
             return .unavailable
         }
+    }
+
+    /// Cancel on a task that is being sent: it leaves the outbox with its files unless the answer came first.
+    public func cancelSendingOutboxItem(_ id: UUID) async -> OutboxTakeOutcome {
+        let outcome = await currentOutbox?.cancelSending(id) ?? .unavailable
+        if outcome == .notSaved { logFailure("outbox item not cancelled, list not saved") }
+        return outcome
     }
 
     // MARK: Composer drafts and new threads

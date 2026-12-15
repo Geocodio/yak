@@ -25,13 +25,16 @@ struct AppServices {
         let tokens = KeychainTokenStore(accessGroup: nil)
         let defaults = UserDefaults.standard
         let instances = InstanceStore(defaults: defaults, tokens: tokens, now: { Date() })
+        let uploads = MacUploadSessions(
+            appBundleID: bundle.bundleIdentifier ?? "quick", files: files, clock: SystemClock())
         let environment = SessionEnvironment(
             http: URLSessionTransport(), webSockets: URLSessionWebSocketConnector(), files: files,
             clock: SystemClock(), makeID: UUID.init, appVersion: version, systemDescription: system,
-            allowsInsecureRealtime: false, keepsLocalDataWhenSignedOut: true)
+            allowsInsecureRealtime: false, uploads: { uploads.link(for: $0) }, keepsLocalDataWhenSignedOut: true)
         let sessions = QuickSessions(
             instances: instances, tokens: tokens, defaults: defaults, makeEnvironment: { environment },
             networkUpdates: { NetworkPathWatcher().updates() })
+        sessions.removed = { await uploads.remove($0) }
         return AppServices(
             sessions: sessions, instances: instances, files: files, appVersion: version, systemDescription: system)
     }

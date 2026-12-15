@@ -155,7 +155,7 @@ private func isRefused(_ item: OutboxItem) -> Bool {
         #expect(await harness.outboxItems(one).first { $0.id == newKey }?.text == "New")
     }
 
-    @Test func restoreNeverOverwritesTextAndPutsTheFormerDraftBackWhenTheItemIsGone() async throws {
+    @Test func restoreSetsTheTextAsideAndPutsTheFormerDraftBackWhenTheItemIsGone() async throws {
         let (harness, one, _, model) = try await two()
         harness.transport.set("start", .json(422, #"{"error":"validation_failed","message":"Nope","details":{}}"#))
         await model.opened()
@@ -166,18 +166,45 @@ private func isRefused(_ item: OutboxItem) -> Bool {
         }
         await waitUntil("refused") { await harness.outboxItems(one).first { $0.id == key }.map(isRefused) ?? false }
         let item = try #require(await harness.outboxItems(one).first)
-        model.text = "typed"
-        let restoring = Task { await model.restore(item) }
-        #expect(!(await restoring.value) && model.text == "typed")
-        model.text = ""
-        await harness.saveDraft(one, ComposerDraft(text: "", newThread: api))
         let gone = OutboxItem(
             id: UUID(), target: item.target, text: "Not there", model: nil, delivery: .steer, attachments: [],
             state: item.state, createdAt: Date())
+        let cache = Cache(instance: one.id, files: harness.files, clock: harness.modelClock)
+        model.text = "typed"
+        #expect(!(await model.restore(gone)) && model.text == "typed")
+        #expect(await cache.composerDraft(.setAside) == nil)
+        model.text = ""
+        await harness.saveDraft(one, ComposerDraft(text: "", newThread: api))
         #expect(!(await model.restore(gone)))
         #expect(await harness.draft(one)?.newThread == api)
         #expect(await harness.draft(one)?.text == "")
+        model.text = "typed"
         #expect(await model.restore(item) && model.text == "Look into it")
+        #expect(await cache.composerDraft(.setAside)?.text == "typed")
+    }
+
+    @Test func aSetAsideDraftComesBackWhenTheWindowIsEmptyAtLoad() async throws {
+        let (harness, one, _, model) = try await two()
+        harness.transport.set("start", .hang)
+        await model.opened()
+        model.text = "Look into it"
+        guard case .started(let key) = await model.start() else {
+            Issue.record("not started")
+            return
+        }
+        let item = try #require(await harness.outboxItems(one).first { $0.id == key })
+        let cache = Cache(instance: one.id, files: harness.files, clock: harness.modelClock)
+        await cache.saveComposerDraft(ComposerDraft(text: "Aside"), for: .setAside)
+        // The state a stop leaves between writing the restored draft and taking the item.
+        await harness.saveDraft(
+            one,
+            ComposerDraft(
+                text: item.text, model: nil, effort: nil, sendKey: key, attachments: [], newThread: nil,
+                submittedDigest: SubmittedDigest.of(text: item.text, newThread: nil, attachments: [])))
+        let reopened = await harness.model(one)
+        await reopened.opened()
+        #expect(reopened.text == "Aside")
+        #expect(await cache.composerDraft(.setAside) == nil)
     }
 
     @Test func aRefusalNamesTheRepositoryOnlyWhenItWasTheCause() async throws {

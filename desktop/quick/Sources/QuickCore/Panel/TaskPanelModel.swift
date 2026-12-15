@@ -4,6 +4,40 @@ import YakKit
 
 public enum StartLabel: Equatable, Sendable { case start, startLater }
 
+/// What putting a task back into the window came to.
+public enum RestoreOutcome: Equatable, Sendable {
+    case restored
+    /// The server may hold the task already, so it stays where it is.
+    case mayHaveStarted
+    /// The task is gone from the outbox, is being sent, or the window is busy.
+    case unavailable
+    /// The disk refused a write; nothing changed.
+    case notSaved
+}
+
+extension ComposerDraftKey {
+    /// The text that a restored task pushed out of the window, kept on disk until the window is empty again.
+    static let setAside = ComposerDraftKey.thread("quick-set-aside")
+}
+
+/// What `TaskMessages` asks of the window when the person acts on a message.
+@MainActor
+public protocol TaskRestoring: AnyObject {
+    /// Puts the task of `installation` back into the window, after moving the window to that installation.
+    func bringBack(_ item: OutboxItem, in installation: UUID, cancelling: Bool) async -> RestoreOutcome
+}
+
+extension TaskPanelModel: TaskRestoring {
+    public func bringBack(_ item: OutboxItem, in installation: UUID, cancelling: Bool) async -> RestoreOutcome {
+        if installation != self.installation.id {
+            guard let target = installations.first(where: { $0.id == installation }) else { return .unavailable }
+            await choose(installation: target)
+            guard self.installation.id == installation else { return .unavailable }
+        }
+        return await bringBack(item, cancelling: cancelling)
+    }
+}
+
 public enum StartResult: Equatable, Sendable {
     /// The task is on disk, with this `send_key`; the window may close.
     case started(UUID)
@@ -87,6 +121,8 @@ public final class TaskPanelModel {
     private var goneWork: ContinuedWork?
     /// True when the lists in `options` are Yak's answer of this run, not the ones from disk.
     private var listsAreFresh = false
+    /// True while the draft of the installation of the window holds a text that a restored task pushed aside.
+    @ObservationIgnored private var hasSetAside = false
 
     @ObservationIgnored private let sessions: QuickSessions
     @ObservationIgnored private let files: any FileStore
@@ -380,6 +416,7 @@ public final class TaskPanelModel {
     private func enter(_ target: Instance) {
         installation = target
         loadedFor = nil
+        hasSetAside = false
         refreshGeneration += 1
         isRequesting = false
         waitedLong = false
@@ -763,6 +800,7 @@ public final class TaskPanelModel {
         let target = installation
         let cache = cache(target.id)
         var stored = await cache.composerDraft(.newThread)
+        hasSetAside = await cache.composerDraft(.setAside) != nil
         var submitted: String?
         var isUnchangedOnDisk = false
         if let draft = stored, let digest = draft.submittedDigest {
@@ -793,6 +831,7 @@ public final class TaskPanelModel {
         submittedDigest = submitted.map { isUnchanged ? digestOfContent : $0 }
         loadedFor = target.id
         if !typed.isEmpty, stored != nil, !(await writeDraft()) { saveFailed = true }
+        if hasSetAside, isWindowEmpty, installation.id == target.id { await returnSetAside() }
     }
 
     /// Writes the draft of `id` as `draft` gives it, and reports true only when that is on disk and `draft` gives the
@@ -823,7 +862,21 @@ public final class TaskPanelModel {
         saveTask = nil
         let id = installation.id
         guard loadedFor == id, !isRemoved else { return true }
-        return await write(id) { [self] in currentDraft() }
+        let isWritten = await write(id) { [self] in currentDraft() }
+        if isWritten, hasSetAside, isWindowEmpty, installation.id == id { await returnSetAside() }
+        return isWritten
+    }
+
+    /// The window is empty again after a restored task was started or cleared: the text that it pushed aside comes
+    /// back. It is in the draft on disk before the set-aside copy goes.
+    private func returnSetAside() async {
+        let id = installation.id
+        let cache = cache(id)
+        hasSetAside = false
+        guard let aside = await cache.composerDraft(.setAside), await cache.writeComposerDraft(aside, for: .newThread)
+        else { return }
+        _ = await cache.writeComposerDraft(nil, for: .setAside)
+        await loadDraft()
     }
 
     private var content: Content { Content(text: text, newThread: form.draft, attachments: attachments) }
@@ -1023,6 +1076,7 @@ public final class TaskPanelModel {
         buildForm(saved: nil)
         saveTask?.cancel()
         saveTask = nil
+        if hasSetAside { await returnSetAside() }
     }
 
     // MARK: Files
@@ -1135,52 +1189,108 @@ public final class TaskPanelModel {
 
     // MARK: Restore
 
-    /// Puts a waiting or refused task of the current installation back into the window. Nothing happens when the
-    /// window holds a text already, a start runs, or the item cannot leave the outbox (it may already be on the
-    /// server). The draft is written before the item leaves the outbox, so a crash in between loses nothing.
+    /// Puts a waiting or refused task of the current installation back into the window. Nothing happens when a start
+    /// runs or the item cannot leave the outbox (it may already be on the server).
     @discardableResult
     public func restore(_ item: OutboxItem) async -> Bool {
-        guard !isStarting else { return false }
-        let didRestore = await run { await $0.performRestore(item) }
-        // The lookup is a network request: it does not hold up the line.
-        if didRestore { await lookUpWork() }
-        return didRestore
+        await bringBack(item) == .restored
     }
 
-    private func performRestore(_ item: OutboxItem) async -> Bool {
+    /// Puts a task of the outbox back into the window, or stops its sending first when `cancelling`. A text that is in
+    /// the window is set aside on disk and comes back when the restored task has been started or cleared. The draft of
+    /// the task is written before the item leaves the outbox, so a crash in between loses nothing.
+    public func bringBack(_ item: OutboxItem, cancelling: Bool = false) async -> RestoreOutcome {
+        guard !isStarting else { return .unavailable }
+        let outcome = await run { await $0.performRestore(item, cancelling: cancelling) }
+        // The lookup is a network request: it does not hold up the line.
+        if outcome == .restored { await lookUpWork() }
+        return outcome
+    }
+
+    private func performRestore(_ item: OutboxItem, cancelling: Bool) async -> RestoreOutcome {
         await ensureLoaded()
         let id = installation.id
-        guard !isStarting, isWindowEmpty, !isRemoved, case .newThread(let draft) = item.target,
-            let session = sessions.session(id)
-        else { return false }
+        guard !isStarting, !isRemoved, case .newThread(let draft) = item.target, let session = sessions.session(id)
+        else { return .unavailable }
         let cache = cache(id)
         let former = await cache.composerDraft(.newThread)
+        let formerAside = await cache.composerDraft(.setAside)
+        // The window as it is now goes to disk first; what is typed while the rest runs stays after the task's text.
+        let aside = isWindowEmpty ? nil : currentDraft()
+        if let aside {
+            guard await cache.writeComposerDraft(Self.merged(formerAside, aside), for: .setAside) else {
+                saveFailed = true
+                return .notSaved
+            }
+        }
+        func putBack() async {
+            _ = await cache.writeComposerDraft(former, for: .newThread)
+            if aside != nil { _ = await cache.writeComposerDraft(formerAside, for: .setAside) }
+        }
         let itemDigest = SubmittedDigest.of(text: item.text, newThread: draft, attachments: item.attachments)
         let restored = ComposerDraft(
             text: item.text, model: item.model, effort: nil, sendKey: item.id, attachments: item.attachments,
             newThread: draft, submittedDigest: itemDigest)
         guard await cache.writeComposerDraft(restored, for: .newThread) else {
+            await putBack()
             saveFailed = true
-            return false
+            return .notSaved
         }
-        guard case .taken(let taken) = await session.takeOutboxItem(item.id) else {
-            _ = await cache.writeComposerDraft(former, for: .newThread)
-            return false
+        let outcome =
+            cancelling ? await session.cancelSendingOutboxItem(item.id) : await session.takeOutboxItem(item.id)
+        guard case .taken(let taken) = outcome else {
+            await putBack()
+            if outcome == .notSaved {
+                saveFailed = true
+                return .notSaved
+            }
+            if outcome == .mayHaveStarted { return .mayHaveStarted }
+            if !cancelling, await mayBeOnTheServer(item.id, session) { return .mayHaveStarted }
+            return .unavailable
         }
-        // Nothing awaits until the content is in place: text typed during the awaits above stays, after the item's.
-        let typed = text
+        // Nothing awaits until the content is in place: what was typed or added during the awaits above stays, after
+        // the task's own text and files.
+        let setAsideText = aside?.text ?? ""
+        let typed = text.hasPrefix(setAsideText) ? String(text.dropFirst(setAsideText.count)) : text
+        let newFiles = attachments.filter { file in
+            !(aside?.attachments ?? []).contains(file) && !taken.attachments.contains(file)
+        }
         isApplying = true
         text = typed.isEmpty ? taken.text : taken.text + "\n" + typed
-        attachments = taken.attachments + attachments.filter { !taken.attachments.contains($0) }
+        attachments = taken.attachments + newFiles
         isApplying = false
         sendKey = taken.id
         buildForm(saved: draft)
-        submittedDigest = typed.isEmpty ? digestOfContent : itemDigest
+        submittedDigest = typed.isEmpty && newFiles.isEmpty ? digestOfContent : itemDigest
+        if aside != nil { hasSetAside = true }
         pinned = nil
         lookupRefusal = nil
         if case .refused(let refusal) = taken.state { pinned = Self.notice(for: refusal, repo: draft.repo) }
         if !(await writeDraft()) { saveFailed = true }
-        return true
+        return .restored
+    }
+
+    /// True when the task is waiting in the outbox and the server may hold it because it was sent before.
+    private func mayBeOnTheServer(_ id: UUID, _ session: InstanceSession) async -> Bool {
+        guard let current = await session.outbox()?.items().first(where: { $0.id == id }) else { return false }
+        switch current.state {
+        // A retry on the wire may be one the Mac knows never left; the note follows when it fails or is answered.
+        case .sending, .slow: return false
+        case .queued, .waiting: return current.mayHaveReachedServer
+        case .refused: return false
+        }
+    }
+
+    /// The set-aside draft with one more window pushed aside: the texts follow each other, the files add up.
+    private static func merged(_ former: ComposerDraft?, _ window: ComposerDraft) -> ComposerDraft {
+        guard var base = former else { return window }
+        base.text = [base.text, window.text].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        base.attachments += window.attachments.filter { !base.attachments.contains($0) }
+        base.newThread = base.newThread ?? window.newThread
+        base.model = base.model ?? window.model
+        base.sendKey = base.sendKey ?? window.sendKey
+        base.submittedDigest = nil
+        return base
     }
 
     /// The repository is named only when it was the cause; otherwise the server's own words are shown.

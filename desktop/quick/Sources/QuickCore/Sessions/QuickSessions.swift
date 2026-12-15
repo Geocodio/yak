@@ -25,6 +25,8 @@ public final class QuickSessions {
     @ObservationIgnored private var watchers: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var networkWatcher: Task<Void, Never>?
     @ObservationIgnored private var networkReaction: Task<Void, Never>?
+    @ObservationIgnored private var changeReceivers: [Int: AsyncStream<UUID>.Continuation] = [:]
+    @ObservationIgnored private var nextReceiver = 0
     private var statuses: [UUID: SessionStatus] = [:]
     private var failedRequests: Set<UUID> = []
     private var hasNetwork = true
@@ -55,6 +57,26 @@ public final class QuickSessions {
     public var isLoaded: Bool { hasLoadedInstallations }
 
     public func session(_ id: UUID) -> InstanceSession? { sessions[id] }
+
+    /// Called after an installation was removed, for what lives outside the sessions: its background uploads.
+    @ObservationIgnored public var removed: (@MainActor (UUID) async -> Void)?
+
+    /// The id of an installation each time its session was replaced or its status changed, so a reader of the
+    /// session's outbox knows when to look again.
+    public func sessionChanges() -> AsyncStream<UUID> {
+        let (stream, continuation) = AsyncStream.makeStream(of: UUID.self)
+        nextReceiver += 1
+        let identifier = nextReceiver
+        changeReceivers[identifier] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { @MainActor in self?.changeReceivers[identifier] = nil }
+        }
+        return stream
+    }
+
+    private func announceChange(_ id: UUID) {
+        for receiver in changeReceivers.values { receiver.yield(id) }
+    }
 
     public func health(_ id: UUID) -> InstallationHealth {
         InstallationHealth.resolve(
@@ -143,11 +165,13 @@ public final class QuickSessions {
         sessions[id] = nil
         statuses[id] = nil
         failedRequests.remove(id)
+        announceChange(id)
         if defaultID == id {
             defaultID = nil
             defaults.set(nil, forKey: Self.defaultKey)
             if let next = installations.first { setDefault(next.id) }
         }
+        await removed?(id)
     }
 
     /// After the Mac wakes: a session that is too old starts again, the others catch up and send what waits. Each
@@ -251,6 +275,7 @@ public final class QuickSessions {
         let session = makeSession(for: instance)
         sessions[instance.id] = session
         statuses[instance.id] = .starting
+        announceChange(instance.id)
         let settled = await watch(instance.id, session, awaitingChange: false)
         await session.start()
         // The caller sees the answer of the start, not the status before it.
@@ -284,6 +309,7 @@ public final class QuickSessions {
             for await status in stream {
                 guard let self, self.sessions[id] === session else { return }
                 self.statuses[id] = status
+                self.announceChange(id)
                 if isCurrentValue {
                     isCurrentValue = false
                     continue

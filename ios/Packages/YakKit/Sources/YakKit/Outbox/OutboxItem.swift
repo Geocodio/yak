@@ -194,6 +194,8 @@ public enum OutboxPause: Equatable, Sendable {
 public enum OutboxTakeOutcome: Equatable, Sendable {
     case taken(OutboxItem)
     case unavailable
+    /// The request is out or the whole body is sent: the server may already have started the task.
+    case mayHaveStarted
     case notSaved
 }
 

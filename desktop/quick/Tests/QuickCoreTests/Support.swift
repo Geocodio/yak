@@ -150,7 +150,13 @@ final class TickClock: YakClock, @unchecked Sendable {
         }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                lock.withLock { sleepers[identifier] = continuation }
+                // A task cancelled before it got here never registers: its cancel handler has already run.
+                let isCancelled = lock.withLock {
+                    if Task.isCancelled { return true }
+                    sleepers[identifier] = continuation
+                    return false
+                }
+                if isCancelled { continuation.resume(throwing: CancellationError()) }
             }
         } onCancel: {
             let continuation = lock.withLock { sleepers.removeValue(forKey: identifier) }

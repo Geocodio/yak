@@ -31,6 +31,8 @@ public actor UploadLedger {
     private var buffers: [UploadTaskDescription: Data] = [:]
     private var starting: Set<UUID> = []
     private var progress: [UUID: Double] = [:]
+    /// Items whose current attempt this ledger started, so it saw every report of the system for it.
+    private var startedThisRun: Set<UUID> = []
     private var failedItems: Set<UUID> = []
     private var flushTask: Task<Void, Never>?
     private let summaryBroadcast = Broadcast(UploadSummary())
@@ -185,6 +187,8 @@ public actor UploadLedger {
         let attempt = record.attempts + 1
         let previous = record
         record.attempts = attempt
+        record.bodySent = nil
+        startedThisRun.insert(item)
         record.phase = .uploading(session: session.identifier, task: 0)
         record.updatedAt = clock.now()
         progress[item] = nil
@@ -220,11 +224,24 @@ public actor UploadLedger {
         return failed
     }
 
+    /// True unless the record can show that the system task has sent only part of its body: a body that is all sent
+    /// may have started the task, and a task handed to the system in an earlier run with no progress saved cannot say.
+    public func mayHaveBeenSent(_ item: UUID) -> Bool {
+        guard let record = load(item), case .uploading = record.phase else { return false }
+        if record.bodySent == true { return true }
+        return !startedThisRun.contains(item)
+    }
+
     public func sent(_ description: UploadTaskDescription, bytes: Int64, of total: Int64) {
         guard total > 0, let record = load(description.item), record.attempts == description.attempt,
             case .uploading = record.phase
         else { return }
         progress[description.item] = min(max(Double(bytes) / Double(total), 0), 1)
+        if bytes >= total, record.bodySent != true {
+            var sentRecord = record
+            sentRecord.bodySent = true
+            persist(sentRecord)
+        }
         scheduleFlush()
     }
 

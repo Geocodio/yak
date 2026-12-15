@@ -25,6 +25,7 @@ targets:
     platform: macOS
     sources:
       - path: App
+      - path: ../../ios/Shared/Uploads
     dependencies:
       - package: QuickCore
         product: QuickCore

@@ -15,7 +15,7 @@ import Testing
         await order.add("second")
         return turn
     }
-    try? await Task.sleep(for: .milliseconds(50))
+    await waitUntil { await broker.waitingCount == 1 }
     #expect(await order.items.isEmpty)
     await broker.finishTurn(token: first.token, established: true)
     guard case .mint(let second) = await waiting.value else {
@@ -103,19 +103,20 @@ private actor Counter {
     let stale = Task { await broker.takeTurn(seenEpoch: 0) }
     let live = Task { await broker.takeTurn(seenEpoch: nil) }
     let cancelled = Task { await broker.takeTurn(seenEpoch: nil) }
-    while await broker.waitingCount < 3 { try? await Task.sleep(for: .milliseconds(5)) }
+    await waitUntil { await broker.waitingCount == 3 }
     cancelled.cancel()
     #expect(await cancelled.value == .cancelled)
     #expect(await broker.waitingCount == 2)
     await broker.finishTurn(token: holder.token, established: true)
-    // The stale waiter finds the session renewed and wakes nobody by itself; the live one still gets its turn.
-    #expect(await stale.value == .renewedByAnother)
+    // Both waiters look again at once, in either order. The live one gets the turn; the stale one finds the session
+    // renewed, whether it looks before the live one takes the turn or waits for it to end.
     guard case .mint(let next) = await live.value else {
         Issue.record("the live waiter got no turn")
         return
     }
     #expect(next.epoch == 1)
     await broker.finishTurn(token: next.token, established: false)
+    #expect(await stale.value == .renewedByAnother)
     #expect(await broker.waitingCount == 0)
 }
 

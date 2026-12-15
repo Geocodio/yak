@@ -82,11 +82,12 @@ private func thread(isVisible: Bool) -> String {
         await waitUntil("the first list") { loader.requests.count == 1 }
         model.query = "foo"
         model.query = "foot"
-        await waitUntil("the timer") { clock.sleeperCount >= 1 }
+        await waitUntil("the timer of the last keystroke") { clock.sleeperCount == 1 }
         #expect(loader.requests.count == 1)
         clock.tick()
-        await waitUntil("the request") { loader.requests.count == 2 }
-        for _ in 0..<20 { await Task.yield() }
+        await waitUntil("the request answered") {
+            loader.requests.count == 2 && clock.sleeperCount == 0 && model.state != .loading
+        }
         #expect(loader.requests.count == 2)
         #expect(loader.requests.last == .init(search: "foot", number: nil))
     }
