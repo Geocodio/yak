@@ -55,18 +55,20 @@ return new class extends Migration
             ]);
         }
 
-        // Every dataset that exists now was fetched from the store with a login, and files stay in the volume.
         if (! Schema::hasColumn('datasets', 'used_login_at')) {
             Schema::table('datasets', fn (Blueprint $table) => $table->timestamp('used_login_at')->nullable());
-            DB::table('datasets')->update(['used_login_at' => now()]);
         }
 
-        if (! Schema::hasColumn('dataset_clones', 'settled_at')) {
-            Schema::table('dataset_clones', fn (Blueprint $table) => $table->timestamp('settled_at')->nullable());
-        }
+        // Files fetched with a login stay in the volume. A row came from the store with a login when it has login
+        // names or the S3 source. This runs on every pass, so a run that stopped after the column was added still marks them.
+        DB::table('datasets')->whereNull('used_login_at')->get(['id', 'source_prefix', 'secret_names'])
+            ->filter(fn (object $row): bool => ($row->source_prefix ?? '') !== '' || (json_decode((string) $row->secret_names, true) ?: []) !== [])
+            ->each(fn (object $row) => DB::table('datasets')->where('id', $row->id)->update(['used_login_at' => now()]));
 
-        if (! Schema::hasColumn('dataset_clones', 'mount_path')) {
-            Schema::table('dataset_clones', fn (Blueprint $table) => $table->string('mount_path', 200)->nullable());
+        foreach (['settled_at' => fn (Blueprint $table) => $table->timestamp('settled_at')->nullable(), 'mount_path' => fn (Blueprint $table) => $table->string('mount_path', 200)->nullable()] as $column => $add) {
+            if (! Schema::hasColumn('dataset_clones', $column)) {
+                Schema::table('dataset_clones', $add);
+            }
         }
 
         if (! Schema::hasColumn('dataset_versions', 'held_versions')) {
@@ -106,8 +108,10 @@ return new class extends Migration
     {
         Schema::dropIfExists('dataset_updates');
 
-        if (Schema::hasColumn('dataset_clones', 'settled_at')) {
-            Schema::table('dataset_clones', fn (Blueprint $table) => $table->dropColumn(['settled_at', 'mount_path']));
+        foreach (['settled_at', 'mount_path'] as $column) {
+            if (Schema::hasColumn('dataset_clones', $column)) {
+                Schema::table('dataset_clones', fn (Blueprint $table) => $table->dropColumn($column));
+            }
         }
 
         if (Schema::hasColumn('datasets', 'used_login_at')) {

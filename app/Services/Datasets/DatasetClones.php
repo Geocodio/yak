@@ -41,8 +41,9 @@ class DatasetClones
 
         if ($existing !== null && $existing->destroyed_at === null) {
             try {
-                $existing->update(['destroyed_at' => now()]);
+                $this->volumes->detach($container);
                 $this->deleteBothNames($owner);
+                $existing->update(['destroyed_at' => now()]);
             } catch (Throwable $failure) {
                 $this->logFailure('Could not clear the old dataset copy; the sandbox starts without the dataset', $owner, $failure);
 
@@ -76,6 +77,10 @@ class DatasetClones
         }
 
         $isWithheld = $dataset->isWithheld();
+
+        if (! $hasCopy && ! $isWithheld && $dataset->current_version_id === null) {
+            return DatasetRefresh::None;
+        }
 
         if ($hasCopy && ! $isWithheld && (! $mayChangeData || $this->copyIsCurrent($row, $dataset))) {
             return DatasetRefresh::Kept;

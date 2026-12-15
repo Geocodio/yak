@@ -97,7 +97,7 @@ it('sweeps orphaned clones and stranded snapshots, and is a no-op otherwise', fu
     $v2 = DatasetVersion::factory()->create(['dataset_id' => $dataset->id, 'version' => 'v2', 'status' => DatasetVersionStatus::Ready]);
     $dataset->update(['current_version_id' => $v2->id]);
     $orphan = DatasetClone::factory()->create(['dataset_version_id' => $v2->id, 'container_name' => 'gone', 'volume_name' => 'yak-clone-thread-9']);
-    Process::fake(fn ($process) => in_array('info', $process->command, true) ? Process::result(exitCode: 1) : Process::result());
+    Process::fake(fn ($process) => in_array('info', $process->command, true) ? Process::result(errorOutput: 'Error: Failed to fetch instance "gone" in project "default": Instance not found', exitCode: 1) : Process::result());
 
     $this->artisan('yak:dataset-sweep')->expectsOutputToContain('Reclaimed 2')->assertExitCode(0);
 

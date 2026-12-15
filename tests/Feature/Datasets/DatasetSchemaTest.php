@@ -146,21 +146,29 @@ it('clears the enabling user when that user is deleted', function () {
     expect($dataset->refresh()->enabled_by_user_id)->toBeNull();
 });
 
-it('adds the sticky login mark and the settle columns, marks every old dataset once, and runs twice', function () {
+it('adds the sticky login mark and the settle columns, marks only rows fetched with a login, and finishes after a half run', function () {
     $migration = require database_path('migrations/2026_12_31_000027_add_updates_and_approvals_to_datasets.php');
     $migration->down();
-    $repositoryId = Repository::factory()->create()->id;
-    DB::table('datasets')->insert([
-        'repository_id' => $repositoryId, 'name' => 'acme', 'source_prefix' => 'data/acme', 'version_key' => 'data/acme/CURRENT',
-        'mount_path' => '/data', 'volume_name' => 'yak-data-acme', 'created_at' => now(), 'updated_at' => now(),
+    $migration->down();
+    $row = fn (array $attributes) => DB::table('datasets')->insertGetId($attributes + [
+        'repository_id' => Repository::factory()->create()->id, 'name' => 'acme', 'mount_path' => '/data',
+        'volume_name' => 'yak-data-' . uniqid(), 'created_at' => now(), 'updated_at' => now(),
     ]);
+    $s3 = $row(['source_prefix' => 'data/acme', 'version_key' => 'data/acme/CURRENT']);
+    $withNames = $row(['source_prefix' => '', 'version_key' => '']);
+    $withoutLogin = $row(['source_prefix' => '', 'version_key' => '']);
+
+    // A run that died right after it added the column.
+    Schema::table('datasets', fn ($table) => $table->timestamp('used_login_at')->nullable());
+    Schema::table('datasets', fn ($table) => $table->json('secret_names')->nullable());
+    DB::table('datasets')->where('id', $withNames)->update(['secret_names' => json_encode(['DATA_TOKEN'])]);
+    DB::table('datasets')->where('id', $withoutLogin)->update(['secret_names' => json_encode([])]);
 
     $migration->up();
+    $migration->up();
 
-    expect(DB::table('datasets')->value('used_login_at'))->not->toBeNull()
+    expect(DB::table('datasets')->where('id', $s3)->value('used_login_at'))->not->toBeNull()
+        ->and(DB::table('datasets')->where('id', $withNames)->value('used_login_at'))->not->toBeNull()
+        ->and(DB::table('datasets')->where('id', $withoutLogin)->value('used_login_at'))->toBeNull()
         ->and(Schema::hasColumns('dataset_clones', ['settled_at', 'mount_path']))->toBeTrue();
-
-    DB::table('datasets')->update(['used_login_at' => null]);
-    $migration->up();
-    expect(DB::table('datasets')->value('used_login_at'))->toBeNull();
 });

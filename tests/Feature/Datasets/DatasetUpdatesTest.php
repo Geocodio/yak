@@ -840,5 +840,5 @@ it('neither downloads nor publishes for a public repository whose volume once he
 
     expect($this->sandbox->calls)->toBe([])
         ->and($this->dataset->updates()->count())->toBe(0)
-        ->and($this->dataset->fresh()->pause_reason)->toBe('A public repository cannot use a login for its data.');
+        ->and($this->dataset->fresh()->pause_reason)->toBe('The data was downloaded with a login, so a public repository cannot use it. To start over, an admin removes the dataset, and the volume goes with it.');
 });

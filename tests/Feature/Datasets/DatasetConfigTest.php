@@ -171,3 +171,24 @@ it('reads the data section of a repository config', function () {
 
     expect(DatasetConfig::fromRepository(Repository::factory()->create())?->mountPath)->toBe('/data');
 });
+
+it('refuses a mount path that can cover the checkout or a system folder, and names the field and the rule', function (string $path, string $rule) {
+    $errors = (new RepositoryConfigParser)->parse('config.yml', dataYaml(['mount_path' => $path]))['errors'];
+
+    expect($errors)->not->toBe([])
+        ->and(implode("\n", $errors))->toContain("data.mount_path: The mount path {$rule}");
+})->with([
+    'trailing slash' => ['/data/', 'must not end in a slash'],
+    'workspace with a slash' => ['/workspace/', 'must not end in a slash'],
+    'results' => ['/results', 'must not be /, /workspace, /results or a folder that holds one of them'],
+    'root' => ['/', 'must not be /, /workspace, /results or a folder that holds one of them'],
+    'bin' => ['/bin/data', 'must not start in a system folder'],
+    'etc' => ['/etc/data', 'must not start in a system folder'],
+    'home' => ['/home/yak/data', 'must not start in a system folder'],
+    'tmp' => ['/tmp', 'must not start in a system folder'],
+    'var' => ['/var/lib/data', 'must not start in a system folder'],
+]);
+
+it('accepts mount paths outside the system folders', function (string $path) {
+    expect((new RepositoryConfigParser)->parse('config.yml', dataYaml(['mount_path' => $path]))['errors'])->toBe([]);
+})->with(['/data', '/mnt/geo', '/workspace/data', '/opt/data']);

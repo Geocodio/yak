@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Process;
  */
 function simulateIncus(array $volumes = [], ?string $disk = null, string $status = 'STOPPED'): stdClass
 {
-    $incus = (object) ['volumes' => array_fill_keys($volumes, '2026-12-14T08:00:00Z'), 'disk' => $disk, 'path' => null, 'status' => $status, 'failFrom' => null, 'commands' => [], 'listFails' => false];
+    $incus = (object) ['volumes' => array_fill_keys($volumes, '2026-12-14T08:00:00Z'), 'disk' => $disk, 'path' => null, 'status' => $status, 'failFrom' => null, 'failOn' => [], 'failOnce' => [], 'commands' => [], 'listFails' => false];
     Process::swap(new ProcessFactory);
     Process::fake(function ($process) use ($incus) {
         $command = is_array($process->command) ? implode(' ', $process->command) : (string) $process->command;
@@ -17,6 +17,20 @@ function simulateIncus(array $volumes = [], ?string $disk = null, string $status
 
         if ($incus->failFrom !== null && count($incus->commands) >= $incus->failFrom) {
             return Process::result(errorOutput: 'Error: killed', exitCode: 1);
+        }
+
+        foreach ($incus->failOn as $needle) {
+            if (str_contains($command, $needle)) {
+                return Process::result(errorOutput: 'Error: refused', exitCode: 1);
+            }
+        }
+
+        foreach ($incus->failOnce as $key => $needle) {
+            if (str_contains($command, $needle)) {
+                unset($incus->failOnce[$key]);
+
+                return Process::result(errorOutput: 'Error: refused', exitCode: 1);
+            }
         }
 
         $words = explode(' ', $command);

@@ -16,7 +16,8 @@ use Throwable;
  * Self-heals dataset state after a crash: clones whose container is gone are
  * released, stopped sandboxes and sleeping previews give up copies of old data
  * (under the lock that guards their start), and superseded snapshots nobody
- * clones any more are deleted.
+ * clones any more are deleted. The pool belongs to one Yak install: every volume
+ * in it that matches a clone name is this install's.
  */
 class DatasetSweep
 {
@@ -37,7 +38,7 @@ class DatasetSweep
             try {
                 $owner = $clone->owner;
 
-                if ($owner === null || ! $this->containerExists($clone->container_name)) {
+                if ($owner === null || $this->containerIsGone($clone->container_name)) {
                     $this->clones->releaseRow($clone);
                     $reclaimed++;
                 } elseif ($owner instanceof Thread ? $this->threads->releaseStaleData($owner) : $this->previews->releaseStaleData($owner)) {
@@ -95,8 +96,13 @@ class DatasetSweep
         return $deleted;
     }
 
-    private function containerExists(string $container): bool
+    /** A container is gone only on the measured "not found" answer; any other failure is unclear and leaves the copy alone. */
+    private function containerIsGone(string $container): bool
     {
-        return Process::timeout(30)->run(['incus', 'info', $container])->successful();
+        $result = Process::timeout(30)->run(['incus', 'info', $container]);
+
+        return ! $result->successful()
+            && str_contains($result->errorOutput(), 'Failed to fetch instance')
+            && str_contains($result->errorOutput(), 'Instance not found');
     }
 }

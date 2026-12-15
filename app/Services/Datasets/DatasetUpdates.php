@@ -56,6 +56,8 @@ class DatasetUpdates
 {
     private const PUBLIC_LOGIN = 'A public repository cannot use a login for its data.';
 
+    private const PUBLIC_HAD_LOGIN = 'The data was downloaded with a login, so a public repository cannot use it. To start over, an admin removes the dataset, and the volume goes with it.';
+
     private const LOCK_SECONDS = 1200;
 
     private const JOB_SECONDS = 870;
@@ -168,7 +170,7 @@ class DatasetUpdates
 
             $this->removeLeftovers($dataset);
 
-            $pause = $stopReason === self::PUBLIC_LOGIN ? $stopReason : null;
+            $pause = in_array($stopReason, [self::PUBLIC_LOGIN, self::PUBLIC_HAD_LOGIN], true) ? $stopReason : null;
 
             if ($dataset->pause_reason !== $pause) {
                 $dataset->update(['pause_reason' => $pause]);
@@ -207,7 +209,8 @@ class DatasetUpdates
             ! $dataset->isEnabled() => 'Updates were turned off.',
             $config === null => 'The repository no longer declares this data.',
             $dataset->needsApproval($config) => 'The data settings changed and need a new yes.',
-            $dataset->hasHadLogin($config->loginNames()) && $dataset->repository->isPublicOnGitHub() => self::PUBLIC_LOGIN,
+            $config->loginNames() !== [] && $dataset->repository->isPublicOnGitHub() => self::PUBLIC_LOGIN,
+            $dataset->hasHadLogin(null) && $dataset->repository->isPublicOnGitHub() => self::PUBLIC_HAD_LOGIN,
             default => null,
         };
     }

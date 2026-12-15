@@ -7,6 +7,7 @@ use App\Enums\EvictionReason;
 use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\DatasetCommandFailed;
 use App\Models\Repository;
 use App\Models\SandboxEviction;
 use App\Models\Thread;
@@ -33,7 +34,10 @@ class ThreadSandbox
 {
     private const TOUCH_THROTTLE_SECONDS = 30;
 
-    /** Longer than the sum of the limits of the commands inside: the data step (about 450 s at most) and the start. */
+    /**
+     * Longer than the sum of the limits of the commands inside: the data step (840 s at most), the settle step (60 s)
+     * and the start. A killed worker blocks wakes of that thread until the lock expires.
+     */
     private const LOCK_SECONDS = 1500;
 
     /** Seconds the sweep leaves a sandbox alone after its work could not be pushed. */
@@ -181,15 +185,17 @@ class ThreadSandbox
             // Deleting a thread discards its sandbox as is: nothing is synced or pushed, so the branch stays untouched.
             if ($preserveWork) {
                 $priorState = $thread->sandbox_state;
-                $this->wakeForPreserve($thread);
+                $isWoken = $this->wakeForPreserveUnlessDataStops($thread);
 
-                try {
-                    $this->sessions->syncFromSandbox($thread);
-                } catch (Throwable $exception) {
-                    Log::warning('Session sync failed while destroying a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
+                if ($isWoken) {
+                    try {
+                        $this->sessions->syncFromSandbox($thread);
+                    } catch (Throwable $exception) {
+                        Log::warning('Session sync failed while destroying a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
+                    }
                 }
 
-                $isHeld = $this->preserveWork($thread);
+                $isHeld = $isWoken ? $this->preserveWork($thread) : false;
 
                 // Never destroy a sandbox whose work could not be pushed; the sweep retries.
                 if ($isHeld === null) {
@@ -638,6 +644,20 @@ class ThreadSandbox
             $thread->setAttribute('destroy_after_hours', $thread->getOriginal('destroy_after_hours'));
             $thread->syncOriginalAttribute('destroy_after_hours');
             Log::warning('Storing the destroy delay failed while stopping a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
+        }
+    }
+
+    /** A destroy never fails on data: when a copy that may not be held cannot leave, the preserve step is skipped. */
+    private function wakeForPreserveUnlessDataStops(Thread $thread): bool
+    {
+        try {
+            $this->wakeForPreserve($thread);
+
+            return true;
+        } catch (DatasetCommandFailed $failure) {
+            Log::warning('A thread sandbox is destroyed without saving its work, because its data copy could not leave', ['thread' => $thread->id, 'error' => $failure->getMessage()]);
+
+            return false;
         }
     }
 

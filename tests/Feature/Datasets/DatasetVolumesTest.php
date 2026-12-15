@@ -125,3 +125,35 @@ it('turns a timeout into a command failure, and into null for the used bytes', f
         ->and(fn () => $volumes->volumeExists('v'))->toThrow(DatasetCommandFailed::class)
         ->and($volumes->usedBytes('v'))->toBeNull();
 });
+
+it('gives quick commands 30 seconds and slow ones 120 seconds', function () {
+    config(['yak.sandbox.incus_pool' => 'tank']);
+    $limits = [];
+    Process::fake(function ($process) use (&$limits) {
+        $limits[implode(' ', (array) $process->command)] = $process->timeout;
+
+        return Process::result();
+    });
+    $volumes = app(DatasetVolumes::class);
+
+    $volumes->instanceStatus('c');
+    $volumes->detach('c');
+    $volumes->attach('c', 'v', '/data');
+    $volumes->volumeExists('v');
+    $volumes->deleteVolume('v');
+    $volumes->deleteVolumeUnlessInUse('v');
+    $volumes->deleteSnapshot('v', 's');
+    $volumes->snapshot('v', 's');
+    $volumes->resizeVolume('v', 5);
+
+    expect($limits)->toBe([
+        'incus info c' => 30,
+        'incus config device remove c data' => 30,
+        'incus config device add c data disk pool=tank source=v path=/data' => 30,
+        'incus storage volume show tank v' => 30,
+        'incus storage volume delete tank v' => 120,
+        'incus storage volume snapshot delete tank v s' => 120,
+        'incus storage volume snapshot create tank v s' => 120,
+        'incus storage volume set tank v size=5GiB' => 120,
+    ]);
+});

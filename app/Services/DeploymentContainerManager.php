@@ -29,8 +29,8 @@ class DeploymentContainerManager
     /** Ceiling for `incus start` and for `incus delete`, which unwinds ZFS datasets. */
     private const LIFECYCLE_TIMEOUT = 300;
 
-    /** Holds a container's data step (about 450 s at most) and its start (300 s). */
-    private const LOCK_SECONDS = 900;
+    /** Longer than the commands inside: the data step (840 s at most) and `incus start` (300 s). A killed worker blocks starts of the preview until it expires. */
+    private const LOCK_SECONDS = 1500;
 
     /** Ceiling for cheap metadata reads and config pokes. */
     private const QUERY_TIMEOUT = 30;
@@ -117,14 +117,23 @@ class DeploymentContainerManager
 
         $this->removePrivateAccessOfPublicRepo($deployment);
 
-        // The container lock covers every start of a preview, so the data swap and the start cannot interleave. A start
-        // that cannot get it goes on only when the container runs already, otherwise the job tries again.
+        // The container lock covers every start of a preview, so the data swap and the start cannot interleave. A held
+        // lock is a passing state: the start waits for it a few times, and goes on without it only when the container
+        // runs already. When the tries are used up it fails with a sentence.
         $lock = Cache::lock($this->containerLockName($deployment), self::LOCK_SECONDS);
-        $holdsLock = $this->holds($lock);
+        $holdsLock = false;
         $result = null;
+        $attempts = max(1, (int) config('yak.deployments.container_lock_attempts', 4));
 
-        if (! $holdsLock && ! $this->datasetClones->isRunning($deployment->container_name)) {
-            throw new RuntimeException("Another change holds the container {$deployment->container_name}; try again.");
+        $isRunning = false;
+
+        for ($attempt = 1; $attempt <= $attempts && ! $holdsLock && ! $isRunning; $attempt++) {
+            $holdsLock = $this->holds($lock);
+            $isRunning = ! $holdsLock && $this->datasetClones->isRunning($deployment->container_name);
+        }
+
+        if (! $holdsLock && ! $isRunning) {
+            throw new RuntimeException("The container {$deployment->container_name} is busy with another change; it did not become free after {$attempts} tries.");
         }
 
         try {
@@ -147,8 +156,6 @@ class DeploymentContainerManager
             throw new RuntimeException("Failed to start container: {$result->errorOutput()}");
         }
 
-        $this->datasetClones->settleStarted($deployment, $deployment->container_name);
-
         if ($manifest->coldStart !== '') {
             $this->exec($deployment, 'cold_start', $manifest->coldStart, $manifest->coldStartTimeoutSeconds);
         }
@@ -165,6 +172,9 @@ class DeploymentContainerManager
             $manifest->healthProbePath,
             $manifest->healthProbeTimeoutSeconds,
         );
+
+        // The probe waited until the container answers, which an exec needs too.
+        $this->datasetClones->settleStarted($deployment, $deployment->container_name);
 
         return $ip;
     }

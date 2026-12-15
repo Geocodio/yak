@@ -511,19 +511,23 @@ it('keeps a withheld copy on a running or frozen container and fails the start w
         ->and($incus->disk)->not->toBeNull();
 })->with([['RUNNING', false], ['FROZEN', false], [null, true], ['ERROR', true]]);
 
-it('takes a stray data disk off a stopped container that has no live row, also when the data is withheld or has no version', function (string $case) {
-    if ($case === 'withheld') {
-        $this->dataset->update(['secret_names' => ['DATA_TOKEN']]);
-        $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
-    } else {
-        $this->dataset->update(['current_version_id' => null]);
-    }
+it('takes a stray data disk off a stopped container that has no live row, also when the data is withheld', function () {
+    $this->dataset->update(['secret_names' => ['DATA_TOKEN']]);
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
     $incus = simulateIncus(['yak-clone-thread-' . $this->thread->id], 'yak-clone-thread-' . $this->thread->id);
 
     $this->clones->refresh($this->thread, $this->repository, 'c');
 
     expect($incus->disk)->toBeNull();
-})->with(['withheld', 'no version']);
+});
+
+it('runs no command for a dataset without a version and a sandbox without a row, unless the data is withheld', function () {
+    $this->dataset->update(['current_version_id' => null]);
+    $incus = simulateIncus(disk: 'x');
+
+    expect($this->clones->refresh($this->thread, $this->repository, 'c'))->toBe(DatasetRefresh::None)
+        ->and($incus->commands)->toBe([]);
+});
 
 it('leaves a container that runs and has no live row alone', function () {
     $incus = simulateIncus(disk: 'x', status: 'RUNNING');
@@ -685,4 +689,15 @@ it('adds a newline before the pattern when the exclude file has no final newline
     $this->clones->settleStarted($this->thread, 'c');
 
     expect(implode("\n", $incus->commands))->toContain('tail -c1');
+});
+
+it('keeps the row live and the disk attached when the old volumes of a new container cannot be deleted', function () {
+    $name = 'yak-clone-thread-' . $this->thread->id;
+    $first = $this->clones->attach($this->thread, $this->repository, 'c');
+    $incus = simulateIncus([$name], $name);
+    $incus->failOn = ['volume delete'];
+
+    expect($this->clones->attach($this->thread, $this->repository, 'c2'))->toBeNull()
+        ->and($first->fresh()->destroyed_at)->toBeNull()
+        ->and($incus->disk)->toBeNull();
 });

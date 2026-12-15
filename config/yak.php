@@ -570,6 +570,7 @@ return [
         'running_cap' => (int) env('YAK_DEPLOYMENTS_RUNNING_CAP', 6),
         'idle_minutes' => (int) env('YAK_DEPLOYMENTS_IDLE_MINUTES', 15),
         'container_lock_wait_seconds' => (int) env('YAK_DEPLOYMENTS_CONTAINER_LOCK_WAIT_SECONDS', 30),
+        'container_lock_attempts' => (int) env('YAK_DEPLOYMENTS_CONTAINER_LOCK_ATTEMPTS', 4),
         'destroy_days' => (int) env('YAK_DEPLOYMENTS_DESTROY_DAYS', 7),
         'long_lived_idle_minutes' => (int) env('YAK_DEPLOYMENTS_LONG_LIVED_IDLE_MINUTES', 4320), // 3 days
         'release_branch_prefix' => env('YAK_DEPLOYMENTS_RELEASE_BRANCH_PREFIX', 'release/'),

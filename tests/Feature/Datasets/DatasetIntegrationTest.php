@@ -424,16 +424,17 @@ it('never starts a preview without its container lock: it runs on when the conta
         ->and(datasetCommandCount('device'))->toBe(0);
 });
 
-it('throws, so the job can try again, when the lock is held and the container does not run', function () {
+it('waits for the container lock a few times and then fails with a sentence, never at the first try', function () {
     withReadyDataset($this->repository);
     $deployment = previewWithOldCopy($this->repository, DeploymentStatus::Starting);
-    config(['yak.deployments.container_lock_wait_seconds' => 1]);
+    config(['yak.deployments.container_lock_wait_seconds' => 1, 'yak.deployments.container_lock_attempts' => 3]);
     Sleep::fake(syncWithCarbon: true);
     fakePreviewIncus('STOPPED');
-    Cache::lock("deployment-container:{$deployment->id}", 60)->get();
+    Cache::lock("deployment-container:{$deployment->id}", 600)->get();
 
-    expect(fn () => app(DeploymentContainerManager::class)->start($deployment))->toThrow(RuntimeException::class);
-    expect(datasetCommandCount('incus start'))->toBe(0);
+    expect(fn () => app(DeploymentContainerManager::class)->start($deployment))->toThrow(RuntimeException::class, 'after 3 tries');
+    expect(datasetCommandCount('incus start'))->toBe(0)
+        ->and(datasetCommandCount('incus info'))->toBe(3);
 });
 
 it('settles the folder of a new preview copy at its first start', function () {
@@ -466,14 +467,11 @@ it('takes a withheld copy off before a start that only saves work, and gives no 
     $dataset->update(['secret_names' => ['DATA_TOKEN']]);
     $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
     $incus = simulateIncus(['yak-clone-thread-' . $thread->id], 'yak-clone-thread-' . $thread->id);
-    $incus->failFrom = 2;
 
-    expect(fn () => app(ThreadSandbox::class)->destroy($thread))->toThrow(DatasetCommandFailed::class);
-    expect(array_column($git->calls, 'operation'))->not->toContain('start')
-        ->and(DatasetClone::first()->destroyed_at)->toBeNull();
+    app(ThreadSandbox::class)->destroy($thread);
 
-    $incus->failFrom = null;
-    app(ThreadSandbox::class)->destroy($thread->fresh());
+    expect($incus->disk)->toBeNull()
+        ->and(array_column($git->calls, 'operation'))->toContain('start');
 
     expect(datasetCommandCount('volume copy'))->toBe(0);
     File::deleteDirectory($directory);
@@ -489,7 +487,7 @@ it('sweeps a copy whose owner is gone and goes on with the rest when one copy fa
     $incus->failFrom = null;
     Process::swap(new ProcessFactory);
     Process::fake(fn ($process) => match (true) {
-        str_contains(implode(' ', (array) $process->command), 'info gone') => Process::result(exitCode: 1),
+        str_contains(implode(' ', (array) $process->command), 'info gone') => Process::result(errorOutput: 'Error: Failed to fetch instance "gone" in project "default": Instance not found', exitCode: 1),
         str_contains(implode(' ', (array) $process->command), 'yak-clone-thread-9001') => Process::result(errorOutput: 'busy', exitCode: 1),
         str_starts_with(implode(' ', (array) $process->command), 'incus info') => Process::result("Status: STOPPED\n"),
         str_contains(implode(' ', (array) $process->command), 'volume list') => Process::result('[]'),
@@ -522,3 +520,68 @@ it('deletes no left-over volume when the volume list cannot be read', function (
 
     expect($incus->volumes)->toHaveKey('yak-clone-thread-501');
 });
+
+it('settles a preview after its health probe, not right after the start', function () {
+    withReadyDataset($this->repository);
+    $deployment = BranchDeployment::factory()->create(['repository_id' => $this->repository->id, 'container_name' => 'deploy-9', 'status' => DeploymentStatus::Starting]);
+    Process::fake();
+    app(DeploymentContainerManager::class)->createFromTemplate($deployment);
+    $resolver = Mockery::mock(PreviewManifestResolver::class);
+    $resolver->shouldReceive('manifestFor')->andReturn([]);
+    app()->instance(PreviewManifestResolver::class, $resolver);
+    $settledAtProbe = null;
+    Http::fake(function () use (&$settledAtProbe) {
+        $settledAtProbe = datasetCommandCount('stat -c %U');
+
+        return Http::response('ok');
+    });
+    fakePreviewIncus('STOPPED');
+
+    app(DeploymentContainerManager::class)->start($deployment);
+
+    expect($settledAtProbe)->toBe(0)
+        ->and(datasetCommandCount('stat -c %U'))->toBe(1);
+});
+
+it('destroys a thread whose withheld copy cannot leave, without saving its work, and deletes both volume names', function () {
+    $directory = sys_get_temp_dir() . '/yak-dataset-' . uniqid();
+    mkdir($directory, 0777, true);
+    $git = LocalGitSandboxManager::withRepository($directory);
+    app()->instance(SandboxManager::class, $git);
+    withReadyDataset($this->repository);
+    $thread = Thread::factory()->create(['repo' => 'acme/app', 'sandbox_container' => 'yak-thread-77', 'sandbox_state' => ThreadSandboxState::Stopped, 'runner_state' => RunnerState::None, 'branch' => $git->branch]);
+    simulateIncus();
+    app(DatasetClones::class)->attach($thread, $this->repository, 'yak-thread-77');
+    Dataset::first()->update(['secret_names' => ['DATA_TOKEN']]);
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+    $incus = simulateIncus(['yak-clone-thread-' . $thread->id], 'yak-clone-thread-' . $thread->id);
+    $incus->failOnce = ['device remove'];
+
+    app(ThreadSandbox::class)->destroy($thread);
+
+    $operations = array_column($git->calls, 'operation');
+    expect($operations)->toContain('destroy')->not->toContain('start')
+        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and(DatasetClone::first()->destroyed_at)->not->toBeNull()
+        ->and($incus->volumes)->toBe([]);
+    File::deleteDirectory($directory);
+});
+
+it('treats a container as gone only on a not found answer, and never detaches on an unclear one', function (string $error, bool $isReleased) {
+    withReadyDataset($this->repository);
+    $thread = stoppedThreadWithCopy($this->repository);
+    Process::swap(new ProcessFactory);
+    Process::fake(fn ($process) => str_starts_with(implode(' ', (array) $process->command), 'incus info')
+        ? Process::result(errorOutput: $error, exitCode: 1)
+        : Process::result());
+
+    app(DatasetSweep::class)->run();
+
+    expect(DatasetClone::first()->destroyed_at !== null)->toBe($isReleased)
+        ->and(datasetCommandCount('device remove') > 0)->toBe($isReleased);
+})->with([
+    'not found' => ['Error: Failed to fetch instance "yak-thread-88" in project "default": Instance not found', true],
+    'timeout' => ['The command timed out.', false],
+    'empty' => ['', false],
+    'database busy' => ['Error: connection refused', false],
+]);

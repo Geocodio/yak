@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Closure;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Symfony\Component\Yaml\Exception\ParseException;
@@ -161,6 +162,36 @@ class RepositoryConfigParser
         return ['data' => null, 'errors' => $errors];
     }
 
+    private const SYSTEM_FOLDERS = ['bin', 'boot', 'dev', 'etc', 'home', 'lib', 'lib32', 'lib64', 'libx32', 'proc', 'root', 'run', 'sbin', 'sys', 'tmp', 'usr', 'var'];
+
+    /** The mount path must not cover the checkout, the results folder or a system folder. */
+    private function mountPathRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if (! is_string($value)) {
+                return;
+            }
+
+            if (str_ends_with($value, '/') && $value !== '/') {
+                $fail('The mount path must not end in a slash.');
+
+                return;
+            }
+
+            foreach (['/', '/workspace', '/results'] as $reserved) {
+                if ($value === $reserved || ($value !== '/' && str_starts_with($reserved . '/', $value . '/'))) {
+                    $fail('The mount path must not be /, /workspace, /results or a folder that holds one of them.');
+
+                    return;
+                }
+            }
+
+            if (in_array(explode('/', $value)[1] ?? '', self::SYSTEM_FOLDERS, true)) {
+                $fail('The mount path must not start in a system folder (' . implode(', ', self::SYSTEM_FOLDERS) . ').');
+            }
+        };
+    }
+
     /** @return array<string, array<int, mixed>> */
     private function rules(string $file): array
     {
@@ -178,7 +209,7 @@ class RepositoryConfigParser
                 'co_owner_gate.mode' => ['sometimes', Rule::in(['off', 'enforce'])],
                 'data' => ['sometimes', 'array'],
                 'data.name' => ['required_with:data', 'string', 'max:40', 'regex:/^[A-Za-z0-9][A-Za-z0-9 _-]*$/D'],
-                'data.mount_path' => ['required_with:data', 'string', 'max:200', 'regex:#^/(?!.*\.\.)(?!.*//)(?!.*/\.(/|$))[A-Za-z0-9_./-]+$#D', 'not_in:/,/workspace,/results'],
+                'data.mount_path' => ['required_with:data', 'string', 'max:200', 'regex:#^/(?!.*\.\.)(?!.*//)(?!.*/\.(/|$))[A-Za-z0-9_./-]+$#D', $this->mountPathRule()],
                 'data.command' => ['exclude_without:data', 'required_without:data.prefix', 'prohibits:data.prefix,data.version_key', 'string', 'max:500'],
                 'data.prefix' => ['exclude_without:data', 'required_without:data.command', 'prohibits:data.version_file,data.secrets', 'string', 'max:500', 'regex:' . self::OBJECT_KEY],
                 'data.version_key' => ['required_with:data.prefix', 'string', 'max:500', 'regex:' . self::OBJECT_KEY],
@@ -216,7 +247,7 @@ class RepositoryConfigParser
                 'cold_start_timeout_seconds' => ['sometimes', 'integer', 'min:1'],
                 'checkout_refresh_timeout_seconds' => ['sometimes', 'integer', 'min:1'],
                 'health_probe_timeout_seconds' => ['sometimes', 'integer', 'min:1'],
-                'apps' => ['sometimes', 'array', 'min:1', function (string $attribute, mixed $value, \Closure $fail): void {
+                'apps' => ['sometimes', 'array', 'min:1', function (string $attribute, mixed $value, Closure $fail): void {
                     if (is_array($value) && count(array_filter($value, fn (mixed $app): bool => is_array($app) && (bool) ($app['default'] ?? false))) > 1) {
                         $fail('at most one app can be the default');
                     }

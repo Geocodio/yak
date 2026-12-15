@@ -14,10 +14,13 @@ use Illuminate\Support\Facades\Process;
  */
 class DatasetVolumes
 {
-    /** Metadata commands of Incus answer within seconds; the limits keep a data step inside the lock that guards it. */
+    /** Quick commands (info, show, attach, detach) answer within seconds; the limits keep a data step inside the lock that guards it. */
     private const TIMEOUT = 30;
 
     private const CLONE_TIMEOUT = 120;
+
+    /** Commands that delete or snapshot data, or change the size of a volume. */
+    private const SLOW_TIMEOUT = 120;
 
     private const TIMED_OUT = 124;
 
@@ -47,7 +50,7 @@ class DatasetVolumes
 
     public function resizeVolume(string $volume, int $gigabytes): void
     {
-        $this->run('resize volume', ['incus', 'storage', 'volume', 'set', $this->pool(), $volume, "size={$gigabytes}GiB"]);
+        $this->run('resize volume', ['incus', 'storage', 'volume', 'set', $this->pool(), $volume, "size={$gigabytes}GiB"], timeout: self::SLOW_TIMEOUT);
     }
 
     /**
@@ -116,17 +119,17 @@ class DatasetVolumes
      */
     public function snapshot(string $volume, string $version, bool $mayExist = false): void
     {
-        $this->run('snapshot', ['incus', 'storage', 'volume', 'snapshot', 'create', $this->pool(), $volume, $version], tolerate: $mayExist ? 'already in use' : null);
+        $this->run('snapshot', ['incus', 'storage', 'volume', 'snapshot', 'create', $this->pool(), $volume, $version], tolerate: $mayExist ? 'already in use' : null, timeout: self::SLOW_TIMEOUT);
     }
 
     public function deleteSnapshot(string $volume, string $version): void
     {
-        $this->run('delete snapshot', ['incus', 'storage', 'volume', 'snapshot', 'delete', $this->pool(), $volume, $version], tolerate: 'not found');
+        $this->run('delete snapshot', ['incus', 'storage', 'volume', 'snapshot', 'delete', $this->pool(), $volume, $version], tolerate: 'not found', timeout: self::SLOW_TIMEOUT);
     }
 
     public function deleteVolume(string $volume): void
     {
-        $this->run('delete volume', ['incus', 'storage', 'volume', 'delete', $this->pool(), $volume], tolerate: 'not found');
+        $this->run('delete volume', ['incus', 'storage', 'volume', 'delete', $this->pool(), $volume], tolerate: 'not found', timeout: self::SLOW_TIMEOUT);
     }
 
     public function clone(string $volume, string $version, string $clone): void
@@ -156,7 +159,7 @@ class DatasetVolumes
      */
     public function deleteVolumeUnlessInUse(string $volume): bool
     {
-        $result = $this->process(['incus', 'storage', 'volume', 'delete', $this->pool(), $volume]);
+        $result = $this->process(['incus', 'storage', 'volume', 'delete', $this->pool(), $volume], self::SLOW_TIMEOUT);
 
         if ($result->successful() || str_contains($result->errorOutput(), 'not found')) {
             return true;
