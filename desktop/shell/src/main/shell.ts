@@ -26,6 +26,10 @@ import {
     observeStart,
     pageForNotice,
     quickStartNotice,
+    RedeemQueue,
+    safeWantedPath,
+    tabsShowing,
+    tabUrlFor,
     type NoticePage,
     type TabSignInState,
 } from './signIn/signInPolicy';
@@ -101,6 +105,7 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
     const noticeKinds = new Map<number, NoticePage>();
     const signInStates = new Map<number, TabSignInState>();
     const sessionKeeper = new SessionKeeper(quickLink);
+    const redeemQueue = new RedeemQueue();
 
     const installationSet = new InstallationSet();
     let loading: Promise<LoadStatus> | null = null;
@@ -143,6 +148,8 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
         }
         tabs.closeWhere((tab) => tab.installationId === null || gone.has(tab.installationId));
         for (const id of gone) void clearInstallationData(id);
+        // A changed list may mean the person signed in: tabs that show "Signed out" try again.
+        resumeSignedOut();
         persisted = dropUnknownInstallations(persisted, knownIds);
         savePersistedWindow(persisted);
         if (isFirstList) {
@@ -272,37 +279,92 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
         window.contentView.addChildView(notice);
         layout();
         notice.setVisible(tabId === activeTabId);
+        if (tabId === activeTabId) notice.webContents.focus();
         notice.webContents.on('will-navigate', (event, url) => {
             if (!url.startsWith('yak-notice:')) return;
             event.preventDefault();
-            void handleNoticeAction(tabId, url.slice('yak-notice:'.length), installation);
+            void handleNoticeAction(tabId, url.slice('yak-notice:'.length));
         });
         const name = installation?.name ?? '';
         void notice.webContents.loadFile(NOTICE_PAGE, { query: { notice: page, name } });
     }
 
-    async function handleNoticeAction(tabId: number, action: string, installation: Installation | null): Promise<void> {
+    function installationOfTab(tabId: number): Installation | null {
+        return installationSet.get(tabs.state.tabs.find((tab) => tab.id === tabId)?.installationId ?? null);
+    }
+
+    function noticeEntries(): { tabId: number; installationId: string | null; page: NoticePage }[] {
+        return [...noticeKinds].map(([tabId, page]) => ({
+            tabId,
+            page,
+            installationId: tabs.state.tabs.find((tab) => tab.id === tabId)?.installationId ?? null,
+        }));
+    }
+
+    /** Loads the wanted path again, which signs the tab in with a fresh code when the login page comes back. */
+    function resumeTab(tabId: number, keepRedeemWindow = false): void {
+        removeNotice(tabId);
+        const view = views.get(tabId);
+        const installation = installationOfTab(tabId);
+        if (view === undefined || installation === null) return;
+        const previous = signInStates.get(tabId) ?? initialSignInState;
+        const wanted = safeWantedPath(previous.wantedPath, installation.url);
+        signInStates.set(tabId, { ...(keepRedeemWindow ? previous : initialSignInState), wantedPath: wanted });
+        void view.webContents.loadURL(new URL(wanted, installation.url).toString());
+    }
+
+    function resumeSignedOut(installationId?: string): void {
+        for (const tabId of tabsShowing(noticeEntries(), ['signedOut'], installationId)) resumeTab(tabId);
+    }
+
+    /** The tabs that waited for a redeem load their page when it worked and show the notice when it did not. */
+    function settleWaiting(tabIds: number[], succeeded: boolean): void {
+        for (const tabId of tabIds) {
+            if (succeeded) resumeTab(tabId, true);
+            else showNotice(tabId, 'couldNotSignIn', installationOfTab(tabId));
+        }
+    }
+
+    function endFlight(installationId: string, tabId: number, succeeded: boolean): void {
+        const waiting = redeemQueue.finish(installationId, tabId);
+        if (waiting !== null) settleWaiting(waiting, succeeded);
+    }
+
+    /** Starts Yak Quick again and restarts every tab that shows the same notice. */
+    async function retryQuick(): Promise<void> {
+        loading = null;
+        const affected = (): number[] => tabsShowing(noticeEntries(), ['quickDidNotStart', 'startingQuick']);
+        for (const tabId of affected()) showNotice(tabId, 'startingQuick', installationOfTab(tabId));
+        const status = await loadInstallations();
+        for (const tabId of affected()) {
+            removeNotice(tabId);
+            const record = tabs.state.tabs.find((tab) => tab.id === tabId);
+            if (status === 'unavailable') showNotice(tabId, 'quickDidNotStart', installationOfTab(tabId));
+            else if (views.has(tabId)) resumeTab(tabId);
+            else if (record !== undefined) void startTab(record);
+        }
+    }
+
+    async function handleNoticeAction(tabId: number, action: string): Promise<void> {
         const record = tabs.state.tabs.find((tab) => tab.id === tabId);
         if (record === undefined) return;
         if (action === 'signIn') {
-            void quickLink.openConnect().catch(() => undefined);
+            void quickLink
+                .openConnect()
+                .then(() => resumeSignedOut(record.installationId ?? undefined))
+                .catch(() => undefined);
             return;
         }
         if (action !== 'retry') return;
         const page = noticeKinds.get(tabId);
-        removeNotice(tabId);
-        const view = views.get(tabId);
-        if (page === 'quickDidNotStart' && view === undefined) {
-            loading = null;
-            void startTab(record);
-        } else if (view !== undefined && installation !== null) {
-            const wanted = signInStates.get(tabId)?.wantedPath ?? '/';
-            signInStates.set(tabId, initialSignInState);
-            void view.webContents.loadURL(new URL(wanted, installation.url).toString());
+        if (page === 'quickDidNotStart' || page === 'startingQuick') {
+            void retryQuick();
+        } else {
+            resumeTab(tabId);
         }
     }
 
-    /** Signs a tab in when it lands on the installation's login page, once per thirty seconds. */
+    /** Signs a tab in when it lands on the installation's login page, once per thirty seconds and one redeem at a time. */
     function watchSignIn(tabId: number, view: WebContentsView, installation: Installation): void {
         signInStates.set(tabId, initialSignInState);
         let loginHandled = false;
@@ -313,17 +375,25 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
             if (event === null) return;
             if (event.kind === 'landedElsewhere') {
                 loginHandled = false;
+                endFlight(installation.id, tabId, true);
                 return;
             }
-            if (loginHandled) return;
-            loginHandled = true;
-            const decision = decideSignIn(state(), event, Date.now());
+            if (event.kind === 'landedOnLogin') {
+                if (loginHandled) return;
+                loginHandled = true;
+            }
+            const now = Date.now();
+            const decision = decideSignIn(state(), event, now);
             if (decision.action === 'showNotice') {
+                endFlight(installation.id, tabId, false);
                 showNotice(tabId, pageForNotice(decision.notice), installation);
             } else if (decision.action === 'redeem') {
-                signInStates.set(tabId, markRedeemed(state(), Date.now()));
+                signInStates.set(tabId, markRedeemed(state(), now));
+                if (redeemQueue.request(installation.id, tabId, now) === 'wait') return;
                 void sessionKeeper.redeem(view, installation, decision.path).then((notice) => {
-                    if (notice !== null) showNotice(tabId, pageForNotice(notice), installation);
+                    if (notice === null) return;
+                    endFlight(installation.id, tabId, false);
+                    showNotice(tabId, pageForNotice(notice), installation);
                 });
             }
         };
@@ -370,7 +440,7 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
 
         view.webContents.on('page-title-updated', (_event, title) => tabs.setTitle(tab.id, title));
         view.webContents.on('did-navigate', (_event, url) => {
-            tabs.setUrl(tab.id, url);
+            tabs.setUrl(tab.id, tabUrlFor(url, signInStates.get(tab.id) ?? initialSignInState, installation.url));
             if (tab.id === activeTabId) pushNavState();
         });
         view.webContents.on('did-navigate-in-page', (_event, url) => {
@@ -452,6 +522,8 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
 
         onTabRemoved(id) {
             removeNotice(id);
+            const dropped = redeemQueue.drop(id);
+            if (dropped !== null) settleWaiting(dropped.waitingTabIds, false);
             const view = views.get(id);
             if (view === undefined) return;
             views.delete(id);
@@ -465,7 +537,7 @@ export function buildShell(options: { startQuick: () => Promise<void> }): Shell 
             for (const [tabId, view] of [...views, ...noticeViews]) {
                 view.setVisible(tabId === id);
             }
-            const active = id === null ? null : views.get(id);
+            const active = id === null ? null : (noticeViews.get(id) ?? views.get(id));
             active?.webContents.focus();
             pushNavState();
         },

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'electron-vite';
 
@@ -16,7 +17,7 @@ export default defineConfig({
                     };
                     fs.writeFileSync(`${options.dir}/build-settings.json`, JSON.stringify(settings));
                     // The local notice page ships beside the bundles, out/pages.
-                    fs.cpSync('src/pages', `${options.dir}/../pages`, { recursive: true });
+                    fs.cpSync(fileURLToPath(new URL('./src/pages', import.meta.url)), `${options.dir}/../pages`, { recursive: true });
                 },
             },
         ],

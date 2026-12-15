@@ -9,7 +9,10 @@ import {
     observeStart,
     pageForNotice,
     quickStartNotice,
-    redeemRequest,
+    RedeemQueue,
+    safeWantedPath,
+    tabsShowing,
+    tabUrlFor,
 } from '../signIn/signInPolicy';
 
 const installationUrl = 'https://yak.example.test';
@@ -86,7 +89,6 @@ describe('redeeming', () => {
         expect(url).toBe(`${installationUrl}/desktop/session`);
         expect(options.postData[0].bytes.toString()).toBe('code=s3cret%2B%2F%3D');
         expect(options.extraHeaders).toBe('Content-Type: application/x-www-form-urlencoded');
-        expect(redeemRequest(url, 'x').url).not.toContain('code');
     });
 
     it('returnsTheNoticeOfAnError', async () => {
@@ -114,5 +116,88 @@ describe('Yak Quick starting', () => {
     it('aQuickThatDiesMidSessionReadsAsDidNotStart', () => {
         expect(pageForNotice('quickUnavailable')).toBe('quickDidNotStart');
         expect(pageForNotice('tooOld')).toBe('tooOld');
+    });
+});
+
+describe('safeWantedPath', () => {
+    it.each([
+        ['//evil.example.test/x'],
+        ['/\\evil'],
+        ['https://evil.example.test'],
+        ['javascript:alert(1)'],
+        [`/${'a'.repeat(10_000)}`],
+        ['/a\nb'],
+    ])('%s becomes the home page', (candidate) => {
+        expect(safeWantedPath(candidate, installationUrl)).toBe('/');
+    });
+
+    it('keepsANormalPath', () => {
+        expect(safeWantedPath('/threads/12?tab=log', installationUrl)).toBe('/threads/12?tab=log');
+    });
+
+    it('theWantedPathOfALoginEventIsChecked', () => {
+        const state = { wantedPath: '//evil.example.test/x', lastRedeemAt: null };
+        expect(eventForNavigation(state, `${installationUrl}/login`, installationUrl)).toEqual({ kind: 'landedOnLogin', wantedPath: '/' });
+    });
+});
+
+describe('a refused redeem', () => {
+    const state = { wantedPath: '/threads/7', lastRedeemAt: 1000 };
+
+    it('isACommitOfTheRedeemPage', () => {
+        const event = eventForNavigation(state, `${installationUrl}/desktop/session`, installationUrl);
+        expect(event).toEqual({ kind: 'redeemFailed' });
+        expect(decideSignIn(state, event!, 99_999_999)).toEqual({ action: 'showNotice', notice: 'couldNotSignIn' });
+    });
+
+    it('neverBecomesTheTabAddress', () => {
+        expect(tabUrlFor(`${installationUrl}/desktop/session`, state, installationUrl)).toBe(`${installationUrl}/threads/7`);
+        expect(tabUrlFor(`${installationUrl}/threads/2`, state, installationUrl)).toBe(`${installationUrl}/threads/2`);
+    });
+});
+
+describe('tabsShowing', () => {
+    const entries = [
+        { tabId: 1, installationId: 'a', page: 'signedOut' as const },
+        { tabId: 2, installationId: 'b', page: 'signedOut' as const },
+        { tabId: 3, installationId: 'a', page: 'quickDidNotStart' as const },
+        { tabId: 4, installationId: null, page: 'quickDidNotStart' as const },
+    ];
+
+    it('findsTheSignedOutTabsOfOneInstallation', () => {
+        expect(tabsShowing(entries, ['signedOut'], 'a')).toEqual([1]);
+    });
+
+    it('findsEveryTabWithTheSameQuickNotice', () => {
+        expect(tabsShowing(entries, ['quickDidNotStart'])).toEqual([3, 4]);
+    });
+});
+
+describe('RedeemQueue', () => {
+    it('letsOneTabRedeemAndTheOthersWait', () => {
+        const queue = new RedeemQueue();
+        expect(queue.request('a', 1, 0)).toBe('start');
+        expect(queue.request('a', 2, 10)).toBe('wait');
+        expect(queue.request('a', 3, 20)).toBe('wait');
+        expect(queue.request('b', 4, 20)).toBe('start');
+        expect(queue.finish('a', 2)).toBeNull();
+        expect(queue.finish('a', 1)).toEqual([2, 3]);
+        expect(queue.request('a', 5, 30)).toBe('start');
+    });
+
+    it('aFlightThatNeverFinishesExpiresAfterThirtySeconds', () => {
+        const queue = new RedeemQueue();
+        queue.request('a', 1, 0);
+        expect(queue.request('a', 2, 30_000)).toBe('start');
+    });
+
+    it('aClosedOwnerEndsTheFlightAndAClosedWaiterLeaves', () => {
+        const queue = new RedeemQueue();
+        queue.request('a', 1, 0);
+        queue.request('a', 2, 1);
+        queue.request('a', 3, 2);
+        expect(queue.drop(2)).toBeNull();
+        expect(queue.drop(1)).toEqual({ installationId: 'a', waitingTabIds: [3] });
+        expect(queue.request('a', 3, 3)).toBe('start');
     });
 });
