@@ -2,10 +2,13 @@
 
 namespace App\Http\Resources;
 
+use App\Channels\Sentry\SentryPolicy;
+use App\Channels\Sentry\Service as SentryService;
 use App\Enums\AutomationRunState;
 use App\Enums\BuiltInAutomation;
 use App\Enums\TaskStatus;
 use App\Models\Repository;
+use App\Models\SentryAlert;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Automations\BuiltInAutomations;
@@ -15,10 +18,14 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * One job that Yak starts by itself, as the Automations page shows it. Its runs are the tasks it created.
  * The array shape is the source of truth for `BuiltInAutomationRow` in `resources/js/types/automations.ts`.
+ * `sentryPolicy` and `sentryAlertSummary` are only set on the Sentry row. Admins save the policy with the
+ * `automations.built-in.sentry-policy.update` route (PUT of all five fields).
  *
  * @phpstan-import-type RunMark from AutomationRowData
  *
- * @phpstan-type BuiltInAutomationShape array{id: string, name: string, description: string, trigger: string, triggerText: string, may: list<string>, isActive: bool, setUpUrl: string|null, repositories: list<array{slug: string, isExcluded: bool}>, runs: list<RunMark>, lastResult: RunMark|null, canEdit: bool}
+ * @phpstan-type BuiltInAutomationShape array{id: string, name: string, description: string, trigger: string, triggerText: string, may: list<string>, isActive: bool, setUpUrl: string|null, repositories: list<array{slug: string, isExcluded: bool}>, runs: list<RunMark>, lastResult: RunMark|null, canEdit: bool, sentryPolicy: PolicyValues|null, sentryAlertSummary: array{activeCount: int, failedCount: int, repositoryCount: int, isConfigured: bool}|null}
+ *
+ * @phpstan-import-type PolicyValues from SentryPolicy
  */
 final class BuiltInAutomationData
 {
@@ -51,6 +58,13 @@ final class BuiltInAutomationData
             'runs' => self::runs($automation, $viewer, AutomationRowData::RUNS_SHOWN),
             'lastResult' => $lastResult === null ? null : self::mark($lastResult, $viewer),
             'canEdit' => $viewer->isAdmin(),
+            'sentryPolicy' => $automation === BuiltInAutomation::SentryIssues ? SentryPolicy::global()->values : null,
+            'sentryAlertSummary' => $automation === BuiltInAutomation::SentryIssues ? [
+                'activeCount' => SentryAlert::query()->where('status', 'active')->count(),
+                'failedCount' => SentryAlert::query()->where('status', 'failed')->count(),
+                'repositoryCount' => $builtIns->repositories($automation)->count(),
+                'isConfigured' => app(SentryService::class)->canSyncAlerts(),
+            ] : null,
         ];
     }
 

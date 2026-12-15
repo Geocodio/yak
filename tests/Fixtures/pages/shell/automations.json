@@ -155,7 +155,9 @@
                 "repositories": [],
                 "runs": [],
                 "lastResult": null,
-                "canEdit": false
+                "canEdit": false,
+                "sentryPolicy": null,
+                "sentryAlertSummary": null
             },
             {
                 "id": "flaky-test",
@@ -173,7 +175,9 @@
                 "repositories": [],
                 "runs": [],
                 "lastResult": null,
-                "canEdit": false
+                "canEdit": false,
+                "sentryPolicy": null,
+                "sentryAlertSummary": null
             },
             {
                 "id": "sentry",
@@ -191,7 +195,20 @@
                 "repositories": [],
                 "runs": [],
                 "lastResult": null,
-                "canEdit": false
+                "canEdit": false,
+                "sentryPolicy": {
+                    "minimumLevel": "error",
+                    "eventCount": 5,
+                    "window": "1d",
+                    "dailyLimit": 5,
+                    "includeBacklog": true
+                },
+                "sentryAlertSummary": {
+                    "activeCount": 0,
+                    "failedCount": 0,
+                    "repositoryCount": 0,
+                    "isConfigured": false
+                }
             },
             {
                 "id": "preview-repair",
@@ -209,7 +226,9 @@
                 "repositories": [],
                 "runs": [],
                 "lastResult": null,
-                "canEdit": false
+                "canEdit": false,
+                "sentryPolicy": null,
+                "sentryAlertSummary": null
             }
         ],
         "picker": {
@@ -297,7 +316,7 @@
         "callUrl": null
     },
     "url": "/automations",
-    "version": "41d0ee6c2c80c6389e9a481f126241e0",
+    "version": "8cacf2aabcd952767bc4a61817bc8a68",
     "sharedProps": [
         "errors",
         "auth",

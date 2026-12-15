@@ -2,12 +2,15 @@
 
 namespace App\Http\Resources;
 
+use App\Channels\Sentry\SentryIssueIntake;
+use App\Channels\Sentry\SentryPolicy;
 use App\Channels\Sentry\Service as SentryService;
 use App\DataTransferObjects\PreviewManifest;
 use App\DataTransferObjects\RepositorySettings;
 use App\Enums\TaskMode;
 use App\Models\PrReview;
 use App\Models\Repository;
+use App\Models\SentryAlert;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\CoOwnerGateStatus;
@@ -25,7 +28,7 @@ use Inertia\Inertia;
  * `yakConfig` ({@see YakConfigData}, group `yak-config`), plus the props of its
  * own section:
  *
- * - general: `{repository: {slug, name, description, agentInstructions, gitUrl, path, defaultBranch, publicSiteUrl, isActive, isDefault, defaultResponsibleUserId, ciSystem, sentryProjects: list<string>, prReviewEnabled, githubFullName, githubUrl, githubNameDiverged}, options: {ciSystems, sentryProjects, users, defaultPathExcludes}, publicLimits: ?{@see PublicRepoLimitsData::for()}, sandbox: {snapshot, baseVersion, latestBaseVersion}, docsLinks, shadowDays: int, concernsPullRequest (deferred, group concerns-pull-request): ?{number, url}}`
+ * - general: `{repository: {slug, name, description, agentInstructions, gitUrl, path, defaultBranch, publicSiteUrl, isActive, isDefault, defaultResponsibleUserId, ciSystem, sentryProjects: list<string>, sentryPolicy: {minimumLevel, eventCount, window, dailyLimit, includeBacklog} each null when it follows the default, prReviewEnabled, githubFullName, githubUrl, githubNameDiverged}, options: {ciSystems, sentryProjects, users, defaultPathExcludes}, publicLimits: ?{@see PublicRepoLimitsData::for()}, sentryDefaults: {@see SentryPolicy::global()} values, sentryAlerts: list<{projectSlug, status: 'pending'|'active'|'failed'|'disabled', error: ?string}>, sentryToday: {started: int, waiting: null}, sandbox: {snapshot, baseVersion, latestBaseVersion}, docsLinks, shadowDays: int, concernsPullRequest (deferred, group concerns-pull-request): ?{number, url}}`
  * - review: `{repository: {slug, defaultBranch, prReviewEnabled, pathExcludes}, options, docsLinks, coOwnerGate (deferred, group co-owner-gate)}`
  * - previews: `{repository: {slug, deploymentsEnabled, previewRepairEnabled, previewNotesPolicyRewriteEnabled?}, manifest: {port, healthProbePath, coldStart, checkoutRefresh, wakeTimeoutSeconds}, runningPreviews: int, docsLinks}`
  * - sandbox: `{repository: {slug}, sandbox: {snapshot, baseVersion, latestBaseVersion}, setupHistory: list<{status, id, url, startedAgo, duration}>, stats: {tasks, tasks7d, reviews30d}, docsLinks}`
@@ -115,8 +118,11 @@ final class RepositorySettingsData
                 'repository' => fn () => self::repositoryData($repository, [
                     'slug', 'name', 'description', 'agentInstructions', 'gitUrl', 'path', 'defaultBranch',
                     'publicSiteUrl', 'isActive', 'isDefault', 'defaultResponsibleUserId', 'ciSystem',
-                    'sentryProjects', 'prReviewEnabled', 'githubFullName', 'githubUrl', 'githubNameDiverged',
+                    'sentryProjects', 'sentryPolicy', 'prReviewEnabled', 'githubFullName', 'githubUrl', 'githubNameDiverged',
                 ]),
+                'sentryDefaults' => fn () => SentryPolicy::global()->values,
+                'sentryAlerts' => fn () => $repository->sentryAlerts()->orderBy('project_slug')->get()->map(fn (SentryAlert $alert): array => ['projectSlug' => $alert->project_slug, 'status' => $alert->status, 'error' => $alert->error])->all(),
+                'sentryToday' => fn () => ['started' => app(SentryIssueIntake::class)->startedToday($repository), 'waiting' => null],
                 'options' => fn () => self::options(null, $repository),
                 'publicLimits' => fn (): ?array => $repository->isPublicOnGitHub() ? PublicRepoLimitsData::for($repository->slug, $user) : null,
                 'sandbox' => fn () => self::sandboxData($repository),
@@ -218,6 +224,7 @@ final class RepositorySettingsData
             'defaultResponsibleUserId' => fn () => $repository->default_responsible_user_id,
             'ciSystem' => fn () => $repository->ci_system,
             'sentryProjects' => fn () => $repository->sentry_projects ?? [],
+            'sentryPolicy' => fn () => SentryPolicy::overridesOf($repository),
             'prReviewEnabled' => fn () => (bool) $repository->pr_review_enabled,
             'deploymentsEnabled' => fn () => (bool) $repository->deployments_enabled,
             'previewRepairEnabled' => fn () => (bool) $repository->preview_repair_enabled,
