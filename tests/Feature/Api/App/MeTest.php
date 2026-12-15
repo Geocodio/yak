@@ -124,7 +124,7 @@ it('advertises the desktop channel to a Mac only, and only with Reverb', functio
     ]);
     [$mac, $macHeaders] = macWithHeaders();
 
-    $this->getJson('/api/app/v1/me', $macHeaders)->assertOk()->assertJsonPath('desktopChannel', 'private-desktop.' . $mac->user_id);
+    $this->getJson('/api/app/v1/me', $macHeaders)->assertOk()->assertJsonPath('desktopChannel', 'private-desktop.' . $mac->id);
     $this->getJson('/api/app/v1/me', phoneHeadersFor($mac->user))->assertOk()->assertJsonPath('desktopChannel', null);
 
     config(['broadcasting.default' => 'null']);

@@ -2,6 +2,7 @@
 
 use App\Enums\DeviceKind;
 use App\Http\Resources\PersonRefData;
+use App\Models\Device;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadAccess;
@@ -18,11 +19,19 @@ Broadcast::channel('thread.{threadPublicId}', function (User $user, string $thre
 });
 
 /*
- * A person's desktop channel is theirs alone, and only for a Mac's device
- * token. A browser session on /broadcasting/auth carries no device and is refused.
+ * A Mac's desktop channel is its own: the request's device token must be that
+ * non-revoked Mac, and it must belong to the signed-in person. A browser
+ * session on /broadcasting/auth carries no device and is refused.
  */
-Broadcast::channel('desktop.{userId}', fn (User $user, string $userId): bool => request()->attributes->get('device')?->kind === DeviceKind::Mac
-    && (string) $user->id === $userId);
+Broadcast::channel('desktop.{deviceId}', function (User $user, string $deviceId): bool {
+    $device = request()->attributes->get('device');
+
+    return $device instanceof Device
+        && $device->kind === DeviceKind::Mac
+        && ! $device->isRevoked()
+        && $device->user_id === $user->id
+        && (string) $device->id === $deviceId;
+});
 
 Broadcast::channel('thread-presence.{threadPublicId}', function (User $user, string $threadPublicId): array|false {
     $thread = Thread::withoutGlobalScopes()->where('public_id', $threadPublicId)->first();

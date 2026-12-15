@@ -62,7 +62,7 @@ final class AppMeData
             ],
             'needsYouCount' => NeedsYouCount::for($user),
             'realtime' => $realtime,
-            'desktopChannel' => $hasDesktopChannel ? DesktopChannel::privateNameFor($user) : null,
+            'desktopChannel' => $hasDesktopChannel ? DesktopChannel::privateNameFor($device) : null,
             'terminal' => ['wsUrl' => TerminalSessions::socketUrl()],
             'attachments' => [
                 'maxFiles' => (int) config('yak.attachments.max_files'),

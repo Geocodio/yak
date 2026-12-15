@@ -2,20 +2,20 @@
 
 namespace App\Support;
 
-use App\Models\User;
+use App\Models\Device;
 
 /**
- * The private channel a person's Macs listen on for desktop notifications.
+ * The private channel one Mac listens on for desktop notifications. It is per device, so removing a Mac ends what it hears.
  */
 final class DesktopChannel
 {
-    public static function nameFor(User $user): string
+    public static function nameFor(Device $device): string
     {
-        return 'desktop.' . $user->id;
+        return 'desktop.' . $device->id;
     }
 
-    public static function privateNameFor(User $user): string
+    public static function privateNameFor(Device $device): string
     {
-        return 'private-' . self::nameFor($user);
+        return 'private-' . self::nameFor($device);
     }
 }

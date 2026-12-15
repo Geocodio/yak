@@ -2,23 +2,17 @@
 
 namespace App\Services\Push\Desktop;
 
-use App\Events\DesktopNotificationBroadcast;
+use App\Jobs\Push\SendDesktopNotificationJob;
 use App\Models\User;
 use App\Services\Push\ThreadPushNotification;
-use App\Services\Threads\NeedsYouCount;
-use Throwable;
 
 /**
- * The notification channel for Macs: one broadcast per person on their private desktop channel. A failing broadcast is reported and never stops the other channels.
+ * The notification channel for Macs: one queued send per person, which broadcasts to each of their Macs. Recipients, toggles and presence are decided before a notification is built, so nothing here filters.
  */
 final class DesktopNotificationChannel
 {
     public function send(User $notifiable, ThreadPushNotification $notification): void
     {
-        try {
-            event(new DesktopNotificationBroadcast($notifiable, $notification->payload, NeedsYouCount::for($notifiable)));
-        } catch (Throwable $exception) {
-            report($exception);
-        }
+        SendDesktopNotificationJob::dispatch($notifiable->id, $notification->payload);
     }
 }

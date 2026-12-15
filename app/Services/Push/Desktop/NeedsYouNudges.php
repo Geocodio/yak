@@ -52,7 +52,10 @@ final class NeedsYouNudges
                     }
 
                     Cache::put($key, $count, now()->addDays(7));
-                    event(new NeedsYouChangedBroadcast($user));
+
+                    foreach ($user->devices()->where('kind', DeviceKind::Mac->value)->whereNull('revoked_at')->get() as $mac) {
+                        event(new NeedsYouChangedBroadcast($mac));
+                    }
                 } catch (Throwable $exception) {
                     report($exception);
                 }

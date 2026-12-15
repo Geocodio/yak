@@ -2,7 +2,7 @@
 
 namespace App\Events;
 
-use App\Models\User;
+use App\Models\Device;
 use App\Support\DesktopChannel;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
@@ -11,21 +11,21 @@ use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 
 /**
- * Tells a person's Macs that what needs them has changed, so the menu bar asks for the new number.
+ * Tells one Mac that what needs them has changed, so the menu bar asks for the new number.
  */
 class NeedsYouChangedBroadcast implements ShouldBroadcastNow
 {
     use Dispatchable;
     use InteractsWithSockets;
 
-    public function __construct(public readonly User $user) {}
+    public function __construct(public readonly Device $device) {}
 
     /**
      * @return list<Channel>
      */
     public function broadcastOn(): array
     {
-        return [new PrivateChannel(DesktopChannel::nameFor($this->user))];
+        return [new PrivateChannel(DesktopChannel::nameFor($this->device))];
     }
 
     public function broadcastAs(): string

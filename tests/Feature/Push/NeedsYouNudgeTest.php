@@ -17,7 +17,7 @@ beforeEach(function () {
     Event::fake([NeedsYouChangedBroadcast::class]);
     $this->owner = User::factory()->create();
     $this->thread = Thread::factory()->create(['owner_user_id' => $this->owner->id, 'created_by_user_id' => $this->owner->id]);
-    Device::factory()->mac()->create(['user_id' => $this->owner->id]);
+    $this->mac = Device::factory()->mac()->create(['user_id' => $this->owner->id]);
 });
 
 function runNudgeCheck(): void
@@ -82,9 +82,22 @@ it('nudges even when the person turned the push event off', function () {
 });
 
 it('broadcasts on the channel with no data', function () {
-    $event = new NeedsYouChangedBroadcast($this->owner);
+    $event = new NeedsYouChangedBroadcast($this->mac);
 
     expect($event->broadcastAs())->toBe('needs-you.changed')
         ->and($event->broadcastWith())->toBe([])
-        ->and($event->broadcastOn()[0]->name)->toBe('private-desktop.' . $this->owner->id);
+        ->and($event->broadcastOn()[0]->name)->toBe('private-desktop.' . $this->mac->id);
+});
+
+it('nudges each live Mac once and not a revoked one', function () {
+    $second = Device::factory()->mac()->create(['user_id' => $this->owner->id]);
+    $revoked = Device::factory()->mac()->create(['user_id' => $this->owner->id, 'revoked_at' => now()]);
+    Queue::fake();
+
+    $this->thread->update(['blocked_reason' => ThreadBlockReason::RestoreFailed, 'blocked_at' => now()]);
+    runNudgeCheck();
+
+    Event::assertDispatchedTimes(NeedsYouChangedBroadcast::class, 2);
+    Event::assertDispatched(NeedsYouChangedBroadcast::class, fn (NeedsYouChangedBroadcast $event): bool => $event->device->is($second));
+    Event::assertNotDispatched(NeedsYouChangedBroadcast::class, fn (NeedsYouChangedBroadcast $event): bool => $event->device->is($revoked));
 });

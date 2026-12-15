@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Device;
 use App\Models\ThreadShare;
 use App\Models\User;
 use Illuminate\Support\Facades\Broadcast;
@@ -51,9 +52,9 @@ it('refuses another person\'s private thread and a missing thread alike', functi
     expect($hidden->json())->toBe($missing->json())->and($hidden->json('error'))->toBe('forbidden');
 });
 
-it('signs the desktop channel for a Mac of that person', function () {
+it('signs the desktop channel for that Mac', function () {
     [$mac, $headers] = macWithHeaders();
-    $channel = 'private-desktop.' . $mac->user_id;
+    $channel = 'private-desktop.' . $mac->id;
 
     $response = $this->postJson(BROADCAST_AUTH_PATH, ['socket_id' => '1234.5678', 'channel_name' => $channel], $headers)->assertOk();
 
@@ -61,25 +62,43 @@ it('signs the desktop channel for a Mac of that person', function () {
     ContractFixture::assertMatches('app', 'broadcasting-auth-desktop', $response->json(), ['auth']);
 });
 
-it('refuses another person\'s desktop channel', function () {
+it('refuses the desktop channel of another person\'s Mac', function () {
     [, $headers] = macWithHeaders();
-    $other = User::factory()->create();
+    [$other] = macWithHeaders(['user_id' => User::factory()->create()->id]);
 
     $this->postJson(BROADCAST_AUTH_PATH, ['socket_id' => '1234.5678', 'channel_name' => 'private-desktop.' . $other->id], $headers)
         ->assertForbidden()->assertJsonPath('error', 'forbidden')->assertJsonMissingPath('auth');
 });
 
+it('refuses one Mac the channel of another Mac of the same person', function () {
+    [$first, $headers] = macWithHeaders();
+    [$second] = macWithHeaders(['user_id' => $first->user_id]);
+
+    $this->postJson(BROADCAST_AUTH_PATH, ['socket_id' => '1234.5678', 'channel_name' => 'private-desktop.' . $second->id], $headers)
+        ->assertForbidden()->assertJsonMissingPath('auth');
+});
+
+it('refuses a removed Mac its own channel', function () {
+    [$mac, $headers] = macWithHeaders();
+    $mac->update(['revoked_at' => now()]);
+
+    $this->postJson(BROADCAST_AUTH_PATH, ['socket_id' => '1234.5678', 'channel_name' => 'private-desktop.' . $mac->id], $headers)
+        ->assertUnauthorized()->assertJsonMissingPath('auth');
+});
+
 it('refuses the desktop channel to a browser session', function () {
     $user = User::factory()->create();
 
-    $this->actingAs($user)->postJson('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => 'private-desktop.' . $user->id])
+    $mac = Device::factory()->mac()->create(['user_id' => $user->id]);
+
+    $this->actingAs($user)->postJson('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => 'private-desktop.' . $mac->id])
         ->assertForbidden();
 });
 
 it('refuses the desktop channel to a phone, even the person\'s own', function () {
     $owner = User::factory()->create();
 
-    $this->postJson(BROADCAST_AUTH_PATH, ['socket_id' => '1234.5678', 'channel_name' => 'private-desktop.' . $owner->id], phoneHeadersFor($owner))
+    $this->postJson(BROADCAST_AUTH_PATH, ['socket_id' => '1234.5678', 'channel_name' => 'private-desktop.' . Device::factory()->mac()->create(['user_id' => $owner->id])->id], phoneHeadersFor($owner))
         ->assertForbidden()->assertJsonPath('error', 'wrong_device_kind')->assertJsonMissingPath('auth');
 });
 
