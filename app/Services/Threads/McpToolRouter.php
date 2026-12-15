@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Services\Threads;
+
+use App\DataTransferObjects\YakToolCall;
+use App\DataTransferObjects\YakToolResult;
+use App\Enums\ToolSource;
+use App\Mcp\ToolCaller;
+use App\Mcp\YakToolCatalog;
+use App\Models\Thread;
+use Laravel\Mcp\Request;
+use Laravel\Mcp\Response;
+
+/**
+ * Runs the tool classes of the catalog for a thread's runner, in the name of the person of the running turn, and
+ * passes every other tool to the router it wraps.
+ */
+class McpToolRouter implements YakToolRouter
+{
+    public function __construct(private readonly YakToolRouter $inner) {}
+
+    public function handle(Thread $thread, YakToolCall $call): YakToolResult
+    {
+        $tool = YakToolCatalog::find($call->tool);
+
+        if ($tool === null || $tool->hiddenIn($thread)) {
+            return $this->inner->handle($thread, $call);
+        }
+
+        app()->instance(ToolCaller::class, new ToolCaller(app(ActiveRequester::class)->for($thread), $thread, ToolSource::Thread));
+
+        try {
+            $response = app()->call([$tool, 'handle'], ['request' => new Request($call->input)]);
+        } finally {
+            app()->forgetInstance(ToolCaller::class);
+        }
+
+        return $this->result($response);
+    }
+
+    private function result(Response $response): YakToolResult
+    {
+        return new YakToolResult($response->isError(), (string) $response->content());
+    }
+}

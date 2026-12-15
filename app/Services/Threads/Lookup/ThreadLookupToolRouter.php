@@ -4,18 +4,18 @@ namespace App\Services\Threads\Lookup;
 
 use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
+use App\Mcp\ThreadReadAccess;
+use App\Mcp\ThreadTarget;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
-use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Stacks\StackListing;
 use App\Services\Stacks\StackResultBatcher;
 use App\Services\Threads\ActiveRequester;
-use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadList;
 use App\Services\Threads\YakToolRouter;
 use App\Support\SecretRedactor;
@@ -85,7 +85,7 @@ class ThreadLookupToolRouter implements YakToolRouter
         $lines = [];
 
         foreach ($candidates as $candidate) {
-            if (! $this->mayRead($person, $currentRoot, $candidate) || ! $this->matchesState($candidate, $state)) {
+            if (! ThreadReadAccess::mayRead($person, $current, $candidate) || ! $this->matchesState($candidate, $state)) {
                 continue;
             }
 
@@ -153,10 +153,9 @@ class ThreadLookupToolRouter implements YakToolRouter
     private function readable(Thread $current, array $input): ?Thread
     {
         $person = app(ActiveRequester::class)->for($current);
-        $publicId = $input['thread'] ?? null;
-        $target = is_string($publicId) ? Thread::query()->withoutGlobalScopes()->where('public_id', $publicId)->first() : null;
+        $target = ThreadTarget::find($input['thread'] ?? null);
 
-        if ($target === null || ! $this->mayRead($person, $current->rootThread(), $target) || ! app(ConnectionSensitivity::class)->carryInto($current, $target, $person)) {
+        if ($target === null || ! ThreadReadAccess::mayRead($person, $current, $target) || ! app(ConnectionSensitivity::class)->carryInto($current, $target, $person)) {
             return null;
         }
 
@@ -173,23 +172,6 @@ class ThreadLookupToolRouter implements YakToolRouter
             'errors' => $this->errors($target),
             default => $this->summary($target),
         };
-    }
-
-    private function mayRead(?User $person, Thread $currentRoot, Thread $target): bool
-    {
-        $access = app(ThreadAccess::class);
-
-        if (! app(ConnectionSensitivity::class)->mayCarryInto($currentRoot, $target)) {
-            return false;
-        }
-
-        if (! $target->isPrivate()) {
-            return true;
-        }
-
-        return $person !== null
-            && $access->canSee($person, $target)
-            && $access->peopleWhoCanSee($currentRoot)->get()->every(fn (User $reader): bool => $access->canSee($reader, $target));
     }
 
     private function matchesState(Thread $thread, ?string $state): bool

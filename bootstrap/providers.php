@@ -5,6 +5,7 @@ use App\Providers\ChannelServiceProvider;
 use App\Providers\DecisionsServiceProvider;
 use App\Providers\E2eServiceProvider;
 use App\Providers\FortifyServiceProvider;
+use App\Providers\McpToolsServiceProvider;
 use App\Providers\MultiRepoServiceProvider;
 use App\Providers\NotesServiceProvider;
 use App\Providers\PublicRepoServiceProvider;
@@ -27,5 +28,6 @@ return [
     ThreadToolsServiceProvider::class,
     StackServiceProvider::class,
     ThreadSandboxServiceProvider::class,
+    McpToolsServiceProvider::class,
     PublicRepoServiceProvider::class,
 ];
