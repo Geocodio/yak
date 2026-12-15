@@ -194,11 +194,23 @@ test('shows the add-a-repository state instead of the form when no repository ex
     await yak.open('new-thread/ready', (props) => {
         props.repos = [];
         props.defaultRepo = null;
+        props.auth.user!.isAdmin = true;
     });
 
     await expect(page.getByTestId('new-thread-no-repository')).toContainText('Add a repository first');
     await expect(description(page)).toHaveCount(0);
     await expect(page.getByTestId('new-thread-add-repository')).toHaveAttribute('href', '/repos/create');
+});
+
+test('tells a member to ask an admin when no repository exists', async ({ yak, page }) => {
+    await yak.open('new-thread/ready', (props) => {
+        props.repos = [];
+        props.defaultRepo = null;
+        props.auth.user!.isAdmin = false;
+    });
+
+    await expect(page.getByTestId('new-thread-no-repository')).toContainText('Ask an admin to add one.');
+    await expect(page.getByTestId('new-thread-add-repository')).toHaveCount(0);
 });
 
 test.describe('while the repository is being set up', () => {

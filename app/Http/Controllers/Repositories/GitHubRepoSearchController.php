@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class GitHubRepoSearchController extends Controller
 {
@@ -25,6 +26,24 @@ class GitHubRepoSearchController extends Controller
             'repos' => $this->filteredRepos($repos, $query),
             'error' => $error,
         ]);
+    }
+
+    /**
+     * The installation's repository with this full name that Yak has not added yet, shaped like a search result.
+     *
+     * @return array{id: ?int, fullName: string, name: string, description: ?string, defaultBranch: string, cloneUrl: string, private: bool, language: ?string, pushedAt: ?string}|null
+     */
+    public function addable(string $fullName): ?array
+    {
+        [$repos] = $this->installationRepos();
+
+        foreach ($this->filteredRepos($repos, Str::after($fullName, '/')) as $repo) {
+            if (strcasecmp($repo['fullName'], $fullName) === 0) {
+                return $repo;
+            }
+        }
+
+        return null;
     }
 
     /**

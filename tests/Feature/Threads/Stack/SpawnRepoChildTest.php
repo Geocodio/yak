@@ -80,9 +80,11 @@ it('returns an error result and creates nothing for an unreachable repo', functi
     $result = app(StackToolRouter::class)->handle($parent, new YakToolCall('c1', 'spawn_thread', ['name' => 'x', 'kind' => 'implement', 'brief' => 'Go.', 'repo' => 'acme/unknown']));
 
     expect($result->isError)->toBeTrue()
-        ->and($result->content)->toBe('Yak cannot reach acme/unknown. Add the repository to the Yak GitHub app first.')
+        ->and($result->content)->toContain('Yak cannot reach acme/unknown.')->toContain('Yak continues this request by itself')
         ->and(Thread::query()->where('parent_thread_id', $parent->id)->exists())->toBeFalse();
     Queue::assertNotPushed(StartChildThreadJob::class);
+    $card = DB::table('thread_events')->where('thread_id', $parent->id)->where('type', 'repository')->first();
+    expect(json_decode($card->payload, true))->toMatchArray(['repo' => 'acme/unknown', 'state' => 'no_access']);
 });
 
 it('accepts a research child with a repo and points its row at the read-only checkout', function () {
@@ -126,7 +128,7 @@ it('rejects a research or implement child for a repository Yak cannot use for th
     allowRepositoryAccess(false, 'Install the Yak GitHub app on acme/website, or ask an admin.');
 
     expect(fn () => app(ChildSpawner::class)->spawn($parent, 'look', 'Look.', $kind, null, null, 'acme/website'))
-        ->toThrow(StackRuleViolation::class, 'Install the Yak GitHub app on acme/website, or ask an admin.');
+        ->toThrow(fn (StackRuleViolation $violation) => $violation->personMessage === 'Install the Yak GitHub app on acme/website, or ask an admin.');
     expect(Thread::query()->where('parent_thread_id', $parent->id)->exists())->toBeFalse();
 })->with([ThreadKind::Research, ThreadKind::Implement]);
 
@@ -137,5 +139,5 @@ it('rejects a repository that is not active', function () {
     app()->offsetUnset(RepositoryAccess::class);
 
     expect(fn () => app(ChildSpawner::class)->spawn($parent, 'look', 'Look.', ThreadKind::Research, null, null, 'acme/website'))
-        ->toThrow(StackRuleViolation::class, 'Install the Yak GitHub app on acme/website, or ask an admin.');
+        ->toThrow(fn (StackRuleViolation $violation) => $violation->personMessage === 'Install the Yak GitHub app on acme/website, or ask an admin.');
 });

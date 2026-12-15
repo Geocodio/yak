@@ -22,7 +22,7 @@ class GitHubCiDetectController extends Controller
         return response()->json(['ciSystem' => $this->detectCiSystem($fullName)]);
     }
 
-    private function detectCiSystem(string $fullName): string
+    public function detectCiSystem(string $fullName): string
     {
         if ($fullName === '') {
             return 'none';

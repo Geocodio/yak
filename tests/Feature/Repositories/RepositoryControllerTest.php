@@ -16,7 +16,7 @@ beforeEach(function () {
     linkGitHubPerson();
 
     Queue::fake();
-    $this->user = User::factory()->create();
+    $this->user = User::factory()->create(['is_admin' => true]);
     $this->actingAs($this->user);
 
     // Prevent external API calls during tests.

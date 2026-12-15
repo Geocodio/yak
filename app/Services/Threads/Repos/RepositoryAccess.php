@@ -9,7 +9,8 @@ use Throwable;
 
 /**
  * Whether Yak may clone a repository into a thread: it must be a known, active
- * repository and the GitHub App installation must be able to read it.
+ * repository and the GitHub App installation must be able to read it. A denial
+ * says which of the two is missing.
  */
 class RepositoryAccess
 {
@@ -17,18 +18,28 @@ class RepositoryAccess
 
     public function check(string $slug): RepositoryAccessResult
     {
-        $denied = new RepositoryAccessResult(false, "Install the Yak GitHub app on {$slug}, or ask an admin.");
-
-        if (! Repository::selectable()->where('slug', $slug)->where('is_active', true)->exists()) {
-            return $denied;
-        }
+        $isInYak = Repository::selectable()->where('slug', $slug)->where('is_active', true)->exists();
 
         try {
-            $reachable = $this->github->getRepository((int) config('yak.channels.github.installation_id'), $slug, isTimeBounded: true) !== null;
+            $facts = $this->github->getRepository((int) config('yak.channels.github.installation_id'), $slug, isTimeBounded: true);
         } catch (Throwable) {
-            $reachable = false;
+            $facts = null;
         }
 
-        return $reachable ? new RepositoryAccessResult(true) : $denied;
+        if ($facts === null) {
+            return new RepositoryAccessResult(false, "Install the Yak GitHub app on {$slug}, or ask an admin.", RepositoryAccessResult::APP_MISSING);
+        }
+
+        if ($isInYak) {
+            return new RepositoryAccessResult(true);
+        }
+
+        return new RepositoryAccessResult(false, "{$slug} is not connected to Yak yet. An admin can connect it.", RepositoryAccessResult::NOT_IN_YAK, [
+            'description' => $facts['description'],
+            'isPrivate' => $facts['private'],
+            'language' => $facts['language'],
+            'defaultBranch' => $facts['default_branch'],
+            'pushedAt' => $facts['pushed_at'],
+        ]);
     }
 }

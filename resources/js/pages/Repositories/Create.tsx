@@ -2,7 +2,7 @@ import { Head, useForm } from '@inertiajs/react';
 import { Button, Checkbox, Field, PageHeader, Select, Textarea, TextInput, Toggle } from '@geocodio/console-ui';
 import { Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { GitHubRepoPicker } from '@/components/repositories/GitHubRepoPicker';
+import { GitHubRepoPicker, guessSentryProject } from '@/components/repositories/GitHubRepoPicker';
 import { InfoTip } from '@/components/repositories/settings/InfoTip';
 import { SettingRow, SettingsCard } from '@/components/repositories/settings/SettingsCard';
 import { AppLayout } from '@/layouts/AppLayout';
@@ -10,20 +10,26 @@ import repos from '@/routes/repos';
 import type { PageProps } from '@/types/shared';
 import type { GitHubSearchRepo, RepositoryDocsLinks, RepositoryOptions } from '@/types/repositories';
 
-type Props = PageProps<{ options: RepositoryOptions; docsLinks: RepositoryDocsLinks }>;
+/** A repository named in the link (`?repo=owner/name`) that the GitHub app can see, and the thread the link came from. */
+type Prefill = { repo: GitHubSearchRepo | null; ciSystem: string | null; thread: string | null };
 
-export default function Create({ options, docsLinks }: Props) {
+type Props = PageProps<{ options: RepositoryOptions; docsLinks: RepositoryDocsLinks; prefill: Prefill }>;
+
+export default function Create({ options, docsLinks, prefill }: Props) {
+    const linked = prefill.repo;
+    const linkedSentryProject = linked === null ? null : guessSentryProject(linked.name, options.sentryProjects);
     const form = useForm({
-        name: '',
-        description: '',
-        git_url: '',
-        default_branch: 'main',
-        ci_system: 'github_actions',
-        sentry_projects: [] as string[],
+        name: linked?.name ?? '',
+        description: linked?.description ?? '',
+        git_url: linked?.cloneUrl ?? '',
+        default_branch: linked?.defaultBranch ?? 'main',
+        ci_system: prefill.ciSystem ?? 'github_actions',
+        sentry_projects: linkedSentryProject === null ? ([] as string[]) : [linkedSentryProject],
         pr_review_enabled: false,
         apply_to_open_prs: true,
-        selected_github_repo: '',
-        selected_github_repo_id: null as number | null,
+        selected_github_repo: linked?.fullName ?? '',
+        selected_github_repo_id: linked?.id ?? (null as number | null),
+        thread: prefill.thread ?? '',
     });
 
     const onSelectGithubRepo = (repo: GitHubSearchRepo, guessedSentryProject: string | null) => {

@@ -30,6 +30,7 @@ import { ConnectionStrip } from './ConnectionStrip';
 import { LocalTurnsFold } from './LocalTurnsFold';
 import { UnsentMessage } from './UnsentMessage';
 import { useStickToBottom } from './useStickToBottom';
+import { ask as askRepositoryAccess, check as checkRepositoryAccess } from '@/routes/threads/repository-access';
 import { RepositoryCard } from './RepositoryCard';
 import { ClaudeMessage } from './ClaudeMessage';
 import { ReviewCommentsContext } from './RunSummaryCard';
@@ -134,6 +135,9 @@ function EventRow({ canAddDetails = true, isAnnounced = false, item, canDrive, i
         return (
             <RepositoryCard
                 item={item}
+                threadId={threadId}
+                onAsk={canDrive ? (repo) => router.post(askRepositoryAccess.url(threadId), { repo }, { preserveScroll: true, preserveState: true }) : undefined}
+                onCheckAgain={canDrive ? (repo) => router.post(checkRepositoryAccess.url(threadId), { repo }, { preserveScroll: true, preserveState: true }) : undefined}
                 onRetrySetup={canAct ? () => send('post', '/retry', {}) : undefined}
                 onMakeContextOnly={canAct ? () => send('patch', '', { role: 'context' }) : undefined}
             />

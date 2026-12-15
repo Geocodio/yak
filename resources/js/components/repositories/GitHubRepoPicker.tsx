@@ -11,7 +11,7 @@ import type { GitHubSearchRepo } from '@/types/repositories';
  * similarity (PHP's `similar_text`) against both the slug and the display
  * name, 60%+ required so we never preselect a random project.
  */
-function guessSentryProject(repoName: string, sentryProjects: { value: string; label: string }[]): string | null {
+export function guessSentryProject(repoName: string, sentryProjects: { value: string; label: string }[]): string | null {
     if (sentryProjects.length === 0) {
         return null;
     }

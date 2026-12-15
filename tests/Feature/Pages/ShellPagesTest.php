@@ -131,6 +131,7 @@ it('saves the repositories page with running previews', function (): void {
     $repository = Repository::factory()->create(['slug' => 'acme/app', 'name' => 'app']);
     BranchDeployment::factory()->running()->count(3)->create(['repository_id' => $repository->id]);
     $this->actingAs($this->jane);
+    $this->jane->forceFill(['is_admin' => true])->save();
 
     SavedPage::matches('shell/repositories', $this->get(route('repos')));
 });

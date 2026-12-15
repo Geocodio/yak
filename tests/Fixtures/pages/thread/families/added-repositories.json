@@ -195,12 +195,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -208,7 +202,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -443,7 +443,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "a168917509e69d8a2084be447ce1a9aa",
     "sharedProps": [
         "errors",
         "auth",
@@ -509,12 +509,146 @@
                         "cloneSeconds": null,
                         "setupSeconds": null,
                         "output": null,
-                        "error": "Repository not found"
+                        "error": "acme/secret is not connected to Yak yet. An admin can connect it.",
+                        "cause": "not_in_yak",
+                        "github": {
+                            "description": "Loads vendor CSV exports into the warehouse on a schedule.",
+                            "isPrivate": true,
+                            "language": "Python",
+                            "defaultBranch": "main",
+                            "pushedAt": "2026-11-01T10:00:00+00:00"
+                        },
+                        "admins": [
+                            {
+                                "id": 2,
+                                "name": "Mia Admin"
+                            }
+                        ],
+                        "installUrl": null,
+                        "askedBy": null,
+                        "askedAt": null
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 4,
+                    "type": "repository",
+                    "data": {
+                        "id": null,
+                        "repo": "acme/asked",
+                        "role": "changes",
+                        "state": "no_access",
+                        "path": null,
+                        "reason": null,
+                        "cloneSeconds": null,
+                        "setupSeconds": null,
+                        "output": null,
+                        "error": "acme/secret is not connected to Yak yet. An admin can connect it.",
+                        "cause": "not_in_yak",
+                        "github": {
+                            "description": "Loads vendor CSV exports into the warehouse on a schedule.",
+                            "isPrivate": true,
+                            "language": "Python",
+                            "defaultBranch": "main",
+                            "pushedAt": "2026-11-01T10:00:00+00:00"
+                        },
+                        "admins": [
+                            {
+                                "id": 2,
+                                "name": "Mia Admin"
+                            }
+                        ],
+                        "installUrl": null,
+                        "askedBy": {
+                            "id": 99,
+                            "name": "Jane Cooper"
+                        },
+                        "askedAt": "2026-12-15T15:12:00+00:00"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 5,
+                    "type": "repository",
+                    "data": {
+                        "id": null,
+                        "repo": "acme/ghost",
+                        "role": "changes",
+                        "state": "no_access",
+                        "path": null,
+                        "reason": null,
+                        "cloneSeconds": null,
+                        "setupSeconds": null,
+                        "output": null,
+                        "error": "Install the Yak GitHub app on acme/ghost, or ask an admin.",
+                        "cause": "app_missing",
+                        "github": null,
+                        "admins": [
+                            {
+                                "id": 2,
+                                "name": "Mia Admin"
+                            }
+                        ],
+                        "installUrl": null,
+                        "askedBy": null,
+                        "askedAt": null
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "repository",
+                    "data": {
+                        "id": null,
+                        "repo": "acme/docs",
+                        "role": "changes",
+                        "state": "no_access",
+                        "path": null,
+                        "reason": null,
+                        "cloneSeconds": null,
+                        "setupSeconds": null,
+                        "output": null,
+                        "error": "acme/secret is not connected to Yak yet. An admin can connect it.",
+                        "cause": "not_in_yak",
+                        "github": {
+                            "description": "Loads vendor CSV exports into the warehouse on a schedule.",
+                            "isPrivate": true,
+                            "language": "Python",
+                            "defaultBranch": "main",
+                            "pushedAt": "2026-11-01T10:00:00+00:00"
+                        },
+                        "admins": [
+                            {
+                                "id": 2,
+                                "name": "Mia Admin"
+                            }
+                        ],
+                        "installUrl": null,
+                        "askedBy": null,
+                        "askedAt": null
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 7,
+                    "type": "repository",
+                    "data": {
+                        "id": null,
+                        "repo": "acme/docs",
+                        "role": "changes",
+                        "state": "connected",
+                        "path": null,
+                        "reason": null,
+                        "cloneSeconds": null,
+                        "setupSeconds": null,
+                        "output": null,
+                        "error": null,
+                        "connectedAt": "2026-12-15T15:14:00+00:00"
+                    },
+                    "createdAt": "2026-12-15T15:14:00+00:00"
                 }
             ],
-            "latestSequence": 3,
+            "latestSequence": 7,
             "source": "window"
         },
         "/threads/thread01/environment": {
@@ -674,5 +808,5 @@
             "boardStates": null
         }
     },
-    "savedAt": "2026-03-02T09:30:00Z"
+    "savedAt": "2026-12-15T15:14:00Z"
 }

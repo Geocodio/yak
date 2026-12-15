@@ -44,6 +44,7 @@ class SaveRepositoryRequest extends FormRequest
             'path_excludes.*' => ['string', 'regex:#^[A-Za-z0-9_./*?\-]+$#'],
             'selected_github_repo' => ['nullable', 'string', 'max:255', 'regex:#^(?!\.\.?/)[A-Za-z0-9_.-]+/(?!\.\.?$)[A-Za-z0-9_.-]+$#'],
             'selected_github_repo_id' => ['nullable', 'integer'],
+            'thread' => ['nullable', 'string', 'max:64'],
 
             // Preview manifest, submitted from the Previews section.
             'manifest' => ['sometimes', 'nullable', 'array'],

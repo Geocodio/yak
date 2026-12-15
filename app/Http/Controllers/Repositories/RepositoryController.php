@@ -13,6 +13,7 @@ use App\Jobs\SweepSentryBacklogJob;
 use App\Jobs\SyncSentryAlertsJob;
 use App\Models\PrReview;
 use App\Models\Repository;
+use App\Services\Repositories\RepositoryConnectLink;
 use App\Services\Repositories\RepositoryVisibility;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,22 +23,24 @@ use Inertia\Response;
 
 class RepositoryController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
         return Inertia::render('Repositories/Index', [
+            'canAdd' => $request->user()?->isAdmin() === true,
             'repositories' => fn () => $this->repositoryRows(),
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request, RepositoryConnectLink $link): Response
     {
         return Inertia::render('Repositories/Create', [
             'options' => fn () => RepositorySettingsData::options(),
             'docsLinks' => RepositorySettingsData::docsLinks(),
+            'prefill' => $link->prefill($request),
         ]);
     }
 
-    public function store(SaveRepositoryRequest $request, ApplyPrReviewToOpenPulls $applyPrReview, DispatchRepositorySetupTask $dispatchSetup, RepositoryVisibility $visibility): RedirectResponse
+    public function store(SaveRepositoryRequest $request, ApplyPrReviewToOpenPulls $applyPrReview, DispatchRepositorySetupTask $dispatchSetup, RepositoryVisibility $visibility, RepositoryConnectLink $link): RedirectResponse
     {
         $validated = $request->validated();
 
@@ -71,7 +74,7 @@ class RepositoryController extends Controller
             $applyPrReview($repository);
         }
 
-        return redirect()->route('repos.edit', $repository)->with('success', 'Repository created. Setup task dispatched.');
+        return $link->redirectAfterStore($request, $repository);
     }
 
     public function edit(Request $request, Repository $repository): Response

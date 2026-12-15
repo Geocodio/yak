@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\RepositoryAccessResult;
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\MessageDelivery;
@@ -240,7 +241,15 @@ it('saves a thread whose added repositories failed to clone or were denied, and 
     $publisher = app(RepositoryCardPublisher::class);
     $publisher->publish($failed);
     $publisher->publish($done);
-    $publisher->publishDenied($thread->id, 'acme/secret', 'context', 'Needs the schema', 'Repository not found');
+    User::factory()->create(['name' => 'Mia Admin', 'email' => 'mia@example.com', 'is_admin' => true]);
+    $facts = ['description' => 'Loads vendor CSV exports into the warehouse on a schedule.', 'isPrivate' => true, 'language' => 'Python', 'defaultBranch' => 'main', 'pushedAt' => '2026-11-01T10:00:00+00:00'];
+    $notInYak = new RepositoryAccessResult(false, 'acme/secret is not connected to Yak yet. An admin can connect it.', 'not_in_yak', $facts);
+    $publisher->publishDenied($thread->id, 'acme/secret', 'context', 'Needs the schema', $notInYak);
+    $publisher->publishDenied($thread->id, 'acme/asked', 'changes', null, $notInYak, ['id' => 99, 'name' => 'Jane Cooper'], '2026-12-15T15:12:00+00:00');
+    $publisher->publishDenied($thread->id, 'acme/ghost', 'changes', null, new RepositoryAccessResult(false, 'Install the Yak GitHub app on acme/ghost, or ask an admin.', 'app_missing'));
+    $publisher->publishDenied($thread->id, 'acme/docs', 'changes', null, $notInYak);
+    test()->travelTo('2026-12-15 15:14:00');
+    $publisher->publishConnected($thread->id, 'acme/docs');
 
     savePage('thread/families/added-repositories', $thread);
 });

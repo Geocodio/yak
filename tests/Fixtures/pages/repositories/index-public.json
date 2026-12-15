@@ -136,6 +136,7 @@
             "maxFiles": 8,
             "maxFileBytes": 10485760
         },
+        "canAdd": false,
         "repositories": [
             {
                 "slug": "acme/cli",
@@ -176,7 +177,7 @@
         ]
     },
     "url": "/repos",
-    "version": "1b44958fda5b5101e0d20745fd224249",
+    "version": "a168917509e69d8a2084be447ce1a9aa",
     "sharedProps": [
         "errors",
         "auth",

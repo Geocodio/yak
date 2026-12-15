@@ -61,6 +61,8 @@ it('saves the repository list and the add repository page', function (): void {
         }
     }
 
+    $this->jane->forceFill(['is_admin' => true])->save();
+
     SavedPage::matches('repositories/index', $this->get(route('repos')), ['/threads/list' => route('threads.list', ['filter' => 'review'])]);
     SavedPage::matches('repositories/create', $this->get(route('repos.create')));
 });

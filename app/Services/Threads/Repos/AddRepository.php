@@ -57,9 +57,9 @@ class AddRepository
         $result = $this->access->check($slug);
 
         if (! $result->allowed) {
-            $this->cards->publishDenied($thread->id, $slug, $role->value, $reason !== '' ? $reason : null, (string) $result->reason);
+            $this->cards->publishDenied($thread->id, $slug, $role->value, $reason !== '' ? $reason : null, $result);
 
-            return new AddRepositoryOutcome('no_access', message: $result->reason);
+            return new AddRepositoryOutcome('no_access', message: $result->agentMessage($slug));
         }
 
         $mkdir = $this->sandboxes->exec($thread, ['mkdir', '-p', ThreadRepository::EXTRAS_ROOT]);

@@ -14,22 +14,45 @@ beforeEach(function () {
     config()->set('yak.channels.github.installation_id', 42);
 });
 
-it('denies a repository Yak does not know', function () {
-    Http::fake();
+function fakeVisibleRepository(string $slug, array $facts = []): void
+{
+    Http::fake([
+        'api.github.com/app/installations/42/access_tokens' => Http::response(['token' => 'ghs_x', 'expires_at' => now()->addHour()->toIso8601String()], 201),
+        "api.github.com/repos/{$slug}" => Http::response([...['description' => 'Docs', 'topics' => [], 'private' => true, 'language' => 'Python', 'default_branch' => 'main', 'pushed_at' => '2026-12-10T10:00:00Z'], ...$facts]),
+        'api.github.com/repos/*' => Http::response([], 404),
+    ]);
+}
+
+it('says a repository the GitHub app can see but Yak does not know is not in Yak, with its facts', function () {
+    fakeVisibleRepository('acme/docs');
 
     $result = app(RepositoryAccess::class)->check('acme/docs');
 
     expect($result->allowed)->toBeFalse()
-        ->and($result->reason)->toBe('Install the Yak GitHub app on acme/docs, or ask an admin.');
-    Http::assertNothingSent();
+        ->and($result->cause)->toBe('not_in_yak')
+        ->and($result->github)->toBe(['description' => 'Docs', 'isPrivate' => true, 'language' => 'Python', 'defaultBranch' => 'main', 'pushedAt' => '2026-12-10T10:00:00Z']);
 });
 
-it('denies an inactive repository', function () {
+it('treats an inactive repository like one Yak does not know', function () {
     Repository::factory()->create(['slug' => 'acme/docs', 'is_active' => false]);
-    Http::fake();
+    fakeVisibleRepository('acme/docs');
 
-    expect(app(RepositoryAccess::class)->check('acme/docs')->allowed)->toBeFalse();
+    $result = app(RepositoryAccess::class)->check('acme/docs');
+
+    expect($result->allowed)->toBeFalse()->and($result->cause)->toBe('not_in_yak');
 });
+
+it('says a repository the GitHub app cannot see is missing the app, whether or not Yak knows it', function (bool $isKnown) {
+    $isKnown && Repository::factory()->create(['slug' => 'acme/docs']);
+    fakeVisibleRepository('acme/other');
+
+    $result = app(RepositoryAccess::class)->check('acme/docs');
+
+    expect($result->allowed)->toBeFalse()
+        ->and($result->cause)->toBe('app_missing')
+        ->and($result->github)->toBeNull()
+        ->and($result->reason)->toBe('Install the Yak GitHub app on acme/docs, or ask an admin.');
+})->with([true, false]);
 
 it('denies a repository the installation cannot reach', function () {
     Repository::factory()->create(['slug' => 'acme/docs']);
@@ -65,10 +88,8 @@ it('answers an unknown and an unreachable slug with the same body and status', f
     $user = User::factory()->create();
 
     $unreachable = $this->actingAs($user)->getJson('/threads/new/repository-access?repo=acme/docs');
-    Http::assertSentCount(2);
     $unknown = $this->actingAs($user)->getJson('/threads/new/repository-access?repo=acme/ghost');
 
-    Http::assertSentCount(2);
     expect($unknown->status())->toBe($unreachable->status())
         ->and($unknown->json('allowed'))->toBeFalse()
         ->and(array_keys($unknown->json()))->toBe(array_keys($unreachable->json()));

@@ -140,6 +140,7 @@ use App\Http\Controllers\Threads\ThreadPullRequestController;
 use App\Http\Controllers\Threads\ThreadQueueController;
 use App\Http\Controllers\Threads\ThreadQueuedMessageController;
 use App\Http\Controllers\Threads\ThreadReopenController;
+use App\Http\Controllers\Threads\ThreadRepositoryAccessController;
 use App\Http\Controllers\Threads\ThreadRepositoryAnswerController;
 use App\Http\Controllers\Threads\ThreadRepositoryController;
 use App\Http\Controllers\Threads\ThreadRepositoryProgressController;
@@ -214,10 +215,10 @@ Route::middleware(['auth'])->group(function () {
     Route::get('analytics', AnalyticsController::class)->name('analytics');
 
     Route::get('repos', [RepositoryController::class, 'index'])->name('repos');
-    Route::get('repos/create', [RepositoryController::class, 'create'])->name('repos.create');
-    Route::post('repos', [RepositoryController::class, 'store'])->name('repos.store');
-    Route::get('repos/github-search', GitHubRepoSearchController::class)->name('repos.github-search');
-    Route::get('repos/github-detect', GitHubCiDetectController::class)->name('repos.github-detect');
+    Route::get('repos/create', [RepositoryController::class, 'create'])->middleware('can:addRepositories')->name('repos.create');
+    Route::post('repos', [RepositoryController::class, 'store'])->middleware('can:addRepositories')->name('repos.store');
+    Route::get('repos/github-search', GitHubRepoSearchController::class)->middleware('can:addRepositories')->name('repos.github-search');
+    Route::get('repos/github-detect', GitHubCiDetectController::class)->middleware('can:addRepositories')->name('repos.github-detect');
     Route::post('repos/{repository}/dataset/enable', [RepositoryDatasetController::class, 'enable'])
         ->name('repos.dataset.enable')
         ->where('repository', '.+');
@@ -620,6 +621,14 @@ Route::middleware(['auth'])->group(function () {
     Route::get('threads/new/repository-setup', RepositorySetupStatusController::class)
         ->middleware('throttle:60,1')
         ->name('threads.repository-setup');
+
+    Route::post('threads/{thread}/repository-access/ask', [ThreadRepositoryAccessController::class, 'ask'])
+        ->middleware('throttle:10,1')
+        ->name('threads.repository-access.ask');
+
+    Route::post('threads/{thread}/repository-access/check', [ThreadRepositoryAccessController::class, 'check'])
+        ->middleware('throttle:10,1')
+        ->name('threads.repository-access.check');
 
     Route::get('threads/{thread}/repositories', ThreadRepositoryProgressController::class)
         ->name('threads.repositories.progress');

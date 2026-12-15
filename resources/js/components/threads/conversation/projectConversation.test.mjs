@@ -149,6 +149,12 @@ test('keeps one card per repository', () => {
     assert.deepEqual(items.map((item) => item.key), ['repository:acme/docs', 'repository:acme/lib']);
 });
 
+test('a connected card replaces the card that waited for the repository, and only that one', () => {
+    const { items } = project(feedOf(repositoryEvent(1, 'acme/docs', 'no_access'), repositoryEvent(2, 'acme/lib', 'no_access'), repositoryEvent(3, 'acme/docs', 'connected')));
+
+    assert.deepEqual(items.map((item) => [item.key, item.repository.state]), [['repository:acme/docs', 'connected'], ['repository:acme/lib', 'no_access']]);
+});
+
 test('a tools item is running until every tool use has a result', () => {
     const open = project(feedOf(assistant(1, 'm1', [use('a', 'Bash'), use('b', 'Bash')]), toolResult(2, 'a', 'ok')));
     assert.equal(open.items[0].running, true);

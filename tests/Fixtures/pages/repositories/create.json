@@ -8,7 +8,7 @@
                 "name": "Jane Cooper",
                 "email": "jane@example.com",
                 "initials": "JC",
-                "isAdmin": false
+                "isAdmin": true
             }
         },
         "flash": {
@@ -254,7 +254,7 @@
             "brokenAccount": null,
             "hasDevice": false,
             "latestDeviceName": null,
-            "needsYakAccount": false,
+            "needsYakAccount": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -383,10 +383,15 @@
             "refresh": "https://geocodio.github.io/yak/repositories/#repo-refresh",
             "rerunSetup": "https://geocodio.github.io/yak/repositories/#re-running-setup",
             "previews": "https://geocodio.github.io/yak/previews/"
+        },
+        "prefill": {
+            "repo": null,
+            "ciSystem": null,
+            "thread": null
         }
     },
     "url": "/repos/create",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "a168917509e69d8a2084be447ce1a9aa",
     "sharedProps": [
         "errors",
         "auth",

@@ -176,6 +176,7 @@ class AppServiceProvider extends ServiceProvider
      */
     private function configureTelemetryUi(): void
     {
+        Gate::define('addRepositories', fn (User $user): bool => $user->isAdmin());
         Gate::define('viewTelemetryUi', fn (?User $user): bool => $user !== null);
 
         TelemetryUi::metricPanel(

@@ -2,8 +2,12 @@
 
 namespace App\Services\Threads\Repos;
 
+use App\Channels\GitHub\AppService;
+use App\DataTransferObjects\RepositoryAccessResult;
 use App\Enums\RepositorySetupStatus;
+use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Services\Threads\ThreadEventPublisher;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -15,7 +19,7 @@ use Throwable;
  */
 class RepositoryCardPublisher
 {
-    public function __construct(private readonly ThreadEventPublisher $events) {}
+    public function __construct(private readonly ThreadEventPublisher $events, private readonly AppService $github) {}
 
     public function publish(ThreadRepository $repository): void
     {
@@ -41,7 +45,13 @@ class RepositoryCardPublisher
         ]);
     }
 
-    public function publishDenied(int $threadId, string $slug, string $role, ?string $reason, string $error): void
+    /**
+     * The card for a repository Yak cannot reach. `cause` is `not_in_yak` or `app_missing`; `github` carries the facts
+     * the GitHub app can see; `admins` are the people who can connect it; `askedBy` and `askedAt` say a member asked them.
+     *
+     * @param  array{id: int, name: string}|null  $askedBy
+     */
+    public function publishDenied(int $threadId, string $slug, string $role, ?string $reason, RepositoryAccessResult $result, ?array $askedBy = null, ?string $askedAt = null): void
     {
         $this->append($threadId, [
             'id' => null,
@@ -53,8 +63,63 @@ class RepositoryCardPublisher
             'cloneSeconds' => null,
             'setupSeconds' => null,
             'output' => null,
-            'error' => $error,
+            'error' => $result->reason,
+            'cause' => $result->cause,
+            'github' => $result->github,
+            'admins' => User::query()->admins()->orderBy('name')->get(['id', 'name'])->map(fn (User $admin): array => ['id' => $admin->id, 'name' => $admin->name])->all(),
+            'installUrl' => $result->cause === RepositoryAccessResult::APP_MISSING ? $this->installUrl() : null,
+            'askedBy' => $askedBy,
+            'askedAt' => $askedAt,
         ]);
+    }
+
+    /**
+     * The repository became reachable: the card collapses to one line.
+     */
+    public function publishConnected(int $threadId, string $slug): void
+    {
+        $latest = $this->latest($threadId, $slug);
+
+        $this->append($threadId, [
+            'id' => null,
+            'repo' => $slug,
+            'role' => $latest['role'] ?? 'changes',
+            'state' => 'connected',
+            'path' => null,
+            'reason' => $latest['reason'] ?? null,
+            'cloneSeconds' => null,
+            'setupSeconds' => null,
+            'output' => null,
+            'error' => null,
+            'connectedAt' => now()->toIso8601String(),
+        ]);
+    }
+
+    /**
+     * The newest card of a repository in a thread, with its `repo` compared without regard to case.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function latest(int $threadId, string $slug): ?array
+    {
+        $events = ThreadEvent::query()->where('thread_id', $threadId)->where('type', 'repository')->orderByDesc('sequence')->get();
+        $event = $events->first(fn (ThreadEvent $event): bool => mb_strtolower((string) ($event->payload['repo'] ?? '')) === mb_strtolower($slug));
+
+        return $event?->payload;
+    }
+
+    /**
+     * Where an owner of the GitHub organization installs the app, or null when GitHub does not name the app.
+     */
+    private function installUrl(): ?string
+    {
+        try {
+            $login = $this->github->confirmedAppBotLogin();
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $login === null ? null : 'https://github.com/apps/' . str_replace('[bot]', '', $login) . '/installations/new';
     }
 
     /**

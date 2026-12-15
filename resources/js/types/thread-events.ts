@@ -100,7 +100,16 @@ export type ChildResultData = {
     at: string;
 };
 
-export type RepositoryCardState = 'running' | 'setup' | 'done' | 'setup_failed' | 'no_access';
+export type RepositoryCardState = 'running' | 'setup' | 'done' | 'setup_failed' | 'no_access' | 'connected';
+
+/** What the GitHub app can see of a repository Yak cannot use yet. */
+export type RepositoryGitHubFacts = {
+    description: string | null;
+    isPrivate: boolean;
+    language: string | null;
+    defaultBranch: string | null;
+    pushedAt: string | null;
+};
 
 /** The latest state of one repository Claude added, as the conversation shows it. */
 export type RepositoryCardData = {
@@ -115,6 +124,19 @@ export type RepositoryCardData = {
     setupSeconds: number | null;
     output: string | null;
     error: string | null;
+    /** `no_access` only. `not_in_yak`: the GitHub app can see it, Yak has no active repository for it. `app_missing`: the GitHub app cannot see it. */
+    cause?: 'not_in_yak' | 'app_missing' | null;
+    /** `no_access` only. Null when the GitHub app cannot see the repository. */
+    github?: RepositoryGitHubFacts | null;
+    /** `no_access` only. Everyone who can connect it. */
+    admins?: { id: number; name: string }[];
+    /** `no_access` only. Where an owner of the GitHub organization installs the app, when the cause is `app_missing`. */
+    installUrl?: string | null;
+    /** `no_access` only. The member who asked the admins, and when. */
+    askedBy?: { id: number; name: string } | null;
+    askedAt?: string | null;
+    /** `connected` only. */
+    connectedAt?: string | null;
 };
 
 export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'decision' | 'public_limit' | 'setup';
