@@ -11,7 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Broadcast;
 
 /**
- * Signs a socket subscription for the phone's device token. A hidden or
+ * Signs a socket subscription for the device token of a phone or a Mac. A hidden or
  * missing thread is refused with 403, the answer the Pusher protocol expects.
  */
 class BroadcastAuthController extends Controller

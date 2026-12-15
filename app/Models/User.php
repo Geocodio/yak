@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\DeviceKind;
 use App\Enums\PushTokenKind;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Push\Apns\ApnsConfig;
@@ -174,7 +173,7 @@ class User extends Authenticatable
      */
     public function hasMacDevice(): bool
     {
-        return $this->devices()->where('kind', DeviceKind::Mac->value)->whereNull('revoked_at')->exists();
+        return $this->devices()->liveMacs()->exists();
     }
 
     /**

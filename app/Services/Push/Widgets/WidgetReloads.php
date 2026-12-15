@@ -2,7 +2,6 @@
 
 namespace App\Services\Push\Widgets;
 
-use App\Enums\DeviceKind;
 use App\Enums\PushTokenKind;
 use App\Events\NeedsYouChangedBroadcast;
 use App\Jobs\Push\CheckWidgetReloadsJob;
@@ -106,7 +105,7 @@ final class WidgetReloads
      */
     private function liveMacs(): Builder
     {
-        return Device::query()->where('kind', DeviceKind::Mac->value)->whereNull('revoked_at');
+        return Device::query()->liveMacs();
     }
 
     public function send(DevicePushToken $token): void

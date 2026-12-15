@@ -2,7 +2,6 @@
 
 namespace App\Jobs\Push;
 
-use App\Enums\DeviceKind;
 use App\Events\DesktopNotificationBroadcast;
 use App\Models\Device;
 use App\Models\User;
@@ -46,7 +45,7 @@ class SendDesktopNotificationJob implements ShouldQueueAfterCommit
             return;
         }
 
-        $macs = Device::query()->where('user_id', $user->id)->where('kind', DeviceKind::Mac->value)->whereNull('revoked_at')->get();
+        $macs = Device::query()->where('user_id', $user->id)->liveMacs()->get();
 
         if ($macs->isEmpty()) {
             return;
