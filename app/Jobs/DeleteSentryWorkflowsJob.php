@@ -14,7 +14,9 @@ class DeleteSentryWorkflowsJob implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 3;
+    public int $tries = 0;
+
+    public int $maxExceptions = 3;
 
     public int $backoff = 60;
 
@@ -29,6 +31,12 @@ class DeleteSentryWorkflowsJob implements ShouldQueue
     public function middleware(): array
     {
         return [(new WithoutOverlapping('sentry-alerts'))->releaseAfter(15)->expireAfter(180)];
+    }
+
+    /** A job released while it waits for the lock is not a failure; only thrown exceptions count against maxExceptions. */
+    public function retryUntil(): \DateTimeInterface
+    {
+        return now()->addMinutes(10);
     }
 
     public function handle(Service $sentry): void

@@ -25,12 +25,13 @@ test('counts reflect deployments, pr reviews and observations', function () {
     BranchDeployment::factory()->destroyed()->create();
     PrReview::factory()->count(2)->create();
     PrReview::factory()->dismissed()->create();
+    PrReview::factory()->create(['pr_closed_at' => now(), 'pr_merged_at' => now()]);
     Observation::factory()->count(2)->create();
     Observation::factory()->create(['created_at' => now()->subDays(3)]);
 
     $data = OperationsPanelData::for();
 
-    expect($data['counts'])->toBe(['repositories' => Repository::selectable()->count(), 'deployments' => 3, 'prReviews' => 3, 'observations' => 3])
+    expect($data['counts'])->toBe(['repositories' => Repository::selectable()->count(), 'deployments' => 3, 'prReviews' => 4, 'observations' => 3])
         ->and($data['deploymentsRunning'])->toBe(3)
         ->and($data['prReviewsOpen'])->toBe(2)
         ->and($data['observationsNew'])->toBe(2);
