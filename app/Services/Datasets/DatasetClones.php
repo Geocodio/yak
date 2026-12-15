@@ -21,9 +21,9 @@ use Throwable;
 class DatasetClones
 {
     /**
-     * A data step starts no slow command that would end after this many seconds. The quick commands after the last
-     * slow one (detach and attach, 30 s each) and the clean-up delete of a failed swap or clone (120 s) are not
-     * checked, so a step ends within about 300 + 60 + 120 = 480 s.
+     * A data step starts no slow command that would end after this many seconds, the clean-up deletes included:
+     * after the deadline they are skipped and the sweep deletes those volumes. Only the quick commands after the last
+     * slow one (detach and attach, 30 s each) are not checked, so a step ends within 300 + 60 = 360 s.
      */
     public const DATA_STEP_SECONDS = 300;
 
@@ -195,6 +195,14 @@ class DatasetClones
 
             return false;
         }
+    }
+
+    /** Whether the live copy of the owner sits at a mount path that no longer passes the rule. */
+    public function copyHasRefusedPath(Thread|BranchDeployment $owner): bool
+    {
+        $row = $this->rowFor($owner);
+
+        return $row !== null && $row->destroyed_at === null && ! DatasetConfig::isAllowedMountPath($row->mount_path ?? $row->version->dataset->mount_path);
     }
 
     /** Whether the container runs now. */
@@ -406,7 +414,13 @@ class DatasetClones
     private function finishRelease(string $volume, DatasetVersion $version, Thread|BranchDeployment|null $owner = null): void
     {
         try {
-            $owner === null ? $this->volumes->deleteVolume($volume) : $this->deleteBothNames($owner);
+            if ($owner === null) {
+                $this->mustHaveTime(self::SLOW_SECONDS);
+                $this->volumes->deleteVolume($volume);
+            } else {
+                $this->deleteBothNames($owner);
+            }
+
             $this->mustHaveTime(self::SLOW_SECONDS);
             $this->versions->releaseVersion($version);
         } catch (Throwable $failure) {
@@ -505,8 +519,13 @@ class DatasetClones
         return $primary === $repository->slug;
     }
 
+    /** Skipped once the deadline has passed. */
     private function deleteVolumeQuietly(string $volume): void
     {
+        if (! $this->hasTime(self::SLOW_SECONDS)) {
+            return;
+        }
+
         try {
             $this->volumes->deleteVolume($volume);
         } catch (Throwable) {

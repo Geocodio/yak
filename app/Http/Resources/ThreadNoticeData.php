@@ -23,6 +23,7 @@ use App\Services\Threads\RunawayGuard;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadPublishGuard;
+use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\UnpushedCommits;
 use App\Support\SecretRedactor;
 use Illuminate\Support\Arr;
@@ -105,6 +106,11 @@ final class ThreadNoticeData
 
         if ($held !== null) {
             return $held;
+        }
+
+        // A destroy that could not check for unsaved work says so plainly; nothing is retried.
+        if (in_array($thread->unpushed_commits_error, [ThreadSandbox::DELETED_UNCHECKED_PRIVATE_DATA, ThreadSandbox::DELETED_UNCHECKED_MOUNT_PATH], true)) {
+            return self::notice('push_failed', 'Sandbox deleted without a check', $thread->unpushed_commits_error, $isOwnerOfAccount, false, $steps);
         }
 
         // Once the owner agreed, held commits are on their way.

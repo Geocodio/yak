@@ -12,6 +12,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Datasets\DatasetClones;
+use App\Services\Datasets\DatasetSweep;
 use Illuminate\Process\Factory as ProcessFactory;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
@@ -829,4 +830,28 @@ it('never settles a copy on a path that no longer passes the rule', function () 
     expect($this->clones->settleStarted($this->thread, 'c'))->toBeFalse()
         ->and($incus->commands)->toBe([])
         ->and(DatasetClone::first()->settled_at)->toBeNull();
+});
+
+it('skips the clean-up deletes once the deadline has passed and leaves the volumes to the sweep', function () {
+    $this->travelTo(now());
+    $name = 'yak-clone-thread-' . $this->thread->id;
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'c');
+    secondVersion();
+    $incus = simulateIncus([$name], $name);
+    $incus->secondsPerCommand = 70;
+    $incus->failOn = ['device add'];
+
+    expect($this->clones->refresh($this->thread, $this->repository, 'c'))->toBe(DatasetRefresh::None)
+        ->and(countRan('volume copy'))->toBe(1)
+        ->and(countRan("volume delete tank {$name}-next"))->toBe(1)
+        ->and(array_keys($incus->volumes))->toEqualCanonicalizing([$name, "{$name}-next"])
+        ->and(DatasetClone::first()->destroyed_at)->not->toBeNull();
+
+    $incus->secondsPerCommand = 0;
+    $incus->failOn = [];
+    app(DatasetSweep::class)->run();
+
+    expect($incus->volumes)->toBe([]);
+    $this->travelBack();
 });

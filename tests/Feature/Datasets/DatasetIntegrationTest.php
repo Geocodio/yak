@@ -607,7 +607,27 @@ it('destroys a thread whose withheld copy cannot leave, says it could not be che
         ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
         ->and(DatasetClone::first()->destroyed_at)->not->toBeNull()
         ->and($incus->volumes)->toBe([])
-        ->and($thread->fresh()->unpushed_commits_error)->toBe('The sandbox was deleted and could not be checked for unsaved work first, because a copy of private data in it could not be removed.');
+        ->and($thread->fresh()->unpushed_commits_error)->toBe(ThreadSandbox::DELETED_UNCHECKED_PRIVATE_DATA);
+    File::deleteDirectory($directory);
+});
+
+it('says the mount path is refused when a copy on such a path cannot leave before a destroy', function () {
+    $directory = sys_get_temp_dir() . '/yak-dataset-' . uniqid();
+    mkdir($directory, 0777, true);
+    $git = LocalGitSandboxManager::withRepository($directory);
+    app()->instance(SandboxManager::class, $git);
+    withReadyDataset($this->repository);
+    $thread = Thread::factory()->create(['repo' => 'acme/app', 'sandbox_container' => 'yak-thread-78', 'sandbox_state' => ThreadSandboxState::Stopped, 'runner_state' => RunnerState::None, 'branch' => $git->branch]);
+    simulateIncus();
+    app(DatasetClones::class)->attach($thread, $this->repository, 'yak-thread-78');
+    DatasetClone::query()->update(['mount_path' => '/etc/yak']);
+    $incus = simulateIncus(['yak-clone-thread-' . $thread->id], 'yak-clone-thread-' . $thread->id);
+    $incus->failOnce = ['device remove'];
+
+    app(ThreadSandbox::class)->destroy($thread);
+
+    expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and($thread->fresh()->unpushed_commits_error)->toBe(ThreadSandbox::DELETED_UNCHECKED_MOUNT_PATH);
     File::deleteDirectory($directory);
 });
 
