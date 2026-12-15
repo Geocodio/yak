@@ -20,6 +20,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\ParallelTesting;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Pest\Browser\Api\AwaitableWebpage;
@@ -135,6 +136,16 @@ foreach (glob(__DIR__ . '/Support/App/*.php') ?: [] as $featureHelpers) {
 }
 
 /** Gives the GitHub App a signing key, for tests whose code signs a token request. */
+/**
+ * Runs the jobs of a class that a request pushed onto the faked queue, the way a worker would.
+ */
+function runPushedJobs(string $jobClass): void
+{
+    foreach (Queue::pushed($jobClass) as $job) {
+        $job->handle();
+    }
+}
+
 function useGitHubAppKey(): void
 {
     openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);

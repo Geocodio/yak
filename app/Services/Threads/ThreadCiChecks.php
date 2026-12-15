@@ -10,8 +10,11 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\DefaultBranchCi;
+use App\Services\Remote\RemoteAudience;
+use App\Services\Remote\RemoteRead;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -35,19 +38,49 @@ use Throwable;
 final class ThreadCiChecks
 {
     /**
-     * Fresh and stale seconds of a cached read. A page in the stale window shows the cached checks and refreshes them
-     * after its response, so no page view waits on GitHub. The workflow_job webhook drops the branch read as jobs change.
+     * Seconds a cached read counts as fresh. The workflow_job webhook queues a sync as jobs change, so a page
+     * view never waits on GitHub.
      */
-    private const BRANCH_CACHE_SECONDS = [15, 3600];
-
-    private const DEFAULT_BRANCH_CACHE_SECONDS = [60, 3600];
+    private const FRESH_SECONDS = 15;
 
     private const PASSING_CONCLUSIONS = ['success', 'neutral'];
 
     /**
-     * @return CiChecks|null
+     * The checks card of the thread as a cached read: null when the thread has no checks to show, otherwise
+     * FetchedData whose `data` is the card (null while nothing is cached, or when GitHub has nothing to show).
+     * GitHub is read by a queued job, never here.
+     *
+     * @return array{state: 'loading'|'ready'|'refreshing'|'unreachable', data: CiChecks|null, updatedAt: ?string, error: ?string}|null
      */
     public static function for(Thread $thread, ?User $viewer): ?array
+    {
+        $context = self::context($thread);
+
+        if ($context === null) {
+            return null;
+        }
+
+        [$task, $repository, $installationId] = $context;
+        $slug = $repository->github_full_name;
+        $branch = (string) $task->branch_name;
+        $defaultBranch = $repository->default_branch;
+
+        $fetched = RemoteRead::read(
+            self::cacheKey($slug, $branch),
+            self::FRESH_SECONDS,
+            static fn (): array => self::fetchRunsOrFail($installationId, $slug, $branch, $defaultBranch),
+            RemoteAudience::forThread($thread),
+        );
+
+        return [...$fetched, 'data' => $fetched['data'] === null ? null : self::present($thread, $viewer, $task, $repository, $fetched['data'])];
+    }
+
+    /**
+     * The task, repository and installation behind the thread's checks card, or null when the thread has none.
+     *
+     * @return array{0: YakTask, 1: Repository, 2: int}|null
+     */
+    private static function context(Thread $thread): ?array
     {
         if ($thread->is_legacy || ! $thread->isOpen()) {
             return null;
@@ -71,14 +104,64 @@ final class ThreadCiChecks
             return null;
         }
 
-        try {
-            $runs = self::branchRuns($installationId, $repository, $task);
-        } catch (Throwable $unreadable) {
-            Log::channel('yak')->warning('Could not read the CI checks of a thread', ['thread_id' => $thread->id, 'error' => $unreadable->getMessage()]);
+        return [$task, $repository, $installationId];
+    }
 
-            return null;
+    /**
+     * {@see fetchRuns()} for a queued refresh: a failure carries a fixed sentence, never GitHub's own text.
+     *
+     * @return array{runs: list<array{name: string, status: ?string, conclusion: ?string, url: ?string, startedAt: ?string, completedAt: ?string, title: ?string}>, defaultFailures: list<string>|null}
+     */
+    public static function fetchRunsOrFail(int $installationId, string $slug, string $branch, string $defaultBranch): array
+    {
+        try {
+            return self::fetchRuns($installationId, $slug, $branch, $defaultBranch);
+        } catch (Throwable $unreadable) {
+            report($unreadable);
+
+            throw new RuntimeException('GitHub did not answer.');
+        }
+    }
+
+    /**
+     * Reads the branch's check runs and, when they failed, the default branch's failing checks. Runs in a queued job.
+     *
+     * @return array{runs: list<array{name: string, status: ?string, conclusion: ?string, url: ?string, startedAt: ?string, completedAt: ?string, title: ?string}>, defaultFailures: list<string>|null}
+     */
+    public static function fetchRuns(int $installationId, string $slug, string $branch, string $defaultBranch): array
+    {
+        $github = app(GitHubAppService::class);
+        $runs = $github->listCheckRuns($installationId, $slug, $branch, isTimeBounded: true);
+        $isRunning = collect($runs)->contains(fn (array $run): bool => $run['status'] !== 'completed');
+        $hasFailure = collect($runs)->contains(fn (array $run): bool => self::resultOf($run) === 'failed');
+        $defaultFailures = null;
+
+        if (! $isRunning && $hasFailure) {
+            try {
+                $defaultFailures = array_values(array_map(
+                    fn (array $run): string => $run['name'],
+                    array_filter(
+                        $github->listCheckRuns($installationId, $slug, $defaultBranch, isTimeBounded: true),
+                        fn (array $run): bool => self::resultOf($run) === 'failed',
+                    ),
+                ));
+            } catch (Throwable $unreadable) {
+                Log::channel('yak')->warning('Could not read the CI checks of the default branch', ['repo' => $slug, 'error' => $unreadable->getMessage()]);
+            }
         }
 
+        return ['runs' => $runs, 'defaultFailures' => $defaultFailures];
+    }
+
+    /**
+     * The card for the runs GitHub reported; null when nothing ran or everything passed.
+     *
+     * @param  array{runs: list<array{name: string, status: ?string, conclusion: ?string, url: ?string, startedAt: ?string, completedAt: ?string, title: ?string}>, defaultFailures: list<string>|null}  $raw
+     * @return CiChecks|null
+     */
+    private static function present(Thread $thread, ?User $viewer, YakTask $task, Repository $repository, array $raw): ?array
+    {
+        $runs = $raw['runs'];
         $isRunning = collect($runs)->contains(fn (array $run): bool => $run['status'] !== 'completed');
         $hasFailure = collect($runs)->contains(fn (array $run): bool => self::resultOf($run) === 'failed');
 
@@ -87,7 +170,7 @@ final class ThreadCiChecks
         }
 
         $state = $isRunning ? 'running' : 'failed';
-        $defaultFailures = $state === 'failed' ? self::defaultBranchFailures($installationId, $repository) : null;
+        $defaultFailures = $state === 'failed' ? $raw['defaultFailures'] : null;
         $checks = [];
 
         foreach ($runs as $run) {
@@ -129,29 +212,44 @@ final class ThreadCiChecks
     }
 
     /**
-     * Drops the cached read of the thread's branch, so the next page shows checks as GitHub has them now.
+     * Reads the thread's checks from GitHub now and stores them for the card. Runs in a queued job. True when
+     * what the card shows differs from the last sync, so open pages need to reload.
      */
-    public static function forgetBranch(Thread $thread): void
+    public static function sync(Thread $thread): bool
     {
-        $task = ThreadTasks::head($thread);
+        $context = self::context($thread);
 
-        if ($task?->branch_name !== null) {
-            Cache::forget(self::cacheKey(Repository::githubNameFor($task->repo), $task->branch_name));
+        if ($context === null) {
+            return self::rememberFingerprint($thread, 'none');
         }
+
+        [$task, $repository, $installationId] = $context;
+        $key = self::cacheKey($repository->github_full_name, (string) $task->branch_name);
+
+        try {
+            $raw = self::fetchRuns($installationId, $repository->github_full_name, (string) $task->branch_name, $repository->default_branch);
+        } catch (Throwable $unreadable) {
+            Log::channel('yak')->warning('Could not read the CI checks of a thread', ['thread_id' => $thread->id, 'error' => $unreadable->getMessage()]);
+            RemoteRead::putFailure($key, 'GitHub did not answer.');
+
+            return self::rememberFingerprint($thread, 'unreachable');
+        }
+
+        RemoteRead::put($key, $raw);
+        $checks = self::present($thread, null, $task, $repository, $raw);
+
+        return self::rememberFingerprint($thread, $checks === null ? 'none' : substr(md5(json_encode([
+            $checks['state'],
+            array_map(fn (array $check): array => [$check['name'], $check['status']], $checks['checks']),
+        ], JSON_THROW_ON_ERROR)), 0, 12));
     }
 
     /**
      * Stores a short fingerprint of what the CI card of the thread shows, the same for every viewer.
-     * True when it differs from the one stored before, so open pages need to reload.
+     * True when it differs from the one stored before.
      */
-    public static function rememberFingerprint(Thread $thread): bool
+    private static function rememberFingerprint(Thread $thread, string $fingerprint): bool
     {
-        $checks = self::for($thread, null);
-        $fingerprint = $checks === null ? 'none' : substr(md5(json_encode([
-            $checks['state'],
-            array_map(fn (array $check): array => [$check['name'], $check['status']], $checks['checks']),
-        ], JSON_THROW_ON_ERROR)), 0, 12);
-
         if (Cache::get(self::fingerprintKey($thread->id)) === $fingerprint) {
             return false;
         }
@@ -172,46 +270,6 @@ final class ThreadCiChecks
     private static function fingerprintKey(int $threadId): string
     {
         return "thread-ci-checks-fingerprint:{$threadId}";
-    }
-
-    /**
-     * @return list<array{name: string, status: ?string, conclusion: ?string, url: ?string, startedAt: ?string, completedAt: ?string, title: ?string}>
-     */
-    private static function branchRuns(int $installationId, Repository $repository, YakTask $task): array
-    {
-        $slug = $repository->github_full_name;
-        $branch = (string) $task->branch_name;
-
-        return Cache::flexible(
-            self::cacheKey($slug, $branch),
-            self::BRANCH_CACHE_SECONDS,
-            fn (): array => app(GitHubAppService::class)->listCheckRuns($installationId, $slug, $branch, isTimeBounded: true),
-        );
-    }
-
-    /**
-     * The names of the checks that fail on the default branch; null when it cannot be read.
-     *
-     * @return list<string>|null
-     */
-    private static function defaultBranchFailures(int $installationId, Repository $repository): ?array
-    {
-        try {
-            $runs = Cache::flexible(
-                self::cacheKey($repository->github_full_name, $repository->default_branch),
-                self::DEFAULT_BRANCH_CACHE_SECONDS,
-                fn (): array => app(GitHubAppService::class)->listCheckRuns($installationId, $repository->github_full_name, $repository->default_branch, isTimeBounded: true),
-            );
-        } catch (Throwable $unreadable) {
-            Log::channel('yak')->warning('Could not read the CI checks of the default branch', ['repo' => $repository->slug, 'error' => $unreadable->getMessage()]);
-
-            return null;
-        }
-
-        return array_values(array_map(
-            fn (array $run): string => $run['name'],
-            array_filter($runs, fn (array $run): bool => self::resultOf($run) === 'failed'),
-        ));
     }
 
     /**

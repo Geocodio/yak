@@ -3,6 +3,10 @@
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
+use App\Exceptions\ThreadSandboxNotDestroyed;
+use App\Http\Resources\ThreadActionRunsData;
+use App\Jobs\Threads\CloseThreadJob;
+use App\Models\ActionRun;
 use App\Models\SessionFile;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -14,6 +18,7 @@ use App\Models\YakTask;
 use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(fn () => $this->withoutVite());
 
@@ -99,11 +104,11 @@ test('closing the thread being read leaves it, closing from the sidebar list sta
     $sandbox->shouldReceive('destroy')->twice();
     app()->instance(ThreadSandbox::class, $sandbox);
 
-    $this->actingAs($user)->from(route('threads.show', $thread))->post(route('threads.close', $thread))
-        ->assertRedirect(route('home'));
+    $this->actingAs($user)->from(route('threads.show', $thread))->post(route('threads.close', $thread))->assertRedirect();
+    $this->actingAs($user)->from(route('threads.show', $thread))->post(route('threads.close', $other))->assertRedirect();
 
-    $this->actingAs($user)->from(route('threads.show', $thread))->post(route('threads.close', $other))
-        ->assertRedirect(route('threads.show', $thread));
+    expect(ActionRun::query()->where('subject_id', $thread->id)->value('result'))->toBe(['redirectTo' => route('home')])
+        ->and(ActionRun::query()->where('subject_id', $other->id)->value('result'))->toBe(['redirectTo' => null]);
 });
 
 test('a person a private thread is not shared with cannot close or delete it', function () {
@@ -132,9 +137,10 @@ test('deleting a thread removes it, its sub-threads and their rows, and leaves G
     $sandbox->shouldReceive('destroy')->twice()->with(Mockery::any(), false);
     app()->instance(ThreadSandbox::class, $sandbox);
 
-    $this->actingAs($user)->from(route('threads.show', $thread))->delete(route('threads.destroy', $thread))->assertRedirect(route('home'));
+    $this->actingAs($user)->from(route('threads.show', $thread))->delete(route('threads.destroy', $thread))->assertRedirect();
 
-    expect(Thread::query()->withoutGlobalScopes()->count())->toBe(0)
+    expect(ActionRun::query()->where('kind', ThreadActionRunsData::deleteKind($thread))->value('result'))->toBe(['redirectTo' => route('home')])
+        ->and(Thread::query()->withoutGlobalScopes()->count())->toBe(0)
         ->and(YakTask::query()->count())->toBe(0)
         ->and(TaskRun::query()->count())->toBe(0)
         ->and(ThreadStar::query()->count())->toBe(0)
@@ -151,8 +157,7 @@ test('deleting from the sidebar list leaves the person where they are', function
     $sandbox->shouldReceive('destroy')->once()->with(Mockery::any(), false);
     app()->instance(ThreadSandbox::class, $sandbox);
 
-    $this->actingAs($user)->from(route('threads.show', $other))->delete(route('threads.destroy', $thread))
-        ->assertRedirect(route('threads.show', $other));
+    $this->actingAs($user)->from(route('threads.show', $other))->delete(route('threads.destroy', $thread))->assertRedirect();
 
     expect(Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->exists())->toBeFalse();
 });
@@ -166,7 +171,37 @@ test('a thread whose sandbox cannot be destroyed is kept', function () {
 
     $this->actingAs($user)->delete(route('threads.destroy', $thread))->assertRedirect();
 
-    expect(Thread::query()->withoutGlobalScopes()->count())->toBe(1);
+    expect(Thread::query()->withoutGlobalScopes()->count())->toBe(1)
+        ->and(ActionRun::query()->where('kind', ThreadActionRunsData::deleteKind($thread))->first())
+        ->status->toBe('failed')
+        ->message->toBe(ThreadSandboxNotDestroyed::SENTENCE);
+});
+
+test('a thread stays open when saving its work fails, and the page never shows the error text', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create();
+    $sandbox = Mockery::mock(ThreadSandbox::class);
+    $sandbox->shouldReceive('destroy')->once()->andThrow(new RuntimeException('git push failed for ghs_secret_token'));
+    app()->instance(ThreadSandbox::class, $sandbox);
+
+    $this->actingAs($user)->post(route('threads.close', $thread))->assertRedirect();
+
+    $run = ActionRun::query()->where('kind', 'thread.close')->firstOrFail();
+    expect($thread->refresh()->status)->toBe(ThreadStatus::Open)
+        ->and($run->status)->toBe('failed')
+        ->and($run->message)->not->toContain('ghs_secret_token');
+});
+
+test('closing queues the work and the request calls nothing outside', function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+    $thread = Thread::factory()->create();
+
+    $this->actingAs(User::factory()->create())->post(route('threads.close', $thread))->assertRedirect();
+    $this->actingAs(User::factory()->create())->post(route('threads.close', $thread));
+
+    Queue::assertPushed(CloseThreadJob::class, 1);
+    expect($thread->refresh()->status)->toBe(ThreadStatus::Open);
 });
 
 test('a driver renames a thread and the title is trimmed', function () {

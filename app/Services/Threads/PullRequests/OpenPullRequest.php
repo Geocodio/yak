@@ -20,6 +20,7 @@ use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
@@ -45,7 +46,9 @@ final class OpenPullRequest
 
             app(EnsurePushedBranch::class)->pushPrimaryIfBehind($thread);
         } catch (SandboxCommandFailed $failure) {
-            throw ThreadActionRefused::because(ThreadActionRefused::SANDBOX_UNAVAILABLE, 'Yak could not push the branch to GitHub: ' . $failure->getMessage());
+            report($failure);
+
+            throw ThreadActionRefused::because(ThreadActionRefused::SANDBOX_UNAVAILABLE, 'Yak could not push the branch to GitHub. Try again in a moment.');
         } catch (Throwable $exception) {
             report($exception);
         }
@@ -114,6 +117,36 @@ final class OpenPullRequest
         ThreadPublishGuard::acknowledge($thread);
 
         return $this->start($thread, $task, (string) $branch);
+    }
+
+    /**
+     * The refusals of {@see open()} that need no sandbox, GitHub or write: who may publish and the private-publish
+     * acknowledgement. A request answers them before it queues the job that wakes the sandbox and opens the pull request.
+     *
+     * @throws ThreadActionRefused
+     * @throws ValidationException
+     */
+    public function refuseBeforeQueueing(Thread $thread, User $user, bool $acknowledgedPrivatePublish): void
+    {
+        $this->assertMayPublish($thread, $user);
+
+        if ($this->heldWork->waitingFor($thread)->isNotEmpty()) {
+            ThreadPublishGuard::assertAcknowledged($thread, $acknowledgedPrivatePublish);
+
+            return;
+        }
+
+        if (ThreadPageData::pullRequest($thread) !== null || ($this->opening->stateFor($thread)['state'] ?? null) === 'held') {
+            return;
+        }
+
+        ThreadPublishGuard::assertAcknowledged($thread, $acknowledgedPrivatePublish);
+
+        $task = $thread->pullRequestTask();
+
+        if ($task === null || (blank($task->branch_name ?? $thread->branch) && ! $thread->hasRepository())) {
+            throw ThreadActionRefused::because(ThreadActionRefused::NOTHING_TO_PUBLISH, 'This thread has no changes to publish yet.');
+        }
     }
 
     /**
@@ -216,7 +249,9 @@ final class OpenPullRequest
 
             $branch = app(EnsurePushedBranch::class)->startBranchIfCommitsAhead($thread);
         } catch (SandboxCommandFailed $failure) {
-            throw ThreadActionRefused::because(ThreadActionRefused::SANDBOX_UNAVAILABLE, 'Yak could not create the branch: ' . $failure->getMessage());
+            report($failure);
+
+            throw ThreadActionRefused::because(ThreadActionRefused::SANDBOX_UNAVAILABLE, 'Yak could not create the branch. Try again in a moment.');
         }
 
         if ($branch !== null && $thread->unpushed_commits_error !== null) {
