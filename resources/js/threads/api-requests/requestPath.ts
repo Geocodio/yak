@@ -30,6 +30,16 @@ export function splitPath(typed: string): { path: string; parameters: ApiRow[] }
     return { path: withoutFragment.slice(0, at), parameters };
 }
 
+/** The draft with a typed query string moved into parameter rows; the same draft when the path holds none. */
+export function withSplitPath<T extends { path: string; parameters: ApiRow[] }>(draft: T): T {
+    if (!/[?#]/.test(draft.path)) {
+        return draft;
+    }
+    const { path, parameters } = splitPath(draft.path);
+
+    return { ...draft, path, parameters: [...draft.parameters, ...parameters] };
+}
+
 /** The names inside `{braces}`, each once, in order. */
 export function pathParameters(path: string): string[] {
     return [...new Set([...path.matchAll(/\{([^}/]+)\}/g)].map((match) => match[1]))];

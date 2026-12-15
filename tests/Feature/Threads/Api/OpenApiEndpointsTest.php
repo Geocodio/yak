@@ -553,6 +553,27 @@ it('says unknown instead of unchanged when an operation does not fit the budget'
     expect($flags)->toBe(['/deep' => null, '/plain' => false]);
 });
 
+it('charges the parameter hashes to the budget of the document and compares at most 200 parameters', function () {
+    $lines = ['components:', '  schemas:', '    L0: {type: string}'];
+
+    for ($level = 1; $level <= 8; $level++) {
+        $previous = $level - 1;
+        $lines[] = "    L{$level}: {allOf: [{\$ref: '#/components/schemas/L{$previous}'}, {\$ref: '#/components/schemas/L{$previous}'}]}";
+    }
+
+    $parameters = implode("\n", array_map(fn (int $number): string => "        - {name: p{$number}, in: query, schema: {\$ref: '#/components/schemas/L8'}}", range(1, 250)));
+    $paths = implode("\n", array_map(fn (int $number): string => "  /o{$number}:\n    get:\n      parameters:\n{$parameters}", range(1, 8)));
+    ($this->write)('openapi.yml', "paths:\n{$paths}\n" . implode("\n", $lines) . "\n");
+    ($this->mergeBase)(($this->commit)());
+
+    $endpoints = ($this->endpoints)()['endpoints'];
+    $flags = fn (int $index): array => collect($endpoints[$index]['parameters'])->pluck('isChanged')->all();
+
+    expect($endpoints[0]['parameters'])->toHaveCount(200)
+        ->and($flags(0)[0])->toBeFalse()
+        ->and(collect($flags(7))->unique()->all())->toBe([null]);
+});
+
 it('reads a 5 MB file of maps within a memory bound', function () {
     $lines = ["paths:\n  /m: {get: {}}\ncomponents:\n  schemas:"];
     $line = 0;

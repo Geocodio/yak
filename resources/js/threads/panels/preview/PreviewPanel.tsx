@@ -112,11 +112,13 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     useEffect(() => {
         if (previewRequest !== null && previewRequest !== undefined) {
             setSelectedId(previewRequest.target);
-            if (previewRequest.target === 'app') {
-                const own = preview.targets.find((candidate) => candidate.threadId === thread.id) ?? preview.targets[0];
+            if (previewRequest.target === 'app' || previewRequest.apiRequestId !== undefined) {
+                const ownerId = previewRequest.target.startsWith('thread:') ? previewRequest.target.slice('thread:'.length) : thread.id;
+                const own = preview.targets.find((candidate) => candidate.threadId === ownerId) ?? preview.targets[0];
                 const requested = own.apps.find((candidate) => (previewRequest.app == null ? candidate.isDefault : candidate.name === previewRequest.app));
 
-                if (requested !== undefined && requested.url !== null) {
+                // Requests need no running app: the request's own app is selected even when it has no URL.
+                if (requested !== undefined && (requested.url !== null || previewRequest.apiRequestId !== undefined)) {
                     rememberApp(own.threadId, requested.name);
                     setChosenApps((chosen) => ({ ...chosen, [own.threadId]: requested.name }));
                 }

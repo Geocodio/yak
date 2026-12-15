@@ -124,11 +124,12 @@ it('freezes only the id on the message, so deleting the request later leaves the
 it('lists the note with the request that holds its response, and none once it is gone', function () {
     [$thread, $priya] = appNotesWorld();
     $response = apiResponseFor($thread);
+    $response->request->update(['app' => 'storefront']);
     postNote($thread, $priya, apiResponseNotePayload($response))->assertCreated();
 
     $item = fn () => ThreadNotesData::for($thread->refresh(), $priya)['notes'][0]['anchor'];
 
-    expect($item())->toBe(['responseId' => $response->public_id, 'requestId' => $response->request->public_id, 'threadId' => $thread->public_id, 'requestName' => 'List orders', 'method' => 'GET', 'path' => '/v1/orders', 'status' => 200]);
+    expect($item())->toBe(['responseId' => $response->public_id, 'requestId' => $response->request->public_id, 'threadId' => $thread->public_id, 'app' => 'storefront', 'requestName' => 'List orders', 'method' => 'GET', 'path' => '/v1/orders', 'status' => 200]);
 
     $response->request->delete();
 

@@ -11,12 +11,13 @@ type Props = {
     isDisabled: boolean;
     onMethod: (method: string) => void;
     onPath: (path: string) => void;
+    onPathBlur: () => void;
     /** Gets the pasted text first; true when it was a curl command and was taken. */
     onPaste: (text: string) => boolean;
 };
 
 /** The method, the path and the Send button. A new request starts with the path in focus. */
-export function AddressBar({ method, path, isNew, isSending, isDisabled, onMethod, onPath, onPaste }: Props) {
+export function AddressBar({ method, path, isNew, isSending, isDisabled, onMethod, onPath, onPathBlur, onPaste }: Props) {
     const pathInput = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
@@ -44,6 +45,7 @@ export function AddressBar({ method, path, isNew, isSending, isDisabled, onMetho
                     aria-label="Path"
                     value={path}
                     onChange={(event) => onPath(event.target.value)}
+                    onBlur={onPathBlur}
                     onPaste={paste}
                     placeholder="Type a path, or pick an endpoint below"
                     spellCheck={false}
