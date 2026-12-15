@@ -90,11 +90,11 @@ export function announce(response: ApiResponseItem): string {
     return response.durationMs === null ? status : `${status}, ${response.durationMs} ${response.durationMs === 1 ? 'millisecond' : 'milliseconds'}`;
 }
 
-/** The sentence of a send that got no answer in time: "No answer after 5 minutes." */
-export const isTimeout = (response: ApiResponseItem): boolean => response.state === 'failed' && (response.error ?? '').startsWith('No answer after ');
+/** A send that got no answer in time. */
+export const isTimeout = (response: ApiResponseItem): boolean => response.state === 'failed' && response.errorKind === 'timeout';
 
-/** The sentence of a key that could not be made. */
-export const isKeyFailure = (response: ApiResponseItem): boolean => response.state === 'failed' && (response.error ?? '').startsWith('The test key could not be made.');
+/** A test key that could not be made. */
+export const isKeyFailure = (response: ApiResponseItem): boolean => response.state === 'failed' && response.errorKind === 'key';
 
 /** Next to a 403 the response names the key that was used. */
 export function keyWords(response: ApiResponseItem): string | null {

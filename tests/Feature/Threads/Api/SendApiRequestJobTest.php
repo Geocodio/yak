@@ -139,6 +139,24 @@ it('says in plain words how a send went wrong', function (string $error, string 
     'incomplete' => ['incomplete', 'PUT', 'The answer is not complete: the connection broke before it ended. The app may still have done the work.', ApiResponseState::Failed],
 ]);
 
+it('stores the kind of the two failures that the panel acts on', function () {
+    $timedOut = apiRow($this->thread, ApiResponseState::Queued);
+    $this->curl->shouldReceive('send')->once()->andReturn(ApiCallResult::failed('timeout'));
+    ($this->run)($timedOut);
+
+    $unreachable = apiRow($this->thread, ApiResponseState::Queued);
+    $this->curl->shouldReceive('send')->once()->andReturn(ApiCallResult::failed('unreachable'));
+    ($this->run)($unreachable);
+
+    $keyless = apiRow($this->thread, ApiResponseState::Queued, ['key_label' => 'Main']);
+    $this->keys->shouldReceive('value')->andThrow(TestKeyUnavailable::because('The command printed nothing.'));
+    ($this->run)($keyless);
+
+    expect($timedOut->fresh()->error_kind)->toBe('timeout')
+        ->and($unreachable->fresh()->error_kind)->toBeNull()
+        ->and($keyless->fresh()->error_kind)->toBe('key');
+});
+
 it('keeps the partial answer of an incomplete one', function () {
     $response = apiRow($this->thread, ApiResponseState::Queued);
     $this->curl->shouldReceive('send')->once()->andReturn(answered(['error' => 'incomplete', 'body' => 'par', 'bodyBytes' => 100]));

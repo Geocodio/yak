@@ -86,18 +86,18 @@ export function RequestList({ requests, meId, selectedId, hasNewRequest, isChang
                 className={cn('flex w-56 shrink-0 flex-col gap-3 overflow-y-auto border-r border-hair p-2 @max-[44rem]:w-full @max-[44rem]:border-r-0 @max-[44rem]:border-b', !isMenuOpen && '@max-[44rem]:hidden')}
                 data-testid="api-request-list"
             >
-            <button type="button" onClick={choose(onNew)} data-testid="api-new-request" className="flex cursor-pointer items-center justify-center gap-1.5 rounded-control border border-hair bg-app px-2 py-1.5 text-[12.5px] font-medium text-body hover:bg-panel-2">
-                <Plus size={13} aria-hidden="true" />
-                New request
-            </button>
-            {groupsOf(requests, meId).map((group) => (
-                <div key={group.id} data-testid={`api-request-group-${group.id}`} className="flex flex-col gap-0.5">
-                    <div className="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-faint">{group.label}</div>
-                    {group.id === 'you' && hasNewRequest && row(NEW_REQUEST, 'GET', 'New request', false)}
-                    {group.items.map((request) => row(request.id, request.method, request.name, isChanged(request.id)))}
-                    {group.items.length === 0 && !(group.id === 'you' && hasNewRequest) && group.emptyWords !== null && <p className="px-2 text-[12px] text-muted">{group.emptyWords}</p>}
-                </div>
-            ))}
+                <button type="button" onClick={choose(onNew)} data-testid="api-new-request" className="flex cursor-pointer items-center justify-center gap-1.5 rounded-control border border-hair bg-app px-2 py-1.5 text-[12.5px] font-medium text-body hover:bg-panel-2">
+                    <Plus size={13} aria-hidden="true" />
+                    New request
+                </button>
+                {groupsOf(requests, meId).map((group) => (
+                    <div key={group.id} data-testid={`api-request-group-${group.id}`} className="flex flex-col gap-0.5">
+                        <div className="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-faint">{group.label}</div>
+                        {group.id === 'you' && hasNewRequest && row(NEW_REQUEST, 'GET', 'New request', false)}
+                        {group.items.map((request) => row(request.id, request.method, request.name, isChanged(request.id)))}
+                        {group.items.length === 0 && !(group.id === 'you' && hasNewRequest) && group.emptyWords !== null && <p className="px-2 text-[12px] text-muted">{group.emptyWords}</p>}
+                    </div>
+                ))}
             </nav>
         </>
     );

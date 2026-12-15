@@ -134,6 +134,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
         return (
             <PreviewCard
                 testId="preview-state-setup-running"
+                isCompact={isCompact}
                 icon={<span className="h-3.5 w-3.5 animate-spin rounded-pill border-2 border-hair border-t-info" aria-hidden="true" />}
                 title={isAdding ? 'Yak is setting up the preview' : 'Yak is fixing the preview'}
                 subtitle={isAdding ? 'Writing .yak/preview.yml, then starting the app to check that it answers.' : 'Looking at the dev server and checking that the app answers.'}
@@ -205,6 +206,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
             return (
                 <PreviewCard
                     testId="preview-state-failing"
+                    isCompact={isCompact}
                     icon={<AlertTriangle size={16} className="text-fail" />}
                     title={preview.port === null ? 'The app did not answer' : `The app did not answer on port ${preview.port}`}
                     subtitle={
@@ -241,6 +243,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                 return (
                     <PreviewCard
                         testId="preview-state-setup-ended"
+                    isCompact={isCompact}
                         icon={<AlertTriangle size={16} className="text-fail" />}
                         title="Yak did not finish the preview file"
                         subtitle="The turn ended and .yak/preview.yml is still missing."
@@ -267,6 +270,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
             return (
                 <PreviewCard
                     testId="preview-state-no-manifest"
+                    isCompact={isCompact}
                     icon={<FileQuestion size={16} />}
                     title="Tell Yak how to run this app"
                     subtitle="This repository has no .yak/preview.yml, so Yak does not know how to run the app."
@@ -291,6 +295,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
             return (
                 <PreviewCard
                     testId="preview-state-invalid-manifest"
+                    isCompact={isCompact}
                     icon={<AlertTriangle size={16} className="text-fail" />}
                     title="The preview file is not valid"
                     subtitle="Yak could not read .yak/preview.yml."

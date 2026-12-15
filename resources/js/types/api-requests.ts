@@ -24,6 +24,8 @@ export type ApiResponseItem = {
     isBodyCut: boolean;
     hasBody: boolean;
     error: string | null;
+    /** Why a send failed, for the failures that the panel acts on; the sentence in `error` is for display. */
+    errorKind: 'timeout' | 'key' | null;
     /** Null means unknown, never "unchanged". Compare it with `threadFingerprint` only when both are set. */
     codeFingerprint: string | null;
     sentAt: string | null;

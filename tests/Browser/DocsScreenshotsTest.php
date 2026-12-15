@@ -332,12 +332,12 @@ it('18 api requests', function () {
     $thread = docsThread(['repo' => 'acme/app']);
     docsConversation($thread);
     Cache::put("thread-preview:state:{$thread->id}", 'ready');
-    $body = '{"results":[{"formatted_address":"1600 Pennsylvania Ave NW, Washington, DC 20500","accuracy":1}]}';
-    foreach ([['Keeps only accurate matches', 200, '0.8'], ['Refuses a value above 1', 422, '1.5']] as [$name, $status, $accuracy]) {
+    $body = '{"orders":[{"id":1041,"status":"shipped","total":"42.00"}]}';
+    foreach ([['Lists recent orders', 200, 'shipped'], ['Refuses a bad status', 422, 'lost']] as [$name, $status, $orderStatus]) {
         $request = ThreadApiRequest::factory()->byYak()->create(['thread_id' => $thread->id, 'name' => $name]);
         ThreadApiResponse::factory()->create([
-            'thread_api_request_id' => $request->id, 'sent_by' => ApiRequestSender::Yak, 'method' => 'GET', 'path' => '/v2/geocode',
-            'parameters' => [['name' => 'q', 'value' => '1600 Pennsylvania Ave, Washington DC', 'isOn' => true], ['name' => 'min_accuracy', 'value' => $accuracy, 'isOn' => true]],
+            'thread_api_request_id' => $request->id, 'sent_by' => ApiRequestSender::Yak, 'method' => 'GET', 'path' => '/v1/orders',
+            'parameters' => [['name' => 'limit', 'value' => '10', 'isOn' => true], ['name' => 'status', 'value' => $orderStatus, 'isOn' => true]],
             'key_label' => null, 'status' => $status, 'expected_status' => $status, 'response_body' => $body, 'body_bytes' => strlen($body), 'duration_ms' => 84,
         ]);
     }

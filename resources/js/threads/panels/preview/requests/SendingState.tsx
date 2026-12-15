@@ -31,19 +31,24 @@ function useNow(isActive: boolean): number {
     return nowMs;
 }
 
-/** The thread's own state card for the states where a request cannot be sent. */
-export function ThreadNotice({ thread, targetThreadId, canDrive }: Target) {
-    const target = thread.preview.targets.find((candidate) => candidate.threadId === targetThreadId) ?? thread.preview.targets[0];
-    const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, { state: target.state as ThreadPreviewState, url: target.url }, target.state === 'destroyed');
+const noticeStates: ThreadPreviewState[] = ['destroyed', 'closed', 'local_machine', 'failing', 'no_manifest', 'invalid_manifest'];
 
-    if (target.state !== 'destroyed' && target.state !== 'closed' && target.state !== 'local_machine') {
-        return null;
-    }
+/** The existing card of the preview's state; its status is read from the server only while the card is shown. */
+function NoticeCard({ thread, target, canDrive }: { thread: ThreadData; target: ThreadData['preview']['targets'][number]; canDrive: boolean }) {
+    const [isSettled, setIsSettled] = useState(false);
+    const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, { state: target.state as ThreadPreviewState, url: target.url }, !isSettled);
+
+    // A preview that is ready again needs no card, and nothing here keeps it awake.
+    useEffect(() => {
+        if (status.state === 'ready') {
+            setIsSettled(true);
+        }
+    }, [status.state]);
 
     const extra =
-        target.state === 'destroyed' ? (
+        status.state === 'destroyed' ? (
             <p className="text-[12.5px] text-muted">Restoring starts with fresh data, so old ids may not work.</p>
-        ) : target.state === 'closed' ? (
+        ) : status.state === 'closed' ? (
             <div className="flex flex-col gap-2">
                 <p className="text-[12.5px] text-muted">{threadClosedWords}</p>
                 <div>
@@ -66,10 +71,18 @@ export function ThreadNotice({ thread, targetThreadId, canDrive }: Target) {
             isRestoring={restoring}
             onRestore={requestRestore}
             onRetry={requestRetry}
+            setup={target.threadId === thread.id ? thread.preview.setup : null}
             isCompact
             extra={extra}
         />
     );
+}
+
+/** The thread's own state card, for the states where the app cannot answer a request. */
+export function ThreadNotice({ thread, targetThreadId, canDrive }: Target) {
+    const target = thread.preview.targets.find((candidate) => candidate.threadId === targetThreadId) ?? thread.preview.targets[0];
+
+    return noticeStates.includes(target.state as ThreadPreviewState) ? <NoticeCard key={target.state} thread={thread} target={target} canDrive={canDrive} /> : null;
 }
 
 type Props = Target & {
@@ -86,7 +99,7 @@ type Props = Target & {
 /** Waits for the app: the wake card, with what the request is waiting for and a way out. */
 function WaitingCard({ thread, targetThreadId, canDrive, response, onCancel }: Pick<Props, 'thread' | 'targetThreadId' | 'canDrive' | 'response' | 'onCancel'>) {
     const target = thread.preview.targets.find((candidate) => candidate.threadId === targetThreadId) ?? thread.preview.targets[0];
-    const { status, requestRestore, requestRetry, restoring } = usePreviewStatus(target.threadId, { state: target.state as ThreadPreviewState, url: target.url }, true);
+    const { status, requestRestore, requestRetry, restoring } = usePreviewStatus(target.threadId, { state: 'waking_sandbox', url: target.url }, true);
     const state = isTransitional(status.state) ? status.state : response.state === 'queued' ? 'waiting_for_slot' : 'waking_sandbox';
 
     return (

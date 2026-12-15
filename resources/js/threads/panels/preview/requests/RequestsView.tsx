@@ -289,86 +289,86 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
     return (
         // A container query styles what is inside the container, so the layout that follows the panel's width sits one level down.
         <div className="@container flex min-h-0 min-w-0 flex-1" data-testid="api-requests-view">
-        <div
-            className="flex min-h-0 min-w-0 flex-1 @max-[44rem]:flex-col @max-[44rem]:[&_[role=tab]]:min-w-11 @max-[44rem]:[&_button]:min-h-11 @max-[44rem]:[&_button]:min-w-11 @max-[44rem]:[&_input:not([type=checkbox])]:min-h-11 @max-[44rem]:[&_select]:min-h-11"
-            onKeyDown={(event) => {
-                if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-                    event.preventDefault();
-                    void send();
-                }
-            }}
-        >
-            <span className="sr-only" aria-live="polite" data-testid="api-response-announce">
-                <span key={announcement?.id}>{announcement?.text}</span>
-            </span>
-            <RequestList requests={requests} meId={meId} selectedId={selectedId} hasNewRequest={isNew || NEW_REQUEST in drafts} isChanged={isUnsent} onSelect={open} onNew={startNew} />
-            {isOpenedRequestMissing ? (
-                <p className="flex-1 p-3 text-[12.5px] text-muted" data-testid="api-request-missing">
-                    This request was deleted.
-                </p>
-            ) : (
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
-                <ThreadNotice thread={thread} targetThreadId={targetThreadId} canDrive={canDrive} />
-                <RequestEditor
-                    key={selectedId}
-                    request={selected}
-                    draft={draft}
-                    isChanged={hasChanges}
-                    isOwn={isOwn}
-                    keys={api.meta?.keys ?? null}
-                    endpoints={api.endpoints}
-                    pathValues={pathValues}
-                    curlHost={curlHost}
-                    problem={problem}
-                    dataNotice={api.meta?.dataNotice ?? null}
-                    isSending={isSending}
-                    isClosed={isClosed}
-                    isLoading={isBaseLoading}
-                    shownStatus={shown?.status ?? null}
-                    canAskYak={canDrive && onAskYak !== undefined}
-                    onEdit={edit}
-                    onPathValues={setPathValues}
-                    onDiscard={() => setDrafts((current) => without(current, selectedId))}
-                    onSend={() => void send()}
-                    onRename={(name) => selected !== null && void api.rename(selected.id, name).catch((failure: unknown) => setProblem(failure instanceof Error ? failure.message : 'Yak could not rename the request.'))}
-                    onOpenSource={() => selected?.sourceRequestId != null && open(selected.sourceRequestId)}
-                    onMakeNewKeys={() => void makeNewKeys()}
-                    onAskYak={askYak}
-                    onPasteCurl={pasteCurl}
-                />
-                {selected !== null && shown !== null ? (
-                    <ResponseView
-                        request={selected}
-                        requests={requests}
-                        response={shown}
-                        context={{ threadFingerprint: api.meta?.threadFingerprint ?? null, isTurnRunning: api.meta?.isTurnRunning ?? false, isSandboxRemoved: thread.preview.state === 'destroyed' }}
-                        isChanged={hasChanges}
-                        curl={baseDraft !== null && api.meta?.port != null ? curlFor(baseDraft, api.meta.port, curlKey) : null}
-                        loadBody={loadBody}
-                        notes={canDrive ? notes : undefined}
-                        onAskYak={canDrive ? onAskYak : undefined}
-                        stateCard={
-                            <SendingState
-                                thread={thread}
-                                targetThreadId={targetThreadId}
-                                canDrive={canDrive}
-                                response={shown}
-                                request={selected}
-                                canSend={canSend}
-                                onCancel={() => cancel(shown.id)}
-                                onSendAgain={baseDraft === null ? null : () => void send(baseDraft)}
-                                onAskYak={canDrive ? onAskYak : undefined}
-                            />
-                        }
-                        onPick={setChosenResponseId}
-                        onDelete={removeSelected}
-                    />
+            <div
+                className="flex min-h-0 min-w-0 flex-1 @max-[44rem]:flex-col @max-[44rem]:[&_[role=tab]]:min-w-11 @max-[44rem]:[&_button]:min-h-11 @max-[44rem]:[&_button]:min-w-11 @max-[44rem]:[&_input:not([type=checkbox])]:min-h-11 @max-[44rem]:[&_select]:min-h-11"
+                onKeyDown={(event) => {
+                    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                        event.preventDefault();
+                        void send();
+                    }
+                }}
+            >
+                <span className="sr-only" aria-live="polite" data-testid="api-response-announce">
+                    <span key={announcement?.id}>{announcement?.text}</span>
+                </span>
+                <RequestList requests={requests} meId={meId} selectedId={selectedId} hasNewRequest={isNew || NEW_REQUEST in drafts} isChanged={isUnsent} onSelect={open} onNew={startNew} />
+                {isOpenedRequestMissing ? (
+                    <p className="flex-1 p-3 text-[12.5px] text-muted" data-testid="api-request-missing">
+                        This request was deleted.
+                    </p>
                 ) : (
-                    <p className="p-3 text-[12.5px] text-muted">Send the request to see the response here.</p>
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+                    <ThreadNotice thread={thread} targetThreadId={targetThreadId} canDrive={canDrive} />
+                    <RequestEditor
+                        key={selectedId}
+                        request={selected}
+                        draft={draft}
+                        isChanged={hasChanges}
+                        isOwn={isOwn}
+                        keys={api.meta?.keys ?? null}
+                        endpoints={api.endpoints}
+                        pathValues={pathValues}
+                        curlHost={curlHost}
+                        problem={problem}
+                        dataNotice={api.meta?.dataNotice ?? null}
+                        isSending={isSending}
+                        isClosed={isClosed}
+                        isLoading={isBaseLoading}
+                        shownStatus={shown?.status ?? null}
+                        canAskYak={canDrive && onAskYak !== undefined}
+                        onEdit={edit}
+                        onPathValues={setPathValues}
+                        onDiscard={() => setDrafts((current) => without(current, selectedId))}
+                        onSend={() => void send()}
+                        onRename={(name) => selected !== null && void api.rename(selected.id, name).catch((failure: unknown) => setProblem(failure instanceof Error ? failure.message : 'Yak could not rename the request.'))}
+                        onOpenSource={() => selected?.sourceRequestId != null && open(selected.sourceRequestId)}
+                        onMakeNewKeys={() => void makeNewKeys()}
+                        onAskYak={askYak}
+                        onPasteCurl={pasteCurl}
+                    />
+                    {selected !== null && shown !== null ? (
+                        <ResponseView
+                            request={selected}
+                            requests={requests}
+                            response={shown}
+                            context={{ threadFingerprint: api.meta?.threadFingerprint ?? null, isTurnRunning: api.meta?.isTurnRunning ?? false, isSandboxRemoved: thread.preview.state === 'destroyed' }}
+                            isChanged={hasChanges}
+                            curl={baseDraft !== null && api.meta?.port != null ? curlFor(baseDraft, api.meta.port, curlKey) : null}
+                            loadBody={loadBody}
+                            notes={canDrive ? notes : undefined}
+                            onAskYak={canDrive ? onAskYak : undefined}
+                            stateCard={
+                                <SendingState
+                                    thread={thread}
+                                    targetThreadId={targetThreadId}
+                                    canDrive={canDrive}
+                                    response={shown}
+                                    request={selected}
+                                    canSend={canSend}
+                                    onCancel={() => cancel(shown.id)}
+                                    onSendAgain={baseDraft === null ? null : () => void send(baseDraft)}
+                                    onAskYak={canDrive ? onAskYak : undefined}
+                                />
+                            }
+                            onPick={setChosenResponseId}
+                            onDelete={removeSelected}
+                        />
+                    ) : (
+                        <p className="p-3 text-[12.5px] text-muted">Send the request to see the response here.</p>
+                    )}
+                </div>
                 )}
             </div>
-            )}
-        </div>
         </div>
     );
 }

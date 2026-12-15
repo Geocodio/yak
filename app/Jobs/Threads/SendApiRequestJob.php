@@ -102,7 +102,7 @@ class SendApiRequestJob implements ShouldQueue
         } catch (SandboxCommandFailed) {
             $outcome = ['The sandbox went away while the request was sent.', true];
         } catch (TestKeyUnavailable $exception) {
-            $outcome = [$exception->getMessage(), false];
+            $outcome = [$exception->getMessage(), false, 'key'];
         } catch (ApiRequestRefused|InvalidArgumentException) {
             $outcome = ['Yak could not send this request as written.', false];
         } catch (Throwable $exception) {
@@ -114,7 +114,7 @@ class SendApiRequestJob implements ShouldQueue
             if ($outcome instanceof ApiCallResult) {
                 $this->store($requests, $response, $outcome);
             } elseif ($outcome !== null) {
-                $requests->conclude($response, ApiResponseState::Sending, ApiResponseState::Failed, ['error' => $outcome[1] ? $requests->withMaybeDone($outcome[0], $response) : $outcome[0]]);
+                $requests->conclude($response, ApiResponseState::Sending, ApiResponseState::Failed, ['error' => $outcome[1] ? $requests->withMaybeDone($outcome[0], $response) : $outcome[0], 'error_kind' => $outcome[2] ?? null]);
             }
         } catch (Throwable $exception) {
             Log::warning('An API request answer could not be stored.', ['exception' => $exception::class, 'responseId' => $response->id]);
@@ -159,7 +159,7 @@ class SendApiRequestJob implements ShouldQueue
     }
 
     /**
-     * @return ApiCallResult|array{0: string, 1: bool}|null the answer, a sentence and whether the app may have acted, or null when the row ended meanwhile
+     * @return ApiCallResult|array{0: string, 1: bool, 2?: string}|null the answer, a sentence and whether the app may have acted, or null when the row ended meanwhile
      */
     private function send(ApiRequests $requests, Thread $thread, ThreadApiResponse $response, int $startedAt): ApiCallResult|array|null
     {
@@ -281,6 +281,7 @@ class SendApiRequestJob implements ShouldQueue
             'content_type' => $result->contentType === null ? null : mb_substr(mb_scrub($result->contentType), 0, 255),
             'duration_ms' => $result->durationMilliseconds,
             'error' => $error,
+            'error_kind' => $result->error === 'timeout' ? 'timeout' : null,
         ]);
     }
 

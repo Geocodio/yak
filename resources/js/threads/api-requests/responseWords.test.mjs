@@ -54,11 +54,11 @@ test('a status in words', () => {
 
 test('a key or timeout failure is told by its sentence, and a 403 names the key', async () => {
     const { isKeyFailure, isTimeout, keyWords, askWhyMessage } = await import('./responseWords.ts');
-    const failed = (error) => ({ state: 'failed', error, status: null, method: 'POST', path: '/v2/x', sentAt: '2026-03-02T09:31:00+00:00', createdAt: '2026-03-02T09:30:00+00:00' });
+    const failed = (error, errorKind = null) => ({ state: 'failed', error, errorKind, status: null, method: 'POST', path: '/v2/x', sentAt: '2026-03-02T09:31:00+00:00', createdAt: '2026-03-02T09:30:00+00:00' });
 
-    assert.equal(isTimeout(failed('No answer after 5 minutes. The app may still have done the work.')), true);
-    assert.equal(isTimeout(failed('Yak could not reach the app.')), false);
-    assert.equal(isKeyFailure(failed('The test key could not be made. The command exited with code 3.')), true);
+    assert.equal(isTimeout(failed('No answer after 5 minutes. The app may still have done the work.', 'timeout')), true);
+    assert.equal(isTimeout(failed('No answer after elsewhere', null)), false);
+    assert.equal(isKeyFailure(failed('The test key could not be made. The command exited with code 3.', 'key')), true);
     assert.equal(keyWords({ state: 'answered', status: 403, keyLabel: 'Lists key' }), 'The API answered 403 for the key Lists key.');
     assert.equal(keyWords({ state: 'answered', status: 403, keyLabel: null }), null);
     assert.equal(keyWords({ state: 'answered', status: 404, keyLabel: 'Lists key' }), null);

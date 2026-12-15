@@ -9,6 +9,17 @@ const bodyOf = (id: string) => `/threads/thread01/api-responses/${id}`;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
 
+/** The saved page describes a different API than the examples of these tests: its names are swapped for a made-up orders API. */
+const names: [string, string][] = [
+    ['/v2/geocode', '/v1/orders'], ['Geocoding key', 'Test key'], ['Lists key', 'Other key'], ['Keeps only accurate matches', 'Lists recent orders'], ['Refuses a value above 1', 'Refuses a bad status'],
+    ['min_accuracy', 'status'], ['1600 Pennsylvania Ave, Washington DC', '1 Main St'],
+];
+function useOrdersExample(yak: Yak): void {
+    for (const [path, answer] of Object.entries(yak.answers)) {
+        yak.answers[path] = JSON.parse(names.reduce((text, [from, to]) => text.replaceAll(from, to), JSON.stringify(answer)));
+    }
+}
+
 const requestOf = (yak: Yak, id: string): Json => (yak.answers[list].requests as Json[]).find((candidate) => candidate.id === id);
 
 /** Changes the newest response of a request; `older` keeps the saved answer as an earlier response that can still be opened. */
@@ -23,6 +34,7 @@ function change(yak: Yak, requestId: string, response: Json, older = true): void
 
 async function open(yak: Yak, page: Page, requestId = 'apireq01', prepare?: (yak: Yak) => void, props?: (props: Json) => void): Promise<void> {
     await yak.open('thread/api-requests', props, previewTab);
+    useOrdersExample(yak);
     prepare?.(yak);
     await page.getByTestId('preview-view-requests').click();
     await page.getByTestId(`api-request-item-${requestId}`).click();
@@ -91,12 +103,12 @@ test('the app answered 500 or higher: the response as usual, and Ask Yak why fil
 
     const before = yak.sent.length;
     await page.getByRole('button', { name: 'Ask Yak why' }).click();
-    await expect(composer(page)).toHaveValue(/GET \/v2\/geocode.*503/s);
+    await expect(composer(page)).toHaveValue(/GET \/v1\/orders.*503/s);
     expect(yak.sent.slice(before).filter((sent) => sent.method !== 'GET')).toEqual([]);
 });
 
 test('no answer on a GET: Send again comes first, then Ask Yak why', async ({ yak, page }) => {
-    await open(yak, page, 'apireq01', () => change(yak, 'apireq01', { state: 'failed', status: null, durationMs: null, hasBody: false, bodyBytes: 0, error: 'No answer after 5 minutes.', sentAt: '2026-03-02T09:50:00+00:00' }));
+    await open(yak, page, 'apireq01', () => change(yak, 'apireq01', { state: 'failed', status: null, durationMs: null, hasBody: false, bodyBytes: 0, error: 'No answer after 5 minutes.', errorKind: 'timeout', sentAt: '2026-03-02T09:50:00+00:00' }));
 
     await expect(page.getByText('No answer after 5 minutes.', { exact: true })).toBeVisible();
     await expect(buttonsOf(page, ['Send again', 'Ask Yak why'])).toHaveText(['Send again', 'Ask Yak why']);
@@ -109,20 +121,20 @@ test('no answer on a GET: Send again comes first, then Ask Yak why', async ({ ya
     yak.answer('POST', list, { status: 201, json: { ...requestOf(yak, 'apireq01').responses[0], id: 'apireq01again', state: 'sending', error: null } });
     await page.getByRole('button', { name: 'Send again' }).click();
     const sent = await yak.waitForSent('POST', list);
-    expect(sent.body).toMatchObject({ requestId: 'apireq01', method: 'GET', path: '/v2/geocode', keyLabel: 'Geocoding key' });
+    expect(sent.body).toMatchObject({ requestId: 'apireq01', method: 'GET', path: '/v1/orders', keyLabel: 'Test key' });
 });
 
 test('no answer on a changing request: Ask Yak why comes first, and the app may still have done the work', async ({ yak, page }) => {
-    await open(yak, page, 'apireq04', () => change(yak, 'apireq04', { state: 'failed', status: null, durationMs: null, hasBody: false, bodyBytes: 0, error: 'No answer after 5 minutes. The app may still have done the work.', sentAt: '2026-03-02T09:50:00+00:00' }));
+    await open(yak, page, 'apireq04', () => change(yak, 'apireq04', { state: 'failed', status: null, durationMs: null, hasBody: false, bodyBytes: 0, error: 'No answer after 5 minutes. The app may still have done the work.', errorKind: 'timeout', sentAt: '2026-03-02T09:50:00+00:00' }));
 
     await expect(page.getByText('No answer after 5 minutes. The app may still have done the work.', { exact: true })).toBeVisible();
     await expect(buttonsOf(page, ['Send again', 'Ask Yak why'])).toHaveText(['Ask Yak why', 'Send again']);
 });
 
 test('a 403 names the key that was used and offers no new key', async ({ yak, page }) => {
-    await open(yak, page, 'apireq01', () => change(yak, 'apireq01', { status: 403, durationMs: 40, keyLabel: 'Lists key' }), undefined);
+    await open(yak, page, 'apireq01', () => change(yak, 'apireq01', { status: 403, durationMs: 40, keyLabel: 'Other key' }), undefined);
     await expect(page.getByTestId('api-response-status')).toContainText('403');
-    await expect(page.getByTestId('api-key-used')).toHaveText('The API answered 403 for the key Lists key.');
+    await expect(page.getByTestId('api-key-used')).toHaveText('The API answered 403 for the key Other key.');
 
     await page.getByTestId('api-tab-headers').click();
     await expect(page.getByRole('button', { name: 'Make new keys' })).toHaveCount(0);
@@ -130,7 +142,7 @@ test('a 403 names the key that was used and offers no new key', async ({ yak, pa
 
 test('a key that could not be made says so and offers Ask Yak to fix it', async ({ yak, page }) => {
     const sentence = 'The test key could not be made. The command exited with code 3.';
-    await open(yak, page, 'apireq01', () => change(yak, 'apireq01', { state: 'failed', status: null, durationMs: null, hasBody: false, bodyBytes: 0, error: sentence }));
+    await open(yak, page, 'apireq01', () => change(yak, 'apireq01', { state: 'failed', status: null, durationMs: null, hasBody: false, bodyBytes: 0, error: sentence, errorKind: 'key' }));
 
     await expect(page.getByTestId('api-response').getByText(sentence, { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Ask Yak to fix it' }).click();
@@ -163,6 +175,42 @@ test('the sandbox was removed: the sentence and Restore preview, and the respons
     await expect(page.getByTestId('api-response-body')).toBeVisible();
 });
 
+test('the app failed to start: the existing card with its actions, and the responses can be read', async ({ yak, page }) => {
+    await open(yak, page, 'apireq01', undefined, (props) => {
+        inState('failing')(props);
+        props.thread.preview.port = 3000;
+        props.thread.preview.coldStartCommand = 'npm run dev';
+    });
+
+    await expect(page.getByTestId('preview-state-failing')).toContainText('The app did not answer on port 3000');
+    await expect(page.getByTestId('preview-retry')).toBeVisible();
+    await expect(page.getByTestId('preview-ask-claude')).toBeVisible();
+    await expect(page.getByTestId('preview-edit-manifest')).toBeVisible();
+    await expect(page.getByTestId('api-response-body')).toBeVisible();
+});
+
+test('the manifest is missing: the existing card with its action, and the responses can be read', async ({ yak, page }) => {
+    await open(yak, page, 'apireq01', undefined, inState('no_manifest'));
+
+    await expect(page.getByTestId('preview-state-no-manifest')).toContainText('Tell Yak how to run this app');
+    await expect(page.getByTestId('preview-ask-claude-add')).toBeVisible();
+    await expect(page.getByTestId('api-response-body')).toBeVisible();
+});
+
+test('the manifest is not valid: the existing card', async ({ yak, page }) => {
+    await open(yak, page, 'apireq01', undefined, inState('invalid_manifest'));
+
+    await expect(page.getByTestId('preview-state-invalid-manifest')).toContainText('The preview file is not valid');
+    await expect(page.getByTestId('api-response-body')).toBeVisible();
+});
+
+test('a waiting request follows the sandbox even when the page said it was ready', async ({ yak, page }) => {
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'starting_dev_server', steps: [], log: [], error: null, url: null } });
+    await open(yak, page, 'apireq01', () => change(yak, 'apireq01', { state: 'waiting', status: null, durationMs: null, hasBody: false, bodyBytes: 0, finishedAt: null, sentAt: null }));
+
+    await expect(page.getByTestId('preview-step').nth(1)).toHaveAttribute('data-status', 'active');
+});
+
 test('the thread is closed: the sentence, Start a new thread, and no send', async ({ yak, page }) => {
     await open(yak, page, 'apireq01', undefined, inState('closed'));
 
@@ -193,7 +241,7 @@ test('a cut body says how much is shown, and a body that is not text shows type 
 
 const author = { id: 1, name: 'Jane Cooper', firstName: 'Jane', initials: 'JC', avatarUrl: null, colour: 1 };
 const noteOnThirdRequest = {
-    id: 11, number: 1, state: 'ready', surface: 'api_response', anchor: { responseId: 'apireq03r', requestId: 'apireq03', threadId: 'thread02', requestName: 'Refuses a value above 1', method: 'GET', path: '/v2/geocode', status: 422 },
+    id: 11, number: 1, state: 'ready', surface: 'api_response', anchor: { responseId: 'apireq03r', requestId: 'apireq03', threadId: 'thread02', requestName: 'Refuses a bad status', method: 'GET', path: '/v1/orders', status: 422 },
     body: 'Look at the second take.', isMine: true, canEdit: true, author, sendKey: null, sentAt: null, answeredAt: null, outcome: null, outcomeSummary: null, createdAt: '2026-03-02T09:30:00+00:00',
 };
 
@@ -205,6 +253,7 @@ test('a request that something opens is not called deleted while the list of its
         const own = props.thread.preview.targets[0];
         props.thread.preview.targets.push({ ...structuredClone(own), threadId: 'thread02', title: 'Try a second take', kind: 'implement' });
     }, previewTab);
+    useOrdersExample(yak);
     for (const path of Object.keys(yak.answers).filter((key) => key.startsWith('/threads/thread01/api-'))) {
         yak.answers[path.replace('/threads/thread01/', '/threads/thread02/')] = structuredClone(yak.answers[path]);
     }
@@ -236,13 +285,13 @@ test('a result that the refresh brought before the send resolved is still announ
         const sent = { ...structuredClone(request.responses[0]), id: 'apireq01sent', status: 422, durationMs: 84, createdAt: '2026-03-02T10:00:00+00:00' };
         request.responses.unshift(sent);
         yak.answers[bodyOf('apireq01sent')] = { ...structuredClone(yak.answers[bodyOf('apireq01r')]), id: 'apireq01sent' };
-        yak.answers[`${list}/apireq01`] = { id: 'apireq01', response: { id: 'apireq01sent', method: 'GET', path: '/v2/geocode', parameters: [], headers: [], body: '', keyLabel: 'Geocoding key' } };
+        yak.answers[`${list}/apireq01`] = { id: 'apireq01', response: { id: 'apireq01sent', method: 'GET', path: '/v1/orders', parameters: [], headers: [], body: '', keyLabel: 'Test key' } };
         yak.append('api_requests.changed', {});
         await gate;
 
         return { status: 201, json: sent };
     });
-    await page.getByLabel('min_accuracy value', { exact: true }).fill('0.5');
+    await page.getByLabel('status value', { exact: true }).fill('0.5');
     await page.getByTestId('api-send').click();
     await expect(page.getByLabel('Response shown').locator('option')).toHaveCount(2);
     await expect(region).toHaveText('');
@@ -255,6 +304,7 @@ test.describe('on a phone', () => {
 
     test('one request at a time behind a menu, every control reachable, targets of 44 px, no sideways scroll', async ({ yak, page }) => {
         await yak.open('thread/api-requests', undefined, previewTab);
+        useOrdersExample(yak);
         await page.getByTestId('preview-view-requests').click();
         await expect(page.getByTestId('api-requests-view')).toBeVisible();
 
@@ -267,7 +317,7 @@ test.describe('on a phone', () => {
         await expectTouchTarget(page.getByTestId('api-request-list').getByRole('button'));
         await page.getByTestId('api-request-item-apireq01').click();
         await expect(page.getByTestId('api-request-list')).toBeHidden();
-        await expect(menu).toContainText('Keeps only accurate matches');
+        await expect(menu).toContainText('Lists recent orders');
 
         const view = page.getByTestId('api-requests-view');
         await expect(page.getByTestId('api-response-status')).toBeVisible();
