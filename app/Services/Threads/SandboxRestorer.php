@@ -117,12 +117,9 @@ class SandboxRestorer
         // The sandbox is new: when it cannot start (for example its shared credentials could not be removed),
         // it is destroyed and the step fails with that reason.
         try {
-            $hasData = $this->attachDataset($thread);
+            $this->attachDataset($thread);
             $this->sandboxes->start($thread);
-
-            if ($hasData) {
-                $this->datasetClones->settleStarted($thread, $thread->sandbox_container ?? 'yak-thread-' . $thread->id);
-            }
+            $this->datasetClones->settleStarted($thread, $thread->sandbox_container ?? 'yak-thread-' . $thread->id);
         } catch (Throwable $exception) {
             try {
                 $this->sandboxes->destroy($thread);
@@ -146,12 +143,13 @@ class SandboxRestorer
     }
 
     /** A missing or failed dataset clone never blocks the restore. A limited thread gets no dataset: it may hold private data. */
-    private function attachDataset(Thread $thread): bool
+    private function attachDataset(Thread $thread): void
     {
         $repository = Repository::where('slug', $thread->repo)->first();
 
-        return $repository !== null && ! $repository->is_workspace && ! $thread->hasPublicRepoLimits()
-            && $this->datasetClones->attach($thread, $repository, $thread->sandbox_container ?? 'yak-thread-' . $thread->id) !== null;
+        if ($repository !== null && ! $repository->is_workspace && ! $thread->hasPublicRepoLimits()) {
+            $this->datasetClones->attach($thread, $repository, $thread->sandbox_container ?? 'yak-thread-' . $thread->id);
+        }
     }
 
     private function checkoutBranch(ThreadRestoreStep $step, Thread $thread): bool

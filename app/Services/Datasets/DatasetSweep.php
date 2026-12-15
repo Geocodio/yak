@@ -8,7 +8,9 @@ use App\Models\DatasetVersion;
 use App\Models\Thread;
 use App\Services\DeploymentContainerManager;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
+use Throwable;
 
 /**
  * Self-heals dataset state after a crash: clones whose container is gone are
@@ -21,6 +23,7 @@ class DatasetSweep
     public function __construct(
         private readonly DatasetVolumes $volumes,
         private readonly DatasetVersions $versions,
+        private readonly DatasetClones $clones,
         private readonly ThreadSandbox $threads,
         private readonly DeploymentContainerManager $previews,
     ) {}
@@ -30,26 +33,22 @@ class DatasetSweep
     {
         $reclaimed = 0;
 
-        DatasetClone::whereNull('destroyed_at')->get()->each(function (DatasetClone $clone) use (&$reclaimed): void {
-            if ($this->containerExists($clone->container_name)) {
-                return;
-            }
-
-            $this->volumes->deleteVolume($clone->volume_name);
-            $clone->update(['destroyed_at' => now()]);
-            $this->versions->releaseClone($clone);
-            $reclaimed++;
-        });
-
         DatasetClone::whereNull('destroyed_at')->with('owner')->get()->each(function (DatasetClone $clone) use (&$reclaimed): void {
-            $owner = $clone->owner;
+            try {
+                $owner = $clone->owner;
 
-            $isReleased = $owner instanceof Thread ? $this->threads->releaseStaleData($owner) : $this->previews->releaseStaleData($owner);
-
-            if ($isReleased) {
-                $reclaimed++;
+                if ($owner === null || ! $this->containerExists($clone->container_name)) {
+                    $this->clones->releaseRow($clone);
+                    $reclaimed++;
+                } elseif ($owner instanceof Thread ? $this->threads->releaseStaleData($owner) : $this->previews->releaseStaleData($owner)) {
+                    $reclaimed++;
+                }
+            } catch (Throwable $failure) {
+                Log::warning('The dataset sweep could not release a copy; it goes on', ['clone' => $clone->id, 'error' => $this->volumes->scrub($failure->getMessage())]);
             }
         });
+
+        $reclaimed += $this->deleteLeftOverVolumes();
 
         DatasetVersion::where('status', DatasetVersionStatus::Ready)->with('dataset')->get()->each(function (DatasetVersion $version) use (&$reclaimed): void {
             if ($version->id === $version->dataset->current_version_id) {
@@ -64,6 +63,36 @@ class DatasetSweep
         });
 
         return $reclaimed;
+    }
+
+    /**
+     * Volumes with the exact name of an owner's clone, older than an hour, that no live row names. One that is
+     * in use stays. A list that cannot be read deletes nothing.
+     */
+    private function deleteLeftOverVolumes(): int
+    {
+        $volumes = $this->volumes->customVolumes();
+
+        if ($volumes === null) {
+            return 0;
+        }
+
+        $named = DatasetClone::whereNull('destroyed_at')->pluck('volume_name')->all();
+        $deleted = 0;
+
+        foreach ($volumes as $volume) {
+            if (! preg_match(DatasetClone::VOLUME_NAME_PATTERN, $volume['name']) || in_array($volume['name'], $named, true) || $volume['created_at']->isAfter(now()->subHour())) {
+                continue;
+            }
+
+            try {
+                $deleted += $this->volumes->deleteVolumeUnlessInUse($volume['name']) ? 1 : 0;
+            } catch (Throwable $failure) {
+                Log::warning('The dataset sweep could not delete a left-over volume', ['volume' => $volume['name'], 'error' => $this->volumes->scrub($failure->getMessage())]);
+            }
+        }
+
+        return $deleted;
     }
 
     private function containerExists(string $container): bool

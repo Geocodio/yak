@@ -91,12 +91,12 @@ it('removes the clone volume and leaves no row when the device add fails', funct
     expect(countRan('storage volume delete tank yak-clone-thread-' . $this->thread->id))->toBe(1);
 });
 
-it('returns the live row without a second clone', function () {
+it('keeps one row when a new container of the same thread gets its copy', function () {
     $first = $this->clones->attach($this->thread, $this->repository, 'c');
     $second = $this->clones->attach($this->thread, $this->repository, 'c');
 
     expect($second->id)->toBe($first->id)
-        ->and(countRan('storage volume copy'))->toBe(1);
+        ->and(countRan('storage volume copy'))->toBe(2);
 });
 
 it('destroys a clone once and tolerates repeats', function () {
@@ -105,7 +105,7 @@ it('destroys a clone once and tolerates repeats', function () {
     $this->clones->destroyFor($this->thread);
     $this->clones->destroyFor($this->thread);
 
-    expect(countRan('storage volume delete'))->toBe(1)
+    expect(countRan('storage volume delete'))->toBe(2)
         ->and(DatasetClone::first()->destroyed_at)->not->toBeNull();
 });
 
@@ -196,7 +196,7 @@ it('swaps an older copy for the current one: new clone first, then the disk, the
     expect($result)->toBe(DatasetRefresh::Replaced)
         ->and(ranCommands())->toBe([
             'incus info c',
-            "incus storage volume show tank yak-clone-thread-{$id}-next",
+            "incus storage volume delete tank yak-clone-thread-{$id}-next",
             "incus storage volume copy tank/yak-data-demo/v2 tank/yak-clone-thread-{$id}-next",
             'incus config device remove c data',
             "incus config device add c data disk pool=tank source=yak-clone-thread-{$id}-next path=/data",
@@ -300,7 +300,7 @@ it('keeps the old copy when its disk cannot be removed', function () {
 
     expect($this->clones->refresh($this->thread, $this->repository, 'c'))->toBe(DatasetRefresh::Kept)
         ->and(countRan('device add'))->toBe(0)
-        ->and(countRan('storage volume delete tank yak-clone-thread-' . $this->thread->id . '-next'))->toBe(1)
+        ->and(countRan('storage volume delete tank yak-clone-thread-' . $this->thread->id . '-next'))->toBe(2)
         ->and(DatasetClone::first()->dataset_version_id)->toBe($this->v1->id);
 });
 
@@ -314,24 +314,6 @@ it('leaves the sandbox with no data and a row that says so when the new disk can
         ->and($this->v1->fresh()->status)->toBe(DatasetVersionStatus::Retired);
 });
 
-it('clears a volume of the next name that an earlier run left, and its disk, before the new clone', function () {
-    $this->clones->attach($this->thread, $this->repository, 'c');
-    secondVersion();
-    fakeIncus(leftVolume: true);
-
-    $this->clones->refresh($this->thread, $this->repository, 'c');
-
-    $id = $this->thread->id;
-    expect(array_slice(ranCommands(), 0, 6))->toBe([
-        'incus info c',
-        "incus storage volume show tank yak-clone-thread-{$id}-next",
-        'incus config device remove c data',
-        "incus storage volume delete tank yak-clone-thread-{$id}-next",
-        "incus storage volume copy tank/yak-data-demo/v2 tank/yak-clone-thread-{$id}-next",
-        'incus config device remove c data',
-    ]);
-});
-
 it('gives no login data to a public repository or one of unknown visibility, whatever model the caller loaded', function (?GitHubVisibility $visibility) {
     $this->dataset->update(['secret_names' => ['DATA_TOKEN']]);
     $this->repository->update(['github_visibility' => GitHubVisibility::Private]);
@@ -343,7 +325,7 @@ it('gives no login data to a public repository or one of unknown visibility, wha
 
     fakeIncus();
     expect($this->clones->refresh($this->thread, $loaded, 'c'))->toBe(DatasetRefresh::None)
-        ->and(ranCommands())->toBe([])
+        ->and(ranCommands())->toBe(['incus info c', 'incus config device remove c data'])
         ->and(DatasetClone::count())->toBe(0);
 })->with([null, GitHubVisibility::Public]);
 
@@ -375,6 +357,7 @@ it('takes a login copy away at the next refresh when the repository became publi
             'incus info c',
             'incus config device remove c data',
             'incus storage volume delete tank yak-clone-thread-' . $this->thread->id,
+            'incus storage volume delete tank yak-clone-thread-' . $this->thread->id . '-next',
         ])
         ->and(DatasetClone::first()->destroyed_at)->not->toBeNull();
 });
@@ -431,6 +414,7 @@ it('gives a copied sub-thread its own clone of the parent snapshot after the par
 
     expect(ranCommands())->toBe([
         'incus config device remove yak-thread-child data',
+        "incus storage volume delete tank yak-clone-thread-{$child->id}",
         "incus storage volume copy tank/yak-data-demo/v1 tank/yak-clone-thread-{$child->id}",
         "incus config device add yak-thread-child data disk pool=tank source=yak-clone-thread-{$child->id} path=/data",
     ])
@@ -466,16 +450,6 @@ it('gives a sub-thread no data when the parent has none, but still removes the d
     expect(ranCommands())->toBe(['incus config device remove yak-thread-child data']);
 });
 
-it('runs no command for a sub-thread of a repository without data', function () {
-    $other = Repository::factory()->create(['slug' => 'other']);
-    $parent = Thread::factory()->create(['repo' => 'other']);
-    fakeIncus();
-
-    $this->clones->giveOwnCopy($parent, Thread::factory()->create(['repo' => 'other']), 'c');
-
-    Process::assertNothingRan();
-});
-
 it('makes the sandbox user own the mount folder only, and writes an escaped pattern once', function () {
     $this->dataset->update(['mount_path' => '/workspace/data [v1]*/']);
     $this->clones->attach($this->thread, $this->repository, 'c');
@@ -509,4 +483,206 @@ it('never fails the start when settling the copy fails', function () {
     $this->clones->settleStarted($this->thread, 'c');
 
     expect(countRan('incus exec'))->toBe(1);
+});
+
+it('withholds data that was ever fetched with a login from a public repository, though the config has no login now', function () {
+    $this->dataset->update(['secret_names' => [], 'used_login_at' => now()]);
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+    Process::fake();
+
+    expect($this->clones->attach($this->thread, $this->repository, 'c'))->toBeNull();
+
+    $this->repository->update(['github_visibility' => GitHubVisibility::Private]);
+    expect($this->clones->attach($this->thread, $this->repository, 'c'))->not->toBeNull();
+});
+
+it('keeps a withheld copy on a running or frozen container and fails the start when the status is unknown', function (?string $status, bool $fails) {
+    $this->dataset->update(['secret_names' => ['DATA_TOKEN']]);
+    $this->repository->update(['github_visibility' => GitHubVisibility::Private]);
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'c');
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+    $incus = simulateIncus(['yak-clone-thread-' . $this->thread->id], 'yak-clone-thread-' . $this->thread->id, $status ?? 'ERROR');
+
+    $run = fn () => $this->clones->refresh($this->thread, $this->repository, 'c');
+
+    $fails ? expect($run)->toThrow(DatasetCommandFailed::class) : expect($run())->toBe(DatasetRefresh::Kept);
+    expect(DatasetClone::first()->destroyed_at)->toBeNull()
+        ->and($incus->disk)->not->toBeNull();
+})->with([['RUNNING', false], ['FROZEN', false], [null, true], ['ERROR', true]]);
+
+it('takes a stray data disk off a stopped container that has no live row, also when the data is withheld or has no version', function (string $case) {
+    if ($case === 'withheld') {
+        $this->dataset->update(['secret_names' => ['DATA_TOKEN']]);
+        $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+    } else {
+        $this->dataset->update(['current_version_id' => null]);
+    }
+    $incus = simulateIncus(['yak-clone-thread-' . $this->thread->id], 'yak-clone-thread-' . $this->thread->id);
+
+    $this->clones->refresh($this->thread, $this->repository, 'c');
+
+    expect($incus->disk)->toBeNull();
+})->with(['withheld', 'no version']);
+
+it('leaves a container that runs and has no live row alone', function () {
+    $incus = simulateIncus(disk: 'x', status: 'RUNNING');
+
+    $this->clones->refresh($this->thread, $this->repository, 'c');
+
+    expect($incus->disk)->toBe('x');
+});
+
+it('deletes the volume of the next name first and keeps the old copy when the clone then fails', function () {
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'c');
+    secondVersion();
+    $id = $this->thread->id;
+    $incus = simulateIncus(["yak-clone-thread-{$id}", "yak-clone-thread-{$id}-next"], "yak-clone-thread-{$id}");
+    $incus->failFrom = 4;
+
+    $this->clones->refresh($this->thread, $this->repository, 'c');
+
+    expect($incus->commands[1])->toBe("incus storage volume delete tank yak-clone-thread-{$id}-next")
+        ->and(DatasetClone::first()->destroyed_at)->toBeNull()
+        ->and($incus->disk)->toBe("yak-clone-thread-{$id}");
+});
+
+it('detaches only when the left-over next volume is in use, and then the row says there is no disk', function () {
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'c');
+    secondVersion();
+    $id = $this->thread->id;
+    $incus = simulateIncus(["yak-clone-thread-{$id}", "yak-clone-thread-{$id}-next"], "yak-clone-thread-{$id}-next");
+    $incus->failFrom = 6;
+
+    $this->clones->refresh($this->thread, $this->repository, 'c');
+
+    expect($incus->disk)->toBeNull()
+        ->and(DatasetClone::first()->destroyed_at)->not->toBeNull();
+});
+
+it('walks every failure point of a swap and the next start puts the row and the disk right', function (int $failFrom) {
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'c');
+    $v2 = secondVersion();
+    $id = $this->thread->id;
+    $incus = simulateIncus(["yak-clone-thread-{$id}"], "yak-clone-thread-{$id}");
+    $incus->failFrom = $failFrom;
+
+    $this->clones->refresh($this->thread, $this->repository, 'c');
+    $incus->failFrom = null;
+    $this->clones->refresh($this->thread, $this->repository, 'c');
+
+    $row = DatasetClone::first();
+    expect($row->destroyed_at)->toBeNull()
+        ->and($row->dataset_version_id)->toBe($v2->id)
+        ->and($incus->disk)->toBe($row->volume_name)
+        ->and($incus->volumes)->toHaveKey($row->volume_name)
+        // The only thing that can be left is the old volume, which no row names; the sweep deletes it.
+        ->and(count($incus->volumes))->toBeLessThanOrEqual(2);
+})->with([2, 3, 4, 5, 6, 7, 8, 9]);
+
+it('deletes both volume names when a copy goes', function () {
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'c');
+    $id = $this->thread->id;
+
+    $this->clones->destroyFor($this->thread);
+
+    expect(countRan("storage volume delete tank yak-clone-thread-{$id}-next"))->toBe(1)
+        ->and(countRan("storage volume delete tank yak-clone-thread-{$id}"))->toBe(2);
+});
+
+it('clears the old volumes and gives a new copy when attach finds a live row on a new container', function () {
+    simulateIncus();
+    $first = $this->clones->attach($this->thread, $this->repository, 'c');
+    $incus = simulateIncus(['yak-clone-thread-' . $this->thread->id]);
+
+    $second = $this->clones->attach($this->thread, $this->repository, 'c2');
+
+    expect($second->id)->toBe($first->id)
+        ->and($second->container_name)->toBe('c2')
+        ->and($incus->disk)->toBe('yak-clone-thread-' . $this->thread->id)
+        ->and(countRan('volume copy'))->toBe(1);
+});
+
+it('clears a left-over volume of a sub-thread before it clones, and starts without data when that fails', function () {
+    $this->clones->attach($this->thread, $this->repository, 'yak-thread-parent');
+    $child = Thread::factory()->create(['repo' => 'demo']);
+    $incus = simulateIncus(["yak-clone-thread-{$child->id}"], 'tank/parent-disk');
+
+    $this->clones->giveOwnCopy($this->thread, $child, 'yak-thread-child');
+
+    expect($incus->disk)->toBe("yak-clone-thread-{$child->id}")
+        ->and(DatasetClone::where('owner_id', $child->id)->exists())->toBeTrue();
+});
+
+it('detaches the copied disk of a sub-thread also when no dataset row exists', function () {
+    $other = Repository::factory()->create(['slug' => 'other']);
+    $parent = Thread::factory()->create(['repo' => 'other']);
+    $incus = simulateIncus(disk: 'parent-volume');
+
+    $this->clones->giveOwnCopy($parent, Thread::factory()->create(['repo' => 'other']), 'c');
+
+    expect($incus->disk)->toBeNull();
+});
+
+it('keeps giving the last data after the repository dropped its data block', function () {
+    $this->dataset->update(['enabled_at' => null, 'pause_reason' => 'The repository no longer declares this data.']);
+    simulateIncus();
+
+    expect($this->clones->refresh($this->thread, $this->repository, 'c'))->toBe(DatasetRefresh::Attached);
+});
+
+it('replaces a copy whose mount path is not the one of the dataset now, and settles with the path of the row', function () {
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'c');
+    expect(DatasetClone::first()->mount_path)->toBe('/data');
+    $this->dataset->update(['mount_path' => '/other']);
+    $incus = simulateIncus(['yak-clone-thread-' . $this->thread->id], 'yak-clone-thread-' . $this->thread->id);
+
+    expect($this->clones->refresh($this->thread, $this->repository, 'c'))->toBe(DatasetRefresh::Replaced)
+        ->and($incus->path)->toBe('/other')
+        ->and(DatasetClone::first()->mount_path)->toBe('/other');
+});
+
+it('treats a row without a mount path as the same path', function () {
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'c');
+    DatasetClone::query()->update(['mount_path' => null]);
+    $this->dataset->update(['mount_path' => '/other']);
+    simulateIncus();
+
+    expect($this->clones->refresh($this->thread, $this->repository, 'c'))->toBe(DatasetRefresh::Kept);
+});
+
+it('settles a copy after every start until it worked', function () {
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'c');
+    expect(DatasetClone::first()->settled_at)->toBeNull();
+    $incus = simulateIncus();
+    $incus->failFrom = 1;
+
+    $this->clones->settleStarted($this->thread, 'c');
+    expect(DatasetClone::first()->settled_at)->toBeNull();
+
+    $incus->failFrom = null;
+    $this->clones->settleStarted($this->thread, 'c');
+    expect(DatasetClone::first()->settled_at)->not->toBeNull();
+
+    $before = count($incus->commands);
+    $this->clones->settleStarted($this->thread, 'c');
+    expect(count($incus->commands))->toBe($before);
+});
+
+it('adds a newline before the pattern when the exclude file has no final newline', function () {
+    $this->dataset->update(['mount_path' => '/workspace/data']);
+    simulateIncus();
+    $this->clones->attach($this->thread, $this->repository, 'c');
+    $incus = simulateIncus();
+
+    $this->clones->settleStarted($this->thread, 'c');
+
+    expect(implode("\n", $incus->commands))->toContain('tail -c1');
 });

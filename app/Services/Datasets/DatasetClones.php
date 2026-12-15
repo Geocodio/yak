@@ -25,6 +25,10 @@ class DatasetClones
         private readonly DatasetVersions $versions,
     ) {}
 
+    /**
+     * For a NEW container (a restore or a new preview): it has no `data` disk. A live row of an earlier container
+     * is closed, its volumes are deleted, and the container gets a fresh clone.
+     */
     public function attach(Thread|BranchDeployment $owner, Repository $repository, string $container): ?DatasetClone
     {
         $dataset = Dataset::where('repository_id', $repository->id)->first();
@@ -36,7 +40,16 @@ class DatasetClones
         $existing = $this->rowFor($owner);
 
         if ($existing !== null && $existing->destroyed_at === null) {
-            return $existing;
+            try {
+                $existing->update(['destroyed_at' => now()]);
+                $this->deleteBothNames($owner);
+            } catch (Throwable $failure) {
+                $this->logFailure('Could not clear the old dataset copy; the sandbox starts without the dataset', $owner, $failure);
+
+                return null;
+            }
+
+            $this->versions->releaseVersion($existing->version);
         }
 
         return $this->giveCopy($owner, $dataset, $dataset->currentVersion()->firstOrFail(), $container, DatasetClone::volumeNameFor($owner));
@@ -45,14 +58,14 @@ class DatasetClones
     /**
      * Brings the data of a stopped sandbox up to date before its start: gives it a copy, swaps an older copy
      * for one of the current version, or takes a copy away that its repository may not hold. The caller holds
-     * the lock that nobody starts the sandbox with, and calls this only on a stopped container, which is
-     * checked again here before a disk changes. What is already right costs no Incus command. A failure is
-     * logged and the sandbox starts as it is, except that a copy which may not be held and cannot be removed
-     * throws: the start must fail then.
+     * the lock that nobody starts the sandbox with. The status is read here before a disk changes. A live
+     * current copy and a repository without data cost no Incus command. A failure is logged and the sandbox
+     * starts as it is, except that a copy which may not be held and cannot be removed throws: the start must
+     * fail then. With `$mayChangeData` false only that removal happens.
      *
      * @throws DatasetCommandFailed
      */
-    public function refresh(Thread|BranchDeployment $owner, Repository $repository, string $container): DatasetRefresh
+    public function refresh(Thread|BranchDeployment $owner, Repository $repository, string $container, bool $mayChangeData = true): DatasetRefresh
     {
         $dataset = Dataset::where('repository_id', $repository->id)->first();
         $row = $this->rowFor($owner);
@@ -64,20 +77,26 @@ class DatasetClones
 
         $isWithheld = $dataset->isWithheld();
 
-        if ($hasCopy && ! $isWithheld && ($dataset->current_version_id === null || $row->dataset_version_id === $dataset->current_version_id)) {
+        if ($hasCopy && ! $isWithheld && (! $mayChangeData || $this->copyIsCurrent($row, $dataset))) {
             return DatasetRefresh::Kept;
         }
 
-        if (! $hasCopy && ($isWithheld || $dataset->current_version_id === null)) {
+        if (! $isWithheld && ! $mayChangeData) {
             return DatasetRefresh::None;
         }
 
-        if ($this->volumes->instanceStatus($container) !== 'STOPPED') {
+        $status = $this->volumes->instanceStatus($container);
+
+        if ($isWithheld && ! in_array($status, ['STOPPED', 'RUNNING', 'FROZEN'], true)) {
+            throw DatasetCommandFailed::for('check container status', 0, "The state of {$container} is not known, so a copy that may not be held is not removed.");
+        }
+
+        if ($status !== 'STOPPED') {
             return $hasCopy ? DatasetRefresh::Kept : DatasetRefresh::None;
         }
 
         if ($isWithheld) {
-            $this->removeCopy($row);
+            $hasCopy ? $this->removeCopy($row) : $this->volumes->detach($container);
 
             return DatasetRefresh::None;
         }
@@ -87,12 +106,12 @@ class DatasetClones
         } catch (Throwable $failure) {
             $this->logFailure('Dataset refresh failed; the sandbox starts as it is', $owner, $failure);
 
-            return $hasCopy ? DatasetRefresh::Kept : DatasetRefresh::None;
+            return $this->hasLiveCopy($owner) ? DatasetRefresh::Kept : DatasetRefresh::None;
         }
     }
 
     /**
-     * Gives a copy that is older than the current data up, or one that may not be held. Only for a stopped container,
+     * Gives a copy up that is older than the current data, or one that may not be held. Only for a stopped container,
      * under the lock of its owner. False when nothing was to be done or the copy stays.
      */
     public function releaseStale(Thread|BranchDeployment $owner): bool
@@ -105,7 +124,7 @@ class DatasetClones
 
         $dataset = $row->version->dataset;
 
-        if (! $dataset->isWithheld() && ($dataset->current_version_id === null || $row->dataset_version_id === $dataset->current_version_id)) {
+        if (! $dataset->isWithheld() && $this->copyIsCurrent($row, $dataset)) {
             return false;
         }
 
@@ -124,6 +143,12 @@ class DatasetClones
         }
     }
 
+    /** Whether the container runs now. */
+    public function isRunning(string $container): bool
+    {
+        return $this->volumes->instanceStatus($container) === 'RUNNING';
+    }
+
     /**
      * A sub-thread copied from its parent carries the `data` disk of the parent's volume. The disk leaves the
      * child's container before its first start, and the child gets a clone of the version the parent holds. When
@@ -134,38 +159,36 @@ class DatasetClones
      */
     public function giveOwnCopy(Thread $parent, Thread $child, string $childContainer): void
     {
-        $repository = Repository::where('slug', $child->repo)->first();
-        $dataset = $repository === null ? null : Dataset::where('repository_id', $repository->id)->first();
-
-        // Without a dataset the parent never had a disk, so no Incus command runs.
-        if ($dataset === null) {
-            return;
-        }
-
         $this->volumes->detach($childContainer);
 
+        $repository = Repository::where('slug', $child->repo)->first();
+        $dataset = $repository === null ? null : Dataset::where('repository_id', $repository->id)->first();
         $source = $this->rowFor($parent);
 
-        if ($source === null || $source->destroyed_at !== null || ! $this->ownsDataset($child, $repository) || $dataset->isWithheld()) {
+        if ($dataset === null || $source === null || $source->destroyed_at !== null || ! $this->ownsDataset($child, $repository) || $dataset->isWithheld()) {
             return;
         }
 
-        $this->giveCopy($child, $dataset, $source->version, $childContainer, DatasetClone::volumeNameFor($child));
+        $volume = DatasetClone::volumeNameFor($child);
+        $this->deleteVolumeQuietly($volume);
+
+        $this->giveCopy($child, $dataset, $source->version, $childContainer, $volume);
     }
 
     /**
-     * After the start of a sandbox that got a new copy: the sandbox user owns the mount folder (the folder only, never
-     * the files below), and a mount inside the workspace stays out of git. A failure is logged and never fails the start.
+     * After a start: the sandbox user owns the mount folder (the folder only, never the files below), and a mount
+     * inside the workspace stays out of git. Runs after every start until it worked once; a failure is logged and
+     * never fails the start.
      */
     public function settleStarted(Thread|BranchDeployment $owner, string $container): void
     {
         $row = $this->rowFor($owner);
 
-        if ($row === null || $row->destroyed_at !== null) {
+        if ($row === null || $row->destroyed_at !== null || $row->settled_at !== null) {
             return;
         }
 
-        $mountPath = rtrim($row->version->dataset->mount_path, '/');
+        $mountPath = rtrim($row->mount_path ?? $row->version->dataset->mount_path, '/');
 
         try {
             $this->volumes->claimMountForSandboxUser($container, $mountPath);
@@ -175,6 +198,8 @@ class DatasetClones
             if ($owner instanceof Thread && $mountPath !== $workspace && str_starts_with($mountPath, $workspace . '/')) {
                 $this->volumes->excludeFromGit($container, $workspace, '/' . $this->escapePattern(substr($mountPath, strlen($workspace) + 1)));
             }
+
+            $row->update(['settled_at' => now()]);
         } catch (Throwable $failure) {
             $this->logFailure('Could not settle the data copy after the start', $owner, $failure);
         }
@@ -188,13 +213,21 @@ class DatasetClones
             return;
         }
 
+        $this->releaseRow($clone);
+    }
+
+    /** The container is gone or going: the device left with it. Both volume names of the owner are deleted. */
+    public function releaseRow(DatasetClone $clone): void
+    {
         try {
             $this->volumes->detach($clone->container_name);
         } catch (DatasetCommandFailed) {
             // The container is already gone, which removed the device with it.
         }
 
-        $this->volumes->deleteVolume($clone->volume_name);
+        $owner = $clone->owner;
+
+        $owner === null ? $this->volumes->deleteVolume($clone->volume_name) : $this->deleteBothNames($owner);
         $clone->update(['destroyed_at' => now()]);
         $this->versions->releaseClone($clone);
     }
@@ -209,10 +242,7 @@ class DatasetClones
             $this->volumes->clone($dataset->volume_name, $version->version, $cloneVolume);
             $this->volumes->attach($container, $cloneVolume, $dataset->mount_path);
 
-            return DatasetClone::updateOrCreate(
-                ['owner_type' => $owner->getMorphClass(), 'owner_id' => $owner->getKey()],
-                ['dataset_version_id' => $version->id, 'volume_name' => $cloneVolume, 'container_name' => $container, 'destroyed_at' => null],
-            );
+            return $this->record($owner, $dataset, $version, $cloneVolume, $container);
         } catch (Throwable $failure) {
             $this->logFailure('Dataset clone failed; the sandbox starts without the dataset', $owner, $failure);
             $this->deleteVolumeQuietly($cloneVolume);
@@ -221,38 +251,50 @@ class DatasetClones
         }
     }
 
+    /** The row names the disk that is attached now. A new copy has still to be settled after the start. */
+    private function record(Thread|BranchDeployment $owner, Dataset $dataset, DatasetVersion $version, string $volume, string $container): DatasetClone
+    {
+        return DatasetClone::updateOrCreate(
+            ['owner_type' => $owner->getMorphClass(), 'owner_id' => $owner->getKey()],
+            ['dataset_version_id' => $version->id, 'volume_name' => $volume, 'container_name' => $container, 'mount_path' => $dataset->mount_path, 'settled_at' => null, 'destroyed_at' => null],
+        );
+    }
+
     /**
-     * A sandbox without a live row. A kill in an earlier run can have left a disk or a volume behind, so both
-     * names of the owner's volume are cleared first. The row is written last.
+     * A sandbox without a live row. A kill in an earlier run can have left a disk or a volume behind, so the disk
+     * and both names of the owner's volume are cleared first. The row is written last.
      */
     private function attachFresh(Thread|BranchDeployment $owner, Dataset $dataset, string $container): DatasetRefresh
     {
-        $plain = DatasetClone::volumeNameFor($owner);
-
         $this->volumes->detach($container);
-        $this->volumes->deleteVolume($plain);
-        $this->volumes->deleteVolume($plain . '-next');
 
-        return $this->giveCopy($owner, $dataset, $dataset->currentVersion()->firstOrFail(), $container, $plain) === null ? DatasetRefresh::None : DatasetRefresh::Attached;
+        if (! $dataset->current_version_id) {
+            return DatasetRefresh::None;
+        }
+
+        $this->deleteBothNames($owner);
+
+        return $this->giveCopy($owner, $dataset, $dataset->currentVersion()->firstOrFail(), $container, DatasetClone::volumeNameFor($owner)) === null ? DatasetRefresh::None : DatasetRefresh::Attached;
     }
 
     /**
      * The new clone is made first, under the owner's other volume name. Then the disk is swapped, then the old volume
-     * is deleted. A kill or failure after any step leaves the row for the old copy, or for no copy, never for a disk
-     * that is not there: the row is written after the disk it names is attached, and a row for an old version
-     * is replaced again at the next start, whatever the container holds.
+     * is deleted. The row is written after the disk it names is attached, and every disk change comes before the row
+     * change that follows it, so a stop at any step leaves a row for the old copy that is replaced again at the next
+     * start, or a row that says there is no copy.
      */
     private function replace(Thread|BranchDeployment $owner, DatasetClone $row, Dataset $dataset, string $container): DatasetRefresh
     {
         $plain = DatasetClone::volumeNameFor($owner);
-        $next = $row->volume_name === $plain ? $plain . '-next' : $plain;
+        $next = $row->volume_name === $plain ? $plain . DatasetClone::NEXT_SUFFIX : $plain;
         $oldVolume = $row->volume_name;
         $oldVersion = $row->version;
         $newVersion = $dataset->currentVersion()->firstOrFail();
 
-        // A volume of that name is left from a run that was killed: it may still be attached.
-        if ($this->volumes->volumeExists($next)) {
+        // A volume of that name is left from a run that stopped. When it is in use it is the disk of this container.
+        if (! $this->volumes->deleteVolumeUnlessInUse($next)) {
             $this->volumes->detach($container);
+            $row->update(['destroyed_at' => now()]);
             $this->volumes->deleteVolume($next);
         }
 
@@ -277,32 +319,54 @@ class DatasetClones
             return DatasetRefresh::None;
         }
 
-        $row->update(['dataset_version_id' => $newVersion->id, 'volume_name' => $next, 'container_name' => $container, 'destroyed_at' => null]);
+        $this->record($owner, $dataset, $newVersion, $next, $container);
         $this->finishRelease($oldVolume, $oldVersion);
 
         return DatasetRefresh::Replaced;
     }
 
     /**
-     * Takes the disk away, then the row says so, then the volume goes and the snapshot too when no copy uses it.
+     * Takes the disk away, then the row says so, then the volumes go and the snapshot too when no copy uses it.
      * A disk that cannot be detached throws and the row stays.
      */
     private function removeCopy(DatasetClone $row): void
     {
         $this->volumes->detach($row->container_name);
         $row->update(['destroyed_at' => now()]);
-        $this->finishRelease($row->volume_name, $row->version);
+        $this->finishRelease($row->volume_name, $row->version, $row->owner);
     }
 
-    /** Best effort: the row is right already. An old snapshot is deleted by the next sweep when this fails. */
-    private function finishRelease(string $volume, DatasetVersion $version): void
+    /** Best effort: the row is right already. The sweep deletes what is left. */
+    private function finishRelease(string $volume, DatasetVersion $version, Thread|BranchDeployment|null $owner = null): void
     {
         try {
-            $this->volumes->deleteVolume($volume);
+            $owner === null ? $this->volumes->deleteVolume($volume) : $this->deleteBothNames($owner);
             $this->versions->releaseVersion($version);
         } catch (Throwable $failure) {
             Log::warning('Could not delete an old dataset copy; the sweep tries again', ['volume' => $volume, 'error' => $this->volumes->scrub($failure->getMessage())]);
         }
+    }
+
+    private function deleteBothNames(Thread|BranchDeployment $owner): void
+    {
+        $plain = DatasetClone::volumeNameFor($owner);
+
+        $this->volumes->deleteVolume($plain);
+        $this->volumes->deleteVolume($plain . DatasetClone::NEXT_SUFFIX);
+    }
+
+    /** The version is the current one (or the dataset has none yet) and the mount path is the one that was attached. */
+    private function copyIsCurrent(DatasetClone $row, Dataset $dataset): bool
+    {
+        return ($dataset->current_version_id === null || $row->dataset_version_id === $dataset->current_version_id)
+            && ($row->mount_path === null || $row->mount_path === $dataset->mount_path);
+    }
+
+    private function hasLiveCopy(Thread|BranchDeployment $owner): bool
+    {
+        $row = $this->rowFor($owner);
+
+        return $row !== null && $row->destroyed_at === null;
     }
 
     private function logFailure(string $message, Thread|BranchDeployment $owner, Throwable $failure): void

@@ -3,7 +3,6 @@
 namespace App\Services\Threads;
 
 use App\DataTransferObjects\SandboxWake;
-use App\Enums\DatasetRefresh;
 use App\Enums\EvictionReason;
 use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
@@ -34,7 +33,8 @@ class ThreadSandbox
 {
     private const TOUCH_THROTTLE_SECONDS = 30;
 
-    private const LOCK_SECONDS = 960;
+    /** Longer than the sum of the limits of the commands inside: the data step (about 450 s at most) and the start. */
+    private const LOCK_SECONDS = 1500;
 
     /** Seconds the sweep leaves a sandbox alone after its work could not be pushed. */
     private const PRESERVE_BACKOFF_SECONDS = 3600;
@@ -311,7 +311,7 @@ class ThreadSandbox
         $this->sandboxes->stop($thread, (int) config('yak.threads.stop_timeout_seconds'));
 
         try {
-            $refresh = $this->refreshData($thread);
+            $this->prepareData($thread, true);
         } catch (Throwable $exception) {
             $this->record($thread, ThreadSandboxState::Stopped);
 
@@ -320,7 +320,7 @@ class ThreadSandbox
 
         $this->sandboxes->setMemoryLimit($thread, $memoryLimit ?? (string) config('yak.sandbox.memory_limit', '8GB'));
         $this->sandboxes->start($thread);
-        $this->settleData($thread, $refresh);
+        $this->datasetClones->settleStarted($thread, $this->containerOf($thread));
         $this->record($thread, ThreadSandboxState::Running);
 
         $thread->forceFill(['runner_state' => RunnerState::None, 'needs_sandbox_restart' => false]);
@@ -465,9 +465,7 @@ class ThreadSandbox
     private function startStopped(Thread $thread): SandboxWake
     {
         return $this->inPlace($thread, function () use ($thread): SandboxWake {
-            $refresh = $this->refreshData($thread);
-            $this->sandboxes->start($thread);
-            $this->settleData($thread, $refresh);
+            $this->startContainer($thread, true);
             $this->record($thread, ThreadSandboxState::Running);
             $thread->update(['runner_state' => RunnerState::None]);
             $this->runColdStart($thread);
@@ -478,24 +476,25 @@ class ThreadSandbox
     }
 
     /**
-     * Gives the stopped sandbox the newest data before its start. The sandbox lock of the thread is held by every
-     * caller (wake and restart), so nobody starts the container between the status check and the disk change.
+     * Every start of a stopped sandbox comes through here, under the sandbox lock of the thread, so nobody starts the
+     * container between the status check and the disk change. A copy that the repository may not hold leaves first, and
+     * when it cannot leave the start fails. Newer data comes only when `$withNewerData` is set; a start that only saves
+     * work gives none.
      */
-    private function refreshData(Thread $thread): DatasetRefresh
+    private function startContainer(Thread $thread, bool $withNewerData): void
+    {
+        $this->prepareData($thread, $withNewerData);
+        $this->sandboxes->start($thread);
+        $this->datasetClones->settleStarted($thread, $this->containerOf($thread));
+    }
+
+    /** The data step of a start, before the container starts. */
+    private function prepareData(Thread $thread, bool $withNewerData): void
     {
         $repository = Repository::query()->where('slug', $thread->repo)->first();
 
-        if ($repository === null || $repository->is_workspace) {
-            return DatasetRefresh::None;
-        }
-
-        return $this->datasetClones->refresh($thread, $repository, $this->containerOf($thread));
-    }
-
-    private function settleData(Thread $thread, DatasetRefresh $refresh): void
-    {
-        if ($refresh->isChange()) {
-            $this->datasetClones->settleStarted($thread, $this->containerOf($thread));
+        if ($repository !== null && ! $repository->is_workspace) {
+            $this->datasetClones->refresh($thread, $repository, $this->containerOf($thread), $withNewerData);
         }
     }
 
@@ -648,7 +647,7 @@ class ThreadSandbox
             $this->sandboxes->resume($thread);
             $this->record($thread, ThreadSandboxState::Running);
         } elseif ($thread->sandbox_state === ThreadSandboxState::Stopped) {
-            $this->sandboxes->start($thread);
+            $this->startContainer($thread, false);
             $this->record($thread, ThreadSandboxState::Running);
         }
     }

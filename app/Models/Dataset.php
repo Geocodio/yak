@@ -42,6 +42,7 @@ use Illuminate\Support\Str;
  * @property int $failed_attempts
  * @property string|null $pause_reason
  * @property CarbonImmutable|null $admins_notified_at
+ * @property CarbonImmutable|null $used_login_at
  * @property-read Repository $repository
  */
 class Dataset extends Model
@@ -79,6 +80,7 @@ class Dataset extends Model
             'checked_at' => 'immutable_datetime',
             'next_check_at' => 'immutable_datetime',
             'admins_notified_at' => 'immutable_datetime',
+            'used_login_at' => 'immutable_datetime',
         ];
     }
 
@@ -115,14 +117,23 @@ class Dataset extends Model
     }
 
     /**
-     * Data that was downloaded with a login (a command's secrets, or the S3 store) never goes into the
-     * sandbox of a repository that is public now or whose visibility is unknown. `secret_names` holds
-     * what `DatasetConfig::loginNames()` listed. The visibility is read from the database now, not from a
-     * loaded model.
+     * Whether files in the volume came with a login: an update with a login started once (the mark stays, because
+     * the volume is reused), or the config has login names now. `$namesNow` replaces the stored names.
+     *
+     * @param  list<string>|null  $namesNow
+     */
+    public function hasHadLogin(?array $namesNow = null): bool
+    {
+        return $this->used_login_at !== null || ($namesNow ?? $this->secret_names ?? []) !== [];
+    }
+
+    /**
+     * Data with a login behind it never goes into the sandbox of a repository that is public now, whose
+     * visibility is unknown, or that is gone. The visibility is read from the database now.
      */
     public function isWithheld(): bool
     {
-        if (($this->secret_names ?? []) === []) {
+        if (! $this->hasHadLogin()) {
             return false;
         }
 

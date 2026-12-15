@@ -109,7 +109,7 @@ it('removes the clone when a thread sandbox is destroyed and revives it on resto
     app(ThreadSandbox::class)->destroy($thread);
 
     expect($first->fresh()->destroyed_at)->not->toBeNull()
-        ->and(datasetCommandCount("storage volume delete tank yak-clone-thread-{$thread->id}"))->toBe(1);
+        ->and(datasetCommandCount("storage volume delete tank yak-clone-thread-{$thread->id}"))->toBe(2);
 
     app(SandboxRestorer::class)->restore($thread->fresh());
 
@@ -137,7 +137,7 @@ it('attaches a clone to a preview and deletes it after the container', function 
 
     expect($containerDelete)->not->toBeFalse()
         ->and($volumeDelete)->toBeGreaterThan($containerDelete)
-        ->and(datasetCommandCount('storage volume delete'))->toBe(1);
+        ->and(datasetCommandCount('storage volume delete'))->toBe(2);
 });
 
 it('recreates a preview clone on the same row', function () {
@@ -211,6 +211,7 @@ it('wakes a thread that started without data with the data', function () {
 it('wakes a stopped thread with a current copy without any incus command', function () {
     withReadyDataset($this->repository);
     $thread = stoppedThreadWithCopy($this->repository);
+    DatasetClone::query()->update(['settled_at' => now()]);
     Process::swap(new ProcessFactory);
     Process::fake();
 
@@ -406,4 +407,118 @@ it('releases nothing from a sleeping preview while a start holds its container l
 
     expect(app(DeploymentContainerManager::class)->releaseStaleData($deployment))->toBeFalse()
         ->and(DatasetClone::first()->destroyed_at)->toBeNull();
+});
+
+it('never starts a preview without its container lock: it runs on when the container runs already', function () {
+    withReadyDataset($this->repository);
+    $deployment = previewWithOldCopy($this->repository, DeploymentStatus::Running);
+    config(['yak.deployments.container_lock_wait_seconds' => 1]);
+    Sleep::fake(syncWithCarbon: true);
+    fakePreviewIncus('RUNNING');
+    $lock = Cache::lock("deployment-container:{$deployment->id}", 60);
+    $lock->get();
+
+    app(DeploymentContainerManager::class)->start($deployment);
+
+    expect(datasetCommandCount('incus start'))->toBe(0)
+        ->and(datasetCommandCount('device'))->toBe(0);
+});
+
+it('throws, so the job can try again, when the lock is held and the container does not run', function () {
+    withReadyDataset($this->repository);
+    $deployment = previewWithOldCopy($this->repository, DeploymentStatus::Starting);
+    config(['yak.deployments.container_lock_wait_seconds' => 1]);
+    Sleep::fake(syncWithCarbon: true);
+    fakePreviewIncus('STOPPED');
+    Cache::lock("deployment-container:{$deployment->id}", 60)->get();
+
+    expect(fn () => app(DeploymentContainerManager::class)->start($deployment))->toThrow(RuntimeException::class);
+    expect(datasetCommandCount('incus start'))->toBe(0);
+});
+
+it('settles the folder of a new preview copy at its first start', function () {
+    withReadyDataset($this->repository);
+    $deployment = BranchDeployment::factory()->create(['repository_id' => $this->repository->id, 'container_name' => 'deploy-9', 'status' => DeploymentStatus::Starting]);
+    Process::fake();
+    app(DeploymentContainerManager::class)->createFromTemplate($deployment);
+    $resolver = Mockery::mock(PreviewManifestResolver::class);
+    $resolver->shouldReceive('manifestFor')->andReturn([]);
+    app()->instance(PreviewManifestResolver::class, $resolver);
+    Http::fake(['*' => Http::response('ok')]);
+    fakePreviewIncus('STOPPED');
+
+    app(DeploymentContainerManager::class)->start($deployment);
+
+    expect(datasetCommandCount('stat -c %U'))->toBe(1)
+        ->and(DatasetClone::first()->settled_at)->not->toBeNull();
+});
+
+it('takes a withheld copy off before a start that only saves work, and gives no newer data there', function () {
+    $directory = sys_get_temp_dir() . '/yak-dataset-' . uniqid();
+    mkdir($directory, 0777, true);
+    $git = LocalGitSandboxManager::withRepository($directory);
+    app()->instance(SandboxManager::class, $git);
+    $dataset = withReadyDataset($this->repository);
+    $thread = Thread::factory()->create(['repo' => 'acme/app', 'sandbox_container' => 'yak-thread-77', 'sandbox_state' => ThreadSandboxState::Stopped, 'runner_state' => RunnerState::None, 'branch' => $git->branch]);
+    simulateIncus();
+    app(DatasetClones::class)->attach($thread, $this->repository, 'yak-thread-77');
+    publishNewVersion($dataset);
+    $dataset->update(['secret_names' => ['DATA_TOKEN']]);
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+    $incus = simulateIncus(['yak-clone-thread-' . $thread->id], 'yak-clone-thread-' . $thread->id);
+    $incus->failFrom = 2;
+
+    expect(fn () => app(ThreadSandbox::class)->destroy($thread))->toThrow(DatasetCommandFailed::class);
+    expect(array_column($git->calls, 'operation'))->not->toContain('start')
+        ->and(DatasetClone::first()->destroyed_at)->toBeNull();
+
+    $incus->failFrom = null;
+    app(ThreadSandbox::class)->destroy($thread->fresh());
+
+    expect(datasetCommandCount('volume copy'))->toBe(0);
+    File::deleteDirectory($directory);
+});
+
+it('sweeps a copy whose owner is gone and goes on with the rest when one copy fails', function () {
+    $dataset = withReadyDataset($this->repository);
+    $v1 = DatasetVersion::first();
+    $gone = DatasetClone::factory()->create(['dataset_version_id' => $v1->id, 'owner_id' => 9001, 'volume_name' => 'yak-clone-thread-9001', 'container_name' => 'gone']);
+    $thread = stoppedThreadWithCopy($this->repository);
+    publishNewVersion($dataset);
+    $incus = simulateIncus(['yak-clone-thread-9001', 'yak-clone-thread-' . $thread->id]);
+    $incus->failFrom = null;
+    Process::swap(new ProcessFactory);
+    Process::fake(fn ($process) => match (true) {
+        str_contains(implode(' ', (array) $process->command), 'info gone') => Process::result(exitCode: 1),
+        str_contains(implode(' ', (array) $process->command), 'yak-clone-thread-9001') => Process::result(errorOutput: 'busy', exitCode: 1),
+        str_starts_with(implode(' ', (array) $process->command), 'incus info') => Process::result("Status: STOPPED\n"),
+        str_contains(implode(' ', (array) $process->command), 'volume list') => Process::result('[]'),
+        default => Process::result(),
+    });
+
+    app(DatasetSweep::class)->run();
+
+    expect(DatasetClone::where('owner_id', $thread->id)->first()->destroyed_at)->not->toBeNull();
+});
+
+it('deletes only left-over clone volumes that are old, matched by name, named by no live row and not in use', function () {
+    withReadyDataset($this->repository);
+    $thread = stoppedThreadWithCopy($this->repository);
+    $live = 'yak-clone-thread-' . $thread->id;
+    $incus = simulateIncus([$live, 'yak-clone-thread-501', 'yak-clone-thread-502-next', 'yak-clone-preview-503', 'yak-clone-thread-504', 'yak-clone-thread-505x', 'yak-clone-thread-7777', 'yak-data-acme-app', 'yak-clone-thread-506'], 'yak-clone-thread-506');
+    $incus->volumes['yak-clone-thread-504'] = now()->subMinutes(10)->toIso8601ZuluString();
+
+    app(DatasetSweep::class)->run();
+
+    expect(array_keys($incus->volumes))->toEqualCanonicalizing([$live, 'yak-clone-thread-504', 'yak-clone-thread-505x', 'yak-data-acme-app', 'yak-clone-thread-506']);
+});
+
+it('deletes no left-over volume when the volume list cannot be read', function () {
+    withReadyDataset($this->repository);
+    $incus = simulateIncus(['yak-clone-thread-501']);
+    $incus->listFails = true;
+
+    app(DatasetSweep::class)->run();
+
+    expect($incus->volumes)->toHaveKey('yak-clone-thread-501');
 });

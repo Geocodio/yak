@@ -3,6 +3,7 @@
 namespace App\Services\Datasets;
 
 use App\Exceptions\DatasetCommandFailed;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Process;
@@ -13,9 +14,10 @@ use Illuminate\Support\Facades\Process;
  */
 class DatasetVolumes
 {
-    private const TIMEOUT = 120;
+    /** Metadata commands of Incus answer within seconds; the limits keep a data step inside the lock that guards it. */
+    private const TIMEOUT = 30;
 
-    private const CLONE_TIMEOUT = 300;
+    private const CLONE_TIMEOUT = 120;
 
     private const TIMED_OUT = 124;
 
@@ -104,7 +106,7 @@ class DatasetVolumes
      */
     public function excludeFromGit(string $container, string $workspace, string $pattern): void
     {
-        $script = '[ -d .git ] || exit 0; mkdir -p .git/info; grep -qxF -- "$1" .git/info/exclude 2>/dev/null || printf "%s\n" "$1" >> .git/info/exclude';
+        $script = '[ -d .git ] || exit 0; mkdir -p .git/info; f=.git/info/exclude; grep -qxF -- "$1" "$f" 2>/dev/null && exit 0; [ -n "$(tail -c1 "$f" 2>/dev/null)" ] && echo >> "$f"; printf "%s\\n" "$1" >> "$f"';
 
         $this->run('exclude data from git', ['incus', 'exec', $container, '--cwd', $workspace, '--env', 'HOME=/home/yak', '--', 'setpriv', '--reuid=1001', '--regid=1001', '--init-groups', '--', 'sh', '-c', $script, 'sh', $pattern]);
     }
@@ -147,6 +149,49 @@ class DatasetVolumes
     public function detach(string $container): void
     {
         $this->run('detach', ['incus', 'config', 'device', 'remove', $container, 'data'], tolerate: "doesn't exist");
+    }
+
+    /**
+     * Deletes the volume. False when Incus says it is in use; a volume that is not there counts as deleted.
+     */
+    public function deleteVolumeUnlessInUse(string $volume): bool
+    {
+        $result = $this->process(['incus', 'storage', 'volume', 'delete', $this->pool(), $volume]);
+
+        if ($result->successful() || str_contains($result->errorOutput(), 'not found')) {
+            return true;
+        }
+
+        if (str_contains($result->errorOutput(), 'still in use')) {
+            return false;
+        }
+
+        throw DatasetCommandFailed::for('delete volume', (int) $result->exitCode(), $this->scrub($result->errorOutput()));
+    }
+
+    /**
+     * Name and creation time of every custom volume of the pool, or null when the list cannot be read.
+     *
+     * @return list<array{name: string, created_at: CarbonImmutable}>|null
+     */
+    public function customVolumes(): ?array
+    {
+        $result = $this->process(['incus', 'storage', 'volume', 'list', $this->pool(), '--format', 'json']);
+        $rows = $result->successful() ? json_decode($result->output(), true) : null;
+
+        if (! is_array($rows)) {
+            return null;
+        }
+
+        $volumes = [];
+
+        foreach ($rows as $row) {
+            if (is_array($row) && ($row['type'] ?? null) === 'custom' && is_string($row['name'] ?? null) && is_string($row['created_at'] ?? null)) {
+                $volumes[] = ['name' => $row['name'], 'created_at' => CarbonImmutable::parse($row['created_at'])];
+            }
+        }
+
+        return $volumes;
     }
 
     public function volumeExists(string $volume): bool

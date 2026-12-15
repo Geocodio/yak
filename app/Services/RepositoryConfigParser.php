@@ -178,7 +178,7 @@ class RepositoryConfigParser
                 'co_owner_gate.mode' => ['sometimes', Rule::in(['off', 'enforce'])],
                 'data' => ['sometimes', 'array'],
                 'data.name' => ['required_with:data', 'string', 'max:40', 'regex:/^[A-Za-z0-9][A-Za-z0-9 _-]*$/D'],
-                'data.mount_path' => ['required_with:data', 'string', 'max:200', 'regex:#^/(?!.*\.\.)[A-Za-z0-9_./-]+$#D', 'not_in:/,/workspace,/results'],
+                'data.mount_path' => ['required_with:data', 'string', 'max:200', 'regex:#^/(?!.*\.\.)(?!.*//)(?!.*/\.(/|$))[A-Za-z0-9_./-]+$#D', 'not_in:/,/workspace,/results'],
                 'data.command' => ['exclude_without:data', 'required_without:data.prefix', 'prohibits:data.prefix,data.version_key', 'string', 'max:500'],
                 'data.prefix' => ['exclude_without:data', 'required_without:data.command', 'prohibits:data.version_file,data.secrets', 'string', 'max:500', 'regex:' . self::OBJECT_KEY],
                 'data.version_key' => ['required_with:data.prefix', 'string', 'max:500', 'regex:' . self::OBJECT_KEY],

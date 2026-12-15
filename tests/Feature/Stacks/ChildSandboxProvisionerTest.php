@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Process;
 use Tests\Support\FakeSessionFileSync;
 
 beforeEach(function () {
+    Process::fake();
     app()->instance(SessionFileSync::class, new FakeSessionFileSync);
     $this->sandbox = app(SandboxManager::class);
     expect($this->sandbox)->toBeInstanceOf(FakeSandboxManager::class);
@@ -140,7 +141,7 @@ it('takes the parent data disk off the copy before it starts and gives the child
     $operations = array_column(array_filter($this->sandbox->calls, fn (array $call): bool => $call['threadId'] === $this->child->id), 'operation');
 
     expect($commands[0])->toBe("incus config device remove yak-thread-{$this->child->id} data")
-        ->and($commands[1])->toContain("tank/yak-data-widgets/v1 tank/yak-clone-thread-{$this->child->id}")
+        ->and($commands[2])->toContain("tank/yak-data-widgets/v1 tank/yak-clone-thread-{$this->child->id}")
         ->and(DatasetClone::where('owner_id', $this->child->id)->where('owner_type', Thread::class)->exists())->toBeTrue()
         ->and($operations)->toContain('copyFrom')->toContain('start');
 });

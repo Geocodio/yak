@@ -819,3 +819,26 @@ it('starts the S3 form without a commit', function () {
     expect($this->dataset->updates()->sole()->commit_sha)->toBeNull()
         ->and($this->dataset->updates()->sole()->status)->toBe(DatasetUpdateStatus::Running);
 });
+
+it('marks the dataset as one that was fetched with a login before the login starts, and never clears it', function () {
+    expect($this->dataset->fresh()->used_login_at)->toBeNull();
+
+    ($this->advance)();
+
+    expect($this->dataset->fresh()->used_login_at)->not->toBeNull();
+
+    $this->dataset->update(['secret_names' => []]);
+    expect($this->dataset->fresh()->used_login_at)->not->toBeNull();
+});
+
+it('neither downloads nor publishes for a public repository whose volume once held login data', function () {
+    $this->dataset->update(['used_login_at' => now(), 'secret_names' => [], 'approved_secret_names' => []]);
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data\n  command: .yak/data.sh\n  size_gb: 900\n"]);
+
+    ($this->advance)();
+
+    expect($this->sandbox->calls)->toBe([])
+        ->and($this->dataset->updates()->count())->toBe(0)
+        ->and($this->dataset->fresh()->pause_reason)->toBe('A public repository cannot use a login for its data.');
+});

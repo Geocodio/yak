@@ -55,6 +55,20 @@ return new class extends Migration
             ]);
         }
 
+        // Every dataset that exists now was fetched from the store with a login, and files stay in the volume.
+        if (! Schema::hasColumn('datasets', 'used_login_at')) {
+            Schema::table('datasets', fn (Blueprint $table) => $table->timestamp('used_login_at')->nullable());
+            DB::table('datasets')->update(['used_login_at' => now()]);
+        }
+
+        if (! Schema::hasColumn('dataset_clones', 'settled_at')) {
+            Schema::table('dataset_clones', fn (Blueprint $table) => $table->timestamp('settled_at')->nullable());
+        }
+
+        if (! Schema::hasColumn('dataset_clones', 'mount_path')) {
+            Schema::table('dataset_clones', fn (Blueprint $table) => $table->string('mount_path', 200)->nullable());
+        }
+
         if (! Schema::hasColumn('dataset_versions', 'held_versions')) {
             Schema::table('dataset_versions', function (Blueprint $table): void {
                 $table->json('held_versions')->nullable();
@@ -91,6 +105,14 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('dataset_updates');
+
+        if (Schema::hasColumn('dataset_clones', 'settled_at')) {
+            Schema::table('dataset_clones', fn (Blueprint $table) => $table->dropColumn(['settled_at', 'mount_path']));
+        }
+
+        if (Schema::hasColumn('datasets', 'used_login_at')) {
+            Schema::table('datasets', fn (Blueprint $table) => $table->dropColumn('used_login_at'));
+        }
 
         if (Schema::hasColumn('dataset_versions', 'held_versions')) {
             Schema::table('dataset_versions', function (Blueprint $table): void {

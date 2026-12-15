@@ -4,13 +4,13 @@ namespace App\Services;
 
 use App\DataTransferObjects\PreviewManifest;
 use App\DataTransferObjects\TemplateSnapshotRef;
-use App\Enums\DatasetRefresh;
 use App\Enums\DeploymentStatus;
 use App\Exceptions\DeploymentStartTimeoutException;
 use App\Models\BranchDeployment;
 use App\Models\DeploymentLog;
 use App\Services\Datasets\DatasetClones;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
@@ -28,6 +28,9 @@ class DeploymentContainerManager
 
     /** Ceiling for `incus start` and for `incus delete`, which unwinds ZFS datasets. */
     private const LIFECYCLE_TIMEOUT = 300;
+
+    /** Holds a container's data step (about 450 s at most) and its start (300 s). */
+    private const LOCK_SECONDS = 900;
 
     /** Ceiling for cheap metadata reads and config pokes. */
     private const QUERY_TIMEOUT = 30;
@@ -114,33 +117,37 @@ class DeploymentContainerManager
 
         $this->removePrivateAccessOfPublicRepo($deployment);
 
-        // The container lock covers every start of a preview, so the data swap and the start cannot interleave.
-        $refresh = DatasetRefresh::None;
-        $lock = Cache::lock($this->containerLockName($deployment), self::LIFECYCLE_TIMEOUT + self::COPY_TIMEOUT);
+        // The container lock covers every start of a preview, so the data swap and the start cannot interleave. A start
+        // that cannot get it goes on only when the container runs already, otherwise the job tries again.
+        $lock = Cache::lock($this->containerLockName($deployment), self::LOCK_SECONDS);
+        $holdsLock = $this->holds($lock);
+        $result = null;
+
+        if (! $holdsLock && ! $this->datasetClones->isRunning($deployment->container_name)) {
+            throw new RuntimeException("Another change holds the container {$deployment->container_name}; try again.");
+        }
 
         try {
-            $lock->block(self::QUERY_TIMEOUT);
-            $refresh = $this->refreshData($deployment);
-            $result = Process::timeout(self::LIFECYCLE_TIMEOUT)->run("incus start {$deployment->container_name}");
-        } catch (LockTimeoutException) {
-            // Another start holds it and does the data work; this one only makes sure the container runs.
-            $result = Process::timeout(self::LIFECYCLE_TIMEOUT)->run("incus start {$deployment->container_name}");
+            if ($holdsLock) {
+                $this->datasetClones->refresh($deployment, $deployment->repository, $deployment->container_name);
+                $result = Process::timeout(self::LIFECYCLE_TIMEOUT)->run("incus start {$deployment->container_name}");
+            }
         } finally {
-            $lock->release();
+            if ($holdsLock) {
+                $lock->release();
+            }
         }
 
         // Idempotent: DeployBranchJob and WakeHibernatedDeploymentJob can
         // race in pathological scenarios (e.g. a wake dispatched before the
         // first deploy finishes). Treat "already running" as success.
-        if ($result->exitCode() !== 0
+        if ($result !== null && $result->exitCode() !== 0
             && ! str_contains(strtolower($result->errorOutput()), 'already running')
         ) {
             throw new RuntimeException("Failed to start container: {$result->errorOutput()}");
         }
 
-        if ($refresh->isChange()) {
-            $this->datasetClones->settleStarted($deployment, $deployment->container_name);
-        }
+        $this->datasetClones->settleStarted($deployment, $deployment->container_name);
 
         if ($manifest->coldStart !== '') {
             $this->exec($deployment, 'cold_start', $manifest->coldStart, $manifest->coldStartTimeoutSeconds);
@@ -162,10 +169,13 @@ class DeploymentContainerManager
         return $ip;
     }
 
-    /** Gives a stopped preview the newest data. Only called under the container lock. */
-    private function refreshData(BranchDeployment $deployment): DatasetRefresh
+    private function holds(Lock $lock): bool
     {
-        return $this->datasetClones->refresh($deployment, $deployment->repository, $deployment->container_name);
+        try {
+            return (bool) $lock->block((int) config('yak.deployments.container_lock_wait_seconds', 30));
+        } catch (LockTimeoutException) {
+            return false;
+        }
     }
 
     /**
@@ -174,7 +184,7 @@ class DeploymentContainerManager
      */
     public function releaseStaleData(BranchDeployment $deployment): bool
     {
-        $lock = Cache::lock($this->containerLockName($deployment), self::LIFECYCLE_TIMEOUT);
+        $lock = Cache::lock($this->containerLockName($deployment), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return false;

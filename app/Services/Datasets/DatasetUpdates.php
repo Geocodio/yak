@@ -207,7 +207,7 @@ class DatasetUpdates
             ! $dataset->isEnabled() => 'Updates were turned off.',
             $config === null => 'The repository no longer declares this data.',
             $dataset->needsApproval($config) => 'The data settings changed and need a new yes.',
-            $dataset->repository->isPublicOnGitHub() && $config->loginNames() !== [] => self::PUBLIC_LOGIN,
+            $dataset->hasHadLogin($config->loginNames()) && $dataset->repository->isPublicOnGitHub() => self::PUBLIC_LOGIN,
             default => null,
         };
     }
@@ -281,6 +281,10 @@ class DatasetUpdates
 
         if ($dataset->current_version_id === null) {
             $dataset->update(['status' => DatasetStatus::Fetching]);
+        }
+
+        if ($config->loginNames() !== [] && $dataset->used_login_at === null) {
+            $dataset->update(['used_login_at' => now()]);
         }
 
         $this->prune($dataset);
