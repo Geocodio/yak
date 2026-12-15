@@ -62,12 +62,27 @@ test('clicking Create Linear ticket posts to the create route', async ({ yak, pa
     await yak.waitForSent('POST', '/threads/thread01/linear-issues/create');
 });
 
-test('shows a link in progress', async ({ yak, page }) => {
+test('shows a link in progress for each ticket, and a failed one by name', async ({ yak, page }) => {
+    const run = (id: number, reference: string, status: 'pending' | 'failed') => ({ id, kind: `linear-issue.link:${reference}`, status, message: status === 'failed' ? 'Linear has no ticket for that reference.' : null, result: null, startedAt: new Date().toISOString(), finishedAt: null });
     await yak.open('thread/families/linear-tickets', (props) => {
-        props.actionRuns = { 'linear-issue.link': { id: 7, kind: 'linear-issue.link', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null } };
+        props.actionRuns = { 'linear-issue.link:ENG-201': run(7, 'ENG-201', 'pending'), 'linear-issue.link:ENG-202': run(8, 'ENG-202', 'pending'), 'linear-issue.link:ENG-203': run(9, 'ENG-203', 'failed') };
     });
     await page.getByTestId('thread-header-linear-tickets').click();
-    await expect(page.getByTestId('pending-action')).toContainText('Linking the ticket');
+    const popup = page.getByTestId('linear-tickets-popup');
+    await expect(popup.getByTestId('pending-action')).toHaveCount(2);
+    await expect(popup).toContainText('Linking ENG-201');
+    await expect(popup).toContainText('Linking ENG-202');
+    await expect(popup).toContainText('Could not link ENG-203');
+});
+
+test('the check card says a ticket could not be read when Linear gave no state', async ({ yak, page }) => {
+    await yak.open('thread/families/linear-check', (props) => {
+        props.linearIssueCheck!.stateName = null;
+    });
+    const card = page.getByTestId('linear-check-card');
+    await expect(card).toHaveText(/ENG-102 could not be read from Linear/);
+    await expect(card.getByRole('button', { name: 'Move to In Progress' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Leave it as it is' })).toBeVisible();
 });
 
 test('the check card answers', async ({ yak, page }) => {

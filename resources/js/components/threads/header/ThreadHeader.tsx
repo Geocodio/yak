@@ -84,6 +84,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const { thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions: threadActions, coOwner, stopped, familyPullRequests, familyLinearIssues, board, openQuestions, question } = page;
     const hasPendingLinearRun = Object.entries(useThreadRuns()).some(([kind, run]) => run.status === 'pending' && kind.startsWith('linear-issue.'));
     useLiveProps({ channel: null, props: ['actionRuns', 'familyLinearIssues', 'linearIssueCheck'], isWaiting: hasPendingLinearRun });
+    const hasLinearIssues = familyLinearIssues.issues.length > 0;
     const hasLinearTickets = familyLinearIssues.issues.length > 0 || familyLinearIssues.canEdit;
     const isPublicRepo = usePublicRepoLimits() !== undefined;
     const parent = breadcrumbParent(thread, stackParent);
@@ -283,6 +284,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                         </h1>
                         {/* The title keeps about 16rem: where the header is narrow the pill goes to the line below, a long one sooner. */}
                         <StatusPill status={pill} className={cn('max-sm:hidden', isLongPill ? 'lg:@max-[70rem]:hidden' : 'lg:@max-[50rem]:hidden')} />
+                        {hasLinearTickets && !hasLinearIssues && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} testId="thread-header-linear-tickets-phone" className="size-10 sm:hidden" />}
                         <StatusPill status={headerPill({ ...pillInput, isWaitingForRepository: !thread.hasRepository, pullRequest: hasPullRequestFamily ? null : pullRequest, failedStepLabel })} className="ml-auto sm:hidden" testId="thread-phone-pill" />
                         <span className="contents max-sm:hidden">
                             <VisibilityBadge thread={thread} />
@@ -371,7 +373,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             </div>
             {/* The header leaves room for the navigation button at its left; this button takes the whole width under it. */}
             {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} withoutPullRequest={withoutPullRequest} testId="thread-header-pull-requests-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
-            {hasLinearTickets && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} testId="thread-header-linear-tickets-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
+            {hasLinearTickets && hasLinearIssues && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} testId="thread-header-linear-tickets-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
             <ThreadLifecycleStrip threadId={thread.id} />
             <ConfirmDialog
                 open={confirming === 'close'}

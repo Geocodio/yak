@@ -17,6 +17,14 @@ class LinkThreadLinearIssueJob extends ThreadActionJob
 {
     public const KIND = 'linear-issue.link';
 
+    /**
+     * One run per ticket: picking a second ticket while the first is still linking starts its own run.
+     */
+    public static function kindFor(string $reference): string
+    {
+        return self::KIND . ':' . strtoupper(trim($reference));
+    }
+
     public function __construct(int $actionRunId, public readonly int $threadId, public readonly int $userId, public readonly string $reference)
     {
         parent::__construct($actionRunId);

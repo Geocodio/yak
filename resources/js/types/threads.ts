@@ -702,7 +702,7 @@ export type LinearIssueLink = {
 
 export type LinearIssueLinks = { canEdit: boolean; canCreate: boolean; issues: LinearIssueLink[] };
 
-export type LinearIssueCheck = { rowId: number; identifier: string; stateName: string; assigneeName: string | null };
+export type LinearIssueCheck = { rowId: number; identifier: string; stateName: string | null; assigneeName: string | null };
 
 export type LinearIssueSearchResult = Pick<LinearIssueLink, 'identifier' | 'title' | 'url' | 'stateName' | 'stateType'>;
 

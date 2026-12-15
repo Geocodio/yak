@@ -15,7 +15,8 @@ export function LinearIssueCheckCard({ threadId, check }: { threadId: string; ch
     return (
         <div className="space-y-3 rounded-card border border-hair bg-panel px-4 py-3.5 text-[13.5px] text-body" data-testid="linear-check-card">
             <p className="m-0">
-                <span className="font-mono text-[12.5px]">{check.identifier}</span> is {check.stateName} in Linear{check.assigneeName === null ? '' : ` and assigned to ${check.assigneeName}`}
+                <span className="font-mono text-[12.5px]">{check.identifier}</span>
+                {check.stateName === null ? ' could not be read from Linear' : ` is ${check.stateName} in Linear${check.assigneeName === null ? '' : ` and assigned to ${check.assigneeName}`}`}
             </p>
             {run?.status === 'failed' && <JobFailure title="Could not answer" message={run.message} />}
             {isPending && run !== undefined ? (

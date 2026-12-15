@@ -58,7 +58,7 @@ class ThreadLinearIssueController extends Controller
         $user = $request->user() ?? abort(401);
         $reference = trim((string) $request->validated('issue'));
 
-        ActionRuns::startAndDispatch($thread, LinkThreadLinearIssueJob::KIND, $user, fn (ActionRun $run) => LinkThreadLinearIssueJob::dispatch($run->id, $thread->id, $user->id, $reference));
+        ActionRuns::startAndDispatch($thread, LinkThreadLinearIssueJob::kindFor($reference), $user, fn (ActionRun $run) => LinkThreadLinearIssueJob::dispatch($run->id, $thread->id, $user->id, $reference));
 
         return back();
     }

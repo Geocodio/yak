@@ -18,7 +18,7 @@ use RuntimeException;
  * only; a stale row queues a refresh that Linear answers later.
  *
  * @phpstan-type LinearIssueLink array{rowId: int, identifier: string, title: string, url: string, stateName: ?string, stateType: ?string, assigneeName: ?string}
- * @phpstan-type LinearIssueCheck array{rowId: int, identifier: string, stateName: string, assigneeName: ?string}
+ * @phpstan-type LinearIssueCheck array{rowId: int, identifier: string, stateName: ?string, assigneeName: ?string}
  * @phpstan-type LinearIssueSearchResult array{identifier: string, title: string, url: string, stateName: ?string, stateType: ?string}
  */
 final class ThreadLinearIssuesData
@@ -63,7 +63,7 @@ final class ThreadLinearIssuesData
         return $row === null ? null : [
             'rowId' => $row->id,
             'identifier' => $row->identifier,
-            'stateName' => (string) $row->state_name,
+            'stateName' => filled($row->state_name) ? $row->state_name : null,
             'assigneeName' => $row->assignee_name,
         ];
     }

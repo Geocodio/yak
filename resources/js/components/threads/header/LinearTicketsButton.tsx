@@ -197,7 +197,7 @@ export function LinearTicketsButton({ data, threadId, className, testId = 'threa
     const [isOpen, setIsOpen] = useState(false);
     const [isLinkingAnother, setIsLinkingAnother] = useState(false);
     const runs = useThreadRuns();
-    const linkRun = runs[LINK_KIND];
+    const linkRuns = Object.entries(runs).filter(([kind, run]) => kind.startsWith(`${LINK_KIND}:`) && (run.status === 'pending' || run.status === 'failed'));
     const { issues, canEdit, canCreate } = data;
     const label = ticketCountLabel(issues.length);
     const [number, noun] = issues.length === 0 ? [null, label] : label.split(/ (?=tickets?$)/);
@@ -218,11 +218,12 @@ export function LinearTicketsButton({ data, threadId, className, testId = 'threa
         >
             <Popover.Trigger
                 aria-label={`${label}. Show the list`}
+                title={issues.length === 0 ? label : undefined}
                 data-testid={testId}
-                className={cn('inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body transition-colors duration-150 hover:bg-panel-2 motion-reduce:transition-none', className)}
+                className={cn('inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body transition-colors duration-150 hover:bg-panel-2 motion-reduce:transition-none', issues.length === 0 && '@max-[80rem]:w-8 @max-[80rem]:justify-center @max-[80rem]:gap-0 @max-[80rem]:px-0', className)}
             >
                 {issues.length === 0 ? <Plus size={13} aria-hidden data-testid="linear-plus-icon" /> : <SquareCheck size={13} aria-hidden />}
-                <span className="tnum whitespace-nowrap">
+                <span className={cn('tnum whitespace-nowrap', number === null && '@max-[80rem]:sr-only')}>
                     {number ?? noun}
                     {number !== null && noun !== undefined && <span className="sm:@max-[50rem]:hidden"> {noun}</span>}
                 </span>
@@ -233,7 +234,7 @@ export function LinearTicketsButton({ data, threadId, className, testId = 'threa
                         ))}
                     </span>
                 )}
-                <ChevronDown size={13} aria-hidden className="text-muted" />
+                <ChevronDown size={13} aria-hidden className={cn('text-muted', issues.length === 0 && '@max-[80rem]:hidden')} />
             </Popover.Trigger>
             <Popover.Portal>
                 <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50 outline-none">
@@ -246,16 +247,12 @@ export function LinearTicketsButton({ data, threadId, className, testId = 'threa
                                 ))}
                             </ul>
                         )}
-                        {linkRun?.status === 'pending' && (
-                            <div className="px-3.5 pb-2.5">
-                                <PendingAction run={linkRun} status="Linking the ticket" />
+                        {linkRuns.map(([kind, run]) => (
+                            <div key={kind} className={run.status === 'failed' ? 'px-1.5 pb-1.5' : 'px-3.5 pb-2.5'}>
+                                {run.status === 'pending' && <PendingAction run={run} status={`Linking ${kind.slice(LINK_KIND.length + 1)}`} />}
+                                {run.status === 'failed' && <JobFailure title={`Could not link ${kind.slice(LINK_KIND.length + 1)}`} message={run.message} />}
                             </div>
-                        )}
-                        {linkRun?.status === 'failed' && (
-                            <div className="px-1.5 pb-1.5">
-                                <JobFailure title="Could not link the ticket" message={linkRun.message} />
-                            </div>
-                        )}
+                        ))}
                         {isSearching && <SearchPanel threadId={threadId} linkedIdentifiers={issues.map((issue) => issue.identifier)} onPicked={() => setIsLinkingAnother(false)} />}
                         {canEdit && (!isSearching || canCreate) && (
                             <div className="flex flex-wrap items-center gap-2 border-t border-hair px-3.5 py-2.5">

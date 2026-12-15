@@ -64,8 +64,18 @@ it('queues linking and unlinking for people who can drive the thread', function 
 
     Queue::assertPushed(LinkThreadLinearIssueJob::class, 1);
     Queue::assertPushed(UnlinkThreadLinearIssueJob::class, fn ($job) => $job->rowId === $row->id);
-    expect(ActionRun::query()->where('kind', LinkThreadLinearIssueJob::KIND)->count())->toBe(1)
+    expect(ActionRun::query()->where('kind', LinkThreadLinearIssueJob::kindFor('ENG-7'))->count())->toBe(1)
         ->and($row->fresh())->not->toBeNull();
+});
+
+it('starts a run and a job for each ticket picked, even while the first is still linking', function (): void {
+    Queue::fake();
+
+    $this->actingAs($this->user)->post(route('threads.linear-issues.store', $this->thread), ['issue' => 'ENG-7'])->assertRedirect();
+    $this->actingAs($this->user)->post(route('threads.linear-issues.store', $this->thread), ['issue' => 'eng-8'])->assertRedirect();
+
+    Queue::assertPushed(LinkThreadLinearIssueJob::class, 2);
+    expect(ActionRun::query()->pluck('kind')->all())->toEqualCanonicalizing(['linear-issue.link:ENG-7', 'linear-issue.link:ENG-8']);
 });
 
 it('links the ticket and adds the thread link when the job runs', function (): void {
@@ -73,7 +83,7 @@ it('links the ticket and adds the thread link when the job runs', function (): v
     Http::fake(['api.linear.app/graphql' => fn (Request $request) => Http::response(str_contains($request['query'], 'attachmentCreate')
         ? ['data' => ['attachmentCreate' => ['success' => true, 'attachment' => ['id' => 'att-1']]]]
         : ['data' => ['issue' => linearNode('ENG-7', 'started')]])]);
-    $run = ActionRun::create(['subject_type' => $this->thread->getMorphClass(), 'subject_id' => $this->thread->id, 'kind' => LinkThreadLinearIssueJob::KIND, 'status' => 'pending', 'heartbeat_at' => now()]);
+    $run = ActionRun::create(['subject_type' => $this->thread->getMorphClass(), 'subject_id' => $this->thread->id, 'kind' => LinkThreadLinearIssueJob::kindFor('ENG-7'), 'status' => 'pending', 'heartbeat_at' => now()]);
 
     (new LinkThreadLinearIssueJob($run->id, $this->thread->id, $this->user->id, 'ENG-7'))->handle();
 
@@ -85,7 +95,7 @@ it('links the ticket and adds the thread link when the job runs', function (): v
 it('fails the run when Linear has no such ticket', function (): void {
     LinearOauthConnection::factory()->create();
     Http::fake(['api.linear.app/graphql' => Http::response(['data' => ['issue' => null]])]);
-    $run = ActionRun::create(['subject_type' => $this->thread->getMorphClass(), 'subject_id' => $this->thread->id, 'kind' => LinkThreadLinearIssueJob::KIND, 'status' => 'pending', 'heartbeat_at' => now()]);
+    $run = ActionRun::create(['subject_type' => $this->thread->getMorphClass(), 'subject_id' => $this->thread->id, 'kind' => LinkThreadLinearIssueJob::kindFor('ENG-7'), 'status' => 'pending', 'heartbeat_at' => now()]);
 
     (new LinkThreadLinearIssueJob($run->id, $this->thread->id, $this->user->id, 'ENG-404'))->handle();
 
@@ -95,7 +105,7 @@ it('fails the run when Linear has no such ticket', function (): void {
 it('fails the run with an unreachable message when Linear cannot be reached', function (): void {
     LinearOauthConnection::factory()->create();
     Http::fake(['api.linear.app/graphql' => Http::response('', 500)]);
-    $run = ActionRun::create(['subject_type' => $this->thread->getMorphClass(), 'subject_id' => $this->thread->id, 'kind' => LinkThreadLinearIssueJob::KIND, 'status' => 'pending', 'heartbeat_at' => now()]);
+    $run = ActionRun::create(['subject_type' => $this->thread->getMorphClass(), 'subject_id' => $this->thread->id, 'kind' => LinkThreadLinearIssueJob::kindFor('ENG-7'), 'status' => 'pending', 'heartbeat_at' => now()]);
 
     (new LinkThreadLinearIssueJob($run->id, $this->thread->id, $this->user->id, 'ENG-7'))->handle();
 
@@ -160,6 +170,14 @@ it('disables create without a Linear connection', function (): void {
     $this->actingAs($this->user)->post(route('threads.linear-issues.create', $this->thread))->assertSessionHas('error');
     $this->get(route('threads.show', $this->thread))->assertInertia(fn (AssertableInertia $page) => $page
         ->where('familyLinearIssues.canCreate', false)->where('familyLinearIssues.canEdit', true));
+});
+
+it('sends a null state name, not an empty one, when Linear gave none', function (): void {
+    Queue::fake();
+    LinearOauthConnection::factory()->create();
+    ThreadLinearIssue::factory()->create(['thread_id' => $this->thread->id, 'check_state' => 'asking', 'state_name' => null, 'state_type' => null, 'refreshed_at' => now()]);
+
+    $this->actingAs($this->user)->get(route('threads.show', $this->thread))->assertInertia(fn (AssertableInertia $page) => $page->where('linearIssueCheck.stateName', null));
 });
 
 it('answers the check and shows it on the page', function (): void {
