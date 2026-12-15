@@ -236,14 +236,21 @@ class ReconcilePullRequestStateCommand extends Command
                 continue;
             }
 
-            $facts->recordPullRequest($pr, Repository::githubNameFor($review->repo));
-            $outcome->record(
-                (string) $review->pr_url,
-                merged: (bool) ($pr['merged'] ?? ($pr['merged_at'] ?? null) !== null),
-                mergedAt: $pr['merged_at'] ?? null,
-                closedAt: $pr['closed_at'] ?? null,
-                via: 'reconcile',
-            );
+            try {
+                $facts->recordPullRequest($pr, Repository::githubNameFor($review->repo));
+                $outcome->record(
+                    (string) $review->pr_url,
+                    merged: (bool) ($pr['merged'] ?? ($pr['merged_at'] ?? null) !== null),
+                    mergedAt: $pr['merged_at'] ?? null,
+                    closedAt: $pr['closed_at'] ?? null,
+                    via: 'reconcile',
+                );
+            } catch (Throwable $e) {
+                $this->reportFailure($e, ['pr_url' => $review->pr_url]);
+
+                continue;
+            }
+
             $closed++;
         }
 
