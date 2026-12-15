@@ -431,9 +431,9 @@ test('a line between this thread and a sub-thread keeps its place among the even
 });
 
 test("Yak's own tools draw no step, and a connected service reads as words", () => {
-    const { items } = project(feedOf(assistant(1, 'm1', [use('a', 'mcp__yak__update_steps'), use('b', 'mcp__yak__read_thread'), use('c', 'mcp__linear__get_issue')])));
+    const { items } = project(feedOf(assistant(1, 'm1', [use('a', 'mcp__yak__update_steps'), use('b', 'mcp__yak__read_thread'), use('d', 'mcp__yak__send_api_request'), use('c', 'mcp__linear__get_issue')])));
 
-    assert.deepEqual(items.map((item) => item.steps.map((step) => step.label)), [['Read another thread', 'linear: get issue']]);
+    assert.deepEqual(items.map((item) => item.steps.map((step) => step.label)), [['Read another thread', 'Sent an API request', 'linear: get issue']]);
 });
 
 test('only the newest public_limit card is the latest, and a person, CI or stack prompt after it changes nothing', () => {

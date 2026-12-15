@@ -91,7 +91,7 @@ class ApiRequests
      *
      * @throws ApiRequestRefused
      */
-    public function sendForYak(Thread $thread, ApiRequestInput $input, string $name, int $expectedStatus, int $taskRunId, string $clientKey, ?string $app = null): ThreadApiResponse
+    public function sendForYak(Thread $thread, ApiRequestInput $input, string $name, int $expectedStatus, ?int $taskRunId, string $clientKey, ?string $app = null, bool $isKept = true): ThreadApiResponse
     {
         $app = $this->appNamed($thread, $app);
 
@@ -99,9 +99,9 @@ class ApiRequests
             'sent_by' => ApiRequestSender::Yak->value,
             'task_run_id' => $taskRunId,
             'expected_status' => $expectedStatus,
-        ], fn (): ThreadApiRequest => ThreadApiRequest::query()
-            ->where(['thread_id' => $thread->id, 'app' => $app, 'created_by' => ApiRequestSender::Yak->value, 'name' => $name])
-            ->first() ?? ThreadApiRequest::query()->create(['thread_id' => $thread->id, 'app' => $app, 'name' => mb_substr($name, 0, 200), 'created_by' => ApiRequestSender::Yak->value]), $app);
+        ], fn (): ThreadApiRequest => ($isKept ? ThreadApiRequest::query()
+            ->where(['thread_id' => $thread->id, 'app' => $app, 'created_by' => ApiRequestSender::Yak->value, 'name' => $name, 'is_kept' => true])
+            ->first() : null) ?? ThreadApiRequest::query()->create(['thread_id' => $thread->id, 'app' => $app, 'name' => mb_substr($name, 0, 200), 'created_by' => ApiRequestSender::Yak->value, 'is_kept' => $isKept]), $app);
     }
 
     /**
@@ -137,13 +137,28 @@ class ApiRequests
     /** Ends every row that still waits for the app or for a free place. */
     public function failWaiting(Thread $thread, string $sentence): void
     {
-        $count = ThreadApiResponse::query()
+        $waiting = ThreadApiResponse::query()
             ->where('thread_id', $thread->id)
-            ->whereIn('state', [ApiResponseState::Waiting->value, ApiResponseState::Queued->value])
-            ->update(['state' => ApiResponseState::Failed->value, 'error' => $sentence, 'finished_at' => now(), 'updated_at' => now()]);
+            ->whereIn('state', [ApiResponseState::Waiting->value, ApiResponseState::Queued->value]);
+        $yakIds = (clone $waiting)->where('sent_by', ApiRequestSender::Yak->value)->pluck('id');
+        $count = $waiting->update(['state' => ApiResponseState::Failed->value, 'error' => $sentence, 'finished_at' => now(), 'updated_at' => now()]);
+
+        foreach ($yakIds as $id) {
+            $this->answerClaude($id);
+        }
 
         if ($count > 0) {
             $this->publishQuietly($thread);
+        }
+    }
+
+    /** Claude's tool call waits for its row to end: the answer is sent once, and a failed send never fails the caller. */
+    private function answerClaude(int $responseId): void
+    {
+        try {
+            app(ApiToolAnswer::class)->send(ThreadApiResponse::query()->find($responseId));
+        } catch (Throwable $exception) {
+            Log::warning('The answer of an API request tool call could not be sent.', ['exception' => $exception::class]);
         }
     }
 
@@ -351,6 +366,10 @@ class ApiRequests
 
         if ($isConcluded && $trim) {
             ThreadApiRequest::query()->find($response->thread_api_request_id)?->trimResponses();
+        }
+
+        if ($isConcluded && $response->sent_by === ApiRequestSender::Yak) {
+            $this->answerClaude($response->id);
         }
 
         return $isConcluded;

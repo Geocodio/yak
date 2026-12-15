@@ -1,0 +1,214 @@
+<?php
+
+use App\DataTransferObjects\PreviewWakeOutcome;
+use App\DataTransferObjects\YakToolCall;
+use App\DataTransferObjects\YakToolResult;
+use App\Enums\ApiResponseState;
+use App\Enums\ThreadOwnerSide;
+use App\Enums\TurnState;
+use App\Http\Resources\ThreadApiRequestsData;
+use App\Jobs\Threads\ExpireApiRequestToolCallJob;
+use App\Jobs\Threads\SendApiRequestJob;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadApiRequest;
+use App\Models\ThreadApiResponse;
+use App\Services\Threads\Api\ApiRequests;
+use App\Services\Threads\Api\ApiRequestToolRouter;
+use App\Services\Threads\Api\ApiTestKey;
+use App\Services\Threads\Api\SandboxCurl;
+use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\YakToolAnswers;
+use App\Services\Threads\YakToolRouter;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+
+require_once __DIR__ . '/../../../Support/ThreadPreviewHelpers.php';
+require_once __DIR__ . '/../../../Support/ApiRequestHelpers.php';
+
+beforeEach(function (): void {
+    Queue::fake();
+    wakerAnswers(PreviewWakeOutcome::waking());
+    $this->thread = apiThread();
+    $this->run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => TurnState::Running, 'started_at' => now(), 'finished_at' => null]);
+});
+
+function toolInput(array $input = []): array
+{
+    return ['name' => 'Rejects a bad zip', 'expected_status' => 422, 'path' => '/v2/geocode', ...$input];
+}
+
+function routeApi(Thread $thread, array $input = [], ?string $callId = null): array
+{
+    $call = new YakToolCall($callId ?? (string) Str::uuid(), 'send_api_request', toolInput($input));
+    DB::table('thread_tool_calls')->insertOrIgnore(['thread_id' => $thread->id, 'call_id' => $call->callId, 'generation' => $thread->runner_generation, 'tool' => $call->tool, 'created_at' => now(), 'updated_at' => now()]);
+
+    return [app(ApiRequestToolRouter::class, ['inner' => app(YakToolRouter::class)])->handle($thread, $call), $call->callId];
+}
+
+function toolResults(Thread $thread): array
+{
+    return array_values(array_filter(app(BrokerStreams::class)->commands('threads:' . $thread->id), fn (array $command): bool => $command['type'] === 'tool_result'));
+}
+
+function finishRow(string $callId, array $attributes = []): ?ThreadApiResponse
+{
+    $response = ThreadApiResponse::query()->where('client_key', $callId)->firstOrFail();
+    app(ApiRequests::class)->conclude($response, $response->state, ApiResponseState::Answered, [
+        'status' => 422,
+        'response_headers' => json_encode([['name' => 'Content-Type', 'value' => 'application/json']]),
+        'response_body' => '{"error":"bad zip"}',
+        'body_bytes' => 19,
+        'content_type' => 'application/json',
+        ...$attributes,
+    ]);
+
+    return $response->fresh();
+}
+
+it('the router answers pending and the answer comes once, when the row ends', function () {
+    [$result, $callId] = routeApi($this->thread);
+
+    expect($result->isPending)->toBeTrue()
+        ->and(toolResults($this->thread))->toBe([]);
+    Queue::assertPushed(ExpireApiRequestToolCallJob::class, fn ($job) => $job->delay !== null);
+
+    $row = finishRow($callId);
+    app(ApiRequests::class)->conclude($row, ApiResponseState::Answered, ApiResponseState::Failed, ['error' => 'later']);
+
+    $answers = toolResults($this->thread);
+    expect($answers)->toHaveCount(1)
+        ->and($answers[0]['is_error'])->toBeFalse()
+        ->and($answers[0]['content'])->toContain('Status 422', 'Content-Type: application/json', '19 bytes', '{"error":"bad zip"}')
+        ->and($row->sent_by->value)->toBe('yak')
+        ->and($row->expected_status)->toBe(422)
+        ->and($row->task_run_id)->toBe($this->run->id);
+});
+
+it('answers a failed send as an error with the sentence', function () {
+    [, $callId] = routeApi($this->thread);
+    $row = ThreadApiResponse::query()->where('client_key', $callId)->first();
+
+    app(ApiRequests::class)->conclude($row, ApiResponseState::Waiting, ApiResponseState::Failed, ['error' => 'Yak could not reach the app.']);
+
+    expect(toolResults($this->thread)[0])->toMatchArray(['is_error' => true, 'content' => 'Yak could not reach the app.']);
+});
+
+it('answers a waiting row that the app never started', function () {
+    [, $callId] = routeApi($this->thread);
+
+    app(ApiRequests::class)->failWaiting($this->thread, 'The app did not start, so the request was not sent.');
+
+    expect(toolResults($this->thread)[0]['content'])->toBe('The app did not start, so the request was not sent.');
+});
+
+it('sends through the job and answers with the stored answer', function () {
+    [, $callId] = routeApi($this->thread);
+    $row = ThreadApiResponse::query()->where('client_key', $callId)->first();
+    $row->forceFill(['state' => ApiResponseState::Queued])->save();
+    $this->mock(SandboxCurl::class)->shouldReceive('send')->once()->andReturn(answered(['status' => 422, 'body' => '{"error":"bad zip"}', 'bodyBytes' => 19]));
+    $this->mock(ApiTestKey::class)->shouldReceive('value')->andReturn('secret-key-1234')->shouldReceive('allStored')->andReturn(['secret-key-1234']);
+
+    (new SendApiRequestJob($row->id))->handle(app(ApiRequests::class));
+
+    $answers = toolResults($this->thread);
+    expect($answers)->toHaveCount(1)->and($answers[0]['content'])->toContain('Status 422')->not->toContain('secret-key-1234');
+});
+
+it('keep false stores no row and shows nothing in the list', function () {
+    [, $callId] = routeApi($this->thread, ['keep' => false]);
+
+    expect(ThreadApiRequest::query()->where('is_kept', true)->count())->toBe(0);
+    expect(ThreadApiRequestsData::for($this->thread)['requests'])->toBe([]);
+
+    finishRow($callId);
+
+    expect(toolResults($this->thread))->toHaveCount(1)
+        ->and(ThreadApiRequest::count())->toBe(0)
+        ->and(ThreadApiResponse::count())->toBe(0);
+});
+
+it('the same name adds a response to the request of Yak and leaves a request of a person alone', function () {
+    ThreadApiRequest::factory()->create(['thread_id' => $this->thread->id, 'name' => 'Rejects a bad zip']);
+
+    routeApi($this->thread);
+    routeApi($this->thread);
+
+    $requests = ThreadApiRequest::query()->where('created_by', 'yak')->get();
+    expect(ThreadApiRequest::count())->toBe(2)
+        ->and($requests)->toHaveCount(1)
+        ->and($requests[0]->responses()->count())->toBe(2);
+});
+
+it('refuses the sixth kept request of a turn, counts a repeated name once and counts keep false never', function () {
+    foreach (range(1, 5) as $number) {
+        expect(routeApi($this->thread, ['name' => "Case {$number}"])[0]->isPending)->toBeTrue();
+    }
+
+    [$sixth] = routeApi($this->thread, ['name' => 'Case 6']);
+    expect($sixth->isError)->toBeTrue()->and($sixth->content)->toBe('Keep at most 5 requests per turn. Use keep: false to explore.');
+
+    expect(routeApi($this->thread, ['name' => 'Case 3'])[0]->isPending)->toBeTrue()
+        ->and(routeApi($this->thread, ['name' => 'Case 6', 'keep' => false])[0]->isPending)->toBeTrue();
+});
+
+it('refuses an unknown key label with the labels that exist and sends none for none', function () {
+    [$result] = routeApi($this->thread, ['key' => 'Admin']);
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('Admin', 'Main');
+
+    [, $withDefault] = routeApi($this->thread, ['name' => 'Default key']);
+    [, $withNone] = routeApi($this->thread, ['name' => 'No key', 'key' => 'none']);
+
+    expect(ThreadApiResponse::query()->where('client_key', $withDefault)->value('key_label'))->toBe('Main')
+        ->and(ThreadApiResponse::query()->where('client_key', $withNone)->value('key_label'))->toBeNull();
+});
+
+it('keeps the paths of shows, at most 3', function () {
+    [, $callId] = routeApi($this->thread, ['shows' => ['a', 'b.0.c']]);
+    expect(ThreadApiResponse::query()->where('client_key', $callId)->first()->shown_paths)->toBe(['a', 'b.0.c']);
+
+    expect(routeApi($this->thread, ['shows' => ['a', 'b', 'c', 'd']])[0]->isError)->toBeTrue();
+});
+
+it('the answer holds 32 KB of the body at most and no key', function () {
+    [, $callId] = routeApi($this->thread);
+
+    finishRow($callId, ['response_body' => str_repeat('é', 40000), 'body_bytes' => 80000]);
+
+    $content = toolResults($this->thread)[0]['content'];
+    expect(strlen($content))->toBeLessThan(33 * 1024 + 1000)->and($content)->toContain('80000 bytes')->and(mb_check_encoding($content, 'UTF-8'))->toBeTrue();
+});
+
+it('an app that is not ready waits and, past 100 seconds, answers to call again and cancels the row', function () {
+    [, $callId] = routeApi($this->thread);
+    $row = ThreadApiResponse::query()->where('client_key', $callId)->first();
+    expect($row->state)->toBe(ApiResponseState::Waiting);
+    Queue::assertPushed(ExpireApiRequestToolCallJob::class, fn ($job) => $job->delay->diffInSeconds(now(), true) >= 99 && $job->delay->diffInSeconds(now(), true) <= 100);
+
+    (new ExpireApiRequestToolCallJob($this->thread->id, $callId))->handle(app(YakToolAnswers::class), app(ApiRequests::class));
+
+    $answers = toolResults($this->thread);
+    expect($answers)->toHaveCount(1)
+        ->and($answers[0]['is_error'])->toBeTrue()
+        ->and($answers[0]['content'])->toContain('call send_api_request again')
+        ->and($row->fresh()->state)->toBe(ApiResponseState::Canceled);
+});
+
+it('a thread on a computer answers that the app runs there', function () {
+    $this->thread->forceFill(['owner_side' => ThreadOwnerSide::Device])->save();
+
+    [$result] = routeApi($this->thread);
+
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('runs on the computer of the person')
+        ->and(ThreadApiResponse::count())->toBe(0);
+});
+
+it('passes other tools to the router it wraps', function () {
+    $inner = Mockery::mock(YakToolRouter::class);
+    $inner->shouldReceive('handle')->once()->andReturn(new YakToolResult(false, 'inner'));
+
+    $result = (new ApiRequestToolRouter($inner))->handle($this->thread, new YakToolCall('x', 'list_threads', []));
+
+    expect($result->content)->toBe('inner');
+});

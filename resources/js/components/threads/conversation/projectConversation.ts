@@ -25,7 +25,7 @@ const toolVerbs: Record<string, [string, string, string]> = {
 const ownToolPrefix = 'mcp__yak__';
 
 /** Yak's own tools draw a card, a line or a row of the board instead of a step; only looking up other threads is a step. */
-const ownToolSteps: Record<string, string> = { find_threads: 'Looked for other threads', read_thread: 'Read another thread' };
+const ownToolSteps: Record<string, string> = { find_threads: 'Looked for other threads', read_thread: 'Read another thread', send_api_request: 'Sent an API request' };
 
 const isShownElsewhere = (name: string): boolean => name.startsWith(ownToolPrefix) && !(name.slice(ownToolPrefix.length) in ownToolSteps);
 
