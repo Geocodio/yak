@@ -12,6 +12,7 @@ import type { ApiExactRequest, ApiRequestItem, ApiResponseBody } from '@/types/a
 import { NEW_REQUEST, RequestList } from './RequestList';
 import { RequestEditor } from './RequestEditor';
 import { ResponseView } from './ResponseView';
+import { SendingState, ThreadNotice } from './SendingState';
 import { useApiRequests } from './useApiRequests';
 
 type Props = {
@@ -77,6 +78,8 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
     const lastExact = useRef<Record<string, ApiExactRequest>>({});
     const isInFlight = useRef(false);
     const sendKey = useRef<{ signature: string; key: string } | null>(null);
+    // Counts the sends that were marked as sent from this tab, so that the list is looked at again for a result that already arrived.
+    const [sentCount, setSentCount] = useState(0);
     const [announcement, setAnnouncement] = useState<{ id: string; text: string } | null>(null);
     const sentHere = useRef(new Set<string>());
     const bodies = useRef(new Map<string, Promise<ApiResponseBody>>());
@@ -104,7 +107,7 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
                 setAnnouncement({ id: response.id, text: response.state === 'answered' ? announce(response) : stateWords(response, request, { threadFingerprint: null, isTurnRunning: false }).text });
             }
         }
-    }, [requests]);
+    }, [requests, sentCount]);
 
     useEffect(() => writeDrafts(targetThreadId, drafts), [targetThreadId, drafts]);
 
@@ -172,12 +175,14 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
     };
     const isUnsent = (requestId: string) => drafts[requestId] !== undefined;
 
-    const send = async () => {
+    /** Sends the fields that are shown, or, for Send again, the request of the shown response as it was sent. */
+    const send = async (again: ApiDraft | null = null) => {
         if (isInFlight.current || isClosed) {
             return;
         }
 
-        const blocked = blockedBecause(draft, pathValues, api.meta?.keys ?? null);
+        const sendDraft = again ?? draft;
+        const blocked = again === null ? blockedBecause(draft, pathValues, api.meta?.keys ?? null) : null;
 
         if (blocked !== null) {
             setProblem(blocked);
@@ -191,12 +196,12 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
         const payload = {
             requestId: isNew ? null : selectedId,
             app: appName,
-            method: draft.method,
-            path: fillPath(draft.path, pathValues),
-            parameters: draft.parameters.filter((row) => row.name !== ''),
-            headers: draft.headers.filter((row) => row.name !== ''),
-            body: draft.body,
-            keyLabel: draft.keyLabel,
+            method: sendDraft.method,
+            path: again === null ? fillPath(sendDraft.path, pathValues) : sendDraft.path,
+            parameters: sendDraft.parameters.filter((row) => row.name !== ''),
+            headers: sendDraft.headers.filter((row) => row.name !== ''),
+            body: sendDraft.body,
+            keyLabel: sendDraft.keyLabel,
         };
         // The same send, tried again, keeps its key, so that the server makes it once.
         const signature = JSON.stringify(payload);
@@ -207,7 +212,12 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
             const response = await api.send({ ...payload, clientKey });
             sendKey.current = null;
             sentHere.current.add(response.id);
-            setDrafts((current) => without(current, selectedId));
+            setSentCount((count) => count + 1);
+
+            if (again === null) {
+                setDrafts((current) => without(current, selectedId));
+            }
+
             setChosenId(response.requestId);
             setChosenResponseId(response.id);
         } catch (failure) {
@@ -257,6 +267,8 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
     };
     const curlKey = api.meta?.keys?.find((key) => key.label === baseDraft?.keyLabel) ?? null;
     const askYak = () => onAskYak?.(askYakToAddOpenApi);
+    const canSend = !['closed', 'destroyed', 'local_machine'].includes(thread.preview.state);
+    const cancel = (responseId: string) => void api.cancel(responseId).catch((failure: unknown) => toast.error(failure instanceof Error ? failure.message : 'Yak could not cancel the request.'));
 
     if (api.isLoading) {
         return (
@@ -275,9 +287,10 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
     }
 
     return (
+        // A container query styles what is inside the container, so the layout that follows the panel's width sits one level down.
+        <div className="@container flex min-h-0 min-w-0 flex-1" data-testid="api-requests-view">
         <div
-            className="@container flex min-h-0 flex-1 @max-[44rem]:flex-col"
-            data-testid="api-requests-view"
+            className="flex min-h-0 min-w-0 flex-1 @max-[44rem]:flex-col @max-[44rem]:[&_[role=tab]]:min-w-11 @max-[44rem]:[&_button]:min-h-11 @max-[44rem]:[&_button]:min-w-11 @max-[44rem]:[&_input:not([type=checkbox])]:min-h-11 @max-[44rem]:[&_select]:min-h-11"
             onKeyDown={(event) => {
                 if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
                     event.preventDefault();
@@ -295,6 +308,7 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
                 </p>
             ) : (
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+                <ThreadNotice thread={thread} targetThreadId={targetThreadId} canDrive={canDrive} />
                 <RequestEditor
                     key={selectedId}
                     request={selected}
@@ -332,6 +346,20 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
                         curl={baseDraft !== null && api.meta?.port != null ? curlFor(baseDraft, api.meta.port, curlKey) : null}
                         loadBody={loadBody}
                         notes={canDrive ? notes : undefined}
+                        onAskYak={canDrive ? onAskYak : undefined}
+                        stateCard={
+                            <SendingState
+                                thread={thread}
+                                targetThreadId={targetThreadId}
+                                canDrive={canDrive}
+                                response={shown}
+                                request={selected}
+                                canSend={canSend}
+                                onCancel={() => cancel(shown.id)}
+                                onSendAgain={baseDraft === null ? null : () => void send(baseDraft)}
+                                onAskYak={canDrive ? onAskYak : undefined}
+                            />
+                        }
                         onPick={setChosenResponseId}
                         onDelete={removeSelected}
                     />
@@ -340,6 +368,7 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
                 )}
             </div>
             )}
+        </div>
         </div>
     );
 }

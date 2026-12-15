@@ -6,6 +6,7 @@
  * Skipped unless DOCS_SCREENSHOTS=1 is set; belongs to the docs-screenshots group.
  */
 
+use App\Enums\ApiRequestSender;
 use App\Enums\RestoreStepName;
 use App\Enums\RestoreStepStatus;
 use App\Enums\RunnerState;
@@ -23,6 +24,8 @@ use App\Models\SshKey;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadApiRequest;
+use App\Models\ThreadApiResponse;
 use App\Models\ThreadDiff;
 use App\Models\ThreadDiffFile;
 use App\Models\ThreadRepository;
@@ -322,6 +325,26 @@ it('11 thread preview', function () {
 
     $page = clickWhenReady(docsPage(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-preview"]')->assertVisible('[data-testid="preview-panel"]');
     docsShot($page, 'screenshot-thread-preview');
+});
+
+it('18 api requests', function () {
+    config(['yak.deployments.hostname_suffix' => 'example.com']);
+    $thread = docsThread(['repo' => 'acme/app']);
+    docsConversation($thread);
+    Cache::put("thread-preview:state:{$thread->id}", 'ready');
+    $body = '{"results":[{"formatted_address":"1600 Pennsylvania Ave NW, Washington, DC 20500","accuracy":1}]}';
+    foreach ([['Keeps only accurate matches', 200, '0.8'], ['Refuses a value above 1', 422, '1.5']] as [$name, $status, $accuracy]) {
+        $request = ThreadApiRequest::factory()->byYak()->create(['thread_id' => $thread->id, 'name' => $name]);
+        ThreadApiResponse::factory()->create([
+            'thread_api_request_id' => $request->id, 'sent_by' => ApiRequestSender::Yak, 'method' => 'GET', 'path' => '/v2/geocode',
+            'parameters' => [['name' => 'q', 'value' => '1600 Pennsylvania Ave, Washington DC', 'isOn' => true], ['name' => 'min_accuracy', 'value' => $accuracy, 'isOn' => true]],
+            'key_label' => null, 'status' => $status, 'expected_status' => $status, 'response_body' => $body, 'body_bytes' => strlen($body), 'duration_ms' => 84,
+        ]);
+    }
+
+    $page = clickWhenReady(docsPage(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-preview"]')->assertVisible('[data-testid="preview-panel"]');
+    $page = clickWhenReady($page, '[data-testid="preview-view-requests"]')->assertVisible('[data-testid="api-requests-view"]');
+    docsShot($page, 'screenshot-thread-api-requests');
 });
 
 it('12 ssh keys', function () {

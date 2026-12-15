@@ -32,8 +32,8 @@ export function AddressBar({ method, path, isNew, isSending, isDisabled, onMetho
     };
 
     return (
-        <div className="flex items-center gap-2 px-3 pt-3">
-            <div className="flex min-w-0 flex-1 items-center gap-1 rounded-control border border-hair bg-app">
+        <div className="flex items-center gap-2 px-3 pt-3 @max-[44rem]:flex-wrap">
+            <div className="flex min-w-0 flex-1 items-center gap-1 rounded-control border border-hair bg-app @max-[44rem]:basis-full">
                 <select aria-label="Method" value={method} onChange={(event) => onMethod(event.target.value)} className="shrink-0 bg-transparent py-1.5 pl-2 font-mono text-[12.5px] font-medium text-body outline-none">
                     {methods.map((candidate) => (
                         <option key={candidate}>{candidate}</option>
@@ -50,7 +50,7 @@ export function AddressBar({ method, path, isNew, isSending, isDisabled, onMetho
                     className="min-w-0 flex-1 bg-transparent py-1.5 pr-2 font-mono text-[12.5px] text-body outline-none placeholder:text-faint"
                 />
             </div>
-            <Button type="submit" variant="primary" disabled={isDisabled || isSending} data-testid="api-send">
+            <Button type="submit" variant="primary" className="@max-[44rem]:w-full" disabled={isDisabled || isSending} data-testid="api-send">
                 {isSending ? 'Sending' : 'Send request'}
             </Button>
         </div>

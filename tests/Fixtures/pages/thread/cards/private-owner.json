@@ -229,12 +229,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +236,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -501,7 +501,7 @@
             "durationSeconds": 0,
             "costUsd": 0,
             "apiSpendUsd": 0,
-            "sessionId": "5136587e-ff16-4282-802b-30e358678c1c",
+            "sessionId": "31111214-5a12-482d-868e-a6305ee85935",
             "startedAt": null,
             "completedAt": null,
             "errorLog": null,
@@ -566,7 +566,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "67884b5cf8f4ef74d1106d6705dc299c",
     "sharedProps": [
         "errors",
         "auth",
@@ -768,7 +768,8 @@
                 "/repo/.env"
             ],
             "memoryFolder": null,
-            "memoryFiles": []
+            "memoryFiles": [],
+            "hasApiResponses": false
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

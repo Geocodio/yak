@@ -12,7 +12,7 @@ class ThreadShareData
     /**
      * The sharing page body, shared by the web and the app.
      *
-     * @return array{mode: string, userIds: list<int>, people: array<int, array{id: int, name: string, role: ?string}>, secretFiles: list<string>, memoryFolder: ?string, memoryFiles: list<string>}
+     * @return array{mode: string, userIds: list<int>, people: array<int, array{id: int, name: string, role: ?string}>, secretFiles: list<string>, memoryFolder: ?string, memoryFiles: list<string>, hasApiResponses: bool}
      */
     public static function for(Thread $thread): array
     {
@@ -28,6 +28,7 @@ class ThreadShareData
             'secretFiles' => $secrets['files'],
             'memoryFolder' => $secrets['memoryFolder'],
             'memoryFiles' => $secrets['memoryFiles'],
+            'hasApiResponses' => $thread->apiResponses()->exists(),
         ];
     }
 }

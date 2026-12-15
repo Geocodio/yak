@@ -89,3 +89,24 @@ export function announce(response: ApiResponseItem): string {
 
     return response.durationMs === null ? status : `${status}, ${response.durationMs} ${response.durationMs === 1 ? 'millisecond' : 'milliseconds'}`;
 }
+
+/** The sentence of a send that got no answer in time: "No answer after 5 minutes." */
+export const isTimeout = (response: ApiResponseItem): boolean => response.state === 'failed' && (response.error ?? '').startsWith('No answer after ');
+
+/** The sentence of a key that could not be made. */
+export const isKeyFailure = (response: ApiResponseItem): boolean => response.state === 'failed' && (response.error ?? '').startsWith('The test key could not be made.');
+
+/** Next to a 403 the response names the key that was used. */
+export function keyWords(response: ApiResponseItem): string | null {
+    return response.state === 'answered' && response.status === 403 && response.keyLabel !== null ? `The API answered 403 for the key ${response.keyLabel}.` : null;
+}
+
+/** The message that Ask Yak why puts in the composer: the request, what came back and when, never a body. */
+export function askWhyMessage(response: ApiResponseItem): string {
+    const result = response.status === null ? (response.error ?? 'It failed.') : `It answered ${response.status}.`;
+
+    return `Why did ${response.method} ${response.path} fail? I sent it at ${response.sentAt ?? response.createdAt}. ${result}`;
+}
+
+/** Whether the request changes data: a GET is safe to send again. */
+export const isChanging = (response: ApiResponseItem): boolean => response.method !== 'GET';

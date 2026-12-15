@@ -1,4 +1,5 @@
-import { Plus } from 'lucide-react';
+import { ChevronDown, Plus } from 'lucide-react';
+import { useState } from 'react';
 import { cn } from '@geocodio/console-ui';
 import type { ApiRequestItem } from '@/types/api-requests';
 
@@ -44,11 +45,18 @@ type Props = {
 };
 
 export function RequestList({ requests, meId, selectedId, hasNewRequest, isChanged, onSelect, onNew }: Props) {
+    // On a narrow panel the list is a menu that shows the request that is open.
+    const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const selectedName = selectedId === NEW_REQUEST ? 'New request' : (requests.find((request) => request.id === selectedId)?.name ?? 'Requests');
+    const choose = (action: () => void) => () => {
+        setIsMenuOpen(false);
+        action();
+    };
     const row = (id: string, method: string, name: string, isUnsent: boolean) => (
         <button
             key={id}
             type="button"
-            onClick={() => onSelect(id)}
+            onClick={choose(() => onSelect(id))}
             aria-current={selectedId === id ? 'true' : undefined}
             data-testid={`api-request-item-${id}`}
             className={cn('flex w-full cursor-pointer items-center gap-2 rounded-chip px-2 py-1.5 text-left text-[12.5px] hover:bg-panel-2', selectedId === id ? 'bg-panel-2 text-body' : 'text-muted')}
@@ -60,8 +68,25 @@ export function RequestList({ requests, meId, selectedId, hasNewRequest, isChang
     );
 
     return (
-        <nav aria-label="Requests" className="flex w-56 shrink-0 flex-col gap-3 overflow-y-auto border-r border-hair p-2 @max-[44rem]:w-full @max-[44rem]:border-r-0 @max-[44rem]:border-b" data-testid="api-request-list">
-            <button type="button" onClick={onNew} data-testid="api-new-request" className="flex cursor-pointer items-center justify-center gap-1.5 rounded-control border border-hair bg-app px-2 py-1.5 text-[12.5px] font-medium text-body hover:bg-panel-2">
+        <>
+            <button
+                type="button"
+                onClick={() => setIsMenuOpen((current) => !current)}
+                aria-expanded={isMenuOpen}
+                aria-controls="api-request-list"
+                data-testid="api-request-menu"
+                className="hidden w-full cursor-pointer items-center gap-2 border-b border-hair px-3 py-2 text-left text-[13px] font-medium text-body @max-[44rem]:flex"
+            >
+                <span className="min-w-0 flex-1 truncate">{selectedName}</span>
+                <ChevronDown size={14} aria-hidden="true" className={cn('shrink-0 text-muted transition-transform', isMenuOpen && 'rotate-180')} />
+            </button>
+            <nav
+                id="api-request-list"
+                aria-label="Requests"
+                className={cn('flex w-56 shrink-0 flex-col gap-3 overflow-y-auto border-r border-hair p-2 @max-[44rem]:w-full @max-[44rem]:border-r-0 @max-[44rem]:border-b', !isMenuOpen && '@max-[44rem]:hidden')}
+                data-testid="api-request-list"
+            >
+            <button type="button" onClick={choose(onNew)} data-testid="api-new-request" className="flex cursor-pointer items-center justify-center gap-1.5 rounded-control border border-hair bg-app px-2 py-1.5 text-[12.5px] font-medium text-body hover:bg-panel-2">
                 <Plus size={13} aria-hidden="true" />
                 New request
             </button>
@@ -73,6 +98,7 @@ export function RequestList({ requests, meId, selectedId, hasNewRequest, isChang
                     {group.items.length === 0 && !(group.id === 'you' && hasNewRequest) && group.emptyWords !== null && <p className="px-2 text-[12px] text-muted">{group.emptyWords}</p>}
                 </div>
             ))}
-        </nav>
+            </nav>
+        </>
     );
 }

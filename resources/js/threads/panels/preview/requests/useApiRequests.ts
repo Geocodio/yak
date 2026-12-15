@@ -44,7 +44,10 @@ async function call<T>(url: string, method: string, body?: unknown): Promise<T> 
  * and the OpenAPI endpoints of the app. Reading again replaces the data and nothing else, so what a person is typing stays.
  */
 export function useApiRequests(threadId: string, version: number, app: string) {
-    const [answer, setAnswer] = useState<ApiRequestsResponse | null>(null);
+    // The answer belongs to the thread and app that asked: after either changes, nothing is known until the next answer arrives.
+    const [loaded, setLoaded] = useState<{ scope: string; answer: ApiRequestsResponse } | null>(null);
+    const scope = `${threadId}:${app}`;
+    const answer = loaded !== null && loaded.scope === scope ? loaded.answer : null;
     const [endpoints, setEndpoints] = useState<ApiEndpointsResponse | null>(null);
     const [error, setError] = useState<string | null>(null);
     const latest = useRef(0);
@@ -56,7 +59,7 @@ export function useApiRequests(threadId: string, version: number, app: string) {
             const next = await call<ApiRequestsResponse>(index.url(threadId, { query: { app } }), 'GET');
 
             if (ticket === latest.current) {
-                setAnswer(next);
+                setLoaded({ scope: `${threadId}:${app}`, answer: next });
                 setError(null);
             }
         } catch (failure) {

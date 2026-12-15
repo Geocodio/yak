@@ -3,7 +3,6 @@ import { cn } from '@geocodio/console-ui';
 import type { ApiDraft } from '@/threads/api-requests/draft';
 import { endpointFor } from '@/threads/api-requests/endpointMatch';
 import { pathParameters, splitPath } from '@/threads/api-requests/requestPath';
-import { threadClosedWords } from '@/threads/api-requests/responseWords';
 import type { ApiEndpoint, ApiEndpointsResponse, ApiRequestItem, ApiRow, ApiTestKeyItem } from '@/types/api-requests';
 import { AddressBar } from './AddressBar';
 import { BodyEditor, withBodyType } from './BodyEditor';
@@ -147,7 +146,6 @@ export function RequestEditor(props: Props) {
                     )}
                 </div>
                 {dataNotice !== null && <p className="px-3 pt-2 text-[12.5px] text-muted">{dataNotice}</p>}
-                {isClosed && <p className="px-3 pt-2 text-[12.5px] text-muted">{threadClosedWords}</p>}
 
                 <AddressBar
                     method={draft.method}

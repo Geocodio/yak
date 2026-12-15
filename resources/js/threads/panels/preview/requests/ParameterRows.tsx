@@ -75,8 +75,10 @@ export function ParameterRows({ kind, rows, onChange, endpoint = null }: Props) 
 
                 return (
                     <div key={rowId(row)} data-testid="api-param-row" className={`flex items-start gap-2 ${row.isOn ? '' : 'opacity-60'}`}>
-                        <input type="checkbox" checked={row.isOn} onChange={(event) => replace(index, { isOn: event.target.checked })} aria-label={`Send ${row.name || `this ${kind}`}`} className="mt-1.5" />
-                        <input value={row.name} onChange={(event) => replace(index, { name: event.target.value })} aria-label={`${label} name`} spellCheck={false} className={`${inputClass} w-36 shrink-0`} />
+                        <label className="mt-1.5 flex shrink-0 items-center justify-center @max-[44rem]:mt-0 @max-[44rem]:size-11">
+                            <input type="checkbox" checked={row.isOn} onChange={(event) => replace(index, { isOn: event.target.checked })} aria-label={`Send ${row.name || `this ${kind}`}`} />
+                        </label>
+                        <input value={row.name} onChange={(event) => replace(index, { name: event.target.value })} aria-label={`${label} name`} spellCheck={false} className={`${inputClass} w-36 shrink-0 @max-[44rem]:w-28`} />
                         {hasList ? (
                             <ListParameter
                                 name={row.name}

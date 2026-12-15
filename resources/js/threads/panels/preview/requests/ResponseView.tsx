@@ -1,9 +1,9 @@
 import { ConfirmDialog, cn, toast } from '@geocodio/console-ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { CodeViewer } from '@/components/editor/CodeViewer';
 import { baselineFor, comparableBody } from '@/threads/api-requests/compareResponses';
 import { isTextType, responseExtension } from '@/threads/api-requests/responseFile';
-import { announce, sizeWords, stateWords, type ResponseContext } from '@/threads/api-requests/responseWords';
+import { announce, askWhyMessage, keyWords, sizeWords, stateWords, type ResponseContext } from '@/threads/api-requests/responseWords';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import type { ApiRequestItem, ApiResponseBody, ApiResponseItem } from '@/types/api-requests';
 import { CompareView } from './CompareView';
@@ -22,6 +22,10 @@ type Props = {
     loadBody: (responseId: string) => Promise<ApiResponseBody>;
     /** The thread's notes; without them, or for a person who cannot drive the thread, there is no Add note. */
     notes?: ThreadNotesHandle;
+    /** The card for a response that has no answer yet or failed; shown in place of the body. */
+    stateCard?: ReactNode;
+    /** Puts a message into the composer; absent for a person who cannot drive the thread. */
+    onAskYak?: (message: string) => void;
     onPick: (responseId: string) => void;
     onDelete: () => Promise<void>;
 };
@@ -61,7 +65,7 @@ function useBody(loadBody: Props['loadBody'], responseId: string | null): { body
 const hasAnswered = (response: ApiResponseItem) => response.state === 'answered';
 
 /** The shown response: status, a menu of earlier sends, the body and headers, Compare and the actions menu. */
-export function ResponseView({ request, requests, response, context, isChanged, curl, loadBody, notes, onPick, onDelete }: Props) {
+export function ResponseView({ request, requests, response, context, isChanged, curl, loadBody, notes, stateCard, onAskYak, onPick, onDelete }: Props) {
     const [part, setPart] = useState<Part>('body');
     const [isComparing, setIsComparing] = useState(false);
     const [compareId, setCompareId] = useState<string | null>(null);
@@ -69,7 +73,9 @@ export function ResponseView({ request, requests, response, context, isChanged, 
     const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
 
-    const isFinished = response.state === 'answered' || response.state === 'failed';
+    // A failed send has a body only when part of an answer came back.
+    const isFinished = response.state === 'answered' || (response.state === 'failed' && response.hasBody);
+    const hasStateCard = ['waiting', 'queued', 'sending', 'failed'].includes(response.state);
     const { body, hasFailed, retry } = useBody(loadBody, isFinished ? response.id : null);
 
     const baseline = hasAnswered(response) ? baselineFor(request, response, requests) : null;
@@ -80,7 +86,7 @@ export function ResponseView({ request, requests, response, context, isChanged, 
 
     // The response before this one, when the code changed between them: the body is read to tell whether the answer did too.
     const before = request.responses.slice(request.responses.findIndex((candidate) => candidate.id === response.id) + 1).find(hasAnswered) ?? null;
-    const isAfterCodeChange = hasAnswered(response) && !response.isBodyCut && before !== null && !before.isBodyCut && before !== null && response.codeFingerprint !== null && before.codeFingerprint !== null && response.codeFingerprint !== before.codeFingerprint;
+    const isAfterCodeChange = hasAnswered(response) && !response.isBodyCut && before !== null && !before.isBodyCut && response.codeFingerprint !== null && before.codeFingerprint !== null && response.codeFingerprint !== before.codeFingerprint;
     const { body: beforeBody } = useBody(loadBody, isAfterCodeChange ? before.id : null);
     const isSameAsBefore = isAfterCodeChange && body !== null && beforeBody !== null && body.body !== null && before.status === response.status && comparableBody(body.body, body.contentType) === comparableBody(beforeBody.body ?? '', beforeBody.contentType);
 
@@ -181,7 +187,19 @@ export function ResponseView({ request, requests, response, context, isChanged, 
                 </p>
             )}
             {isNoting && canNote && <ResponseNote response={response} notes={notes} onClose={() => setIsNoting(false)} />}
-            {words.text !== '' && <p className="text-[12.5px] text-muted">{words.text}</p>}
+            {hasStateCard ? stateCard : words.text !== '' && <p className="text-[12.5px] text-muted">{words.text}</p>}
+            {keyWords(response) !== null && (
+                <p className="text-[12.5px] text-muted" data-testid="api-key-used">
+                    {keyWords(response)}
+                </p>
+            )}
+            {response.state === 'answered' && (response.status ?? 0) >= 500 && onAskYak !== undefined && (
+                <div>
+                    <button type="button" onClick={() => onAskYak(askWhyMessage(response))} className="cursor-pointer rounded-control border border-hair px-2.5 py-0.5 text-[12px] text-body">
+                        Ask Yak why
+                    </button>
+                </div>
+            )}
 
             {isComparing && canCompare ? (
                 <CompareView fileName={`response.${extension === 'html' ? 'txt' : extension}`} shown={response} shownBody={body} other={other} otherBody={otherBody} choices={choices} onChoose={setCompareId} />
