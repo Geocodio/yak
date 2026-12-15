@@ -253,6 +253,8 @@ class DefaultBranchCi
             ->where('repo', $repository->slug)
             ->where('status', TaskStatus::AwaitingCi)
             ->whereNotNull('waiting_on_default_branch_at')
+            ->whereNull('pr_merged_at')
+            ->whereNull('pr_closed_at')
             ->get();
 
         foreach ($parked as $task) {

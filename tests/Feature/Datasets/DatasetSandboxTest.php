@@ -294,7 +294,7 @@ it('lists the real fingerprint pipeline the same way for names with line breaks'
     touch("{$directory}/b", 1000000000);
     $second = Process::run(['bash', '-c', $pipeline])->output();
 
-    expect($first)->not->toBe($second)->and(strlen($first))->toBe(67);
+    expect($first)->not->toBe($second)->and($first)->toMatch('/^[0-9a-f]{64}  -\n$/');
     shell_exec('rm -rf ' . escapeshellarg($directory));
 });
 

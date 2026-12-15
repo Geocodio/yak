@@ -8,6 +8,8 @@ import OpenQuestionsController from './OpenQuestionsController'
 import ThreadDecisionController from './ThreadDecisionController'
 import ThreadStepLimitController from './ThreadStepLimitController'
 import ThreadConnectionRequestController from './ThreadConnectionRequestController'
+import ThreadApiRequestController from './ThreadApiRequestController'
+import ThreadApiResponseController from './ThreadApiResponseController'
 import ThreadPlanController from './ThreadPlanController'
 import Stack from './Stack'
 import ThreadChecklistController from './ThreadChecklistController'
@@ -63,6 +65,8 @@ const Threads = {
     ThreadDecisionController: Object.assign(ThreadDecisionController, ThreadDecisionController),
     ThreadStepLimitController: Object.assign(ThreadStepLimitController, ThreadStepLimitController),
     ThreadConnectionRequestController: Object.assign(ThreadConnectionRequestController, ThreadConnectionRequestController),
+    ThreadApiRequestController: Object.assign(ThreadApiRequestController, ThreadApiRequestController),
+    ThreadApiResponseController: Object.assign(ThreadApiResponseController, ThreadApiResponseController),
     ThreadPlanController: Object.assign(ThreadPlanController, ThreadPlanController),
     Stack: Object.assign(Stack, Stack),
     ThreadChecklistController: Object.assign(ThreadChecklistController, ThreadChecklistController),

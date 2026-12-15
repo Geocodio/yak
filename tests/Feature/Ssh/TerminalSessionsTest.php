@@ -5,13 +5,19 @@ use App\DataTransferObjects\TerminalSessionResult;
 use App\Enums\EvictionReason;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
+use App\Jobs\Threads\StartThreadPreviewJob;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Ssh\TerminalSessions;
 use App\Services\Ssh\TerminalTokens;
+use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
+
+require_once __DIR__ . '/../../Support/ThreadPreviewHelpers.php';
 
 const SESSIONS_ORIGIN = 'https://yak.example.test';
 
@@ -33,6 +39,7 @@ function mockSandbox(?SandboxWake $wake): void
         $mock->shouldNotReceive('ensureAwake');
     } else {
         $mock->shouldReceive('ensureAwake')->andReturn($wake);
+        $mock->shouldReceive('markSessionOpen');
     }
 
     app()->instance(ThreadSandbox::class, $mock);
@@ -173,4 +180,18 @@ it('builds the socket URL from config or the app URL', function () {
     config()->set('yak.ssh.terminal_ws_url', '');
 
     expect(TerminalSessions::socketUrl())->toBe('wss://yak.example.test/terminal/ws');
+});
+
+it('keeps the sandbox awake when a cold start settles before the terminal connects', function () {
+    Sleep::fake();
+    $thread = previewSandboxThread();
+    Cache::put("thread-preview:starting:{$thread->id}", true, 300);
+
+    sessions()->open(User::factory()->create(), $thread, SESSIONS_ORIGIN);
+
+    queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\n");
+    queueSandboxResults(3);
+    (new StartThreadPreviewJob($thread))->handle(app(ThreadPreviewDevServer::class), app(ThreadSandbox::class));
+
+    expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
 });

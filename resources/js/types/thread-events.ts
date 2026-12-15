@@ -117,7 +117,7 @@ export type RepositoryCardData = {
     error: string | null;
 };
 
-export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'decision' | 'public_limit' | 'setup';
+export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'decision' | 'public_limit' | 'setup';
 
 /** One brief, message, question, answer, result or failure between this thread and a sub-thread. */
 export type StackMessageData = {
@@ -144,6 +144,7 @@ export type ThreadEventDataMap = {
     'diff.updated': Record<string, never>;
     /** A note was added, changed, sent, answered or moved; live only, with no data. */
     'notes.changed': Record<string, never>;
+    'api_requests.changed': Record<string, never>;
     child: ChildCardData;
     'child.result': Omit<ChildResultData, 'at'>;
     /** A brief, message, question, answer, result or failure between the main thread and a sub-thread; stored on the main thread. */
@@ -208,6 +209,8 @@ export type ThreadEventState = {
     agents: Record<string, ThreadAgent>;
     /** How many `notes.changed` events arrived; the notes store reads again when it changes. */
     notesVersion: number;
+    /** How many `api_requests.changed` events arrived; the API requests list reads again when it changes. */
+    apiRequestsVersion: number;
     connection: 'connecting' | 'live' | 'catching-up' | 'offline';
     lastSequence: number;
 };

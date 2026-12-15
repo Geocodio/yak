@@ -84,7 +84,7 @@ class FakeSandboxManager implements SandboxManager
         $this->move($thread, 'destroy', [ThreadSandboxState::Running, ThreadSandboxState::Paused, ThreadSandboxState::Stopped], ThreadSandboxState::Destroyed);
     }
 
-    public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
+    public function exec(Thread $thread, array $command, #[\SensitiveParameter] ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
     {
         $state = $this->state($thread);
 

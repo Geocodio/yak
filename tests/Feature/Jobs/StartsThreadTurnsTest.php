@@ -16,6 +16,7 @@ use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\ThreadTurns;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Queue\Queueable;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
@@ -29,7 +30,12 @@ class StartingJob
 
     public bool $prepared = false;
 
-    public function __construct(public YakTask $task) {}
+    public CarbonImmutable $queuedAt;
+
+    public function __construct(public YakTask $task)
+    {
+        $this->queuedAt = CarbonImmutable::now();
+    }
 
     public function start(Repository $repository): bool
     {
@@ -77,18 +83,25 @@ it('prepares the tree and writes the turn, naming its kind', function () {
         ->and($this->thread->refresh()->append_system_prompt)->not->toBeEmpty();
 });
 
-it('refreshes the sandbox GitHub token before preparing the tree', function () {
-    $preparedAtFirstRefresh = null;
+it('refreshes the GitHub token only when the turn is written, not again after the sandbox wake', function () {
     $credentials = Mockery::mock(ThreadGitHubCredentials::class);
-    $credentials->shouldReceive('ensureFresh')->atLeast()->once()->andReturnUsing(function () use (&$preparedAtFirstRefresh) {
-        $preparedAtFirstRefresh ??= $this->job->prepared;
-    });
+    $credentials->shouldReceive('ensureFresh')->once();
     app()->instance(ThreadGitHubCredentials::class, $credentials);
 
     $this->job->start($this->repository);
 
-    expect($preparedAtFirstRefresh)->toBeFalse()
-        ->and($this->job->prepared)->toBeTrue();
+    expect($this->job->prepared)->toBeTrue();
+});
+
+it('records the stage timings on the turn it writes', function () {
+    $this->job->queuedAt = now()->subSeconds(3);
+
+    $this->job->start($this->repository);
+
+    $run = TaskRun::query()->sole();
+    expect($run->queue_wait_ms)->toBeGreaterThanOrEqual(3000)->toBeLessThan(10_000)
+        ->and($run->sandbox_create_ms)->toBeInt()->toBeGreaterThanOrEqual(0)
+        ->and($run->git_prepare_ms)->toBeInt()->toBeGreaterThanOrEqual(0);
 });
 
 it('releases when another turn runs on the thread', function () {
