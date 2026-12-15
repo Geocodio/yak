@@ -14,6 +14,7 @@ use App\Jobs\ProcessCIResultJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -51,7 +52,7 @@ it('carries a three repo thread from start to close with one retry on the change
     config()->set('yak.max_attempts', 3);
     (new ChannelServiceProvider(app()))->boot();
     app()->instance(SessionFileSync::class, new FakeSessionFileSync);
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $bodies = [];
     $pullNumbers = ['acme/app' => 11, 'acme/web' => 22];

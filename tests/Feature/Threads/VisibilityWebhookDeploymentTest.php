@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\Deployments\DeployBranchJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Providers\ChannelServiceProvider;
@@ -15,7 +16,7 @@ beforeEach(function () {
         'app_bot_login' => 'yak-bot[bot]',
     ]);
     (new ChannelServiceProvider(app()))->boot();
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
 
     $this->world = VisibilityWorld::build();
     BranchDeployment::withoutGlobalScopes()->delete();

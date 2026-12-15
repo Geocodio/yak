@@ -7,6 +7,7 @@ use App\Jobs\ResearchFollowUpJob;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\CoOwnerRequest;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
@@ -35,7 +36,7 @@ beforeEach(function () {
 */
 
 it('creates a follow-up when a thread reply arrives on a task with an open PR', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->success()->create([
         'source' => 'slack',
@@ -66,7 +67,7 @@ it('creates a follow-up when a thread reply arrives on a task with an open PR', 
 */
 
 it('ignores bot messages in an open-PR thread', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     YakTask::factory()->success()->create([
         'source' => 'slack',
@@ -91,7 +92,7 @@ it('ignores bot messages in an open-PR thread', function () {
 });
 
 it('ignores bot_message subtype in an open-PR thread', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     YakTask::factory()->success()->create([
         'source' => 'slack',
@@ -122,7 +123,7 @@ it('ignores bot_message subtype in an open-PR thread', function () {
 */
 
 it('queues a steering message when a thread reply arrives while the task is still running', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->running()->create([
         'source' => 'slack',
@@ -145,7 +146,7 @@ it('queues a steering message when a thread reply arrives while the task is stil
 });
 
 it('a linked Slack person\'s reply during a run stores their user id', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $jonas = User::factory()->create(['name' => 'Jonas Lund', 'slack_user_id' => 'U_REPLY_USER']);
     $task = YakTask::factory()->running()->create(['source' => 'slack', 'slack_channel' => 'C123', 'slack_thread_ts' => '111.222', 'branch_name' => 'yak/x']);
 
@@ -162,7 +163,7 @@ it('a linked Slack person\'s reply during a run stores their user id', function 
 });
 
 it('queues a thread reply as Markdown with its author and a card that links back to it', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     config()->set('yak.channels.slack.workspace_url', 'https://acme.slack.com');
     Http::fake([
         'slack.com/api/users.info*' => Http::response(['ok' => true, 'user' => ['profile' => ['display_name' => 'Sarah Chen', 'image_72' => 'https://avatars.slack-edge.com/sarah_72.png']]]),
@@ -196,7 +197,7 @@ it('queues a thread reply as Markdown with its author and a card that links back
 });
 
 it('reacts with eyes to a thread reply it queues as a steering message', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
 
     YakTask::factory()->running()->create([
@@ -227,7 +228,7 @@ it('reacts with eyes to a thread reply it queues as a steering message', functio
 */
 
 it('ignores a thread reply in a thread with no matching Yak task', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $body = slackThreadReplyPayload('some reply', 'C_UNKNOWN', '999.999');
     $headers = signSlackPayload($body, 'test-slack-signing-secret');
@@ -248,7 +249,7 @@ it('ignores a thread reply in a thread with no matching Yak task', function () {
 */
 
 it('posts a decline notification and dispatches no follow-up when the PR is already merged', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     YakTask::factory()->merged()->create([
         'source' => 'slack',
@@ -278,7 +279,7 @@ it('posts a decline notification and dispatches no follow-up when the PR is alre
 */
 
 it('still answers the pending question for awaiting-clarification tasks (regression)', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->withClarificationQuestions([sampleQuestion('scope', ['Option A', 'Option B'])->toArray()])->create([
         'source' => 'slack',
@@ -300,7 +301,7 @@ it('still answers the pending question for awaiting-clarification tasks (regress
 });
 
 it('records the Slack author name on a thread-reply follow-up', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     Http::fake([
         'slack.com/api/users.info*' => Http::response([
@@ -330,7 +331,7 @@ it('records the Slack author name on a thread-reply follow-up', function () {
 });
 
 it('a Slack thread reply on a finished research task creates a research follow-up', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->success()->create(['mode' => TaskMode::Research, 'pr_url' => null, 'repo' => 'research-repo', 'session_id' => 'sess_research', 'source' => 'slack', 'slack_channel' => 'C123', 'slack_thread_ts' => '111.222']);
 
@@ -341,13 +342,13 @@ it('a Slack thread reply on a finished research task creates a research follow-u
         'HTTP_X-Slack-Request-Timestamp' => $headers['X-Slack-Request-Timestamp'],
         'HTTP_X-Slack-Signature' => $headers['X-Slack-Signature'],
         'CONTENT_TYPE' => 'application/json',
-    ])->assertSuccessful()->assertJson(['handled' => 'follow_up']);
+    ])->assertSuccessful()->assertWebhookJson(['handled' => 'follow_up']);
 
     Queue::assertPushed(ResearchFollowUpJob::class, fn (ResearchFollowUpJob $job) => $job->task->parent_task_id === $task->id);
 });
 
 it('records the Slack user who replied on the follow-up task', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->success()->create([
         'source' => 'slack',
@@ -373,7 +374,7 @@ it('records the Slack user who replied on the follow-up task', function () {
 });
 
 it('a Slack thread reply on a task held for a co-owner starts a follow-up and supersedes the request', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $held = YakTask::factory()->awaitingCoOwner()->create(['source' => 'slack', 'slack_channel' => 'C123', 'slack_thread_ts' => '111.222']);
     $request = CoOwnerRequest::factory()->create(['task_id' => $held->id]);
@@ -385,7 +386,7 @@ it('a Slack thread reply on a task held for a co-owner starts a follow-up and su
         'HTTP_X-Slack-Request-Timestamp' => $headers['X-Slack-Request-Timestamp'],
         'HTTP_X-Slack-Signature' => $headers['X-Slack-Signature'],
         'CONTENT_TYPE' => 'application/json',
-    ])->assertSuccessful()->assertJson(['handled' => 'follow_up']);
+    ])->assertSuccessful()->assertWebhookJson(['handled' => 'follow_up']);
 
     expect($request->fresh()->status)->toBe(CoOwnerRequestStatus::Superseded)
         ->and($held->fresh()->status)->toBe(TaskStatus::Success)
@@ -412,21 +413,21 @@ function postStoppedThreadReply(string $text = 'try the other approach'): TestRe
 }
 
 it('retries a failed task and answers in the thread when someone replies', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $repository = Repository::factory()->create(['slug' => 'acme/web', 'is_active' => true]);
     YakTask::factory()->failed()->create([
         'source' => 'slack', 'repo' => $repository->slug, 'pr_url' => null,
         'slack_channel' => 'C123', 'slack_thread_ts' => '111.222',
     ]);
 
-    postStoppedThreadReply()->assertSuccessful()->assertJson(['handled' => 'stopped_task_reply']);
+    postStoppedThreadReply()->assertSuccessful()->assertWebhookJson(['handled' => 'stopped_task_reply']);
 
     Queue::assertPushed(RunYakJob::class, 1);
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job) => $job->message === 'Trying again with your note.' && $job->personalize === false);
 });
 
 it('a reply to a stopped task goes into its retry and other waiting requests stay queued', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $repository = Repository::factory()->create(['slug' => 'acme/web', 'is_active' => true]);
     $task = YakTask::factory()->failed()->create([
         'source' => 'slack', 'repo' => $repository->slug, 'pr_url' => null, 'description' => 'Rename the button',
@@ -435,7 +436,7 @@ it('a reply to a stopped task goes into its retry and other waiting requests sta
     $waiting = PendingSteeringMessage::queueFor($task, 'Also update the footer', 'slack', authorName: 'Sam Example');
     $yakNote = PendingSteeringMessage::queueFor($task, 'CI failed on an earlier push', 'ci');
 
-    postStoppedThreadReply('try the other approach')->assertSuccessful()->assertJson(['handled' => 'stopped_task_reply']);
+    postStoppedThreadReply('try the other approach')->assertSuccessful()->assertWebhookJson(['handled' => 'stopped_task_reply']);
 
     expect($task->fresh()->description)->toContain('try the other approach')->toContain('CI failed on an earlier push')->not->toContain('Also update the footer')
         ->and(PendingSteeringMessage::query()->whereKey($waiting->id)->exists())->toBeTrue()
@@ -445,13 +446,13 @@ it('a reply to a stopped task goes into its retry and other waiting requests sta
 });
 
 it('tells the starter a cancelled task stays stopped', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     YakTask::factory()->create([
         'source' => 'slack', 'status' => TaskStatus::Cancelled, 'pr_url' => null,
         'slack_channel' => 'C123', 'slack_thread_ts' => '111.222',
     ]);
 
-    postStoppedThreadReply()->assertSuccessful()->assertJson(['handled' => 'stopped_task_reply']);
+    postStoppedThreadReply()->assertSuccessful()->assertWebhookJson(['handled' => 'stopped_task_reply']);
 
     Queue::assertNotPushed(RunYakJob::class);
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job) => $job->message === 'This was stopped. Start a new request to try again.');
@@ -469,7 +470,7 @@ function postSlackBody(string $body): TestResponse
 }
 
 it('retries a stopped task once when a reply that mentions Yak arrives as both events', function (array $order) {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $repository = Repository::factory()->create(['slug' => 'acme/web', 'is_active' => true]);
     YakTask::factory()->failed()->create([
         'source' => 'slack', 'repo' => $repository->slug, 'pr_url' => null,

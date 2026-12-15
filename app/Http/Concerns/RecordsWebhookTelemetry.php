@@ -20,7 +20,7 @@ trait RecordsWebhookTelemetry
      * @param  Closure(): JsonResponse  $handler
      * @param  array<string, mixed>  $properties
      */
-    protected function recordWebhook(string $channel, string $event, Closure $handler, array $properties = []): JsonResponse
+    public function recordWebhook(string $channel, string $event, Closure $handler, array $properties = []): JsonResponse
     {
         $startedAt = hrtime(true);
 
@@ -35,6 +35,11 @@ trait RecordsWebhookTelemetry
             ] + $properties, source: $channel, durationMs: Telemetry::elapsedMs($startedAt));
 
             throw $e;
+        }
+
+        // A queued delivery is recorded by its job, with the outcome the job reaches.
+        if (($response->getData(true)['queued'] ?? false) === true) {
+            return $response;
         }
 
         [$outcome, $reason] = $this->classifyWebhookResponse($response);

@@ -8,6 +8,7 @@ use App\Jobs\ApplyCoOwnerDecisionJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SendCoOwnerMessagesJob;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\User;
@@ -85,7 +86,7 @@ beforeEach(function () {
 });
 
 it('queues the decision and answers at once', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     clickCoOwnerButton($this->secret, CoOwnerBlocks::APPROVE_ACTION_ID, (string) $this->request->id, 'UAPPROVER')
         ->assertOk()->assertJson(['ok' => true]);
@@ -98,7 +99,7 @@ it('queues the decision and answers at once', function () {
 });
 
 it('ignores the link buttons that share the prefix', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     clickCoOwnerButton($this->secret, 'yak_link_open_task', (string) $this->request->id, 'UAPPROVER')->assertOk();
 
@@ -106,7 +107,7 @@ it('ignores the link buttons that share the prefix', function () {
 });
 
 it('approves from Slack', function () {
-    Bus::fake([SendCoOwnerMessagesJob::class, SendNotificationJob::class]);
+    Bus::fake([SendCoOwnerMessagesJob::class, SendNotificationJob::class])->except(ProcessWebhookJob::class);
 
     clickCoOwnerButton($this->secret, CoOwnerBlocks::APPROVE_ACTION_ID, (string) $this->request->id, 'UAPPROVER')->assertOk();
 
@@ -116,7 +117,7 @@ it('approves from Slack', function () {
 });
 
 it('rejects from Slack', function () {
-    Bus::fake([SendCoOwnerMessagesJob::class, SendNotificationJob::class]);
+    Bus::fake([SendCoOwnerMessagesJob::class, SendNotificationJob::class])->except(ProcessWebhookJob::class);
 
     clickCoOwnerButton($this->secret, CoOwnerBlocks::REJECT_ACTION_ID, (string) $this->request->id, 'UAPPROVER')->assertOk();
 
@@ -155,7 +156,7 @@ it('sends the no-access message and changes nothing', function () {
 });
 
 it('answers a stale click with the resolved state', function () {
-    Bus::fake([SendCoOwnerMessagesJob::class]);
+    Bus::fake([SendCoOwnerMessagesJob::class])->except(ProcessWebhookJob::class);
     $this->request->update(['status' => CoOwnerRequestStatus::Rejected]);
     $this->task->update(['status' => TaskStatus::Cancelled]);
     Http::fake(['slack.com/api/*' => Http::response(['ok' => true, 'ts' => '1.2', 'channel' => 'C1'])]);
@@ -167,7 +168,7 @@ it('answers a stale click with the resolved state', function () {
 });
 
 it('reports a GitHub failure as an ephemeral message', function () {
-    Bus::fake([SendCoOwnerMessagesJob::class, SendNotificationJob::class]);
+    Bus::fake([SendCoOwnerMessagesJob::class, SendNotificationJob::class])->except(ProcessWebhookJob::class);
     coOwnerFakes('write', ['api.github.com/repos/o/r/pulls' => Http::response(['message' => 'Validation Failed'], 422)]);
 
     clickCoOwnerButton($this->secret, CoOwnerBlocks::APPROVE_ACTION_ID, (string) $this->request->id, 'UAPPROVER')->assertOk();
@@ -186,7 +187,7 @@ it('reports a failed access check as an ephemeral message', function () {
 });
 
 it('lets only the requester withdraw from the thread', function () {
-    Bus::fake([SendCoOwnerMessagesJob::class, SendNotificationJob::class]);
+    Bus::fake([SendCoOwnerMessagesJob::class, SendNotificationJob::class])->except(ProcessWebhookJob::class);
 
     clickCoOwnerButton($this->secret, CoOwnerBlocks::WITHDRAW_ACTION_ID, (string) $this->request->id, 'UAPPROVER')->assertOk();
 
@@ -200,7 +201,7 @@ it('lets only the requester withdraw from the thread', function () {
 });
 
 it('keeps the clarification buttons working', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $task = YakTask::factory()->withClarificationQuestions([sampleQuestion('scope', ['acme/web', 'acme/api'])->toArray()])->create(['source' => 'slack']);
     $body = 'payload=' . urlencode((string) json_encode([
         'type' => 'block_actions',
@@ -215,7 +216,7 @@ it('keeps the clarification buttons working', function () {
 });
 
 it('lets a requester with no Yak account withdraw by their Slack identity', function () {
-    Bus::fake([SendCoOwnerMessagesJob::class, SendNotificationJob::class]);
+    Bus::fake([SendCoOwnerMessagesJob::class, SendNotificationJob::class])->except(ProcessWebhookJob::class);
     $this->task->update(['started_by_user_id' => null, 'slack_user_id' => 'UGHOSTREQ']);
 
     clickCoOwnerButton($this->secret, CoOwnerBlocks::WITHDRAW_ACTION_ID, (string) $this->request->id, 'UGHOSTREQ')->assertOk();

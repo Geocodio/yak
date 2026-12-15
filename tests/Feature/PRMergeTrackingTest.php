@@ -111,7 +111,7 @@ test('PR merged updates pr_merged_at on task', function () {
 
     $response = postGitHubWebhook($this, $payload, $secret);
 
-    $response->assertOk()->assertJson(['ok' => true, 'updated' => true]);
+    $response->assertOk()->assertWebhookJson(['ok' => true, 'updated' => true]);
 
     $task->refresh();
     expect($task->pr_merged_at)->not->toBeNull()
@@ -144,7 +144,7 @@ test('PR closed without merge updates pr_closed_at on task', function () {
 
     $response = postGitHubWebhook($this, $payload, $secret);
 
-    $response->assertOk()->assertJson(['ok' => true, 'updated' => true]);
+    $response->assertOk()->assertWebhookJson(['ok' => true, 'updated' => true]);
 
     $task->refresh();
     expect($task->pr_closed_at)->not->toBeNull()
@@ -166,7 +166,7 @@ test('webhook skips unsupported events', function () {
 
     $response = postGitHubWebhook($this, $payload, $secret, 'label');
 
-    $response->assertOk()->assertJson(['skipped' => 'unhandled event: label']);
+    $response->assertOk()->assertWebhookJson(['skipped' => 'unhandled event: label']);
 });
 
 test('webhook skips when no task matches PR URL', function () {
@@ -185,7 +185,7 @@ test('webhook skips when no task matches PR URL', function () {
 
     $response = postGitHubWebhook($this, $payload, $secret);
 
-    $response->assertOk()->assertJson(['skipped' => 'no task found for PR']);
+    $response->assertOk()->assertWebhookJson(['skipped' => 'no task found for PR']);
 });
 
 /*
