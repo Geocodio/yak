@@ -193,7 +193,7 @@ final class ListKeyTextView: NSTextView {
 
     /// Files and images on the pasteboard are added to the task; otherwise the text of it goes in as plain text.
     override func paste(_ sender: Any?) {
-        if ui?.addContent(of: .general) == true { return }
+        if ui?.addContent(of: .general, allowingPromises: false) == true { return }
         pasteAsPlainText(sender)
     }
 

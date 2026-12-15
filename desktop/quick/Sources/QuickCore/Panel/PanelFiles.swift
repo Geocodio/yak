@@ -230,6 +230,10 @@ public final class PanelFiles {
             let folder = FileManager.default.temporaryDirectory.appending(
                 path: "yak-quick-promise-\(UUID().uuidString)")
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            guard !promise.fileNames.isEmpty else {
+                try? FileManager.default.removeItem(at: folder)
+                continue
+            }
             var streams: [(id: UUID, stream: AsyncStream<URL?>)] = []
             var waiting: [(name: String, continuation: AsyncStream<URL?>.Continuation)] = []
             for name in promise.fileNames {
@@ -241,25 +245,43 @@ public final class PanelFiles {
             }
             let router = PromiseRouter(waiting)
             for (id, stream) in streams {
-                spawn(id) { [self] limits in
-                    var iterator = stream.makeAsyncIterator()
-                    if let delivered = await iterator.next(), let url = delivered {
-                        await prepare(id, url: url, limits: limits)
-                        try? FileManager.default.removeItem(at: url)
-                    } else {
-                        update(id) { $0.state = .unreadable }
-                    }
+                let finishOne: @MainActor @Sendable () -> Void = {
                     if router.finishOne() { try? FileManager.default.removeItem(at: folder) }
                 }
+                spawn(
+                    id,
+                    work: { [self] limits in
+                        var iterator = stream.makeAsyncIterator()
+                        if let delivered = await iterator.next(), let url = delivered {
+                            await prepare(id, url: url, limits: limits)
+                            try? FileManager.default.removeItem(at: url)
+                        } else {
+                            update(id) { $0.state = .unreadable }
+                        }
+                        finishOne()
+                    },
+                    skipped: finishOne)
             }
             promise.receive(into: folder) { router.deliver($0) }
         }
     }
 
     /// Returns when every file that was being prepared is done, ready or not.
+    /// Cancelling the caller ends the wait; the files go on being prepared.
     public func waitUntilPrepared() async {
-        while let task = tasks.values.first { await task.value }
+        while !tasks.isEmpty, !Task.isCancelled {
+            let key = UUID()
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { (waiter: CheckedContinuation<Void, Never>) in
+                    if Task.isCancelled { waiter.resume() } else { idleWaiters[key] = waiter }
+                }
+            } onCancel: {
+                Task { @MainActor in self.idleWaiters.removeValue(forKey: key)?.resume() }
+            }
+        }
     }
+
+    var idleWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
 
     /// Like `waitUntilPrepared`, and gives up after `timeout`: false when files are still being prepared then.
     public func waitUntilPrepared(timeout: Duration) async -> Bool {
@@ -275,7 +297,7 @@ public final class PanelFiles {
         var iterator = answers.makeAsyncIterator()
         let finished = await iterator.next() ?? false
         timer.cancel()
-        if finished { waiter.cancel() }
+        waiter.cancel()
         return finished
     }
 
@@ -300,6 +322,11 @@ public final class PanelFiles {
     /// to the next task.
     public func reset() {
         entries = entries.filter { $0.state == .preparing }
+        startEnded()
+    }
+
+    /// A start ended, whether or not the window emptied: the notices about it go.
+    public func startEnded() {
         refusedNames = []
         isRefusingWhileLocked = false
         reportsStillReading = false
@@ -308,7 +335,10 @@ public final class PanelFiles {
     // MARK: Preparing
 
     /// Gives the entry its place among the files, in the order of adding, then runs `work` beside the others.
-    private func spawn(_ id: UUID, work: @escaping @MainActor (FileLimits) async -> Void) {
+    /// `skipped` runs when the entry never got its place, so whatever `work` would have released is released anyway.
+    private func spawn(
+        _ id: UUID, work: @escaping @MainActor (FileLimits) async -> Void, skipped: @escaping @MainActor () -> Void = {}
+    ) {
         let previous = admission
         let admitted = Task { @MainActor [self] () -> FileLimits? in
             await previous?.value
@@ -324,8 +354,11 @@ public final class PanelFiles {
         }
         admission = Task { _ = await admitted.value }
         tasks[id] = Task { @MainActor [self] in
-            if let limits = await admitted.value { await work(limits) }
+            if let limits = await admitted.value { await work(limits) } else { skipped() }
             tasks[id] = nil
+            let waiting = idleWaiters
+            idleWaiters = [:]
+            for waiter in waiting.values { waiter.resume() }
         }
     }
 

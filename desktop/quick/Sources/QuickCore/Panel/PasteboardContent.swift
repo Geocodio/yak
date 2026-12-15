@@ -29,12 +29,15 @@ public enum PasteboardContent: Equatable {
 
     /// The files on the pasteboard, else promised files, else an image when there is no text with it; nil leaves the
     /// pasteboard to the text. A screenshot is an image only; a copied file is a file whatever name text comes with it.
+    /// Promised files come from drops only: a paste of them falls back to the image or the text.
     /// An image is read as bytes only; its size is judged before anything decodes it.
-    public static func read(_ pasteboard: NSPasteboard) -> PasteboardContent? {
+    public static func read(_ pasteboard: NSPasteboard, allowingPromises: Bool = true) -> PasteboardContent? {
         let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
         if let urls, !urls.isEmpty { return .files(urls) }
-        let promises = pasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver]
-        if let promises, !promises.isEmpty { return .promises(promises) }
+        let promises =
+            allowingPromises
+            ? pasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver] : nil
+        if allowingPromises, let promises, !promises.isEmpty { return .promises(promises) }
         guard pasteboard.string(forType: .string) == nil else { return nil }
         for type in [NSPasteboard.PasteboardType.png, .tiff] {
             if let data = pasteboard.data(forType: type) { return .image(data) }

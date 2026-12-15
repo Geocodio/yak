@@ -326,6 +326,68 @@ extension PanelFilesTests {
         #expect(sink.stored.map(\.name) == ["mail.pdf"])
         #expect(!FileManager.default.fileExists(atPath: pdf.path))
     }
+
+    @Test func thePromiseFolderGoesOnEveryPath() async throws {
+        let sink = FakeFileSink()
+        sink.limits = FileLimits(maxFiles: 1, maxFileBytes: 100)
+        let files = PanelFiles(sink: sink)
+        let crowded = FakeFilePromise(["a.txt", "b.txt"])
+        files.add(promises: [crowded])
+        let crowdedFolder = try #require(crowded.folder)
+        try FileManager.default.createDirectory(at: crowdedFolder, withIntermediateDirectories: true)
+        let first = crowdedFolder.appending(path: "a.txt")
+        try Data(repeating: 1, count: 5).write(to: first)
+        crowded.deliveries[0](first)
+        crowded.deliveries[0](nil)
+        await files.waitUntilPrepared()
+        #expect(files.items.map(\.name) == ["a.txt"])
+        #expect(!FileManager.default.fileExists(atPath: crowdedFolder.path))
+
+        let removed = FakeFilePromise(["c.txt"])
+        sink.limits = FileLimits(maxFiles: 5, maxFileBytes: 100)
+        sink.gate = Gate()
+        files.add(promises: [removed])
+        let removedFolder = try #require(removed.folder)
+        try FileManager.default.createDirectory(at: removedFolder, withIntermediateDirectories: true)
+        let item = try #require(files.items.first { $0.name == "c.txt" })
+        await files.remove(item)
+        removed.deliveries[0](nil)
+        sink.gate?.open()
+        await files.waitUntilPrepared()
+        #expect(!FileManager.default.fileExists(atPath: removedFolder.path))
+
+        let empty = FakeFilePromise([])
+        files.add(promises: [empty])
+        #expect(empty.folder == nil)
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path)
+        #expect(leftovers.filter { $0.hasPrefix("yak-quick-promise-") }.isEmpty)
+    }
+
+    @Test func aStartThatStayedOpenClearsTheNoticeAboutStarting() async throws {
+        let sink = FakeFileSink()
+        sink.isLocked = true
+        let files = PanelFiles(sink: sink)
+        files.add([try file("a.txt")])
+        #expect(files.notice == .filesWhileStarting)
+        files.startEnded()
+        #expect(files.notice == nil)
+    }
+
+    @Test func theTimedWaitStopsItsWaiterWhenTheLimitEnds() async throws {
+        let sink = FakeFileSink()
+        sink.gate = Gate()
+        let clock = TickClock()
+        let files = PanelFiles(sink: sink, clock: clock)
+        files.add([try file("slow.bin")])
+        let wait = Task { await files.waitUntilPrepared(timeout: .seconds(5)) }
+        await waitUntil("the waiter waits") { files.idleWaiters.count == 1 }
+        await waitUntil("the limit runs") { clock.sleeperCount >= 1 }
+        clock.tick()
+        #expect(await wait.value == false)
+        await waitUntil("the waiter is gone") { files.idleWaiters.isEmpty }
+        sink.gate?.open()
+        await files.waitUntilPrepared()
+    }
 }
 
 final class ReadCounter: @unchecked Sendable {

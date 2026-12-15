@@ -164,6 +164,8 @@ final class TaskPanel: NSObject, NSWindowDelegate {
             if case .started = await source.start() {
                 files.reset()
                 close()
+            } else {
+                files.startEnded()
             }
         }
     }
@@ -279,7 +281,8 @@ final class TaskPanel: NSObject, NSWindowDelegate {
         let outcome = lifecycle.close(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         guard outcome != .none else { return }
         abandonOpeningInterval()
-        giveBackActivation()
+        // The dialog gives the activation back when it ends.
+        if !isChoosingFiles { giveBackActivation() }
         commitComposition()
         ui.reset()
         ui.isVisible = false

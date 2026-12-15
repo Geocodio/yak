@@ -130,10 +130,10 @@ public final class PanelUIState {
         return composed as String
     }
 
-    /// Takes the files or the image of a paste or a drop. False when the pasteboard holds only text.
+    /// Takes the files or the image of a paste or a drop; promised files only from a drop. False when the pasteboard holds only text.
     @discardableResult
-    public func addContent(of pasteboard: NSPasteboard) -> Bool {
-        switch PasteboardContent.read(pasteboard) {
+    public func addContent(of pasteboard: NSPasteboard, allowingPromises: Bool = true) -> Bool {
+        switch PasteboardContent.read(pasteboard, allowingPromises: allowingPromises) {
         case .files(let urls)?: onAddFiles(urls)
         case .promises(let receivers)?: onAddPromises(receivers)
         case .image(let data)?: onAddImage(data)

@@ -58,4 +58,22 @@ import Testing
         text.setData(Data([1]), forType: .png)
         #expect(!PasteboardContent.holdsFilesOrImage(text))
     }
+
+    @Test func aPasteTakesNoPromisedFilesButADropDoes() throws {
+        final class Provider: NSObject, NSFilePromiseProviderDelegate {
+            func filePromiseProvider(_ provider: NSFilePromiseProvider, fileNameForType fileType: String) -> String {
+                "a.txt"
+            }
+            func filePromiseProvider(
+                _ provider: NSFilePromiseProvider, writePromiseTo url: URL,
+                completionHandler: @escaping (Error?) -> Void
+            ) { completionHandler(nil) }
+        }
+        let delegate = Provider()
+        let board = board()
+        board.writeObjects([NSFilePromiseProvider(fileType: "public.plain-text", delegate: delegate)])
+        board.setData(png(), forType: .png)
+        if case .promises? = PasteboardContent.read(board) {} else { Issue.record("a drop reads the promise") }
+        #expect(PasteboardContent.read(board, allowingPromises: false) == .image(png()))
+    }
 }
