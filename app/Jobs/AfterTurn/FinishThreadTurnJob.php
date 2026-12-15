@@ -159,6 +159,11 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             // The turn may have added or changed .yak/preview.yml, so the cached dev server state is stale.
             app(ThreadPreviewDevServer::class)->forgetState($thread);
 
+            // A started dev server holds the pause below until its probe settles, so the first Preview open does not pay cold_start.
+            if ($run->refresh()->getAttribute('turn_state') === TurnState::Completed && ! $this->task->answer_only) {
+                app(ThreadPreviewDevServer::class)->warmAfterTurn($thread);
+            }
+
             if (! $isReleased && ! $this->task->targets_external_pr && ! $this->task->answer_only && $run->refresh()->getAttribute('turn_state') === TurnState::Completed) {
                 $this->pushUnpushedCommits($thread);
             }
