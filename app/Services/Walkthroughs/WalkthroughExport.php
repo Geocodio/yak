@@ -23,6 +23,9 @@ use Throwable;
  * parameter that looks like a secret becomes `[redacted]`. `shownPaths` are the dotted key paths the response row
  * stored in `shown_paths` (such as `data.0.status`); a path marks its children too.
  *
+ * A write at the start of a turn can fail while the sandbox is not up yet; that is logged, and the first kept answer
+ * during the recording rewrites the file.
+ *
  * The code label follows the fingerprint: `base:<sha>` reads `default branch <first 7 of the sha>`; any other value, or none,
  * reads `this branch` (the fingerprint is a hash of the working tree, not a commit, so no hex is shown).
  */

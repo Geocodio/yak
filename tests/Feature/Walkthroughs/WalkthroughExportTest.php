@@ -23,7 +23,6 @@ use App\Services\VideoThemeResolver;
 use App\Services\Walkthroughs\WalkthroughExport;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/../../Support/ThreadPreviewHelpers.php';
@@ -221,14 +220,13 @@ it('writes the export before Claude is answered', function (): void {
     ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'source' => WalkthroughTurn::SOURCE, 'intent' => WalkthroughTurn::INTENT]);
     $order = [];
     $this->mock(YakToolAnswers::class)->shouldReceive('answer')->once()->andReturnUsing(function () use (&$order): void {
-        $order[] = 'answer';
+        $order = [...$order, ...array_fill(0, collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->count(), 'export'), 'answer'];
     });
-    app(SandboxManager::class)->queueExecResult(Process::result());
     $response = answeredResponse(keptRequest($this->thread));
 
     app(ApiToolAnswer::class)->send($response);
 
-    expect($order)->toBe([2]);
+    expect($order)->toBe(['export', 'export', 'answer']);
 });
 
 it('a failing export never stops the answer, the discard or the turn', function (): void {
