@@ -29,6 +29,8 @@ export type SharedProps = {
     setup: SetupProps | null;
     /** Null when an admin hides it and on an install without a built image. */
     version: { commit: string; url: string; deployedAt: string | null } | null;
+    /** Present, and true, only when the newest changelog entry is newer than this person's last visit. */
+    changelogUnread?: true;
     docs: { baseUrl: string };
     emailToYakAddress: string | null;
     attachmentLimits: { maxFiles: number; maxFileBytes: number };

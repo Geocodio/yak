@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\DataTransferObjects\ChangelogEntry;
+use App\Http\Resources\ChangelogDayData;
+use App\Models\User;
+use App\Support\Changelog\Changelog;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class ChangelogController extends Controller
+{
+    private const DAYS_PER_PAGE = 60;
+
+    public function index(Request $request): Response
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+
+        $before = $request->date('before')?->toDateString();
+        $days = Changelog::entries()
+            ->when($before !== null, fn ($entries) => $entries->filter(fn (ChangelogEntry $entry): bool => $entry->releasedAt->toDateString() < $before))
+            ->groupBy(fn (ChangelogEntry $entry): string => $entry->releasedAt->toDateString());
+        $shown = $days->take(self::DAYS_PER_PAGE);
+        $lastSeenAt = $user->changelog_seen_at;
+
+        $props = [
+            'days' => $shown->map(fn ($entries, string $date): array => ChangelogDayData::from(CarbonImmutable::parse($date), $entries))->values()->all(),
+            'lastSeenAt' => $lastSeenAt?->toIso8601String(),
+            'earlierUrl' => $days->count() > self::DAYS_PER_PAGE ? route('changelog', ['before' => $shown->keys()->last()]) : null,
+        ];
+
+        $user->forceFill(['changelog_seen_at' => now()])->save();
+
+        return Inertia::render('Changelog/Index', $props);
+    }
+
+    public function latest(): JsonResponse
+    {
+        $entry = Changelog::latestFeature();
+
+        return response()->json($entry === null ? [] : ['title' => $entry->title, 'url' => route('changelog')]);
+    }
+}

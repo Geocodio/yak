@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\NeedsYouCount;
 use App\Services\Threads\ThreadList;
+use App\Support\Changelog\Changelog;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -111,6 +112,8 @@ class HandleInertiaRequests extends Middleware
                 : null,
             'setup' => fn () => ! $isEmbed && $user instanceof User ? SetupData::for($user) : null,
             'version' => fn (): ?array => ! $isEmbed && $user instanceof User ? VersionData::current() : null,
+            // Present, and true, only while the newest changelog entry is one this person has not seen.
+            ...(! $isEmbed && $user instanceof User && self::hasUnreadChangelog($user) ? ['changelogUnread' => true] : []),
             'docs' => ['baseUrl' => (string) config('docs.base_url')],
             // The address to forward email to, shown wherever tasks start; null while the email channel is off.
             'emailToYakAddress' => fn () => app(ChannelRegistry::class)->for('email')?->enabled() === true
@@ -121,5 +124,18 @@ class HandleInertiaRequests extends Middleware
                 'maxFileBytes' => (int) config('yak.attachments.max_file_kb') * 1024,
             ],
         ];
+    }
+
+    private static function hasUnreadChangelog(User $user): bool
+    {
+        $newest = Changelog::entries()->first()?->releasedAt;
+
+        if ($newest === null) {
+            return false;
+        }
+
+        return $user->changelog_seen_at === null
+            ? $newest->greaterThanOrEqualTo(now()->subDays(7))
+            : $newest->greaterThan($user->changelog_seen_at);
     }
 }

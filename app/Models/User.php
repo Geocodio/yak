@@ -51,6 +51,7 @@ class User extends Authenticatable
             'has_seen_task_detail_intro_at' => 'datetime',
             'has_seen_setup_card_at' => 'datetime',
             'has_seen_pr_review_intro_at' => 'datetime',
+            'changelog_seen_at' => 'datetime',
             'direct_messages_enabled' => 'boolean',
             'is_admin' => 'boolean',
             'github_linked_at' => 'datetime',

@@ -30,6 +30,7 @@ use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\LinearOAuthController;
 use App\Http\Controllers\Automations\AutomationController;
 use App\Http\Controllers\Automations\BuiltInAutomationController;
+use App\Http\Controllers\ChangelogController;
 use App\Http\Controllers\ChannelController;
 use App\Http\Controllers\Cli\DeviceCodeController;
 use App\Http\Controllers\Cli\DeviceController;
@@ -298,6 +299,9 @@ Route::middleware(['auth'])->group(function () {
         ->where('repository', '.+');
 
     Route::get('observations', ObservationController::class)->name('observations');
+
+    Route::get('changelog', [ChangelogController::class, 'index'])->name('changelog');
+    Route::get('changelog/latest', [ChangelogController::class, 'latest'])->name('changelog.latest');
 
     Route::get('health', [HealthController::class, 'index'])->name('health');
     Route::get('system/{path?}', SystemController::class)->where('path', '.*')->name('system');
