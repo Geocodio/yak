@@ -93,6 +93,16 @@ test('create renders the form with github and sentry options', function () {
             ->has('options.defaultPathExcludes'));
 });
 
+test('create flags sentry projects another repository already links', function () {
+    Cache::put('sentry-projects', [['slug' => 'acme', 'name' => 'acme'], ['slug' => 'free', 'name' => 'free']], 300);
+    Repository::factory()->create(['name' => 'acme-core', 'sentry_projects' => ['acme']]);
+
+    $this->get(route('repos.create'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('options.sentryProjects.0.linkedTo', 'acme-core')
+            ->where('options.sentryProjects.1.linkedTo', null));
+});
+
 test('create repo with valid data auto-generates slug and path', function () {
     $this->post(route('repos.store'), [
         'name' => 'My New Repo',
