@@ -44,7 +44,7 @@ See [Notifications](notifications.md) for push on other devices, Slack and email
 
 ## Updates
 
-Yak checks for updates by itself and downloads them in the background. When one is ready, choose **Restart to update**. Otherwise it installs when you quit Yak, or while the Mac is idle after a day. Yak never restarts on its own while you work.
+Yak checks for updates by itself and downloads them in the background. When one is ready, choose **Restart to update**. Otherwise it installs when you quit Yak with ⌘Q (Yak Quick starts again afterwards), or once the main window has been closed for a day and the Mac has been idle for 10 minutes. Yak never restarts on its own while you work.
 
 ## Remove
 
