@@ -266,7 +266,7 @@ final class NewThreadModel {
             }
         }
         let key = sendKey ?? UUID()
-        let reference = ComposerAttachments.references(isImage: [isImage], next: attachments.count + 1)[0]
+        let reference = ComposerAttachments.references(isImage: [isImage], next: ComposerAttachments.nextNumber(after: attachments.map(\.reference)))[0]
         do {
             let stored = try await session.storeAttachment(
                 data, fileName: fileName, contentType: contentType, reference: reference, sendKey: key)

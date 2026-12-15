@@ -199,11 +199,11 @@ final class ListKeyTextView: NSTextView {
 
     // A drop of files or an image is the task's, not text: the path of a file never lands in the text.
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        PasteboardContent.read(sender.draggingPasteboard) == nil ? super.draggingEntered(sender) : .copy
+        PasteboardContent.holdsFilesOrImage(sender.draggingPasteboard) ? .copy : super.draggingEntered(sender)
     }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        PasteboardContent.read(sender.draggingPasteboard) == nil ? super.draggingUpdated(sender) : .copy
+        PasteboardContent.holdsFilesOrImage(sender.draggingPasteboard) ? .copy : super.draggingUpdated(sender)
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {

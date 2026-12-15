@@ -1170,6 +1170,26 @@
           }
         }
       }
+    },
+    "The task is starting. Add that file to the next one." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The task is starting. Add that file to the next one."
+          }
+        }
+      }
+    },
+    "%@ is still being read." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is still being read."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

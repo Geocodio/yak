@@ -43,6 +43,7 @@ public final class PanelUIState {
     @ObservationIgnored public var onAttach: () -> Void = {}
     @ObservationIgnored public var onAddFiles: ([URL]) -> Void = { _ in }
     @ObservationIgnored public var onAddImage: (Data) -> Void = { _ in }
+    @ObservationIgnored public var onAddPromises: ([NSFilePromiseReceiver]) -> Void = { _ in }
     /// Opens the thread with this id of the installation in the window, in the browser.
     @ObservationIgnored public var onOpenThread: (String) -> Void = { _ in }
     /// Shows a stored file in Quick Look.
@@ -134,6 +135,7 @@ public final class PanelUIState {
     public func addContent(of pasteboard: NSPasteboard) -> Bool {
         switch PasteboardContent.read(pasteboard) {
         case .files(let urls)?: onAddFiles(urls)
+        case .promises(let receivers)?: onAddPromises(receivers)
         case .image(let data)?: onAddImage(data)
         case nil: return false
         }

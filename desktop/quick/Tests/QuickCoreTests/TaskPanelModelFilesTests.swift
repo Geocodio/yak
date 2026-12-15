@@ -67,6 +67,19 @@ private let oneHost = "one.example.test"
         #expect(try harness.files.read(stored.path) == nil)
     }
 
+    @Test func aRemovedFileIsOutOfTheSavedDraftBeforeItsBytesGo() async throws {
+        let (harness, instance, model) = try await ready()
+        model.text = "Look"
+        _ = await add(model, "a.txt")
+        _ = await add(model, "b.txt")
+        await model.closed()
+        let first = try #require(model.attachments.first)
+        await model.removeAttachment(first)
+        let draft = try #require(await harness.draft(instance))
+        #expect(draft.attachments.map(\.fileName) == ["b.txt"])
+        #expect(try harness.files.read(first.path) == nil)
+    }
+
     @Test func theLimitsOfTheYakStopTooManyAndTooLargeFiles() async throws {
         let (_, _, model) = try await ready()
         await waitUntil("limits") { await model.attachmentLimits() != nil }

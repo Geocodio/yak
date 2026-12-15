@@ -241,7 +241,6 @@ private func thread(isVisible: Bool) -> String {
         loader.answers[""] = .failure(.network(.timedOut))
         let model = make(loader)
         await waitUntil("the failure") { if case .failed = model.state { true } else { false } }
-        guard case .failed(let text) = model.state else { return }
-        #expect(!text.isEmpty)
+        #expect(model.state == .failed("Yak could not load the pull requests and branches."))
     }
 }

@@ -1050,14 +1050,17 @@ public final class TaskPanelModel {
         onStored: @MainActor (OutboxAttachment) -> Void
     ) async -> AttachResult {
         await ensureLoaded()
-        guard !isRemoved, let session = sessions.session(installation.id) else { return .notSaved }
+        guard !isRemoved else { return .notSaved }
+        guard let session = sessions.session(installation.id) else {
+            saveFailed = true
+            return .notSaved
+        }
         if let limits = await session.me()?.attachments {
             guard attachments.count < limits.maxFiles else { return .tooMany(limits.maxFiles) }
             guard data.count <= limits.maxFileBytes else { return .tooLarge(limits.maxFileBytes) }
         }
-        // The number follows the highest one in use, so a removed file never makes two files share a reference.
-        let used = attachments.compactMap { $0.reference.split(separator: "#").last.flatMap { Int($0) } }
-        let reference = ComposerAttachments.references(isImage: [isImage], next: (used.max() ?? 0) + 1)[0]
+        let reference = ComposerAttachments.references(
+            isImage: [isImage], next: ComposerAttachments.nextNumber(after: attachments.map(\.reference)))[0]
         let key = sendKey ?? UUID()
         let attachment: OutboxAttachment
         do {
@@ -1068,8 +1071,9 @@ public final class TaskPanelModel {
             return .notSaved
         }
         // Nothing awaits from here: the file is in the window the moment it is stored. A start that is already waiting
-        // takes the file too, because it reads the window when its turn comes.
-        guard installation.id == session.instance.id else {
+        // takes the file too, because it reads the window when its turn comes. The line keeps the installation the same
+        // across the store, but an installation that was removed meanwhile has no draft to hold the file.
+        guard !isRemoved else {
             try? files.remove(attachment.path)
             return .notSaved
         }
@@ -1088,6 +1092,11 @@ public final class TaskPanelModel {
         await run { model in
             guard !model.isLocked, model.attachments.contains(attachment) else { return }
             model.attachments.removeAll { $0 == attachment }
+            // The draft without the file is on disk before the file goes, so a crash in between loses nothing.
+            guard await model.writeDraft() else {
+                model.saveFailed = true
+                return
+            }
             try? model.files.remove(attachment.path)
         }
     }

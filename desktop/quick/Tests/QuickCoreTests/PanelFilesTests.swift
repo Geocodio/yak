@@ -10,6 +10,8 @@ import Testing
     var attachments: [OutboxAttachment] = []
     var limits: FileLimits? = FileLimits(maxFiles: 3, maxFileBytes: 100)
     var gate: Gate?
+    var gatesByName: [String: Gate] = [:]
+    var isLocked = false
     var stored: [(name: String, size: Int)] = []
     var removed: [OutboxAttachment] = []
     var result: AttachResult = .stored
@@ -21,6 +23,7 @@ import Testing
         stored onStored: @escaping @MainActor (OutboxAttachment) -> Void
     ) async -> AttachResult {
         if let gate { await gate.wait() }
+        if let gate = gatesByName[fileName] { await gate.wait() }
         guard result == .stored else { return result }
         let reference = "\(isImage ? "Image" : "File") #\(attachments.count + 1)"
         let attachment = OutboxAttachment(
@@ -44,10 +47,26 @@ private func pngData() -> Data {
     return bitmap.representation(using: .png, properties: [:])!
 }
 
-@MainActor @Suite struct PanelFilesTests {
+/// A promise of files that delivers what the test gives it, when the test says.
+@MainActor final class FakeFilePromise: FilePromise {
+    let fileNames: [String]
+    var deliveries: [@Sendable (URL?) -> Void] = []
+    var folder: URL?
+
+    init(_ names: [String]) { fileNames = names }
+
+    func receive(into folder: URL, delivered: @escaping @Sendable (URL?) -> Void) {
+        self.folder = folder
+        deliveries.append(delivered)
+    }
+}
+
+@MainActor @Suite final class PanelFilesTests {
     let folder = FileManager.default.temporaryDirectory.appending(path: "panel-files-\(UUID().uuidString)")
 
     init() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+
+    deinit { try? FileManager.default.removeItem(at: folder) }
 
     private func file(_ name: String, bytes: Int = 10) throws -> URL {
         let url = folder.appending(path: name)
@@ -198,6 +217,114 @@ private func pngData() -> Data {
         await settled(files)
         await files.remove(try #require(files.items.first))
         #expect(files.items.isEmpty && !files.hasProblem)
+    }
+}
+
+extension PanelFilesTests {
+    @Test func aLockedWindowRefusesFilesAndSaysSo() async throws {
+        let sink = FakeFileSink()
+        sink.isLocked = true
+        let files = PanelFiles(sink: sink)
+        files.add([try file("a.txt")])
+        files.add(image: pngData())
+        #expect(files.items.isEmpty && files.notice == .filesWhileStarting)
+        sink.isLocked = false
+        files.add([try file("b.txt")])
+        #expect(files.notice == nil)
+    }
+
+    @Test func aResetKeepsTheFilesThatAreStillBeingPrepared() async throws {
+        let sink = FakeFileSink()
+        let gate = Gate()
+        sink.gatesByName = ["slow.txt": gate]
+        let files = PanelFiles(sink: sink)
+        files.add([try file("done.txt"), try file("slow.txt"), folder.appending(path: "gone.txt")])
+        await waitUntil("one waits") { gate.waitingCount == 1 }
+        await waitUntil("the others finished") { files.items.map(\.state) == [.ready, .preparing, .unreadable] }
+        files.reset()
+        #expect(files.items.map(\.name).contains("slow.txt") && files.items.map(\.state).contains(.preparing))
+        #expect(!files.items.contains { $0.state == .unreadable })
+        gate.open()
+        await files.waitUntilPrepared()
+    }
+
+    @Test func aSlowFileDoesNotHoldBackTheOthersAndTheOrderStays() async throws {
+        let sink = FakeFileSink()
+        let gate = Gate()
+        sink.gatesByName = ["slow.txt": gate]
+        let files = PanelFiles(sink: sink)
+        files.add([try file("slow.txt"), try file("fast.txt")])
+        await waitUntil("the fast one is ready") { files.items.map(\.state) == [.preparing, .ready] }
+        #expect(files.items.map(\.name) == ["slow.txt", "fast.txt"])
+        gate.open()
+        await files.waitUntilPrepared()
+        #expect(files.items.map(\.state) == [.ready, .ready])
+    }
+
+    @Test func theWaitBeforeStartEndsAtTheLimitAndNamesTheFile() async throws {
+        let sink = FakeFileSink()
+        let gate = Gate()
+        sink.gate = gate
+        let clock = TickClock()
+        let files = PanelFiles(sink: sink, clock: clock)
+        files.add([try file("photo.heic")])
+        let check = Task { await files.checkBeforeStart() }
+        await waitUntil("the limit runs") { clock.sleeperCount >= 1 }
+        clock.tick()
+        #expect(await check.value == false)
+        #expect(files.notice == .fileStillReading("photo.heic"))
+        gate.open()
+        await files.waitUntilPrepared()
+        #expect(files.notice == nil && files.items.map(\.state) == [.ready])
+        #expect(await files.checkBeforeStart())
+    }
+
+    @Test func aFileThatCannotBeSentStopsStart() async throws {
+        let files = PanelFiles(sink: FakeFileSink())
+        files.add([folder.appending(path: "missing.txt")])
+        #expect(await files.checkBeforeStart() == false)
+        #expect(files.notice == nil)
+        await files.remove(try #require(files.items.first))
+        #expect(await files.checkBeforeStart())
+    }
+
+    @Test func anImageThatIsTooBigInBytesOrPixelsIsRefusedBeforeItIsDecoded() async throws {
+        let sink = FakeFileSink()
+        sink.limits = FileLimits(maxFiles: 3, maxFileBytes: 10_000)
+        let tiff = try #require(NSImage(data: pngData())?.tiffRepresentation)
+        let byBytes = PanelFiles(sink: sink, maximumImageBytes: 10)
+        byBytes.add(image: tiff)
+        await byBytes.waitUntilPrepared()
+        #expect(byBytes.items.map(\.state) == [.tooLarge])
+        let byPixels = PanelFiles(sink: sink, maximumImagePixels: 3)
+        byPixels.add(image: tiff)
+        byPixels.add(image: pngData())
+        await byPixels.waitUntilPrepared()
+        #expect(byPixels.items.map(\.state) == [.tooLarge, .tooLarge])
+        #expect(sink.attachments.isEmpty)
+    }
+
+    @Test func aFilePromiseIsReceivedPreparedAndStoredLikeAFile() async throws {
+        let sink = FakeFileSink()
+        let files = PanelFiles(sink: sink)
+        let promise = FakeFilePromise(["mail.pdf", "huge.bin", "broken.txt"])
+        files.add(promises: [promise])
+        #expect(files.items.map(\.name) == ["mail.pdf", "huge.bin", "broken.txt"])
+        #expect(files.items.allSatisfy { $0.state == .preparing })
+        let received = try #require(promise.folder)
+        try FileManager.default.createDirectory(at: received, withIntermediateDirectories: true)
+        let pdf = received.appending(path: "mail.pdf")
+        try Data(repeating: 1, count: 20).write(to: pdf)
+        let huge = received.appending(path: "huge.bin")
+        try Data(repeating: 1, count: 101).write(to: huge)
+        let deliver = try #require(promise.deliveries.first)
+        deliver(pdf)
+        deliver(huge)
+        deliver(nil)
+        await files.waitUntilPrepared()
+        #expect(files.items.map(\.state) == [.ready, .tooLarge, .unreadable])
+        #expect(sink.stored.map(\.name) == ["mail.pdf"])
+        #expect(!FileManager.default.fileExists(atPath: pdf.path))
     }
 }
 

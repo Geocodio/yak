@@ -11,6 +11,8 @@ struct PickerRow: Identifiable, Equatable {
         case space
         /// A symbol in the color of its tone, for rows that stand for a pull request or a branch.
         case symbol(String, Tone)
+        /// The pull request icon of the boards.
+        case pullRequest(Tone)
     }
 
     enum Tone: Equatable {
@@ -228,6 +230,12 @@ private struct PickerRowView: View {
             Image(systemName: name)
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(Self.color(of: tone))
+                .frame(width: 16)
+                .accessibilityHidden(true)
+        case .pullRequest(let tone):
+            PullRequestGlyph()
+                .stroke(Self.color(of: tone), style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+                .frame(width: 15, height: 15)
                 .frame(width: 16)
                 .accessibilityHidden(true)
         }

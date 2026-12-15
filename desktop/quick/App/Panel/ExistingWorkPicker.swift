@@ -8,6 +8,7 @@ struct ExistingWorkPicker: View {
     let source: any PanelSource
     let ui: PanelUIState
     @State private var model: ExistingWorkModel
+    @State private var hasPlacedActiveRow = false
 
     private static let openThreadID = "offer-open"
     private static let startAnywayID = "offer-start"
@@ -29,19 +30,28 @@ struct ExistingWorkPicker: View {
             sections: sections, state: state, filterPrompt: "Find by title, number or branch, or paste a link", ui: ui,
             label: "Pull requests and branches", onPick: pick, onRetry: { model.retry() }
         )
+        .onChange(of: model.state, initial: true) { _, state in placeActiveRow(for: state) }
         .onChange(of: ui.filter) { _, words in model.query = words }
         .onChange(of: model.link) { _, link in
             if case .otherRepository(let slug, let number)? = link { switchRepository(to: slug, number: number) }
         }
     }
 
+    /// When the list opens with work picked, that row is the one the arrow keys start from.
+    private func placeActiveRow(for state: ExistingWorkModel.State) {
+        guard !hasPlacedActiveRow, case .ready = state else { return }
+        hasPlacedActiveRow = true
+        let rows = model.sections.flatMap(\.rows).filter { !$0.isDisabled }
+        if let index = rows.firstIndex(where: \.isPicked) { ui.activeIndex = index }
+    }
+
     private var state: PickerState {
         if model.offer != nil { return .rows }
+        if let problem = model.linkProblem { return .empty(problem) }
         switch model.state {
         case .loading: return .loading(String(localized: "Loading open pull requests"))
         case .failed(let text): return .failed(text)
         case .ready:
-            if let problem = model.linkProblem { return .empty(problem) }
             if case .otherRepository? = model.link { return .loading(String(localized: "Loading open pull requests")) }
             if model.sections.allSatisfy({ $0.rows.isEmpty }) {
                 return .empty(
@@ -65,7 +75,7 @@ struct ExistingWorkPicker: View {
             if work.isNewBranch {
                 .symbol("arrow.triangle.branch", .accent)
             } else if work.work?.pullRequest != nil {
-                .symbol("arrow.triangle.pull", .success)
+                .pullRequest(.success)
             } else {
                 .symbol("arrow.triangle.branch", .muted)
             }
@@ -133,5 +143,26 @@ struct ExistingWorkPicker: View {
         let query = "#\(number)"
         model = Self.makeModel(source: source, repo: slug, query: query)
         ui.filter = query
+    }
+}
+
+/// The pull request icon of the boards: two rings joined by a line that turns. It scales with its frame.
+struct PullRequestGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        let scale = min(rect.width, rect.height) / 24
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * scale, y: rect.minY + y * scale)
+        }
+        var path = Path()
+        path.addEllipse(in: CGRect(origin: point(15, 15), size: CGSize(width: 6 * scale, height: 6 * scale)))
+        path.addEllipse(in: CGRect(origin: point(3, 3), size: CGSize(width: 6 * scale, height: 6 * scale)))
+        path.move(to: point(13, 6))
+        path.addLine(to: point(16, 6))
+        path.addArc(
+            tangent1End: point(18, 6), tangent2End: point(18, 8), radius: 2 * scale)
+        path.addLine(to: point(18, 15))
+        path.move(to: point(6, 9))
+        path.addLine(to: point(6, 21))
+        return path
     }
 }

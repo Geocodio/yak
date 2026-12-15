@@ -183,8 +183,17 @@ struct TaskPanelView: View {
             toggleWork()
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: work?.pullRequest == nil ? "arrow.triangle.branch" : "arrow.triangle.pull")
-                    .font(.system(size: 14)).foregroundStyle(Color(nsColor: Theme.quickAccentInk))
+                if work?.pullRequest == nil {
+                    Image(systemName: "arrow.triangle.branch")
+                        .font(.system(size: 14)).foregroundStyle(Color(nsColor: Theme.quickAccentInk))
+                } else {
+                    PullRequestGlyph()
+                        .stroke(
+                            Color(nsColor: Theme.quickAccentInk),
+                            style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round)
+                        )
+                        .frame(width: 14, height: 14)
+                }
                 if let work {
                     cappedTitle(
                         work.pullRequest.map { "#\($0) \(work.title ?? work.branch)" } ?? work.branch, cap: 250)

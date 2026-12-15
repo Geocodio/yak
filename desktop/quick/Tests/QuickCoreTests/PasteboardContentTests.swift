@@ -44,4 +44,18 @@ import Testing
         board.setData(png(), forType: .png)
         #expect(PasteboardContent.read(board) == nil)
     }
+
+    @Test func aDragIsJudgedByTypeAloneWithoutReadingAnything() {
+        let files = board()
+        files.writeObjects([URL(fileURLWithPath: "/tmp/a.txt") as NSURL])
+        #expect(PasteboardContent.holdsFilesOrImage(files))
+        let image = board()
+        image.setData(Data("not an image at all".utf8), forType: .png)
+        #expect(PasteboardContent.holdsFilesOrImage(image))
+        let text = board()
+        text.setString("words", forType: .string)
+        #expect(!PasteboardContent.holdsFilesOrImage(text))
+        text.setData(Data([1]), forType: .png)
+        #expect(!PasteboardContent.holdsFilesOrImage(text))
+    }
 }

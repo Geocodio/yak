@@ -26,6 +26,8 @@ public enum PanelNotice: Equatable, Sendable {
     case refusedByYak(String)
     case filesNotMoved, filesMissing, windowChanged
     case tooManyFiles(names: [String], maximum: Int)
+    case filesWhileStarting
+    case fileStillReading(String)
     case notSaved
 
     public var text: String {
@@ -57,6 +59,8 @@ public enum PanelNotice: Equatable, Sendable {
         case .filesNotMoved: String(localized: "Your files could not be moved. Add them again.")
         case .filesMissing: String(localized: "Some of your files are missing. Add them again.")
         case .windowChanged: String(localized: "The window changed before Start. Press Start again.")
+        case .filesWhileStarting: String(localized: "The task is starting. Add that file to the next one.")
+        case .fileStillReading(let name): String(localized: "\(name) is still being read.")
         case .tooManyFiles(let names, let maximum):
             switch (maximum, names.count) {
             case (1, 1): String(localized: "A task takes 1 file. \(names[0]) was not added.")
@@ -93,7 +97,7 @@ public enum PanelNotice: Equatable, Sendable {
         case .serverTooOld: .checkAgain
         case .notSaved: .copyText
         case .stillLoading, .offline, .notAnswering, .missingText, .setupFailed, .refusedByYak, .filesNotMoved,
-            .filesMissing, .windowChanged, .tooManyFiles:
+            .filesMissing, .windowChanged, .tooManyFiles, .filesWhileStarting, .fileStillReading:
             nil
         }
     }

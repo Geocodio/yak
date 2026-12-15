@@ -56,6 +56,7 @@ final class TaskPanel: NSObject, NSWindowDelegate {
         ui.onAttach = { [weak self] in self?.chooseFiles() }
         ui.onAddFiles = { [weak self] in self?.files.add($0) }
         ui.onAddImage = { [weak self] in self?.files.add(image: $0) }
+        ui.onAddPromises = { [weak self] in self?.files.add(receivers: $0) }
         ui.onOpenThread = { [weak self] in self?.openThread($0) }
         ui.onPreview = { [weak self] in self?.show(preview: $0) }
         panel.onPreviewEnded = { [weak self] in self?.previewEnded() }
@@ -139,7 +140,10 @@ final class TaskPanel: NSObject, NSWindowDelegate {
     /// Writes the content to disk before the app quits.
     func flush() async {
         commitComposition()
-        await files.waitUntilPrepared()
+        // The text is on disk first. Files that are still being read get the time of a start, and the draft is written
+        // again with them.
+        await source.flush()
+        if !(await files.waitUntilPrepared(timeout: .seconds(5))) { return }
         await source.flush()
     }
 
@@ -154,9 +158,9 @@ final class TaskPanel: NSObject, NSWindowDelegate {
         guard !EscapeKey.isComposing(panel.firstResponder) else { return }
         guard source.canStart, !source.isLocked else { return }
         Task { @MainActor in
-            // Files that are still being read are waited for; one that cannot be sent stops the start.
-            await files.waitUntilPrepared()
-            guard !files.hasProblem, source.canStart, !source.isLocked else { return }
+            // Files that are still being read are waited for, up to 5 seconds, and the window says which one is slow; a
+            // file that cannot be sent stops the start.
+            guard await files.checkBeforeStart(), source.canStart, !source.isLocked else { return }
             if case .started = await source.start() {
                 files.reset()
                 close()
@@ -394,7 +398,9 @@ final class QuickPanelContent: NSView {
         hosting.frame = cardView.card.bounds
         hosting.autoresizingMask = [.width, .height]
         cardView.card.addSubview(hosting)
-        registerForDraggedTypes([.fileURL, .png, .tiff])
+        registerForDraggedTypes(
+            [.fileURL, .png, .tiff]
+                + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType(rawValue: $0) })
     }
 
     // Files and images dropped anywhere on the window are added to the task; text drops are left to the text.
@@ -405,7 +411,7 @@ final class QuickPanelContent: NSView {
     }
 
     private func operation(for sender: any NSDraggingInfo) -> NSDragOperation {
-        PasteboardContent.read(sender.draggingPasteboard) == nil ? [] : .copy
+        PasteboardContent.holdsFilesOrImage(sender.draggingPasteboard) ? .copy : []
     }
 
     /// The card in window coordinates.

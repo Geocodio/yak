@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ImageIO
 import Observation
 import UniformTypeIdentifiers
 import YakKit
@@ -30,6 +31,8 @@ public enum AttachResult: Equatable, Sendable {
 @MainActor
 public protocol PanelFileSink: AnyObject {
     var attachments: [OutboxAttachment] { get }
+    /// True while a start runs: the window takes no more files.
+    var isLocked: Bool { get }
     func attachmentLimits() async -> FileLimits?
     /// Stores the file with the draft. `stored` runs in the same step that adds it to the window.
     func attach(
@@ -52,9 +55,63 @@ public struct PanelFile: Identifiable, Equatable, Sendable {
     public var attachment: OutboxAttachment?
 }
 
+/// Files that another app writes when asked for them, as a drag from Mail, Photos or Safari offers.
+@MainActor
+public protocol FilePromise: AnyObject {
+    var fileNames: [String] { get }
+    /// Asks for the files in `folder`. `delivered` is called once per file, with the file or nil when it failed.
+    func receive(into folder: URL, delivered: @escaping @Sendable (URL?) -> Void)
+}
+
+@MainActor
+private final class ReceiverPromise: FilePromise {
+    private let receiver: NSFilePromiseReceiver
+
+    init(_ receiver: NSFilePromiseReceiver) { self.receiver = receiver }
+
+    var fileNames: [String] { receiver.fileNames }
+
+    func receive(into folder: URL, delivered: @escaping @Sendable (URL?) -> Void) {
+        receiver.receivePromisedFiles(atDestination: folder, options: [:], operationQueue: .main) { url, error in
+            delivered(error == nil ? url : nil)
+        }
+    }
+}
+
+/// Hands each delivered file to the entry that waits for it, by name; a failure goes to the first one still waiting.
+private final class PromiseRouter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiting: [(name: String, continuation: AsyncStream<URL?>.Continuation)]
+    private var unfinished: Int
+
+    init(_ waiting: [(name: String, continuation: AsyncStream<URL?>.Continuation)]) {
+        self.waiting = waiting
+        unfinished = waiting.count
+    }
+
+    func deliver(_ url: URL?) {
+        let target = lock.withLock { () -> AsyncStream<URL?>.Continuation? in
+            guard !waiting.isEmpty else { return nil }
+            let index = url.flatMap { url in waiting.firstIndex { $0.name == url.lastPathComponent } } ?? 0
+            return waiting.remove(at: index).continuation
+        }
+        target?.yield(url)
+        target?.finish()
+    }
+
+    /// True for the last file to finish.
+    func finishOne() -> Bool {
+        lock.withLock {
+            unfinished -= 1
+            return unfinished == 0
+        }
+    }
+}
+
 /// The files of the window: it reads each file off the main thread, checks its size on disk before reading it, and hands
 /// the bytes to the draft. The draft is the one place the files live; this only keeps what is not in it yet (a file that
 /// is being prepared) or never will be (a file that is too large or cannot be read), so each can be shown and removed.
+/// Files are prepared side by side; the chips keep the order in which they were added.
 @MainActor @Observable
 public final class PanelFiles {
     private struct Entry: Identifiable {
@@ -63,20 +120,34 @@ public final class PanelFiles {
         var byteCount: Int?
         var state: PanelFile.State
         var attachment: OutboxAttachment?
+        /// It has a place among the files of the task, so it counts against the most.
+        var isAdmitted = false
     }
 
     private var entries: [Entry] = []
     private var refusedNames: [String] = []
     private var refusedMaximum = 0
+    private var isRefusingWhileLocked = false
+    private var reportsStillReading = false
 
     @ObservationIgnored private let sink: any PanelFileSink
+    @ObservationIgnored private let clock: any YakClock
+    @ObservationIgnored private let maximumImageBytes: Int
+    @ObservationIgnored private let maximumImagePixels: Int
     @ObservationIgnored private let readData: @Sendable (URL) throws -> Data
-    @ObservationIgnored private var chain: Task<Void, Never>?
+    @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
+    /// The places among the files of the task are handed out in the order the files were added.
+    @ObservationIgnored private var admission: Task<Void, Never>?
 
     public init(
-        sink: any PanelFileSink, readData: @escaping @Sendable (URL) throws -> Data = { try Data(contentsOf: $0) }
+        sink: any PanelFileSink, clock: any YakClock = SystemClock(),
+        maximumImageBytes: Int = DropIntake.maximumImageReadBytes, maximumImagePixels: Int = 100_000_000,
+        readData: @escaping @Sendable (URL) throws -> Data = { try Data(contentsOf: $0) }
     ) {
         self.sink = sink
+        self.clock = clock
+        self.maximumImageBytes = maximumImageBytes
+        self.maximumImagePixels = maximumImagePixels
         self.readData = readData
     }
 
@@ -102,30 +173,40 @@ public final class PanelFiles {
     /// A file that is too large or cannot be read: the task does not start until it is removed.
     public var hasProblem: Bool { entries.contains { $0.state == .tooLarge || $0.state == .unreadable } }
 
-    /// What to tell about files that were left out because the task holds the most already.
+    /// What to tell about the files: the window is busy starting, a file is still being read, or files were left out
+    /// because the task holds the most already.
     public var notice: PanelNotice? {
-        refusedNames.isEmpty ? nil : .tooManyFiles(names: refusedNames, maximum: refusedMaximum)
+        if isRefusingWhileLocked { return .filesWhileStarting }
+        if reportsStillReading, let name = entries.first(where: { $0.state == .preparing })?.name {
+            return .fileStillReading(name)
+        }
+        return refusedNames.isEmpty ? nil : .tooManyFiles(names: refusedNames, maximum: refusedMaximum)
     }
 
     // MARK: Adding
 
-    /// Adds files by their addresses. They show at once as preparing; the reading happens one file after the other.
-    public func add(_ urls: [URL]) {
+    /// False while a start runs: what is added then would be lost with the task that leaves the window.
+    private func takesFiles() -> Bool {
+        isRefusingWhileLocked = sink.isLocked
+        guard !isRefusingWhileLocked else { return false }
         refusedNames = []
-        let ids = urls.map { url -> UUID in
+        reportsStillReading = false
+        return true
+    }
+
+    /// Adds files by their addresses. They show at once as preparing.
+    public func add(_ urls: [URL]) {
+        guard takesFiles() else { return }
+        for url in urls {
             let entry = Entry(name: url.lastPathComponent, state: .preparing)
             entries.append(entry)
-            return entry.id
-        }
-        let work = zip(ids, urls).map { ($0, $1) }
-        enqueue { [self] in
-            for (id, url) in work { await prepare(id, url: url) }
+            spawn(entry.id) { [self] limits in await prepare(entry.id, url: url, limits: limits) }
         }
     }
 
     /// Adds an image from the pasteboard or a drop; it becomes a PNG called screenshot.png, screenshot-2.png, and so on.
     public func add(image data: Data) {
-        refusedNames = []
+        guard takesFiles() else { return }
         let taken = Set(items.map(\.name))
         var name = "screenshot.png"
         var counter = 2
@@ -135,35 +216,125 @@ public final class PanelFiles {
         }
         let entry = Entry(name: name, state: .preparing)
         entries.append(entry)
-        enqueue { [self] in await prepare(entry.id, image: data) }
+        spawn(entry.id) { [self] limits in await prepare(entry.id, image: data, limits: limits) }
+    }
+
+    /// Adds the files that other apps promise. Each shows by its promised name while it is written and read.
+    public func add(receivers: [NSFilePromiseReceiver]) {
+        add(promises: receivers.map { ReceiverPromise($0) })
+    }
+
+    public func add(promises: [any FilePromise]) {
+        guard takesFiles() else { return }
+        for promise in promises {
+            let folder = FileManager.default.temporaryDirectory.appending(
+                path: "yak-quick-promise-\(UUID().uuidString)")
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            var streams: [(id: UUID, stream: AsyncStream<URL?>)] = []
+            var waiting: [(name: String, continuation: AsyncStream<URL?>.Continuation)] = []
+            for name in promise.fileNames {
+                let entry = Entry(name: name, state: .preparing)
+                entries.append(entry)
+                let (stream, continuation) = AsyncStream<URL?>.makeStream()
+                streams.append((entry.id, stream))
+                waiting.append((name, continuation))
+            }
+            let router = PromiseRouter(waiting)
+            for (id, stream) in streams {
+                spawn(id) { [self] limits in
+                    var iterator = stream.makeAsyncIterator()
+                    if let delivered = await iterator.next(), let url = delivered {
+                        await prepare(id, url: url, limits: limits)
+                        try? FileManager.default.removeItem(at: url)
+                    } else {
+                        update(id) { $0.state = .unreadable }
+                    }
+                    if router.finishOne() { try? FileManager.default.removeItem(at: folder) }
+                }
+            }
+            promise.receive(into: folder) { router.deliver($0) }
+        }
     }
 
     /// Returns when every file that was being prepared is done, ready or not.
     public func waitUntilPrepared() async {
-        while isPreparing, let chain { await chain.value }
+        while let task = tasks.values.first { await task.value }
+    }
+
+    /// Like `waitUntilPrepared`, and gives up after `timeout`: false when files are still being prepared then.
+    public func waitUntilPrepared(timeout: Duration) async -> Bool {
+        let (answers, answer) = AsyncStream<Bool>.makeStream()
+        let waiter = Task { @MainActor [self] in
+            await waitUntilPrepared()
+            answer.yield(true)
+        }
+        let timer = Task { [clock] in
+            do { try await clock.sleep(for: timeout) } catch { return }
+            answer.yield(false)
+        }
+        var iterator = answers.makeAsyncIterator()
+        let finished = await iterator.next() ?? false
+        timer.cancel()
+        if finished { waiter.cancel() }
+        return finished
+    }
+
+    /// Whether the task may start: the files are read, and none of them is too large or unreadable. When a file is
+    /// still being read after `timeout`, `notice` names it.
+    public func checkBeforeStart(timeout: Duration = .seconds(5)) async -> Bool {
+        guard await waitUntilPrepared(timeout: timeout) else {
+            reportsStillReading = true
+            return false
+        }
+        return !hasProblem
     }
 
     public func remove(_ file: PanelFile) async {
         refusedNames = []
+        reportsStillReading = false
         entries.removeAll { $0.id.uuidString == file.id || $0.attachment?.path == file.id }
         if let attachment = file.attachment { await sink.removeAttachment(attachment) }
     }
 
-    /// The window was emptied by a start: what was left over goes.
+    /// The window was emptied by a start: what was left over goes, except the files still being prepared, which belong
+    /// to the next task.
     public func reset() {
-        entries = []
+        entries = entries.filter { $0.state == .preparing }
         refusedNames = []
-    }
-
-    private func enqueue(_ work: @escaping @MainActor () async -> Void) {
-        let previous = chain
-        chain = Task { @MainActor in
-            await previous?.value
-            await work()
-        }
+        isRefusingWhileLocked = false
+        reportsStillReading = false
     }
 
     // MARK: Preparing
+
+    /// Gives the entry its place among the files, in the order of adding, then runs `work` beside the others.
+    private func spawn(_ id: UUID, work: @escaping @MainActor (FileLimits) async -> Void) {
+        let previous = admission
+        let admitted = Task { @MainActor [self] () -> FileLimits? in
+            await previous?.value
+            guard isPresent(id) else { return nil }
+            let limits = await limits()
+            guard isPresent(id) else { return nil }
+            guard occupiedPlaces < limits.maxFiles else {
+                refuse(id, limits: limits)
+                return nil
+            }
+            update(id) { $0.isAdmitted = true }
+            return limits
+        }
+        admission = Task { _ = await admitted.value }
+        tasks[id] = Task { @MainActor [self] in
+            if let limits = await admitted.value { await work(limits) }
+            tasks[id] = nil
+        }
+    }
+
+    /// The files of earlier drafts and the admitted ones that are ready or on their way.
+    private var occupiedPlaces: Int {
+        let known = Set(entries.compactMap(\.attachment?.path))
+        let earlier = sink.attachments.filter { !known.contains($0.path) }.count
+        return earlier + entries.filter { $0.isAdmitted && ($0.state == .preparing || $0.state == .ready) }.count
+    }
 
     private func isPresent(_ id: UUID) -> Bool { entries.contains { $0.id == id } }
 
@@ -176,10 +347,6 @@ public final class PanelFiles {
 
     private func limits() async -> FileLimits { await sink.attachmentLimits() ?? .assumed }
 
-    private func hasRoom(_ limits: FileLimits) -> Bool {
-        sink.attachments.count < limits.maxFiles
-    }
-
     private func refuse(_ id: UUID, limits: FileLimits) {
         guard let entry = entries.first(where: { $0.id == id }) else { return }
         refusedNames.append(entry.name)
@@ -187,11 +354,7 @@ public final class PanelFiles {
         drop(id)
     }
 
-    private func prepare(_ id: UUID, url: URL) async {
-        guard isPresent(id) else { return }
-        let limits = await limits()
-        guard isPresent(id) else { return }
-        guard hasRoom(limits) else { return refuse(id, limits: limits) }
+    private func prepare(_ id: UUID, url: URL, limits: FileLimits) async {
         let reader = readData
         let outcome = await Task.detached { Self.read(url, limit: limits.maxFileBytes, readData: reader) }.value
         guard isPresent(id) else { return }
@@ -211,22 +374,27 @@ public final class PanelFiles {
         }
     }
 
-    private func prepare(_ id: UUID, image: Data) async {
-        guard isPresent(id) else { return }
-        let limits = await limits()
-        guard isPresent(id) else { return }
-        guard hasRoom(limits) else { return refuse(id, limits: limits) }
-        let png = await Task.detached { Self.png(from: image) }.value
+    private func prepare(_ id: UUID, image: Data, limits: FileLimits) async {
+        let (bytes, pixels) = (maximumImageBytes, maximumImagePixels)
+        let outcome = await Task.detached { Self.png(from: image, maximumBytes: bytes, maximumPixels: pixels) }.value
         guard isPresent(id), let name = entries.first(where: { $0.id == id })?.name else { return }
-        guard let png else { return update(id) { $0.state = .unreadable } }
-        guard png.count <= limits.maxFileBytes else {
+        switch outcome {
+        case .unreadable: return update(id) { $0.state = .unreadable }
+        case .tooLarge(let size):
             return update(id) {
-                $0.byteCount = png.count
+                $0.byteCount = size
                 $0.state = .tooLarge
             }
+        case .png(let png):
+            guard png.count <= limits.maxFileBytes else {
+                return update(id) {
+                    $0.byteCount = png.count
+                    $0.state = .tooLarge
+                }
+            }
+            update(id) { $0.byteCount = png.count }
+            await store(id, data: png, name: name, contentType: "image/png", isImage: true, limits: limits)
         }
-        update(id) { $0.byteCount = png.count }
-        await store(id, data: png, name: name, contentType: "image/png", isImage: true, limits: limits)
     }
 
     private func store(_ id: UUID, data: Data, name: String, contentType: String, isImage: Bool, limits: FileLimits)
@@ -249,7 +417,7 @@ public final class PanelFiles {
         case .stored: break
         case .tooMany: refuse(id, limits: limits)
         case .tooLarge: update(id) { $0.state = .tooLarge }
-        // The window says that the task could not be saved.
+        // The model has said why in its own notice (the task could not be saved), so the chip goes.
         case .notSaved: drop(id)
         }
     }
@@ -286,10 +454,27 @@ public final class PanelFiles {
             isImage: type?.conforms(to: .image) ?? false)
     }
 
-    /// The image as PNG; a PNG stays as it is.
-    private nonisolated static func png(from data: Data) -> Data? {
-        if data.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return data }
-        return NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
+    private enum ImageOutcome: Sendable {
+        case png(Data)
+        case tooLarge(Int)
+        case unreadable
+    }
+
+    /// The image as PNG; a PNG stays as it is. The byte size and the pixel size are judged first, from the header, so
+    /// an image that is far too big is never decoded.
+    private nonisolated static func png(from data: Data, maximumBytes: Int, maximumPixels: Int) -> ImageOutcome {
+        guard data.count <= maximumBytes else { return .tooLarge(data.count) }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = properties[kCGImagePropertyPixelWidth] as? Int,
+            let height = properties[kCGImagePropertyPixelHeight] as? Int
+        else { return .unreadable }
+        guard width * height <= maximumPixels else { return .tooLarge(data.count) }
+        if data.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return .png(data) }
+        guard let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) else {
+            return .unreadable
+        }
+        return .png(png)
     }
 }
 
