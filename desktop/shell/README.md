@@ -64,7 +64,7 @@ Not yet run. These need your own account and Mac settings.
 - [ ] A removed device lands on "Signed out of {name}".
 - [ ] With the network off a tab shows "does not answer" with the countdown, and recovers when the network returns.
 - [ ] Three signed-out tabs restored at once all sign in.
-- [ ] The Cmd keys: new tab, close tab, next and previous tab, reload, back and forward, switching to tab 1 to 9.
+- [ ] Every Cmd key in the app menu (`src/main/menu.ts`) does what its label says.
 - [ ] Cmd+W on the last tab hides the window, and the Dock icon brings it back.
 - [ ] A thread that needs you gets a dot in its tab.
 - [ ] "Restart to update" appears when an update is ready.
