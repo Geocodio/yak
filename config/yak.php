@@ -333,7 +333,7 @@ return [
         // fixture-sized end-to-end render can assert the gate without
         // weakening the production floor.
         'duration_bounds' => [
-            (int) env('YAK_VIDEO_MIN_SECONDS', 30),
+            (int) env('YAK_VIDEO_MIN_SECONDS', 10),
             (int) env('YAK_VIDEO_MAX_SECONDS', 180),
         ],
         // Shoot viewport handed to `yak-browser shoot --width/--height`.

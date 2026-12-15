@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { lintScriptStatic } from '../v3/lint.ts';
+import { buildLintContext, needsBase } from '../v3/dryRun.ts';
 import { shoot, ShotFailedError, PreflightError } from '../v3/shoot.ts';
 import type { Script } from '../v3/types.ts';
 
@@ -12,15 +13,11 @@ export type ShootCommandOptions = {
   from?: string;
   artifactsDir: string;
   projectRoot?: string;
+  rerun?: boolean;
 };
 
 /** `yak-browser shoot <file> --base <url>` — 0 ok, 2 bad script, 3 shot failed, 4 preflight. */
 export async function runShoot(opts: ShootCommandOptions): Promise<number> {
-  if (!opts.base) {
-    process.stderr.write('yak-browser shoot <file> --base <url> [--width N --height N] [--only <id> | --from <id>]\n');
-    return 2;
-  }
-
   let script: Script;
   try {
     script = JSON.parse(readFileSync(opts.scriptPath, 'utf8')) as Script;
@@ -34,9 +31,16 @@ export async function runShoot(opts: ShootCommandOptions): Promise<number> {
     return 2;
   }
 
-  const errors = lintScriptStatic(script);
+  const { ctx, warnings } = buildLintContext(script, { projectRoot: opts.projectRoot, artifactsDir: opts.artifactsDir });
+  for (const warning of warnings) process.stderr.write(`warning: ${warning}\n`);
+  const errors = lintScriptStatic(script, ctx);
   if (errors.length > 0) {
     for (const error of errors) process.stderr.write(`${error}\n`);
+    return 2;
+  }
+
+  if (!opts.base && needsBase(script)) {
+    process.stderr.write('yak-browser shoot <file> --base <url> [--width N --height N] [--only <id> | --from <id>] [--rerun]\n(--base is needed because a shot navigates)\n');
     return 2;
   }
 
@@ -50,6 +54,7 @@ export async function runShoot(opts: ShootCommandOptions): Promise<number> {
       only: opts.only,
       from: opts.from,
       projectRoot: opts.projectRoot,
+      rerun: opts.rerun,
     });
     process.stdout.write(`Shot ${manifest.shots.length} shot(s) into ${opts.artifactsDir}.\n`);
     return 0;
