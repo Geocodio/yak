@@ -156,6 +156,7 @@
                     "sourceGroup": "ci",
                     "ciSystem": "github_actions",
                     "followUps": [],
+                    "followUpTotal": 0,
                     "taskId": null,
                     "title": "SendMonthlyReportByEmailTest is failing",
                     "reason": "opened-a-thread",
@@ -216,6 +217,7 @@
                     "sourceGroup": "ci",
                     "ciSystem": "github_actions",
                     "followUps": [],
+                    "followUpTotal": 0,
                     "taskId": null,
                     "title": "UserTest is failing",
                     "reason": "opened-a-thread",
@@ -330,7 +332,7 @@
         }
     },
     "url": "/observations",
-    "version": "2b3e3a6b91fec71eaa849040cfef2550",
+    "version": "3373cb7921a5ccd32ebfa9eb3fabf7e3",
     "sharedProps": [
         "errors",
         "auth",
