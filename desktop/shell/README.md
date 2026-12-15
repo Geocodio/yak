@@ -8,18 +8,29 @@ app. The only local UI is the tab strip (`src/tabstrip`, React).
 
 ```sh
 npm ci
-YAK_SHELL_URL=http://localhost:8000 npm run dev   # shows the installation at that address first
+YAK_QUICK_APP="/path/to/Yak Quick.app" YAK_QUICK_BUNDLE_ID=<id>.debug YAK_SHELL_URL=http://localhost:8000 npm run dev
 npm test
 npm run build
 ```
 
+`npm run dev` starts the Yak Quick at `YAK_QUICK_APP` (a debug build of `../quick`) and trusts the bundle identifier in `YAK_QUICK_BUNDLE_ID`; a debug Yak Quick has the identifier `<id>.debug`, where `<id>` is its release identifier. `YAK_SHELL_URL` shows the installation at that address first. A development run keeps its data in a separate `Yak Dev` folder, so it never touches the packaged app's tabs or cookies.
+
 ## Layout
 
+- `src/main/shell.ts`: window, tab views, layout, IPC, notices, sign-in and update wiring
 - `src/main/TabManager.ts`: pure tab semantics, no Electron imports, unit tested
-- `src/main/shell.ts`: window, views, layout, IPC, same-origin navigation policy
 - `src/main/menu.ts`: app menu and keyboard accelerators
-- `src/main/persistence.ts`: tab restore, filtered to the current origin
-- `src/preload/tabstrip.ts`: the `window.tabStrip` bridge for the strip
+- `src/main/persistence.ts`: tab restore, filtered to the known installations
+- `src/main/quick/`: the client of Yak Quick's socket and the start of Yak Quick
+- `src/main/signIn/`: the redeem of a hand-off code and the rules for when a tab signs in
+- `src/main/installations/`: the list of installations and the active one
+- `src/main/connection/`, `src/main/retry/`: the retry schedule for a page that does not answer
+- `src/main/links/`: which links stay in the app, open a tab or leave for the browser
+- `src/main/bridge.ts`: the check of the sender of the page bridge
+- `src/preload/`: the `window.tabStrip` bridge for the strip and the bridge for Yak's pages
+- `src/pages/`: the local notice pages
+- `src/tabstrip/`: the tab strip (React)
+- `scripts/`: building and signing Yak Quick, and the update proof
 
 ## Packaging, signing and updates
 
@@ -49,7 +60,8 @@ On Apple Silicon, signed with a Developer ID identity, no update feed, zip targe
 - `codesign --verify --deep --strict` passes on `Yak.app` and `--strict` on the embedded `Yak Quick.app`. The shell's only entitlement is `com.apple.security.cs.allow-jit`; Yak Quick has none.
 - Opening `Yak.app` starts Yak Quick from `Contents/Library/LoginItems/Yak Quick.app` inside it. Its socket is mode 600 in a folder of mode 700.
 - A plain client (a node script on the system node) that connects and sends an `installations` request is closed with no answer, and Yak Quick logs "a peer was refused" once. The shell's own connection stays open, and no refusal is logged for it.
-- Quitting `Yak.app` ends Yak Quick with it.
+- Fuses on the signed `Yak.app` (`npx @electron/fuses read --app Yak.app`): RunAsNode, EnableNodeOptionsEnvironmentVariable and EnableNodeCliInspectArguments are Disabled; EnableCookieEncryption, EnableEmbeddedAsarIntegrityValidation and OnlyLoadAppFromAsar are Enabled.
+- `ELECTRON_RUN_AS_NODE=1 Yak.app/Contents/MacOS/Yak -e "console.log(1)"` does not run Node: nothing prints and the app starts as the app.
 
 Not run with a real sign-in: an `installations` answer to the shell with an actual account.
 
@@ -63,8 +75,13 @@ Not yet run. These need your own account and Mac settings.
 - [ ] Two installations switch.
 - [ ] A removed device lands on "Signed out of {name}".
 - [ ] With the network off a tab shows "does not answer" with the countdown, and recovers when the network returns.
+- [ ] Cmd+R with the network off shows the countdown, and the tab loads again when the network returns.
+- [ ] A session that ends while a thread is open signs in again without a login page.
+- [ ] After Cmd+Q on Yak, the menu bar icon and the hotkey stay.
+- [ ] The Open at login switch in Yak Quick and System Settings, Login Items agree.
 - [ ] Three signed-out tabs restored at once all sign in.
 - [ ] Every Cmd key in the app menu (`src/main/menu.ts`) does what its label says.
 - [ ] Cmd+W on the last tab hides the window, and the Dock icon brings it back.
 - [ ] A thread that needs you gets a dot in its tab.
 - [ ] "Restart to update" appears when an update is ready.
+- [ ] Restart to update restarts into the new version.
