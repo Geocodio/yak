@@ -178,7 +178,7 @@ Because Claude finds the dev server command, URL and test login in `CLAUDE.md`, 
 MCP servers give Claude extra tools. Where they come from depends on the kind of run.
 
 - **Thread turns** always get the `yak` server described above. Yak's start message passes no other server list. Other servers come from Claude's own configuration in the thread's config directory and from the repo's `.mcp.json`, through the setting sources.
-- **One-shot runs** (PR review and setup) have no `yak` server. They load the file at `YAK_MCP_CONFIG_PATH`, which Ansible generates with only the servers for enabled channels: Context7 always, Sentry when that channel is enabled. The sandbox sees it at `/home/yak/mcp-config.json`.
+- **One-shot runs** (PR review and setup) have no `yak` server. They load the file at `YAK_MCP_CONFIG_PATH`, which Ansible generates with only the servers for enabled channels: Context7 always, Sentry when `sentry_sandbox_auth_token` is set (a read-only token, separate from the channel's own). The sandbox sees it at `/home/yak/mcp-config.json`.
 
 **Connections** (Settings > Connections) are the preferred way to give Yak a remote tool. Yak calls them from the server with the account of the person who asked, and no token reaches a sandbox. See [Connections](connections.md). Servers outside connections are listed at the bottom of the same page.
 

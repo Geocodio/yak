@@ -76,10 +76,12 @@ Yak does four jobs for the whole team, without anybody setting them up. They are
 | --- | --- | --- |
 | Fix CI failures | When the default branch fails, or several branches fail for one cause | One PR for each cause |
 | Fix flaky tests | Every 2 hours, from the CI logs | One PR for the tests that failed on one commit |
-| Fix new Sentry issues | When a Sentry alert reports an error. Connect Sentry on the Channels page first. | One PR for each issue |
+| Fix new Sentry issues | When an alert that Yak keeps in Sentry fires, and once a day for the backlog of unresolved issues. Connect Sentry on the Channels page first. | One PR for each issue, at most the daily limit per repository |
 | Repair broken previews | When a preview does not start | A PR when the shared preview setup is broken |
 
 An admin can turn each job off, and can pick the repositories it works in under **Works in**. A repository that you add later is included. For previews this is the same setting as **Investigate failed previews** in the settings of a repository.
+
+The Sentry job has a policy that an admin sets on its card: minimum level, event count and window, daily limit, and whether the backlog is included. Each repository can override it in its settings. Saving the policy or the switch queues a sync that updates the alerts in Sentry, and turning the job off deletes them. The card shows how many alerts are in sync and whether any failed. See [Channels > Sentry](channels.md#sentry-optional).
 
 Turning a job off stops new work only: a task that runs goes on, and open PRs stay open. Work that Yak skipped because a job is off is on the Observations page as "Turned off".
 

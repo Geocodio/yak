@@ -43,7 +43,7 @@ Only configure the channels you use. Everything except GitHub (for pushing branc
 |---|---|
 | **Slack** | Slack app with bot token plus signing secret. |
 | **Linear** | OAuth application (client id + secret + webhook signing secret). Authorize at `/settings/linear`. Requires workspace admin approval. |
-| **Sentry** | Auth token plus webhook secret. An issue alert rule that notifies the integration. |
+| **Sentry** | An internal integration (token, webhook secret, organization and integration slug) and a read-only token for sandboxes. Yak creates the alerts itself. |
 | **Email** | Postmark server with an inbound stream (MX record on the inbound domain) and a verified sending domain. |
 | **Drone CI** | API token. Yak polls the Drone API -- no webhook needed. |
 | **GitHub Actions** | Included with the GitHub App -- no additional setup. |
@@ -148,7 +148,7 @@ The GitHub App variables (`github_app_id`, `github_app_private_key`, `github_ins
 
 | Variable | Effect |
 |---|---|
-| `slack_*`, `linear_*`, `sentry_*`, `email_*`, `postmark_api_key`, `drone_*` | One group per channel. Leave a channel's variables blank to disable it. See [Where to get credentials](#where-to-get-credentials) and [Channels](channels.md). |
+| `slack_*`, `linear_*`, `sentry_*` (including `sentry_app_slug` and `sentry_sandbox_auth_token`), `email_*`, `postmark_api_key`, `drone_*` | One group per channel. Leave a channel's variables blank to disable it. See [Where to get credentials](#where-to-get-credentials) and [Channels](channels.md). |
 | `sentry_laravel_dsn`, `sentry_traces_sample_rate` | Sends Yak's own errors to a Sentry project, separate from the Sentry channel. Blank means off. The sample rate defaults to `0`, errors only. Each image reports its commit as the release. |
 | `sentry_frontend_dsn` | Sends JavaScript errors from the dashboard to a Sentry project. Blank means off. Errors only, no tracing or session replay, and query strings are stripped from URLs. The release and environment match the backend's. For readable stack traces, build the image with `SENTRY_AUTH_TOKEN` (as a BuildKit secret), `SENTRY_ORG` and `SENTRY_PROJECT`; source maps are uploaded and then deleted from the image. |
 | `slack_alert_channel` | Channel ID that receives health alerts (the container reads it as `YAK_SLACK_ALERT_CHANNEL`). Invite the bot first. |
@@ -293,17 +293,7 @@ See [Channels → Linear](channels.md#linear-optional) for usage and gotchas.
 
 #### Sentry (optional)
 
-1. In your Sentry org, go to **Settings → Developer Settings → Custom Integrations**
-2. Click **Create New Integration** → **Internal Integration**
-3. Set permissions: **Organization: Read**, **Project: Read**, **Issue & Event: Read** (the first two are required for the Add Repository form to populate the Sentry project dropdown)
-4. Set the webhook URL to `https://{your-domain}/webhooks/sentry`
-5. Copy the **Token** into `sentry_auth_token`
-6. Copy the **Webhook Signing Secret** (under "Webhook Secret" in the integration's Client Secret section) into `sentry_webhook_secret`
-7. Set `sentry_org_slug` to your Sentry organization slug
-8. Create an issue alert rule whose action notifies this integration, scoped to the issues you want Yak to pick up
-9. Map Sentry projects to repos via the `sentry_projects` field on each repo in the dashboard
-
-See [Channels → Sentry](channels.md#sentry-optional) for filtering rules and gotchas.
+Create an internal integration with **Alerts: Read & Write**, a second read-only one for sandboxes, and set `sentry_auth_token`, `sentry_webhook_secret`, `sentry_org_slug`, `sentry_app_slug` and `sentry_sandbox_auth_token`. The full steps are in [Channels > Sentry](channels.md#sentry-optional). You create no alert rules: Yak creates and removes them when you link Sentry projects to repositories.
 
 #### Drone CI (optional)
 
@@ -347,7 +337,7 @@ The playbook runs these roles in this order:
 | 2 | `docker` | Installs Docker Engine and Compose. |
 | 3 | `ssl` | Installs Caddy, gets the certificate, writes the Caddyfile (including the wildcard preview block when DNS-01 is configured) and log rotation. |
 | 4 | `github-app` | Creates and installs the GitHub App. Runs only while the three GitHub App credentials are missing. |
-| 5 | `mcp-config` | Writes `mcp-config.json` with Context7 and the MCP server of the Sentry channel, when you enabled it. Everything else is a connection you add in the dashboard. |
+| 5 | `mcp-config` | Writes `mcp-config.json` with Context7 and a Sentry MCP server that uses the read-only `sentry_sandbox_auth_token`. With that variable empty, sandboxes get no Sentry server. Everything else is a connection you add in the dashboard. |
 | 6 | `docker-registries` | Writes registry logins for sandboxes. Runs only if `docker_registries` is set. |
 | 7 | `channel-slack`, `channel-linear`, `channel-sentry`, `channel-drone` | Each runs only if its credentials are set. |
 | 8 | `incus` | Installs ZFS and Incus, creates the `yak-sandbox` network and its ACL, opens the sandbox firewall rules and builds the `yak-base` image. |
@@ -421,7 +411,7 @@ For each enabled channel, trigger a test event:
 
 - **Slack**: mention `@yak` in a channel.
 - **Linear**: assign a test issue to Yak (the OAuth app appears in the assignee picker).
-- **Sentry**: trigger a test alert rule.
+- **Sentry**: link a project to a repository. Its status dot on the repository's General page turns green and the Automations card says the alerts are in sync. Then raise an error that passes the policy, or wait for the backlog sweep.
 - **GitHub**: push a commit to a `yak/test-*` branch.
 
 Each event should create a task. Check the thread log in the dashboard, or the thread list.
