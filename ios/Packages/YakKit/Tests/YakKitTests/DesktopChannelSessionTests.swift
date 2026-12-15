@@ -97,6 +97,22 @@ private func channels(_ connection: FakeConnection, event: String) async -> [Str
         await rig.session.stop()
     }
 
+    @Test func aNewReaderGetsTheLastConnectionAndSubscribedAtOnce() async throws {
+        let rig = try await makeRig()
+        let client = makeClient(rig)
+        let first = StreamRecorder(await rig.session.desktopEvents())
+        let connection = await connect(client, rig, index: 0, socketID: "1.1")
+        await rig.session.bindDesktopChannel("private-desktop.1", on: client)
+        await connection.waitForSent(1)
+        await connection.serverSends(Frames.subscribed("private-desktop.1"))
+        _ = try await first.next { $0 == .subscribed }
+        let second = StreamRecorder(await rig.session.desktopEvents())
+        _ = try await second.next { $0 == .connection(.live) }
+        _ = try await second.next { $0 == .subscribed }
+        await client.stop()
+        await rig.session.stop()
+    }
+
     @Test func aBindForARunThatEndedKeepsNothing() async throws {
         let rig = try await makeRig()
         let client = makeClient(rig)

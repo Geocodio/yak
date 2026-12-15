@@ -92,6 +92,16 @@ private func makeRig(
         instance: instance, tokens: tokens)
 }
 
+/// The scenario `me` as this Mac sees it, with or without a desktop channel.
+private func macMe(channel: String?) throws -> FakeTransport.Result {
+    var object = try #require(JSONSerialization.jsonObject(with: Scenarios.data("scenario-me")) as? [String: Any])
+    var device = try #require(object["device"] as? [String: Any])
+    device["kind"] = "mac"
+    object["device"] = device
+    object["desktopChannel"] = channel
+    return .json(200, String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self))
+}
+
 private func startedRig(
     sessionFiles: (any FileStore)? = nil, script: (ScriptedTransport) async throws -> Void = { _ in }
 ) async throws -> Rig {
@@ -267,6 +277,41 @@ private func nextSnapshot(
         _ = await rig.server.waitForConnection(0)
         #expect(await rig.session.me()?.instance.name == "Example Yak")
         await feed.setVisible(false)
+        await rig.session.stop()
+    }
+
+    @Test func aMacWithoutADesktopChannelAsksAgainOnTheSlowTimerAndSubscribes() async throws {
+        let rig = try await startedRig { transport in
+            await transport.on(meRoute, results: [try macMe(channel: nil), try macMe(channel: "private-desktop.7")])
+        }
+        let connection = await rig.server.waitForConnection(0)
+        await establish(connection)
+        #expect(await rig.session.desktopSubscribed == nil)
+        await rig.clock.waitForSleeper(endingAt: InstanceSession.desktopChannelRecheckInterval)
+        await rig.clock.advance(by: InstanceSession.desktopChannelRecheckInterval)
+        await rig.transport.waitForRequests(2, on: meRoute)
+        await connection.waitForSent(1)
+        #expect(await rig.session.desktopSubscribed?.name == "private-desktop.7")
+        await rig.session.stop()
+    }
+
+    @Test func aMacWithoutADesktopChannelAsksAgainWhenItWakes() async throws {
+        let rig = try await startedRig { transport in
+            await transport.on(meRoute, results: [try macMe(channel: nil), try macMe(channel: "private-desktop.7")])
+        }
+        let connection = await rig.server.waitForConnection(0)
+        await establish(connection)
+        await rig.session.enterForeground()
+        await rig.transport.waitForRequests(2, on: meRoute)
+        await connection.waitForSent(1)
+        #expect(await rig.session.desktopSubscribed?.name == "private-desktop.7")
+        await rig.session.stop()
+    }
+
+    @Test func aPhoneNeverAsksForADesktopChannel() async throws {
+        let rig = try await startedRig()
+        await rig.session.enterForeground()
+        #expect(await rig.transport.requests(on: meRoute).count == 1)
         await rig.session.stop()
     }
 

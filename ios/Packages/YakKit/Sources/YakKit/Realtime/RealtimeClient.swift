@@ -102,7 +102,7 @@ public actor RealtimeClient {
         runTask = Task { await self.run(generation: current) }
     }
 
-    /// Closes the socket, sets `offline`, stops reconnecting and ends every thread stream.
+    /// Closes the socket, sets `offline`, stops reconnecting and ends every thread stream and the person stream.
     public func stop() async {
         isSuspended = false
         let finished = subscriptions.values
