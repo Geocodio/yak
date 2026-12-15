@@ -163,7 +163,7 @@ class ClaudeAccount extends Model
      */
     public function scopeChecked(Builder $query): Builder
     {
-        return $query->whereNotNull('validated_at');
+        return $query->where(fn (Builder $inner) => $inner->whereNotNull('validated_at')->orWhere('status', ClaudeAccountStatus::Checking));
     }
 
     public function expiresSoon(): bool
