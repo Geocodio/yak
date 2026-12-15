@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
+use App\Enums\TurnState;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\ThreadDraft;
@@ -33,7 +34,7 @@ final class ThreadComposerData
     ];
 
     /**
-     * @return array{state: 'idle'|'working'|'stopped'|'disabled_closed'|'legacy'|'disabled_computer'|'disabled_blocked'|'readonly', model: ?string, effort: ?string, models: list<array{family: string, latest: array{value: string, label: string, description: string, efforts: list<string>}, older: list<array{value: string, label: string, efforts: list<string>}>}>, accountName: ?string, nextAttachmentNumber: int, context: ?array{tokens: int, input: int, cacheRead: int, cacheCreation: int}, contextWindows: array<string, int>, turn: ?array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int, startedAt: string}, draft: string}
+     * @return array{state: 'idle'|'working'|'stopped'|'disabled_closed'|'legacy'|'disabled_computer'|'disabled_blocked'|'readonly', model: ?string, effort: ?string, models: list<array{family: string, latest: array{value: string, label: string, description: string, efforts: list<string>}, older: list<array{value: string, label: string, efforts: list<string>}>}>, accountName: ?string, nextAttachmentNumber: int, context: ?array{tokens: int, input: int, cacheRead: int, cacheCreation: int}, contextWindows: array<string, int>, turn: ?array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int, startedAt: string, isRunning: bool}, draft: string}
      */
     public static function for(Thread $thread, ?User $viewer): array
     {
@@ -71,9 +72,10 @@ final class ThreadComposerData
     }
 
     /**
-     * The running turn's steps so far, its step limit (a turn a person started has none) and when it started.
+     * The active turn's steps so far, its step limit (a turn a person started has none), when it started and whether
+     * it runs now rather than waiting for an account or a sandbox.
      *
-     * @return array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int, startedAt: string}|null
+     * @return array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int, startedAt: string, isRunning: bool}|null
      */
     public static function turn(Thread $thread): ?array
     {
@@ -91,6 +93,7 @@ final class ThreadComposerData
             'canAddSteps' => $hasLimit,
             'stepsToAdd' => (int) config('yak.max_turns'),
             'startedAt' => $run->started_at->toIso8601String(),
+            'isRunning' => $run->turn_state === TurnState::Running,
         ];
     }
 

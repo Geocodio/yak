@@ -167,6 +167,13 @@ test.describe('the working bar', () => {
 
         await expect(page.getByTestId('thread-working-bar')).toHaveCount(0);
     });
+
+    test('is not there while the turn only waits for an account', async ({ yak, page }) => {
+        await yak.open('thread/cards/waiting-for-account');
+        await expect(page.getByTestId('thread-stop')).toBeVisible();
+
+        await expect(page.getByTestId('thread-working-bar')).toHaveCount(0);
+    });
 });
 
 test.describe('the slash menu', () => {

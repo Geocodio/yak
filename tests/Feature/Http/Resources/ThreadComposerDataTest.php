@@ -54,7 +54,19 @@ it('is working while a turn runs', function () {
     $composer = ThreadComposerData::for($thread, User::factory()->create());
 
     expect($composer['state'])->toBe('working')
-        ->and($composer['turn']['startedAt'] ?? null)->toBe(Carbon\Carbon::parse('2026-12-15 12:54:21')->toIso8601String());
+        ->and($composer['turn']['startedAt'] ?? null)->toBe(Carbon\Carbon::parse('2026-12-15 12:54:21')->toIso8601String())
+        ->and($composer['turn']['isRunning'] ?? null)->toBeTrue();
+});
+
+it('is working but not running while the turn waits for an account', function () {
+    $thread = Thread::factory()->create();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::WaitingForAccount]);
+
+    $composer = ThreadComposerData::for($thread, User::factory()->create());
+
+    expect($composer['state'])->toBe('working')
+        ->and($composer['turn']['isRunning'] ?? null)->toBeFalse();
 });
 
 it('maps thread conditions to composer states', function (array $attributes, string $expected) {

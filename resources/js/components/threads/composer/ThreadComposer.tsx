@@ -346,7 +346,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                     <AttachmentDropOverlay draft={draft} />
                     {isMentionMenuOpen && <MentionMenu people={mentionMatches} activeId={activePerson?.id ?? null} onPick={pickMention} failed={mentionPeople.failed} />}
                     {isMenuOpen && commandQuery !== null && <SlashMenu sections={slashSections} query={commandQuery} activeName={activeCommand?.name ?? null} onPick={completeCommand} />}
-                    {working && <WorkingBar since={composer.turn?.startedAt ?? null} />}
+                    {composer.turn?.isRunning === true && <WorkingBar since={composer.turn.startedAt} />}
                     <AgentsBar />
                     <QueuedMessages
                         messages={queued}
