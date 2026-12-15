@@ -103,7 +103,7 @@ test('create flags sentry projects another repository already links', function (
     Repository::factory()->create(['name' => 'acme-core', 'sentry_projects' => ['acme']]);
 
     $this->get(route('repos.create'));
-    runPushedReads();
+    runPushedJobs(RefreshRemoteReadJob::class);
 
     $this->get(route('repos.create'))
         ->assertInertia(fn (Assert $page) => $page
