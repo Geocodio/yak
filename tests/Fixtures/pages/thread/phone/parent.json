@@ -711,6 +711,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -732,7 +733,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",

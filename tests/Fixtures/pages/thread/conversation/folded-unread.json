@@ -229,12 +229,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +236,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -362,7 +362,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "06baf8bb-7e70-342d-ae11-f603944fb749",
+                "uuid": "d01ba25b-6222-3c9a-82cc-3328fc5a768f",
                 "text": "And the test?",
                 "authorName": "Yak",
                 "authorInitials": "Y",
@@ -591,10 +591,10 @@
         },
         "runDetails": {
             "runCount": 3,
-            "stepCount": 197,
+            "stepCount": 161,
             "attempts": null,
-            "durationSeconds": 1709,
-            "costUsd": 5.743600000000001,
+            "durationSeconds": 1262,
+            "costUsd": 4.8308,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:25:00+00:00",
@@ -672,8 +672,8 @@
             {
                 "runId": "3",
                 "afterSequence": 48,
-                "durationSeconds": 672,
-                "stepCount": 105,
+                "durationSeconds": 225,
+                "stepCount": 69,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -740,6 +740,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -750,7 +751,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",

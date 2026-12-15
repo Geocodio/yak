@@ -66,13 +66,16 @@ it('wakes the sandbox, prepares access and starts the turn in the job, reporting
 it('marks the run failed and leaves the turn pending when the sandbox cannot wake', function () {
     Queue::fake();
     $fakes = fakeTurnCollaborators();
-    $fakes['sandbox']->shouldReceive('ensureAwake')->andThrow(new RuntimeException('Incus is down'));
+    $fakes['sandbox']->shouldReceive('ensureAwake')->andThrow(new RuntimeException('Incus at 10.0.3.7 refused ghs_secrettoken123'));
     [$thread] = threadWithTask();
     sendMessageAs(User::factory()->create(), $thread, 'Cover the retry path', 'cccccccc-6d5c-4d7e-9b7a-2f5d1c6a9e11')->assertOk();
 
     Queue::pushed(PrepareThreadTurnJob::class)->sole()->handle(app(ThreadTurns::class));
 
-    expect(ActionRun::query()->sole())->status->toBe('failed')->message->toContain('Incus is down')
+    $actionRun = ActionRun::query()->sole();
+
+    expect($actionRun)->status->toBe('failed')->message->toBe('Yak could not wake the sandbox for this thread.')
+        ->and(json_encode([$actionRun->message, $actionRun->result]))->not->toContain('ghs_secrettoken123')->not->toContain('10.0.3.7')
         ->and(TaskRun::query()->sole()->turn_state)->toBe(TurnState::Pending);
 });
 
@@ -95,4 +98,24 @@ it('hands a second message sent while the turn is prepared to that turn once it 
     Queue::pushed(PrepareThreadTurnJob::class)->sole()->handle(app(ThreadTurns::class));
 
     expect(PendingSteeringMessage::query()->sole()->mode->value)->toBe('steer');
+});
+
+it('retries a failed preparation with a new run and takes the message back on Edit', function () {
+    Queue::fake();
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('interrupt');
+    [$thread] = threadWithTask();
+    $user = User::factory()->create();
+    sendMessageAs($user, $thread, 'Cover the retry path', 'ffffffff-6d5c-4d7e-9b7a-2f5d1c6a9e11')->assertOk();
+    ActionRun::query()->sole()->fail('Yak could not wake the sandbox for this thread.');
+
+    $this->actingAs($user)->postJson(route('threads.messages.retry', $thread))->assertOk();
+
+    expect(ActionRun::query()->count())->toBe(2);
+    Queue::assertPushed(PrepareThreadTurnJob::class, 2);
+
+    $this->actingAs($user)->postJson(route('threads.messages.discard', $thread))->assertOk()->assertJson(['text' => 'Cover the retry path']);
+
+    expect(TaskRun::query()->sole()->turn_state)->toBe(TurnState::Interrupted);
+    $this->actingAs($user)->postJson(route('threads.messages.retry', $thread))->assertStatus(422);
 });

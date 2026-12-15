@@ -229,12 +229,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +236,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -285,7 +285,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "93a7aa13-a70a-405a-8f33-d7b22ff44516",
+                "uuid": "0c82bfae-954b-4044-b8fe-7d94ec7537d6",
                 "text": "Record",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -542,7 +542,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-93a7aa13-a70a-405a-8f33-d7b22ff44516"
+            "task0001": "message-0c82bfae-954b-4044-b8fe-7d94ec7537d6"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -576,6 +576,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -586,7 +587,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",

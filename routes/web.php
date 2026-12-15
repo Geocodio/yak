@@ -387,6 +387,12 @@ Route::middleware(['auth'])->group(function () {
     Route::get('threads/{thread}/agents/{agent:task_id}/log', [ThreadAgentController::class, 'log'])
         ->scopeBindings()
         ->name('threads.agents.log');
+    Route::post('threads/{thread}/messages/retry', [ThreadMessageController::class, 'retry'])
+        ->middleware('thread.drive')
+        ->name('threads.messages.retry');
+    Route::post('threads/{thread}/messages/discard', [ThreadMessageController::class, 'discard'])
+        ->middleware('thread.drive')
+        ->name('threads.messages.discard');
     Route::post('threads/{thread}/stop', [ThreadMessageController::class, 'stop'])
         ->middleware('thread.drive')
         ->name('threads.stop');

@@ -271,12 +271,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -284,7 +278,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -370,15 +370,15 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9R21V46320FFSD40BR52VRN",
+                "id": "01M9WMYV63J6W3PAYMWZBPY0G5",
                 "name": "board.html",
                 "kind": "report",
                 "sizeBytes": 2310,
-                "url": "/files/01M9R21V46320FFSD40BR52VRN",
+                "url": "/files/01M9WMYV63J6W3PAYMWZBPY0G5",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
-                "createdAt": "2026-12-13T15:58:55+00:00",
-                "updatedAt": "2026-12-13T15:58:55+00:00",
+                "createdAt": "2026-12-15T10:46:18+00:00",
+                "updatedAt": "2026-12-15T10:46:18+00:00",
                 "keptFromVersion": 1,
                 "askedBy": [],
                 "firstAskedBy": [],
@@ -386,7 +386,7 @@
                     {
                         "version": 2,
                         "anchorSequence": null,
-                        "createdAt": "2026-12-13T15:58:55+00:00",
+                        "createdAt": "2026-12-15T10:46:18+00:00",
                         "sizeBytes": 2310,
                         "askedBy": []
                     }
@@ -626,6 +626,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -636,7 +637,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",
@@ -847,7 +848,7 @@
                     "state": "ready",
                     "surface": "shared_file",
                     "anchor": {
-                        "artifactId": "01M9R21V46320FFSD40BR52VRN",
+                        "artifactId": "01M9WMYV63J6W3PAYMWZBPY0G5",
                         "fileName": "board.html",
                         "version": 2,
                         "yakId": null,

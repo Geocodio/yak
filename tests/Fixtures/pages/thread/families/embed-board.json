@@ -125,7 +125,7 @@
             "viewerIsOwner": false,
             "command": "yak teleport thread01",
             "link": "yak://teleport/thread01",
-            "hasDevices": true,
+            "hasDevices": false,
             "runningTurn": false,
             "requestedRunningTurn": null,
             "openTeleportState": null,
@@ -688,6 +688,7 @@
         ],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -709,7 +710,7 @@
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",
@@ -746,7 +747,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "bxjqnq3f",
+                        "childThreadId": "tc0c5ea6",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -769,7 +770,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "zj0ysrnk",
+                        "childThreadId": "h4p3eva9",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -792,7 +793,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "tw5c4x9f",
+                        "childThreadId": "jnwt7tw4",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",

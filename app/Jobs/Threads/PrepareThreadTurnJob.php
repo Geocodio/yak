@@ -8,7 +8,6 @@ use App\Services\Threads\ThreadTurns;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -22,6 +21,13 @@ class PrepareThreadTurnJob implements ShouldQueue
     use Queueable;
 
     public const KIND = 'send_message';
+
+    /** What a person reads when the job fails on a step. */
+    private const FAILURES = [
+        ThreadTurns::STEP_SANDBOX => 'Yak could not wake the sandbox for this thread.',
+        ThreadTurns::STEP_GITHUB => 'Yak could not prepare GitHub access for this thread. The GitHub App may have lost access to the repository.',
+        ThreadTurns::STEP_TURN => 'Yak could not start the turn.',
+    ];
 
     public int $tries = 1;
 
@@ -47,11 +53,17 @@ class PrepareThreadTurnJob implements ShouldQueue
             return;
         }
 
+        $step = ThreadTurns::STEP_SANDBOX;
+
         try {
-            $turns->prepare($run, fn (string $step) => $actionRun->heartbeat($step));
+            $turns->prepare($run, function (string $reached) use (&$step, $actionRun): void {
+                $step = $reached;
+                $actionRun->heartbeat($reached);
+            });
         } catch (Throwable $exception) {
+            // The exception text stays in the log: it can name hosts, paths or tokens every viewer of the thread would see.
             report($exception);
-            $actionRun->fail('Yak could not start this turn: ' . Str::limit($exception->getMessage(), 200));
+            $actionRun->fail(self::FAILURES[$step] ?? self::FAILURES[ThreadTurns::STEP_TURN]);
 
             return;
         }

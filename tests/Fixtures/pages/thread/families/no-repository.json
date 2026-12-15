@@ -178,7 +178,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "quibusdam-itaque-ut-quia",
+            "name": "eum-qui-aut-consectetur",
             "title": "Write a short report",
             "repo": "workspace",
             "kind": "general",
@@ -229,12 +229,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +236,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -284,7 +284,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Et autem sint laboriosam et.",
+                "text": "Voluptatem laborum deleniti dignissimos harum.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
@@ -313,7 +313,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Et autem sint laboriosam et.</p>\n",
+                "bodyHtml": "<p>Voluptatem laborum deleniti dignissimos harum.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -552,6 +552,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -562,7 +563,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",

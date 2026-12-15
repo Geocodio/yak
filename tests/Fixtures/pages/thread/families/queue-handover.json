@@ -6,7 +6,7 @@
             "user": {
                 "id": 3,
                 "name": "Priya Nair",
-                "email": "mwilliamson@example.com",
+                "email": "shaylee52@example.org",
                 "initials": "PN",
                 "isAdmin": false
             }
@@ -178,7 +178,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "accusantium-repellendus-impedit-et",
+            "name": "sint-aut-iure-voluptates",
             "title": "Add the export to the reports page",
             "repo": "acme/widgets",
             "kind": "general",
@@ -229,12 +229,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +236,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -269,7 +269,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "sit sequi",
+            "accountName": "non quibusdam",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -298,7 +298,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "31594bc6-e089-443f-9b09-b650dd5689b5",
+                "uuid": "17594904-ecb6-402b-b52f-c277554d31d5",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -324,7 +324,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "40a09eac-6f85-4e3e-83d6-dc6629fe6b0d",
+                "sendKey": "a1259a80-7055-4b71-afe9-114523fada68",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -339,7 +339,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "12d67c5b-828a-4338-9cf6-66c224833a37",
+                "uuid": "5b577616-90cd-43ca-8edb-3b7554dcca7c",
                 "text": "Show the full name on each card",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -360,7 +360,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "4f8cac60-11bd-46be-b6f9-7205ea796af2",
+                "sendKey": "f67c0f9b-d878-47e8-ba82-e59f07d1c441",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -373,7 +373,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "37c03b0b-28e2-4a4d-a384-ed53d14b529f",
+                "uuid": "3dd8584f-931a-4030-8c7f-c654879407ee",
                 "text": "Update the readme",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -394,7 +394,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "973d4439-4365-4d7a-a636-48c649820473",
+                "sendKey": "26357496-857c-41fc-b5d3-325b351553c2",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -478,7 +478,7 @@
                     "older": []
                 }
             ],
-            "accountName": "sit sequi",
+            "accountName": "non quibusdam",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -610,7 +610,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "089x8e44": "message-31594bc6-e089-443f-9b09-b650dd5689b5"
+            "9w6303ma": "message-17594904-ecb6-402b-b52f-c277554d31d5"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -686,6 +686,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -696,7 +697,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "44cd6e66f330e592903e69754ef44b8e",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",
@@ -739,7 +740,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "c95cd4b94043"
+                        "showKey": "cdfc38f1ecf3"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -753,7 +754,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "a8d5e24f1eca"
+                        "showKey": "92f1136fbd88"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -767,12 +768,82 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "7fd9d44a4475"
+                        "showKey": "bff442ddf099"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 5,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "a621628520e8"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "4e15a7dd4376"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 7,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "99626ff385d3"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 8,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "86caa62b2db7"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 9,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "99f53acf5a97"
                     },
                     "createdAt": "2026-03-02T09:33:00+00:00"
                 },
                 {
-                    "sequence": 5,
+                    "sequence": 10,
                     "type": "action",
                     "data": {
                         "kind": "queue.started",
@@ -791,7 +862,7 @@
                     "createdAt": "2026-03-02T09:33:00+00:00"
                 }
             ],
-            "latestSequence": 5,
+            "latestSequence": 10,
             "source": "window"
         },
         "/threads/thread01/environment": {
@@ -803,7 +874,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "sit sequi",
+                "name": "non quibusdam",
                 "kind": "setup_token",
                 "isYours": true,
                 "ownerName": "Priya Nair",
@@ -898,7 +969,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "sit sequi",
+            "parentAccountName": "non quibusdam",
             "usage": {
                 "turnCount": 2,
                 "costUsd": 0,

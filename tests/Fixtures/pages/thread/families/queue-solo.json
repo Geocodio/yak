@@ -229,12 +229,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +236,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -298,7 +298,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "118bfa5b-3c35-40a6-a4bb-89bc8e1c013e",
+                "uuid": "37c4c4b9-d436-41f5-8e84-270b02cf6f0d",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -337,7 +337,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "796287d7-b128-42aa-8c60-3040b748350a",
+                "uuid": "de28f38d-8b78-454e-baf7-6403b2895738",
                 "text": "Then the docs",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -358,7 +358,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "db92e4ea-e852-4bb9-a18a-45c57258dfd3",
+                "sendKey": "80a5ad0b-bc13-4aba-a8dc-5375d7a52a93",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -574,7 +574,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "0tya961a": "message-118bfa5b-3c35-40a6-a4bb-89bc8e1c013e"
+            "j65n4m8v": "message-37c4c4b9-d436-41f5-8e84-270b02cf6f0d"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -636,6 +636,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -646,7 +647,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "44cd6e66f330e592903e69754ef44b8e",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",

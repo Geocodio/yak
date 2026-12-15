@@ -214,7 +214,7 @@
         },
         "thread": {
             "id": "thread02",
-            "name": "at-quia",
+            "name": "impedit-accusantium",
             "title": "Stopped thread",
             "repo": "acme/app",
             "kind": "general",
@@ -265,12 +265,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -278,7 +272,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -321,7 +321,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "8289b3a6-3f3f-37f5-9f26-933f0cfceb48",
+                "uuid": "a4d07aaf-8530-398b-87fc-1b159e0a2709",
                 "text": "Remove the importer that nobody uses any more. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. ",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -547,10 +547,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 8,
+            "stepCount": 51,
             "attempts": null,
-            "durationSeconds": 216,
-            "costUsd": 3.669,
+            "durationSeconds": 407,
+            "costUsd": 2.1733,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T08:30:00+00:00",
@@ -582,7 +582,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "1sqp0syr": "message-8289b3a6-3f3f-37f5-9f26-933f0cfceb48"
+            "cpg4tvdt": "message-a4d07aaf-8530-398b-87fc-1b159e0a2709"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -591,8 +591,8 @@
             {
                 "runId": "1",
                 "afterSequence": 20,
-                "durationSeconds": 216,
-                "stepCount": 8,
+                "durationSeconds": 407,
+                "stepCount": 51,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -632,6 +632,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -642,7 +643,7 @@
         "openLog": null
     },
     "url": "/threads/thread02",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",

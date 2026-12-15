@@ -178,7 +178,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "hic-consequatur-mollitia-voluptas",
+            "name": "sint-doloribus",
             "title": "Add a --timeout flag",
             "repo": "acme/cli",
             "kind": "general",
@@ -297,7 +297,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "1200d6e1-8fa5-3825-86d3-18628fc9dcba",
+                "uuid": "5e956814-2f8e-3b7d-ac94-23234163824b",
                 "text": "Add a --timeout flag. The details are in ENG-123.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
@@ -506,10 +506,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 31,
+            "stepCount": 98,
             "attempts": null,
-            "durationSeconds": 273,
-            "costUsd": 3.2615,
+            "durationSeconds": 395,
+            "costUsd": 0.947,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:10:00+00:00",
@@ -534,7 +534,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "haya5hg6": "message-1200d6e1-8fa5-3825-86d3-18628fc9dcba"
+            "8n634xyj": "message-5e956814-2f8e-3b7d-ac94-23234163824b"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -568,6 +568,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -578,7 +579,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "f5757cbca0f603fd6c9a80305d1c21bb",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",
@@ -657,8 +658,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "f103eb55c7166006bada48b9395e4f2a661f47c3",
-                "headSha": "1e4074d38cc5ae320d88384cb12f437bad7ca360",
+                "baseSha": "dd102a6e636a3898e4adfc97dc9c1585cc6e93aa",
+                "headSha": "0d809b440141cdbc08ee553236b91136e280ca8d",
                 "capturedAt": "2026-03-02T09:30:00+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -671,8 +672,8 @@
                         "repo": "acme/cli",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "f103eb55c7166006bada48b9395e4f2a661f47c3",
-                        "headSha": "1e4074d38cc5ae320d88384cb12f437bad7ca360",
+                        "baseSha": "dd102a6e636a3898e4adfc97dc9c1585cc6e93aa",
+                        "headSha": "0d809b440141cdbc08ee553236b91136e280ca8d",
                         "filesCount": 1,
                         "additions": 3,
                         "deletions": 1,
@@ -684,7 +685,7 @@
                     {
                         "id": 1,
                         "repo": "acme/cli",
-                        "path": "src/amet-rerum-eaque.php",
+                        "path": "src/eveniet-cum-unde.php",
                         "oldPath": null,
                         "status": "modified",
                         "additions": 3,

@@ -978,6 +978,7 @@
         ],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -999,7 +1000,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",
@@ -1036,7 +1037,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "25b07qnq",
+                        "childThreadId": "9k0svby1",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1059,7 +1060,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "wwmcp2vf",
+                        "childThreadId": "ggt4k4gn",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1082,7 +1083,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "21h3jyz5",
+                        "childThreadId": "gza9xs99",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",

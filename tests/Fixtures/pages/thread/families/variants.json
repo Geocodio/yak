@@ -185,12 +185,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -198,7 +192,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -280,11 +280,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9R21QYHX9WX1GG3MJRAFEY9",
+                "id": "01M9WMYQKJ546CMRSSS34G388E",
                 "name": "one-page.html",
                 "kind": "report",
                 "sizeBytes": 2803982,
-                "url": "/files/01M9R21QYHX9WX1GG3MJRAFEY9",
+                "url": "/files/01M9WMYQKJ546CMRSSS34G388E",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -295,11 +295,11 @@
                 "versions": []
             },
             {
-                "id": "01M9R21QYJE3HMVN13D63CAZXA",
+                "id": "01M9WMYQKKNG65GPF62QH05D90",
                 "name": "steps.html",
                 "kind": "report",
                 "sizeBytes": 4650338,
-                "url": "/files/01M9R21QYJE3HMVN13D63CAZXA",
+                "url": "/files/01M9WMYQKKNG65GPF62QH05D90",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -542,6 +542,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -552,7 +553,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "d46d43c6667f3b47d6d7192de691e2b6",
     "sharedProps": [
         "errors",
         "auth",
@@ -612,7 +613,7 @@
                         "reason": "Which invite page do you like more?",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9R21QYHX9WX1GG3MJRAFEY9",
+                            "artifactId": "01M9WMYQKJ546CMRSSS34G388E",
                             "fileName": "one-page.html"
                         },
                         "variants": {
