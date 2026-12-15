@@ -164,6 +164,17 @@ final class DesktopLinkServer {
         let snapshot = await handler.listSnapshot()
         guard snapshot != lastSnapshot else { return }
         lastSnapshot = snapshot
+        announce()
+    }
+
+    /// Tells every connected main window to ask again, even when the list looks the same: a sign-in that kept its id
+    /// still changes what a tab that shows "Signed out" should do.
+    func announceAfterConnect() async {
+        lastSnapshot = await handler.listSnapshot()
+        announce()
+    }
+
+    private func announce() {
         for connection in connections.values { connection.send(DesktopLinkAnswer.installationsChanged.line) }
     }
 

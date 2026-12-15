@@ -61,6 +61,26 @@ public final class QuickSessions {
     /// Called after an installation was removed, for what lives outside the sessions: its background uploads.
     @ObservationIgnored public var removed: (@MainActor (UUID) async -> Void)?
 
+    /// Returns once the session of `id` has an answer (any status but `starting`), or after `limit`. A request right
+    /// after launch would otherwise find no signed-in client yet.
+    public func waitUntilSettled(_ id: UUID, limit: Duration) async {
+        let changes = sessionChanges()
+        guard statuses[id] == .starting else { return }
+        let clock = clock
+        let (done, finish) = AsyncStream<Void>.makeStream()
+        let watcher = Task { @MainActor [weak self] in
+            for await changed in changes where changed == id && self?.statuses[id] != .starting { break }
+            finish.yield()
+        }
+        let timer = Task {
+            try? await clock.sleep(for: limit)
+            finish.yield()
+        }
+        for await _ in done { break }
+        watcher.cancel()
+        timer.cancel()
+    }
+
     /// The id of an installation each time its session was replaced or its status changed, so a reader of the
     /// session's outbox knows when to look again.
     public func sessionChanges() -> AsyncStream<UUID> {

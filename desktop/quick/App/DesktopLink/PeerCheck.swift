@@ -15,14 +15,20 @@ protocol PeerChecking: Sendable {
 struct PeerCheck: PeerChecking {
     private let requirement: String
 
-    /// Nil when the team or the main window's identifier is missing or not plain, so a build without them answers no
-    /// one.
+    /// Nil when the main window's identifier is missing, or, in a release build, when the team or the identifier is not
+    /// plain, so a build without them answers no one. A debug build checks the user only, so its team may be anything.
     init?(teamIdentifier: String?, shellBundleIdentifier: String?) {
-        guard let teamIdentifier, let shellBundleIdentifier,
-            PeerRequirement.isWellFormed(teamIdentifier: teamIdentifier, shellBundleIdentifier: shellBundleIdentifier)
-        else { return nil }
-        requirement = PeerRequirement.string(
-            teamIdentifier: teamIdentifier, shellBundleIdentifier: shellBundleIdentifier)
+        #if DEBUG
+            guard shellBundleIdentifier != nil else { return nil }
+            requirement = ""
+        #else
+            guard let teamIdentifier, let shellBundleIdentifier,
+                PeerRequirement.isWellFormed(
+                    teamIdentifier: teamIdentifier, shellBundleIdentifier: shellBundleIdentifier)
+            else { return nil }
+            requirement = PeerRequirement.string(
+                teamIdentifier: teamIdentifier, shellBundleIdentifier: shellBundleIdentifier)
+        #endif
     }
 
     func isAllowed(socket: Int32) -> Bool {

@@ -78,7 +78,12 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
         self.services = services
         let opening = threadOpening
         connectWindow = ConnectWindowController(
-            makeModel: { services.makeConnectModel(didConnect: { opening.open(path: "/", in: $0) }) })
+            makeModel: { [weak self] in
+                services.makeConnectModel(didConnect: { instance in
+                    opening.open(path: "/", in: instance)
+                    Task { await self?.desktopLink?.announceAfterConnect() }
+                })
+            })
         let hotkeyCenter = hotkeyCenter
         settingsWindow = SettingsWindowController(
             model: SettingsModel(

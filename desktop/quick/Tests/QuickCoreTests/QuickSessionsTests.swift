@@ -245,6 +245,43 @@ private let twoHost = "two.example.test"
         #expect(sessions.health(one.id) == .ready)
     }
 
+    @Test func waitingForAStartingSessionEndsWhenItAnswers() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        let gate = Gate()
+        harness.transport.setMe(oneHost, .gated(gate, 200, meBody()))
+        let sessions = harness.relaunched()
+        let starting = Task { await sessions.start() }
+        await waitUntil("the Yak is asked") { gate.waitingCount == 1 }
+        #expect(sessions.health(one.id) == .starting)
+        let waiting = Task {
+            await sessions.waitUntilSettled(one.id, limit: .seconds(8))
+            return sessions.health(one.id)
+        }
+        gate.open()
+        #expect(await waiting.value == .ready)
+        await starting.value
+    }
+
+    @Test func waitingForAStartingSessionEndsAtTheLimit() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        let gate = Gate()
+        harness.transport.setMe(oneHost, .gated(gate, 200, meBody()))
+        let sessions = harness.relaunched()
+        let starting = Task { await sessions.start() }
+        await waitUntil("the Yak is asked") { gate.waitingCount == 1 }
+        let waiting = Task {
+            await sessions.waitUntilSettled(one.id, limit: .seconds(8))
+            return sessions.health(one.id)
+        }
+        await waitUntil("the recheck and the wait are sleeping") { harness.clock.sleeperCount >= 2 }
+        harness.clock.tick()
+        #expect(await waiting.value == .starting)
+        gate.open()
+        await starting.value
+    }
+
     // MARK: People
 
     @Test func theSamePersonSigningInAgainKeepsTheDraftAndTheWaitingTask() async throws {

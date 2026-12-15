@@ -110,6 +110,7 @@ extension QuickSessions: DesktopLinkSessions {
     public var defaultInstallationID: UUID? { defaultInstallation?.id }
 
     public func mintCode(for installation: UUID, path: String) async throws(APIFailure) -> DesktopSessionCode {
+        await waitUntilSettled(installation, limit: DesktopLinkLimits.mintStartWait)
         guard let client = await session(installation)?.apiClient() else { throw .network(.notConnectedToInternet) }
         return try await client.send(.desktopSession(path: path))
     }
