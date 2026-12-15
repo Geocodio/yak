@@ -94,6 +94,11 @@ public struct Me: Decodable, Sendable, Equatable {
         private enum CodingKeys: String, CodingKey { case embed, pages }
     }
 
+    /// Where branch previews are served.
+    public struct Previews: Decodable, Sendable, Equatable {
+        public let hostSuffix: String?
+    }
+
     public let user: UserInfo
     public let device: DeviceInfo
     public let instance: InstanceDescription
@@ -106,6 +111,8 @@ public struct Me: Decodable, Sendable, Equatable {
     public let web: WebSupport?
     /// The `filter` words `GET threads` accepts; the key is absent on an older server.
     public let threadFilters: ThreadFilterNames?
+    /// Absent on a server without preview hosts.
+    public let previews: Previews?
 
     /// Nil on an older server, which has no Review or Closed tab and takes `yak` as a filter.
     public var threadFilterWords: [String]? { threadFilters?.names }

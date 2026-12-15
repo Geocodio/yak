@@ -24,6 +24,8 @@ final class BackgroundUploadSession: NSObject, UploadSession, URLSessionDataDele
     private let eventStream: AsyncStream<Event>.Continuation
     private let consumer: Task<Void, Never>
     private let finished: OSAllocatedUnfairLock<(@Sendable () -> Void)?>
+    private let invalidation = OSAllocatedUnfairLock(
+        initialState: (isDone: false, waiters: [CheckedContinuation<Void, Never>]()))
 
     #if DEBUG
         private let failures = OSAllocatedUnfairLock(initialState: 0)
@@ -108,11 +110,53 @@ final class BackgroundUploadSession: NSObject, UploadSession, URLSessionDataDele
         Set(await session.allTasks.compactMap { $0.taskDescription.flatMap(UploadTaskDescription.init) })
     }
 
+    func cancel(item: UUID) async {
+        for task in await session.allTasks
+        where task.taskDescription.flatMap(UploadTaskDescription.init)?.item == item {
+            task.cancel()
+        }
+    }
+
     /// `finishTasksAndInvalidate`: running tasks finish, then the session goes away.
     func finishAndInvalidate() { session.finishTasksAndInvalidate() }
 
     /// `invalidateAndCancel`, for a removed instance.
     func cancelAll() { session.invalidateAndCancel() }
+
+    /// `cancelAll`, then waits until the system has let go of the session identifier, so a new session with the same
+    /// identifier does not meet the old one still going away. Gives up after `timeout`.
+    func cancelAllAndWait(timeout: Duration = .seconds(5)) async {
+        session.invalidateAndCancel()
+        let waiting = Task { [invalidation] in
+            await withCheckedContinuation { continuation in
+                let isDone = invalidation.withLock { state in
+                    if !state.isDone { state.waiters.append(continuation) }
+                    return state.isDone
+                }
+                if isDone { continuation.resume() }
+            }
+        }
+        let limit = Task { [invalidation] in
+            try? await Task.sleep(for: timeout)
+            let waiters = invalidation.withLock { state in
+                state.isDone = true
+                defer { state.waiters = [] }
+                return state.waiters
+            }
+            for waiter in waiters { waiter.resume() }
+        }
+        await waiting.value
+        limit.cancel()
+    }
+
+    func urlSession(_ session: URLSession, didBecomeInvalidWithError error: (any Error)?) {
+        let waiters = invalidation.withLock { state in
+            state.isDone = true
+            defer { state.waiters = [] }
+            return state.waiters
+        }
+        for waiter in waiters { waiter.resume() }
+    }
 
     // MARK: Delegate
 

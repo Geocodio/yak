@@ -2,7 +2,7 @@ public enum NewThreadMode: String, Codable, CaseIterable, Sendable { case fix, r
 
 public enum NewThreadProblem: Equatable, Sendable {
     case noText, noRepository, optionsNotLoaded
-    case repositoryNotReady(slug: String, step: String?)
+    case repositoryNotReady(slug: String)
     case accountUnusable(name: String)
     case extraRepositoryRefused(slug: String, reason: String?)
     case extraRepositoryRepeated(slug: String)
@@ -16,6 +16,8 @@ public struct NewThreadForm: Equatable, Sendable {
     public private(set) var effort: EffortLevel?
     public private(set) var accountID: LenientID?
     public private(set) var extraRepositories: [NewThreadDraft.ExtraRepository]
+    /// The pull request or branch the thread continues; nil starts new work.
+    public private(set) var work: ContinuedWork?
 
     private var hasPickedAccount: Bool
     private var hasPickedModel: Bool
@@ -31,6 +33,9 @@ public struct NewThreadForm: Equatable, Sendable {
             repo = candidates.first
         }
         hasSavedRepository = saved != nil
+        if let saved, saved.repo == repo, let branch = saved.branch {
+            work = ContinuedWork(pullRequest: saved.pullRequest, branch: branch, title: saved.workTitle)
+        }
         mode = saved.flatMap { NewThreadMode(rawValue: $0.mode) } ?? .fix
         extraRepositories = saved?.repositories ?? []
         if let saved {
@@ -71,6 +76,7 @@ public struct NewThreadForm: Equatable, Sendable {
     }
 
     public mutating func selectRepository(_ slug: String, options: NewThreadOptions) {
+        if slug != repo { work = nil }
         repo = slug
         extraRepositories.removeAll { $0.repo == slug }
         applyDefaults(for: slug, options: options)
@@ -88,6 +94,10 @@ public struct NewThreadForm: Equatable, Sendable {
     public mutating func selectEffort(_ value: EffortLevel?) {
         effort = value
         hasPickedEffort = true
+    }
+
+    public mutating func selectWork(_ value: ContinuedWork?) {
+        work = value
     }
 
     public mutating func selectAccount(_ id: LenientID?) {
@@ -115,9 +125,8 @@ public struct NewThreadForm: Equatable, Sendable {
             return repo == nil ? .noRepository : nil
         }
         guard let repo, let repository = options.repos.first(where: { $0.slug == repo }) else { return .noRepository }
-        if repository.setupStatus != "ready" {
-            return .repositoryNotReady(slug: repo, step: repository.setupStep)
-        }
+        // A repository that is still being set up is accepted: the thread starts when setup is done.
+        if repository.setupStatus == "failed" { return .repositoryNotReady(slug: repo) }
         if let accountID, let account = options.picker.accounts.first(where: { $0.id == accountID }), !account.usable {
             return .accountUnusable(name: account.name)
         }
@@ -136,6 +145,7 @@ public struct NewThreadForm: Equatable, Sendable {
         guard let repo else { return nil }
         return NewThreadDraft(
             repo: repo, mode: mode.rawValue, repositories: extraRepositories,
-            claudeAccountId: accountID.flatMap { Int($0.value) }, model: model, effort: effort)
+            claudeAccountId: accountID.flatMap { Int($0.value) }, model: model, effort: effort,
+            pullRequest: work?.pullRequest, branch: work?.branch, workTitle: work?.title)
     }
 }

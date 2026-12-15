@@ -323,6 +323,37 @@ private struct Harness {
         #expect(await harness.outbox.items().isEmpty)
     }
 
+    @Test func aNewThreadKeepsTheChosenEffortAndWork() async throws {
+        let harness = Harness()
+        await harness.transport.on("POST threads", try .scenario(201, "scenario-thread-store"))
+        let deliveries = StreamRecorder(await harness.outbox.deliveries())
+        _ = try await harness.outbox.enqueue(
+            OutboxDraft(
+                target: .newThread(
+                    NewThreadDraft(
+                        repo: "example/api", mode: "fix", model: "opus", effort: .high, pullRequest: 412,
+                        branch: "try-new-hero")),
+                text: "Do it"))
+        _ = try await deliveries.next { _ in true }
+        let sent = body(try #require(await harness.transport.requests(on: "POST threads").first))
+        #expect(sent["effort"] as? String == "high")
+        #expect(sent["model"] as? String == "opus")
+        #expect(sent["pull_request"] as? Int == 412 && sent["branch"] == nil)
+    }
+
+    @Test func replacingTheModelAndEffortKeepsEveryOtherField() {
+        let draft = NewThreadDraft(
+            repo: "example/api", mode: "fix", repositories: [.init(repo: "example/web", role: "context")],
+            claudeAccountId: 3, pullRequest: 7, branch: "topic", workTitle: "New hero")
+        let copy = draft.replacing(model: "opus", effort: .high)
+        #expect(
+            copy
+                == NewThreadDraft(
+                    repo: "example/api", mode: "fix", repositories: [.init(repo: "example/web", role: "context")],
+                    claudeAccountId: 3, model: "opus", effort: .high, pullRequest: 7, branch: "topic",
+                    workTitle: "New hero"))
+    }
+
     @Test func aQueuedAnswerLeavesTheOutbox() async throws {
         let harness = Harness()
         await harness.transport.on(threadRoute, try .scenario(200, "scenario-message-queued"))
@@ -347,5 +378,19 @@ private struct Harness {
         #expect(decide(.server(tooLong)) == .retry(after: .seconds(300)))
         #expect(decide(.encodingFailed) == .refuse(OutboxRefusal(code: "encoding_failed", message: "")))
         #expect(decide(.serverTooOld(current: 1)) == .pause(.serverTooOld))
+    }
+
+    @Test func aRefusalKeepsTheReasonOfTheFieldAndOldFilesStillDecode() throws {
+        let errors: JSONValue = .object(["repo": .array([.string("No access to this repository.")])])
+        let refused = APIError(
+            status: 422, code: "validation_failed", message: "Not valid", details: ["errors": errors])
+        #expect(
+            OutboxRetryPolicy.decision(for: .server(refused), attempt: 1)
+                == .refuse(
+                    OutboxRefusal(
+                        code: "validation_failed", message: "Not valid", reason: "No access to this repository.",
+                        field: "repo")))
+        let old = try JSONDecoder().decode(OutboxRefusal.self, from: Data(#"{"code":"c","message":"m"}"#.utf8))
+        #expect(old == OutboxRefusal(code: "c", message: "m") && old.reason == nil)
     }
 }

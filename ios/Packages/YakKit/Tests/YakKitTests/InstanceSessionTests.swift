@@ -468,6 +468,15 @@ private func nextSnapshot(
         await rig.session.stop()
     }
 
+    @Test func aLateSignalFromAStoppedRunDoesNotEndTheNewOne() async throws {
+        let rig = try await startedRig()
+        await rig.session.stop()
+        await rig.session.start()
+        await rig.session.handle(.unauthorized(code: "device_revoked"), run: 1)
+        #expect(await rig.session.apiClient() != nil)
+        await rig.session.stop()
+    }
+
     @Test func aStopOrRevokeAtAnyPointOfStartingLeavesNoSocketOpen() async throws {
         for revokes in [false, true] {
             for yields in 0..<150 {
@@ -512,12 +521,17 @@ private func nextSnapshot(
         let paired = try await rig.instances.add(
             url: rig.instance.url, name: "Example Yak", userName: "Test Person", token: "new-test-token")
         #expect(paired.id == rig.instance.id)
+        // The session's own stream is taken before the start, so the delivery of the new outbox cannot be missed.
+        let updates = StreamRecorder(await rig.session.outboxUpdates())
         await rig.session.start()
         let fresh = try #require(await rig.session.outbox())
         #expect(fresh !== paused)
-        let deliveries = StreamRecorder(await fresh.deliveries())
-        let delivery = try await deliveries.next { _ in true }
-        #expect(delivery.sendKey == item.id)
+        let delivery = try await updates.next {
+            if case .delivery = $0 { true } else { false }
+        }
+        guard case .delivery(let delivered) = delivery else { return }
+        #expect(delivered.sendKey == item.id)
+        await waitUntil { await fresh.items().isEmpty }
         #expect(await fresh.items().isEmpty && fresh !== paused)
         await rig.session.stop()
     }

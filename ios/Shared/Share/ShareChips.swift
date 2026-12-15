@@ -31,8 +31,11 @@ struct ShareChips: View {
             }
         } label: {
             HStack(spacing: 6) {
-                if let slug = form.repo, options.repos.first(where: { $0.slug == slug })?.setupStatus != "ready" {
-                    Circle().fill(Color.orange).frame(width: 8, height: 8).accessibilityHidden(true)
+                if let slug = form.repo, let status = options.repos.first(where: { $0.slug == slug })?.setupStatus,
+                    status != "ready"
+                {
+                    Circle().fill(status == "failed" ? Color.red : Color.orange).frame(width: 8, height: 8)
+                        .accessibilityHidden(true)
                 }
                 Text(verbatim: form.repo ?? ShareText.string("share.repository.none"))
             }

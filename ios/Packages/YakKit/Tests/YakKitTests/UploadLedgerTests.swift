@@ -103,6 +103,18 @@ private func answer(
     #expect(await ledger.outcome(for: item.id) == .delivered(status: .sent, messageUUID: nil, threadID: "t-9"))
 }
 
+@Test func aNewThreadUploadCarriesTheEffortAndTheBranch() async throws {
+    let setup = Setup()
+    let draft = NewThreadDraft(
+        repo: "example/web", mode: "fix", effort: .high, branch: "try-new-hero", workTitle: "Hero")
+    let item = try setup.item(target: .newThread(draft))
+    let record = try await setup.ledger().prepare(item, origin: .app)
+    let text = String(decoding: try #require(try setup.files.read(record.bodyPath)), as: UTF8.self)
+    #expect(text.contains("name=\"effort\"\r\n\r\nhigh"))
+    #expect(text.contains("name=\"branch\"\r\n\r\ntry-new-hero"))
+    #expect(!text.contains("Hero"))
+}
+
 @Test func anItemWithoutFilesIsNotPrepared() async throws {
     let setup = Setup()
     let item = try setup.item(attachments: [])
@@ -506,4 +518,19 @@ private func answer(
     await answer(
         ledger, item.id, status: 200, body: #"{"status":"sent","uuid":"m-1"}"# + padding, session: session.identifier)
     #expect(await ledger.outcome(for: item.id) == .delivered(status: .sent, messageUUID: "m-1", threadID: nil))
+}
+
+@Test func aRenewedRecordKeepsThatTheBodyWasSentUntilTheNextStart() async throws {
+    let setup = Setup()
+    let session = setup.session(.app(instance: setup.instanceID))
+    let item = try setup.item()
+    let ledger = setup.ledger()
+    _ = try await ledger.prepare(item, origin: .app)
+    let started = try #require(await ledger.start(item.id, session: session, client: setup.client))
+    await ledger.sent(UploadTaskDescription(item: item.id, attempt: started.attempts), bytes: 10, of: 10)
+    let renewed = try await ledger.renew(item)
+    #expect(renewed.bodySent == true)
+    #expect(await ledger.record(for: item.id)?.bodySent == true)
+    let again = try #require(await ledger.start(item.id, session: session, client: setup.client))
+    #expect(again.bodySent == nil)
 }

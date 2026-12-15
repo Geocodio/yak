@@ -222,6 +222,56 @@ private struct Setup {
         await setup.transport.release(threadRoute)
     }
 
+    @Test(
+        arguments: [
+            URLError.Code.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+            .dataNotAllowed, .internationalRoamingOff,
+        ])
+    func aFailureThatProvesNothingLeftTheDeviceLeavesTheItemEditable(code: URLError.Code) async throws {
+        let setup = Setup()
+        await setup.transport.on(threadRoute, .failure(code))
+        let item = try await setup.outbox.enqueue(draft("Offline"))
+        await settle()
+        let held = try #require(await setup.outbox.items().first)
+        #expect(held.state == .waiting && !held.mayHaveReachedServer && held.isEditable)
+        let data = try #require(try setup.files.read(setup.itemsPath))
+        #expect(try JSONDecoder().decode([OutboxItem].self, from: data).first?.mayHaveReachedServer == false)
+        try await setup.outbox.edit(item.id, text: "Changed")
+    }
+
+    @Test func aFailureThatMayHaveReachedTheServerKeepsTheFlag() async throws {
+        let setup = Setup()
+        await setup.transport.on(threadRoute, .failure(.timedOut))
+        _ = try await setup.outbox.enqueue(draft("Slow"))
+        await settle()
+        let held = try #require(await setup.outbox.items().first)
+        #expect(held.mayHaveReachedServer && !held.isEditable)
+    }
+
+    @Test func anOfflineFailureAfterAPossiblySentAttemptKeepsTheFlag() async throws {
+        let setup = Setup()
+        await setup.transport.on(threadRoute, .failure(.timedOut), .failure(.notConnectedToInternet))
+        _ = try await setup.outbox.enqueue(draft("Twice"))
+        await setup.transport.waitForRequests(1, on: threadRoute)
+        await setup.clock.waitForSleeper(endingAt: .seconds(1))
+        await setup.clock.advance(by: .seconds(1))
+        await setup.transport.waitForRequests(2, on: threadRoute)
+        await settle()
+        let held = try #require(await setup.outbox.items().first)
+        #expect(held.attemptCount == 2 && held.mayHaveReachedServer)
+    }
+
+    @Test func cancelSendingWhileTheRequestIsOutLeavesTheItem() async throws {
+        let setup = Setup()
+        await setup.transport.on(threadRoute, try .scenario(200, "scenario-message-sent"))
+        await setup.transport.hold(threadRoute)
+        let item = try await setup.outbox.enqueue(draft("Out"))
+        await setup.transport.waitForRequests(1, on: threadRoute)
+        #expect(await setup.outbox.cancelSending(item.id) == .mayHaveStarted)
+        #expect(await setup.outbox.items().map(\.id) == [item.id])
+        await setup.transport.release(threadRoute)
+    }
+
     @Test func aListSavedBeforeTheFlagTreatsAnAttemptedItemAsMaybeSent() throws {
         let item = OutboxItem(
             id: UUID(), target: .thread("d0e515ef"), text: "Old", model: nil, delivery: .steer, attachments: [],

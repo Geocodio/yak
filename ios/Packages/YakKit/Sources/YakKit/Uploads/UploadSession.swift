@@ -37,6 +37,8 @@ public protocol UploadSession: Sendable {
         async throws(UploadStartProblem) -> Int
     /// The descriptions of the tasks the session still has.
     func liveTasks() async -> Set<UploadTaskDescription>
+    /// Cancels every task the session still has for this item. A task that already finished is left alone.
+    func cancel(item: UUID) async
 }
 
 public enum UploadSessionID: Equatable, Hashable, Sendable {
