@@ -58,14 +58,14 @@ class LinearIssueClient
      */
     public function addThreadAttachment(string $issueId, string $title, string $url): ?string
     {
-        $attachmentId = $this->request(
+        $payload = $this->request(
             'mutation($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success attachment { id } } }',
             ['input' => ['issueId' => $issueId, 'title' => $title, 'url' => $url]],
             'data.attachmentCreate',
             successPath: 'data.attachmentCreate.success',
         );
 
-        return is_array($attachmentId) ? ($attachmentId['attachment']['id'] ?? null) : null;
+        return is_array($payload) ? ($payload['attachment']['id'] ?? null) : null;
     }
 
     public function removeAttachment(string $attachmentId): bool
