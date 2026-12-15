@@ -167,7 +167,7 @@ When the repository's `.yak/preview.yml` has an `api` block, Claude can send req
 
 - **The card.** The conversation shows one card per turn with a line for each kept request: its status against the status Claude expected, and what changed since the earlier response. A click opens the request in Requests.
 - **Exploring.** Claude can send a request with `keep: false`. It gets the answer and nothing is added to the list.
-- **Limits.** Claude waits up to 100 seconds for an answer and keeps at most 5 requests per turn. Claude reads the status, the headers and the first 32 KB of the body. It never sees the test key.
+- **Limits.** Claude waits up to 100 seconds for an answer and keeps at most 5 requests per turn. Claude reads the status, the headers and the first 32 KB of the body. Yak adds the test key when it sends, and the answer Claude reads has the key's exact value replaced. The key is made in the thread's sandbox, where Claude works, so the app or Claude can still reach it there.
 - **Pull requests.** Claude does not put response bodies or headers in a pull request, because they can hold keys and personal data.
 - **Your note.** **Add note** on a response sends Claude the request and that response with your words, in the next turn.
 
