@@ -93,6 +93,7 @@ export function ResponseView({ request, requests, response, context, isChanged, 
     const before = request.responses.slice(request.responses.findIndex((candidate) => candidate.id === response.id) + 1).find(hasAnswered) ?? null;
     const isAfterCodeChange = hasAnswered(response) && !response.isBodyCut && before !== null && !before.isBodyCut && response.codeFingerprint !== null && before.codeFingerprint !== null && response.codeFingerprint !== before.codeFingerprint;
     const { body: beforeBody } = useBody(loadBody, isAfterCodeChange ? before.id : null);
+    const readableText = useMemo(() => readableBody(body?.body ?? '', body?.contentType ?? null), [body]);
     const isSameAsBefore = isAfterCodeChange && body !== null && beforeBody !== null && body.body !== null && before.status === response.status && comparableBody(body.body, body.contentType) === comparableBody(beforeBody.body ?? '', beforeBody.contentType);
 
     useEffect(() => {
@@ -261,7 +262,7 @@ export function ResponseView({ request, requests, response, context, isChanged, 
                             ) : (
                                 response.hasBody && (
                                     <div className={cn('h-80 overflow-hidden rounded-chip border border-hair bg-app', isFaded && 'opacity-50')} data-testid="api-response-body">
-                                        <CodeViewer value={readableBody(body?.body ?? '', body?.contentType ?? null)} fileName={`response.${extension === 'html' ? 'txt' : extension}`} hasFolding hasSearch />
+                                        <CodeViewer value={readableText} fileName={`response.${extension === 'html' ? 'txt' : extension}`} hasFolding hasSearch />
                                     </div>
                                 )
                             )}

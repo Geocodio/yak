@@ -42,8 +42,9 @@ for (const { name, first, second, isSame } of cases) {
     });
 }
 
-test('a json body is shown with two spaces in its own key order', () => {
-    assert.equal(readableBody('{"b":1,"a":"x\\/y"}', 'application/json'), '{\n  "b": 1,\n  "a": "x/y"\n}');
+test('a json body is indented with every value and key as the app sent it', () => {
+    assert.equal(readableBody('{"b":1,"a":"x\\/y"}', 'application/json'), '{\n  "b": 1,\n  "a": "x\\/y"\n}');
+    assert.equal(readableBody('{"id":1234567890123456789,"p":1.50,"2":[],"q":{ },"s":"a, {b}: \\"c\\""}', 'application/json'), '{\n  "id": 1234567890123456789,\n  "p": 1.50,\n  "2": [],\n  "q": {},\n  "s": "a, {b}: \\"c\\""\n}');
     assert.equal(readableBody('{"cut":', 'application/json'), '{"cut":');
     assert.equal(readableBody('<p>{"a":1}</p>', 'text/html'), '<p>{"a":1}</p>');
 });
