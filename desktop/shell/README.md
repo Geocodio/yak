@@ -78,7 +78,9 @@ Not yet run. These need your own account and Mac settings.
 - [ ] A deep link from a Yak Quick message opens a tab; one to a thread that is already open focuses that tab and scrolls to the card in the link.
 - [ ] A notification arrives with the main window closed.
 - [ ] No notification arrives while the thread is open in a tab of the main window.
-- [ ] A notification click opens the thread's tab, or focuses it if it is open.
+- [ ] A notification click opens the thread's tab, or focuses it if it is open; a second click on the same card scrolls to it again.
+- [ ] A reply typed in an open thread survives a click that moves its tab to a card.
+- [ ] A click on a thread whose tab was restored but not yet loaded opens it at the card.
 - [ ] Wi-Fi off and on again resubscribes, and notifications arrive after it.
 - [ ] With the notification permission denied, Yak Quick's Settings shows the line that says so.
 - [ ] With two installations, a notification names its installation in a prefix.

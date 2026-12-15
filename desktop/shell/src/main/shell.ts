@@ -10,7 +10,7 @@ import { decideShowWindow, decideWindowVisibility, QuitGuard, restartToUpdate } 
 import { LoadWatcher } from './connection/LoadWatcher';
 import { decideCrash } from './connection/retrySchedule';
 import { handleNoticeAction, Notices } from './notices/Notices';
-import { deepLinkTarget, findTabForTarget, parseDeepLink } from './links/deepLinks';
+import { deepLinkTarget, decideFragmentMove, findTabForTarget, fragmentScript, parseDeepLink } from './links/deepLinks';
 import { installationPartition, routeLink, type TabKind } from './links/linkRules';
 import { isPermissionAllowed, isSafeExternalUrl } from './origin';
 import {
@@ -536,8 +536,16 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             return;
         }
         tabs.activate(existing.id);
-        // A change of fragment alone scrolls the page in place; the thread keeps its state and its presence.
-        if (existing.url !== url) void views.get(existing.id)?.webContents.loadURL(url).catch(() => undefined);
+        const fragment = new URL(url).hash.slice(1);
+        const view = views.get(existing.id);
+        const move = decideFragmentMove(view !== undefined, fragment);
+        if (move === 'address') {
+            // A restored tab has no page yet; its address carries the fragment when the page loads.
+            tabs.setUrl(existing.id, url);
+        } else if (move === 'script') {
+            // The page scrolls on `hashchange`; nothing reloads, so a reply being typed stays.
+            void view?.webContents.executeJavaScript(fragmentScript(fragment)).catch(() => undefined);
+        }
     }
 
     /** A link from Yak Quick is untrusted: it needs a known installation and a plain path on that installation's origin. */

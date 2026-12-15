@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deepLinkTarget, findTabForTarget, parseDeepLink } from '../links/deepLinks';
+import { decideFragmentMove, deepLinkTarget, findTabForTarget, fragmentScript, parseDeepLink } from '../links/deepLinks';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const open = (query: string): string => `yak-desktop://open?${query}`;
@@ -55,5 +55,30 @@ describe('findTabForTarget', () => {
         expect(findTabForTarget([tab(1, 'https://yak.example.test/threads/abc12345?x=1')], id, target)).toBeUndefined();
         expect(findTabForTarget([tab(1, 'https://yak.example.test/threads/abc12345', { installationId: 'other' })], id, target)).toBeUndefined();
         expect(findTabForTarget([tab(1, 'https://yak.example.test/threads/abc12345', { preview: true })], id, target)).toBeUndefined();
+    });
+});
+
+describe('findTabForTarget trailing slashes', () => {
+    it('ignores a trailing slash on either side', () => {
+        const tab = { id: 1, url: 'https://yak.example.test/threads/abc12345/', installationId: id, preview: false };
+        expect(findTabForTarget([tab], id, 'https://yak.example.test/threads/abc12345#card-question')?.id).toBe(1);
+        expect(findTabForTarget([{ ...tab, url: 'https://yak.example.test/threads/abc12345' }], id, 'https://yak.example.test/threads/abc12345/#x')?.id).toBe(1);
+    });
+});
+
+describe('fragmentScript', () => {
+    it('sets the fragment, or fires hashchange when it is already set', () => {
+        const script = fragmentScript('card-question');
+        expect(script).toContain('"card-question"');
+        expect(script).toContain("new HashChangeEvent('hashchange')");
+        expect(script).toContain('window.location.hash = fragment');
+    });
+});
+
+describe('decideFragmentMove', () => {
+    it('puts the fragment in the address of a tab without a page, and tells a live page', () => {
+        expect(decideFragmentMove(false, 'card-question')).toBe('address');
+        expect(decideFragmentMove(true, 'card-question')).toBe('script');
+        expect(decideFragmentMove(true, '')).toBe('none');
     });
 });
