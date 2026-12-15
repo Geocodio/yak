@@ -23,6 +23,8 @@ final readonly class ObservationKind
 
     private const string NOT_TRUSTED = 'Not a trusted run';
 
+    private const array TURNED_OFF = ['Turned off', 'An admin turned this job off, or keeps it out of this repository, on the Automations page.'];
+
     /** @var array<string, string> */
     private const array ACTED_WHY = [
         'flaky_test' => 'It fails on the default branch, and nothing else covers it.',
@@ -45,6 +47,8 @@ final readonly class ObservationKind
         'flaky_test.ci_failure_in_flight' => [self::ALREADY_ON_IT, 'A thread for the failing CI job already covers this test.', ['Fails on the default branch'], 'Already covered'],
         'flaky_test.existing_pr' => ['A pull request already fixes it', 'A pull request already changes this test.', ['Fails on the default branch', 'No thread yet'], 'Pull request found'],
 
+        'flaky_test.turned_off' => [...self::TURNED_OFF, [], 'Turned off'],
+
         'ci_failure.task_created' => [self::ACTED, self::ACTED_WHY['ci_failure'], ['Trusted run', 'Still failing', 'Not tied to one branch', 'No thread yet'], null],
         'ci_failure.fork_run' => [self::NOT_TRUSTED, 'The run came from a fork, and Yak only acts on runs of the repository itself.', [], 'From a fork'],
         'ci_failure.untrusted_event' => [self::NOT_TRUSTED, 'Yak does not act on runs that this kind of event starts.', ['Not from a fork'], 'Started by another event'],
@@ -52,11 +56,13 @@ final readonly class ObservationKind
         'ci_failure.deferred_to_flaky_scan' => [self::FLAKY_SCAN, 'One failure can be chance. The flaky test scan decides if it needs a fix.', ['Trusted run', 'Still failing'], 'Only failed here'],
         'ci_failure.shared_parent' => ['Comes from a parent branch', 'The failing branches share a parent branch, so the cause is probably there.', ['Trusted run', 'Still failing', 'Seen on another branch'], 'Same parent branch'],
         'ci_failure.different_causes' => ['Different causes', 'The job fails on several branches, but each has its own error.', ['Trusted run', 'Still failing', 'Seen on another branch'], 'Different errors'],
+        'ci_failure.turned_off' => [...self::TURNED_OFF, ['Trusted run', 'Still failing', 'Not tied to one branch'], 'Turned off'],
         'ci_failure.flaky_claimed' => [self::FLAKY_SCAN, 'The flaky test scan already covers these tests.', ['Trusted run', 'Still failing', 'Not tied to one branch'], 'Already covered'],
         'ci_failure.already_claimed' => [self::ALREADY_ON_IT, 'Earlier work already covers this job.', ['Trusted run', 'Still failing', 'Not tied to one branch'], 'Already covered'],
         'ci_failure.task_in_flight' => ['Too many at once', 'Yak is already fixing as many CI failures here as it may. The next failure gets a thread when one has a pull request.', ['Trusted run', 'Still failing', 'Not tied to one branch', 'No thread yet'], 'No free slot'],
 
         'preview_repair.task_created' => [self::ACTED, self::ACTED_WHY['preview_repair'], ['Not a repair branch', 'New cause', 'New commit', 'Under the daily limit'], null],
+        'preview_repair.turned_off' => [...self::TURNED_OFF, [], 'Turned off'],
         'preview_repair.loop_guard' => ['A repair of its own', 'This branch is itself a preview repair, and Yak does not repair its repairs.', [], 'Repair branch'],
         'preview_repair.duplicate' => ['Same cause as another preview', 'An open thread already looks at this cause.', ['Not a repair branch'], 'Known cause'],
         'preview_repair.already_investigated' => ['Already investigated', 'Yak already looked at this preview at the same commit.', ['Not a repair branch', 'New cause'], 'Same commit'],
@@ -68,6 +74,7 @@ final readonly class ObservationKind
         'sentry.transient_error' => ['Temporary error', 'It is a passing infrastructure error, not a fault in the code.', [], 'Passing error'],
         'sentry.unknown_project' => ['No linked repository', 'The Sentry project is not linked to an active repository.', ['Fixable in code'], 'Project not linked'],
         'sentry.duplicate' => [self::ALREADY_ON_IT, 'A thread already covers this issue.', ['Fixable in code', 'Linked to a repository'], 'Already covered'],
+        'sentry.turned_off' => [...self::TURNED_OFF, ['Fixable in code', 'Linked to a repository', 'New issue'], 'Turned off'],
 
         'email.task_created' => [self::ACTED, self::ACTED_WHY['email'], ['Known sender', 'Sent to Yak', 'Sender verified', 'Not a repeat'], null],
         'email.malformed' => ['Unreadable email', 'The email has no sender that Yak can read.', [], 'No sender'],

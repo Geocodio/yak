@@ -2,7 +2,7 @@
 
 An automation is work that Yak starts by itself: at a time, when another tool calls it, or when a number from a connection looks wrong. You get a thread only when it matters. Use the Automations page (Operations > Automations) to set one up, turn it on and off, and see what it did.
 
-![The Automations page with a draft to turn on and the automations that already run](screenshot-automations.png)
+![The Automations page with the built-in jobs and the automations that people set up](screenshot-automations.png)
 
 ## Set one up
 
@@ -46,4 +46,17 @@ An automation on a personal account is private to that person. An admin sees onl
 
 ## Built in
 
-"Fix new Sentry issues" is always there. It is set up on the Channels page, not here.
+Yak does four jobs for the whole team, without anybody setting them up. They are at the top of the list and are on from the start:
+
+| Job | Starts | What you get |
+| --- | --- | --- |
+| Fix CI failures | When the default branch fails, or several branches fail for one cause | One PR for each cause |
+| Fix flaky tests | Every 2 hours, from the CI logs | One PR for the tests that failed on one commit |
+| Fix new Sentry issues | When a Sentry alert reports an error. Connect Sentry on the Channels page first. | One PR for each issue |
+| Repair broken previews | When a preview does not start | A PR when the shared preview setup is broken |
+
+An admin can turn each job off, and can pick the repositories it works in under **Works in**. A repository that you add later is included. For previews this is the same setting as **Investigate failed previews** in the settings of a repository.
+
+Turning a job off stops new work only: a task that runs goes on, and open PRs stay open. Work that Yak skipped because a job is off is on the Observations page as "Turned off".
+
+In the strip of a built-in job, rust is a task that opened a PR, grey is one that ended without a PR, and red is one that failed. What these jobs do is part of Yak, so you cannot change their text or try them by hand.

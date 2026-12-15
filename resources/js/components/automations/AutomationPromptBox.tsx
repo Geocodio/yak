@@ -1,6 +1,6 @@
 import { useForm, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
-import { Activity, CalendarClock, Webhook } from 'lucide-react';
+import { CalendarClock } from 'lucide-react';
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { YakMarkFace } from '@/components/brand/YakMark';
 import { PROMPT_CARD, PromptButton, PromptExamples, PromptKeys } from '@/components/start/PromptParts';
@@ -12,14 +12,31 @@ import type { SharedProps } from '@/types/shared';
 import { runsOnDefaults } from './automationText';
 
 const MAX_LENGTH = 2000;
+
+/** Work that no built-in job does already. `text` is the button, `request` is what it writes in the box. */
 const EXAMPLES = [
-    { icon: Activity, text: 'Tell me when invites look wrong' },
-    { icon: Webhook, text: 'Look into each alert that another tool sends' },
-    { icon: CalendarClock, text: 'Prepare my meetings every morning' },
+    {
+        icon: CalendarClock,
+        text: 'Find Linear issues that got stuck',
+        request: 'Every weekday at 08:30, find Linear issues assigned to me that are in progress but have had no update for 5 days. Suggest the next step for each. Do not change anything in Linear. If there are none, report nothing.',
+        needsLinear: true,
+    },
+    {
+        icon: CalendarClock,
+        text: 'Chase stale pull requests',
+        request: 'Every weekday at 08:30, find open pull requests that nobody has touched for 3 days. Tell me which ones wait for a review, which have failing checks, and the next step for each. If there are none, report nothing.',
+        needsLinear: false,
+    },
+    {
+        icon: CalendarClock,
+        text: 'Sum up what we merged every Friday',
+        request: 'Every Friday at 15:00, sum up the pull requests that were merged this week, in plain words and grouped by theme. If nothing was merged, report nothing.',
+        needsLinear: false,
+    },
 ];
 
 /** "What should Yak do, and when?" One sentence becomes a draft; nothing runs until someone turns it on. */
-export function AutomationPromptBox({ picker, repositories, publicRepositories, shouldFocus, hasExamples }: Pick<AutomationsPageProps, 'picker' | 'repositories' | 'publicRepositories'> & { shouldFocus: boolean; hasExamples: boolean }) {
+export function AutomationPromptBox({ picker, repositories, publicRepositories, shouldFocus, hasExamples, hasLinear }: Pick<AutomationsPageProps, 'picker' | 'repositories' | 'publicRepositories'> & { shouldFocus: boolean; hasExamples: boolean; hasLinear: boolean }) {
     const { docs } = usePage<SharedProps>().props;
     const form = useForm<{ text: string; repository: string; claude_account_id: string; model: string | null; effort: string | null }>({ text: '', repository: '', claude_account_id: '', model: null, effort: null });
     const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -97,9 +114,9 @@ export function AutomationPromptBox({ picker, repositories, publicRepositories, 
             </div>
             {hasExamples && (
                 <PromptExamples
-                    examples={EXAMPLES}
-                    onPick={({ text }) => {
-                        form.setData('text', text);
+                    examples={EXAMPLES.filter((example) => hasLinear || !example.needsLinear)}
+                    onPick={({ request }) => {
+                        form.setData('text', request);
                         textareaRef.current?.focus();
                     }}
                 />

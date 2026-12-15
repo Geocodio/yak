@@ -202,6 +202,7 @@ function desktopCoverageAllowed(): array
             'repos.update',
         ],
         'Automations of the person; a call address is refused in the controller, the rest issues no credential' => [
+            'automations.built-in.update',
             'automations.destroy',
             'automations.run-now',
             'automations.store',

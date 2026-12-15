@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
 import { runNow, toggle, update } from '@/routes/automations';
+import { update as updateBuiltInRoute } from '@/routes/automations/built-in';
 
 /** First message of a validation bag, or a general sentence. */
 export function firstError(errors: Record<string, string>): string {
@@ -35,5 +36,15 @@ export function patchAutomation(id: string, data: Record<string, unknown>, done?
         preserveState: true,
         onError: (errors) => toast.error(firstError(errors)),
         onFinish: done,
+    });
+}
+
+/** Switches a built-in job, or saves the repositories it stays out of. */
+export function updateBuiltIn(id: string, data: { on?: boolean; excludedRepositories?: string[] }, callbacks: { onSuccess?: Done; onFinish?: Done } = {}): void {
+    router.patch(updateBuiltInRoute.url(id), data, {
+        preserveScroll: true,
+        preserveState: true,
+        onError: (errors) => toast.error(firstError(errors)),
+        ...callbacks,
     });
 }

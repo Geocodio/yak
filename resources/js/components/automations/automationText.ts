@@ -112,3 +112,16 @@ export function isDraftIncomplete(row: AutomationRow): boolean {
 export function writeToolsOf(connections: AutomationConnection[]): { name: string; label: string }[] {
     return connections.flatMap((connection) => connection.tools.filter((tool) => !tool.isRead).map((tool) => ({ name: `${connection.slug}.${tool.name}`, label: `${toolWords(tool.name)} in ${connection.name}` })));
 }
+
+/** In how many repositories a built-in job works, for its chip. */
+export function worksIn(repositories: { isExcluded: boolean }[]): { label: string; tag: string | null } {
+    const total = repositories.length;
+    const included = repositories.filter((repository) => !repository.isExcluded).length;
+    const noun = total === 1 ? 'repository' : 'repositories';
+
+    if (total === 0) {
+        return { label: 'No repositories yet', tag: null };
+    }
+
+    return included === total ? { label: 'All', tag: `${total} ${noun}` } : { label: included === 0 ? 'None' : String(included), tag: `of ${total} ${noun}` };
+}

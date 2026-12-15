@@ -10,6 +10,7 @@ use App\Http\Middleware\EnsureNotDesktopSession;
 use App\Http\Requests\Automations\UpdateAutomationRequest;
 use App\Http\Resources\AccountPickerData;
 use App\Http\Resources\AutomationRowData;
+use App\Http\Resources\BuiltInAutomationData;
 use App\Http\Resources\Redesign\ConnectionsPageData;
 use App\Models\Automation;
 use App\Models\Connection;
@@ -46,6 +47,7 @@ class AutomationController extends Controller
 
         return Inertia::render('Automations/Index', [
             'automations' => AutomationRowData::many($automations, $user),
+            'builtIns' => BuiltInAutomationData::all($user),
             'picker' => AccountPickerData::forUser($user),
             'repositories' => $repositories->pluck('slug')->all(),
             'publicRepositories' => $repositories->filter(fn (Repository $repository): bool => $repository->isPublicOnGitHub() && ! $repository->isVisibilityUnknown())->pluck('slug')->values()->all(),
@@ -58,7 +60,6 @@ class AutomationController extends Controller
                     'tools' => collect($connection->tools)->map(fn (array $tool): array => ['name' => $tool['name'], 'description' => data_get($tool, 'description', ''), 'isRead' => $toolKind->isRead($connection, $tool['name'])])->values()->all(),
                 ])->values()->all(),
             'people' => ConnectionsPageData::people(),
-            'sentryUrl' => route('channels'),
             'callUrl' => $request->session()->get('callUrl'),
         ]);
     }

@@ -1,7 +1,9 @@
 <?php
 
+use App\Enums\BuiltInAutomation;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\Automations\BuiltInAutomations;
 use App\Services\Settings\EditableSettings;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Queue\Events\JobProcessing;
@@ -158,4 +160,12 @@ it('survives a missing settings table', function (): void {
     Cache::forget(EditableSettings::CACHE_KEY);
 
     expect(fn () => app(EditableSettings::class)->apply())->not->toThrow(Throwable::class);
+});
+
+it('leaves the built-in automations as they are when the limits are reset', function (): void {
+    app(BuiltInAutomations::class)->switch(BuiltInAutomation::SentryIssues, false);
+
+    $this->actingAs($this->admin)->post(route('settings.limits.reset'))->assertRedirect();
+
+    expect(app(BuiltInAutomations::class)->isOn(BuiltInAutomation::SentryIssues))->toBeFalse();
 });

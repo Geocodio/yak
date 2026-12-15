@@ -2,6 +2,7 @@
 
 namespace App\Channels\Sentry;
 
+use App\Enums\BuiltInAutomation;
 use App\Http\Concerns\RecordsWebhookTelemetry;
 use App\Http\Concerns\VerifiesWebhookSignature;
 use App\Http\Controllers\Controller;
@@ -9,6 +10,7 @@ use App\Jobs\RunYakJob;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
+use App\Services\Automations\BuiltInAutomations;
 use App\Services\ObservationRecorder;
 use App\Services\RepoDetector;
 use App\Services\ResponsiblePersonResolver;
@@ -100,6 +102,14 @@ class WebhookController extends Controller
             );
 
             return response()->json(['error' => 'duplicate'], 409);
+        }
+
+        $builtIns = app(BuiltInAutomations::class);
+
+        if (! $builtIns->allows(BuiltInAutomation::SentryIssues, $detection->firstRepository())) {
+            $builtIns->recordStopped(BuiltInAutomation::SentryIssues, $detection->firstRepository(), "Sentry issue \"{$description->title}\" fired", $description->externalId, $description->metadata['sentry_issue_url'] ?: null, ['title' => $description->title]);
+
+            return response()->json(['ok' => true, 'skipped' => 'turned off']);
         }
 
         $task = YakTask::create([

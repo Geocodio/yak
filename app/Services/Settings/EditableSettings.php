@@ -145,7 +145,7 @@ class EditableSettings
 
     public function resetAll(): void
     {
-        Setting::query()->delete();
+        Setting::query()->whereIn('key', array_column($this->definitions(), 'key'))->delete();
         $this->refresh();
     }
 

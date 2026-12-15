@@ -4,23 +4,25 @@ import { useEffect, useRef, useState } from 'react';
 import { AutomationEditDialog } from '@/components/automations/AutomationEditDialog';
 import { AutomationItem } from '@/components/automations/AutomationItem';
 import { AutomationPromptBox } from '@/components/automations/AutomationPromptBox';
+import { BuiltInItem } from '@/components/automations/BuiltInItem';
 import { CallAddressCard } from '@/components/automations/CallAddressCard';
 import { DraftCard } from '@/components/automations/DraftCard';
 import { NameOnlyItem } from '@/components/automations/NameOnlyItem';
 import { RunHistoryDialog } from '@/components/automations/RunHistoryDialog';
 import { RunLegend } from '@/components/automations/RunStrip';
-import { SentryRow } from '@/components/automations/SentryRow';
 import { AppLayout } from '@/layouts/AppLayout';
-import { destroy } from '@/routes/automations';
+import { destroy, runs as runsRoute } from '@/routes/automations';
+import { runs as builtInRunsRoute } from '@/routes/automations/built-in';
 import type { AutomationsPageProps } from '@/types/automations';
 import type { PageProps } from '@/types/shared';
 
-export default function Index({ automations, picker, repositories, publicRepositories, connections, people, sentryUrl, callUrl }: PageProps<AutomationsPageProps>) {
+export default function Index({ automations, picker, repositories, publicRepositories, connections, people, builtIns, callUrl }: PageProps<AutomationsPageProps>) {
     // Runs arrive while the page is open; a partial reload keeps open dialogs and what is typed.
-    usePoll(15000, { only: ['automations'] });
+    usePoll(15000, { only: ['automations', 'builtIns'] });
 
     const [editingId, setEditingId] = useState<string | null>(null);
     const [historyId, setHistoryId] = useState<string | null>(null);
+    const [builtInHistoryId, setBuiltInHistoryId] = useState<string | null>(null);
     const [discardId, setDiscardId] = useState<string | null>(null);
     const [isDiscarding, setIsDiscarding] = useState(false);
     const readable = automations.filter((row) => !row.isNameOnly);
@@ -43,6 +45,7 @@ export default function Index({ automations, picker, repositories, publicReposit
 
     const editing = readable.find((row) => row.id === editingId) ?? null;
     const history = readable.find((row) => row.id === historyId) ?? null;
+    const builtInHistory = builtIns.find((row) => row.id === builtInHistoryId) ?? null;
     const discarding = automations.find((row) => row.id === discardId) ?? null;
     const isDiscardingDraft = discarding !== null && !discarding.isNameOnly && discarding.isDraft;
 
@@ -55,7 +58,7 @@ export default function Index({ automations, picker, repositories, publicReposit
                 <div className="mx-auto w-full max-w-[980px]" data-testid="automations-page">
                     <p className="mb-4 max-w-2xl text-[13.5px] text-muted">Work that starts by itself. You get a thread only when it matters.</p>
 
-                    <AutomationPromptBox picker={picker} repositories={repositories} publicRepositories={publicRepositories} shouldFocus={automations.length === 0} hasExamples={drafts.length === 0} />
+                    <AutomationPromptBox picker={picker} repositories={repositories} publicRepositories={publicRepositories} shouldFocus={automations.length === 0} hasExamples={drafts.length === 0} hasLinear={connections.some((connection) => connection.slug === 'linear')} />
 
                     {callUrl !== null && <CallAddressCard url={callUrl} />}
 
@@ -63,21 +66,36 @@ export default function Index({ automations, picker, repositories, publicReposit
                         <DraftCard key={draft.id} row={draft} page={page} onChange={() => setEditingId(draft.id)} onDiscard={() => setDiscardId(draft.id)} />
                     ))}
 
-                    <div className="@container mt-5 divide-y divide-hair overflow-hidden rounded-xl border border-hair-strong bg-panel shadow-card" data-testid="automation-list">
-                        {rows.map((row) => row.isNameOnly
-                            ? <NameOnlyItem key={row.id} row={row} onDelete={() => setDiscardId(row.id)} />
-                            : <AutomationItem key={row.id} row={row} page={page} onChange={() => setEditingId(row.id)} onHistory={() => setHistoryId(row.id)} />)}
-                        <SentryRow url={sentryUrl} />
-                    </div>
-                    {rows.length === 0 && (
-                        <p className="mt-3 px-1 text-[13px] text-muted" data-testid="automations-empty">Nothing of your own yet. Describe one above, or start from an example.</p>
-                    )}
-                    {rows.length > 0 && <RunLegend />}
+                    <section aria-labelledby="built-in-automations" className="mt-6">
+                        <h2 id="built-in-automations" className="px-1 text-[13.5px] font-semibold text-body">Built in</h2>
+                        <p className="mb-2 px-1 text-[12.5px] text-muted">Yak does these for the whole team. An admin can turn them off.</p>
+                        <div className="@container divide-y divide-hair overflow-hidden rounded-xl border border-hair-strong bg-panel shadow-card" data-testid="built-in-list">
+                            {builtIns.map((row) => <BuiltInItem key={row.id} row={row} onHistory={() => setBuiltInHistoryId(row.id)} />)}
+                        </div>
+                    </section>
+
+                    <section aria-labelledby="own-automations" className="mt-6">
+                        <h2 id="own-automations" className="px-1 text-[13.5px] font-semibold text-body">Yours and your team’s</h2>
+                        {rows.length === 0 ? (
+                            <p className="px-1 text-[12.5px] text-muted" data-testid="automations-empty">Nothing yet. Describe one above, or start from an example.</p>
+                        ) : (
+                            <>
+                                <p className="mb-2 px-1 text-[12.5px] text-muted">Set up by a person, and run as that person.</p>
+                                <div className="@container divide-y divide-hair overflow-hidden rounded-xl border border-hair-strong bg-panel shadow-card" data-testid="automation-list">
+                                    {rows.map((row) => row.isNameOnly
+                                        ? <NameOnlyItem key={row.id} row={row} onDelete={() => setDiscardId(row.id)} />
+                                        : <AutomationItem key={row.id} row={row} page={page} onChange={() => setEditingId(row.id)} onHistory={() => setHistoryId(row.id)} />)}
+                                </div>
+                            </>
+                        )}
+                    </section>
+                    <RunLegend />
                 </div>
             </div>
 
             {editing !== null && <AutomationEditDialog key={editing.id} row={editing} page={page} onClose={() => setEditingId(null)} onDelete={() => { setEditingId(null); setDiscardId(editing.id); }} />}
-            {history !== null && <RunHistoryDialog row={history} onClose={() => setHistoryId(null)} />}
+            {history !== null && <RunHistoryDialog name={history.name} url={runsRoute.url(history.id)} onClose={() => setHistoryId(null)} />}
+            {builtInHistory !== null && <RunHistoryDialog name={builtInHistory.name} url={builtInRunsRoute.url(builtInHistory.id)} onClose={() => setBuiltInHistoryId(null)} />}
             <ConfirmDialog
                 open={discarding !== null}
                 onOpenChange={(open) => !open && setDiscardId(null)}

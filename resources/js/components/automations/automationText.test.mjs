@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mayLines, stripSlots, stripSummary, isDraftIncomplete } from './automationText.ts';
+import { mayLines, worksIn, stripSlots, stripSummary, isDraftIncomplete } from './automationText.ts';
 
 const mark = (id, state) => ({ id, state, headline: null, at: '2026-12-12T10:00:00Z', threadId: null });
 const row = (extra = {}) => ({ name: 'A', prompt: 'p', trigger: 'time', check: null, repository: null, tell: [], allowedWrites: [], ...extra });
@@ -29,4 +29,13 @@ test('a draft that Yak could not read is incomplete', () => {
     assert.equal(isDraftIncomplete(row({ name: '' })), true);
     assert.equal(isDraftIncomplete(row({ trigger: 'check' })), true);
     assert.equal(isDraftIncomplete(row()), false);
+});
+
+test('a built-in job says in how many repositories it works', () => {
+    const repositories = (...excluded) => excluded.map((isExcluded) => ({ isExcluded }));
+
+    assert.deepEqual(worksIn([]), { label: 'No repositories yet', tag: null });
+    assert.deepEqual(worksIn(repositories(false)), { label: 'All', tag: '1 repository' });
+    assert.deepEqual(worksIn(repositories(false, true, false)), { label: '2', tag: 'of 3 repositories' });
+    assert.deepEqual(worksIn(repositories(true, true)), { label: 'None', tag: 'of 2 repositories' });
 });
