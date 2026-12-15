@@ -37,7 +37,7 @@ class RepositoryController extends Controller
     {
         return Inertia::render('Repositories/Create', [
             'options' => fn () => RepositorySettingsData::options(),
-            'sentryProjects' => fn (): array => RepositoryRemoteReads::sentryProjects(auth()->user()),
+            'sentryProjects' => fn (): array => RepositorySettingsData::withLinkedTo(RepositoryRemoteReads::sentryProjects(auth()->user())),
             'docsLinks' => RepositorySettingsData::docsLinks(),
         ]);
     }

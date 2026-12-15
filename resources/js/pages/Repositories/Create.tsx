@@ -8,12 +8,13 @@ import { GitHubRepoPicker } from '@/components/repositories/GitHubRepoPicker';
 import { InfoTip } from '@/components/repositories/settings/InfoTip';
 import { SettingRow, SettingsCard } from '@/components/repositories/settings/SettingsCard';
 import { AppLayout } from '@/layouts/AppLayout';
+import { unclaimedErrors } from '@/lib/unclaimedErrors';
 import repos from '@/routes/repos';
 import type { Fetched } from '@/types/async';
 import type { PageProps } from '@/types/shared';
 import type { GitHubSearchRepo, RepositoryDocsLinks, RepositoryOptions } from '@/types/repositories';
 
-type Props = PageProps<{ options: RepositoryOptions; docsLinks: RepositoryDocsLinks; sentryProjects: Fetched<{ value: string; label: string }[]> }>;
+type Props = PageProps<{ options: RepositoryOptions; docsLinks: RepositoryDocsLinks; sentryProjects: Fetched<{ value: string; label: string; linkedTo: string | null }[]> }>;
 
 export default function Create({ options, docsLinks, sentryProjects }: Props) {
     const userId = usePage<PageProps>().props.auth.user?.id;
@@ -34,6 +35,8 @@ export default function Create({ options, docsLinks, sentryProjects }: Props) {
         selected_github_repo_id: null as number | null,
     });
 
+    const hiddenErrors = unclaimedErrors(form.errors, ['name', 'description', 'git_url', 'default_branch', 'ci_system']);
+
     const onSelectGithubRepo = (repo: GitHubSearchRepo, guessedSentryProject: string | null) => {
         form.setData((data) => ({
             ...data,
@@ -48,7 +51,7 @@ export default function Create({ options, docsLinks, sentryProjects }: Props) {
     };
 
     const clearGithubRepo = () => {
-        form.setData((data) => ({ ...data, selected_github_repo: '', selected_github_repo_id: null, name: '', git_url: '', default_branch: 'main' }));
+        form.setData((data) => ({ ...data, selected_github_repo: '', selected_github_repo_id: null, name: '', git_url: '', default_branch: 'main', sentry_projects: [] }));
     };
 
     return (
@@ -129,6 +132,17 @@ export default function Create({ options, docsLinks, sentryProjects }: Props) {
                         </div>
                         <p className="text-[13px] leading-relaxed text-muted">After saving, Yak runs a setup task.</p>
                     </div>
+
+                    {hiddenErrors.length > 0 && (
+                        <div className="mb-4 rounded-card border border-hair bg-panel-2 p-4 text-[13px] text-fail" role="alert" data-testid="repository-form-errors">
+                            <p className="mb-1 font-medium">The repository could not be added.</p>
+                            <ul className="list-disc pl-5">
+                                {hiddenErrors.map((message) => (
+                                    <li key={message}>{message}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
 
                     <div className="flex items-center justify-end gap-2 border-t border-hair pt-4">
                         <Button variant="primary" pending={form.processing} onClick={() => form.post(repos.store.url())} data-testid="save-repository">

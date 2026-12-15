@@ -1,6 +1,7 @@
 <?php
 
 use App\Channels\GitHub\AppService;
+use App\Channels\Sentry\Service as SentryService;
 use App\Enums\TaskMode;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Jobs\Repositories\RefreshRepositoryVisibilityJob;
@@ -95,6 +96,19 @@ test('create renders the form with github and sentry options', function () {
             ->component('Repositories/Create')
             ->has('options.ciSystems')
             ->has('options.defaultPathExcludes'));
+});
+
+test('create flags sentry projects another repository already links', function () {
+    $this->mock(SentryService::class)->shouldReceive('listProjects')->andReturn([['slug' => 'acme', 'name' => 'acme'], ['slug' => 'free', 'name' => 'free']]);
+    Repository::factory()->create(['name' => 'acme-core', 'sentry_projects' => ['acme']]);
+
+    $this->get(route('repos.create'));
+    runPushedReads();
+
+    $this->get(route('repos.create'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('sentryProjects.data.0.linkedTo', 'acme-core')
+            ->where('sentryProjects.data.1.linkedTo', null));
 });
 
 test('create repo with valid data auto-generates slug and path', function () {
