@@ -161,10 +161,13 @@ use App\Http\Controllers\Threads\WipRescueDismissController;
 use App\Http\Controllers\UsageLimitsController;
 use App\Http\Controllers\VideoThemeAssetController;
 use App\Http\Controllers\WalkthroughController;
+use App\Http\Middleware\BindDeviceToolCaller;
 use App\Http\Middleware\ClientProtocol;
+use App\Mcp\Servers\YakServer;
 use App\Models\User;
 use App\Services\E2e\E2eMode;
 use Illuminate\Support\Facades\Route;
+use Laravel\Mcp\Facades\Mcp;
 
 Route::get('/', HomeController::class)->name('home');
 
@@ -670,6 +673,11 @@ Route::prefix('api/cli/v1')->middleware('client.protocol:cli')->withoutMiddlewar
         Route::post('repos/resolve', RepositoryResolveController::class)->name('cli.repos.resolve');
     });
 });
+
+// Yak tools for Claude Code on a person's computer, over MCP.
+Mcp::web('api/cli/v1/mcp', YakServer::class)
+    ->middleware(['client.protocol:cli', 'auth.device', BindDeviceToolCaller::class])
+    ->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE);
 
 // App discovery: public and outside the protocol check, so an app that is too old can still read the supported range.
 Route::get('api/app/v1/instance', AppInstanceController::class)->middleware('throttle:app-instance')->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE)->name('app.instance');
