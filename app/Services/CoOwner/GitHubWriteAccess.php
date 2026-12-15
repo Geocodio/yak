@@ -73,6 +73,8 @@ class GitHubWriteAccess
     /**
      * The viewer's access for a page, without waiting on GitHub: one of 'write', 'read', 'unlinked', 'error', or
      * 'checking' while the first answer is on its way. The answer is cached per person and repository for ten minutes.
+     *
+     * @return 'write'|'read'|'unlinked'|'error'|'checking'
      */
     public function forPage(Repository $repository, User $user, RemoteAudience $audience): string
     {
@@ -97,9 +99,12 @@ class GitHubWriteAccess
             $audience,
         );
 
-        return match (true) {
-            is_string($fetched['data']) && $fetched['state'] !== 'unreachable' => $fetched['data'],
-            $fetched['state'] === 'loading' => 'checking',
+        if ($fetched['state'] === 'loading') {
+            return 'checking';
+        }
+
+        return match ($fetched['data']) {
+            'write', 'read', 'unlinked' => $fetched['state'] === 'unreachable' ? 'error' : $fetched['data'],
             default => 'error',
         };
     }

@@ -120,6 +120,25 @@ final class OpenPullRequest
     }
 
     /**
+     * `open` or `held` when {@see open()} would start nothing: a pull request exists, or a co-owner holds the change.
+     * Null when opening needs the job. Reads only the database.
+     *
+     * @return 'open'|'held'|null
+     */
+    public function settledState(Thread $thread): ?string
+    {
+        if ($this->heldWork->waitingFor($thread)->isNotEmpty()) {
+            return null;
+        }
+
+        if (ThreadPageData::pullRequest($thread) !== null) {
+            return 'open';
+        }
+
+        return ($this->opening->stateFor($thread)['state'] ?? null) === 'held' ? 'held' : null;
+    }
+
+    /**
      * The refusals of {@see open()} that need no sandbox, GitHub or write: who may publish and the private-publish
      * acknowledgement. A request answers them before it queues the job that wakes the sandbox and opens the pull request.
      *

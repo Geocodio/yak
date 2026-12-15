@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AnalyticsController;
+use App\Http\Controllers\Api\App\ActionRunController as AppActionRunController;
 use App\Http\Controllers\Api\App\BroadcastAuthController as AppBroadcastAuthController;
 use App\Http\Controllers\Api\App\DeviceCodeController as AppDeviceCodeController;
 use App\Http\Controllers\Api\App\DeviceController as AppDeviceController;
@@ -651,6 +652,7 @@ Route::prefix('api/app/v1')->middleware('client.protocol:app')->withoutMiddlewar
     Route::middleware('auth.device:phone,mac')->group(function (): void {
         Route::get('me', AppMeController::class)->name('app.me');
         Route::delete('device', [AppDeviceController::class, 'destroy'])->name('app.device.destroy');
+        Route::get('action-runs/{actionRun}', [AppActionRunController::class, 'show'])->whereNumber('actionRun')->name('app.action-runs.show');
         Route::get('threads', AppThreadListController::class)->name('app.threads.index');
         Route::get('threads/new', [AppNewThreadController::class, 'create'])->name('app.threads.new');
         Route::get('threads/new/repository-access', RepositoryAccessController::class)->middleware('throttle:30,1')->name('app.threads.repository-access');

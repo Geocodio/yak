@@ -2,11 +2,15 @@
 
 namespace App\Jobs\Threads;
 
+use App\Enums\CoOwnerRequestStatus;
 use App\Exceptions\ThreadActionRefused;
+use App\Http\Controllers\Settings\GitHubAccountController;
+use App\Http\Resources\CoOwnerPanelData;
 use App\Models\ActionRun;
 use App\Models\CoOwnerRequest;
 use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\CoOwner\CoOwnerDecisionException;
 use App\Services\CoOwner\CoOwnerDecisions;
 use App\Services\CoOwner\GitHubWriteAccess;
@@ -27,7 +31,7 @@ class ApplyThreadCoOwnerDecisionJob extends ThreadActionJob
 
     public const WITHDRAW = 'withdraw';
 
-    public function __construct(int $actionRunId, public readonly int $threadId, public readonly int $userId, public readonly string $action, public readonly ?string $feedback = null)
+    public function __construct(int $actionRunId, public readonly ?int $threadId, public readonly int $userId, public readonly string $action, public readonly ?string $feedback = null, public readonly ?int $taskId = null)
     {
         parent::__construct($actionRunId);
     }
@@ -39,9 +43,8 @@ class ApplyThreadCoOwnerDecisionJob extends ThreadActionJob
 
     protected function perform(ActionRun $run): void
     {
-        $thread = Thread::query()->withoutGlobalScopes()->findOrFail($this->threadId);
         $user = User::query()->findOrFail($this->userId);
-        $request = ThreadTasks::coOwnerRequest($thread) ?? throw new ThreadActionRefused('nothing_to_decide', 'This thread has nothing to decide.', [], 404);
+        $request = $this->coOwnerRequest() ?? throw new ThreadActionRefused('nothing_to_decide', 'This thread has nothing to decide.', [], 404);
         $decisions = app(CoOwnerDecisions::class);
 
         try {
@@ -52,7 +55,14 @@ class ApplyThreadCoOwnerDecisionJob extends ThreadActionJob
                 default => $this->withdraw($run, $decisions, $request, $user),
             };
         } catch (CoOwnerDecisionException $exception) {
-            $run->forceFill(['result' => ['reason' => $exception->reason, 'keepsApproval' => $exception->reason === CoOwnerDecisionException::GITHUB_UNREACHABLE]])->save();
+            // A repeat by the person who already made this decision is a success for them, as it was on the app's routes.
+            if ($exception->reason === CoOwnerDecisionException::ALREADY_RESOLVED && $this->isDecidedBy($request, $user)) {
+                $run->succeed(['sentence' => 'Already done.']);
+
+                return;
+            }
+
+            $run->forceFill(['result' => ['reason' => $exception->reason, 'keepsApproval' => $exception->reason === CoOwnerDecisionException::GITHUB_UNREACHABLE, 'status' => $exception->status] + ($exception->reason === CoOwnerDecisionException::NOT_LINKED ? ['connectUrl' => GitHubAccountController::connectUrl()] : [])])->save();
             $run->fail($this->describe($exception, $request));
 
             return;
@@ -104,6 +114,27 @@ class ApplyThreadCoOwnerDecisionJob extends ThreadActionJob
         $decisions->withdraw($request, $user);
 
         return ['sentence' => 'Withdrawn. The branch was deleted.'];
+    }
+
+    private function coOwnerRequest(): ?CoOwnerRequest
+    {
+        if ($this->taskId !== null) {
+            return CoOwnerPanelData::latestRequest(YakTask::query()->withoutGlobalScopes()->findOrFail($this->taskId));
+        }
+
+        return ThreadTasks::coOwnerRequest(Thread::query()->withoutGlobalScopes()->findOrFail($this->threadId));
+    }
+
+    private function isDecidedBy(CoOwnerRequest $request, User $user): bool
+    {
+        $target = match ($this->action) {
+            self::APPROVE => CoOwnerRequestStatus::Approved,
+            self::REQUEST_CHANGES => CoOwnerRequestStatus::ChangesRequested,
+            self::REJECT => CoOwnerRequestStatus::Rejected,
+            default => CoOwnerRequestStatus::Withdrawn,
+        };
+
+        return CoOwnerRequest::query()->whereKey($request->id)->where('status', $target)->where('decided_by_user_id', $user->id)->exists();
     }
 
     private function describe(CoOwnerDecisionException $exception, CoOwnerRequest $request): string

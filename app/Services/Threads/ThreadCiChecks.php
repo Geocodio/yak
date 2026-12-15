@@ -213,7 +213,7 @@ final class ThreadCiChecks
 
     /**
      * Reads the thread's checks from GitHub now and stores them for the card. Runs in a queued job. True when
-     * what the card shows differs from the last sync, so open pages need to reload.
+     * what the card shows differs from the last sync, or the read failed, so open pages need to reload.
      */
     public static function sync(Thread $thread): bool
     {
@@ -231,8 +231,10 @@ final class ThreadCiChecks
         } catch (Throwable $unreadable) {
             Log::channel('yak')->warning('Could not read the CI checks of a thread', ['thread_id' => $thread->id, 'error' => $unreadable->getMessage()]);
             RemoteRead::putFailure($key, 'GitHub did not answer.');
+            self::rememberFingerprint($thread, 'unreachable');
 
-            return self::rememberFingerprint($thread, 'unreachable');
+            // Every failed read is news: a card that was refreshing, or a Retry the person pressed, waits for this answer.
+            return true;
         }
 
         RemoteRead::put($key, $raw);

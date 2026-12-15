@@ -5,6 +5,8 @@ namespace App\Http\Resources;
 use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 
 /**
  * The `actionRuns` prop of `Threads/Show`: the latest run of each action started on the thread, by kind. A pending
@@ -21,6 +23,30 @@ final class ThreadActionRunsData
     public static function deleteKind(Thread $thread): string
     {
         return "thread.delete.{$thread->public_id}";
+    }
+
+    /**
+     * Where a request for a thread that was just deleted goes: the home page, with what the delete run reported. Null
+     * for any other missing page, so those still answer 404.
+     */
+    public static function redirectAfterDelete(Request $request): ?RedirectResponse
+    {
+        $user = $request->user();
+        $publicId = $request->route('thread');
+
+        if ($user === null || $request->route()?->getName() !== 'threads.show' || ! is_string($publicId)) {
+            return null;
+        }
+
+        $run = ActionRun::query()
+            ->where('subject_type', $user->getMorphClass())
+            ->where('subject_id', $user->id)
+            ->where('kind', "thread.delete.{$publicId}")
+            ->where('status', 'done')
+            ->latest('id')
+            ->first();
+
+        return $run === null ? null : redirect()->route('home')->with('success', 'The thread was deleted.');
     }
 
     /**

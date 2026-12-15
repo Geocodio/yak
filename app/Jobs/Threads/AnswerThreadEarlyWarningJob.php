@@ -3,9 +3,11 @@
 namespace App\Jobs\Threads;
 
 use App\Channels\Slack\CoOwnerMessenger;
+use App\Exceptions\ThreadActionRefused;
 use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\CoOwner\CoOwnerTagging;
 use App\Services\CoOwner\CoOwnerTaggingException;
 use App\Services\Threads\ThreadTasks;
@@ -21,7 +23,7 @@ class AnswerThreadEarlyWarningJob extends ThreadActionJob
 
     public const DECLINE = 'decline';
 
-    public function __construct(int $actionRunId, public readonly int $threadId, public readonly int $userId, public readonly string $action, public readonly ?int $coOwnerUserId = null)
+    public function __construct(int $actionRunId, public readonly ?int $threadId, public readonly int $userId, public readonly string $action, public readonly ?int $coOwnerUserId = null, public readonly ?int $taskId = null)
     {
         parent::__construct($actionRunId);
     }
@@ -33,9 +35,10 @@ class AnswerThreadEarlyWarningJob extends ThreadActionJob
 
     protected function perform(ActionRun $run): void
     {
-        $thread = Thread::query()->withoutGlobalScopes()->findOrFail($this->threadId);
         $actor = User::query()->findOrFail($this->userId);
-        $task = ThreadTasks::coOwnerTask($thread) ?? ThreadTasks::head($thread);
+        $task = $this->taskId !== null
+            ? YakTask::query()->withoutGlobalScopes()->findOrFail($this->taskId)
+            : $this->threadTask(Thread::query()->withoutGlobalScopes()->findOrFail($this->threadId));
         $root = $task?->rootTask();
 
         if ($root === null) {
@@ -47,11 +50,19 @@ class AnswerThreadEarlyWarningJob extends ThreadActionJob
         try {
             if ($this->action === self::TAG) {
                 $run->heartbeat('Checking their access on GitHub');
-                app(CoOwnerTagging::class)->tag($root, User::query()->findOrFail($this->coOwnerUserId), $actor);
+                app(CoOwnerTagging::class)->tag($root, User::query()->findOrFail($this->coOwnerUserId), $actor, guard: $this->requireUndecided(...));
             } else {
-                app(CoOwnerTagging::class)->decline($root, $actor);
+                app(CoOwnerTagging::class)->decline($root, $actor, guard: $this->requireUndecided(...));
             }
         } catch (CoOwnerTaggingException $exception) {
+            // Repeating the answer already given is a success, as it was on the app's routes.
+            if ($exception->reason === CoOwnerTaggingException::ALREADY_DECIDED && $this->isAnswered($root)) {
+                $run->succeed(['sentence' => 'Already done.']);
+
+                return;
+            }
+
+            $run->forceFill(['result' => ['reason' => $exception->reason]])->save();
             $run->fail($exception->getMessage());
 
             return;
@@ -64,5 +75,35 @@ class AnswerThreadEarlyWarningJob extends ThreadActionJob
         } catch (Throwable $exception) {
             report($exception);
         }
+    }
+
+    /**
+     * Runs under the row lock: a task with no early warning has nothing to answer, and an answer already given stays.
+     */
+    private function requireUndecided(YakTask $root): void
+    {
+        $warning = $root->early_warning;
+
+        if ($warning === null) {
+            throw new ThreadActionRefused('not_found', 'There is no early warning to answer.', [], 404);
+        }
+
+        if (in_array($warning['state'] ?? 'shown', ['tagged', 'declined'], true)) {
+            throw CoOwnerTaggingException::alreadyDecided();
+        }
+    }
+
+    private function threadTask(Thread $thread): ?YakTask
+    {
+        return ThreadTasks::coOwnerTask($thread) ?? ThreadTasks::head($thread);
+    }
+
+    private function isAnswered(YakTask $root): bool
+    {
+        $fresh = $root->fresh();
+        $state = $this->action === self::TAG ? 'tagged' : 'declined';
+
+        return ($fresh?->early_warning['state'] ?? null) === $state
+            && ($this->action !== self::TAG || $fresh?->tagged_co_owner_user_id === $this->coOwnerUserId);
     }
 }

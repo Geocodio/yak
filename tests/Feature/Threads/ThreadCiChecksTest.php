@@ -278,6 +278,18 @@ it('keeps the last checks and says GitHub is unreachable when a read fails', fun
         ->and($fetched['error'])->not->toContain('ghs_secret_token');
 });
 
+it('tells the open pages about every failed read, so Retry always gets an answer', function () {
+    Event::fake([ThreadEventBroadcast::class]);
+    $thread = ciThread($this->user, 'failed');
+    Http::fake(['api.github.com/*' => Http::response(['message' => 'ghs_secret_token'], 502)]);
+
+    expect(ThreadCiChecks::sync($thread))->toBeTrue()
+        ->and(ThreadCiChecks::sync($thread))->toBeTrue();
+
+    (new SyncThreadCiChecksJob($thread->id))->handle();
+    Event::assertDispatched(ThreadEventBroadcast::class);
+});
+
 it('shows the cached checks while it reads them again, so the page never waits on GitHub', function () {
     $thread = ciThread($this->user);
     fakeChecks([checkRun('Tests', 'in_progress', null)]);

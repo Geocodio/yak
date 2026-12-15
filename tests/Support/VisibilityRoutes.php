@@ -239,7 +239,8 @@ class VisibilityRoutes
             // Names the threads that work on a pull request; ExistingWorkListTest covers what a private one gives away.
             'threads.existing-work', 'threads.my-pull-requests',
             // Device-token protocol for the app: phones, no web session; instance is public discovery, me reads the device owner only.
-            'app.instance', 'app.device.code', 'app.device.token', 'app.device.pair', 'app.me', 'app.device.destroy',
+            'app.instance', 'app.device.code', 'app.device.token', 'app.device.pair', 'app.me', 'app.device.destroy', 'app.action-runs.show',
+            // A queued action's run: the person who started it or anyone who may view its thread; ActionRunTest covers a stranger.
             // Web-session routes that read only the signed-in user's own pairing codes.
             'settings.devices.pairing-codes.store', 'settings.devices.pairing-codes.show',
             // Device-token protocol for the CLI: no web session; each controller resolves the thread through the device owner's visibility.

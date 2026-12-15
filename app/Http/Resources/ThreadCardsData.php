@@ -53,7 +53,7 @@ final class ThreadCardsData
         $canDrive = app(ThreadAccess::class)->canDrive($viewer, $thread);
         $root = ThreadTasks::request($thread) ?? $head;
         $coOwnerRequest = ThreadTasks::coOwnerRequest($thread);
-        $coOwner = CoOwnerPanelData::forRequest($coOwnerRequest, $viewer, $isTimeBounded, $isTimeBounded ? null : RemoteAudience::forThread($thread));
+        $coOwner = CoOwnerPanelData::forRequest($coOwnerRequest, $viewer, $isTimeBounded, RemoteAudience::forThread($thread));
 
         $coOwnerCard = $coOwner === null ? null : [
             ...$coOwner,

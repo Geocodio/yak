@@ -147,6 +147,13 @@ test('deleting a thread removes it, its sub-threads and their rows, and leaves G
         ->and(ThreadEvent::query()->count())->toBe(0)
         ->and(SessionFile::query()->count())->toBe(0);
     Http::assertNothingSent();
+
+    // A tab still open on the deleted thread goes home with the outcome and does not reload into a 404.
+    $this->actingAs($user)->get(route('threads.show', ['thread' => $thread->public_id]))
+        ->assertRedirect(route('home'))
+        ->assertSessionHas('success', 'The thread was deleted.');
+    $this->actingAs($user)->get('/threads/nope0000')->assertNotFound();
+    $this->actingAs(User::factory()->create())->get(route('threads.show', ['thread' => $thread->public_id]))->assertNotFound();
 });
 
 test('deleting from the sidebar list leaves the person where they are', function () {

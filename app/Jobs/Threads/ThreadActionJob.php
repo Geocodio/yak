@@ -47,7 +47,10 @@ abstract class ThreadActionJob implements ShouldQueue
         try {
             $this->perform($run);
         } catch (ThreadActionRefused $refused) {
-            $run->refresh()->status === 'pending' && $run->fail($refused->getMessage());
+            if ($run->refresh()->status === 'pending') {
+                $run->forceFill(['result' => ['reason' => $refused->errorCode]])->save();
+                $run->fail($refused->getMessage());
+            }
 
             return;
         } catch (Throwable $exception) {

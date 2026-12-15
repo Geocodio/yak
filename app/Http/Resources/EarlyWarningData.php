@@ -136,7 +136,7 @@ final class EarlyWarningData
      *
      * @return array{state: 'loading'|'ready'|'refreshing'|'unreachable', data: array{candidates: list<array{id: int, name: string}>, isComplete: bool}|null, updatedAt: ?string, error: ?string}
      */
-    public static function candidatesRead(YakTask $root, User $viewer, Thread $thread): array
+    public static function candidatesRead(YakTask $root, User $viewer, ?Thread $thread): array
     {
         $rootId = $root->id;
         $viewerId = $viewer->id;
@@ -145,7 +145,7 @@ final class EarlyWarningData
             "co-owner-candidates:{$root->repository?->id}:{$viewer->id}",
             self::CANDIDATES_FRESH_SECONDS,
             static fn (): array => self::candidatesWithin(YakTask::query()->findOrFail($rootId), User::query()->findOrFail($viewerId)),
-            RemoteAudience::forThread($thread),
+            $thread === null ? RemoteAudience::forUser($viewer) : RemoteAudience::forThread($thread),
         );
     }
 

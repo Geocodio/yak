@@ -9,6 +9,8 @@ use App\Jobs\RetryYakJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\RunYakReviewJob;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Threads\RunThreadTaskActionJob;
+use App\Models\ActionRun;
 use App\Models\Artifact;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
@@ -45,6 +47,17 @@ function configureGitHubForReview(): void
     config()->set('yak.channels.github.installation_id', 12345);
 }
 
+/**
+ * Retry and Re-run review read GitHub, so they answer 202 with a run; the queue is faked, so this runs the job.
+ */
+function runAppTaskAction(string $route, YakTask $task, int $queuedStatus = 202): ActionRun
+{
+    test()->postJson(appTaskPath($task, "/{$route}"), [], test()->headers)->assertStatus($queuedStatus)->assertJsonPath('status', 'queued');
+    runPushedJobs(RunThreadTaskActionJob::class);
+
+    return ActionRun::query()->where('kind', $route === 'retry' ? 'task.retry' : 'task.rerun-review')->latest('id')->firstOrFail();
+}
+
 beforeEach(function () {
     Queue::fake();
     $this->user = User::factory()->create(['name' => 'Test person']);
@@ -54,32 +67,33 @@ beforeEach(function () {
 it('retries a failed task once for two requests', function () {
     $task = actionTask($this->user);
 
-    $first = $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'queued']);
-    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'queued']);
+    $first = $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertStatus(202)->assertJsonPath('status', 'queued');
+    runPushedJobs(RunThreadTaskActionJob::class);
+    runAppTaskAction('retry', $task);
     Queue::assertPushed(RunYakJob::class, 1);
 
     $task->refresh()->update(['status' => TaskStatus::Running]);
-    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'queued']);
+    runAppTaskAction('retry', $task);
     Queue::assertPushed(RunYakJob::class, 1);
 
-    ContractFixture::assertMatches('app', 'task-retry', $first->json());
+    ContractFixture::assertMatches('app', 'task-retry', $first->json(), ['run.id', 'run.startedAt', 'run.finishedAt']);
 });
 
 it('refuses to retry a finished task', function () {
     $task = actionTask($this->user, ['status' => TaskStatus::Success]);
 
-    $response = $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertStatus(409)->assertJsonPath('error', 'task_not_retryable');
+    $run = runAppTaskAction('retry', $task);
 
-    Queue::assertNothingPushed();
-    ContractFixture::assertMatches('app', 'error-task-not-retryable', $response->json());
+    Queue::assertNotPushed(RunYakJob::class);
+    expect($run)->status->toBe('failed')->and($run->result['reason'])->toBe('task_not_retryable');
 });
 
 it('resumes on the pushed branch and keeps the work', function () {
     $task = actionTask($this->user, ['branch_name' => 'yak/upgrade-payments-sdk', 'attempts' => 2]);
     TaskLog::factory()->create(['yak_task_id' => $task->id, 'message' => ProcessCIResultJob::RESULT_LOG_MESSAGE]);
 
-    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertOk()->assertJsonPath('status', 'queued');
-    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertOk()->assertJsonPath('status', 'queued');
+    runAppTaskAction('retry', $task);
+    runAppTaskAction('retry', $task);
 
     Queue::assertPushed(RetryYakJob::class, 1);
     Queue::assertNotPushed(RunYakJob::class);
@@ -97,14 +111,14 @@ it('resumes CI after a timeout and checks the build once', function () {
         ]])]);
     $task = actionTask($this->user, ['branch_name' => 'yak/upgrade-payments-sdk', 'attempts' => 1, 'error_log' => TimeoutAwaitingCiCommand::TIMEOUT_ERROR_PREFIX . ' 30 minutes']);
 
-    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'queued']);
+    runAppTaskAction('retry', $task);
 
     expect($task->fresh()->status)->toBe(TaskStatus::AwaitingCi)->and($task->fresh()->error_log)->toBeNull();
     Queue::assertPushed(ProcessCIResultJob::class, 1);
     Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job) => $job->passed && $job->commitSha === 'new222');
     Queue::assertNotPushed(RunYakJob::class);
 
-    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'queued']);
+    runAppTaskAction('retry', $task);
     Queue::assertPushed(ProcessCIResultJob::class, 1);
 });
 
@@ -148,21 +162,21 @@ describe('rerun review', function () {
         ]);
         $task = appReviewTask($this->user);
 
-        $response = $this->postJson(appTaskPath($task, '/rerun-review'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'queued']);
+        $response = $this->postJson(appTaskPath($task, '/rerun-review'), [], $this->headers)->assertStatus(202)->assertJsonPath('status', 'queued');
+        Queue::assertNotPushed(RunYakReviewJob::class);
+        runPushedJobs(RunThreadTaskActionJob::class);
 
         Queue::assertPushed(RunYakReviewJob::class, 1);
         expect($task->fresh()->status)->toBe(TaskStatus::Pending);
-        ContractFixture::assertMatches('app', 'task-rerun-review', $response->json());
+        ContractFixture::assertMatches('app', 'task-rerun-review', $response->json(), ['run.id', 'run.startedAt', 'run.finishedAt']);
     });
 
     it('refuses a task that is not a review, a queued review and an unknown pull request', function () {
-        $this->postJson(appTaskPath(actionTask($this->user), '/rerun-review'), [], $this->headers)->assertStatus(409)->assertJsonPath('error', 'not_a_review');
-        $this->postJson(appTaskPath(appReviewTask($this->user, ['public_id' => 'q2w3e4rt', 'status' => TaskStatus::Pending]), '/rerun-review'), [], $this->headers)
-            ->assertStatus(409)->assertJsonPath('error', 'review_already_queued');
-        $this->postJson(appTaskPath(appReviewTask($this->user, ['public_id' => 'z8x7c6vb', 'context' => json_encode([])]), '/rerun-review'), [], $this->headers)
-            ->assertStatus(409)->assertJsonPath('error', 'pull_request_unknown');
+        expect(runAppTaskAction('rerun-review', actionTask($this->user))->result['reason'])->toBe('not_a_review');
+        expect(runAppTaskAction('rerun-review', appReviewTask($this->user, ['public_id' => 'q2w3e4rt', 'status' => TaskStatus::Pending]))->result['reason'])->toBe('review_already_queued');
+        expect(runAppTaskAction('rerun-review', appReviewTask($this->user, ['public_id' => 'z8x7c6vb', 'context' => json_encode([])]))->result['reason'])->toBe('pull_request_unknown');
 
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(RunYakReviewJob::class);
     });
 
     it('answers 503 when GitHub does not answer and leaves the task alone', function () {
@@ -173,12 +187,13 @@ describe('rerun review', function () {
         ]);
         $task = appReviewTask($this->user);
 
-        $this->postJson(appTaskPath($task, '/rerun-review'), [], $this->headers)->assertStatus(503)->assertJsonPath('error', 'github_unavailable');
+        expect(runAppTaskAction('rerun-review', $task))->status->toBe('failed');
 
         Http::fake(['*' => fn () => throw new ConnectionException('timed out')]);
-        $this->postJson(appTaskPath($task, '/rerun-review'), [], $this->headers)->assertStatus(503)->assertJsonPath('error', 'github_unavailable');
+        $run = runAppTaskAction('rerun-review', $task);
+        expect($run)->status->toBe('failed')->and(json_encode($run->toArray()))->not->toContain('timed out');
 
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(RunYakReviewJob::class);
         expect($task->fresh()->status)->toBe(TaskStatus::Success);
     });
 });
@@ -340,14 +355,14 @@ it('reruns the failed CI jobs once even when a second retry starts while the fir
         'api.github.com/repos/example/api/actions/runs*' => function () use (&$isNested, $task) {
             if (! $isNested) {
                 $isNested = true;
-                $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'queued']);
+                runAppTaskAction('retry', $task);
             }
 
             return Http::response(['workflow_runs' => [['id' => 2, 'head_sha' => 'new222', 'status' => 'completed', 'conclusion' => 'failure']]]);
         },
     ]);
 
-    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'queued']);
+    runAppTaskAction('retry', $task);
 
     expect($reruns)->toBe(1)->and($task->fresh()->status)->toBe(TaskStatus::AwaitingCi);
     Queue::assertNotPushed(RunYakJob::class);
@@ -367,8 +382,8 @@ it('falls back to the agent retry on the branch when GitHub refuses the rerun fo
         'api.github.com/repos/example/api/actions/runs*' => Http::response(['workflow_runs' => [['id' => 2, 'head_sha' => 'new222', 'status' => 'completed', 'conclusion' => 'failure']]]),
     ]);
 
-    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'queued']);
-    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'queued']);
+    runAppTaskAction('retry', $task);
+    runAppTaskAction('retry', $task);
 
     expect($task->fresh()->status)->toBe(TaskStatus::Retrying)->and($task->fresh()->attempts)->toBe(2)->and($reruns)->toBe(1);
     Queue::assertPushed(RetryYakJob::class, 1);
@@ -388,14 +403,14 @@ it('falls back to the agent retry once when two retries start together and GitHu
         'api.github.com/repos/example/api/actions/runs*' => function () use (&$isNested, $task) {
             if (! $isNested) {
                 $isNested = true;
-                $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertOk();
+                runAppTaskAction('retry', $task);
             }
 
             return Http::response(['workflow_runs' => [['id' => 2, 'head_sha' => 'new222', 'status' => 'completed', 'conclusion' => 'failure']]]);
         },
     ]);
 
-    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertOk();
+    runAppTaskAction('retry', $task);
 
     expect($reruns)->toBe(1)->and($task->fresh()->status)->toBe(TaskStatus::Retrying);
     Queue::assertPushed(RetryYakJob::class, 1);
@@ -413,10 +428,11 @@ it('keeps waiting for CI when GitHub accepts one rerun and refuses another for g
         ]]),
     ]);
 
-    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'queued']);
+    runAppTaskAction('retry', $task);
 
     expect($task->fresh()->status)->toBe(TaskStatus::AwaitingCi);
-    Queue::assertNothingPushed();
+    Queue::assertNotPushed(RetryYakJob::class);
+    Queue::assertNotPushed(RunYakJob::class);
 });
 
 it('treats a GitHub rate limit refusal as passing and puts the task back', function (array $headers) {
@@ -427,10 +443,11 @@ it('treats a GitHub rate limit refusal as passing and puts the task back', funct
         'api.github.com/repos/example/api/actions/runs*' => Http::response(['workflow_runs' => [['id' => 2, 'head_sha' => 'new222', 'status' => 'completed', 'conclusion' => 'failure']]]),
     ]);
 
-    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertStatus(503);
+    expect(runAppTaskAction('retry', $task)->status)->toBe('failed');
 
     expect($task->fresh()->status)->toBe(TaskStatus::Failed);
-    Queue::assertNothingPushed();
+    Queue::assertNotPushed(RetryYakJob::class);
+    Queue::assertNotPushed(RunYakJob::class);
 })->with([[['retry-after' => '30']], [['x-ratelimit-remaining' => '0']]]);
 
 it('puts the task back and answers 503 when the rerun fails in passing', function (int $status) {
@@ -441,45 +458,32 @@ it('puts the task back and answers 503 when the rerun fails in passing', functio
         'api.github.com/repos/example/api/actions/runs*' => Http::response(['workflow_runs' => [['id' => 2, 'head_sha' => 'new222', 'status' => 'completed', 'conclusion' => 'failure']]]),
     ]);
 
-    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertStatus(503)->assertJsonPath('error', 'unavailable');
+    expect(runAppTaskAction('retry', $task)->status)->toBe('failed');
 
     expect($task->fresh()->status)->toBe(TaskStatus::Failed)->and($task->fresh()->error_log)->toStartWith(TimeoutAwaitingCiCommand::TIMEOUT_ERROR_PREFIX);
-    Queue::assertNothingPushed();
+    Queue::assertNotPushed(RetryYakJob::class);
+    Queue::assertNotPushed(RunYakJob::class);
 })->with([500, 502, 429]);
 
-it('bounds every GitHub call of an app retry to two and three seconds', function () {
+it('makes no GitHub call while the request runs', function () {
     $task = timeoutCiTask($this->user);
-    $recorded = [];
-    Http::fake([
-        'api.github.com/repos/example/api/actions/runs/*/rerun-failed-jobs' => function ($request, array $options) use (&$recorded) {
-            $recorded[] = $options + ['u' => $request->url()];
+    Http::preventStrayRequests();
 
-            return Http::response([], 201);
-        },
-        'api.github.com/repos/example/api/branches/*' => Http::response(['commit' => ['sha' => 'new222']]),
-        'api.github.com/repos/example/api/actions/runs*' => function ($request, array $options) use (&$recorded) {
-            $recorded[] = $options + ['u' => $request->url()];
+    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertStatus(202)->assertJsonPath('run.status', 'pending');
 
-            return Http::response(['workflow_runs' => [['id' => 2, 'head_sha' => 'new222', 'status' => 'completed', 'conclusion' => 'failure']]]);
-        },
-    ]);
-
-    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertOk();
-
-    expect(collect($recorded)->pluck('u')->unique()->count())->toBe(2);
-    foreach ($recorded as $options) {
-        expect($options['connect_timeout'])->toBe(2)->and($options['timeout'])->toBe(3);
-    }
+    expect($task->fresh()->status)->toBe(TaskStatus::Failed);
 });
 
 it('answers 503 and puts the task back when the resume job cannot be queued', function () {
     $task = actionTask($this->user, ['branch_name' => 'yak/upgrade-payments-sdk', 'attempts' => 2, 'error_log' => 'CI failed']);
     TaskLog::factory()->create(['yak_task_id' => $task->id, 'message' => ProcessCIResultJob::RESULT_LOG_MESSAGE]);
+    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertStatus(202);
+    $jobs = Queue::pushed(RunThreadTaskActionJob::class);
     Queue::shouldReceive('push')->andThrow(new RuntimeException('redis down'));
     Queue::shouldReceive('connection')->andReturnSelf();
+    $jobs->each->handle();
 
-    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertStatus(503)->assertJsonPath('error', 'unavailable');
-
+    expect(ActionRun::query()->where('kind', 'task.retry')->latest('id')->first())->status->toBe('failed');
     $task->refresh();
     expect($task->status)->toBe(TaskStatus::Failed)->and($task->attempts)->toBe(2)->and($task->error_log)->toBe('CI failed');
 });
@@ -487,10 +491,11 @@ it('answers 503 and puts the task back when the resume job cannot be queued', fu
 it('logs that the restart failed when the resume job cannot be queued', function () {
     $task = actionTask($this->user, ['branch_name' => 'yak/upgrade-payments-sdk', 'attempts' => 2, 'error_log' => 'CI failed']);
     TaskLog::factory()->create(['yak_task_id' => $task->id, 'message' => ProcessCIResultJob::RESULT_LOG_MESSAGE]);
+    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertStatus(202);
+    $jobs = Queue::pushed(RunThreadTaskActionJob::class);
     Queue::shouldReceive('push')->andThrow(new RuntimeException('redis down'));
     Queue::shouldReceive('connection')->andReturnSelf();
-
-    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertStatus(503);
+    $jobs->each->handle();
 
     expect($task->logs()->where('message', 'Could not restart the task, it stays failed')->exists())->toBeTrue();
 });
