@@ -121,12 +121,12 @@ it('keeps an automation on when somebody else changes only its name or the peopl
 it('shows the thread card by the access rule of the automation', function () {
     $thread = Thread::factory()->create(['owner_user_id' => $this->person->id]);
     $personal = ClaudeAccount::factory()->create(['owner_user_id' => $this->person->id]);
-    $automation = Automation::factory()->create(['thread_id' => $thread->id, 'is_draft' => false, 'is_active' => false, 'paused_reason' => 'Paused.', 'created_by_user_id' => $this->person->id, 'claude_account_id' => $personal->id]);
+    $automation = Automation::factory()->create(['thread_id' => $thread->id, 'is_draft' => false, 'is_active' => false, 'paused_reason' => 'Paused.', 'created_by_user_id' => $this->person->id, 'claude_account_id' => $personal->id, 'is_private' => true]);
 
     expect(ThreadAutomationData::for($thread, $this->person)['canTurnOn'])->toBeTrue()
         ->and(ThreadAutomationData::for($thread, $this->other))->toBeNull();
 
-    $automation->update(['claude_account_id' => null]);
+    $automation->update(['is_private' => false, 'claude_account_id' => null]);
 
     expect(ThreadAutomationData::for($thread, $this->other)['canTurnOn'])->toBeFalse();
 });

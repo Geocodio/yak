@@ -116,9 +116,10 @@ test('the names in the repo picker line up with and without the globe', async ({
     await yak.open(fixture);
 
     await page.getByTestId('start-thread-repo').click();
+    // The rows are measured once the popup has finished its open animation.
+    await page.getByRole('menu').evaluate((menu) => Promise.all(menu.getAnimations({ subtree: true }).map((animation) => animation.finished)));
 
     const left = async (name: RegExp) => (await page.getByRole('menuitemcheckbox', { name }).locator('span.truncate').boundingBox())!.x;
-    // The popup is still settling its open animation, which moves every row by the same fraction of a pixel.
     expect(await left(/acme\/cli/)).toBeCloseTo(await left(/^acme\/app/), 0);
     expect(await left(/acme\/sdk/)).toBeCloseTo(await left(/acme\/cli/), 0);
 });

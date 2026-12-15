@@ -76,7 +76,7 @@ it('gives an admin who may not change a private call automation the refusal of t
     $owner = User::factory()->create();
     $account = ClaudeAccount::factory()->create(['owner_user_id' => $owner->id, 'is_default' => true]);
     $automation = Automation::factory()->call()->create([
-        'created_by_user_id' => $owner->id, 'claude_account_id' => $account->id, 'daily_limit' => 48, 'is_draft' => false, 'is_active' => false, 'call_token_hash' => null,
+        'created_by_user_id' => $owner->id, 'is_private' => true, 'claude_account_id' => $account->id, 'daily_limit' => 48, 'is_draft' => false, 'is_active' => false, 'call_token_hash' => null,
     ]);
     $admin = test()->device->user;
     $admin->forceFill(['is_admin' => true])->save();

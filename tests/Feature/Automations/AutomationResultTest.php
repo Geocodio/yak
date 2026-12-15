@@ -89,13 +89,13 @@ it('result sends one message to the people in Tell', function () {
 
 it('a private thread tells only the people who can open it, without its text', function () {
     $personal = ClaudeAccount::factory()->create(['owner_user_id' => $this->person->id]);
-    $this->automation->update(['claude_account_id' => $personal->id]);
+    $this->automation->update(['is_private' => true, 'claude_account_id' => $personal->id]);
     $sent = [];
     Mail::shouldReceive('raw')->andReturnUsing(function (string $text, $callback) use (&$sent): void {
         $sent[] = $text;
     });
 
-    $thread = Thread::query()->findOrFail(($this->start)()->thread_id);
+    $thread = Thread::query()->withoutGlobalScopes()->findOrFail(($this->start)()->thread_id);
     ($this->finish)($thread, ['outcome' => 'result', 'headline' => 'Secret numbers']);
 
     expect($sent)->toHaveCount(1)->and($sent[0])->not->toContain('Secret numbers');

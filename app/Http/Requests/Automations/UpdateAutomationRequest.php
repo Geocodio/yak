@@ -4,6 +4,7 @@ namespace App\Http\Requests\Automations;
 
 use App\Enums\AutomationTrigger;
 use App\Models\Automation;
+use App\Services\Automations\AutomationSchedule;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
@@ -27,9 +28,10 @@ class UpdateAutomationRequest extends FormRequest
             'schedule' => ['sometimes', 'nullable', 'array'],
             'schedule.every' => ['required_with:schedule', Rule::in(['hour', 'day', 'weekday', 'week', 'month'])],
             'schedule.at' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
-            'schedule.dayOfWeek' => ['nullable', 'integer', 'between:1,7'],
+            'schedule.daysOfWeek' => ['nullable', 'array', 'max:7'],
+            'schedule.daysOfWeek.*' => ['integer', 'between:1,7'],
             'schedule.dayOfMonth' => ['nullable', 'integer', 'between:1,28'],
-            'timezone' => ['sometimes', 'nullable', Rule::in(timezone_identifiers_list())],
+            'timezone' => ['sometimes', 'nullable', Rule::in(AutomationSchedule::timezones())],
             'check' => ['sometimes', 'nullable', 'array'],
             'check.connectionId' => ['required_with:check', 'integer'],
             'check.tool' => ['required_with:check', 'string', 'max:200'],
@@ -41,6 +43,7 @@ class UpdateAutomationRequest extends FormRequest
             'check.rule.window' => ['nullable', 'integer', 'between:1,50'],
             'repository' => ['sometimes', 'nullable', 'string', Rule::exists('repositories', 'slug')->where('is_active', true)],
             'claudeAccountId' => ['sometimes', 'nullable', 'integer', 'exists:claude_accounts,id'],
+            'isPrivate' => ['sometimes', 'boolean'],
             'model' => ['sometimes', 'nullable', 'string', 'max:100'],
             'effort' => ['sometimes', 'nullable', 'string', 'max:20'],
             'tellUserIds' => ['sometimes', 'array', 'max:50'],
@@ -78,11 +81,11 @@ class UpdateAutomationRequest extends FormRequest
      */
     public function columns(): array
     {
-        $map = ['claudeAccountId' => 'claude_account_id', 'tellUserIds' => 'tell_user_ids', 'allowedWrites' => 'allowed_writes', 'dailyLimit' => 'daily_limit'];
+        $map = ['claudeAccountId' => 'claude_account_id', 'isPrivate' => 'is_private', 'tellUserIds' => 'tell_user_ids', 'allowedWrites' => 'allowed_writes', 'dailyLimit' => 'daily_limit'];
         $columns = [];
 
         foreach ($this->validated() as $key => $value) {
-            $columns[$map[$key] ?? $key] = $value;
+            $columns[$map[$key] ?? $key] = $key === 'schedule' && $value !== null ? AutomationSchedule::normalize($value) : $value;
         }
 
         return $columns;

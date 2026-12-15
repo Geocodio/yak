@@ -266,6 +266,7 @@ it('destroys the copied sandbox of a sub-thread whose start fails', function () 
     $repository = Repository::factory()->public()->create(['slug' => 'acme/web']);
     $parent = Thread::factory()->create(['repo' => $repository->slug]);
     $child = Thread::factory()->child($parent)->create(['repo' => $repository->slug]);
+    Process::fake();
     $sandboxes = Mockery::mock(SandboxManager::class)->shouldIgnoreMissing();
     $sandboxes->shouldReceive('copyFrom')->once();
     $sandboxes->shouldReceive('start')->andThrow(new SandboxCommandFailed('removing shared credentials failed'));
@@ -336,6 +337,7 @@ it('never destroys a container that another thread uses when the copy of a sub-t
     $repository = Repository::factory()->public()->create(['slug' => 'acme/web']);
     $parent = Thread::factory()->create(['repo' => $repository->slug, 'sandbox_container' => 'yak-thread-parent']);
     $child = Thread::factory()->child($parent)->create(['repo' => $repository->slug, 'sandbox_container' => $sharesParentContainer ? 'yak-thread-parent' : 'yak-thread-own-try']);
+    Process::fake();
     $sandboxes = Mockery::mock(SandboxManager::class)->shouldIgnoreMissing();
     $sandboxes->shouldReceive('copyFrom')->once();
     $sandboxes->shouldReceive('start')->andThrow(new SandboxCommandFailed('removing shared credentials failed'));

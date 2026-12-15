@@ -1,6 +1,8 @@
 import { router } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
 import { runNow, toggle, update } from '@/routes/automations';
+import { update as updateBuiltInRoute } from '@/routes/automations/built-in';
+import { homeZone } from './schedule';
 
 /** First message of a validation bag, or a general sentence. */
 export function firstError(errors: Record<string, string>): string {
@@ -9,9 +11,9 @@ export function firstError(errors: Record<string, string>): string {
 
 type Done = () => void;
 
-/** `revision` is of the card the person looked at: the server refuses to turn on what changed since. */
-export function switchAutomation(id: string, on: boolean, extra: { revision?: string; allowedWrites?: string[] } = {}, done?: Done): void {
-    router.post(toggle.url(id), { on, ...extra }, {
+/** `revision` is of the card the person looked at: the server refuses to turn on what changed since. The time zone counts only for an automation that names none. */
+export function switchAutomation(id: string, on: boolean, extra: { revision?: string; allowedWrites?: string[]; isPrivate?: boolean } = {}, done?: Done): void {
+    router.post(toggle.url(id), { on, ...extra, ...(on ? { timezone: homeZone() } : {}) }, {
         preserveScroll: true,
         preserveState: true,
         onError: (errors) => toast.error(firstError(errors)),
@@ -35,5 +37,15 @@ export function patchAutomation(id: string, data: Record<string, unknown>, done?
         preserveState: true,
         onError: (errors) => toast.error(firstError(errors)),
         onFinish: done,
+    });
+}
+
+/** Switches a built-in job, or saves the repositories it stays out of. */
+export function updateBuiltIn(id: string, data: { on?: boolean; excludedRepositories?: string[] }, callbacks: { onSuccess?: Done; onFinish?: Done } = {}): void {
+    router.patch(updateBuiltInRoute.url(id), data, {
+        preserveScroll: true,
+        preserveState: true,
+        onError: (errors) => toast.error(firstError(errors)),
+        ...callbacks,
     });
 }

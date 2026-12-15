@@ -1,5 +1,7 @@
 /** Mirrors the array shapes in `App\Http\Resources\Redesign\*`. */
 
+import type { AutomationSchedule } from './automations';
+
 export type Step = { title: string; state: 'pending' | 'active' | 'done' };
 
 export type BoardRowState =
@@ -131,15 +133,23 @@ export type ConnectionRequest = {
     signInUrl: string | null;
 };
 
-/** Without more than its name for a viewer who may not read what it does: an automation on the personal account of somebody else. */
+/** Without more than its name for a viewer who may not read what it does: a private automation of somebody else. */
 export type AutomationCard = { id: string; name: string; isActive: true; url: string } | {
     id: string;
     /** Goes back with "Turn on", which is refused when the draft changed since. */
     revision: string;
     name: string;
     trigger: 'time' | 'call' | 'check';
-    triggerText: string;
+    /** Null for a time: the browser writes it. */
+    triggerText: string | null;
+    schedule: AutomationSchedule | null;
+    timezone: string | null;
     what: string;
+    isDraft: boolean;
+    isPrivate: boolean;
+    hasTeamAccount: boolean;
+    /** People besides the viewer who are told when it is for the team. */
+    tellsOthers: string[];
     isActive: boolean;
     canTurnOn: boolean;
     /** Connection tools that change something, as `slug.tool`; the person may allow them when turning on. */

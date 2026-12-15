@@ -1,4 +1,5 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../wayfinder'
+import dataset from './dataset'
 import riskProfile from './risk-profile'
 import approvals from './approvals'
 import runs from './runs'
@@ -595,6 +596,7 @@ const repos = {
     store: Object.assign(store, store),
     githubSearch: Object.assign(githubSearch, githubSearch),
     githubDetect: Object.assign(githubDetect, githubDetect),
+    dataset: Object.assign(dataset, dataset),
     edit: Object.assign(edit, edit),
     riskProfile: Object.assign(riskProfile, riskProfile),
     approvals: Object.assign(approvals, approvals),

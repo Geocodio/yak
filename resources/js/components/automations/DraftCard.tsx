@@ -5,16 +5,21 @@ import { useState } from 'react';
 import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
 import type { AutomationRow, AutomationsPageProps } from '@/types/automations';
 import { isDraftIncomplete, writeToolsOf } from './automationText';
-import { switchAutomation } from './automationActions';
+import { patchAutomation, switchAutomation } from './automationActions';
 import { RunsOnChips } from './RunsOnChips';
+import { whenText } from './schedule';
 import { TriggerTile } from './TriggerTile';
+import { WhoIsItFor } from './WhoIsItFor';
 
 /** A proposed automation. Nothing runs until a person turns it on; the tools that change things are allowed one by one here. */
-export function DraftCard({ row, page, onChange, onDiscard }: { row: AutomationRow; page: Pick<AutomationsPageProps, 'picker' | 'connections'>; onChange: () => void; onDiscard: () => void }) {
+export function DraftCard({ row, page, onChange, onDiscard }: { row: AutomationRow; page: Pick<AutomationsPageProps, 'picker' | 'teamAccountIds' | 'connections'>; onChange: () => void; onDiscard: () => void }) {
     const { isDesktopSession } = usePage<{ isDesktopSession?: boolean }>().props;
     const isRefusedHere = isDesktopSession === true && row.trigger === 'call';
     const [allowed, setAllowed] = useState<string[]>(row.allowedWrites);
     const [isTurningOn, setIsTurningOn] = useState(false);
+    // What was just picked, until the server has answered.
+    const [switchingTo, setSwitchingTo] = useState<boolean | null>(null);
+    const isPrivate = switchingTo ?? row.isPrivate;
     const writes = writeToolsOf(page.connections);
     const isIncomplete = isDraftIncomplete(row);
     const reads = row.check?.connectionName ? `Read ${row.check.connectionName}` : page.connections.length > 0 ? 'Read your connections' : null;
@@ -32,7 +37,7 @@ export function DraftCard({ row, page, onChange, onDiscard }: { row: AutomationR
                 )}
                 <dl className="mt-3 grid gap-x-3 text-[13.5px] sm:grid-cols-[92px_minmax(0,1fr)] sm:gap-y-2.5 [&>dd]:max-sm:mb-2.5 [&>dt]:max-sm:text-[12.5px]">
                     <dt className="text-muted">When</dt>
-                    <dd className="m-0 text-body wrap-anywhere">{row.triggerText}</dd>
+                    <dd className="m-0 text-body wrap-anywhere">{whenText(row)}</dd>
                     <dt className="text-muted">Then</dt>
                     <dd className="m-0 whitespace-pre-line text-body wrap-anywhere">{row.prompt}</dd>
                     <dt className="text-muted">May do</dt>
@@ -59,7 +64,7 @@ export function DraftCard({ row, page, onChange, onDiscard }: { row: AutomationR
                         {reads === null && row.repository === null && writes.length === 0 && <span className="text-muted">Only read what you give it</span>}
                     </dd>
                     <dt className="text-muted">Tell</dt>
-                    <dd className="m-0 text-body wrap-anywhere">{row.tell.length > 0 ? row.tell.map((person) => person.name).join(', ') : 'Nobody yet'}</dd>
+                    <dd className="m-0 text-body wrap-anywhere">{isPrivate ? 'You' : row.tell.length > 0 ? row.tell.map((person) => person.name).join(', ') : 'Nobody yet'}</dd>
                 </dl>
                 <div className="mt-4 flex flex-wrap gap-2">
                     {isRefusedHere
@@ -68,7 +73,7 @@ export function DraftCard({ row, page, onChange, onDiscard }: { row: AutomationR
                         variant="primary"
                         pending={isTurningOn}
                         pendingLabel="Turning on"
-                        disabled={isIncomplete}
+                        disabled={isIncomplete || switchingTo !== null}
                         onClick={() => {
                             setIsTurningOn(true);
                             switchAutomation(row.id, true, { revision: row.revision, allowedWrites: allowed }, () => setIsTurningOn(false));
@@ -80,6 +85,19 @@ export function DraftCard({ row, page, onChange, onDiscard }: { row: AutomationR
                     <Button variant="secondary" icon={<Pencil size={14} aria-hidden="true" />} onClick={onChange} data-testid="draft-change">Change</Button>
                     <Button variant="tertiary" onClick={onDiscard} data-testid="draft-discard">Throw away</Button>
                 </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-hair px-4 py-2 text-[12.5px] text-muted" data-testid="draft-who">
+                <span>Who is it for?</span>
+                <WhoIsItFor
+                    isPrivate={isPrivate}
+                    canBeTeam={page.teamAccountIds[''] !== null}
+                    canBePrivate={row.canMakePrivate}
+                    disabled={switchingTo !== null || isTurningOn}
+                    onChange={(next) => {
+                        setSwitchingTo(next);
+                        patchAutomation(row.id, { isPrivate: next }, () => setSwitchingTo(null));
+                    }}
+                />
             </div>
             <div className="border-t border-hair bg-panel-2/50 px-4 py-2 text-[12.5px] text-muted">
                 <RunsOnChips row={row} picker={page.picker} />

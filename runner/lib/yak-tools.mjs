@@ -87,17 +87,17 @@ export function createYakTools({ write, timeoutMs = TOOL_CALL_TIMEOUT_MS, random
       thread: z.string(),
       part: z.enum(['summary', 'messages', 'errors']).optional(),
     }),
-    define('propose_automation', 'Draft an automation: work that Yak does again at a time, on a call from another tool, or when a check of a connection looks wrong. Use it when the person asks to keep an eye on something or to repeat a task. Nothing runs yet: the conversation shows a card, and a person turns it on there. Give schedule and timezone for time, and check for check. A check calls one read-only tool of a connection, reads one number from its answer at path, and compares it. tell lists the people to tell (email or name); without it only the person who turns it on is told. Call it again with the same name and every field to change a draft that is not turned on yet; only a person changes one that is on, on the Automations page.', {
+    define('propose_automation', 'Draft an automation: work that Yak does again at a time, on a call from another tool, or when a check of a connection looks wrong. Use it when the person asks to keep an eye on something or to repeat a task. Nothing runs yet: the conversation shows a card, and a person turns it on there. Give schedule for time, and check for check. A check calls one read-only tool of a connection, reads one number from its answer at path, and compares it. tell lists the people to tell (email or name); without it only the person who turns it on is told. Call it again with the same name and every field to change a draft that is not turned on yet; only a person changes one that is on, on the Automations page.', {
       name: z.string(),
       what: z.string(),
       trigger: z.enum(['time', 'call', 'check']),
       schedule: z.object({
         every: z.enum(['hour', 'day', 'weekday', 'week', 'month']),
         at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).default('09:00'),
-        day_of_week: z.number().int().min(1).max(7).optional(),
+        days_of_week: z.array(z.number().int().min(1).max(7)).min(1).optional().describe('For every week: the days, Monday is 1.'),
         day_of_month: z.number().int().min(1).max(28).optional(),
       }).optional(),
-      timezone: z.string().optional(),
+      timezone: z.string().optional().describe('An IANA time zone, only when the person named one. Without it the time is in their local time.'),
       check: z.object({
         connection: z.string(),
         tool: z.string(),

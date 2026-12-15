@@ -12,6 +12,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Stacks\FinishedWithoutPullRequest;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadFamilyWork;
 use Illuminate\Support\Facades\Http;
@@ -134,4 +135,16 @@ it('a manual close keeps branches with open pull requests', function () {
         ->and($withPullRequest->refresh()->status)->toBe(ThreadStatus::Closed)
         ->and($plain->refresh()->status)->toBe(ThreadStatus::Closed)
         ->and(Http::recorded(fn ($request): bool => $request->method() === 'DELETE')->map(fn (array $pair): string => $pair[0]->url())->values()->all())->toBe(['https://api.github.com/repos/acme/widgets/git/refs/heads/yak/main-work/plain']);
+});
+
+it('changes no reader of unpushed commits when only the deleted-unchecked sentence is set', function () {
+    [$root, $child] = endedFamily();
+    $child->update(['opens_pull_request' => true]);
+    $answers = fn (): array => [app(ThreadFamilyWork::class)->reasonToStayOpen($root->fresh()), FinishedWithoutPullRequest::reason($child->fresh())];
+    $before = $answers();
+
+    $child->update(['sandbox_deleted_unchecked_reason' => 'The sandbox was deleted and could not be checked for unsaved work first.']);
+
+    expect($answers())->toBe($before)
+        ->and($child->fresh()->unpushed_commits_error)->toBeNull();
 });

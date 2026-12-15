@@ -1,6 +1,7 @@
 import { Badge, Button, cn } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { RepositoryAvatar } from '@/components/threads/RepositoryAvatar';
+import { clockTime } from '@/lib/format';
 import type { ThreadEnvironmentRepository } from '@/types/thread-changes';
 
 const ROLE_LABEL: Record<ThreadEnvironmentRepository['role'], string> = { primary: 'Primary', changes: 'Changes', context: 'Context' };
@@ -35,7 +36,7 @@ function addedByLine(repository: ThreadEnvironmentRepository): string | null {
     if (repository.role !== 'changes' || !repository.addedBy || !repository.addedAt) {
         return null;
     }
-    const time = new Date(repository.addedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    const time = clockTime(repository.addedAt);
     return `Added by ${repository.addedBy === 'claude' ? 'Yak' : repository.addedBy} at ${time}`;
 }
 

@@ -1,6 +1,7 @@
 <?php
 
 use App\Channels\Slack\PreviewRepairMessenger;
+use App\Enums\BuiltInAutomation;
 use App\Enums\DeploymentStatus;
 use App\Jobs\Deployments\ReportPreviewFailureJob;
 use App\Jobs\Deployments\UpdateDeploymentJob;
@@ -10,6 +11,7 @@ use App\Models\Observation;
 use App\Models\PreviewRepair;
 use App\Models\Repository;
 use App\Models\YakTask;
+use App\Services\Automations\BuiltInAutomations;
 use App\Services\DeploymentContainerManager;
 use App\Services\PreviewManifestResolver;
 use App\Services\PreviewRepair\PreviewFailureReporter;
@@ -172,4 +174,12 @@ it('resolves the preview recipe before locking the repository', function () {
     app(PreviewFailureReporter::class)->report(failedPreview($this->repository));
 
     expect($transactionLevels)->toBe([$baseLevel]);
+});
+
+it('starts no investigation while the job is turned off, and says so', function () {
+    app(BuiltInAutomations::class)->switch(BuiltInAutomation::PreviewRepairs, false);
+
+    expect(app(PreviewFailureReporter::class)->report(failedPreview($this->repository)))->toBeNull()
+        ->and(YakTask::count())->toBe(0)
+        ->and(Observation::where('kind', 'preview_repair.turned_off')->exists())->toBeTrue();
 });

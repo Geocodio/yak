@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\BuiltInAutomation;
 use App\Enums\ConnectionAccess;
 use App\Enums\DeviceKind;
 use App\Enums\TaskMode;
@@ -15,6 +16,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Models\UserEmailAddress;
 use App\Models\YakTask;
+use App\Services\Automations\BuiltInAutomations;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Devices\DeviceFlow;
 use Illuminate\Support\Facades\Cache;
@@ -125,14 +127,21 @@ it('saves the review settings of a repository with a fallback owner', function (
 });
 
 it('saves the automations of a team', function (): void {
-    Automation::factory()->time()->create(['name' => 'Weekly report', 'prompt' => 'Read the numbers and tell me what changed.', 'is_draft' => true, 'is_active' => false, 'created_by_user_id' => $this->jane->id, 'tell_user_ids' => [$this->jane->id]]);
+    ClaudeAccount::factory()->system()->create(['name' => 'Yak Acme', 'is_default' => true, 'validated_at' => now()]);
+    ClaudeAccount::factory()->create(['owner_user_id' => $this->jane->id, 'name' => 'My Claude account', 'is_default' => true, 'validated_at' => now()]);
+    Automation::factory()->time()->create(['name' => 'Weekly report', 'prompt' => 'Read the numbers and tell me what changed.', 'is_private' => true, 'is_draft' => true, 'is_active' => false, 'created_by_user_id' => $this->jane->id, 'tell_user_ids' => [$this->jane->id]]);
     Automation::factory()->active()->time()->create(['name' => 'Monday digest', 'created_by_user_id' => $this->jane->id, 'repository' => 'acme/app']);
+    Automation::factory()->active()->time()->create(['name' => 'Stuck issues', 'prompt' => 'Find my issues that had no update for 5 days.', 'is_private' => true, 'created_by_user_id' => $this->jane->id, 'schedule' => ['every' => 'week', 'at' => '08:30', 'daysOfWeek' => [1, 4]]]);
     $analytics = Connection::factory()->create(['name' => 'Analytics', 'slug' => 'analytics']);
     $watching = Automation::factory()->active()->check()->create(['name' => 'A very long name for an automation that watches a number and tells the whole team', 'created_by_user_id' => $this->jane->id]);
     $watching->update(['check' => ['connectionId' => $analytics->id] + $watching->check]);
     $personal = ClaudeAccount::factory()->create(['owner_user_id' => $this->priya->id]);
-    Automation::factory()->active()->time()->create(['name' => 'My review list', 'prompt' => 'A private prompt', 'created_by_user_id' => $this->priya->id, 'claude_account_id' => $personal->id]);
+    Automation::factory()->active()->time()->create(['name' => 'My review list', 'prompt' => 'A private prompt', 'created_by_user_id' => $this->priya->id, 'claude_account_id' => $personal->id, 'is_private' => true]);
     Repository::factory()->create(['slug' => 'acme/app']);
+    Repository::factory()->create(['slug' => 'acme/docs']);
+    YakTask::factory()->create(['source' => 'ci-failure', 'repo' => 'acme/app', 'status' => TaskStatus::Success, 'title' => 'Fix the cache key of the lint job', 'pr_url' => null]);
+    YakTask::factory()->create(['source' => 'ci-failure', 'repo' => 'acme/app', 'status' => TaskStatus::Success, 'title' => 'Pin the Node version in the build job', 'pr_url' => 'https://github.com/acme/app/pull/482']);
+    app(BuiltInAutomations::class)->switch(BuiltInAutomation::PreviewRepairs, false);
 
     SavedPage::matches('settings/automations', $this->get(route('automations.index')));
 });

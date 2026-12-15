@@ -5,6 +5,7 @@ use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
+use App\Enums\ClaudeAccountStatus;
 use App\Enums\MessageDelivery;
 use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadVisibility;
@@ -54,7 +55,7 @@ beforeEach(function () {
 });
 
 it('tells the person the cause when their Claude account is not usable', function () {
-    $this->automation->update(['claude_account_id' => null]);
+    $this->shared->update(['status' => ClaudeAccountStatus::Invalid]);
 
     $run = app(AutomationRunner::class)->start($this->automation->refresh(), AutomationRunReason::Manual);
 
@@ -200,9 +201,9 @@ it('does not let an admin run instructions that the person it acts for never agr
     expect($this->automation->runs()->count())->toBe(0);
 });
 
-it('shows an admin only the name and the switch of an automation on a personal account', function () {
+it('shows an admin only the name and the switch of a private automation', function () {
     $personal = ClaudeAccount::factory()->create(['owner_user_id' => $this->jane->id]);
-    $this->automation->update(['claude_account_id' => $personal->id, 'prompt' => 'My private prompt', 'name' => 'Weekly numbers', 'paused_reason' => 'Analytics needs somebody to sign in again.']);
+    $this->automation->update(['is_private' => true, 'claude_account_id' => $personal->id, 'prompt' => 'My private prompt', 'name' => 'Weekly numbers', 'paused_reason' => 'Analytics needs somebody to sign in again.']);
 
     $this->actingAs($this->admin)->get(route('automations.index'))
         ->assertInertia(fn (Assert $page) => $page->has('automations', 1, fn (Assert $row) => $row->where('id', $this->automation->public_id)->where('name', 'Weekly numbers')->where('isActive', true)->where('createdBy', $this->jane->name)->where('isNameOnly', true)));

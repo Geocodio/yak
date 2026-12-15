@@ -5,17 +5,19 @@ namespace App\Http\Resources\Redesign;
 use App\Http\Resources\AutomationRowData;
 use App\Models\Automation;
 use App\Models\Connection;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Automations\AutomationAccess;
 use App\Services\Automations\ConnectionToolKind;
+use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionAccess;
 use Illuminate\Support\Str;
 
 /**
  * The automation that this thread proposed. The array shape is the source of truth for `AutomationCard` in `resources/js/types/redesign.ts`.
  *
- * @phpstan-type AutomationCard array{id: string, revision: string, name: string, trigger: string, triggerText: string, what: string, isActive: bool, canTurnOn: bool, writeTools: list<array{name: string, label: string, isAllowed: bool}>, url: string}|array{id: string, name: string, isActive: true, url: string}
+ * @phpstan-type AutomationCard array{id: string, revision: string, name: string, trigger: string, triggerText: string|null, schedule: array<string, mixed>|null, timezone: string|null, what: string, isDraft: bool, isPrivate: bool, hasTeamAccount: bool, tellsOthers: list<string>, isActive: bool, canTurnOn: bool, writeTools: list<array{name: string, label: string, isAllowed: bool}>, url: string}|array{id: string, name: string, isActive: true, url: string}
  */
 final class ThreadAutomationData
 {
@@ -52,7 +54,13 @@ final class ThreadAutomationData
             'name' => $automation->name,
             'trigger' => $automation->trigger->value,
             'triggerText' => AutomationRowData::triggerText($automation),
+            'schedule' => $automation->schedule,
+            'timezone' => $automation->timezone,
             'what' => $automation->prompt,
+            'isDraft' => $automation->is_draft,
+            'isPrivate' => $automation->is_private,
+            'hasTeamAccount' => app(ClaudeAccountResolver::class)->sharedAccountFor($automation->repository ?? Repository::WORKSPACE_SLUG) !== null,
+            'tellsOthers' => array_values(User::query()->whereIn('id', $automation->tell_user_ids)->whereKeyNot($viewer->id)->orderBy('name')->pluck('name')->all()),
             'isActive' => $automation->is_active,
             'canTurnOn' => $canTurnOn,
             'writeTools' => $canTurnOn ? self::writeTools($automation, $viewer) : [],

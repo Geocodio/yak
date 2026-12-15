@@ -1,5 +1,10 @@
 const EMPTY = '–';
 
+/** The time of day in the clock of the browser: `2:05 PM` or `14:05`. */
+export function clockTime(at: string | number | Date): string {
+    return new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
 /**
  * Human duration from milliseconds: `830ms`, `12.4s`, `4m 12s`, `2h 05m`, `3.1d`.
  */

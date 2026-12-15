@@ -1,25 +1,19 @@
 import { useForm } from '@inertiajs/react';
 import { Button, Checkbox, Dialog, Field, Select, TextInput, Textarea } from '@geocodio/console-ui';
 import { Trash2 } from 'lucide-react';
-import { useMemo } from 'react';
 import { update } from '@/routes/automations';
 import type { AutomationRow, AutomationsPageProps, AutomationSchedule, AutomationTrigger } from '@/types/automations';
 import { toolWords } from '@/lib/toolWords';
-import { writeToolsOf } from './automationText';
+import { teamAccount, whoChange, writeToolsOf } from './automationText';
+import { homeZone } from './schedule';
+import { SchedulePicker } from './SchedulePicker';
+import { WhoIsItFor } from './WhoIsItFor';
 
 const TRIGGERS: { value: AutomationTrigger; label: string }[] = [
     { value: 'time', label: 'At a time' },
     { value: 'call', label: 'When another tool calls' },
     { value: 'check', label: 'When a number looks wrong' },
 ];
-const EVERY = [
-    { value: 'hour', label: 'Every hour' },
-    { value: 'day', label: 'Every day' },
-    { value: 'weekday', label: 'Every weekday' },
-    { value: 'week', label: 'Every week' },
-    { value: 'month', label: 'Every month' },
-];
-const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((label, index) => ({ value: String(index + 1), label }));
 const RULES = [
     { value: 'above', label: 'is above' },
     { value: 'below', label: 'is below' },
@@ -28,16 +22,10 @@ const RULES = [
 const DETAILS_HINT = 'Write it as JSON, like {"report": "errors"}.';
 const CHECK_EVERY = [15, 30, 60, 120, 360, 720, 1440].map((minutes) => ({ value: String(minutes), label: minutes < 60 ? `${minutes} minutes` : minutes === 60 ? '1 hour' : `${minutes / 60} hours` }));
 
-function timeZones(current: string | null): { value: string; label: string }[] {
-    const known = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone') ?? [];
-    const all = new Set(['UTC', ...known, ...(current ? [current] : [])]);
-
-    return [...all].map((zone) => ({ value: zone, label: zone.replaceAll('_', ' ') }));
-}
-
 type FormData = {
     name: string;
     prompt: string;
+    isPrivate: boolean;
     trigger: AutomationTrigger;
     schedule: AutomationSchedule;
     timezone: string;
@@ -49,14 +37,14 @@ type FormData = {
 };
 
 /** Every field of an automation in one dialog. The account and model are changed on the row itself. */
-export function AutomationEditDialog({ row, page, onClose, onDelete }: { row: AutomationRow; page: Pick<AutomationsPageProps, 'connections' | 'people' | 'repositories'>; onClose: () => void; onDelete: () => void }) {
-    const zones = useMemo(() => timeZones(row.timezone), [row.timezone]);
+export function AutomationEditDialog({ row, page, onClose, onDelete }: { row: AutomationRow; page: Pick<AutomationsPageProps, 'connections' | 'people' | 'repositories' | 'picker' | 'teamAccountIds'>; onClose: () => void; onDelete: () => void }) {
     const form = useForm<FormData>({
         name: row.name,
         prompt: row.prompt,
+        isPrivate: row.isPrivate,
         trigger: row.trigger,
         schedule: row.schedule ?? { every: 'day', at: '09:00' },
-        timezone: row.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+        timezone: row.timezone ?? homeZone(),
         check: {
             connectionId: String(row.check?.connectionId ?? page.connections[0]?.id ?? ''),
             tool: row.check?.tool ?? '',
@@ -85,7 +73,7 @@ export function AutomationEditDialog({ row, page, onClose, onDelete }: { row: Au
         }
     })();
     const canSave = form.data.name.trim() !== '' && form.data.prompt.trim() !== '' && (form.data.trigger !== 'check' || argumentsError === null);
-    const setSchedule = (next: Partial<AutomationSchedule>) => form.setData('schedule', { ...form.data.schedule, ...next });
+    const change = whoChange(row, form.data.isPrivate, teamAccount(page.picker, page.teamAccountIds, form.data.repository));
     const setCheck = (next: Partial<FormData['check']>) => form.setData('check', { ...form.data.check, ...next });
     const toggleTell = (id: number, isOn: boolean) => form.setData('tellUserIds', isOn ? [...form.data.tellUserIds, id] : form.data.tellUserIds.filter((each) => each !== id));
     const toggleWrite = (name: string, isOn: boolean) => form.setData('allowedWrites', isOn ? [...form.data.allowedWrites, name] : form.data.allowedWrites.filter((each) => each !== name));
@@ -94,15 +82,16 @@ export function AutomationEditDialog({ row, page, onClose, onDelete }: { row: Au
         form.transform((data) => ({
             name: data.name.trim(),
             prompt: data.prompt.trim(),
+            isPrivate: data.isPrivate,
             trigger: data.trigger,
-            schedule: data.trigger === 'time' ? { every: data.schedule.every, at: data.schedule.at ?? '09:00', ...(data.schedule.every === 'week' ? { dayOfWeek: data.schedule.dayOfWeek ?? 1 } : {}), ...(data.schedule.every === 'month' ? { dayOfMonth: data.schedule.dayOfMonth ?? 1 } : {}) } : null,
+            schedule: data.trigger === 'time' ? data.schedule : null,
             timezone: data.timezone,
             check:
                 data.trigger === 'check'
                     ? { connectionId: Number(data.check.connectionId), tool: data.check.tool, arguments: JSON.parse(data.check.argumentsText || '{}') as Record<string, unknown>, path: data.check.path, everyMinutes: Number(data.check.everyMinutes), rule: { kind: data.check.kind, value: Number(data.check.value), window: row.check?.rule.window ?? 5 } }
                     : null,
             repository: data.repository === '' ? null : data.repository,
-            tellUserIds: data.tellUserIds,
+            ...(data.isPrivate ? {} : { tellUserIds: data.tellUserIds }),
             allowedWrites: data.allowedWrites,
             dailyLimit: Number(data.dailyLimit),
         }));
@@ -135,32 +124,26 @@ export function AutomationEditDialog({ row, page, onClose, onDelete }: { row: Au
                 <Field label="What Yak does" description="Write it as you would to a colleague." error={errors.prompt}>
                     <Textarea rows={5} value={form.data.prompt} onChange={(event) => form.setData('prompt', event.target.value)} data-testid="automation-prompt" />
                 </Field>
+                <div className="min-w-0" data-testid="automation-who-edit">
+                    <p className="mb-1.5 text-[13px] font-medium text-muted" aria-hidden="true">Who is it for?</p>
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+                        <WhoIsItFor isPrivate={form.data.isPrivate} onChange={(isPrivate) => form.setData('isPrivate', isPrivate)} canBeTeam={page.teamAccountIds[''] !== null} canBePrivate={row.canMakePrivate} />
+                    </div>
+                    {change !== null && <p className="mt-2 rounded-lg bg-panel-2 px-3 py-2 text-[12.5px] text-body" role="status"><strong className="font-semibold">{change.lead}</strong> {change.text}</p>}
+                    {errors.isPrivate !== undefined && <p className="mt-1 text-[12.5px] text-fail" role="alert">{errors.isPrivate}</p>}
+                </div>
                 <Field label="When it starts">
                     <Select options={TRIGGERS} value={form.data.trigger} onChange={(value) => value !== null && form.setData('trigger', value as AutomationTrigger)} aria-label="When it starts" data-testid="automation-trigger" />
                 </Field>
 
                 {form.data.trigger === 'time' && (
-                    <div className="grid gap-3 sm:grid-cols-2" data-testid="automation-schedule">
-                        <Field label="How often" error={errors['schedule.every'] ?? errors.schedule}>
-                            <Select options={EVERY} value={form.data.schedule.every} onChange={(value) => value !== null && setSchedule({ every: value as AutomationSchedule['every'] })} aria-label="How often" />
-                        </Field>
-                        <Field label={form.data.schedule.every === 'hour' ? 'At this minute of the hour' : 'At'} error={errors['schedule.at']}>
-                            <TextInput type="time" value={form.data.schedule.at ?? '09:00'} onChange={(event) => setSchedule({ at: event.target.value })} />
-                        </Field>
-                        {form.data.schedule.every === 'week' && (
-                            <Field label="On">
-                                <Select options={WEEKDAYS} value={String(form.data.schedule.dayOfWeek ?? 1)} onChange={(value) => value !== null && setSchedule({ dayOfWeek: Number(value) })} aria-label="Day of the week" />
-                            </Field>
-                        )}
-                        {form.data.schedule.every === 'month' && (
-                            <Field label="On day" description="1 to 28" error={errors['schedule.dayOfMonth']}>
-                                <TextInput type="number" min={1} max={28} value={String(form.data.schedule.dayOfMonth ?? 1)} onChange={(event) => setSchedule({ dayOfMonth: Number(event.target.value) })} />
-                            </Field>
-                        )}
-                        <Field label="Time zone" error={errors.timezone}>
-                            <Select options={zones} value={form.data.timezone} onChange={(value) => value !== null && form.setData('timezone', value)} aria-label="Time zone" popupClassName="max-h-72" />
-                        </Field>
-                    </div>
+                    <SchedulePicker
+                        schedule={form.data.schedule}
+                        timezone={form.data.timezone}
+                        onChange={(schedule) => form.setData('schedule', schedule)}
+                        onTimezoneChange={(timezone) => form.setData('timezone', timezone)}
+                        error={errors.schedule ?? errors['schedule.every'] ?? errors['schedule.at'] ?? errors['schedule.daysOfWeek'] ?? errors['schedule.dayOfMonth'] ?? errors.timezone}
+                    />
                 )}
 
                 {form.data.trigger === 'call' && (
@@ -205,19 +188,21 @@ export function AutomationEditDialog({ row, page, onClose, onDelete }: { row: Au
                     <Field label="Repository" description="Where it opens pull requests." error={errors.repository}>
                         <Select options={[{ value: '', label: 'Any, when needed' }, ...page.repositories.map((slug) => ({ value: slug, label: slug }))]} value={form.data.repository} onChange={(value) => form.setData('repository', value ?? '')} aria-label="Repository" popupClassName="max-h-72" />
                     </Field>
-                    <Field label="Most runs a day" description="1 to 48" error={errors.dailyLimit}>
+                    <Field label="Most runs a day" description={form.data.trigger === 'time' && form.data.schedule.every === 'hour' && Number(form.data.dailyLimit) < 24 ? '1 to 48. Every hour needs 24.' : '1 to 48'} error={errors.dailyLimit}>
                         <TextInput type="number" min={1} max={48} value={form.data.dailyLimit} onChange={(event) => form.setData('dailyLimit', event.target.value)} />
                     </Field>
                 </div>
 
                 <fieldset className="m-0 min-w-0 border-0 p-0">
                     <legend className="mb-1.5 text-[13px] font-medium text-body">Tell</legend>
-                    <p className="mb-2 text-[12.5px] text-muted">These people get the message when it finds something.</p>
-                    <div className="grid gap-1.5 sm:grid-cols-2">
-                        {page.people.map((person) => (
-                            <Checkbox key={person.id} label={person.name} checked={form.data.tellUserIds.includes(person.id)} onCheckedChange={(isOn) => toggleTell(person.id, isOn)} />
-                        ))}
-                    </div>
+                    <p className="text-[12.5px] text-muted">{form.data.isPrivate ? 'Only you get the message when it finds something.' : 'These people get the message when it finds something.'}</p>
+                    {!form.data.isPrivate && (
+                        <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+                            {page.people.map((person) => (
+                                <Checkbox key={person.id} label={person.name} checked={form.data.tellUserIds.includes(person.id)} onCheckedChange={(isOn) => toggleTell(person.id, isOn)} />
+                            ))}
+                        </div>
+                    )}
                 </fieldset>
 
                 {writes.length > 0 && (

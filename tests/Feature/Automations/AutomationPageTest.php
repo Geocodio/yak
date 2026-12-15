@@ -25,7 +25,7 @@ it('renders the page with the props the front end reads', function () {
             ->has('picker.accounts')
             ->has('connections')
             ->has('people')
-            ->where('sentryUrl', route('channels'))
+            ->has('builtIns', 4)
             ->where('callUrl', null));
 });
 
@@ -44,7 +44,7 @@ it('lists the tools that change things on the card so a person can allow them by
         ->and($connection->exists)->toBeTrue();
 });
 
-it('says in words when an automation starts', function (array $attributes, string $text) {
+it('says in words when an automation starts', function (array $attributes, ?string $text) {
     $analytics = Connection::factory()->create(['name' => 'Analytics']);
     if (isset($attributes['check'])) {
         $attributes['check'] += ['connectionId' => $analytics->id, 'tool' => 'read_report', 'path' => 'total'];
@@ -52,8 +52,7 @@ it('says in words when an automation starts', function (array $attributes, strin
 
     expect(AutomationRowData::triggerText(Automation::factory()->make($attributes)))->toBe($text);
 })->with([
-    'on the hour' => [['trigger' => 'time', 'schedule' => ['every' => 'hour', 'at' => '09:00']], 'Every hour'],
-    'past the hour' => [['trigger' => 'time', 'schedule' => ['every' => 'hour', 'at' => '09:05']], 'Every hour, 5 minutes past'],
+    'a time, which the browser writes in the clock of the viewer' => [['trigger' => 'time'], null],
     'a check each hour' => [['trigger' => 'check', 'check' => ['everyMinutes' => 60, 'rule' => ['kind' => 'above', 'value' => 100]]], 'Every hour, checks if a number from Analytics is above 100'],
     'a check each half hour' => [['trigger' => 'check', 'check' => ['everyMinutes' => 30, 'rule' => ['kind' => 'below', 'value' => 5]]], 'Every 30 minutes, checks if a number from Analytics is below 5'],
     'a check twice a day' => [['trigger' => 'check', 'check' => ['everyMinutes' => 720, 'rule' => ['kind' => 'change', 'value' => 20]]], 'Every 12 hours, checks if a number from Analytics moves by more than 20%'],

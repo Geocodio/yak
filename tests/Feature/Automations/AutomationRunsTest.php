@@ -41,13 +41,13 @@ it('a run starts a thread on the chosen account for the person who turned it on'
         ->and($thread->tasks()->first()->description)->toContain('Look at the weekly report');
 });
 
-it('a personal account makes it private', function () {
+it('a private automation makes a private thread on the account of its person', function () {
     $personal = ClaudeAccount::factory()->create(['owner_user_id' => $this->person->id]);
-    $this->automation->update(['claude_account_id' => $personal->id]);
+    $this->automation->update(['is_private' => true, 'claude_account_id' => $personal->id]);
 
     $run = app(AutomationRunner::class)->start($this->automation, AutomationRunReason::Time);
 
-    expect(Thread::query()->findOrFail($run->thread_id)->visibility)->toBe(ThreadVisibility::Private);
+    expect(Thread::query()->withoutGlobalScopes()->findOrFail($run->thread_id))->visibility->toBe(ThreadVisibility::Private)->claude_account_id->toBe($personal->id);
 });
 
 it('a run does not start while the last one works', function () {
@@ -80,7 +80,7 @@ it('the same problem continues in the open thread', function () {
         ->and(Thread::query()->where('source', ThreadSource::Automation->value)->count())->toBe(1);
 });
 
-it('the same problem gets its own thread when the automation acts for somebody else, or must be private now', function (Closure $change) {
+it('the same problem gets its own thread when the automation acts for somebody else, or is for other people now', function (Closure $change) {
     $first = app(AutomationRunner::class)->start($this->automation, AutomationRunReason::Time);
     $first->update(['state' => AutomationRunState::Result, 'finished_at' => now()]);
 
@@ -93,7 +93,10 @@ it('the same problem gets its own thread when the automation acts for somebody e
         ->and($thread->isPrivate())->toBe($this->automation->is_private);
 })->with([
     'it changes hands' => [fn (Automation $automation) => $automation->forceFill(['created_by_user_id' => User::factory()->create(['name' => 'Priya Shah'])->id])->save()],
-    'it moves to a personal account' => [fn (Automation $automation) => $automation->update(['claude_account_id' => ClaudeAccount::factory()->create(['owner_user_id' => $automation->created_by_user_id])->id])],
+    'it becomes private' => [fn (Automation $automation) => $automation->update(['is_private' => true])],
+    'it was private before' => [function (Automation $automation) {
+        Thread::query()->withoutGlobalScopes()->whereNotNull('automation_run_id')->update(['visibility' => ThreadVisibility::Private]);
+    }],
 ]);
 
 it('a problem continues in a closed thread only as a new thread', function () {

@@ -29,6 +29,7 @@ use App\Http\Controllers\ArtifactController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\LinearOAuthController;
 use App\Http\Controllers\Automations\AutomationController;
+use App\Http\Controllers\Automations\BuiltInAutomationController;
 use App\Http\Controllers\ChannelController;
 use App\Http\Controllers\Cli\DeviceCodeController;
 use App\Http\Controllers\Cli\DeviceController;
@@ -72,6 +73,7 @@ use App\Http\Controllers\Repositories\ManifestController;
 use App\Http\Controllers\Repositories\RepositoryActionController;
 use App\Http\Controllers\Repositories\RepositoryClaudeAccountController;
 use App\Http\Controllers\Repositories\RepositoryController;
+use App\Http\Controllers\Repositories\RepositoryDatasetController;
 use App\Http\Controllers\Repositories\RepositoryRunController;
 use App\Http\Controllers\Repositories\RepositorySettingsController;
 use App\Http\Controllers\ReviewPillController;
@@ -212,6 +214,15 @@ Route::middleware(['auth'])->group(function () {
     Route::post('repos', [RepositoryController::class, 'store'])->name('repos.store');
     Route::get('repos/github-search', GitHubRepoSearchController::class)->name('repos.github-search');
     Route::get('repos/github-detect', GitHubCiDetectController::class)->name('repos.github-detect');
+    Route::post('repos/{repository}/dataset/enable', [RepositoryDatasetController::class, 'enable'])
+        ->name('repos.dataset.enable')
+        ->where('repository', '.+');
+    Route::post('repos/{repository}/dataset/disable', [RepositoryDatasetController::class, 'disable'])
+        ->name('repos.dataset.disable')
+        ->where('repository', '.+');
+    Route::post('repos/{repository}/dataset/retry', [RepositoryDatasetController::class, 'retry'])
+        ->name('repos.dataset.retry')
+        ->where('repository', '.+');
     Route::get('repos/{repository}/edit', [RepositoryController::class, 'edit'])
         ->name('repos.edit')
         ->where('repository', '.+');
@@ -289,6 +300,8 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('automations', [AutomationController::class, 'index'])->name('automations.index');
     Route::post('automations', [AutomationController::class, 'store'])->name('automations.store');
+    Route::patch('automations/built-in/{builtIn}', [BuiltInAutomationController::class, 'update'])->name('automations.built-in.update');
+    Route::get('automations/built-in/{builtIn}/runs', [BuiltInAutomationController::class, 'runs'])->name('automations.built-in.runs');
     Route::patch('automations/{automation}', [AutomationController::class, 'update'])->name('automations.update');
     Route::delete('automations/{automation}', [AutomationController::class, 'destroy'])->name('automations.destroy');
     Route::post('automations/{automation}/toggle', [AutomationController::class, 'toggle'])->name('automations.toggle');

@@ -2,9 +2,8 @@ import { Button, Dialog, Skeleton, cn } from '@geocodio/console-ui';
 import { Link } from '@inertiajs/react';
 import { useCallback, useEffect, useState } from 'react';
 import { formatAgo } from '@/lib/format';
-import { runs as runsRoute } from '@/routes/automations';
 import { show } from '@/routes/threads';
-import type { AutomationRow, AutomationRunMark } from '@/types/automations';
+import type { AutomationRunMark } from '@/types/automations';
 import { RUN_KINDS } from './automationText';
 import { KIND_CLASS } from './RunStrip';
 
@@ -13,14 +12,14 @@ type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; ru
 /** The server sends at most this many runs. */
 const MOST_RUNS = 100;
 
-/** Every run of one automation, newest first. A run that made a thread links to it. */
-export function RunHistoryDialog({ row, onClose }: { row: AutomationRow; onClose: () => void }) {
+/** Every run of one automation, newest first, read from `url`. A run that made a thread links to it. */
+export function RunHistoryDialog({ name, url, onClose }: { name: string; url: string; onClose: () => void }) {
     const [state, setState] = useState<State>({ status: 'loading' });
     const [attempt, setAttempt] = useState(0);
 
     const load = useCallback((signal: AbortSignal) => {
         setState({ status: 'loading' });
-        fetch(runsRoute.url(row.id), { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal })
+        fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal })
             .then((response) => (response.ok ? (response.json() as Promise<{ runs: AutomationRunMark[] }>) : Promise.reject(new Error(String(response.status)))))
             .then((body) => setState({ status: 'ready', runs: body.runs }))
             .catch((error: unknown) => {
@@ -28,7 +27,7 @@ export function RunHistoryDialog({ row, onClose }: { row: AutomationRow; onClose
                     setState({ status: 'error' });
                 }
             });
-    }, [row.id]);
+    }, [url]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -41,7 +40,7 @@ export function RunHistoryDialog({ row, onClose }: { row: AutomationRow; onClose
         <Dialog
             open
             onOpenChange={(open) => !open && onClose()}
-            title={`Runs of ${row.name}`}
+            title={`Runs of ${name}`}
             description={state.status === 'ready' && state.runs.length === MOST_RUNS ? `The newest ${MOST_RUNS} runs.` : undefined}
             width="w-[min(560px,100vw)]"
             footer={<Button variant="secondary" onClick={onClose}>Close</Button>}

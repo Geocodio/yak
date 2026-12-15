@@ -1,11 +1,11 @@
 import type { PersonRef } from '../../types/people.ts';
 import type { ThreadQueue, ThreadRecap } from '../../types/threads.ts';
 import { pauseLine, requestsWaiting } from '../queue/queueLabels.ts';
-import { formatWhen } from '../../lib/format.ts';
+import { clockTime, formatWhen } from '../../lib/format.ts';
 
 /** The unread line: the clock time only, the day goes in the card's subtitle. */
 export function unreadLineText(since: string): string {
-    return `New since you left at ${new Date(since).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+    return `New since you left at ${clockTime(since)}`;
 }
 
 export function recapTitle(recap: ThreadRecap, myFirstName: string): { title: string; subtitle: string } {

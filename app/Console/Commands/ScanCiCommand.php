@@ -8,6 +8,7 @@ use App\Channels\GitHub\ActionsBuildScanner as GitHubActionsBuildScanner;
 use App\DataTransferObjects\CIBuildFailure;
 use App\DataTransferObjects\ExistingFixPrMatch;
 use App\DataTransferObjects\PullRequestCandidate;
+use App\Enums\BuiltInAutomation;
 use App\Enums\TaskMode;
 use App\Jobs\RunYakJob;
 use App\Models\CiFailureClaim;
@@ -15,6 +16,7 @@ use App\Models\FlakyTestClaim;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
+use App\Services\Automations\BuiltInAutomations;
 use App\Services\ExistingFixPrFinder;
 use App\Services\ObservationRecorder;
 use App\Services\ResponsiblePersonResolver;
@@ -75,6 +77,18 @@ class ScanCiCommand extends Command
 
         if (! $scanner) {
             $this->components->warn("No CI scanner available for {$repository->slug} (ci_system: {$repository->settings()->ciSystem()}).");
+
+            return 0;
+        }
+
+        $builtIns = app(BuiltInAutomations::class);
+
+        if (! $builtIns->allows(BuiltInAutomation::FlakyTests, $repository)) {
+            $this->components->info("Skipping {$repository->slug}: flaky test fixes are turned off there.");
+
+            if (! $this->dryRun) {
+                $builtIns->recordStopped(BuiltInAutomation::FlakyTests, $repository, "A scan of {$repository->slug} was due");
+            }
 
             return 0;
         }

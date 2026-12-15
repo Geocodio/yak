@@ -192,6 +192,9 @@ function desktopCoverageAllowed(): array
             'repos.concerns.draft',
             'repos.config.migrate',
             'repos.config.refresh',
+            'repos.dataset.disable',
+            'repos.dataset.enable',
+            'repos.dataset.retry',
             'repos.destroy',
             'repos.manifest.update',
             'repos.rebuild-deployments',
@@ -204,6 +207,7 @@ function desktopCoverageAllowed(): array
             'repos.update',
         ],
         'Automations of the person; a call address is refused in the controller, the rest issues no credential' => [
+            'automations.built-in.update',
             'automations.destroy',
             'automations.run-now',
             'automations.store',
