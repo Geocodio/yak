@@ -52,6 +52,12 @@ class ApiRequestToolRouter implements YakToolRouter
             return new YakToolResult(true, 'shows takes at most ' . self::MAXIMUM_SHOWN_PATHS . ' paths into the JSON answer, each at most ' . self::MAXIMUM_SHOWN_PATH_LENGTH . ' characters, such as data.0.status.');
         }
 
+        if ($app !== null && ! app(ThreadPreviewDevServer::class)->declaresApp($thread, $app)) {
+            $names = array_map(fn ($declared): string => $declared->name, app(ThreadPreviewDevServer::class)->cachedManifest($thread)->apps ?? []);
+
+            return new YakToolResult(true, "This branch has no app named {$app} in its preview settings. " . (count($names) > 1 ? 'Apps: ' . implode(', ', $names) . '.' : 'It has only the default app, so leave app out.'));
+        }
+
         $thread->refresh();
 
         if ($thread->owner_side === ThreadOwnerSide::Device) {

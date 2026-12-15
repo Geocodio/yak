@@ -167,6 +167,20 @@ it('refuses an unknown key label with the labels that exist and sends none for n
         ->and(ThreadApiResponse::query()->where('client_key', $withNone)->value('key_label'))->toBeNull();
 });
 
+it('refuses an app the preview settings do not declare before anything is stored or counted', function () {
+    [$result] = routeApi($this->thread, ['app' => 'api']);
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('api', 'default app');
+    expect(ThreadApiRequest::query()->count())->toBe(0)->and(ThreadApiResponse::query()->count())->toBe(0);
+
+    $thread = apiThread(['apps' => [['name' => 'web', 'default' => true, 'port' => 3000], ['name' => 'orders', 'port' => 4000]], 'api' => null]);
+    [$typo] = routeApi($thread, ['app' => 'api']);
+    expect($typo->isError)->toBeTrue()->and($typo->content)->toContain('web', 'orders')
+        ->and(ThreadApiRequest::query()->where('thread_id', $thread->id)->count())->toBe(0);
+
+    expect(routeApi($thread, ['app' => 'orders'])[0]->isPending)->toBeTrue()
+        ->and(routeApi($thread)[0]->isPending)->toBeTrue();
+});
+
 it('keeps the paths of shows, at most 3', function () {
     [, $callId] = routeApi($this->thread, ['shows' => ['a', 'b.0.c']]);
     expect(ThreadApiResponse::query()->where('client_key', $callId)->first()->shown_paths)->toBe(['a', 'b.0.c']);

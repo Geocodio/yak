@@ -149,6 +149,17 @@ class ThreadPreviewDevServer
     }
 
     /**
+     * Whether a name is an app of the cached manifest. While no manifest is cached any plain app name passes, and the
+     * send itself ends with a sentence when the app is not there.
+     */
+    public function declaresApp(Thread $thread, string $app): bool
+    {
+        $manifest = $this->cachedManifest($thread);
+
+        return $manifest === null ? preg_match('/\A[a-z0-9]+(-[a-z0-9]+)*\z/', $app) === 1 : $manifest->app($app) !== null;
+    }
+
+    /**
      * Drops the remembered state and error so the next read is `starting`. The cached
      * manifest stays until the next read of the sandbox replaces it.
      */
