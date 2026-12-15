@@ -5,9 +5,8 @@ import { decideCloseTab } from './TabManager';
 /**
  * Standard macOS menu plus the tab vocabulary. The Edit menu is not optional
  * chrome: without its clipboard roles, ⌘C/⌘V/⌘X do nothing inside the web
- * views. `extras` lets the updater append its "Restart to Update" item.
  */
-export function installMenu(shell: Shell, extras: MenuItemConstructorOptions[] = []): void {
+export function installMenu(shell: Shell): void {
     const jumpItems: MenuItemConstructorOptions[] = [1, 2, 3, 4, 5, 6, 7, 8].map((slot) => ({
         label: `Tab ${slot}`,
         accelerator: `Cmd+${slot}`,
@@ -19,7 +18,6 @@ export function installMenu(shell: Shell, extras: MenuItemConstructorOptions[] =
             label: app.name,
             submenu: [
                 { role: 'about' },
-                ...extras,
                 { type: 'separator' },
                 { role: 'hide' },
                 { role: 'hideOthers' },

@@ -32,7 +32,7 @@ export default defineConfig({
             },
         },
     },
-    // The only bundled renderer is the tab strip — the app itself is loaded
+    // The only bundled renderer is the tab strip; the app itself is loaded
     // straight from the server (thin-shell architecture).
     renderer: {
         root: 'src/tabstrip',

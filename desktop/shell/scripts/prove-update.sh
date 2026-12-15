@@ -23,6 +23,8 @@ appPid=""
 cleanup() {
     [ -n "$serverPid" ] && kill "$serverPid" 2>/dev/null
     [ -n "$appPid" ] && kill "$appPid" 2>/dev/null
+    # The Yak Quick the app started runs from the temporary folder and outlives the app.
+    for quickPid in $(pgrep -f "$work/.*Yak Quick.app/Contents/MacOS/Yak Quick" 2>/dev/null); do kill "$quickPid" 2>/dev/null; done
     return 0
 }
 trap cleanup EXIT

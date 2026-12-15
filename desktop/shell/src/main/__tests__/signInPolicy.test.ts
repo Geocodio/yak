@@ -242,14 +242,19 @@ describe('a failed redeem load', () => {
         });
         const loadURL = vi.fn(() => Promise.reject(new Error('ERR_NAME_NOT_RESOLVED (-105) loading')));
         expect(await keeper.redeem({ webContents: { loadURL } }, { id: 'a', url: installationUrl }, '/')).toBe('couldNotSignIn');
-        expect(isAbortedLoad(new Error('ERR_ABORTED (-3) loading'))).toBe(true);
-        expect(isAbortedLoad(new Error('ERR_FAILED'))).toBe(false);
+        expect(isAbortedLoad(Object.assign(new Error('ERR_ABORTED (-3) loading'), { errno: -3, code: 'ERR_ABORTED' }))).toBe(true);
+        expect(isAbortedLoad(Object.assign(new Error('ERR_FAILED (-2) loading'), { errno: -2, code: 'ERR_FAILED' }))).toBe(false);
+        expect(isAbortedLoad(new Error('ERR_ABORTED'))).toBe(false);
     });
 });
 
 describe('restoredTabUrl', () => {
     it('keepsAPageOfTheInstallation', () => {
         expect(restoredTabUrl(`${installationUrl}/threads/7?tab=log`, installationUrl)).toBe(`${installationUrl}/threads/7?tab=log`);
+    });
+
+    it('keepsTheFragment', () => {
+        expect(restoredTabUrl(`${installationUrl}/threads/7#message-3`, installationUrl)).toBe(`${installationUrl}/threads/7#message-3`);
     });
 
     it('sendsAForeignAddressToTheHomePage', () => {

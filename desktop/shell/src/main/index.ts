@@ -8,6 +8,9 @@ import { loadPersistedWindow } from './persistence';
 import { buildShell, type Shell } from './shell';
 import { shouldCheckForUpdates, startAutoUpdates, type AutoUpdates } from './updater';
 
+// A development run keeps its tabs and cookie stores apart from the packaged app's.
+if (!app.isPackaged) app.setPath('userData', `${app.getPath('userData')} Dev`);
+
 let shell: Shell | null = null;
 
 /** Addresses that arrived before the window was built, such as the one that launched the app. */

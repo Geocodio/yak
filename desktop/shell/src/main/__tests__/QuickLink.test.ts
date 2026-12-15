@@ -103,21 +103,34 @@ describe('QuickLink', () => {
         await expect(refused).rejects.toThrow('refused');
     });
 
-    it('aRequestWithoutAnswerTimesOutAfterFiveSeconds', async () => {
+    it.each([
+        ['installations', 5000, (quick: QuickLink) => quick.installations()],
+        ['sessionCode', 12_000, (quick: QuickLink) => quick.sessionCode('11111111-1111-1111-1111-111111111111', '/')],
+    ])('a %s request without answer times out after %d ms', async (_name, limit, send) => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         const quick = link();
-        const code = quick.sessionCode('11111111-1111-1111-1111-111111111111', '/');
+        const answer = send(quick);
         // waitFor would advance the fake timers, so the request is awaited on the real event loop.
         while (peers[0]?.lines.length !== 1) {
             await new Promise((resolve) => setImmediate(resolve));
         }
-        await vi.advanceTimersByTimeAsync(4999);
+        await vi.advanceTimersByTimeAsync(limit - 1);
         let settled = false;
-        void code.then(() => (settled = true));
+        void answer.then(() => (settled = true));
         await Promise.resolve();
         expect(settled).toBe(false);
         await vi.advanceTimersByTimeAsync(1);
-        expect(await code).toEqual({ error: 'quickUnavailable' });
+        expect(await answer).toEqual({ error: 'quickUnavailable' });
+    });
+
+    it('anInstallationWithAnUnparsableUrlIsDropped', async () => {
+        const quick = link();
+        const list = quick.installations();
+        const peer = await firstPeer();
+        const request = await nextRequest(peer, 0);
+        const good = { id: 'a', name: 'A', url: 'https://yak.example', letter: 'A', state: 'ready', previewHostSuffix: null };
+        peer.socket.write(`${JSON.stringify({ id: request.id, installations: [good, { ...good, id: 'b', url: 'not a url' }, { id: 'c' }], defaultInstallation: null })}\n`);
+        expect(await list).toEqual({ installations: [good], defaultInstallation: null });
     });
 
     it('aClosedConnectionReconnectsOnTheNextRequest', async () => {

@@ -97,12 +97,12 @@ export function safeWantedPath(candidate: string, installationUrl: string): stri
 /** The address a restored tab loads: its own page when it is on the installation, else the installation's home page. */
 export function restoredTabUrl(url: string, installationUrl: string): string {
     const parsed = parseOnOrigin(url, installationUrl);
-    return new URL(parsed === null ? '/' : safeWantedPath(`${parsed.pathname}${parsed.search}`, installationUrl), installationUrl).toString();
+    return new URL(parsed === null ? '/' : safeWantedPath(`${parsed.pathname}${parsed.search}`, installationUrl) + parsed.hash, installationUrl).toString();
 }
 
 /** A load that a redirect or a newer navigation supersedes is not a failure of the redeem. */
 export function isAbortedLoad(error: unknown): boolean {
-    return error instanceof Error && error.message.includes('ERR_ABORTED');
+    return typeof error === 'object' && error !== null && ((error as { errno?: unknown }).errno === -3 || (error as { code?: unknown }).code === 'ERR_ABORTED');
 }
 
 export function noticeForError(error: QuickError): Notice {

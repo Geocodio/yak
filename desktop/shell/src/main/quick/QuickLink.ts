@@ -29,6 +29,11 @@ const knownErrors: ReadonlySet<string> = new Set<QuickError>([
     'quickUnavailable',
 ]);
 
+function hasParsableUrl(row: unknown): boolean {
+    const url = typeof row === 'object' && row !== null ? (row as { url?: unknown }).url : undefined;
+    return typeof url === 'string' && URL.canParse(url);
+}
+
 /** Quick's errors the main window does not know by name (badRequest, lineTooLong, ...) read as a refusal. */
 function errorName(value: unknown): QuickError {
     return typeof value === 'string' && knownErrors.has(value) ? (value as QuickError) : 'refused';
@@ -44,6 +49,7 @@ export class QuickLink {
     private readonly pending = new Map<string, Pending>();
     private readonly listeners = new Set<() => void>();
     private readonly timeoutMs: number;
+    private readonly sessionCodeTimeoutMs: number;
     private isClosed = false;
     private refreshOnConnect = false;
     private failedAttempts = 0;
@@ -51,9 +57,11 @@ export class QuickLink {
 
     constructor(
         private readonly socketPath: string,
-        options: { timeoutMs?: number } = {},
+        options: { timeoutMs?: number; sessionCodeTimeoutMs?: number } = {},
     ) {
         this.timeoutMs = options.timeoutMs ?? 5000;
+        // Yak Quick allows a mint ten seconds, so the answer is awaited a little longer.
+        this.sessionCodeTimeoutMs = options.sessionCodeTimeoutMs ?? options.timeoutMs ?? 12_000;
     }
 
     async installations(): Promise<InstallationsAnswer> {
@@ -65,13 +73,13 @@ export class QuickLink {
             return { error: 'refused' };
         }
         return {
-            installations: answer.installations as Installation[],
+            installations: answer.installations.filter(hasParsableUrl) as Installation[],
             defaultInstallation: typeof answer.defaultInstallation === 'string' ? answer.defaultInstallation : null,
         };
     }
 
     async sessionCode(installation: string, path: string): Promise<SessionCodeAnswer> {
-        const answer = await this.request({ type: 'sessionCode', installation, path });
+        const answer = await this.request({ type: 'sessionCode', installation, path }, this.sessionCodeTimeoutMs);
         if (typeof answer.error === 'string') {
             return { error: errorName(answer.error) };
         }
@@ -159,7 +167,7 @@ export class QuickLink {
         this.listeners.forEach((listener) => listener());
     }
 
-    private request(body: Record<string, unknown>): Promise<Answer> {
+    private request(body: Record<string, unknown>, timeoutMs = this.timeoutMs): Promise<Answer> {
         if (this.isClosed) {
             return Promise.resolve({ error: 'quickUnavailable' });
         }
@@ -171,7 +179,7 @@ export class QuickLink {
                 if (this.socket?.connecting === true) {
                     this.socket.destroy();
                 }
-            }, this.timeoutMs);
+            }, timeoutMs);
             this.pending.set(id, { resolve, timer });
             this.connect();
             this.socket?.write(`${JSON.stringify({ id, ...body })}\n`);

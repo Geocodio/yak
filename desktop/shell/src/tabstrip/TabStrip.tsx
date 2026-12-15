@@ -39,8 +39,7 @@ export function TabStrip() {
 
     return (
         <div className="strip">
-            {/* Fixed-width block so the first tab lands flush with the app's
-                conversation list (sidebar is w-56 = 224px; traffic lights 84px). */}
+            {/* Fixed-width block that leaves room for the traffic lights, so the first tab starts to the right of them. */}
             <div className="nav">
                 <button className="navbtn" aria-label="Back" disabled={!nav.canGoBack} onClick={() => window.tabStrip.back()}>
                     <Chevron direction="left" />
