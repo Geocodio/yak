@@ -113,3 +113,11 @@ it('never names a task whose thread the viewer may not open', function () {
     $this->actingAs($this->member)->getJson(route('automations.built-in.runs', 'ci-failure'))->assertOk()->assertDontSee('A private title');
     $this->get(route('automations.index'))->assertDontSee('A private title');
 });
+
+it('lists only repositories that link a Sentry project for the Sentry job', function () {
+    Repository::factory()->create(['slug' => 'acme/linked', 'sentry_projects' => ['yak', 'yak-ios']]);
+    Repository::factory()->create(['slug' => 'acme/none', 'sentry_projects' => null]);
+    Repository::factory()->create(['slug' => 'acme/empty', 'sentry_projects' => []]);
+
+    expect($this->builtIns->repositories(BuiltInAutomation::SentryIssues)->pluck('slug')->all())->toBe(['acme/linked']);
+});

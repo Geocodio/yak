@@ -37,7 +37,7 @@ A public repo shows a list of what Yak can use there and what is off. The limits
 | Git URL | HTTPS clone URL. |
 | Default branch | The branch Yak bases work on and opens pull requests against. |
 | Public site URL | Shown in the browser bar of walkthrough videos. Locked by `walkthrough.public_site_url`. |
-| Sentry project | Maps incoming Sentry alerts for that project to this repository. A dropdown when the Sentry integration can list projects, otherwise **Sentry project slug**. |
+| Sentry projects | Maps incoming Sentry alerts from these projects to this repository. A repository can link several projects, and a project belongs to one repository. A picker when the Sentry integration can list projects, otherwise **Sentry project slugs** (one per line). |
 | Description | One line on what the repository does. Yak uses it to route natural-language tasks. Locked by `description` in `.yak/config.yml`. |
 | Agent instructions | Notes added to Claude's instructions for this repository. Locked by `.yak/AGENTS.md`. |
 | Default repository | Tasks that name no repository can land here. Saves at once. |
@@ -139,7 +139,7 @@ A task that arrives through a channel names no repository field, so Yak works on
 
 1. **Explicit mention**: `@yak in my-cli: ...`, `--repo=my-cli` or `repo: my-cli`.
 2. **Several repositories named**: if the text names more than one active repository slug, Slack and email create one task per repository, and each task runs in its own thread.
-3. **Sentry project**: the `sentry_project` of a repository matches the alert's project.
+3. **Sentry project**: one of the `sentry_projects` of a repository matches the alert's project.
 4. **One active repository**: it is the answer.
 5. **The router**: when an Anthropic API key is configured on the host, a small Haiku model reads the task text and the repositories' descriptions. It picks a repository only at 70% confidence or higher.
 6. **Ask**: Slack, Linear and email tasks that are still unclear wait in `awaiting_clarification` and ask in the Slack thread, the Linear session or the Yak thread. This avoids running Claude in the wrong codebase.

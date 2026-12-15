@@ -77,7 +77,7 @@ class WebhookController extends Controller
         $detector = new RepoDetector;
         $detection = $detector->detect($description);
 
-        // Repo must be resolved (sentry_project mapped to an active repository)
+        // Repo must be resolved (a sentry_projects entry mapped to an active repository)
         if (! $detection->resolved) {
             return $this->rejected($request, 'unknown_project', $tags);
         }
@@ -175,7 +175,7 @@ class WebhookController extends Controller
             source: 'sentry',
             kind: $kind,
             summary: "Sentry issue \"{$title}\" {$why}, so Yak took no action.",
-            repo: Repository::where('sentry_project', $project)->where('is_active', true)->value('slug'),
+            repo: Repository::forSentryProject($project)->where('is_active', true)->value('slug'),
             subject: $issueId !== '' ? $issueId : null,
             referenceUrl: preg_replace('#events/[^/]+/?$#', '', (string) $request->input('data.event.web_url', '')) ?: null,
             metadata: ['title' => $title],

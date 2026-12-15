@@ -6,7 +6,7 @@ import { ExpandableCodeField } from '@/components/editor/ExpandableCodeField';
 import { ConfigSourceBadge, LockedField, ProposeChangeLink } from '@/components/repositories/ConfigSourceBadge';
 import { InfoTip } from '@/components/repositories/settings/InfoTip';
 import { RepositoryStatusCard } from '@/components/repositories/settings/RepositoryStatusCard';
-import { InstantSelectRow, InstantToggle } from '@/components/repositories/settings/InstantToggle';
+import { InstantSelectRow, InstantSentryProjectsRow, InstantToggle } from '@/components/repositories/settings/InstantToggle';
 import { SectionSaveBar } from '@/components/repositories/settings/SectionSaveBar';
 import { FieldSkeleton, FieldStack, SectionIntro, SettingRow, SettingsCard } from '@/components/repositories/settings/SettingsCard';
 import { SetupChecklist } from '@/components/repositories/settings/SetupChecklist';
@@ -83,7 +83,7 @@ export default function General({ header, repository, options, sandbox, docsLink
         default_branch: repository.defaultBranch,
         git_url: repository.gitUrl ?? '',
         public_site_url: repository.publicSiteUrl ?? '',
-        sentry_project: repository.sentryProject ?? '',
+        sentry_projects: repository.sentryProjects.join('\n'),
         description: repository.description ?? '',
         agent_instructions: repository.agentInstructions ?? '',
     });
@@ -91,14 +91,14 @@ export default function General({ header, repository, options, sandbox, docsLink
 
     const save = () => {
         form.transform((data) => {
-            const { public_site_url, description, agent_instructions, sentry_project, ...rest } = data;
+            const { public_site_url, description, agent_instructions, sentry_projects, ...rest } = data;
 
             return {
                 ...rest,
                 ...(isPublicSiteUrlLocked ? {} : { public_site_url }),
                 ...(isDescriptionLocked ? {} : { description }),
                 ...(isInstructionsLocked ? {} : { agent_instructions }),
-                ...(isSentryListed ? {} : { sentry_project }),
+                ...(isSentryListed ? {} : { sentry_projects: sentry_projects.split('\n').map((line) => line.trim()).filter((line) => line !== '') }),
             };
         });
         form.patch(repos.update.url(repository.slug), { preserveScroll: true, onSuccess: () => form.setDefaults() });
@@ -171,8 +171,12 @@ export default function General({ header, repository, options, sandbox, docsLink
                             </Field>
                         )}
                         {!isSentryListed && (
-                            <Field label="Sentry project slug" description="Maps incoming Sentry webhooks to this repository.">
-                                <TextInput placeholder="my-project" value={form.data.sentry_project} onChange={(e) => form.setData('sentry_project', e.target.value)} />
+                            <Field
+                                label="Sentry project slugs"
+                                description="Maps incoming Sentry webhooks to this repository. One slug per line."
+                                error={Object.entries(form.errors).find(([key]) => key.startsWith('sentry_projects'))?.[1]}
+                            >
+                                <Textarea rows={2} placeholder="my-project" value={form.data.sentry_projects} onChange={(e) => form.setData('sentry_projects', e.target.value)} />
                             </Field>
                         )}
                     </div>
@@ -259,14 +263,7 @@ export default function General({ header, repository, options, sandbox, docsLink
                     />
                 )}
                 {isSentryListed && (
-                    <InstantSelectRow
-                        slug={repository.slug}
-                        field="sentry_project"
-                        label="Sentry project"
-                        description="Maps incoming Sentry alerts for this project to this repository."
-                        value={repository.sentryProject ?? ''}
-                        options={[{ value: '', label: 'None' }, ...options.sentryProjects]}
-                    />
+                    <InstantSentryProjectsRow slug={repository.slug} projects={repository.sentryProjects} options={options.sentryProjects} />
                 )}
             </SettingsCard>
 

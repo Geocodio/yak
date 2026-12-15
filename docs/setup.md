@@ -301,7 +301,7 @@ See [Channels → Linear](channels.md#linear-optional) for usage and gotchas.
 6. Copy the **Webhook Signing Secret** (under "Webhook Secret" in the integration's Client Secret section) into `sentry_webhook_secret`
 7. Set `sentry_org_slug` to your Sentry organization slug
 8. Create an issue alert rule whose action notifies this integration, scoped to the issues you want Yak to pick up
-9. Map Sentry projects to repos via the `sentry_project` field on each repo in the dashboard
+9. Map Sentry projects to repos via the `sentry_projects` field on each repo in the dashboard
 
 See [Channels → Sentry](channels.md#sentry-optional) for filtering rules and gotchas.
 

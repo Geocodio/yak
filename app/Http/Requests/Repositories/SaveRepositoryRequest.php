@@ -30,7 +30,8 @@ class SaveRepositoryRequest extends FormRequest
             'is_default' => ['boolean'],
             'default_responsible_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'ci_system' => ['required', 'string', Rule::in(['github_actions', 'drone', 'none'])],
-            'sentry_project' => ['nullable', 'string', 'max:255'],
+            'sentry_projects' => ['nullable', 'array'],
+            'sentry_projects.*' => ['nullable', 'string', 'max:255', 'distinct', fn (string $attribute, mixed $value, \Closure $fail) => $this->failWhenLinkedElsewhere($value, $repositoryId, $fail)],
             'pr_review_enabled' => ['boolean'],
             'apply_to_open_prs' => ['boolean'],
             'deployments_enabled' => ['boolean'],
@@ -62,5 +63,16 @@ class SaveRepositoryRequest extends FormRequest
         }
 
         return $rules;
+    }
+
+    private function failWhenLinkedElsewhere(mixed $slug, ?int $repositoryId, \Closure $fail): void
+    {
+        $other = Repository::forSentryProject((string) $slug)
+            ->when($repositoryId !== null, fn ($query) => $query->where('id', '!=', $repositoryId))
+            ->first();
+
+        if ($other !== null) {
+            $fail("\"{$slug}\" is already linked to {$other->name}.");
+        }
     }
 }

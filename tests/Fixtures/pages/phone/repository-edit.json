@@ -206,7 +206,7 @@
             "isDefault": false,
             "defaultResponsibleUserId": null,
             "ciSystem": "github_actions",
-            "sentryProject": null,
+            "sentryProjects": [],
             "prReviewEnabled": false,
             "githubFullName": "acme/api",
             "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",

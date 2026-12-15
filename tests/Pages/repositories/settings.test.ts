@@ -144,7 +144,7 @@ test.describe('saving General', () => {
         await page.getByTestId('section-save').click();
 
         const sent = await yak.waitForSent('PATCH', '/repos/acme/site');
-        expect(sent.body).toEqual({ name: 'New name', default_branch: 'main', git_url: expect.any(String), public_site_url: '', sentry_project: '', description: '', agent_instructions: '' });
+        expect(sent.body).toEqual({ name: 'New name', default_branch: 'main', git_url: expect.any(String), public_site_url: '', sentry_projects: [], description: '', agent_instructions: '' });
         await expect(page.getByTestId('section-save-bar')).toHaveCount(0);
     });
 
@@ -294,5 +294,45 @@ test.describe('PR review', () => {
         await yak.open('repositories/settings/review');
 
         await expect(page.getByRole('link', { name: 'Edit concerns prompt' })).toHaveAttribute('href', '/prompts/tasks-risk-profile');
+    });
+});
+
+test.describe('the linked Sentry projects', () => {
+    const open = (yak: Parameters<Parameters<typeof test>[2]>[0]['yak']) =>
+        yak.open(general, (props) => {
+            props.options.sentryProjects = [
+                { value: 'yak', label: 'Yak', linkedTo: null },
+                { value: 'yak-ios', label: 'Yak iOS', linkedTo: null },
+                { value: 'yak-web', label: 'Yak Web', linkedTo: null },
+                { value: 'other', label: 'Other project', linkedTo: 'Other repo' },
+            ];
+            props.repository.sentryProjects = ['yak', 'yak-ios'];
+        });
+
+    test('removes a project and saves the rest at once', async ({ yak, page }) => {
+        await open(yak);
+        const row = page.getByTestId('sentry-projects');
+
+        await expect(row.getByRole('listitem')).toHaveCount(2);
+        await page.getByRole('button', { name: 'Remove Yak iOS' }).click();
+
+        const sent = await yak.waitForSent('PATCH', '/repos/acme/site');
+        expect(sent.body).toEqual({ sentry_projects: ['yak'] });
+        await expect(row.getByRole('listitem')).toHaveCount(1);
+    });
+
+    test('adds a free project and disables one that another repository links', async ({ yak, page }) => {
+        await open(yak);
+        const picker = page.getByRole('combobox', { name: 'Add a Sentry project' });
+
+        await picker.click();
+        const linked = page.getByRole('option', { name: /Other project/ });
+        await expect(linked).toContainText('in Other repo');
+        await expect(linked).toHaveAttribute('aria-disabled', 'true');
+
+        await page.getByRole('option', { name: 'Yak Web' }).click();
+
+        const sent = await yak.waitForSent('PATCH', '/repos/acme/site');
+        expect(sent.body).toEqual({ sentry_projects: ['yak', 'yak-ios', 'yak-web'] });
     });
 });

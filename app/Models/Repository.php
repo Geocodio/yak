@@ -32,6 +32,7 @@ use InvalidArgumentException;
  * @property string|null $preview_manifest_hash
  * @property string|null $test_command
  * @property array<int, string>|null $pr_review_path_excludes
+ * @property array<int, string>|null $sentry_projects
  * @property int $pr_reviews_30d_count
  * @property int $tasks_count
  * @property int $tasks_recent_count
@@ -112,6 +113,17 @@ class Repository extends Model
         return $query->where($query->getModel()->getTable() . '.is_workspace', false);
     }
 
+    /**
+     * Repositories that link the given Sentry project slug.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeForSentryProject(Builder $query, string $slug): Builder
+    {
+        return $query->whereJsonContains('sentry_projects', $slug);
+    }
+
     protected static function booted(): void
     {
         static::saving(function (self $repository): void {
@@ -173,6 +185,7 @@ class Repository extends Model
             'sandbox_built_limited' => 'boolean',
             'pr_review_enabled' => 'boolean',
             'pr_review_deep_enabled' => 'boolean',
+            'sentry_projects' => 'array',
             'slash_commands' => 'array',
             'slash_commands_captured_at' => 'immutable_datetime',
             'pr_review_path_excludes' => 'array',
