@@ -177,7 +177,7 @@ it('falls back to a neutral title in a public repo and keeps the old fallbacks i
     expect($titleOf($public))->toBe('Changes by Yak')
         ->and($titleOf($private))->toBe('Fix ENG-4711 for Jane');
 
-    $threadTitle = fn (ThreadRepository $row): string => (fn () => $this->title($row->thread, '', $row->repo))->call(new OpenRepositoryPullRequestJob($row->id));
+    $threadTitle = fn (ThreadRepository $row): string => (fn () => $this->title($row->thread, null, $row->repo))->call(new OpenRepositoryPullRequestJob($row->id));
 
     expect($threadTitle(ThreadRepository::factory()->for(Thread::factory()->create(['title' => 'Secret roadmap rename']))->create(['repo' => 'acme/open'])))->toBe('Changes by Yak')
         ->and($threadTitle(ThreadRepository::factory()->for(Thread::factory()->create(['title' => 'Secret roadmap rename']))->create(['repo' => 'acme/secret'])))->toBe('Secret roadmap rename');
