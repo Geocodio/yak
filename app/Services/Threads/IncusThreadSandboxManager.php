@@ -5,6 +5,7 @@ namespace App\Services\Threads;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\DeploymentStartTimeoutException;
 use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxFrozen;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\DeploymentContainerManager;
@@ -189,7 +190,11 @@ class IncusThreadSandboxManager implements SandboxManager
         }
         $result = $process->run($argv);
 
-        if ($result->failed() && preg_match('/^Error: .*(not found|not running|frozen|connection|websocket)/mi', $result->errorOutput())) {
+        if ($result->failed() && preg_match('/^Error: .*frozen/mi', $result->errorOutput())) {
+            throw SandboxFrozen::in('exec', $result);
+        }
+
+        if ($result->failed() && preg_match('/^Error: .*(not found|not running|connection|websocket)/mi', $result->errorOutput())) {
             throw SandboxCommandFailed::for('exec', $result);
         }
 
