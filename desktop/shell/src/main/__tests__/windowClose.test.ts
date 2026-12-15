@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { decideBeforeQuit, decideShowWindow, decideWindowClose, decideWindowVisibility, QuitGuard, restartToUpdate, startInstall } from '../windowClose';
+import { decideBeforeQuit, decideShowWindow, decideWindowClose, decideWindowVisibility, QuitGuard, recoverFromInstall, restartToUpdate, startInstall } from '../windowClose';
 
 it('hides the window on macOS unless the app is quitting', () => {
     expect(decideWindowClose(false, 'darwin')).toBe('hide');
@@ -57,10 +57,10 @@ describe('restartToUpdate after the preparation', () => {
 });
 
 describe('quit edge cases', () => {
-    it('decidesWhetherTheFirstQuitWaitsForTheUpdatePreparation', () => {
-        expect(decideBeforeQuit({ isUpdateReady: true, isUpdatePrepared: false })).toBe('prepare-then-install');
-        expect(decideBeforeQuit({ isUpdateReady: true, isUpdatePrepared: true })).toBe('quit');
-        expect(decideBeforeQuit({ isUpdateReady: false, isUpdatePrepared: false })).toBe('quit');
+    it('installsOnQuitOnlyWhenSquirrelStagedTheUpdate', () => {
+        expect(decideBeforeQuit({ isUpdateStaged: true, isUpdatePrepared: false })).toBe('prepare-then-install');
+        expect(decideBeforeQuit({ isUpdateStaged: true, isUpdatePrepared: true })).toBe('quit');
+        expect(decideBeforeQuit({ isUpdateStaged: false, isUpdatePrepared: false })).toBe('quit');
     });
 
     it('keepsAQuitThePersonStartedDuringTheIdleInstallPreparation', async () => {
@@ -127,4 +127,22 @@ describe('a failed or called-off install', () => {
         vi.advanceTimersByTime(60_000);
         expect(recover).toHaveBeenCalledTimes(1);
     });
+});
+
+describe('recoverFromInstall', () => {
+    const run = async (isQuitByPerson: boolean) => {
+        const guard = new QuitGuard(() => {});
+        if (isQuitByPerson) guard.quitStarted();
+        const order: string[] = [];
+        await recoverFromInstall({
+            guard,
+            forget: (byPerson) => order.push(`forget:${byPerson}`),
+            ensureQuickRunning: async () => void order.push('quick'),
+            quit: () => order.push('quit'),
+        });
+        return order;
+    };
+
+    it('endsInARealQuitAfterYakQuickRunsWhenThePersonQuit', async () => expect(await run(true)).toEqual(['forget:true', 'quick', 'quit']));
+    it('keepsTheAppRunningWhenTheIdleInstallFailed', async () => expect(await run(false)).toEqual(['forget:false', 'quick']));
 });

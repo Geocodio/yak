@@ -31,7 +31,13 @@ export function startAutoUpdates(
     onUpdateReady: (version: string) => void,
     // electron-updater needs the electron runtime, so it loads only when no updater is injected.
     updater: UpdaterLike = require('electron-updater').autoUpdater,
+    // Electron's own autoUpdater fires when Squirrel has staged the update; an app run from a disk image or a translocated
+    // path never gets there, and quitAndInstall then only waits.
+    staging?: { onStaged: () => void; native?: { on(event: 'update-downloaded', listener: () => void): unknown } },
 ): AutoUpdates {
+    if (staging !== undefined) {
+        (staging.native ?? require('electron').autoUpdater).on('update-downloaded', staging.onStaged);
+    }
     updater.autoDownload = true;
     updater.autoInstallOnAppQuit = true;
     updater.setFeedURL({ provider: 'generic', url: feedUrl });

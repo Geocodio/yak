@@ -8,7 +8,7 @@ import { HtmlFullscreen } from './htmlFullscreen';
 import { decideFullscreenLayout } from './fullscreenLayout';
 import { consumeUpdateMarker, decideKeptHidden, startIdleInstallWatcher, writeUpdateMarker } from './idleInstall';
 import { prepareUpdateInstall } from './updater';
-import { decideBeforeQuit, decideShowWindow, decideWindowVisibility, QuitGuard, restartToUpdate, startInstall } from './windowClose';
+import { decideBeforeQuit, decideShowWindow, decideWindowVisibility, QuitGuard, recoverFromInstall as recoverInstall, restartToUpdate, startInstall } from './windowClose';
 import { LoadWatcher } from './connection/LoadWatcher';
 import { decideCrash } from './connection/retrySchedule';
 import { handleNoticeAction, Notices } from './notices/Notices';
@@ -47,6 +47,7 @@ export type Shell = {
     navigateActiveTab(direction: 'back' | 'forward'): void;
     /** Tells the pages that have the bridge, now and when they load later, that an update waits for a restart. */
     announceUpdateReady(version: string): void;
+    announceUpdateStaged(): void;
 };
 
 export type NavState = { canGoBack: boolean; canGoForward: boolean };
@@ -300,6 +301,8 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     // A downloaded update installs through quitAndInstall, so Yak Quick is asked to save and quit first.
     let updatePreparation: Promise<void> | null = null;
     let isUpdatePrepared = false;
+    // Squirrel has staged the update; only then does quitAndInstall install and relaunch.
+    let isUpdateStaged = false;
     async function prepareForUpdate(): Promise<void> {
         try {
             await (updatePreparation ??= prepareUpdateInstall(quickLink));
@@ -311,15 +314,22 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     }
     // An install that was called off or never quit the app leaves Yak Quick running again and the preparation forgotten.
     function recoverFromInstall(): void {
-        updatePreparation = null;
-        isUpdatePrepared = false;
-        consumeUpdateMarker(app.getPath('userData'));
-        quitGuard.cancelQuit();
-        void ensureQuickRunning(quickLink, options.startQuick).catch(() => {});
+        void recoverInstall({
+            guard: quitGuard,
+            forget: (isQuitByPerson) => {
+                updatePreparation = null;
+                isUpdatePrepared = false;
+                // A quit the person started is not tried again: it ends in a plain quit.
+                if (isQuitByPerson) isUpdateStaged = false;
+                consumeUpdateMarker(app.getPath('userData'));
+            },
+            ensureQuickRunning: () => ensureQuickRunning(quickLink, options.startQuick),
+            quit: () => app.quit(),
+        });
     }
     app.on('before-quit', (event) => {
         quitGuard.quitStarted();
-        if (decideBeforeQuit({ isUpdateReady: updateReadyVersion !== null, isUpdatePrepared }) === 'prepare-then-install') {
+        if (decideBeforeQuit({ isUpdateStaged, isUpdatePrepared }) === 'prepare-then-install') {
             event.preventDefault();
             // A Yak Quick that does not answer must not swallow the person's quit; its quit marker brings it back after the install.
             void prepareForUpdate()
@@ -562,6 +572,10 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         });
     });
 
+    function announceUpdateStaged(): void {
+        isUpdateStaged = true;
+    }
+
     function announceUpdateReady(version: string): void {
         updateReadyVersion = version;
         idleInstall.updateReady();
@@ -674,5 +688,6 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         },
         navigateActiveTab,
         announceUpdateReady,
+        announceUpdateStaged,
     };
 }

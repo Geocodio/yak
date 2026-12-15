@@ -95,6 +95,18 @@ describe('shouldCheckForUpdates', () => {
     });
 });
 
+describe('update staging', () => {
+    it('reportsStagedOnlyOnTheNativeUpdaterEvent', () => {
+        const native = new EventEmitter();
+        const onStaged = vi.fn();
+        startAutoUpdates('http://127.0.0.1:8765', () => {}, new FakeUpdater() as unknown as UpdaterLike, { onStaged, native });
+        new EventEmitter().emit('update-downloaded');
+        expect(onStaged).not.toHaveBeenCalled();
+        native.emit('update-downloaded');
+        expect(onStaged).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe('prepareUpdateInstall', () => {
     it('waitsForYakQuickToQuit', async () => {
         let hasQuit = false;

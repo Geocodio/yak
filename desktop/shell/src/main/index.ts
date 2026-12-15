@@ -59,8 +59,11 @@ if (!app.requestSingleInstanceLock()) {
         if (showMainWindow() === 'show') app.focus({ steal: true });
     });
 
+    const marker = consumeUpdateMarker(app.getPath('userData'));
+    // The restart after the person's quit takes no Dock icon and no focus.
+    if (marker === 'quit-after-update') app.dock?.hide();
+
     app.whenReady().then(() => {
-        const marker = consumeUpdateMarker(app.getPath('userData'));
         if (marker === 'quit-after-update') {
             // The person quit with an update waiting: Yak Quick comes back, the window never shows, and the app quits again.
             const fiveSeconds = new Promise((resolve) => setTimeout(resolve, 5000));
@@ -79,7 +82,7 @@ if (!app.requestSingleInstanceLock()) {
 
         if (shouldCheckForUpdates(buildSettings, app.isPackaged) && buildSettings.updateFeedUrl !== null) {
             // The update installs when the app quits (Yak Quick starts again after), when the person clicks "Restart to update", or after a day hidden and ten idle minutes.
-            updates = startAutoUpdates(buildSettings.updateFeedUrl, (version) => builtShell.announceUpdateReady(version));
+            updates = startAutoUpdates(buildSettings.updateFeedUrl, (version) => builtShell.announceUpdateReady(version), undefined, { onStaged: () => builtShell.announceUpdateStaged() });
         }
     });
 }

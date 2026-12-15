@@ -130,7 +130,7 @@ Not yet run. These need your own account and Mac settings.
 - [ ] A thread that needs you gets a dot in its tab.
 - [ ] "Restart to update" appears when an update is ready.
 - [ ] Restart to update restarts into the new version (once a release exists, install the previous release and update from the `mac-latest` feed).
-- [ ] Cmd+Q with an update waiting installs it, and Yak Quick comes back (menu bar icon, hotkey) with no window shown.
+- [ ] Cmd+Q with an update waiting installs it, and Yak Quick comes back (menu bar icon, hotkey) with no window, no Dock icon and no focus taken. Cmd+Q from a copy run from the disk image (never staged) just quits.
 - [ ] Open at login is still on after an update.
 - [ ] The relaunch after an idle install takes no focus and shows no window.
 - [ ] Log Out or Restart of the Mac with an update waiting does not hang and Yak Quick is there after login.

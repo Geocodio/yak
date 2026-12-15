@@ -40,6 +40,10 @@ export class QuitGuard {
     }
 
     /** The idle install was called off, so closing the window hides it again; a quit the person started stays. */
+    get isQuitByPerson(): boolean {
+        return this.isQuitStartedByPerson;
+    }
+
     cancelQuit(): void {
         if (!this.isQuitStartedByPerson) this.isQuitting = false;
     }
@@ -95,7 +99,25 @@ export async function restartToUpdate(options: {
     });
 }
 
-/** A quit with an update waiting prepares, then installs with quitAndInstall so the app relaunches; later quits go through. */
-export function decideBeforeQuit(options: { isUpdateReady: boolean; isUpdatePrepared: boolean }): 'prepare-then-install' | 'quit' {
-    return options.isUpdateReady && !options.isUpdatePrepared ? 'prepare-then-install' : 'quit';
+/** A quit with an update that Squirrel has staged prepares, then installs with quitAndInstall so the app relaunches; later quits go through. */
+export function decideBeforeQuit(options: { isUpdateStaged: boolean; isUpdatePrepared: boolean }): 'prepare-then-install' | 'quit' {
+    return options.isUpdateStaged && !options.isUpdatePrepared ? 'prepare-then-install' : 'quit';
+}
+
+/** An install that failed or was called off: forget it and bring Yak Quick back; a quit the person started then ends in a real quit. */
+export async function recoverFromInstall(options: {
+    guard: QuitGuard;
+    forget: (isQuitByPerson: boolean) => void;
+    ensureQuickRunning: () => Promise<unknown>;
+    quit: () => void;
+}): Promise<void> {
+    const isQuitByPerson = options.guard.isQuitByPerson;
+    options.forget(isQuitByPerson);
+    options.guard.cancelQuit();
+    try {
+        await options.ensureQuickRunning();
+    } catch {
+        // Yak Quick that cannot start is reported where it is used.
+    }
+    if (isQuitByPerson) options.quit();
 }

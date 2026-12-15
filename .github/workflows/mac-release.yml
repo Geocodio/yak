@@ -107,6 +107,10 @@ jobs:
             echo "No valid Developer ID Application identity in the certificate. A missing Developer ID G2 intermediate certificate also makes it invalid." >&2
             exit 1
           fi
+          # electron-builder and spctl print the full name and the team ID, so both are masked.
+          name=$(security find-identity -v -p codesigning "$keychain" | awk -F'"' '/Developer ID Application/ {print $2; exit}')
+          echo "::add-mask::$name"
+          echo "::add-mask::$(printf '%s' "$name" | sed -n 's/.*(\([A-Z0-9]*\))$/\1/p')"
           echo "YAK_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
       # The secrets exist only in the steps that read them.
       - name: Build, sign and notarize
