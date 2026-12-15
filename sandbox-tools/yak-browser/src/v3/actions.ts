@@ -1,8 +1,11 @@
+import { resolve } from 'node:path';
 import type { Page } from 'playwright-core';
 import type { Action } from './types.ts';
 import type { WalkthroughData } from './walkthroughData.ts';
 import { runOrReplay } from './terminalRuns.ts';
 import { terminalViewHtml, type TerminalEntry } from './views/terminal.ts';
+import { codeViewHtml } from './views/code.ts';
+import { visualViewHtml } from './views/visual.ts';
 import { ensureCursor, moveCursorTo, smoothScrollTo, clickPulse } from './cursor.ts';
 
 /** What request, terminal and code actions need; page actions ignore it. `transcript` is the terminal's history across shots; `runIndex` counts the runs of the current shot (the shoot loop resets it per shot). */
@@ -18,6 +21,7 @@ export type ActionContext = {
 
 const TYPE_DELAY_MS = 45;
 const SETTLE_MS = 500;
+const FADE_MS = 600;
 const SELECTOR_TIMEOUT_MS = 10_000;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -52,6 +56,24 @@ export async function runAction(page: Page, action: Action, base: string, ctx?: 
     await page.locator('[data-term-pending]').evaluate((el) => { (el as HTMLElement).hidden = false; });
     ctx.transcript.push(entry);
     await sleep(SETTLE_MS);
+    return;
+  }
+  if (action.code !== undefined) {
+    if (!ctx) throw new Error('code needs a shoot context');
+    const [from, to] = (action.lines ?? '1-40').split('-').map(Number);
+    await page.setContent(await codeViewHtml({ path: action.code, lines: [from, to ?? from], diff: action.diff ?? true, projectRoot: ctx.projectRoot, theme: ctx.data.theme }));
+    await sleep(SETTLE_MS);
+    return;
+  }
+  if (action.show !== undefined) {
+    if (!ctx) throw new Error('show needs a shoot context');
+    await page.setContent(visualViewHtml(resolve(ctx.artifactsDir, action.show), ctx.data.theme));
+    await sleep(SETTLE_MS);
+    return;
+  }
+  if (action.step !== undefined) {
+    await page.locator('[data-testid=visual]').evaluate((el, n) => el.setAttribute('data-revealed', String(n)), action.step);
+    await sleep(FADE_MS);
     return;
   }
   if (action.navigate !== undefined) {
