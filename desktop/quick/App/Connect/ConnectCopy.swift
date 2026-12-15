@@ -14,7 +14,7 @@ enum ConnectCopy {
         case .insecureAddress: LocalizedStringResource("Use an address that starts with https.")
         case .tooOld:
             LocalizedStringResource(
-                "This Yak needs an update before the Mac app works with it. Ask the person who runs it.")
+                "This Yak needs an update before this app works with it. Ask the person who runs it.")
         case .appTooOld: LocalizedStringResource("This app is too old for this Yak. Update the app, then try again.")
         case .opening: LocalizedStringResource("Opening your browser")
         case .waiting(let code):

@@ -257,6 +257,7 @@ public final class TaskPanelModel {
             } else {
                 await model.ensureLoaded()
             }
+            await model.dropLeftoverDraft()
         }
         startSlowTimer()
         await refreshWhenStale()
@@ -796,6 +797,30 @@ public final class TaskPanelModel {
         await loadDraft()
     }
 
+    /// A draft loaded before its session existed could not be matched with the outbox. Once the session is there, a
+    /// draft that is unchanged since it was submitted and whose task the outbox holds is a leftover: it goes, and the
+    /// window empties.
+    private func dropLeftoverDraft() async {
+        let id = installation.id
+        guard loadedFor == id, let digest = submittedDigest, digest == digestOfContent, let key = sendKey,
+            await sessions.session(id)?.outbox()?.items().contains(where: { $0.id == key }) == true
+        else { return }
+        guard await write(id, { nil }), submittedDigest == digest, digest == digestOfContent else { return }
+        emptyWindow()
+    }
+
+    private func emptyWindow() {
+        isApplying = true
+        text = ""
+        attachments = []
+        isApplying = false
+        sendKey = nil
+        submittedDigest = nil
+        pinned = nil
+        lookupRefusal = nil
+        buildForm(saved: nil)
+    }
+
     private func loadDraft() async {
         let target = installation
         let cache = cache(target.id)
@@ -1008,10 +1033,13 @@ public final class TaskPanelModel {
         ((try? files.read(attachment.path)) ?? nil) == nil
     }
 
+    /// How often `wait` looks at its condition again.
+    nonisolated static let pollInterval = Duration.milliseconds(20)
+
     /// Waits while `condition` holds, but not past `deadline`.
     private func wait(until deadline: ContinuousClock.Instant, while condition: () -> Bool) async {
         while condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(20))
+            try? await clock.sleep(for: Self.pollInterval)
         }
     }
 
@@ -1064,16 +1092,8 @@ public final class TaskPanelModel {
         lastRepositories[id] = repo
         await cache(id).saveComposerDraft(nil, for: .newThread)
         await session.noteNewThreadOptions(options, lastRepo: repo)
-        isApplying = true
-        text = ""
-        attachments = []
-        isApplying = false
-        sendKey = nil
-        submittedDigest = nil
+        emptyWindow()
         startWasPressed = false
-        pinned = nil
-        lookupRefusal = nil
-        buildForm(saved: nil)
         saveTask?.cancel()
         saveTask = nil
         if hasSetAside { await returnSetAside() }
@@ -1273,12 +1293,9 @@ public final class TaskPanelModel {
     /// True when the task is waiting in the outbox and the server may hold it because it was sent before.
     private func mayBeOnTheServer(_ id: UUID, _ session: InstanceSession) async -> Bool {
         guard let current = await session.outbox()?.items().first(where: { $0.id == id }) else { return false }
-        switch current.state {
         // A retry on the wire may be one the Mac knows never left; the note follows when it fails or is answered.
-        case .sending, .slow: return false
-        case .queued, .waiting: return current.mayHaveReachedServer
-        case .refused: return false
-        }
+        let isSent = current.attachments.isEmpty ? false : await session.uploadMayHaveBeenSent(id)
+        return current.mayHaveStarted(bodyMayHaveBeenSent: isSent)
     }
 
     /// The set-aside draft with one more window pushed aside: the texts follow each other, the files add up.

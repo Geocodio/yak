@@ -49,17 +49,18 @@ fi
 catalog=App/Resources/Localizable.xcstrings
 if ! python3 - "$catalog" <<'PY'
 import glob, json, re, sys
-keys = set(json.load(open(sys.argv[1]))["strings"])
+# A number is written %lld in the catalog and a string %@; both stand for an interpolation here.
+keys = {re.sub(r'%(?:lld|d|f|@)', '%@', key) for key in json.load(open(sys.argv[1]))["strings"]}
 calls = (
-    r'\b(?:LocalizedStringResource|Text|Button|Label|Toggle|Window|Section|MenuBarExtra|Menu|Picker|TextField|NSMenuItem\(title:)'
+    r'\b(?:LocalizedStringResource|String\(localized:|Text|Button|Label|Toggle|Window|Section|MenuBarExtra|Menu|Picker|TextField|NSMenuItem\(title:)'
     r'|\.(?:help|accessibilityLabel|navigationTitle)'
 )
 pattern = re.compile(r'(?:' + calls + r')\(?\s*"((?:[^"\\]|\\.)*)"', re.S)
 missing = []
-for path in glob.glob("App/**/*.swift", recursive=True):
+for path in glob.glob("App/**/*.swift", recursive=True) + glob.glob("Sources/**/*.swift", recursive=True):
     text = open(path).read()
     for match in pattern.finditer(text):
-        literal = re.sub(r'\\\([^)]*\)', '%@', match.group(1))
+        literal = re.sub(r'\\\((?:[^()]|\([^()]*\))*\)', '%@', match.group(1))
         if literal not in keys:
             line = text.count("\n", 0, match.start()) + 1
             missing.append(f"{path}:{line}: {literal}")

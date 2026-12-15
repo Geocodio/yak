@@ -321,12 +321,12 @@
         }
       }
     },
-    "This Yak needs an update before the Mac app works with it. Ask the person who runs it." : {
+    "This Yak needs an update before this app works with it. Ask the person who runs it." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This Yak needs an update before the Mac app works with it. Ask the person who runs it."
+            "value" : "This Yak needs an update before this app works with it. Ask the person who runs it."
           }
         }
       }
@@ -811,16 +811,6 @@
         }
       }
     },
-    "Update and restart" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Update and restart"
-          }
-        }
-      }
-    },
     "Yak could not load the pull requests and branches." : {
       "localizations" : {
         "en" : {
@@ -1291,12 +1281,12 @@
         }
       }
     },
-    "Update Yak Quick to start it." : {
+    "Install the newest version of this app to start it." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Update Yak Quick to start it."
+            "value" : "Install the newest version of this app to start it."
           }
         }
       }
@@ -1611,12 +1601,12 @@
         }
       }
     },
-    "Update and restart this app" : {
+    "Install the newest version of this app" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Update and restart this app"
+            "value" : "Install the newest version of this app"
           }
         }
       }
@@ -1883,12 +1873,12 @@
         }
       }
     },
-    "Allow Yak Quick in System Settings, General, Login Items." : {
+    "Allow this app in System Settings, General, Login Items." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow Yak Quick in System Settings, General, Login Items."
+            "value" : "Allow this app in System Settings, General, Login Items."
           }
         }
       }
@@ -1909,6 +1899,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Could not sign out. Try again."
+          }
+        }
+      }
+    },
+    "Signing out removes the text you typed for %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signing out removes the text you typed for %@."
+          }
+        }
+      }
+    },
+    "Signing out removes 1 waiting task and the text you typed for %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signing out removes 1 waiting task and the text you typed for %@."
+          }
+        }
+      }
+    },
+    "Signing out removes %lld waiting tasks and the text you typed for %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signing out removes %lld waiting tasks and the text you typed for %@."
+          }
+        }
+      }
+    },
+    "Some tasks may not have started yet. Signing out removes them and the text you typed for %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some tasks may not have started yet. Signing out removes them and the text you typed for %@."
+          }
+        }
+      }
+    },
+    "Start a task from this menu." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a task from this menu."
           }
         }
       }

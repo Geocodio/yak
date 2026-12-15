@@ -14,7 +14,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         var open: (ActiveTaskRow) -> Void
         var solve: (InstallationProblem) -> Void
         var showAll: (UUID) -> Void
-        var hotkeyLabel: () -> String
+        var hotkeyLabel: () -> String?
         var isDefaultHotkey: () -> Bool
     }
 

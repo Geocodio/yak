@@ -10,8 +10,13 @@ final class Gate: @unchecked Sendable {
     private var isOpen = false
     private var continuations: [CheckedContinuation<Void, Never>] = []
     private(set) var waiting = 0
+    private var passed = 0
+
+    /// How many callers of `wait()` have been let through.
+    var passedCount: Int { lock.withLock { passed } }
 
     func wait() async {
+        defer { lock.withLock { passed += 1 } }
         await withCheckedContinuation { continuation in
             let ready = lock.withLock {
                 if !isOpen {
@@ -144,6 +149,11 @@ final class TickClock: YakClock, @unchecked Sendable {
     var sleeperCount: Int { lock.withLock { sleepers.count } }
 
     func sleep(for duration: Duration) async throws {
+        // A model that polls for a state is not held up by a clock that only the test advances.
+        if duration == TaskPanelModel.pollInterval {
+            await Task.yield()
+            return
+        }
         let identifier = lock.withLock {
             next += 1
             return next

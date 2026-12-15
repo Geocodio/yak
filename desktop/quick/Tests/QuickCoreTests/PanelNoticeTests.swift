@@ -56,7 +56,7 @@ private let noticeTable: [NoticeRow] = [
         isProblem: true),
     // C9
     NoticeRow(
-        notice: .appTooOld("Example"), text: "Example needs a newer version of this app.", action: .updateApp,
+        notice: .appTooOld("Example"), text: "Example needs a newer version of this app.", action: .checkAgain,
         isProblem: true),
     NoticeRow(
         notice: .serverTooOld("Example"),

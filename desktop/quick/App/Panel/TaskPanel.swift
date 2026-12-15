@@ -37,11 +37,13 @@ final class TaskPanel: NSObject, NSWindowDelegate {
     private var visibleFrame: CGRect?
     private let signposter = OSSignposter(subsystem: Bundle.main.bundleIdentifier ?? "quick", category: "panel")
     private var openingInterval: OSSignpostIntervalState?
+    private let threadOpening: any ThreadOpening
 
     init(
         source: any PanelSource, openConnect: @escaping (Instance) -> Void = { _ in },
-        openSettings: @escaping () -> Void = {}
+        openSettings: @escaping () -> Void = {}, threadOpening: any ThreadOpening = BrowserThreadOpening()
     ) {
+        self.threadOpening = threadOpening
         self.source = source
         self.openConnect = openConnect
         self.openSettings = openSettings
@@ -188,7 +190,6 @@ final class TaskPanel: NSObject, NSWindowDelegate {
         case .copyText:
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(source.text, forType: .string)
-        case .updateApp: NSWorkspace.shared.open(QuickLinks.downloadPage)
         }
     }
 
@@ -238,8 +239,7 @@ final class TaskPanel: NSObject, NSWindowDelegate {
     }
 
     private func openThread(_ id: String) {
-        let url = source.installation.url.appending(path: "threads/\(id)")
-        NSWorkspace.shared.open(url)
+        threadOpening.open(path: "/threads/\(id)", in: source.installation)
         close()
     }
 
@@ -384,12 +384,6 @@ final class TaskPanel: NSObject, NSWindowDelegate {
         signposter.endInterval("open", openingInterval, "closed before a key")
         self.openingInterval = nil
     }
-}
-
-/// Where the app sends a person for things that are not in the window.
-enum QuickLinks {
-    /// The page that holds the latest build of the app.
-    static let downloadPage = URL(string: "https://example.com/yak-quick/download")!
 }
 
 /// The card of boards W1 to W8 with the views of the window inside it.

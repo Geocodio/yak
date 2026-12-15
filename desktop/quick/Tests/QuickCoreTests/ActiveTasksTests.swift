@@ -144,7 +144,7 @@ struct ActiveTasksTests {
         #expect(alone.working.rows.allSatisfy { $0.installationLetter == nil })
     }
 
-    @Test func aSignedOutInstallationGivesOneProblemAndNoTasks() {
+    @Test func aSignedOutInstallationGivesOneProblemAndNoListedTasks() {
         let source = Self.installation(
             "Weekend", health: .signedOut, list: Self.list(threads: [Self.row("a", "Hidden")]),
             outbox: [Self.waiting("Hidden too")])
@@ -154,7 +154,22 @@ struct ActiveTasksTests {
         #expect(tasks.problems.first?.detail == "Its tasks are not shown")
         #expect(tasks.problems.first?.actionTitle == "Sign in")
         #expect(tasks.problems.first?.letter == "W")
-        #expect(tasks.working.rows.isEmpty && tasks.waiting.rows.isEmpty)
+        #expect(tasks.working.rows.isEmpty)
+        #expect(tasks.waiting.rows.map(\.title) == ["Hidden too"])
+    }
+
+    @Test func aSignedOutInstallationStillShowsItsWaitingTasksWithASignInAction() {
+        let waiting = Self.waiting("Add an FAQ")
+        let refused = Self.waiting("Fix the footer", state: .refused(OutboxRefusal(code: "x", message: "No")))
+        let source = Self.installation("Weekend", health: .signedOut, outbox: [waiting, refused])
+        let tasks = ActiveTasks.make(sources: [source], now: Self.now)
+        let row = tasks.waiting.rows.first { $0.title == "Add an FAQ" }
+        #expect(row?.subtitle == "Sign in to Weekend to start it")
+        #expect(row?.actionTitle == "Sign in")
+        #expect(row?.opening == .signIn)
+        #expect(row?.marker == .waitingOffline)
+        #expect(tasks.waiting.rows.first { $0.title == "Fix the footer" }?.opening == .fix(item: refused.id))
+        #expect(tasks.problems.map(\.kind) == [.signedOut])
     }
 
     @Test func offlineKeepsTheLastRowsUnderTheirOwnHeading() {

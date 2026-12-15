@@ -155,6 +155,32 @@ private func isRefused(_ item: OutboxItem) -> Bool {
         #expect(await harness.draft(one) == nil)
     }
 
+    @Test func aLeftoverLoadedBeforeTheSessionExistedIsRemovedWhenTheWindowOpens() async throws {
+        let harness = PanelHarness()
+        let one = try await harness.pair(oneHost)
+        try harness.transport.setOptions(panelOptions())
+        try harness.seedLists(one, panelOptions())
+        let key = UUID()
+        let item = OutboxItem(
+            id: key, target: .newThread(api), text: "Old", model: nil, delivery: .steer, attachments: [],
+            state: .waiting, mayHaveReachedServer: true, createdAt: Date())
+        try harness.files.write(
+            try JSONEncoder().encode([item]), to: OutboxInbox.itemsPath(one.id), protection: .untilFirstUnlock)
+        await harness.saveDraft(
+            one,
+            ComposerDraft(
+                text: "Old", model: nil, effort: nil, sendKey: key, attachments: [], newThread: api,
+                submittedDigest: SubmittedDigest.of(text: "Old", newThread: api, attachments: [])))
+        let model = await harness.model(one)
+        // The app loads the window before the sessions start: no outbox exists yet to say the task is there.
+        await model.flush()
+        #expect(model.text == "Old")
+        await harness.sessions.start()
+        await model.opened()
+        #expect(model.text.isEmpty)
+        #expect(await harness.draft(one) == nil)
+    }
+
     @Test func anEditedDraftSurvivesARestartAndGetsANewKey() async throws {
         let (harness, one, _, model) = try await two()
         await model.opened()

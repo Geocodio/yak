@@ -77,7 +77,6 @@ struct NoticeLine: View {
         case .tryAgain: "Try again"
         case .checkAgain: "Check again"
         case .copyText: "Copy text"
-        case .updateApp: "Update and restart"
         }
     }
 }

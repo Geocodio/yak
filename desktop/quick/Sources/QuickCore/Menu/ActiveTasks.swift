@@ -14,11 +14,14 @@ public struct InstallationTasks: Sendable {
     public let outbox: [OutboxItem]
     /// Seconds until the next request, for the line under an offline or silent installation.
     public let retryInSeconds: Int?
+    /// The waiting tasks whose files the upload ledger says may have been sent whole.
+    public let sentBodies: Set<UUID>
 
     public init(
         id: UUID, name: String, host: String?, health: InstallationHealth, list: ThreadList?, listAsOf: Date?,
-        outbox: [OutboxItem], retryInSeconds: Int?
+        outbox: [OutboxItem], retryInSeconds: Int?, sentBodies: Set<UUID> = []
     ) {
+        self.sentBodies = sentBodies
         self.id = id
         self.name = name
         self.host = host
@@ -54,6 +57,8 @@ public enum ActiveTaskOpening: Equatable, Sendable {
     case edit(item: UUID)
     /// Puts the refused task back into the window.
     case fix(item: UUID)
+    /// Opens the sign-in of the installation.
+    case signIn
 }
 
 public struct ActiveTaskRow: Equatable, Identifiable, Sendable {
@@ -148,7 +153,6 @@ public struct ActiveTasks: Equatable, Sendable {
     }
 
     public static func make(sources: [InstallationTasks], now: Date) -> ActiveTasks {
-        let shown = sources.filter { $0.health != .signedOut }
         let usesLetters = sources.count > 1
         var waiting: [Dated] = []
         var needsYou: [Dated] = []
@@ -156,7 +160,7 @@ public struct ActiveTasks: Equatable, Sendable {
         var finished: [Dated] = []
         var needsYouCount = 0
         var isStale = false
-        for source in shown {
+        for source in sources {
             let isStaleSource = source.health == .offline || source.health == .notAnswering
             isStale = isStale || isStaleSource
             let letter = usesLetters ? InstanceInitial.make(name: source.name, host: source.host) : nil
@@ -173,7 +177,8 @@ public struct ActiveTasks: Equatable, Sendable {
             }
             waiting += waitingRows(
                 of: source, make: { make($0, $1, $2, date: nil, marker: $3, opening: $4, actionTitle: $5) })
-            guard let list = source.list else { continue }
+            // A signed-out installation shows only the tasks that wait on this Mac; Yak holds nothing to list.
+            guard source.health != .signedOut, let list = source.list else { continue }
             needsYouCount += list.needsYouCount
             for item in list.needsYou {
                 switch item {
@@ -297,8 +302,15 @@ public struct ActiveTasks: Equatable, Sendable {
                         item.id.uuidString, title, refusal.reason ?? refusal.message, .refused, .fix(item: item.id),
                         String(localized: "Fix")))
             case .waiting, .queued:
+                if source.health == .signedOut {
+                    rows.append(
+                        make(
+                            item.id.uuidString, title, String(localized: "Sign in to \(source.name) to start it"),
+                            .waitingOffline, .signIn, String(localized: "Sign in")))
+                    continue
+                }
                 if item.state == .queued, !isDown { continue }
-                if item.mayHaveReachedServer {
+                if item.mayHaveStarted(bodyMayHaveBeenSent: source.sentBodies.contains(item.id)) {
                     rows.append(
                         make(
                             item.id.uuidString, title, String(localized: "This task may have started already"),
@@ -371,7 +383,7 @@ public struct ActiveTasks: Equatable, Sendable {
                 problems.append(
                     problem(
                         .appTooOld, String(localized: "\(name) needs a newer version"),
-                        String(localized: "Update and restart this app"), nil))
+                        String(localized: "Install the newest version of this app"), nil))
             case .serverTooOld:
                 problems.append(
                     problem(

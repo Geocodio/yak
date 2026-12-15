@@ -424,6 +424,7 @@ public actor InstanceSession {
     /// A signal from a run that has since stopped, or sent with a token that is no longer the stored one, is the answer
     /// to an old sign-in and must not end the new one.
     func handle(_ signal: SessionTransport.Signal, run: Int? = nil, token: String? = nil) async {
+        if let run, run != runID { return }
         guard !hasEnded, !isUnpairing else { return }
         hasEnded = true
         switch signal {

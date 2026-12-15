@@ -3,7 +3,7 @@ import YakKit
 
 /// What the one button of a notice does.
 public enum PanelAction: Equatable, Sendable {
-    case pick, signIn, tryAgain, checkAgain, copyText, updateApp
+    case pick, signIn, tryAgain, checkAgain, copyText
 }
 
 /// The one line between the text and the controls. Each case is a state of the boards C1 to C10, W7 and W8, and the
@@ -93,8 +93,7 @@ public enum PanelNotice: Equatable, Sendable {
         case .noLists, .noListsNotAnswering: .tryAgain
         case .repositoryGone, .branchGone, .accountUnusable, .accountGone, .missingRepository, .refusedRepository: .pick
         case .signedOut: .signIn
-        case .appTooOld: .updateApp
-        case .serverTooOld: .checkAgain
+        case .appTooOld, .serverTooOld: .checkAgain
         case .notSaved: .copyText
         case .stillLoading, .offline, .notAnswering, .missingText, .setupFailed, .refusedByYak, .filesNotMoved,
             .filesMissing, .windowChanged, .tooManyFiles, .filesWhileStarting, .fileStillReading:

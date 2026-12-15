@@ -340,6 +340,8 @@ public actor Outbox {
         }
         if let uploads {
             await uploads.session.cancel(item: id)
+            // The last byte may have gone while the cancel was asked: the task may have started, so it stays.
+            if await uploads.ledger.record(for: id)?.bodySent == true { return .mayHaveStarted }
             if case .answered? = await uploads.ledger.record(for: id)?.phase { await applyUploadState(id) }
         }
         // Nothing awaits from here to the removal, so the item is judged as it stands now.

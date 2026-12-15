@@ -296,18 +296,32 @@ private func draftText(_ files: HeldFiles, _ path: String) -> String? {
         _ = await started(world, "Fix")
         await waitUntil("saved") { world.kinds == [.savedOffline] }
         world.model.text = "Typed since"
-        // A retry on the wire answers "unavailable"; the task answers once it rests again.
-        var outcome: QuickCore.RestoreOutcome?
+        // A retry on the wire has an Edit; once the task rests the card says it may have started and has none.
         await waitUntil("the task rests") {
-            guard let action = world.messages.messages.first?.action else { return true }
-            outcome = await world.messages.bringBack(action)
-            return outcome != .unavailable
+            world.messages.messages.first?.detail == "This task may have started already"
         }
-        #expect(outcome == .mayHaveStarted)
+        #expect(world.messages.messages.first?.action == nil)
         #expect(world.model.text == "Typed since")
         #expect(await world.harness.outboxItems(world.instance).count == 1)
         let message = try #require(world.messages.messages.first)
         #expect(message.detail == "This task may have started already" && message.action == nil)
+    }
+
+    @Test func aSavedTaskThatMayHaveReachedYakOffersNoEditOnTheCardAndSaysSoInTheMenu() async throws {
+        let world = try await world()
+        defer { world.messages.stop() }
+        world.harness.transport.set("start", .fail(.networkConnectionLost))
+        _ = await started(world, "Fix")
+        await waitUntil("saved without Edit") {
+            world.messages.messages.first?.detail == "This task may have started already"
+        }
+        #expect(world.messages.messages.first?.action == nil)
+        let items = await world.harness.outboxItems(world.instance)
+        let source = InstallationTasks(
+            id: world.instance.id, name: "Example", host: nil, health: .ready, list: nil, listAsOf: nil,
+            outbox: items, retryInSeconds: nil)
+        let row = ActiveTasks.make(sources: [source], now: Date()).waiting.rows.first
+        #expect(row?.subtitle == "This task may have started already" && row?.opening == nil)
     }
 
     @Test func editOnATaskThatNeverLeftTheMacPutsItBackInTheWindow() async throws {
@@ -355,6 +369,9 @@ private func draftText(_ files: HeldFiles, _ path: String) -> String? {
                 createdAt: Date())
         }
         world.messages.receive(.items([item(sent: true)]), installation: world.instance.id)
+        #expect(world.messages.messages.first?.action == nil)
+        world.messages.receive(.items([item(sent: false)]), installation: world.instance.id)
+        #expect(world.messages.messages.first?.action?.title == "Edit")
         let action = try #require(world.messages.messages.first?.action)
         #expect(await world.messages.bringBack(action) == .mayHaveStarted)
         #expect(world.messages.messages.first?.action == nil)
@@ -411,7 +428,9 @@ private func draftText(_ files: HeldFiles, _ path: String) -> String? {
         await world.harness.sessions.recheck(world.instance.id)
         await waitUntil("app too old") { world.kinds == [.savedNeedsUpdate] }
         let app = try #require(world.messages.messages.first)
-        #expect(app.title == "Saved, not started yet" && app.detail == "Update Yak Quick to start it.")
+        #expect(
+            app.title == "Saved, not started yet" && app.detail == "Install the newest version of this app to start it."
+        )
         world.harness.transport.set("me", .reply(200, panelMeBody(oneHost), ["X-Yak-Protocol": "0"]))
         await world.harness.sessions.recheck(world.instance.id)
         await waitUntil("server too old") {

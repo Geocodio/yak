@@ -163,7 +163,7 @@ private struct LoginRefused: Error {}
     @Test func aLoginItemThatNeedsApprovalIsOffAndSaysWhere() {
         let model = makeModel(defaults: makeDefaults(), loginItem: FakeLoginItem(.needsApproval))
         #expect(!model.opensAtLogin)
-        #expect(model.loginItemMessage == "Allow Yak Quick in System Settings, General, Login Items.")
+        #expect(model.loginItemMessage == "Allow this app in System Settings, General, Login Items.")
     }
 
     @Test func pickingTheStoredHotkeyAgainRegistersItAfterALaunchFailure() {

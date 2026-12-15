@@ -222,8 +222,8 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
         harness.clock.inner.tick()
         await waitUntil("second answer") { harness.model.state == .found(name: "New") }
         gate.open()
+        await waitUntil("the late answer was let through") { gate.passedCount == 1 }
         for _ in 0..<20 { await Task.yield() }
-        try? await Task.sleep(for: .milliseconds(30))
         #expect(harness.model.state == .found(name: "New"))
     }
 
@@ -371,7 +371,9 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
         await waitUntil("waiting") { harness.model.state == .waiting(code: "KTRM-4821") }
         harness.model.cancel()
         #expect(harness.model.state == .found(name: "Acme"))
-        try? await Task.sleep(for: .milliseconds(30))
+        await waitUntil("the poll is stopped") { harness.clock.inner.sleeperCount == 0 }
+        harness.clock.inner.tick()
+        for _ in 0..<20 { await Task.yield() }
         #expect(harness.transport.urls("device/token").isEmpty)
         #expect(harness.model.state == .found(name: "Acme"))
         #expect(harness.outcomes.connected.isEmpty)
@@ -600,8 +602,8 @@ private final class RecordingClock: YakClock, @unchecked Sendable {
         #expect(harness.model.state == .found(name: "Acme"))
         #expect(!harness.model.isFieldLocked)
         gate.open()
+        await waitUntil("the late answer was let through") { gate.passedCount == 1 }
         for _ in 0..<20 { await Task.yield() }
-        try? await Task.sleep(for: .milliseconds(30))
         #expect(harness.model.state == .found(name: "Acme"))
         #expect(harness.outcomes.opened.isEmpty)
         #expect(harness.transport.urls("device/token").isEmpty)

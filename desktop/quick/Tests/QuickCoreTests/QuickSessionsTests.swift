@@ -275,6 +275,20 @@ private let twoHost = "two.example.test"
         #expect(harness.sessions.session(newer.id) != nil)
     }
 
+    @Test func anotherPersonAtTheSameAddressEndsTheBackgroundUploadsOfTheReplacedId() async throws {
+        let harness = Harness([oneHost: ok])
+        let first = try await harness.signIn(oneHost, as: "u1", token: "one")
+        await harness.sessions.start()
+        var endedIDs: [UUID] = []
+        harness.sessions.removed = { endedIDs.append($0) }
+        let second = try await harness.signIn(oneHost, as: "u2", token: "two")
+        await harness.sessions.add(second)
+        #expect(endedIDs == [first.id])
+        let samePerson = try await harness.signIn(oneHost, as: "u2", token: "three")
+        await harness.sessions.add(samePerson)
+        #expect(endedIDs == [first.id])
+    }
+
     @Test func anotherPersonGetsNeitherAndNothingIsSentWithTheNewToken() async throws {
         let harness = Harness([oneHost: ok])
         let first = try await harness.signIn(oneHost, as: "u1", token: "one")
@@ -636,6 +650,48 @@ private let twoHost = "two.example.test"
         model.cancelSignOut()
         #expect(model.signOutQuestion == nil)
         #expect(harness.sessions.installations.map(\.id) == [one.id])
+    }
+
+    @Test func aTypedTextIsNamedInTheQuestionWithOrWithoutWaitingTasks() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        let session = try #require(harness.sessions.session(one.id))
+        await session.saveComposerDraft(ComposerDraft(text: "typed"), for: .newThread)
+        let model = makeModel(harness)
+        await model.signOut(one.id)
+        let draftOnly = try #require(model.signOutQuestion)
+        #expect(draftOnly.message == "Signing out removes the text you typed for Example.")
+        #expect(harness.sessions.installations.map(\.id) == [one.id])
+        model.cancelSignOut()
+        try await queueWaitingTask(harness, one)
+        await model.signOut(one.id)
+        #expect(
+            model.signOutQuestion?.message
+                == "Signing out removes 1 waiting task and the text you typed for Example.")
+        model.cancelSignOut()
+        try await queueWaitingTask(harness, one)
+        await model.signOut(one.id)
+        #expect(
+            model.signOutQuestion?.message
+                == "Signing out removes 2 waiting tasks and the text you typed for Example.")
+    }
+
+    @Test func aTextSetAsideCountsAndABlankDraftDoesNot() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        let session = try #require(harness.sessions.session(one.id))
+        await session.saveComposerDraft(ComposerDraft(text: "aside"), for: .setAside)
+        let model = makeModel(harness)
+        await model.signOut(one.id)
+        #expect(model.signOutQuestion?.message == "Signing out removes the text you typed for Example.")
+        model.cancelSignOut()
+        await session.saveComposerDraft(nil, for: .setAside)
+        await session.saveComposerDraft(ComposerDraft(text: "  \n"), for: .newThread)
+        await model.signOut(one.id)
+        #expect(model.signOutQuestion == nil)
+        #expect(harness.sessions.installations.isEmpty)
     }
 
     @Test func confirmingTheQuestionSignsOut() async throws {

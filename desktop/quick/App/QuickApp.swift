@@ -124,7 +124,7 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
         let model = TaskPanelModel(sessions: services.sessions, files: services.files, installation: installation)
         panel = TaskPanel(
             source: model, openConnect: { [weak self] in self?.showConnect(for: $0) },
-            openSettings: { [weak self] in self?.showSettings() })
+            openSettings: { [weak self] in self?.showSettings() }, threadOpening: threadOpening)
         taskMessages?.restorer = model
     }
 
@@ -136,8 +136,8 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
             open: { [weak self] row in self?.open(row) },
             solve: { [weak self] problem in self?.solve(problem, tasks: tasks) },
             showAll: { [weak self] in self?.openHome(of: $0) },
-            hotkeyLabel: { QuickSettings().hotkey.label },
-            isDefaultHotkey: { QuickSettings().hotkey == .default })
+            hotkeyLabel: { [weak self] in self?.hotkeyCenter.registered?.label },
+            isDefaultHotkey: { [weak self] in self?.hotkeyCenter.registered == .default })
     }
 
     /// Shows the window for a new task, or the Connect window when there is no installation yet.
@@ -176,6 +176,8 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
             perform(TaskMessageAction(kind: .edit, title: "", installation: row.installation, item: item))
         case .fix(let item):
             perform(TaskMessageAction(kind: .fixAndRetry, title: "", installation: row.installation, item: item))
+        case .signIn:
+            perform(TaskMessageAction(kind: .signIn, title: "", installation: row.installation, item: nil))
         }
     }
 

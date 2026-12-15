@@ -13,6 +13,7 @@ public final class MenuTasksModel {
         var list: ThreadList?
         var listAsOf: Date?
         var outbox: [OutboxItem] = []
+        var sentBodies: Set<UUID> = []
         var nextAttempt: Date?
         /// No request before this time: the last answer had no data, or asked to wait.
         var pausedUntil: Date?
@@ -144,18 +145,33 @@ public final class MenuTasksModel {
         }
         // The stream is taken before the list is read, so nothing falls between them.
         let updates = await session.outboxUpdates()
-        known[id]?.outbox = await session.outbox()?.items() ?? []
+        let items = await session.outbox()?.items() ?? []
+        known[id]?.outbox = items
+        known[id]?.sentBodies = await Self.sentBodies(of: items, session)
         known[id]?.outboxTask = Task { [weak self] in
             for await update in updates {
                 guard let self else { return }
                 switch update {
-                case .items(let items): self.known[id]?.outbox = items
+                case .items(let items):
+                    let sent = await Self.sentBodies(of: items, session)
+                    guard !Task.isCancelled else { return }
+                    self.known[id]?.outbox = items
+                    self.known[id]?.sentBodies = sent
                 case .delivery: self.refreshNow(id)
                 }
                 self.recompute()
             }
         }
         restartLoop(id)
+    }
+
+    /// The tasks with files whose upload may have sent the whole body; the rest need no ledger.
+    private static func sentBodies(of items: [OutboxItem], _ session: InstanceSession) async -> Set<UUID> {
+        var sent: Set<UUID> = []
+        for item in items where !item.attachments.isEmpty {
+            if await session.uploadMayHaveBeenSent(item.id) { sent.insert(item.id) }
+        }
+        return sent
     }
 
     // MARK: The loop
@@ -228,7 +244,8 @@ public final class MenuTasksModel {
                 health: sessions.health(installation.id), list: state?.list, listAsOf: state?.listAsOf,
                 outbox: state?.outbox ?? [],
                 retryInSeconds: Self.retrySeconds(
-                    health: sessions.health(installation.id), nextAttempt: state?.nextAttempt, now: now))
+                    health: sessions.health(installation.id), nextAttempt: state?.nextAttempt, now: now),
+                sentBodies: state?.sentBodies ?? [])
         }
         let next = ActiveTasks.make(sources: sources, now: now)
         if next != tasks { tasks = next }

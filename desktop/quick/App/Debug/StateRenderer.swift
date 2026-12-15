@@ -101,7 +101,8 @@
                 "signed-out", .savedSignedOut, "Saved, not started yet", "Sign in to Example to start it",
                 action: (.signIn, "Sign in"))
             let needsUpdate = message(
-                "needs-update", .savedNeedsUpdate, "Saved, not started yet", "Update Yak Quick to start it.",
+                "needs-update", .savedNeedsUpdate, "Saved, not started yet",
+                "Install the newest version of this app to start it.",
                 action: nil)
             let longest = message(
                 "longest", .refused, "Could not start the task",

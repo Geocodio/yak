@@ -143,6 +143,7 @@ public final class QuickSessions {
         installations = Self.ordered(installations.filter { $0.url != instance.url } + [instance])
         if let existing, existing.id != instance.id {
             statuses[existing.id] = nil
+            await removed?(existing.id)
             await eraseReplaced()
         }
         if defaultID == nil || defaultInstallation == nil { setDefault(instance.id) }
@@ -186,6 +187,16 @@ public final class QuickSessions {
     public func waitingTaskCount(_ id: UUID) async -> Int? {
         if let items = await sessions[id]?.outbox()?.items() { return items.count }
         return OutboxInbox.storedItemCount(instance: id, files: makeEnvironment().files)
+    }
+
+    /// True when the installation holds text that was typed or set aside, or files that were added, and not started.
+    public func hasDraft(_ id: UUID) async -> Bool {
+        let cache = Cache(instance: id, files: makeEnvironment().files, clock: clock)
+        for key in [ComposerDraftKey.newThread, .setAside] {
+            guard let draft = await cache.composerDraft(key) else { continue }
+            if !draft.text.allSatisfy(\.isWhitespace) || !draft.attachments.isEmpty { return true }
+        }
+        return false
     }
 
     /// After the Mac wakes: a session that is too old starts again, the others catch up and send what waits. Each

@@ -100,6 +100,8 @@ public final class TaskMessages {
         /// The task waited because the connection was down, not because Yak answered with an error.
         var wasOffline = false
         var mayHaveStarted = false
+        /// What the upload ledger last said about the body of this task's files.
+        var bodyMayHaveBeenSent = false
         var overdueTimer: Task<Void, Never>?
     }
 
@@ -189,10 +191,16 @@ public final class TaskMessages {
     /// Learns which uploads may have started already, so their card offers no Cancel before anyone clicks.
     private func refreshSent(installation id: UUID, session: InstanceSession) async {
         for entry in Array(tracked.values) where entry.installation == id {
-            guard !entry.item.attachments.isEmpty, isOnItsWay(entry.item) else { continue }
-            // The ledger decides for an upload: a new attempt that is not all sent offers Cancel again.
+            guard !entry.item.attachments.isEmpty else { continue }
             let isSent = await session.uploadMayHaveBeenSent(entry.item.id)
-            if tracked[entry.item.id]?.mayHaveStarted != isSent { tracked[entry.item.id]?.mayHaveStarted = isSent }
+            guard let current = tracked[entry.item.id] else { continue }
+            tracked[entry.item.id]?.bodyMayHaveBeenSent = isSent
+            // The ledger decides for an upload on its way: a new attempt that is not all sent offers Cancel again.
+            if current.item.mayHaveStarted(bodyMayHaveBeenSent: isSent) {
+                tracked[entry.item.id]?.mayHaveStarted = true
+            } else if isOnItsWay(current.item) {
+                tracked[entry.item.id]?.mayHaveStarted = false
+            }
         }
     }
 
@@ -228,7 +236,11 @@ public final class TaskMessages {
         for item in listed {
             var entry = tracked[item.id] ?? Tracked(installation: id, item: item, sequence: nextSequence())
             entry.item = item
-            if !item.mayHaveReachedServer { entry.mayHaveStarted = false }
+            if item.mayHaveStarted(bodyMayHaveBeenSent: entry.bodyMayHaveBeenSent) {
+                entry.mayHaveStarted = true
+            } else if !item.mayHaveReachedServer {
+                entry.mayHaveStarted = false
+            }
             switch item.state {
             case .waiting:
                 entry.wasWaiting = true
@@ -395,7 +407,7 @@ public final class TaskMessages {
             return TaskMessage(
                 id: id, kind: .savedNeedsUpdate, title: saved,
                 detail: installationHealth == .appTooOld
-                    ? String(localized: "Update Yak Quick to start it.")
+                    ? String(localized: "Install the newest version of this app to start it.")
                     : String(localized: "\(name) needs an update before it can start this."),
                 action: nil)
         }

@@ -468,6 +468,15 @@ private func nextSnapshot(
         await rig.session.stop()
     }
 
+    @Test func aLateSignalFromAStoppedRunDoesNotEndTheNewOne() async throws {
+        let rig = try await startedRig()
+        await rig.session.stop()
+        await rig.session.start()
+        await rig.session.handle(.unauthorized(code: "device_revoked"), run: 1)
+        #expect(await rig.session.apiClient() != nil)
+        await rig.session.stop()
+    }
+
     @Test func aStopOrRevokeAtAnyPointOfStartingLeavesNoSocketOpen() async throws {
         for revokes in [false, true] {
             for yields in 0..<150 {

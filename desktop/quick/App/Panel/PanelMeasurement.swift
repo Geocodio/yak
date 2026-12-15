@@ -14,7 +14,8 @@ enum PanelMeasurement {
         FixedPanelSource(
             options: nil,
             installations: [
-                Instance(url: URL(string: "https://example.com")!, name: "Example", userName: "", lastUsedAt: Date())
+                Instance(
+                    url: URL(string: "https://yak.example.test")!, name: "Example", userName: "", lastUsedAt: Date())
             ])
     }
 

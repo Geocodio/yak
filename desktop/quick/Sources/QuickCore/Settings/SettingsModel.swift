@@ -23,18 +23,31 @@ public struct SignOutQuestion: Equatable, Sendable {
     public let name: String
     /// Nil when the stored tasks cannot be read; the question is asked all the same.
     public let waitingCount: Int?
+    /// The installation holds text that was typed or set aside and not started.
+    public let hasDraft: Bool
 
-    public init(installation: UUID, name: String, waitingCount: Int?) {
+    public init(installation: UUID, name: String, waitingCount: Int?, hasDraft: Bool = false) {
         self.installation = installation
         self.name = name
         self.waitingCount = waitingCount
+        self.hasDraft = hasDraft
     }
 
     public var message: String {
-        switch waitingCount {
-        case nil: String(localized: "Some tasks may not have started yet. Signing out loses them.")
-        case 1?: String(localized: "1 task has not started yet. Signing out loses it.")
-        case let count?: String(localized: "\(count) tasks have not started yet. Signing out loses them.")
+        switch (waitingCount, hasDraft) {
+        case (0?, true): String(localized: "Signing out removes the text you typed for \(name).")
+        case (nil, false): String(localized: "Some tasks may not have started yet. Signing out loses them.")
+        case (nil, true):
+            String(
+                localized:
+                    "Some tasks may not have started yet. Signing out removes them and the text you typed for \(name)."
+            )
+        case (1?, false): String(localized: "1 task has not started yet. Signing out loses it.")
+        case (1?, true):
+            String(localized: "Signing out removes 1 waiting task and the text you typed for \(name).")
+        case (let count?, false): String(localized: "\(count) tasks have not started yet. Signing out loses them.")
+        case (let count?, true):
+            String(localized: "Signing out removes \(count) waiting tasks and the text you typed for \(name).")
         }
     }
 }
@@ -118,7 +131,7 @@ public final class SettingsModel {
             return String(localized: "macOS did not allow it. Check System Settings, General, Login Items.")
         }
         return loginItemState == .needsApproval
-            ? String(localized: "Allow Yak Quick in System Settings, General, Login Items.") : nil
+            ? String(localized: "Allow this app in System Settings, General, Login Items.") : nil
     }
 
     // MARK: Signing out
@@ -128,8 +141,15 @@ public final class SettingsModel {
         guard let installation = installations.first(where: { $0.id == id }) else { return }
         notice = nil
         let waitingCount = await sessions.waitingTaskCount(id)
+        let hasDraft = await sessions.hasDraft(id)
+        if hasDraft, waitingCount == 0 {
+            signOutQuestion = SignOutQuestion(
+                installation: id, name: installation.name, waitingCount: 0, hasDraft: true)
+            return
+        }
         if waitingCount != 0 {
-            signOutQuestion = SignOutQuestion(installation: id, name: installation.name, waitingCount: waitingCount)
+            signOutQuestion = SignOutQuestion(
+                installation: id, name: installation.name, waitingCount: waitingCount, hasDraft: hasDraft)
             return
         }
         await perform(id)

@@ -182,6 +182,19 @@ private final class UploadWorld: @unchecked Sendable {
         #expect(await world.outbox.items().map(\.id) == [item.id])
     }
 
+    @Test func cancelSendingKeepsTheItemWhenTheBodyFinishesDuringTheCancel() async throws {
+        let world = UploadWorld()
+        await world.outbox.load()
+        let item = try await world.outbox.enqueue(world.draft("Last byte", files: ["a.jpg"]))
+        await waitUntil { world.session.started.count == 1 }
+        await world.waitForUploading(item.id)
+        let description = world.session.started[0].description
+        let ledger = world.ledger
+        world.session.duringCancel = { _ in await ledger.sent(description, bytes: 100, of: 100) }
+        #expect(await world.outbox.cancelSending(item.id) == .mayHaveStarted)
+        #expect(await world.outbox.items().map(\.id) == [item.id])
+    }
+
     @Test func cancelSendingAfterARelaunchStillKnowsEveryByteWasSent() async throws {
         let world = UploadWorld()
         await world.outbox.load()

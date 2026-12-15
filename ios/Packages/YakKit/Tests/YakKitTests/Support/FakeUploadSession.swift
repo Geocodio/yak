@@ -21,6 +21,7 @@ final class FakeUploadSession: UploadSession, @unchecked Sendable {
     private var problem: UploadStartProblem?
     private var hook: (@Sendable (UploadTaskDescription) async -> Void)?
     private var cancelledItems: [UUID] = []
+    private var cancelHook: (@Sendable (UUID) async -> Void)?
 
     init(identifier: String) { self.identifier = identifier }
 
@@ -60,7 +61,14 @@ final class FakeUploadSession: UploadSession, @unchecked Sendable {
 
     func liveTasks() async -> Set<UploadTaskDescription> { liveSet }
 
+    /// Runs inside `cancel`, before it records the item: the body finishes while the cancel is asked.
+    var duringCancel: (@Sendable (UUID) async -> Void)? {
+        get { lock.withLock { cancelHook } }
+        set { lock.withLock { cancelHook = newValue } }
+    }
+
     func cancel(item: UUID) async {
+        await duringCancel?(item)
         lock.withLock {
             cancelledItems.append(item)
             live = live.filter { $0.item != item }

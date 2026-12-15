@@ -22,7 +22,8 @@ final class HotkeyCenter {
     private nonisolated(unsafe) var reference: EventHotKeyRef?
     private nonisolated(unsafe) var handlerReference: EventHandlerRef?
     private var handlerStatus: OSStatus = noErr
-    private var registered: Hotkey?
+    /// The hotkey the system accepted; nil while none is registered.
+    private(set) var registered: Hotkey?
     private var hold = HotkeyHoldFilter()
 
     init(systemShortcuts: @escaping () -> [SymbolicHotkey] = SymbolicHotkey.system) {

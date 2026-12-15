@@ -313,17 +313,21 @@ final class MenuHeaderView: NSView {
 @MainActor
 final class MenuQuietView: NSView {
     static let height: CGFloat = 74
-    private let hotkey: String
+    /// The hotkey that is registered; nil when none is, and the line then points to the menu.
+    private let hotkey: String?
 
-    init(hotkey: String) {
+    private var hint: String {
+        hotkey.map { String(localized: "Start a task with \($0) from any app.") }
+            ?? String(localized: "Start a task from this menu.")
+    }
+
+    init(hotkey: String?) {
         self.hotkey = hotkey
         super.init(frame: NSRect(x: 0, y: 0, width: MenuRowView.width, height: Self.height))
         autoresizingMask = [.width]
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
-        setAccessibilityLabel(
-            "\(String(localized: "Nothing is running")), \(String(localized: "Start a task with \(hotkey) from any app."))"
-        )
+        setAccessibilityLabel("\(String(localized: "Nothing is running")), \(hint)")
     }
 
     @available(*, unavailable)
@@ -337,7 +341,7 @@ final class MenuQuietView: NSView {
             withAttributes: [
                 .font: NSFont.systemFont(ofSize: 14, weight: .semibold), .foregroundColor: Theme.quickText,
             ])
-        (String(localized: "Start a task with \(hotkey) from any app.") as NSString).draw(
+        (hint as NSString).draw(
             at: NSPoint(x: 82, y: bounds.midY - 19),
             withAttributes: [.font: NSFont.systemFont(ofSize: 12.5), .foregroundColor: Theme.quickMuted])
     }
