@@ -257,6 +257,7 @@ test('hides the .yak strip actions from a member', async ({ yak, page }) => {
 test('keeps the account choice of a member editable while the settings are read-only', async ({ yak, page }) => {
     await yak.open('repositories/settings/accounts', (props) => {
         props.header.canEdit = false;
+        props.claudeAccounts.canChangeUnattended = false;
     });
 
     await expect(page.getByTestId('settings-read-only')).toHaveCount(0);
