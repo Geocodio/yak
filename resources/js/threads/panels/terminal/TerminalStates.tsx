@@ -1,11 +1,12 @@
-import { Button, Spinner } from '@geocodio/console-ui';
+import { Button } from '@geocodio/console-ui';
 import { usePage } from '@inertiajs/react';
 import { Check, RefreshCw, WifiOff, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CommandBlock } from '@/components/threads/teleport/CommandBlock';
+import { TerrainWait } from '@/components/terrain/TerrainWait';
 import type { SharedProps } from '@/types/shared';
 import type { TeleportData, ThreadData } from '@/types/threads';
-import { RESTORE_WAIT_LIMIT_MS, WAIT_LIMIT_MS, type TerminalLimit, type TerminalPhase, type TerminalSessionState } from './useTerminalSession';
+import { type TerminalLimit, type TerminalPhase, type TerminalSessionState } from './useTerminalSession';
 
 function Centered({ testId, title, children }: { testId: string; title: string; children?: ReactNode }) {
     return (
@@ -74,34 +75,30 @@ const STEPS: { phase: TerminalPhase; name: string; todo: string }[] = [
     { phase: 'shell', name: 'shell', todo: '/workspace' },
 ];
 
-type StepStatus = 'done' | 'active' | 'todo' | 'fail';
+type StepStatus = 'done' | 'todo' | 'fail';
 
-function StepRow({ status, name, text, seconds, slow = false }: { status: StepStatus; name: string; text: string; seconds?: string; slow?: boolean }) {
-    const tone = status === 'fail' ? 'text-fail' : status === 'done' ? 'text-muted' : status === 'active' ? 'text-body' : 'text-faint';
+/** One step of a wait that ended without a shell. */
+function StepRow({ status, name, text }: { status: StepStatus; name: string; text: string }) {
+    const tone = status === 'fail' ? 'text-fail' : status === 'done' ? 'text-muted' : 'text-faint';
 
     return (
         <div className={`flex min-h-[18px] items-start ${tone}`} data-testid={`terminal-step-${name}`} data-status={status}>
             <span className="flex h-[18px] w-[2ch] shrink-0 items-center">
-                {status === 'active' && <Spinner size="sm" />}
                 {status === 'done' && <Check size={12} className="text-ok" aria-hidden="true" />}
                 {status === 'fail' && <X size={12} aria-hidden="true" />}
                 {status === 'todo' && <span className="ml-[3px] size-[5px] rounded-pill border border-faint" aria-hidden="true" />}
             </span>
             <span className="w-[9ch] shrink-0 text-faint">{name}</span>
-            <span className="min-w-0">
-                {text}
-                {status === 'active' && <span className="activity-pulse ml-1.5 inline-block h-3.5 w-[7px] bg-muted align-[-2px]" aria-hidden="true" />}
-                {seconds !== undefined && <span className={`tnum ml-[2ch] whitespace-nowrap ${slow ? 'text-warn' : 'text-faint'}`}>{seconds}</span>}
-            </span>
+            <span className="min-w-0">{text}</span>
         </div>
     );
 }
 
-/** The terminal surface while nothing is connected: the welcome splash as an outline, then the step rows under it. */
-function Surface({ moving, children }: { moving: boolean; children: ReactNode }) {
+/** The terminal surface after a wait that failed: the welcome splash as an outline, then the step rows under it. */
+function Surface({ children }: { children: ReactNode }) {
     return (
         <div className="h-full overflow-auto bg-panel-2 p-2 font-mono text-[13px] leading-[18px]">
-            <pre className={`mb-[18px] w-max select-none opacity-60 ${moving ? 'activity-sheen' : 'text-faint'}`} aria-hidden="true">
+            <pre className="mb-[18px] w-max select-none text-faint opacity-60" aria-hidden="true">
                 {ART}
             </pre>
             {children}
@@ -119,16 +116,6 @@ function Callout({ testId, title, children }: { testId: string; title: string; c
             {children}
         </div>
     );
-}
-
-function secondsLabel(milliseconds: number): string {
-    return `${(milliseconds / 1000).toFixed(1)}s`;
-}
-
-function clockLabel(milliseconds: number, limitMilliseconds: number): string {
-    const total = Math.floor(milliseconds / 1000);
-
-    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')} of ${Math.floor(limitMilliseconds / 60000)}:00`;
 }
 
 const LIMIT_COPY: Record<TerminalLimit, string> = {
@@ -165,40 +152,20 @@ function WaitingState({ state, phase, limit, restoring, personAwakeCap, sandboxS
     const slowAfter = isCold ? SLOW_WAKE_STOPPED_SECONDS : SLOW_WAKE_PAUSED_SECONDS;
     const sandboxMilliseconds = now - (starts.current.sandbox ?? now);
     const isSlow = !isWaitingForSlot && phase === 'sandbox' && isWaking && sandboxMilliseconds >= slowAfter * 1000;
-    const waitLimit = restoring ? RESTORE_WAIT_LIMIT_MS : WAIT_LIMIT_MS;
     const activeIndex = STEPS.findIndex((step) => step.phase === phase);
 
-    const activeText: Record<TerminalPhase, string> = {
-        sandbox: restoring ? 'being restored' : isWaitingForSlot ? 'waiting for a free slot' : isSlow ? 'still waking' : isCold ? 'starting from a full stop' : isWaking ? 'waking' : 'checking',
-        link: 'opening a secure connection',
-        shell: 'starting in /workspace',
+    const currentText: Record<TerminalPhase, string> = {
+        sandbox: restoring ? 'Restoring the sandbox' : isWaitingForSlot ? 'Waiting for a free slot' : isSlow ? 'Still waking the sandbox' : isCold ? 'Starting the sandbox' : isWaking ? 'Waking the sandbox' : 'Checking the sandbox',
+        link: 'Opening a secure connection',
+        shell: 'Starting the shell in /workspace',
     };
-
-    const rows = STEPS.map((step, index) => {
-        const status: StepStatus = index < activeIndex ? 'done' : index === activeIndex ? 'active' : 'todo';
-        const begun = starts.current[step.phase];
-        const next = starts.current[STEPS[index + 1]?.phase];
-        const text = status === 'active' ? activeText[step.phase] : status === 'done' ? (index === 0 ? 'awake' : 'connected') : step.todo;
-        let seconds: string | undefined;
-        if (begun !== undefined && status !== 'todo') {
-            seconds = isWaitingForSlot && status === 'active' ? clockLabel(now - begun, waitLimit) : secondsLabel((next ?? now) - begun);
-        }
-
-        return <StepRow key={step.phase} status={status} name={step.name} text={text} seconds={seconds} slow={isSlow && status === 'active'} />;
-    });
-
-    const title = isCold ? 'Starting the sandbox' : 'Waking the sandbox';
+    const doneText: Record<TerminalPhase, string> = { sandbox: 'Sandbox awake', link: 'Connected', shell: 'Shell ready' };
+    const steps = STEPS.map((step, index) => ({ key: step.phase, label: index < activeIndex ? doneText[step.phase] : currentText[step.phase], state: index < activeIndex ? ('done' as const) : index === activeIndex ? ('current' as const) : ('upcoming' as const) }));
 
     return (
-        <Surface moving>
+        <div className="h-full overflow-auto bg-panel-2 p-3 sm:p-4">
             <div aria-live="polite" data-testid={isWaitingForSlot ? 'terminal-waiting' : 'terminal-connecting'}>
-                <p className="sr-only">{restoring ? 'Restoring the sandbox' : isWaitingForSlot ? 'Waiting for a free sandbox' : title}</p>
-                {rows}
-                {isWaitingForSlot && (
-                    <div className="ml-[11ch] mt-[7px] h-0.5 w-[min(28ch,60%)] overflow-hidden rounded-sm bg-hair" aria-hidden="true">
-                        <div className="h-full bg-accent" style={{ width: `${Math.min(100, ((now - (starts.current.sandbox ?? now)) / waitLimit) * 100)}%` }} />
-                    </div>
-                )}
+                <TerrainWait steps={steps} current={currentText[phase]} since={starts.current.sandbox ?? null} testId="terminal-terrain" />
             </div>
             {isWaitingForSlot && !restoring && limit !== null && (
                 <div className="activity-rise mt-[18px] max-w-[62ch] rounded-card bg-warn-soft px-3.5 py-3 font-sans" data-testid="terminal-limit">
@@ -211,17 +178,15 @@ function WaitingState({ state, phase, limit, restoring, personAwakeCap, sandboxS
                     </p>
                 </div>
             )}
-            {!isWaitingForSlot && (
-                <div className="activity-rise ml-[2ch] mt-[18px] max-w-[58ch] font-sans text-[12.5px] text-muted">
-                    <p>{isSlow ? 'This is taking longer than usual. You can keep waiting, or start again.' : title}</p>
-                    {isSlow && (
-                        <Button variant="secondary" icon={<RefreshCw size={14} />} onClick={onReconnect} className="mt-2.5" data-testid="terminal-retry">
-                            Try again
-                        </Button>
-                    )}
+            {isSlow && (
+                <div className="activity-rise mt-3 max-w-[58ch] text-[12.5px] text-muted">
+                    <p>This is taking longer than usual. You can keep waiting, or start again.</p>
+                    <Button variant="secondary" icon={<RefreshCw size={14} />} onClick={onReconnect} className="mt-2.5" data-testid="terminal-retry">
+                        Try again
+                    </Button>
                 </div>
             )}
-        </Surface>
+        </div>
     );
 }
 
@@ -246,7 +211,7 @@ export function SessionState({ state, phase, limit, restoring, reason, sandboxSt
     const isDenied = state === 'denied';
 
     return (
-        <Surface moving={false}>
+        <Surface>
             <div data-testid={`terminal-${state}`}>
                 {STEPS.map((step, index) => {
                     const status: StepStatus = index < failedIndex ? 'done' : index === failedIndex ? 'fail' : 'todo';

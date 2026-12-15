@@ -25,6 +25,7 @@ export function initialEventState(): ThreadEventState {
         comments: [],
         decisions: [],
         limitCards: [],
+        setup: [],
         repositories: {},
         agents: {},
         notesVersion: 0,
@@ -177,6 +178,11 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
             const data = event.data as ThreadEventEnvelope<'public_limit'>['data'];
 
             return { ...next, limitCards: [...state.limitCards, { sequence: event.sequence, at: event.createdAt, data }] };
+        }
+        case 'setup': {
+            const data = event.data as ThreadEventEnvelope<'setup'>['data'];
+
+            return { ...next, setup: [...state.setup, { at: data.at ?? event.createdAt, data }] };
         }
         default:
             return next;

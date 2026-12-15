@@ -139,6 +139,7 @@ trait FinishesFollowUpRuns
             // dropped so no "pushed changes" comment follows them.
             $this->task->update([
                 'result_summary' => $parsed->changes !== '' && $parsed->replies === [] ? $parsed->changes : null,
+                'pushed_nothing' => true,
                 'pr_body_update' => $this->task->answer_only ? null : $parsed->description,
                 'review_replies' => $parsed->replies !== [] ? $parsed->replies : null,
                 'model_used' => config('yak.default_model'),
@@ -164,6 +165,7 @@ trait FinishesFollowUpRuns
         }
 
         $update = [
+            'pushed_nothing' => false,
             'result_summary' => $parsed->changes !== '' ? $parsed->changes : null,
             'pr_body_update' => $parsed->description,
             'review_replies' => $parsed->replies !== [] ? $parsed->replies : null,

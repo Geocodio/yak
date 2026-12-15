@@ -581,6 +581,11 @@ class ThreadSandbox
     public function takePlace(Thread $thread): bool
     {
         while (($reason = $this->capacity->takePlace($thread)) instanceof EvictionReason) {
+            // A sandbox warmed for somebody who is still typing gives way first: nobody works in it yet.
+            if ($reason === EvictionReason::MemoryFloor && app(WarmSandboxes::class)->evictOne()) {
+                continue;
+            }
+
             $candidate = $this->capacity->evictionCandidate($thread, $reason);
 
             if ($candidate === null) {
@@ -598,7 +603,7 @@ class ThreadSandbox
             SandboxEviction::query()->create(['reason' => $reason, 'created_at' => now()]);
         }
 
-        return $reason;
+        return $reason === true;
     }
 
     /** The sandbox is awake: the thread leaves the line, and the rank it had there goes with it. */

@@ -18,6 +18,7 @@ import { MAX_REPOSITORIES, NO_REPOSITORY, RepositoryPicker, checkRepositoryAcces
 import { RepositoryProgress } from './RepositoryProgress';
 import { repositoryMix } from './repositoryMix';
 import { WorkPicker } from './WorkPicker';
+import { useWarmSandbox } from './useWarmSandbox';
 import { CONTOUR } from '@/lib/contour';
 import { fetchJsonWithRetry } from '@/lib/fetchJsonWithRetry';
 import { existingWork, show, store } from '@/routes/threads';
@@ -130,6 +131,9 @@ export function StartThreadForm({
     const contextRepos = extras.filter((extra) => isResearch || extra.role === 'context');
     const expectedPullRequests = (work?.pullRequest ? 0 : 1) + extras.filter((extra) => extra.role === 'changes').length;
     const isStarting = form.processing || startedThreadId !== null;
+    /** The started thread took the warm sandbox; set on success because the page can leave before `startedThreadId` is shown. */
+    const [hasSent, setHasSent] = useState(false);
+    useWarmSandbox({ repo: form.data.repo === '' || form.data.repo === NO_REPOSITORY ? null : form.data.repo, description: form.data.description, isSent: isStarting || hasSent });
     // The start screen lets the eruption finish before it leaves the page.
     const openThread = useCallback(() => {
         if (startedThreadId !== null) {
@@ -290,6 +294,7 @@ export function StartThreadForm({
         }));
         form.post(store.url(), {
             onSuccess: (page) => {
+                setHasSent(true);
                 field?.erupt();
                 const startedId = (page.props as unknown as SharedProps).flash.startedThreadId;
                 if (startedId) {

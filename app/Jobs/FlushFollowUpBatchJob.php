@@ -6,11 +6,14 @@ use App\Channels\GitHub\AppService;
 use App\Enums\TaskStatus;
 use App\Models\FollowUpPendingComment;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClarificationMessage;
 use App\Services\FollowUpTaskFactory;
 use App\Services\ReviewFeedbackFormatter;
+use App\Services\YakChangeDecision;
+use App\Services\YakCommenterAccess;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -78,7 +81,14 @@ class FlushFollowUpBatchJob implements ShouldQueue
         $authorName = $authors->implode(', ') ?: null;
         $replier = $authors->count() === 1 ? User::query()->where('github_login', $authors->first())->first() : null;
 
-        $child = $factory->create($parent, $instructions, 'github', authorName: $authorName, replier: $replier, reviewFeedback: $formatter->toReviewFeedback('', '', $feedbackComments, '', $parent->pr_url));
+        // Yak opened this PR, so only the owner of its thread can have it changed on request. When nobody
+        // in the batch is the owner, the batch changes code only if its text clearly asks for that.
+        $thread = $parent->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($parent->thread_id);
+        $access = app(YakCommenterAccess::class);
+        $isOwnerInBatch = $authors->contains(fn (string $login): bool => $access->isPrivileged($login, null, $thread));
+        $mayChange = $isOwnerInBatch || app(YakChangeDecision::class)->asksForChange($instructions);
+
+        $child = $factory->create($parent, $instructions, 'github', authorName: $authorName, replier: $replier, reviewFeedback: $formatter->toReviewFeedback('', '', $feedbackComments, '', $parent->pr_url), answerOnly: ! $mayChange);
 
         if ($child === null) {
             // PR merged/closed — decline politely.
