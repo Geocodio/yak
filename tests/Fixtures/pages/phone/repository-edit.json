@@ -2,13 +2,14 @@
     "component": "Repositories/Settings/General",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
                 "name": "Jane Cooper",
                 "email": "jane@example.com",
                 "initials": "JC",
-                "isAdmin": true
+                "isAdmin": false
             }
         },
         "flash": {
@@ -137,13 +138,14 @@
             "maxFileBytes": 10485760
         },
         "header": {
+            "id": 2,
             "slug": "a-repository-with-a-deliberately-long-slug-name",
             "name": "Quibusdam Itaque Ut",
             "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
             "isPublic": false,
             "isVisibilityUnknown": false,
             "isActive": true,
-            "canEdit": true,
+            "canEdit": false,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,
             "approval": {
@@ -247,7 +249,6 @@
                     "label": "Drone"
                 }
             ],
-            "sentryProjects": [],
             "users": [
                 {
                     "value": "1",
@@ -285,37 +286,55 @@
             "previews": "https://geocodio.github.io/yak/previews/"
         },
         "shadowDays": 0,
-        "concernsPullRequest": null,
+        "concernsPullRequest": {
+            "state": "unreachable",
+            "data": null,
+            "updatedAt": null,
+            "error": "The read failed."
+        },
+        "sentryProjects": {
+            "state": "ready",
+            "data": [],
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
         "yakConfig": {
-            "state": "unavailable",
-            "setupStatus": "ready",
-            "setupRunUrl": null,
-            "commitSha": null,
-            "commitUrl": null,
-            "readAt": null,
-            "readError": null,
-            "directoryUrl": "https://github.com/acme/quibusdam-itaque-ut/tree/main/.yak",
-            "configPullRequest": null,
-            "files": [],
-            "values": {
-                "description": null,
-                "agentInstructions": null,
-                "publicSiteUrl": null,
-                "ciSystem": null,
-                "prReviewEnabled": null,
-                "pathExcludes": null,
-                "reviewPolicy": null,
-                "reviewApproval": null,
-                "previewManifest": null,
-                "previewScript": false,
-                "hasConcernsFile": false
-            }
-        }
+            "state": "ready",
+            "data": {
+                "state": "unavailable",
+                "setupStatus": "ready",
+                "setupRunUrl": null,
+                "commitSha": null,
+                "commitUrl": null,
+                "readAt": null,
+                "readError": null,
+                "directoryUrl": "https://github.com/acme/quibusdam-itaque-ut/tree/main/.yak",
+                "configPullRequest": null,
+                "files": [],
+                "values": {
+                    "description": null,
+                    "agentInstructions": null,
+                    "publicSiteUrl": null,
+                    "ciSystem": null,
+                    "prReviewEnabled": null,
+                    "pathExcludes": null,
+                    "reviewPolicy": null,
+                    "reviewApproval": null,
+                    "previewManifest": null,
+                    "previewScript": false,
+                    "hasConcernsFile": false
+                }
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
+        "actionRuns": []
     },
     "url": "/repos/a-repository-with-a-deliberately-long-slug-name/edit",
-    "version": "31ff8bf079588052517b53ddde08c1fe",
+    "version": "c194c8ad462afc414f30f945b8e8fbc8",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

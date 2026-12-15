@@ -326,7 +326,7 @@ it('puts a claimed row back to waiting when the sandbox is not running, and asks
 it('ends a claimed row with a sentence when the sandbox is asleep and cannot be woken', function () {
     $this->thread->forceFill(['sandbox_state' => ThreadSandboxState::Stopped])->save();
     $response = apiRow($this->thread, ApiResponseState::Queued);
-    $this->mock(ThreadPreviewWaker::class)->shouldReceive('wake')->andThrow(new RuntimeException('no host'));
+    $this->mock(ThreadPreviewWaker::class)->shouldReceive('requestWake')->andThrow(new RuntimeException('no host'));
     $this->curl->shouldNotReceive('send');
 
     ($this->run)($response);

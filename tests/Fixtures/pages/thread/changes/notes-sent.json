@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 3,
@@ -229,12 +230,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +237,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -302,7 +303,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "388f8d96-c2f3-47ef-a361-57cfac407e3d",
+                "uuid": "baf35899-c25c-42ad-9cc1-59c135601628",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -367,7 +368,7 @@
                     ]
                 },
                 "decision": null,
-                "uuid": "7b062a9b-19d2-49e3-b727-419733d4ca29",
+                "uuid": "1cd9593b-d9db-426c-8206-9205d8d89395",
                 "text": "Notes for Yak\n1. resources/js/board/DealCard.tsx, lines 22 to 24: Use the shared helper.\n2. resources/js/board/DealCard.tsx, line 25: Rename this.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -388,7 +389,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "04ac5613-62eb-4348-97aa-2b2d02073832",
+                "sendKey": "44fada2d-256e-4546-8512-089820ea056f",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": null,
@@ -556,10 +557,23 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": {
+            "send_message:2": {
+                "id": 1,
+                "kind": "send_message:2",
+                "status": "done",
+                "message": null,
+                "result": {
+                    "turnState": "running"
+                },
+                "startedAt": "2026-03-02T09:30:31+00:00",
+                "finishedAt": "2026-03-02T09:30:31+00:00"
+            }
+        },
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "1pvkeh19": "message-388f8d96-c2f3-47ef-a361-57cfac407e3d"
+            "86sycpsn": "message-baf35899-c25c-42ad-9cc1-59c135601628"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -567,7 +581,7 @@
         "runs": [
             {
                 "runId": "1",
-                "afterSequence": 13,
+                "afterSequence": 18,
                 "durationSeconds": 31,
                 "stepCount": 0,
                 "isRetry": false,
@@ -609,6 +623,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -619,9 +634,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -665,7 +681,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "388f8d96-c2f3-47ef-a361-57cfac407e3d",
+                        "uuid": "baf35899-c25c-42ad-9cc1-59c135601628",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -726,7 +742,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "388f8d96-c2f3-47ef-a361-57cfac407e3d",
+                        "uuid": "baf35899-c25c-42ad-9cc1-59c135601628",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -758,9 +774,79 @@
                         "showKey": "3a9693138776"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 14,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "38f344cb7e66"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 15,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "b4751108f640"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 16,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "c0d0e109780f"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 17,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "1aa84a47665e"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 18,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "3dd91baeb86e"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
                 }
             ],
-            "latestSequence": 13,
+            "latestSequence": 18,
             "source": "database"
         },
         "/threads/thread01/environment": {
@@ -790,8 +876,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "e31256e41c3cb6bc73ae8194f5f191566e7eea8a",
-                "headSha": "016f9aeab6810630e10dc5f8b34f7bfe23be2c01",
+                "baseSha": "2623c9abcc7891c0ef62454f22b2c871ff71512b",
+                "headSha": "f644cec71503e9d413cec496f43059b8c9debfe9",
                 "capturedAt": "2026-03-02T09:30:31+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -804,8 +890,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "e31256e41c3cb6bc73ae8194f5f191566e7eea8a",
-                        "headSha": "016f9aeab6810630e10dc5f8b34f7bfe23be2c01",
+                        "baseSha": "2623c9abcc7891c0ef62454f22b2c871ff71512b",
+                        "headSha": "f644cec71503e9d413cec496f43059b8c9debfe9",
                         "filesCount": 1,
                         "additions": 3,
                         "deletions": 0,
@@ -956,7 +1042,7 @@
                     "isMine": true,
                     "canEdit": false,
                     "author": null,
-                    "sendKey": "04ac5613-62eb-4348-97aa-2b2d02073832",
+                    "sendKey": "44fada2d-256e-4546-8512-089820ea056f",
                     "sentAt": "2026-03-02T09:30:31+00:00",
                     "answeredAt": null,
                     "outcome": null,
@@ -982,7 +1068,7 @@
                     "isMine": true,
                     "canEdit": false,
                     "author": null,
-                    "sendKey": "04ac5613-62eb-4348-97aa-2b2d02073832",
+                    "sendKey": "44fada2d-256e-4546-8512-089820ea056f",
                     "sentAt": "2026-03-02T09:30:31+00:00",
                     "answeredAt": null,
                     "outcome": null,

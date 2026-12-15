@@ -2,6 +2,7 @@
     "component": "Repositories/Settings/Sandbox",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 2,
@@ -137,6 +138,7 @@
             "maxFileBytes": 10485760
         },
         "header": {
+            "id": 2,
             "slug": "acme/api",
             "name": "api",
             "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
@@ -206,7 +208,7 @@
             {
                 "status": "failed",
                 "id": "setup-row-link",
-                "url": "/repos/acme/api/runs/h5zhy41w",
+                "url": "/repos/acme/api/runs/bcs4954v",
                 "startedAgo": "0 seconds ago",
                 "duration": "1m"
             }
@@ -229,35 +231,42 @@
             "previews": "https://geocodio.github.io/yak/previews/"
         },
         "yakConfig": {
-            "state": "unavailable",
-            "setupStatus": "ready",
-            "setupRunUrl": null,
-            "commitSha": null,
-            "commitUrl": null,
-            "readAt": null,
-            "readError": null,
-            "directoryUrl": "https://github.com/acme/quibusdam-itaque-ut/tree/main/.yak",
-            "configPullRequest": null,
-            "files": [],
-            "values": {
-                "description": null,
-                "agentInstructions": null,
-                "publicSiteUrl": null,
-                "ciSystem": null,
-                "prReviewEnabled": null,
-                "pathExcludes": null,
-                "reviewPolicy": null,
-                "reviewApproval": null,
-                "previewManifest": null,
-                "previewScript": false,
-                "hasConcernsFile": false
-            }
-        }
+            "state": "ready",
+            "data": {
+                "state": "unavailable",
+                "setupStatus": "ready",
+                "setupRunUrl": null,
+                "commitSha": null,
+                "commitUrl": null,
+                "readAt": null,
+                "readError": null,
+                "directoryUrl": "https://github.com/acme/quibusdam-itaque-ut/tree/main/.yak",
+                "configPullRequest": null,
+                "files": [],
+                "values": {
+                    "description": null,
+                    "agentInstructions": null,
+                    "publicSiteUrl": null,
+                    "ciSystem": null,
+                    "prReviewEnabled": null,
+                    "pathExcludes": null,
+                    "reviewPolicy": null,
+                    "reviewApproval": null,
+                    "previewManifest": null,
+                    "previewScript": false,
+                    "hasConcernsFile": false
+                }
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
+        "actionRuns": []
     },
     "url": "/repos/acme/api/settings/sandbox",
-    "version": "8c092706725a15ff6cd4df611bc9b103",
+    "version": "c194c8ad462afc414f30f945b8e8fbc8",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

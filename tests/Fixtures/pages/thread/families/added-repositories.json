@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -398,6 +399,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -433,6 +435,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -443,9 +446,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a168917509e69d8a2084be447ce1a9aa",
+    "version": "c194c8ad462afc414f30f945b8e8fbc8",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -518,6 +522,7 @@
                             "defaultBranch": "main",
                             "pushedAt": "2026-11-01T10:00:00+00:00"
                         },
+                        "repositorySlug": null,
                         "admins": [
                             {
                                 "id": 2,
@@ -526,7 +531,8 @@
                         ],
                         "installUrl": null,
                         "askedBy": null,
-                        "askedAt": null
+                        "askedAt": null,
+                        "noAdminNotified": false
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -552,6 +558,7 @@
                             "defaultBranch": "main",
                             "pushedAt": "2026-11-01T10:00:00+00:00"
                         },
+                        "repositorySlug": null,
                         "admins": [
                             {
                                 "id": 2,
@@ -563,7 +570,8 @@
                             "id": 99,
                             "name": "Jane Cooper"
                         },
-                        "askedAt": "2026-12-15T15:12:00+00:00"
+                        "askedAt": "2026-12-15T15:12:00+00:00",
+                        "noAdminNotified": false
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -583,6 +591,7 @@
                         "error": "Install the Yak GitHub app on acme/ghost, or ask an admin.",
                         "cause": "app_missing",
                         "github": null,
+                        "repositorySlug": null,
                         "admins": [
                             {
                                 "id": 2,
@@ -591,7 +600,8 @@
                         ],
                         "installUrl": null,
                         "askedBy": null,
-                        "askedAt": null
+                        "askedAt": null,
+                        "noAdminNotified": false
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -617,6 +627,7 @@
                             "defaultBranch": "main",
                             "pushedAt": "2026-11-01T10:00:00+00:00"
                         },
+                        "repositorySlug": null,
                         "admins": [
                             {
                                 "id": 2,
@@ -625,7 +636,8 @@
                         ],
                         "installUrl": null,
                         "askedBy": null,
-                        "askedAt": null
+                        "askedAt": null,
+                        "noAdminNotified": false
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },

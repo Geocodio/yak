@@ -2,6 +2,7 @@
     "component": "Observations/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -1108,9 +1109,10 @@
         }
     },
     "url": "/observations",
-    "version": "8eaeeaccc819e3e79a974bbbae2b0ed6",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

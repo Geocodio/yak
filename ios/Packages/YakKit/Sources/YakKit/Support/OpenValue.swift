@@ -46,6 +46,8 @@ public struct ThreadRowStatus: OpenValue {
     public static let blocked = ThreadRowStatus(rawValue: "blocked")
     public static let paused = ThreadRowStatus(rawValue: "paused")
     public static let stopped = ThreadRowStatus(rawValue: "stopped")
+    /// The close is queued on the server; the row turns `closed` when it is done, or back when it fails.
+    public static let closing = ThreadRowStatus(rawValue: "closing")
     public static let closed = ThreadRowStatus(rawValue: "closed")
     public static let waitingForRepository = ThreadRowStatus(rawValue: "waiting_for_repository")
 }

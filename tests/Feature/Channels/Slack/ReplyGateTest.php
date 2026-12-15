@@ -10,6 +10,7 @@ use App\Jobs\ResearchFollowUpJob;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -39,7 +40,7 @@ beforeEach(function () {
         'slack.com/api/users.info*' => Http::response(['ok' => true, 'user' => ['profile' => ['display_name' => 'Sam Example']]]),
         '*' => Http::response(['ok' => true]),
     ]);
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 });
 
 /**
@@ -91,7 +92,7 @@ it('keeps a colleague remark as one comment and starts nothing', function () {
     fakeSlackReplyCheck('silent');
     $task = slackThreadWork(['mode' => TaskMode::Research, 'status' => TaskStatus::Success]);
 
-    postGatePayload('I think the cache is stale, Jonas', ['event_id' => 'Ev1'])->assertSuccessful()->assertJson(['skipped' => 'not_for_yak']);
+    postGatePayload('I think the cache is stale, Jonas', ['event_id' => 'Ev1'])->assertSuccessful()->assertWebhookJson(['skipped' => 'not_for_yak']);
     postGatePayload('I think the cache is stale, Jonas', ['ts' => '1234567899.999999'])->assertSuccessful();
 
     $comment = ThreadComment::query()->sole();
@@ -140,7 +141,7 @@ it('follows up when the check says the reply is for Yak', function () {
     fakeSlackReplyCheck('respond');
     $task = slackThreadWork(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/web/pull/9', 'branch_name' => 'yak/x']);
 
-    postGatePayload('Please also add a test')->assertSuccessful()->assertJson(['handled' => 'follow_up']);
+    postGatePayload('Please also add a test')->assertSuccessful()->assertWebhookJson(['handled' => 'follow_up']);
 
     Queue::assertPushed(RunFollowUpJob::class, fn (RunFollowUpJob $job): bool => $job->task->parent_task_id === $task->id);
     expect(ThreadComment::count())->toBe(0);
@@ -150,7 +151,7 @@ it('treats a failed check as a remark', function () {
     SlackReplyCheck::fake(fn () => throw new RuntimeException('API down'));
     slackThreadWork(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/web/pull/9']);
 
-    postGatePayload('Please also add a test')->assertSuccessful()->assertJson(['skipped' => 'not_for_yak']);
+    postGatePayload('Please also add a test')->assertSuccessful()->assertWebhookJson(['skipped' => 'not_for_yak']);
 
     Queue::assertNothingPushed();
     expect(ThreadComment::count())->toBe(1);
@@ -192,7 +193,7 @@ it('continues finished research from a mention', function () {
     enableIntentClassifier('research');
     $task = slackThreadWork(['mode' => TaskMode::Research, 'status' => TaskStatus::Success, 'session_id' => 'sess_x']);
 
-    postGateMention('what about a circuit breaker?')->assertSuccessful()->assertJson(['handled' => 'follow_up']);
+    postGateMention('what about a circuit breaker?')->assertSuccessful()->assertWebhookJson(['handled' => 'follow_up']);
 
     Queue::assertPushed(ResearchFollowUpJob::class, fn (ResearchFollowUpJob $job): bool => $job->task->parent_task_id === $task->id);
 });
@@ -224,7 +225,7 @@ it('continues an open pull request from a mention', function () {
     fakeSlackReplyCheck('silent');
     $task = slackThreadWork(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/web/pull/9', 'branch_name' => 'yak/x']);
 
-    postGateMention('also add a test')->assertSuccessful()->assertJson(['handled' => 'follow_up']);
+    postGateMention('also add a test')->assertSuccessful()->assertWebhookJson(['handled' => 'follow_up']);
 
     Queue::assertPushed(RunFollowUpJob::class, fn (RunFollowUpJob $job): bool => $job->task->parent_task_id === $task->id);
 });
@@ -243,7 +244,7 @@ it('still acts on a mention when the check fails', function () {
     SlackReplyCheck::fake(fn () => throw new RuntimeException('API down'));
     slackThreadWork(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/web/pull/9', 'branch_name' => 'yak/x']);
 
-    postGateMention('also add a test')->assertSuccessful()->assertJson(['handled' => 'follow_up']);
+    postGateMention('also add a test')->assertSuccessful()->assertWebhookJson(['handled' => 'follow_up']);
 
     Queue::assertPushed(RunFollowUpJob::class);
 });
@@ -252,7 +253,7 @@ it('treats a direct message reply as addressed without a mention', function () {
     fakeSlackReplyCheck('silent');
     slackThreadWork(['slack_channel' => 'D123', 'status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/web/pull/9', 'branch_name' => 'yak/x']);
 
-    postGatePayload('also add a test', ['channel_type' => 'im'], 'D123')->assertSuccessful()->assertJson(['handled' => 'follow_up']);
+    postGatePayload('also add a test', ['channel_type' => 'im'], 'D123')->assertSuccessful()->assertWebhookJson(['handled' => 'follow_up']);
 
     Queue::assertPushed(RunFollowUpJob::class);
 });
@@ -262,7 +263,7 @@ it('takes the answer to an open question from the person asked without a model c
     $task = slackThreadWork(['status' => TaskStatus::AwaitingClarification, 'repo' => 'unknown', 'slack_user_id' => 'U_REPLY_USER', 'clarification_options' => ['acme/web', 'acme/api']]);
     Repository::factory()->create(['slug' => 'acme/web', 'is_active' => true]);
 
-    postGatePayload('acme/web')->assertSuccessful()->assertJson(['handled' => 'clarification_reply']);
+    postGatePayload('acme/web')->assertSuccessful()->assertWebhookJson(['handled' => 'clarification_reply']);
 
     expect($task->fresh()->repo)->toBe('acme/web');
     SlackReplyCheck::assertNeverPrompted();
@@ -283,7 +284,7 @@ it('stops all work, clears the queue, reacts once and posts no text', function (
     $finished = slackThreadWork(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/web/pull/9']);
     $waiting = PendingSteeringMessage::queueFor($task, 'Also update the footer', 'slack', authorName: 'Sam Example');
 
-    postGateMention($text, ['ts' => '3000.000001'])->assertSuccessful()->assertJson(['handled' => 'stop']);
+    postGateMention($text, ['ts' => '3000.000001'])->assertSuccessful()->assertWebhookJson(['handled' => 'stop']);
 
     expect($task->fresh()->status)->toBe(TaskStatus::Cancelled)
         ->and($finished->fresh()->status)->toBe(TaskStatus::Success)
@@ -303,7 +304,7 @@ it('ends the running turn without pausing the queue', function () {
     $fakes['commands']->shouldReceive('interrupt')->atLeast()->once();
     $run = app(ThreadTurns::class)->start($task, 'Rename the helper', null, null);
 
-    postGatePayload('please stop, this is wrong', ['type' => 'app_mention'])->assertSuccessful()->assertJson(['handled' => 'stop']);
+    postGatePayload('please stop, this is wrong', ['type' => 'app_mention'])->assertSuccessful()->assertWebhookJson(['handled' => 'stop']);
 
     expect($run->fresh()->turn_state)->toBe(TurnState::Interrupted)
         ->and(app(ThreadQueue::class)->isPaused(Thread::query()->findOrFail($task->thread_id)))->toBeFalse();
@@ -313,7 +314,7 @@ it('honours a stop verdict on a reply that mentions nobody', function () {
     fakeSlackReplyCheck('stop');
     $task = slackThreadWork(['status' => TaskStatus::Running]);
 
-    postGatePayload('Yak, leave this one to us')->assertSuccessful()->assertJson(['handled' => 'stop']);
+    postGatePayload('Yak, leave this one to us')->assertSuccessful()->assertWebhookJson(['handled' => 'stop']);
 
     expect($task->fresh()->status)->toBe(TaskStatus::Cancelled);
 });
@@ -322,7 +323,7 @@ it('honours a plain stop from the person who was asked a question', function () 
     SlackReplyCheck::fake()->preventStrayPrompts();
     $task = slackThreadWork(['status' => TaskStatus::AwaitingClarification, 'repo' => 'unknown', 'slack_user_id' => 'U_REPLY_USER']);
 
-    postGatePayload('stop')->assertSuccessful()->assertJson(['handled' => 'stop']);
+    postGatePayload('stop')->assertSuccessful()->assertWebhookJson(['handled' => 'stop']);
 
     expect($task->fresh()->status)->toBe(TaskStatus::Cancelled);
 });
@@ -332,8 +333,8 @@ it('mutes the thread after a stop until a mention is acted on', function () {
     Repository::factory()->create(['slug' => 'acme/web', 'is_active' => true]);
     slackThreadWork(['status' => TaskStatus::Running]);
 
-    postGateMention('stop')->assertJson(['handled' => 'stop']);
-    postGatePayload('I will look at it tomorrow', ['ts' => '4000.000001'])->assertSuccessful()->assertJson(['skipped' => 'not_for_yak']);
+    postGateMention('stop')->assertWebhookJson(['handled' => 'stop']);
+    postGatePayload('I will look at it tomorrow', ['ts' => '4000.000001'])->assertSuccessful()->assertWebhookJson(['skipped' => 'not_for_yak']);
 
     expect(ThreadComment::count())->toBe(1)->and(Cache::has('slack-thread-muted:C123:111.222'))->toBeTrue();
     SlackReplyCheck::assertNeverPrompted();
@@ -348,7 +349,7 @@ it('lets the check decide on a bare stop between colleagues', function () {
     fakeSlackReplyCheck('silent');
     $task = slackThreadWork(['status' => TaskStatus::Running]);
 
-    postGatePayload('stop')->assertSuccessful()->assertJson(['skipped' => 'not_for_yak']);
+    postGatePayload('stop')->assertSuccessful()->assertWebhookJson(['skipped' => 'not_for_yak']);
 
     expect($task->fresh()->status)->toBe(TaskStatus::Running);
 });
@@ -358,7 +359,7 @@ it('does not read ordinary words before a colon as another repository', function
     Repository::factory()->create(['slug' => 'acme/web', 'is_active' => true]);
     slackThreadWork(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/web/pull/9']);
 
-    postGateMention('in short: make the footer smaller')->assertSuccessful()->assertJson(['handled' => 'follow_up']);
+    postGateMention('in short: make the footer smaller')->assertSuccessful()->assertWebhookJson(['handled' => 'follow_up']);
 
     Queue::assertPushed(RunFollowUpJob::class);
 });

@@ -2,6 +2,7 @@
     "component": "Deployments/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -137,7 +138,7 @@
             "maxFileBytes": 10485760
         },
         "deployment": {
-            "id": "fysjnrfj",
+            "id": "zg0pm7pt",
             "hostname": "voluptas-corrupti-eius-optio.yak.example.com",
             "url": "https://voluptas-corrupti-eius-optio.yak.example.com",
             "repoSlug": "a-repository-with-a-deliberately-long-slug-name",
@@ -173,10 +174,11 @@
         "logs": [],
         "pollInterval": 2000
     },
-    "url": "/deployments/fysjnrfj",
+    "url": "/deployments/zg0pm7pt",
     "version": "c194c8ad462afc414f30f945b8e8fbc8",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

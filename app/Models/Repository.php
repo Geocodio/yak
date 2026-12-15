@@ -247,6 +247,15 @@ class Repository extends Model
         return new RepositorySettings($this, app(RepositoryConfig::class)->snapshot($this));
     }
 
+    /**
+     * The effective settings from the last stored read of `.yak/`. Web requests use this one, because
+     * {@see settings()} may ask GitHub.
+     */
+    public function storedSettings(): RepositorySettings
+    {
+        return new RepositorySettings($this, app(RepositoryConfig::class)->fromStorage($this));
+    }
+
     /** @return array<string, mixed> */
     public function reviewPolicy(): array
     {

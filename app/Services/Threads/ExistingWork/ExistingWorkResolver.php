@@ -49,6 +49,29 @@ class ExistingWorkResolver
         }
     }
 
+    /**
+     * The refusals that need no GitHub call: a workspace without a repository, and a branch Yak must not use.
+     *
+     * @throws ValidationException
+     */
+    public function precheck(string $repo, ?int $pullRequestNumber, ?string $branch): void
+    {
+        if ($pullRequestNumber === null && $branch === null) {
+            return;
+        }
+
+        $field = $pullRequestNumber !== null ? 'pull_request' : 'branch';
+        $repository = Repository::query()->where('slug', $repo)->firstOrFail();
+
+        if ($repository->is_workspace) {
+            throw ValidationException::withMessages([$field => 'Pick the repository of the pull request or branch first.']);
+        }
+
+        if ($branch !== null && ($reason = $this->branchProblem($repository, $branch)) !== null) {
+            throw ValidationException::withMessages(['branch' => $reason]);
+        }
+    }
+
     public static function isSafeBranch(string $branch): bool
     {
         return preg_match(self::SAFE_BRANCH_PATTERN, $branch) === 1;

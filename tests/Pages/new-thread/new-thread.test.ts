@@ -72,6 +72,7 @@ test.describe('ready to start', () => {
     });
 
     test('makes the first @ pick the primary repository and adds later picks next to it', async ({ yak, page }) => {
+        yak.answer('GET', '/threads/new/repository-access', { json: { allowed: true, reason: null, state: 'ready' } });
         await yak.open('new-thread/ready');
 
         await description(page).fill('Move @sit');
@@ -87,6 +88,7 @@ test.describe('ready to start', () => {
     });
 
     test('removes an extra repository from the extras when it becomes the primary one', async ({ yak, page }) => {
+        yak.answer('GET', '/threads/new/repository-access', { json: { allowed: true, reason: null, state: 'ready' } });
         await yak.open('new-thread/ready');
         yak.answer('POST', '/threads', () => {});
         await description(page).fill('Move @sit');

@@ -5,8 +5,9 @@ namespace App\Services\Threads\ExistingWork;
 use App\Channels\GitHub\AppService;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Remote\RemoteAudience;
+use App\Services\Remote\RemoteRead;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
 /**
@@ -25,20 +26,23 @@ class OpenWorkList
 
     private const MY_PULL_REQUESTS = 5;
 
-    private const TIMEOUT_SECONDS = 8;
+    private const MY_PULL_REQUESTS_FRESH_SECONDS = 120;
 
-    private const REMEMBER_DAYS = 30;
+    private const TIMEOUT_SECONDS = 8;
 
     private const PULL_REQUEST_FIELDS = 'number title url state isDraft isCrossRepository headRefName author { login }';
 
     public function __construct(private readonly AppService $github, private readonly ExistingWorkThreads $threads) {}
 
     /**
+     * What GitHub says, without the threads: they depend on who looks, so {@see self::withThreads()} adds them on every
+     * request. Runs in a queued job.
+     *
      * @param  string  $search  part of a branch name; filters the branches on GitHub
      * @param  int|null  $number  a pull request that has to be in the answer when it is open
      * @return array{defaultBranch: string, pullRequests: list<OpenPullRequest>, branches: list<OpenBranch>, hasMore: bool}
      */
-    public function forRepository(User $viewer, Repository $repository, string $search = '', ?int $number = null): array
+    public function fetchForRepository(Repository $repository, string $search = '', ?int $number = null): array
     {
         [$owner, $name] = explode('/', $repository->github_full_name, 2);
 
@@ -74,24 +78,41 @@ class OpenWorkList
             }
         }
 
-        $ownHeads = array_column(array_filter($nodes, fn (array $node): bool => ! $node['isCrossRepository']), 'headRefName');
-        $threads = $this->threads->find($viewer, $repository->slug, array_keys($nodes), [...$branches, ...$ownHeads]);
+        $noThreads = ['pullRequests' => [], 'branches' => []];
 
         return [
             'defaultBranch' => $repository->default_branch,
-            'pullRequests' => array_values(array_map(fn (array $node): array => $this->pullRequest($viewer, $repository->slug, $node, $threads), $nodes)),
-            'branches' => array_map(fn (string $branch): array => ['name' => $branch, 'thread' => $threads['branches'][$branch] ?? null], $branches),
+            'pullRequests' => array_values(array_map(fn (array $node): array => $this->pullRequest(null, $repository->slug, $node, $noThreads), $nodes)),
+            'branches' => array_map(fn (string $branch): array => ['name' => $branch, 'thread' => null], $branches),
             'hasMore' => ($found['pullRequests']['totalCount'] ?? 0) > self::PAGE_SIZE || ($found['refs']['totalCount'] ?? 0) > self::PAGE_SIZE,
         ];
     }
 
     /**
-     * The person's own open pull requests in the repositories Yak knows, the newest first. Empty without a linked
-     * GitHub account. The answer is remembered for {@see self::rememberedMine()}.
+     * The list of {@see self::fetchForRepository()} with the threads that work on each item, as this person sees them.
+     *
+     * @param  array{defaultBranch: string, pullRequests: list<OpenPullRequest>, branches: list<OpenBranch>, hasMore: bool}  $list
+     * @return array{defaultBranch: string, pullRequests: list<OpenPullRequest>, branches: list<OpenBranch>, hasMore: bool}
+     */
+    public function withThreads(User $viewer, Repository $repository, array $list): array
+    {
+        $ownHeads = array_column(array_filter($list['pullRequests'], fn (array $pullRequest): bool => ! $pullRequest['isFork']), 'branch');
+        $threads = $this->threads->find($viewer, $repository->slug, array_column($list['pullRequests'], 'number'), [...array_column($list['branches'], 'name'), ...$ownHeads]);
+
+        return [
+            ...$list,
+            'pullRequests' => array_map(fn (array $pullRequest): array => [...$pullRequest, 'isMine' => $pullRequest['author'] !== null && strcasecmp($pullRequest['author'], (string) $viewer->github_login) === 0, 'thread' => $threads['pullRequests'][$pullRequest['number']] ?? ($pullRequest['isFork'] ? null : $threads['branches'][$pullRequest['branch']] ?? null)], $list['pullRequests']),
+            'branches' => array_map(fn (array $branch): array => [...$branch, 'thread' => $threads['branches'][$branch['name']] ?? null], $list['branches']),
+        ];
+    }
+
+    /**
+     * The person's own open pull requests in the repositories Yak knows, the newest first, as GitHub says: without
+     * threads, see {@see self::mineWithThreads()}. Empty without a linked GitHub account. Runs in a queued job.
      *
      * @return list<OpenPullRequest>
      */
-    public function mine(User $viewer): array
+    public function fetchMine(User $viewer): array
     {
         $login = (string) $viewer->github_login;
         $repositories = $this->repositories();
@@ -133,35 +154,43 @@ class OpenWorkList
             }
         }
 
-        Cache::put($this->rememberedKey($viewer), $mine, now()->addDays(self::REMEMBER_DAYS));
-
-        return $this->withThreads($viewer, $mine);
+        return $mine;
     }
 
     /**
-     * What {@see self::mine()} answered last, without asking GitHub: null when there is no answer yet. The threads and
-     * the repositories are always the ones of now, because they decide what the person may see.
+     * The person's open pull requests as {@see RemoteRead} has them: what a queued job read last, with the threads of
+     * now. Nothing here waits on GitHub.
      *
-     * @return list<OpenPullRequest>|null
+     * @return array{state: 'loading'|'ready'|'refreshing'|'unreachable', data: list<OpenPullRequest>|null, updatedAt: ?string, error: ?string}
      */
-    public function rememberedMine(User $viewer): ?array
+    public function readMine(User $viewer, bool $isRetry = false): array
     {
-        $repositories = $this->repositories();
+        $viewerId = $viewer->id;
+        $key = "my-pull-requests:{$viewerId}:" . strtolower((string) $viewer->github_login);
+        $fetch = static fn (): array => app(self::class)->fetchMine(User::query()->findOrFail($viewerId));
+        $audience = RemoteAudience::forUser($viewer, ['myPullRequests']);
+        $fetched = RemoteRead::read($key, self::MY_PULL_REQUESTS_FRESH_SECONDS, $fetch, $audience);
 
-        if (! $this->canHavePullRequests($viewer, $repositories)) {
-            return [];
+        if ($isRetry && $fetched['state'] === 'unreachable') {
+            RemoteRead::retry($key, $fetched);
+            $fetched = RemoteRead::read($key, self::MY_PULL_REQUESTS_FRESH_SECONDS, $fetch, $audience);
         }
 
-        /** @var list<OpenPullRequest>|null $remembered */
-        $remembered = Cache::get($this->rememberedKey($viewer));
+        return [...$fetched, 'data' => $fetched['data'] === null ? null : $this->mineWithThreads($viewer, $fetched['data'])];
+    }
 
-        if ($remembered === null) {
-            return null;
-        }
+    /**
+     * What {@see self::fetchMine()} read, limited to the repositories Yak has now and with the threads of now, because
+     * they decide what the person may see.
+     *
+     * @param  list<OpenPullRequest>  $pullRequests
+     * @return list<OpenPullRequest>
+     */
+    public function mineWithThreads(User $viewer, array $pullRequests): array
+    {
+        $slugs = $this->repositories()->pluck('slug')->all();
 
-        $slugs = $repositories->pluck('slug')->all();
-
-        return $this->withThreads($viewer, array_values(array_filter($remembered, fn (array $pullRequest): bool => in_array($pullRequest['repo'], $slugs, true))));
+        return $this->attachThreads($viewer, array_values(array_filter($pullRequests, fn (array $pullRequest): bool => in_array($pullRequest['repo'], $slugs, true))));
     }
 
     /**
@@ -182,16 +211,11 @@ class OpenWorkList
         return preg_match('/^[A-Za-z0-9-]+$/', (string) $viewer->github_login) === 1 && $repositories->isNotEmpty();
     }
 
-    private function rememberedKey(User $viewer): string
-    {
-        return "my-pull-requests:{$viewer->id}:" . strtolower((string) $viewer->github_login);
-    }
-
     /**
      * @param  list<OpenPullRequest>  $pullRequests  none of them from a fork
      * @return list<OpenPullRequest>
      */
-    private function withThreads(User $viewer, array $pullRequests): array
+    private function attachThreads(User $viewer, array $pullRequests): array
     {
         return array_map(function (array $pullRequest) use ($viewer): array {
             $threads = $this->threads->find($viewer, $pullRequest['repo'], [$pullRequest['number']], [$pullRequest['branch']]);
@@ -205,7 +229,7 @@ class OpenWorkList
      * @param  array{pullRequests: array<int, ExistingThread>, branches: array<string, ExistingThread>}  $threads
      * @return OpenPullRequest
      */
-    private function pullRequest(User $viewer, string $slug, array $node, array $threads): array
+    private function pullRequest(?User $viewer, string $slug, array $node, array $threads): array
     {
         $author = $node['author']['login'] ?? null;
         $checks = $node['commits']['nodes'][0]['commit']['statusCheckRollup']['contexts']['nodes'] ?? [];
@@ -217,7 +241,7 @@ class OpenWorkList
             'url' => (string) $node['url'],
             'branch' => (string) $node['headRefName'],
             'isDraft' => (bool) $node['isDraft'],
-            'isMine' => $author !== null && strcasecmp($author, (string) $viewer->github_login) === 0,
+            'isMine' => $viewer !== null && $author !== null && strcasecmp($author, (string) $viewer->github_login) === 0,
             'isFork' => (bool) $node['isCrossRepository'],
             'author' => $author,
             'failedChecks' => count(array_filter($checks, fn (array $check): bool => in_array($check['conclusion'] ?? $check['state'] ?? null, ['FAILURE', 'ERROR', 'TIMED_OUT', 'STARTUP_FAILURE'], true))),

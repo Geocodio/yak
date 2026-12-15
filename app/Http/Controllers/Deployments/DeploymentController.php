@@ -125,7 +125,7 @@ class DeploymentController extends Controller
      */
     private function appsData(BranchDeployment $deployment, mixed $mintedToken): array
     {
-        $manifest = PreviewManifest::fromArray($deployment->preview_manifest ?? $deployment->repository->settings()->previewManifest());
+        $manifest = PreviewManifest::fromArray($deployment->preview_manifest ?? $deployment->repository->storedSettings()->previewManifest());
         $apps = $manifest->apps;
         usort($apps, fn (PreviewApp $left, PreviewApp $right): int => $right->isDefault <=> $left->isDefault);
 
@@ -178,7 +178,7 @@ class DeploymentController extends Controller
      */
     private function manifestData(BranchDeployment $deployment): array
     {
-        $manifest = $deployment->preview_manifest ?? $deployment->repository->settings()->previewManifest() ?? [];
+        $manifest = $deployment->preview_manifest ?? $deployment->repository->storedSettings()->previewManifest() ?? [];
 
         return [
             'port' => PreviewManifest::fromArray($manifest)->defaultPort(),

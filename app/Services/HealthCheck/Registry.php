@@ -27,6 +27,19 @@ class Registry
         'telemetry' => TelemetryCheck::class,
     ];
 
+    /**
+     * Checks that only look at this process, the database or Redis. They answer inside the request, because a
+     * queued check could not report a dead queue worker. Every other check runs in a queued job.
+     *
+     * @var list<string>
+     */
+    private const INLINE_CHECKS = ['queue-worker', 'redis', 'last-task-completed', 'video-render', 'voiceover', 'claude-accounts', 'webhook-signatures', 'telemetry'];
+
+    public static function runsInRequest(string $id): bool
+    {
+        return in_array($id, self::INLINE_CHECKS, true);
+    }
+
     public function __construct(private readonly ChannelRegistry $channels) {}
 
     /** @return list<HealthCheck> */

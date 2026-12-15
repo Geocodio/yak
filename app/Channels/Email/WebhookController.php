@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\ResearchYakJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SendEmailAcknowledgmentJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\EmailMessage;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
@@ -29,6 +30,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -91,6 +93,64 @@ class WebhookController extends Controller
         // Look the sender up before verifying, so only mail that claims a
         // confirmed address ever reaches the DKIM verifier, and mail from
         // strangers is dropped without telling anyone.
+        $user = User::findBySenderEmail($email->fromEmail);
+
+        if ($user === null) {
+            return $this->dropped('unknown_sender', $email, "{$describe} came from an address that is not a confirmed Yak sender");
+        }
+
+        // The DKIM check, the replies and the intent classification run in the job. The payload goes to disk
+        // because it can carry many megabytes of attachments.
+        $path = 'webhooks/email/' . Str::uuid() . '.json';
+        Storage::disk('local')->put($path, (string) json_encode($request->all()));
+
+        ProcessWebhookJob::dispatch(
+            self::class,
+            'processStored',
+            [],
+            [$path],
+            'email-inbound:' . ($email->messageId ?? $path),
+            ['channel' => 'email', 'event' => 'inbound'],
+            isIdempotent: true,
+        );
+
+        return response()->json(['ok' => true, 'queued' => true]);
+    }
+
+    /** Runs the rest of an inbound email from the payload stored by the request. */
+    public function processStored(Request $request, string $path): JsonResponse
+    {
+        $response = $this->handleStored($path);
+
+        // The file stays while the job can still be retried: an exception above skips this line.
+        Storage::disk('local')->delete($path);
+
+        return $response;
+    }
+
+    /**
+     * Removes the stored payload of a delivery whose job ended without finishing.
+     *
+     * @param  list<mixed>  $arguments
+     */
+    public function discardFailedDelivery(string $method, array $arguments): void
+    {
+        if ($method === 'processStored' && is_string($arguments[0] ?? null)) {
+            Storage::disk('local')->delete($arguments[0]);
+        }
+    }
+
+    private function handleStored(string $path): JsonResponse
+    {
+        $payload = json_decode((string) Storage::disk('local')->get($path), true);
+
+        $email = $this->inputDriver->parsePayload(is_array($payload) ? $payload : []);
+
+        if ($email === null) {
+            return $this->dropped('malformed', null, 'An email arrived without a readable sender');
+        }
+
+        $describe = "An email from {$email->fromEmail} (\"" . Str::limit($email->subject, 80) . '")';
         $user = User::findBySenderEmail($email->fromEmail);
 
         if ($user === null) {

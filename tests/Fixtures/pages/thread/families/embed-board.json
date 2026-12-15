@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 2,
@@ -125,7 +126,7 @@
             "viewerIsOwner": false,
             "command": "yak teleport thread01",
             "link": "yak://teleport/thread01",
-            "hasDevices": true,
+            "hasDevices": false,
             "runningTurn": false,
             "requestedRunningTurn": null,
             "openTeleportState": null,
@@ -398,6 +399,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -688,6 +690,7 @@
         ],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -709,9 +712,10 @@
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -746,7 +750,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "bxjqnq3f",
+                        "childThreadId": "0nn6a4aq",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -769,7 +773,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "zj0ysrnk",
+                        "childThreadId": "mn5m94qk",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -792,7 +796,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "tw5c4x9f",
+                        "childThreadId": "qp617zjh",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",

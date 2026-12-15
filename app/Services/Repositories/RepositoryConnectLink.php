@@ -6,6 +6,8 @@ use App\Http\Controllers\Repositories\GitHubCiDetectController;
 use App\Http\Controllers\Repositories\GitHubRepoSearchController;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Services\Remote\RemoteAudience;
+use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,20 +15,39 @@ use Illuminate\Http\Request;
 /**
  * The link a thread card sends an admin to (`/repos/create?repo=owner/name&thread=<public id>`): which GitHub
  * repository the add-repository form preselects, and where the person lands after saving.
+ *
+ * @phpstan-import-type FetchedData from RemoteRead
  */
 class RepositoryConnectLink
 {
     /**
-     * @return array{repo: array<string, mixed>|null, ciSystem: ?string, thread: ?string}
+     * `lookup` is the linked repository and its CI system, read from GitHub by a queued job (null when the link
+     * names no repository); the form fills itself in when it is ready.
+     *
+     * @return array{lookup: FetchedData|null, thread: ?string}
      */
     public function prefill(Request $request): array
     {
         $fullName = trim((string) $request->query('repo'));
-        $repo = preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', $fullName) === 1 ? app(GitHubRepoSearchController::class)->addable($fullName) : null;
+        $isLinked = preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', $fullName) === 1;
 
         return [
-            'repo' => $repo,
-            'ciSystem' => $repo === null ? null : app(GitHubCiDetectController::class)->detectCiSystem($repo['fullName']),
+            'lookup' => $isLinked ? RemoteRead::read(
+                'github-addable:' . strtolower($fullName),
+                60,
+                static function () use ($fullName): array {
+                    $repo = app(GitHubRepoSearchController::class)->addable($fullName);
+
+                    try {
+                        $ciSystem = $repo === null ? null : app(GitHubCiDetectController::class)->detectCiSystem($repo['fullName']);
+                    } catch (\Throwable) {
+                        $ciSystem = null;
+                    }
+
+                    return ['repo' => $repo, 'ciSystem' => $ciSystem];
+                },
+                RemoteAudience::forUser($request->user() ?? 0, ['prefill']),
+            ) : null,
             'thread' => $request->query('thread') === null ? null : (string) $request->query('thread'),
         ];
     }

@@ -2,13 +2,14 @@
 
 use App\Actions\RecordPullRequestOutcome;
 use App\Enums\ThreadStatus;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\Queue;
 
-beforeEach(fn () => Queue::fake());
+beforeEach(fn () => Queue::fake()->except(ProcessWebhookJob::class));
 
 const API_PR = 'https://github.com/acme/api/pull/7';
 const WEB_PR = 'https://github.com/acme/web/pull/7';

@@ -13,7 +13,6 @@ use App\Models\ApprovalPreview;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\YakTask;
-use App\Services\ReviewApprovalPolicy;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
@@ -269,17 +268,6 @@ final class ApprovalSettingsPageData
         return $keys;
     }
 
-    /**
-     * Holds that block every pull request of the repository, such as a missing
-     * concerns file or branch protection without required checks.
-     *
-     * @return list<string>
-     */
-    public static function repositoryHolds(Repository $repository): array
-    {
-        return app(ReviewApprovalPolicy::class)->repositoryHolds($repository);
-    }
-
     public static function checkRunningCacheKey(int $repositoryId): string
     {
         return "approval-check-running:{$repositoryId}";
@@ -291,27 +279,6 @@ final class ApprovalSettingsPageData
     }
 
     /**
-     * `unknown` when GitHub could not be asked; the open concerns pull request
-     * is null when there is none or the lookup failed.
-     *
-     * @return array{requiredChecks: 'present'|'missing'|'unknown', concernsPullRequest: array{number: int, url: string}|null}
-     */
-    public static function github(Repository $repository): array
-    {
-        $github = app(AppService::class);
-        $installationId = (int) config('yak.channels.github.installation_id');
-
-        try {
-            $requiredChecks = $github->hasRequiredStatusChecks($installationId, $repository->github_full_name, $repository->default_branch) ? 'present' : 'missing';
-        } catch (\Throwable $exception) {
-            report($exception);
-            $requiredChecks = 'unknown';
-        }
-
-        return ['requiredChecks' => $requiredChecks, 'concernsPullRequest' => self::concernsPullRequest($repository)];
-    }
-
-    /**
      * The open pull request that adds the concerns file, null when there is none or the lookup failed.
      *
      * @return array{number: int, url: string}|null
@@ -319,17 +286,28 @@ final class ApprovalSettingsPageData
     public static function concernsPullRequest(Repository $repository): ?array
     {
         try {
-            $pullRequest = app(AppService::class)->findOpenPullRequestForBranch(
-                (int) config('yak.channels.github.installation_id'),
-                $repository->github_full_name,
-                self::CONCERNS_BRANCH,
-            );
-
-            return $pullRequest === null ? null : ['number' => (int) $pullRequest['number'], 'url' => (string) ($pullRequest['html_url'] ?? '')];
+            return self::concernsPullRequestOrFail($repository);
         } catch (\Throwable $exception) {
             report($exception);
 
             return null;
         }
+    }
+
+    /**
+     * Like {@see self::concernsPullRequest()}, but a GitHub failure throws, so a queued read can tell "no pull
+     * request" from "could not look".
+     *
+     * @return array{number: int, url: string}|null
+     */
+    public static function concernsPullRequestOrFail(Repository $repository): ?array
+    {
+        $pullRequest = app(AppService::class)->findOpenPullRequestForBranch(
+            (int) config('yak.channels.github.installation_id'),
+            $repository->github_full_name,
+            self::CONCERNS_BRANCH,
+        );
+
+        return $pullRequest === null ? null : ['number' => (int) $pullRequest['number'], 'url' => (string) ($pullRequest['html_url'] ?? '')];
     }
 }

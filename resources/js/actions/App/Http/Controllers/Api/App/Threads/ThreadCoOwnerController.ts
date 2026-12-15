@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::candidates
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:66
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:69
 * @route '/api/app/v1/threads/{thread}/co-owner/candidates'
 */
 export const candidates = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ candidates.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::candidates
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:66
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:69
 * @route '/api/app/v1/threads/{thread}/co-owner/candidates'
 */
 candidates.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ candidates.url = (args: { thread: string | { public_id: string } } | [thread: st
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::candidates
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:66
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:69
 * @route '/api/app/v1/threads/{thread}/co-owner/candidates'
 */
 candidates.get = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -59,7 +59,7 @@ candidates.get = (args: { thread: string | { public_id: string } } | [thread: st
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::candidates
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:66
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:69
 * @route '/api/app/v1/threads/{thread}/co-owner/candidates'
 */
 candidates.head = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -69,7 +69,7 @@ candidates.head = (args: { thread: string | { public_id: string } } | [thread: s
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::approve
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:26
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:29
 * @route '/api/app/v1/threads/{thread}/co-owner/approve'
 */
 export const approve = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -84,7 +84,7 @@ approve.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::approve
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:26
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:29
 * @route '/api/app/v1/threads/{thread}/co-owner/approve'
 */
 approve.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -117,7 +117,7 @@ approve.url = (args: { thread: string | { public_id: string } } | [thread: strin
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::approve
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:26
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:29
 * @route '/api/app/v1/threads/{thread}/co-owner/approve'
 */
 approve.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -127,7 +127,7 @@ approve.post = (args: { thread: string | { public_id: string } } | [thread: stri
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::requestChanges
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:31
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:34
 * @route '/api/app/v1/threads/{thread}/co-owner/request-changes'
 */
 export const requestChanges = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -142,7 +142,7 @@ requestChanges.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::requestChanges
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:31
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:34
 * @route '/api/app/v1/threads/{thread}/co-owner/request-changes'
 */
 requestChanges.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -175,7 +175,7 @@ requestChanges.url = (args: { thread: string | { public_id: string } } | [thread
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::requestChanges
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:31
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:34
 * @route '/api/app/v1/threads/{thread}/co-owner/request-changes'
 */
 requestChanges.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -185,7 +185,7 @@ requestChanges.post = (args: { thread: string | { public_id: string } } | [threa
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::reject
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:36
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:39
 * @route '/api/app/v1/threads/{thread}/co-owner/reject'
 */
 export const reject = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -200,7 +200,7 @@ reject.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::reject
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:36
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:39
 * @route '/api/app/v1/threads/{thread}/co-owner/reject'
 */
 reject.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -233,7 +233,7 @@ reject.url = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::reject
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:36
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:39
 * @route '/api/app/v1/threads/{thread}/co-owner/reject'
 */
 reject.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -243,7 +243,7 @@ reject.post = (args: { thread: string | { public_id: string } } | [thread: strin
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::withdraw
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:41
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:44
 * @route '/api/app/v1/threads/{thread}/co-owner/withdraw'
 */
 export const withdraw = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -258,7 +258,7 @@ withdraw.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::withdraw
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:41
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:44
 * @route '/api/app/v1/threads/{thread}/co-owner/withdraw'
 */
 withdraw.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -291,7 +291,7 @@ withdraw.url = (args: { thread: string | { public_id: string } } | [thread: stri
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::withdraw
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:41
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:44
 * @route '/api/app/v1/threads/{thread}/co-owner/withdraw'
 */
 withdraw.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -301,7 +301,7 @@ withdraw.post = (args: { thread: string | { public_id: string } } | [thread: str
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::checkAccess
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:46
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:49
 * @route '/api/app/v1/threads/{thread}/co-owner/check-access'
 */
 export const checkAccess = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -316,7 +316,7 @@ checkAccess.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::checkAccess
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:46
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:49
 * @route '/api/app/v1/threads/{thread}/co-owner/check-access'
 */
 checkAccess.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -349,7 +349,7 @@ checkAccess.url = (args: { thread: string | { public_id: string } } | [thread: s
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::checkAccess
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:46
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:49
 * @route '/api/app/v1/threads/{thread}/co-owner/check-access'
 */
 checkAccess.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -359,7 +359,7 @@ checkAccess.post = (args: { thread: string | { public_id: string } } | [thread: 
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::tag
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:56
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:59
 * @route '/api/app/v1/threads/{thread}/co-owner/tag'
 */
 export const tag = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -374,7 +374,7 @@ tag.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::tag
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:56
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:59
 * @route '/api/app/v1/threads/{thread}/co-owner/tag'
 */
 tag.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -407,7 +407,7 @@ tag.url = (args: { thread: string | { public_id: string } } | [thread: string | 
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::tag
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:56
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:59
 * @route '/api/app/v1/threads/{thread}/co-owner/tag'
 */
 tag.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -417,7 +417,7 @@ tag.post = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::decline
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:61
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:64
 * @route '/api/app/v1/threads/{thread}/co-owner/decline'
 */
 export const decline = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -432,7 +432,7 @@ decline.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::decline
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:61
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:64
 * @route '/api/app/v1/threads/{thread}/co-owner/decline'
 */
 decline.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -465,7 +465,7 @@ decline.url = (args: { thread: string | { public_id: string } } | [thread: strin
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadCoOwnerController::decline
-* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:61
+* @see app/Http/Controllers/Api/App/Threads/ThreadCoOwnerController.php:64
 * @route '/api/app/v1/threads/{thread}/co-owner/decline'
 */
 decline.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

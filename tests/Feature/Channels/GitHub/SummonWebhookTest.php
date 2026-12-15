@@ -3,6 +3,7 @@
 use App\Enums\TaskMode;
 use App\Jobs\HandlePullRequestSummonJob;
 use App\Jobs\TriageReviewJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
@@ -31,7 +32,7 @@ beforeEach(function () {
 
     (new ChannelServiceProvider(app()))->boot();
 
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.github.com/*' => Http::response([], 200)]);
 });
 
@@ -95,7 +96,7 @@ function postSummonIssueComment(string $body): TestResponse
 it('sends a review on a PR with no Yak task to the summon job', function () {
     $response = postSummonReview();
 
-    $response->assertOk()->assertJsonPath('summon', true);
+    $response->assertOk()->assertWebhookJsonPath('summon', true);
     Bus::assertDispatched(HandlePullRequestSummonJob::class, fn ($job): bool => $job->reviewId === 500
         && $job->prNumber === 9
         && $job->summonerLogin === 'michael');
@@ -130,7 +131,7 @@ it('sends a prefixed top-level comment on a human PR to the summon job', functio
 });
 
 it('ignores an unprefixed top-level comment on a human PR', function () {
-    postSummonIssueComment('looks good')->assertOk()->assertJsonPath('skipped', 'no yak prefix');
+    postSummonIssueComment('looks good')->assertOk()->assertWebhookJsonPath('skipped', 'no yak prefix');
 
     Bus::assertNotDispatched(HandlePullRequestSummonJob::class);
 });

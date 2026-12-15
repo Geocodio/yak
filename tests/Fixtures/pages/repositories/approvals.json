@@ -2,6 +2,7 @@
     "component": "Repositories/Approvals",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -52,7 +53,7 @@
             "brokenAccount": null,
             "hasDevice": false,
             "latestDeviceName": null,
-            "needsYakAccount": false,
+            "needsYakAccount": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -137,6 +138,7 @@
             "maxFileBytes": 10485760
         },
         "header": {
+            "id": 2,
             "slug": "acme/site",
             "name": "Site",
             "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
@@ -194,6 +196,37 @@
                 }
             ]
         },
+        "yakConfig": {
+            "state": "ready",
+            "data": {
+                "state": "read",
+                "setupStatus": "ready",
+                "setupRunUrl": null,
+                "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "commitUrl": "https://github.com/acme/quibusdam-itaque-ut/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "readAt": "2026-03-02T09:30:00+00:00",
+                "readError": null,
+                "directoryUrl": "https://github.com/acme/quibusdam-itaque-ut/tree/main/.yak",
+                "configPullRequest": null,
+                "files": [],
+                "values": {
+                    "description": null,
+                    "agentInstructions": null,
+                    "publicSiteUrl": null,
+                    "ciSystem": null,
+                    "prReviewEnabled": null,
+                    "pathExcludes": null,
+                    "reviewPolicy": null,
+                    "reviewApproval": null,
+                    "previewManifest": null,
+                    "previewScript": false,
+                    "hasConcernsFile": false
+                }
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
+        "actionRuns": [],
         "repository": {
             "slug": "acme/site",
             "name": "Site",
@@ -231,44 +264,38 @@
             "pending": 0,
             "rows": []
         },
-        "yakConfig": {
-            "state": "read",
-            "setupStatus": "ready",
-            "setupRunUrl": null,
-            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "commitUrl": "https://github.com/acme/quibusdam-itaque-ut/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "readAt": "2026-03-02T09:30:00+00:00",
-            "readError": null,
-            "directoryUrl": "https://github.com/acme/quibusdam-itaque-ut/tree/main/.yak",
-            "configPullRequest": null,
-            "files": [],
-            "values": {
-                "description": null,
-                "agentInstructions": null,
-                "publicSiteUrl": null,
-                "ciSystem": null,
-                "prReviewEnabled": null,
-                "pathExcludes": null,
-                "reviewPolicy": null,
-                "reviewApproval": null,
-                "previewManifest": null,
-                "previewScript": false,
-                "hasConcernsFile": false
-            }
+        "requiredChecks": {
+            "state": "ready",
+            "data": {
+                "present": false,
+                "names": []
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
         },
-        "repositoryHolds": [
-            "No concerns file (.yak/risk-profile.yml) on the default branch.",
-            "Branch protection on main has no required status checks."
-        ],
-        "github": {
-            "requiredChecks": "missing",
-            "concernsPullRequest": null
+        "repositoryHolds": {
+            "state": "ready",
+            "data": [
+                "No concerns file (.yak/risk-profile.yml) on the default branch.",
+                "Branch protection on main has no required status checks."
+            ],
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
+        "concernsPullRequest": {
+            "state": "ready",
+            "data": {
+                "pullRequest": null
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
         }
     },
     "url": "/repos/acme/site/approvals",
-    "version": "8c092706725a15ff6cd4df611bc9b103",
+    "version": "c194c8ad462afc414f30f945b8e8fbc8",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

@@ -2,13 +2,17 @@
 
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskMode;
+use App\Jobs\RefreshRemoteReadJob;
+use App\Jobs\Repositories\RefreshRepositoryVisibilityJob;
+use App\Jobs\Repositories\ReviewOpenPullRequestsJob;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteRead;
 use App\Support\Docs;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -20,7 +24,7 @@ beforeEach(function () {
     $this->actingAs($this->user);
 
     // Prevent external API calls during tests.
-    Cache::put('github-installation-repos', [], 300);
+    RemoteRead::put('github-installation-repos:12345', [], 300);
     Cache::put('sentry-projects', [], 300);
 });
 
@@ -384,7 +388,7 @@ test('delete allowed with zero tasks', function () {
 test('github search returns the json shape and hides already-added repos', function () {
     config(['yak.channels.github.installation_id' => 12345]);
     Repository::factory()->create(['slug' => 'acme/already-added']);
-    Cache::put('github-installation-repos', [
+    RemoteRead::put('github-installation-repos:12345', [
         [
             'full_name' => 'acme/already-added',
             'name' => 'already-added',
@@ -403,7 +407,7 @@ test('github search returns the json shape and hides already-added repos', funct
             'private' => false,
             'language' => 'PHP',
         ],
-    ], 300);
+    ]);
 
     $response = $this->getJson(route('repos.github-search'))
         ->assertOk()
@@ -424,7 +428,7 @@ test('github search reports an unconfigured installation instead of an empty lis
 
 test('github search reports an unreachable GitHub instead of an empty list', function () {
     config(['yak.channels.github.installation_id' => 12345]);
-    Cache::forget('github-installation-repos');
+    RemoteRead::forget('github-installation-repos:12345');
 
     $this->mock(AppService::class)
         ->shouldReceive('listInstallationRepositories')
@@ -432,6 +436,8 @@ test('github search reports an unreachable GitHub instead of an empty list', fun
 
     // An outage must not look identical to "nothing matched" -- that sends
     // people looking for a repository they think was never added.
+    $this->getJson(route('repos.github-search'))->assertOk()->assertJsonPath('state', 'loading');
+    Queue::pushed(RefreshRemoteReadJob::class)->first()->handle();
     $this->getJson(route('repos.github-search'))
         ->assertOk()
         ->assertJsonPath('repos', [])
@@ -440,14 +446,14 @@ test('github search reports an unreachable GitHub instead of an empty list', fun
 
 test('github search returns a null error when it succeeds', function () {
     config(['yak.channels.github.installation_id' => 12345]);
-    Cache::put('github-installation-repos', [
+    RemoteRead::put('github-installation-repos:12345', [
         [
             'full_name' => 'acme/website',
             'name' => 'website',
             'default_branch' => 'main',
             'clone_url' => 'https://github.com/acme/website.git',
         ],
-    ], 300);
+    ]);
 
     $this->getJson(route('repos.github-search'))
         ->assertOk()
@@ -456,7 +462,7 @@ test('github search returns a null error when it succeeds', function () {
 
 test('github search filters results by query', function () {
     config(['yak.channels.github.installation_id' => 12345]);
-    Cache::put('github-installation-repos', [
+    RemoteRead::put('github-installation-repos:12345', [
         [
             'full_name' => 'acme/website',
             'name' => 'website',
@@ -471,7 +477,7 @@ test('github search filters results by query', function () {
             'clone_url' => 'https://github.com/acme/api-server.git',
             'pushed_at' => null,
         ],
-    ], 300);
+    ]);
 
     $response = $this->getJson(route('repos.github-search', ['q' => 'web']))->assertOk();
 
@@ -487,7 +493,7 @@ test('a repo already tracked under an old slug is not offered again after a gith
         'github_full_name' => 'acme/infrastructure',
     ]);
 
-    Cache::put('github-installation-repos', [
+    RemoteRead::put('github-installation-repos:12345', [
         [
             'id' => 555,
             'full_name' => 'acme/infrastructure',
@@ -497,7 +503,7 @@ test('a repo already tracked under an old slug is not offered again after a gith
             'clone_url' => 'https://github.com/acme/infrastructure.git',
             'pushed_at' => '2026-04-10T12:00:00Z',
         ],
-    ], 300);
+    ]);
 
     $response = $this->getJson(route('repos.github-search'))->assertOk();
 
@@ -511,9 +517,12 @@ test('github detect returns the detected ci system', function () {
     $github->shouldReceive('detectCiSystem')->with(12345, 'acme/api')->andReturn('drone');
     app()->instance(AppService::class, $github);
 
+    $this->getJson(route('repos.github-detect', ['full_name' => 'acme/api']))->assertJson(['state' => 'loading']);
+    Queue::pushed(RefreshRemoteReadJob::class)->each(fn (RefreshRemoteReadJob $job) => $job->handle());
+
     $this->getJson(route('repos.github-detect', ['full_name' => 'acme/api']))
         ->assertOk()
-        ->assertJson(['ciSystem' => 'drone']);
+        ->assertJson(['ciSystem' => 'drone', 'state' => 'ready']);
 });
 
 test('github detect returns none when github actions workflows are found', function () {
@@ -523,9 +532,34 @@ test('github detect returns none when github actions workflows are found', funct
     $github->shouldReceive('detectCiSystem')->with(12345, 'acme/api')->andReturn('github_actions');
     app()->instance(AppService::class, $github);
 
+    $this->getJson(route('repos.github-detect', ['full_name' => 'acme/api']))->assertJson(['state' => 'loading']);
+    Queue::pushed(RefreshRemoteReadJob::class)->each(fn (RefreshRemoteReadJob $job) => $job->handle());
+
     $this->getJson(route('repos.github-detect', ['full_name' => 'acme/api']))
         ->assertOk()
-        ->assertJson(['ciSystem' => 'github_actions']);
+        ->assertJson(['ciSystem' => 'github_actions', 'state' => 'ready']);
+});
+
+test('github detect answers at once and queues the detection without calling GitHub', function () {
+    config(['yak.channels.github.installation_id' => 12345]);
+    Queue::fake();
+    Http::preventStrayRequests();
+
+    $this->getJson(route('repos.github-detect', ['full_name' => 'acme/api']))
+        ->assertOk()
+        ->assertExactJson(['ciSystem' => 'none', 'state' => 'loading']);
+
+    Queue::assertPushed(RefreshRemoteReadJob::class, fn (RefreshRemoteReadJob $job): bool => $job->key === 'github-ci-detect:acme/api');
+    Http::assertNothingSent();
+});
+
+test('github detect refuses a name that is not owner/name', function () {
+    config(['yak.channels.github.installation_id' => 12345]);
+    Queue::fake();
+
+    $this->getJson(route('repos.github-detect', ['full_name' => '../etc']))->assertExactJson(['ciSystem' => 'none', 'state' => 'ready']);
+
+    Queue::assertNothingPushed();
 });
 
 test('github detect returns none without an installation configured', function () {
@@ -630,28 +664,6 @@ test('the settings page exposes the preview repair switch', function () {
 
     $this->get(route('repos.settings.show', ['repository' => $repo, 'section' => 'previews']))
         ->assertInertia(fn (Assert $page) => $page->where('repository.previewRepairEnabled', false));
-});
-
-test('enabling pr review with apply_to_open_prs enqueues review tasks', function () {
-    config(['yak.channels.github.installation_id' => 12345]);
-    config(['yak.channels.github.app_bot_login' => 'yak-bot[bot]']);
-
-    Bus::fake();
-    $repo = Repository::factory()->create(['pr_review_enabled' => false, 'slug' => 'acme/api']);
-
-    $github = mock(AppService::class);
-    $github->shouldReceive('appBotLogin')->andReturn('yak-bot[bot]');
-    $github->shouldReceive('listOpenPullRequests')->andReturn([
-        ['number' => 1, 'html_url' => 'u1', 'title' => '', 'body' => '', 'draft' => false, 'user' => ['login' => 'maria', 'id' => TEST_GITHUB_PERSON_ID], 'head' => ['ref' => 'h', 'sha' => 's1', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b1']],
-    ]);
-    app()->instance(AppService::class, $github);
-
-    $this->patch(route('repos.update', $repo), array_merge(baseRepoPayload($repo), [
-        'pr_review_enabled' => true,
-        'apply_to_open_prs' => true,
-    ]))->assertRedirect();
-
-    expect(YakTask::where('mode', TaskMode::Review)->count())->toBe(1);
 });
 
 test('setup history is limited to the 10 most recent setup tasks', function () {
@@ -802,4 +814,26 @@ test('edit exposes the default responsible user and the user options', function 
     $this->get(route('repos.edit', $repo))->assertInertia(fn (Assert $page) => $page
         ->where('repository.defaultResponsibleUserId', $owner->id)
         ->where('options.users', fn ($users) => collect($users)->contains(fn ($user) => $user['value'] === (string) $owner->id && $user['label'] === 'Repo Owner')));
+});
+
+test('saving a repository queues the visibility lookup and calls nothing in the request', function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+    $repo = Repository::factory()->create();
+
+    $this->patch(route('repos.update', $repo), array_merge(baseRepoPayload($repo), ['description' => 'New words']))->assertRedirect();
+
+    Queue::assertPushed(RefreshRepositoryVisibilityJob::class, fn (RefreshRepositoryVisibilityJob $job): bool => $job->repositoryId === $repo->id);
+    Http::assertNothingSent();
+});
+
+test('enabling pr review with apply_to_open_prs queues the review of open pull requests instead of listing them', function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+    $repo = Repository::factory()->create(['pr_review_enabled' => false]);
+
+    $this->patch(route('repos.update', $repo), array_merge(baseRepoPayload($repo), ['pr_review_enabled' => true, 'apply_to_open_prs' => true]))->assertRedirect();
+
+    Queue::assertPushed(ReviewOpenPullRequestsJob::class, 1);
+    Http::assertNothingSent();
 });

@@ -10,7 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Reads a thread's GitHub checks again after GitHub reports a workflow job, and tells open thread
+ * Reads a thread's GitHub checks again after GitHub reports a workflow job, stores them for the card, and tells open thread
  * pages to reload when what the CI card shows changed. One pending job per thread absorbs the burst
  * of job events a push starts; an event that arrives once it runs queues the next read.
  */
@@ -41,9 +41,7 @@ class SyncThreadCiChecksJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        ThreadCiChecks::forgetBranch($thread);
-
-        if (ThreadCiChecks::rememberFingerprint($thread)) {
+        if (ThreadCiChecks::sync($thread)) {
             ThreadShowChanged::publish($thread->id);
         }
     }

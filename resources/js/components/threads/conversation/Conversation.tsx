@@ -1,4 +1,4 @@
-import { router, usePoll } from '@inertiajs/react';
+import { router, usePage, usePoll } from '@inertiajs/react';
 import { ArrowDown } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MediaLightbox } from '@/components/tasks/MediaLightbox';
@@ -28,6 +28,7 @@ import { threadSetup, WAKING_ROW_DELAY_MS, waitingView } from './threadStart';
 import { ThreadSetupBand } from './ThreadSetupBand';
 import { ConnectionStrip } from './ConnectionStrip';
 import { LocalTurnsFold } from './LocalTurnsFold';
+import { SendProgress } from './SendProgress';
 import { UnsentMessage } from './UnsentMessage';
 import { useStickToBottom } from './useStickToBottom';
 import { ask as askRepositoryAccess, check as checkRepositoryAccess } from '@/routes/threads/repository-access';
@@ -169,7 +170,10 @@ const waitingRowText: Record<WaitingRowView['kind'], { label: string; testId: st
 /**
  * Keeps the waiting row mounted while it collapses (280 ms, none under reduced motion), then unmounts it.
  */
-function CollapsingWaitingRow({ waiting }: { waiting: WaitingRowView | null }) {
+function CollapsingWaitingRow({ waiting: waitingRow }: { waiting: WaitingRowView | null }) {
+    // A message Yak could not prepare shows "Not sent to Yak" with Retry; a waiting row beside it would contradict that.
+    const isSendFailed = usePage<{ sendRun?: { status: string } | null }>().props.sendRun?.status === 'failed';
+    const waiting = isSendFailed ? null : waitingRow;
     const [shown, setShown] = useState(waiting);
     const lastWaiting = useRef(waiting);
 
@@ -568,6 +572,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                         onDiscard={embed === null ? undefined : () => embed.post({ type: 'unsentAction', key: message.key, action: 'discard' })}
                     />
                 ))}
+                <SendProgress threadId={threadId} onEdit={onEditUnsent} />
                 {trailingBoard.length > 0 && board?.card}
                 {trailingReport.filter(({ report }) => report === researchReport).map(({ report }) => renderReport(report))}
                 {trailingWalkthroughs.map(renderWalkthrough)}

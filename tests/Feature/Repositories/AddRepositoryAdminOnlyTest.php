@@ -1,10 +1,12 @@
 <?php
 
 use App\Http\Controllers\Repositories\GitHubRepoSearchController;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     $this->admin = User::factory()->create(['is_admin' => true]);
@@ -44,10 +46,16 @@ it('preselects the GitHub repository named in the link and carries the thread al
         ...installationFakes(['contents' => 'read'], ['acme/docs'], withTokens: true),
     ]);
 
-    $this->actingAs($this->admin)->get('/repos/create?repo=acme/docs&thread=abc123')->assertInertia(fn ($page) => $page
-        ->where('prefill.repo.fullName', 'acme/docs')
-        ->where('prefill.repo.defaultBranch', 'main')
-        ->where('prefill.thread', 'abc123'));
+    Queue::fake();
+    $url = '/repos/create?repo=acme/docs&thread=abc123';
+
+    $this->actingAs($this->admin)->get($url)->assertInertia(fn ($page) => $page->where('prefill.lookup.state', 'loading')->where('prefill.thread', 'abc123'));
+    Queue::pushed(RefreshRemoteReadJob::class)->each(fn (RefreshRemoteReadJob $job) => $job->handle());
+
+    $this->actingAs($this->admin)->get($url)->assertInertia(fn ($page) => $page
+        ->where('prefill.lookup.state', 'ready')
+        ->where('prefill.lookup.data.repo.fullName', 'acme/docs')
+        ->where('prefill.lookup.data.repo.defaultBranch', 'main'));
 });
 
 it('returns to the thread the link came from after saving, and to the settings without one', function () {

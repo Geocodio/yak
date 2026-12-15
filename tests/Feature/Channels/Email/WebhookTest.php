@@ -4,6 +4,7 @@ use App\Enums\ThreadSource;
 use App\Jobs\ResearchYakJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SendEmailAcknowledgmentJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Mail\TaskStartedMail;
 use App\Models\EmailMessage;
 use App\Models\Observation;
@@ -16,6 +17,7 @@ use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -33,7 +35,7 @@ beforeEach(function (): void {
     enableEmailChannelRoutes();
 
     Mail::fake();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Storage::fake('artifacts');
     Process::fake(['*' => Process::result('["cc", "from", "subject", "to"]')]);
 
@@ -59,7 +61,7 @@ function postEmail(array $overrides = [], array $headers = [], string $password 
 
 function expectDropped(TestResponse $response, string $reason): void
 {
-    $response->assertOk()->assertJson(['ok' => true, 'skipped' => $reason]);
+    $response->assertOk()->assertWebhookJson(['ok' => true, 'skipped' => $reason]);
     expect(YakTask::query()->count())->toBe(0);
     Mail::assertNotSent(TaskStartedMail::class);
     Mail::assertNotQueued(TaskStartedMail::class);
@@ -74,7 +76,7 @@ it('rejects a wrong webhook password with 403', function () {
 });
 
 it('verifies DKIM on the raw message', function () {
-    postEmail()->assertCreated();
+    postEmail()->assertOk();
 
     Process::assertRan(fn (PendingProcess $process) => $process->command === ['python3', app_path('Channels/Email/dkim_verify.py'), 'example.com']
         && str_contains((string) $process->input, 'From: Alex Morgan <amorgan@example.com>'));
@@ -106,7 +108,7 @@ it('accepts unsigned mail when the DKIM check is turned off', function () {
     config()->set('yak.channels.email.require_dkim', false);
     Process::fake();
 
-    postEmail(['RawEmail' => ''])->assertCreated();
+    postEmail(['RawEmail' => ''])->assertOk();
     Process::assertNothingRan();
 });
 
@@ -121,18 +123,18 @@ it('drops auto-submitted and bulk mail', function (array $headers) {
 })->with([[['Auto-Submitted' => 'auto-replied']], [['Precedence' => 'bulk']]]);
 
 it('drops a repeat Message-ID', function () {
-    postEmail()->assertCreated();
+    postEmail()->assertOk();
     $second = postEmail();
 
-    $second->assertOk()->assertJson(['skipped' => 'duplicate']);
+    $second->assertOk()->assertWebhookJson(['skipped' => 'duplicate']);
     expect(YakTask::query()->count())->toBe(1);
 });
 
 it('drops a reply in a thread that already created a task', function () {
-    postEmail()->assertCreated();
+    postEmail()->assertOk();
 
     postEmail(headers: ['Message-ID' => '<reply-1@example.com>', 'References' => '<forward-1@example.com>'])
-        ->assertOk()->assertJson(['skipped' => 'thread_follow_up']);
+        ->assertOk()->assertWebhookJson(['skipped' => 'thread_follow_up']);
 
     expect(YakTask::query()->count())->toBe(1);
 });
@@ -148,10 +150,10 @@ it('drops the 31st task in an hour for one user', function () {
     $differentMail = fn (int $number): array => ['TextBody' => str_replace('Errors 1,718,278', "Errors {$number}", forwardedEmailBody('gmail'))];
 
     foreach (range(1, 30) as $number) {
-        postEmail($differentMail($number), ['Message-ID' => "<forward-{$number}@example.com>"])->assertCreated();
+        postEmail($differentMail($number), ['Message-ID' => "<forward-{$number}@example.com>"])->assertOk();
     }
 
-    postEmail($differentMail(31), ['Message-ID' => '<forward-31@example.com>'])->assertOk()->assertJson(['skipped' => 'rate_limited']);
+    postEmail($differentMail(31), ['Message-ID' => '<forward-31@example.com>'])->assertOk()->assertWebhookJson(['skipped' => 'rate_limited']);
     expect(YakTask::query()->count())->toBe(30);
 });
 
@@ -159,16 +161,16 @@ it('counts every task a multi-repo forward creates against the hourly limit', fu
     Repository::factory()->create(['slug' => 'acme-website', 'is_active' => true]);
 
     foreach (range(1, 15) as $number) {
-        postEmail(['TextBody' => str_replace('Errors 1,718,278', "Errors {$number}", forwardedEmailBody('gmail', 'Check acme and acme-website'))], ['Message-ID' => "<multi-{$number}@example.com>"])->assertCreated();
+        postEmail(['TextBody' => str_replace('Errors 1,718,278', "Errors {$number}", forwardedEmailBody('gmail', 'Check acme and acme-website'))], ['Message-ID' => "<multi-{$number}@example.com>"])->assertOk();
     }
 
-    postEmail(['TextBody' => str_replace('Errors 1,718,278', 'Errors 99', forwardedEmailBody('gmail'))], ['Message-ID' => '<one-more@example.com>'])->assertOk()->assertJson(['skipped' => 'rate_limited']);
+    postEmail(['TextBody' => str_replace('Errors 1,718,278', 'Errors 99', forwardedEmailBody('gmail'))], ['Message-ID' => '<one-more@example.com>'])->assertOk()->assertWebhookJson(['skipped' => 'rate_limited']);
     expect(YakTask::query()->count())->toBe(30);
 });
 
 it('answers 200 for malformed payloads', function (array $payload) {
     test()->withBasicAuth('yak', 'secret')->postJson('/webhooks/email', $payload)
-        ->assertOk()->assertJson(['skipped' => 'malformed']);
+        ->assertOk()->assertWebhookJson(['skipped' => 'malformed']);
 })->with([
     'empty' => [[]],
     'sender not an object' => [['FromFull' => 'x']],
@@ -177,7 +179,7 @@ it('answers 200 for malformed payloads', function (array $payload) {
 it('answers 200 when optional fields are malformed', function () {
     test()->withBasicAuth('yak', 'secret')
         ->postJson('/webhooks/email', ['FromFull' => ['Email' => 'amorgan@example.com'], 'Headers' => 'nope', 'Attachments' => 'nope'])
-        ->assertOk()->assertJson(['skipped' => 'wrong_recipient']);
+        ->assertOk()->assertWebhookJson(['skipped' => 'wrong_recipient']);
 });
 
 it('records a declined observation for each drop', function () {
@@ -187,13 +189,12 @@ it('records a declined observation for each drop', function () {
 });
 
 it('creates a task attributed to the sender with email context', function () {
-    $response = postEmail()->assertCreated();
+    $response = postEmail()->assertOk();
 
     $task = YakTask::query()->sole();
     $context = json_decode((string) $task->context, true);
 
-    expect($response->json('task_ids'))->toBe([$task->id])
-        ->and($task->source)->toBe('email')
+    expect($task->source)->toBe('email')
         ->and($task->repo)->toBe('acme')
         ->and($task->external_id)->toBe('EMAIL-' . now()->format('Ymd') . '-1')
         ->and($task->started_by_user_id)->toBe($this->user->id)
@@ -215,14 +216,14 @@ it('creates a task attributed to the sender with email context', function () {
 });
 
 it('dispatches the research job when the note asks for research', function () {
-    postEmail(['TextBody' => forwardedEmailBody('gmail', 'research: why are errors so high?')])->assertCreated();
+    postEmail(['TextBody' => forwardedEmailBody('gmail', 'research: why are errors so high?')])->assertOk();
 
     expect(YakTask::query()->sole()->mode->value)->toBe('research');
     Queue::assertPushed(ResearchYakJob::class);
 });
 
 it('dispatches the fix job otherwise', function () {
-    postEmail(['TextBody' => forwardedEmailBody('gmail', 'in acme: fix the error flood')])->assertCreated();
+    postEmail(['TextBody' => forwardedEmailBody('gmail', 'in acme: fix the error flood')])->assertOk();
 
     Queue::assertPushed(RunYakJob::class);
 });
@@ -235,7 +236,7 @@ it('stores attachments, skips images under 10 KB, and keeps safe unique names', 
         ['Name' => 'usage-chart.png', 'Content' => $big, 'ContentType' => 'image/png'],
         ['Name' => '../../etc/passwd', 'Content' => base64_encode('root:x:0:0'), 'ContentType' => 'text/plain'],
         ['Name' => 'logo.png', 'Content' => base64_encode(str_repeat('l', 2048)), 'ContentType' => 'image/png', 'ContentID' => 'logo'],
-    ]])->assertCreated();
+    ]])->assertOk();
 
     $attachments = TaskAttachment::query()->orderBy('id')->get();
 
@@ -256,7 +257,7 @@ it('skips attachments over the size limit and keeps at most 20', function () {
     $small = ['Name' => 'log.txt', 'Content' => base64_encode('line'), 'ContentType' => 'text/plain'];
     $huge = ['Name' => 'dump.bin', 'Content' => base64_encode(str_repeat('x', 1025)), 'ContentType' => 'application/octet-stream'];
 
-    postEmail(['Attachments' => [$huge, ...array_fill(0, 25, $small)]])->assertCreated();
+    postEmail(['Attachments' => [$huge, ...array_fill(0, 25, $small)]])->assertOk();
 
     expect(TaskAttachment::query()->count())->toBe(20)
         ->and(TaskAttachment::query()->where('original_name', 'dump.bin')->exists())->toBeFalse();
@@ -265,7 +266,7 @@ it('skips attachments over the size limit and keeps at most 20', function () {
 it('creates an awaiting_clarification task when the router is unsure', function () {
     Repository::factory()->create(['slug' => 'acme-website', 'is_active' => true]);
 
-    postEmail(['TextBody' => forwardedEmailBody('gmail', 'Why is this so high?')])->assertCreated();
+    postEmail(['TextBody' => forwardedEmailBody('gmail', 'Why is this so high?')])->assertOk();
 
     $task = YakTask::query()->sole();
     expect($task->repo)->toBe('unknown')
@@ -279,10 +280,10 @@ it('creates an awaiting_clarification task when the router is unsure', function 
 it('creates one task per repo for multi-repo notes', function () {
     Repository::factory()->create(['slug' => 'acme-website', 'is_active' => true]);
 
-    $response = postEmail(['TextBody' => forwardedEmailBody('gmail', 'Check this in acme and acme-website')])->assertCreated();
+    $response = postEmail(['TextBody' => forwardedEmailBody('gmail', 'Check this in acme and acme-website')])->assertOk();
 
     expect(YakTask::query()->pluck('repo')->sort()->values()->all())->toBe(['acme', 'acme-website'])
-        ->and($response->json('task_ids'))->toHaveCount(2)
+        ->and(YakTask::query()->count())->toBe(2)
         ->and(Thread::query()->pluck('source')->unique()->all())->toBe([ThreadSource::Email])
         ->and(Thread::query()->count())->toBe(2);
 });
@@ -299,7 +300,7 @@ it('drops mail that was not addressed to the inbound address', function () {
 });
 
 it('accepts Yak in CC, ignoring case', function () {
-    postEmail(['ToFull' => [['Email' => 'someone@example.com']], 'CcFull' => [['Email' => 'YAK@yak.example.test']], 'OriginalRecipient' => ''])->assertCreated();
+    postEmail(['ToFull' => [['Email' => 'someone@example.com']], 'CcFull' => [['Email' => 'YAK@yak.example.test']], 'OriginalRecipient' => ''])->assertOk();
 });
 
 it('rejects a BCC, because no signed header names Yak', function () {
@@ -307,10 +308,7 @@ it('rejects a BCC, because no signed header names Yak', function () {
 });
 
 it('reports the created task in the shape webhook telemetry reads', function () {
-    $response = postEmail()->assertCreated();
-
-    expect($response->json('handled'))->toBe('task_created')
-        ->and($response->json('task_id'))->toBe(YakTask::query()->sole()->id);
+    postEmail()->assertOk()->assertWebhookJson(['handled' => 'task_created']);
 });
 
 it('does not create a second task when Postmark retries after a failure mid-request', function () {
@@ -323,12 +321,25 @@ it('does not create a second task when Postmark retries after a failure mid-requ
     expect(fn () => postEmail(['Attachments' => [$attachment]]))->toThrow(RuntimeException::class);
 
     Storage::fake('artifacts');
-    postEmail(['Attachments' => [$attachment]])->assertOk()->assertJson(['skipped' => 'duplicate']);
+    postEmail(['Attachments' => [$attachment]])->assertOk()->assertWebhookJson(['skipped' => 'duplicate']);
     expect(YakTask::query()->count())->toBe(1);
 });
 
 it('dispatches the acknowledgment job with every task id', function () {
-    $taskIds = postEmail()->assertCreated()->json('task_ids');
+    postEmail()->assertOk();
+    $taskIds = YakTask::query()->pluck('id')->all();
 
     Queue::assertPushed(SendEmailAcknowledgmentJob::class, fn (SendEmailAcknowledgmentJob $job) => $job->taskIds === $taskIds);
+});
+
+it('answers at once and queues the DKIM check, the replies and the task', function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+    Process::fake();
+
+    postEmail()->assertOk()->assertJson(['queued' => true]);
+
+    Process::assertNothingRan();
+    expect(YakTask::query()->count())->toBe(0);
+    Queue::assertPushed(ProcessWebhookJob::class, fn (ProcessWebhookJob $job): bool => $job->method === 'processStored' && Storage::disk('local')->exists($job->arguments[0]));
 });

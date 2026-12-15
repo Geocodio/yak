@@ -138,6 +138,7 @@ it('runs card actions with drive rights', function (string $name, string $method
     ['threads.restore.retry', 'POST', '/threads/{thread}/restore/retry', []],
     ['threads.seen', 'POST', '/threads/{thread}/seen', []],
     ['threads.ci.rerun', 'POST', '/threads/{thread}/ci/rerun', []],
+    ['threads.ci.refresh', 'POST', '/threads/{thread}/ci/refresh', []],
     ['threads.pull-requests.show', 'GET', '/threads/{thread}/pull-requests', []],
 ]);
 

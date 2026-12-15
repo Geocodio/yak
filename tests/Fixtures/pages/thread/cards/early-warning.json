@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -229,12 +230,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +237,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -524,6 +525,7 @@
             "canRetryRender": false
         },
         "card": "early_warning",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -559,6 +561,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -569,9 +572,10 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -587,8 +591,23 @@
     ],
     "answers": {
         "/threads/thread01/events": {
-            "events": [],
-            "latestSequence": 0,
+            "events": [
+                {
+                    "sequence": 1,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "5e9c5cbf04b6"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
+            "latestSequence": 1,
             "source": "database"
         },
         "/threads/thread01/environment": {
@@ -711,13 +730,18 @@
             "boardStates": null
         },
         "/threads/thread01/co-owner/candidates": {
-            "candidates": [
-                {
-                    "id": 3,
-                    "name": "Sam Lee"
-                }
-            ],
-            "isComplete": true
+            "state": "ready",
+            "data": {
+                "candidates": [
+                    {
+                        "id": 3,
+                        "name": "Sam Lee"
+                    }
+                ],
+                "isComplete": true
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

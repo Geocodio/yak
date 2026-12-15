@@ -1,36 +1,71 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, usePage, useForm } from '@inertiajs/react';
 import { Button, Checkbox, Field, PageHeader, Select, Textarea, TextInput, Toggle } from '@geocodio/console-ui';
 import { Sparkles } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { isWaitingOn } from '@/components/async/asyncState';
+import { useLiveProps } from '@/components/async/useLiveProps';
 import { GitHubRepoPicker, guessSentryProject } from '@/components/repositories/GitHubRepoPicker';
 import { InfoTip } from '@/components/repositories/settings/InfoTip';
 import { SettingRow, SettingsCard } from '@/components/repositories/settings/SettingsCard';
 import { AppLayout } from '@/layouts/AppLayout';
 import repos from '@/routes/repos';
+import type { Fetched } from '@/types/async';
 import type { PageProps } from '@/types/shared';
 import type { GitHubSearchRepo, RepositoryDocsLinks, RepositoryOptions } from '@/types/repositories';
 
-/** A repository named in the link (`?repo=owner/name`) that the GitHub app can see, and the thread the link came from. */
-type Prefill = { repo: GitHubSearchRepo | null; ciSystem: string | null; thread: string | null };
+/** The repository named in the link (`?repo=owner/name`) and its CI system, read in the background, and the thread the link came from. */
+type Prefill = { lookup: Fetched<{ repo: GitHubSearchRepo | null; ciSystem: string | null }> | null; thread: string | null };
 
-type Props = PageProps<{ options: RepositoryOptions; docsLinks: RepositoryDocsLinks; prefill: Prefill }>;
+type Props = PageProps<{ options: RepositoryOptions; docsLinks: RepositoryDocsLinks; sentryProjects: Fetched<{ value: string; label: string }[]>; prefill: Prefill }>;
 
-export default function Create({ options, docsLinks, prefill }: Props) {
-    const linked = prefill.repo;
-    const linkedSentryProject = linked === null ? null : guessSentryProject(linked.name, options.sentryProjects);
+export default function Create({ options, docsLinks, sentryProjects, prefill }: Props) {
+    const userId = usePage<PageProps>().props.auth.user?.id;
+    const isCiTouched = useRef(false);
+    const isPrefilled = useRef(false);
+
+    useLiveProps({
+        channel: userId === undefined ? null : `user.${userId}`,
+        props: ['sentryProjects', 'prefill'],
+        isWaiting: isWaitingOn([sentryProjects, ...(prefill.lookup === null ? [] : [prefill.lookup])]),
+    });
+
     const form = useForm({
-        name: linked?.name ?? '',
-        description: linked?.description ?? '',
-        git_url: linked?.cloneUrl ?? '',
-        default_branch: linked?.defaultBranch ?? 'main',
-        ci_system: prefill.ciSystem ?? 'github_actions',
-        sentry_projects: linkedSentryProject === null ? ([] as string[]) : [linkedSentryProject],
+        name: '',
+        description: '',
+        git_url: '',
+        default_branch: 'main',
+        ci_system: 'github_actions',
+        sentry_projects: [] as string[],
         pr_review_enabled: false,
         apply_to_open_prs: true,
-        selected_github_repo: linked?.fullName ?? '',
-        selected_github_repo_id: linked?.id ?? (null as number | null),
+        selected_github_repo: '',
+        selected_github_repo_id: null as number | null,
         thread: prefill.thread ?? '',
     });
+
+    const linked = prefill.lookup?.data?.repo ?? null;
+    const linkedCiSystem = prefill.lookup?.data?.ciSystem ?? null;
+    const isSentryPending = sentryProjects.state === 'loading';
+
+    // The linked repository fills the form once, as soon as its background read lands.
+    useEffect(() => {
+        if (isPrefilled.current || linked === null || isSentryPending) {
+            return;
+        }
+        isPrefilled.current = true;
+        const guessedSentryProject = guessSentryProject(linked.name, sentryProjects.data ?? []);
+        form.setData((data) => ({
+            ...data,
+            name: linked.name,
+            description: linked.description ?? '',
+            git_url: linked.cloneUrl,
+            default_branch: linked.defaultBranch,
+            ci_system: isCiTouched.current || linkedCiSystem === null ? data.ci_system : linkedCiSystem,
+            sentry_projects: guessedSentryProject === null ? data.sentry_projects : [guessedSentryProject],
+            selected_github_repo: linked.fullName,
+            selected_github_repo_id: linked.id,
+        }));
+    }, [linked, linkedCiSystem, isSentryPending]);
 
     const onSelectGithubRepo = (repo: GitHubSearchRepo, guessedSentryProject: string | null) => {
         form.setData((data) => ({
@@ -64,10 +99,14 @@ export default function Create({ options, docsLinks, prefill }: Props) {
                     <SettingsCard title="GitHub repository" description="Pick the repository Yak should clone.">
                         <GitHubRepoPicker
                             selected={form.data.selected_github_repo ? { fullName: form.data.selected_github_repo, defaultBranch: form.data.default_branch } : null}
-                            sentryProjects={options.sentryProjects}
+                            sentryProjects={sentryProjects.data ?? []}
                             onSelect={onSelectGithubRepo}
                             onClear={clearGithubRepo}
-                            onCiDetected={(ciSystem) => form.setData('ci_system', ciSystem)}
+                            onCiDetected={(ciSystem) => {
+                                if (!isCiTouched.current) {
+                                    form.setData('ci_system', ciSystem);
+                                }
+                            }}
                         />
                     </SettingsCard>
 
@@ -96,7 +135,10 @@ export default function Create({ options, docsLinks, prefill }: Props) {
                             </Field>
                             <Field label="CI system" error={form.errors.ci_system}>
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <Select className="flex-1" options={options.ciSystems} value={form.data.ci_system} onChange={(v) => form.setData('ci_system', v ?? 'none')} />
+                                    <Select className="flex-1" options={options.ciSystems} value={form.data.ci_system} onChange={(v) => {
+                                        isCiTouched.current = true;
+                                        form.setData('ci_system', v ?? 'none');
+                                    }} />
                                     <InfoTip label="Where Yak reads CI results from after it pushes a branch. Detected from the repo when you pick it." />
                                 </div>
                             </Field>

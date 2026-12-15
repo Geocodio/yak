@@ -2,6 +2,7 @@
     "component": "Repositories/Create",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -353,7 +354,6 @@
                     "label": "Drone"
                 }
             ],
-            "sentryProjects": [],
             "users": [
                 {
                     "value": "1",
@@ -372,6 +372,12 @@
                 ".vscode/**"
             ]
         },
+        "sentryProjects": {
+            "state": "ready",
+            "data": [],
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
         "docsLinks": {
             "guide": "https://geocodio.github.io/yak/repositories/",
             "config": "https://geocodio.github.io/yak/repo-config/",
@@ -385,15 +391,15 @@
             "previews": "https://geocodio.github.io/yak/previews/"
         },
         "prefill": {
-            "repo": null,
-            "ciSystem": null,
+            "lookup": null,
             "thread": null
         }
     },
     "url": "/repos/create",
-    "version": "a168917509e69d8a2084be447ce1a9aa",
+    "version": "c194c8ad462afc414f30f945b8e8fbc8",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

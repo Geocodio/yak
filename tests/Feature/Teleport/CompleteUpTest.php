@@ -19,6 +19,7 @@ use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
 const COMPLETE_SESSION = 'd3d3d3d3-0000-4000-8000-000000000004';
@@ -140,15 +141,43 @@ it('completes up and moves ownership last', function () {
     expect($response->json('marker.thread_url'))->toBe(route('threads.show', $thread));
 });
 
-it('answers push_not_visible and leaves the owner', function () {
+it('fails the teleport with push_not_visible once GitHub never shows the pushed head, and leaves the owner', function () {
+    config()->set('yak.teleport.push_check_attempts', 1);
     $begin = beginAndUpload($this);
     $this->heads->shouldReceive('headOf')->andReturn('other-sha');
 
     $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", completeBody(), cliHeaders($this->token))
-        ->assertStatus(409)->assertJsonPath('error', 'push_not_visible');
+        ->assertStatus(409)->assertJsonPath('error', 'teleport_failed')->assertJsonPath('details.code', 'push_not_visible');
 
     expect(Thread::withoutGlobalScopes()->find($begin['thread']['id'])->owner_side)->toBe(ThreadOwnerSide::Device)
-        ->and(Teleport::query()->find($begin['teleport_id'])->state)->toBe(TeleportState::Open);
+        ->and(Teleport::query()->find($begin['teleport_id'])->state)->toBe(TeleportState::Failed)
+        ->and($this->sandboxes->calls)->toBe([]);
+});
+
+it('asks GitHub again while the pushed head is not visible yet', function () {
+    $begin = beginAndUpload($this);
+    $this->heads->shouldReceive('headOf')->andReturn('other-sha', COMPLETE_HEAD);
+
+    $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", completeBody(), cliHeaders($this->token))
+        ->assertStatus(202)->assertJsonPath('teleport.state', 'preparing');
+    expect($this->sandboxes->calls)->toBe([]);
+
+    app()->call([new PrepareTeleportUpJob($begin['teleport_id']), 'handle']);
+
+    $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", completeBody(), cliHeaders($this->token))
+        ->assertOk()->assertJsonPath('ownership', 'yak');
+});
+
+it('answers at once and leaves the GitHub check and the sandbox to the queued job', function () {
+    Queue::fake();
+    $begin = beginAndUpload($this);
+    $this->heads->shouldNotReceive('headOf');
+    $this->sandbox->shouldNotReceive('ensureAwake');
+
+    $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", completeBody(), cliHeaders($this->token))
+        ->assertStatus(202)->assertJsonPath('teleport.state', 'preparing');
+
+    Queue::assertPushed(PrepareTeleportUpJob::class, fn (PrepareTeleportUpJob $job): bool => $job->teleportId === $begin['teleport_id']);
 });
 
 it('refuses a default-branch push and leaves the owner', function () {
@@ -196,7 +225,6 @@ it('marks the teleport failed and leaves the owner when preparation fails', func
 });
 
 it('stays preparing with the device as owner while no slot is free', function () {
-    config()->set('yak.teleport.complete_wait_seconds', 0);
     $begin = beginAndUpload($this);
     $this->sandbox->shouldReceive('ensureAwake')->once()->andReturn(SandboxWake::waitingForSlot());
 
@@ -210,7 +238,6 @@ it('stays preparing with the device as owner while no slot is free', function ()
 });
 
 it('moves ownership once the slot frees', function () {
-    config()->set('yak.teleport.complete_wait_seconds', 0);
     $begin = beginAndUpload($this);
     $this->sandbox->shouldReceive('ensureAwake')->once()->andReturn(SandboxWake::waitingForSlot());
     $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", completeBody(), cliHeaders($this->token))->assertStatus(202);
@@ -228,7 +255,6 @@ it('moves ownership once the slot frees', function () {
 
 it('records when preparation started', function () {
     Carbon::setTestNow(Carbon::parse('2026-11-11 09:30:00'));
-    config()->set('yak.teleport.complete_wait_seconds', 0);
     $begin = beginAndUpload($this);
     $this->sandbox->shouldReceive('ensureAwake')->once()->andReturn(SandboxWake::waitingForSlot());
 

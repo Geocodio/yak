@@ -64,7 +64,7 @@ it('saves the repository list and the add repository page', function (): void {
     $this->jane->forceFill(['is_admin' => true])->save();
 
     SavedPage::matches('repositories/index', $this->get(route('repos')), ['/threads/list' => route('threads.list', ['filter' => 'review'])]);
-    SavedPage::matches('repositories/create', $this->get(route('repos.create')));
+    SavedPage::matches('repositories/create', primedRepositoryGet(route('repos.create')));
 });
 
 it('saves the auto-approval page', function (): void {
@@ -75,7 +75,7 @@ it('saves the auto-approval page', function (): void {
         'api.github.com/repos/*/pulls*' => Http::response([]),
     ]);
 
-    SavedPage::matches('repositories/approvals', $this->get(route('repos.approvals.show', $this->repository)));
+    SavedPage::matches('repositories/approvals', primedRepositoryGet(route('repos.approvals.show', $this->repository)));
 });
 
 it('saves the runs of a repository, each with another run open', function (): void {
@@ -84,24 +84,24 @@ it('saves the runs of a repository, each with another run open', function (): vo
     TaskLog::create(['yak_task_id' => $running->id, 'level' => 'info', 'message' => 'Installing composer packages']);
     $this->repository->update(['setup_task_id' => $running->id, 'setup_status' => 'running']);
 
-    SavedPage::matches('repositories/runs/running', $this->get(route('repos.runs.show', [$this->repository, $running])), ["/repos/acme/site/runs/{$running->public_id}/log"]);
+    SavedPage::matches('repositories/runs/running', primedRepositoryGet(route('repos.runs.show', [$this->repository, $running])), ["/repos/acme/site/runs/{$running->public_id}/log"]);
     $this->repository->update(['setup_task_id' => null, 'setup_status' => 'ready']);
     $running->delete();
 
-    SavedPage::matches('repositories/runs/failed', $this->get(route('repos.runs.index', $this->repository)), ["/repos/acme/site/runs/{$failed->public_id}/log"]);
-    SavedPage::matches('repositories/runs/ready', $this->get(route('repos.runs.show', [$this->repository, $ready])));
-    SavedPage::matches('repositories/runs/research', $this->get(route('repos.runs.show', [$this->repository, $research])));
+    SavedPage::matches('repositories/runs/failed', primedRepositoryGet(route('repos.runs.index', $this->repository)), ["/repos/acme/site/runs/{$failed->public_id}/log"]);
+    SavedPage::matches('repositories/runs/ready', primedRepositoryGet(route('repos.runs.show', [$this->repository, $ready])));
+    SavedPage::matches('repositories/runs/research', primedRepositoryGet(route('repos.runs.show', [$this->repository, $research])));
 });
 
 it('saves every section of the repository settings', function (): void {
     ClaudeAccount::factory()->system()->default()->create(['name' => 'Yak Acme', 'validated_at' => now()]);
 
-    SavedPage::matches('repositories/settings/general', $this->get(route('repos.edit', $this->repository)));
-    SavedPage::matches('repositories/settings/review', $this->get(route('repos.settings.show', [$this->repository, 'review'])));
-    SavedPage::matches('repositories/settings/previews', $this->get(route('repos.settings.show', [$this->repository, 'previews'])));
-    SavedPage::matches('repositories/settings/sandbox', $this->get(route('repos.settings.show', [$this->repository, 'sandbox'])));
-    SavedPage::matches('repositories/settings/accounts', $this->get(route('repos.settings.show', [$this->repository, 'accounts'])));
-    SavedPage::matches('repositories/settings/danger', $this->get(route('repos.settings.show', [$this->repository, 'danger'])));
+    SavedPage::matches('repositories/settings/general', primedRepositoryGet(route('repos.edit', $this->repository)));
+    SavedPage::matches('repositories/settings/review', primedRepositoryGet(route('repos.settings.show', [$this->repository, 'review'])));
+    SavedPage::matches('repositories/settings/previews', primedRepositoryGet(route('repos.settings.show', [$this->repository, 'previews'])));
+    SavedPage::matches('repositories/settings/sandbox', primedRepositoryGet(route('repos.settings.show', [$this->repository, 'sandbox'])));
+    SavedPage::matches('repositories/settings/accounts', primedRepositoryGet(route('repos.settings.show', [$this->repository, 'accounts'])));
+    SavedPage::matches('repositories/settings/danger', primedRepositoryGet(route('repos.settings.show', [$this->repository, 'danger'])));
 });
 
 it('saves General with the settings that .yak files supply', function (): void {
@@ -111,7 +111,7 @@ it('saves General with the settings that .yak files supply', function (): void {
         'AGENTS.md' => "# File rules\n",
     ]);
 
-    SavedPage::matches('repositories/settings/general-from-files', $this->get(route('repos.edit', $this->repository)));
+    SavedPage::matches('repositories/settings/general-from-files', primedRepositoryGet(route('repos.edit', $this->repository)));
 });
 
 it('saves the PR review pages', function (): void {
@@ -288,16 +288,16 @@ it('saves the repository list and General of a public repository, with the conne
     $this->get(route('repos'))->assertInertia(fn ($page) => $page->where('repositories', fn ($rows) => collect($rows)->mapWithKeys(fn (array $row): array => [$row['slug'] => $row['isPublic']])->all() === ['acme/cli' => true, 'acme/site' => false]));
     SavedPage::matches('repositories/index-public', $this->get(route('repos')), ['/threads/list' => route('threads.list', ['filter' => 'review'])]);
 
-    $general = $this->get(route('repos.edit', $public));
+    $general = primedRepositoryGet(route('repos.edit', $public));
     $general->assertInertia(fn ($page) => $page->where('header.isPublic', true)->where('publicLimits', ['repo' => 'acme/cli', 'activeConnections' => ['Acme Errors', 'Acme Tracker'], 'hasHiddenConnections' => false]));
     SavedPage::matches('repositories/settings/general-public', $general);
 });
 
 it('says nothing about limits on General of a private repository and flags an unknown visibility', function (): void {
-    $this->get(route('repos.edit', $this->repository))->assertInertia(fn ($page) => $page->where('header.isPublic', false)->where('publicLimits', null));
+    primedRepositoryGet(route('repos.edit', $this->repository))->assertInertia(fn ($page) => $page->where('header.isPublic', false)->where('publicLimits', null));
 
     $unknown = Repository::factory()->unknownVisibility()->create(['slug' => 'acme/new']);
-    $this->get(route('repos.edit', $unknown))->assertInertia(fn ($page) => $page->where('header.isPublic', true)->where('header.isVisibilityUnknown', true)->where('publicLimits.activeConnections', [])->where('publicLimits.hasHiddenConnections', false));
+    primedRepositoryGet(route('repos.edit', $unknown))->assertInertia(fn ($page) => $page->where('header.isPublic', true)->where('header.isVisibilityUnknown', true)->where('publicLimits.activeConnections', [])->where('publicLimits.hasHiddenConnections', false));
 });
 
 it('names only the connections that the viewer may use, and says so when others are off', function (): void {
@@ -305,12 +305,12 @@ it('names only the connections that the viewer may use, and says so when others 
     Connection::factory()->create(['name' => 'Acme Tracker', 'is_active' => true]);
     $restricted = Connection::factory()->create(['name' => 'Acme Secret', 'is_active' => true, 'access' => ConnectionAccess::Chosen]);
 
-    $this->get(route('repos.edit', $public))->assertInertia(fn ($page) => $page->where('publicLimits.activeConnections', ['Acme Tracker'])->where('publicLimits.hasHiddenConnections', true));
+    primedRepositoryGet(route('repos.edit', $public))->assertInertia(fn ($page) => $page->where('publicLimits.activeConnections', ['Acme Tracker'])->where('publicLimits.hasHiddenConnections', true));
 
     $restricted->users()->attach($this->jane->id);
-    $this->get(route('repos.edit', $public))->assertInertia(fn ($page) => $page->where('publicLimits.activeConnections', ['Acme Secret', 'Acme Tracker'])->where('publicLimits.hasHiddenConnections', false));
+    primedRepositoryGet(route('repos.edit', $public))->assertInertia(fn ($page) => $page->where('publicLimits.activeConnections', ['Acme Secret', 'Acme Tracker'])->where('publicLimits.hasHiddenConnections', false));
 
     $restricted->users()->detach($this->jane->id);
     Connection::query()->where('name', 'Acme Tracker')->update(['is_active' => false]);
-    $this->get(route('repos.edit', $public))->assertInertia(fn ($page) => $page->where('publicLimits.activeConnections', [])->where('publicLimits.hasHiddenConnections', true));
+    primedRepositoryGet(route('repos.edit', $public))->assertInertia(fn ($page) => $page->where('publicLimits.activeConnections', [])->where('publicLimits.hasHiddenConnections', true));
 });

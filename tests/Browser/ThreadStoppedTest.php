@@ -3,6 +3,7 @@
 use App\Enums\StopKind;
 use App\Enums\TaskStatus;
 use App\Jobs\RunYakJob;
+use App\Jobs\Threads\RunThreadTaskActionJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
@@ -10,7 +11,8 @@ use App\Models\YakTask;
 use Illuminate\Support\Facades\Queue;
 
 it('retries a stopped thread from the card', function () {
-    Queue::fake();
+    // The retry runs in its own queued job, which then queues the agent.
+    Queue::fake()->except(RunThreadTaskActionJob::class);
     $repository = Repository::factory()->create(['slug' => 'acme/app', 'is_active' => true]);
     $task = YakTask::factory()->failed()->create([
         'repo' => $repository->slug,

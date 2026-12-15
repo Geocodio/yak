@@ -53,7 +53,7 @@ A thread shows no progress after you send a message. Work through the chain in o
 5. **Is Redis healthy?** The health page has a Redis row. See [Redis memory is full](#redis-memory-is-full).
 6. **Is the runner crash-looping?** Past `YAK_THREADS_RUNNER_RESTART_CAP` restarts (default 3) a turn fails. The broker also refuses more than 5 starts of one channel in 5 minutes (see [The broker refuses to start a runner](#the-broker-refuses-to-start-a-runner)).
 
-Supervisor program names in the container are `php-fpm`, `nginx`, `yak-claude-worker`, `default-worker`, `yak-render-worker`, `yak-deployments-worker`, `yak-poll-worker`, `scheduler`, `yak-thread-drivers`, `yak-credential-socket` and `reverb`.
+Supervisor program names in the container are `php-fpm`, `nginx`, `yak-claude-worker`, `default-worker`, `yak-render-worker`, `yak-deployments-worker`, `yak-interactive-worker`, `yak-poll-worker`, `scheduler`, `yak-thread-drivers`, `yak-credential-socket` and `reverb`.
 
 ## A thread stays on "Waiting for the account" or "Waiting for a sandbox"
 
@@ -151,7 +151,7 @@ Common causes: a large backlog of unprocessed jobs (workers down), or a thread c
 
 - "Please add a .yak/preview.yml": the primary repository has no manifest. See [Repo config](repo-config.md).
 - Waiting for a free slot: the sandbox cannot wake because of the capacity limits above.
-- The app did not answer: the dev server started but the health probe failed within `YAK_THREADS_PREVIEW_HOLD_SECONDS` plus the manifest's timeouts. Open the Terminal panel and start the dev server by hand.
+- The app did not answer: the dev server started but the health probe failed within the manifest's timeouts. Open the Terminal panel and start the dev server by hand.
 - Cannot be restored: the sandbox was destroyed and the rebuild failed (see [Rebuilding fails](#rebuilding-fails-at-a-step)).
 - The thread is closed or on your computer: Yak never wakes a sandbox for a preview in those cases.
 

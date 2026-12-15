@@ -5,26 +5,50 @@ namespace App\Http\Controllers\Repositories;
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Http\Controllers\Controller;
 use App\Models\Repository;
+use App\Services\Remote\RemoteAudience;
+use App\Services\Remote\RemoteRead;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class GitHubRepoSearchController extends Controller
 {
+    private const FRESH_SECONDS = 300;
+
     public function __invoke(Request $request): JsonResponse
     {
         $query = $request->string('q')->toString();
+        $installationId = (int) config('yak.channels.github.installation_id');
 
-        [$repos, $error] = $this->installationRepos();
+        if (! $installationId) {
+            return response()->json([
+                'repos' => [],
+                'error' => 'The GitHub App is not connected yet. Check the GitHub check on the health page.',
+                'state' => 'unreachable',
+                'data' => null,
+                'updatedAt' => null,
+            ]);
+        }
+
+        // The installation's repositories are read by a queued job; the answer is whatever was read last.
+        $fetched = RemoteRead::read(
+            "github-installation-repos:{$installationId}",
+            self::FRESH_SECONDS,
+            static fn (): array => app(GitHubAppService::class)->listInstallationRepositories($installationId),
+            RemoteAudience::forUser($request->user() ?? abort(403), ['githubRepos']),
+        );
 
         // `error` is what lets the picker distinguish "GitHub is unreachable"
         // from "nothing matched". Returning an empty list for both made an
         // outage look like the repository did not exist.
+        $repos = $this->filteredRepos($fetched['data'] ?? [], $query);
+
         return response()->json([
-            'repos' => $this->filteredRepos($repos, $query),
-            'error' => $error,
+            'repos' => $repos,
+            'error' => $fetched['state'] === 'unreachable' && $fetched['data'] === null ? 'Could not reach GitHub. Check the GitHub check on the health page, then try again.' : null,
+            'state' => $fetched['state'],
+            'data' => $fetched['data'] === null ? null : $repos,
+            'updatedAt' => $fetched['updatedAt'],
         ]);
     }
 
@@ -55,37 +79,6 @@ class GitHubRepoSearchController extends Controller
         ]];
 
         return $this->filteredRepos($repos, '')[0] ?? null;
-    }
-
-    /**
-     * Repositories visible to the GitHub App installation, plus a
-     * human-readable reason when they could not be fetched.
-     *
-     * @return array{0: array<int, array<string, mixed>>, 1: ?string}
-     */
-    private function installationRepos(): array
-    {
-        $installationId = (int) config('yak.channels.github.installation_id');
-
-        if (! $installationId) {
-            return [[], 'The GitHub App is not connected yet. Check the GitHub check on the health page.'];
-        }
-
-        try {
-            $repos = Cache::remember(
-                'github-installation-repos',
-                300,
-                fn (): array => app(GitHubAppService::class)->listInstallationRepositories($installationId),
-            );
-
-            return [$repos, null];
-        } catch (\Throwable $e) {
-            Log::warning('GitHubRepoSearchController: could not list installation repositories', [
-                'error' => $e->getMessage(),
-            ]);
-
-            return [[], 'Could not reach GitHub. Check the GitHub check on the health page, then try again.'];
-        }
     }
 
     /**

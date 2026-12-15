@@ -9,15 +9,17 @@ import { RepositoryStatusCard } from '@/components/repositories/settings/Reposit
 import { InstantSelectRow, InstantSentryProjectsRow, InstantToggle } from '@/components/repositories/settings/InstantToggle';
 import { SentryPolicyRows } from '@/components/repositories/settings/SentryPolicyRows';
 import { SectionSaveBar } from '@/components/repositories/settings/SectionSaveBar';
+import { Skeleton } from '@geocodio/console-ui';
 import { FieldSkeleton, FieldStack, SectionIntro, SettingRow, SettingsCard } from '@/components/repositories/settings/SettingsCard';
 import { SetupChecklist } from '@/components/repositories/settings/SetupChecklist';
 import { AppLayout } from '@/layouts/AppLayout';
 import { RepositorySettingsLayout } from '@/layouts/RepositorySettingsLayout';
 import { useLeaveGuard } from '@/lib/useLeaveGuard';
-import { useRetained } from '@/lib/useRetained';
 import { PublicRepoLimits, type PublicLimits } from '@/threads/panels/environment/PublicRepoLimits';
 import repos from '@/routes/repos';
 import type { PageProps } from '@/types/shared';
+import type { ConcernsPullRequest } from '@/types/approvals';
+import type { ActionRun, Fetched } from '@/types/async';
 import type { RepositoryDocsLinks, RepositoryOptions, SandboxData, YakConfig } from '@/types/repositories';
 import type { GeneralRepository, GeneralSentryProps, RepositorySettingsHeader } from '@/types/repositorySettings';
 
@@ -30,8 +32,10 @@ type Props = PageProps<{
     shadowDays: number;
     /** Set when the repo is public or its visibility is unknown. */
     publicLimits: PublicLimits | null;
-    concernsPullRequest?: { number: number; url: string } | null;
-    yakConfig?: YakConfig;
+    concernsPullRequest: Fetched<ConcernsPullRequest>;
+    sentryProjects: Fetched<{ value: string; label: string; linkedTo: string | null }[]>;
+    yakConfig: Fetched<YakConfig>;
+    actionRuns?: Record<string, ActionRun>;
 } & GeneralSentryProps>;
 
 /** Fields on the General page that can hold a setting: name, branch, Git URL, public site URL, Sentry, description, instructions, default repository, responsible and CI. */
@@ -62,12 +66,14 @@ function PublicRepoLimitsCard({ limits, isUnknown }: { limits: PublicLimits; isU
     );
 }
 
-export default function General({ header, repository, options, sandbox, docsLinks, shadowDays, publicLimits, concernsPullRequest: loadedConcernsPullRequest, yakConfig: loadedYakConfig, sentryDefaults, sentryAlerts, sentryToday }: Props) {
-    const yakConfig = useRetained(`yak-config:${header.slug}`, loadedYakConfig);
-    const concernsPullRequest = useRetained(`concerns-pull-request:${header.slug}`, loadedConcernsPullRequest);
+export default function General({ header, repository, options, sandbox, docsLinks, shadowDays, publicLimits, concernsPullRequest: fetchedConcernsPullRequest, sentryProjects, yakConfig: fetchedYakConfig, actionRuns, sentryDefaults, sentryAlerts, sentryToday }: Props) {
+    const yakConfig = fetchedYakConfig.data ?? undefined;
+    const concernsPullRequest = fetchedConcernsPullRequest.data?.pullRequest ?? null;
     const fileValues = yakConfig?.values;
     const isReadingConfig = yakConfig === undefined;
-    const isSentryListed = options.sentryProjects.length > 0;
+    const sentryOptions = sentryProjects.data ?? [];
+    const isSentryListed = sentryOptions.length > 0;
+    const isSentryLoading = sentryProjects.state === 'loading';
 
     const isDescriptionLocked = fileValues?.description != null;
     const isInstructionsLocked = fileValues?.agentInstructions != null;
@@ -111,7 +117,7 @@ export default function General({ header, repository, options, sandbox, docsLink
     };
 
     return (
-        <RepositorySettingsLayout header={header} yakConfig={yakConfig} active="general" dirtySections={form.isDirty ? ['general'] : []} branch={repository.defaultBranch}>
+        <RepositorySettingsLayout header={header} yakConfig={fetchedYakConfig} actionRuns={actionRuns} reads={[fetchedConcernsPullRequest, sentryProjects]} liveProps={['concernsPullRequest', 'sentryProjects']} active="general" dirtySections={form.isDirty ? ['general'] : []} branch={repository.defaultBranch}>
             <SectionIntro
                 title="General"
                 description={
@@ -263,8 +269,13 @@ export default function General({ header, repository, options, sandbox, docsLink
                         options={options.ciSystems}
                     />
                 )}
+                {isSentryLoading && (
+                    <SettingRow label="Sentry projects" description="Maps incoming Sentry alerts for these projects to this repository.">
+                        <Skeleton className="h-8 w-48 rounded-control" data-testid="sentry-projects-loading" />
+                    </SettingRow>
+                )}
                 {isSentryListed && (
-                    <InstantSentryProjectsRow slug={repository.slug} projects={repository.sentryProjects} options={options.sentryProjects} alerts={sentryAlerts} />
+                    <InstantSentryProjectsRow slug={repository.slug} projects={repository.sentryProjects} options={sentryOptions} alerts={sentryAlerts} />
                 )}
                 {repository.sentryProjects.length > 0 && (
                     <SentryPolicyRows slug={repository.slug} policy={repository.sentryPolicy} defaults={sentryDefaults} startedToday={sentryToday.started} />

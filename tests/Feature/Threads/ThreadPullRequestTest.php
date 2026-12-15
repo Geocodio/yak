@@ -1,6 +1,8 @@
 <?php
 
 use App\Jobs\CreatePullRequestJob;
+use App\Jobs\Threads\OpenThreadPullRequestJob;
+use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Models\User;
@@ -39,6 +41,10 @@ it('a private thread with the acknowledgement opens the pull request', function 
         ->post(route('threads.pull-request.store', $thread), ['acknowledged_private_publish' => true])
         ->assertRedirect();
 
+    Queue::assertNotPushed(CreatePullRequestJob::class);
+    Queue::assertPushed(OpenThreadPullRequestJob::class, 1);
+    runPushedJobs(OpenThreadPullRequestJob::class);
+
     Queue::assertPushed(CreatePullRequestJob::class, 1);
     Queue::assertPushed(CreatePullRequestJob::class, fn ($job) => $job->task->is($task));
 });
@@ -48,6 +54,7 @@ it('a team thread needs no acknowledgement', function () {
     threadWithBranch($thread);
 
     $this->actingAs(User::factory()->create())->post(route('threads.pull-request.store', $thread))->assertRedirect();
+    runPushedJobs(OpenThreadPullRequestJob::class);
 
     Queue::assertPushed(CreatePullRequestJob::class, 1);
 });
@@ -91,6 +98,7 @@ it('only the owner publishes a private thread, also when it is shared with someb
     expect($thread->fresh()->publish_acknowledged_at)->toBeNull();
 
     $open($owner)->assertRedirect();
+    runPushedJobs(OpenThreadPullRequestJob::class);
     Queue::assertPushed(CreatePullRequestJob::class, 1);
 
     // The answer is given once: afterwards everybody who takes part may go on.
@@ -103,7 +111,8 @@ it('an agreement that finds nothing to publish is not kept', function () {
     $child = Thread::factory()->child($thread)->create();
     YakTask::factory()->create(['thread_id' => $thread->id, 'branch_name' => null]);
 
-    $this->actingAs($owner)->post(route('threads.pull-request.store', $thread), ['acknowledged_private_publish' => true])->assertStatus(409);
+    $this->actingAs($owner)->post(route('threads.pull-request.store', $thread), ['acknowledged_private_publish' => true])->assertRedirect();
+    runPushedJobs(OpenThreadPullRequestJob::class);
 
     expect(ThreadPublishGuard::holdsBack($thread->refresh()))->toBeTrue()->and(ThreadPublishGuard::holdsBack($child))->toBeTrue();
 });
@@ -123,6 +132,7 @@ it('a thread whose branch lives on the thread opens the pull request from it', f
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'branch_name' => null]);
 
     $this->actingAs($owner)->post(route('threads.pull-request.store', $thread))->assertRedirect();
+    runPushedJobs(OpenThreadPullRequestJob::class);
 
     expect($task->fresh()->branch_name)->toBe('yak/teleported');
     Queue::assertPushed(CreatePullRequestJob::class, fn (CreatePullRequestJob $job): bool => $job->task->is($task));
@@ -132,7 +142,10 @@ it('a thread without a task or branch is refused with 409', function () {
     $thread = Thread::factory()->create();
     YakTask::factory()->create(['thread_id' => $thread->id, 'branch_name' => null]);
 
-    $this->actingAs(User::factory()->create())->post(route('threads.pull-request.store', $thread))->assertStatus(409);
+    $this->actingAs(User::factory()->create())->post(route('threads.pull-request.store', $thread))->assertRedirect();
+    runPushedJobs(OpenThreadPullRequestJob::class);
 
-    Queue::assertNothingPushed();
+    Queue::assertNotPushed(CreatePullRequestJob::class);
+    $run = ActionRun::query()->where('kind', 'pull-request.open')->firstOrFail();
+    expect($run->status)->toBe('failed')->and($run->message)->toBe('This thread has no changes to publish yet.');
 });
