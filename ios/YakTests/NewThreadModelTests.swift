@@ -504,3 +504,37 @@ private struct PauseOnlyClock: YakClock {
     #expect(await fixture.eventually { fixture.warmups.releases == 1 })
     await fixture.session.stop()
 }
+
+@MainActor @Test func aSendClaimsTheSandboxSoNoAskStartsWhileItRuns() async throws {
+    let fixture = try await Fixture { $0.accessDelay = .milliseconds(150) }
+    let model = fixture.model()
+    await model.start()
+    model.addExtraRepository("example/docs", role: "context")
+    model.text = "Fix the importer"
+    await model.send()
+    #expect(await fixture.eventually { fixture.scene.state.threadID == "k7m2q9rt" })
+    await model.stop()
+    #expect(fixture.warmups.asks.isEmpty)
+    #expect(fixture.warmups.releases == 0)
+    await fixture.session.stop()
+}
+
+@MainActor @Test func aRefusedItemTakenBackWarmsAgain() async throws {
+    let fixture = try await Fixture {
+        $0.startAnswer = (422, #"{"error":"validation_failed","message":"The description is too long."}"#)
+    }
+    let model = fixture.model()
+    await model.start()
+    model.text = "Fix the importer"
+    #expect(await fixture.eventually { fixture.warmups.asks.count == 1 })
+    await model.send()
+    #expect(
+        await fixture.eventually {
+            if case .refused = model.pending?.state { true } else { false }
+        })
+    await model.edit()
+    #expect(model.pending == nil)
+    #expect(await fixture.eventually { fixture.warmups.asks.count == 2 })
+    await model.stop()
+    await fixture.session.stop()
+}

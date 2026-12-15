@@ -1,9 +1,12 @@
 import Foundation
 
 /// What the server said to a request for a warm sandbox. `off` means the instance has the feature switched off, so
-/// the composer stops asking. Every other answer, and every failure, is `other`: the thread then starts its own sandbox.
+/// the composer stops asking. `rejected` means the server refused this repository (a validation error), so it is not
+/// asked for again until the repository changes. Every other answer, and every failure, is `other`: the thread then
+/// starts its own sandbox.
 public enum SandboxWarmupAnswer: Sendable, Equatable {
     case off
+    case rejected
     case other
 }
 
@@ -21,7 +24,8 @@ public protocol SandboxWarmupService: Sendable {
 /// - The lease is released at once when the text is cleared, the repository changes, the composer is dismissed or the
 ///   app leaves the foreground. A new repository is asked for after the pause; coming back asks again at once.
 /// - A thread that was sent takes the sandbox, so `markSent()` lets go without a word.
-/// - When the server answers `off`, nothing more is asked.
+/// - When the server answers `off`, nothing more is asked. A repository it refuses is not asked for again until the
+///   repository changes.
 ///
 /// Requests run one after the other, so a release never overtakes the ask before it.
 @MainActor
@@ -39,6 +43,8 @@ public final class WarmSandboxLease {
     private var isVisible = true
     private var isOff = false
     private var isFinished = false
+    /// The repository the server refused; it is not asked for again.
+    private var rejectedRepo: String?
     /// The repository a lease was asked for and not released since.
     private var held: String?
     private var debounceTask: Task<Void, Never>?
@@ -78,6 +84,19 @@ public final class WarmSandboxLease {
         letGo(release: false)
     }
 
+    /// A send is under way: a first ask still waiting for the pause is dropped, a held lease is left alone.
+    public func cancelPendingAsk() {
+        debounceTask?.cancel()
+        debounceTask = nil
+    }
+
+    /// The composer is typed into again after a send that did not stand (a refused item taken back, or thrown away).
+    /// Call `update` after it with what is typed.
+    public func resume() {
+        guard !isOff else { return }
+        isFinished = false
+    }
+
     private var isWanted: Bool { repo != nil && hasText && isVisible }
 
     private func reconcile(immediately: Bool) {
@@ -86,7 +105,8 @@ public final class WarmSandboxLease {
             letGo(release: true)
             return
         }
-        if held == repo { return }
+        if repo != rejectedRepo { rejectedRepo = nil }
+        if held == repo || repo == rejectedRepo { return }
         // A change of repository gives the old sandbox back before the new one is asked for.
         letGo(release: true)
         schedule(repo, immediately: immediately)
@@ -97,6 +117,7 @@ public final class WarmSandboxLease {
             if !immediately {
                 do { try await clock.sleep(for: Self.debounce) } catch { return }
             }
+            guard !Task.isCancelled else { return }
             self?.ask(repo)
         }
     }
@@ -130,7 +151,13 @@ public final class WarmSandboxLease {
         enqueue { [service, holder, weak self] in
             let answer = await service.askForWarmSandbox(repo: repo, holder: holder)
             if answer == .off { await self?.turnOff() }
+            if answer == .rejected { await self?.reject(repo) }
         }
+    }
+
+    private func reject(_ repo: String) {
+        rejectedRepo = repo
+        if held == repo { letGo(release: false) }
     }
 
     private func turnOff() {

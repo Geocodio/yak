@@ -11,12 +11,14 @@ private actor FakeWarmupService: SandboxWarmupService {
 
     private(set) var calls: [Call] = []
     var answer: SandboxWarmupAnswer = .other
+    var answers: [String: SandboxWarmupAnswer] = [:]
 
     func setAnswer(_ answer: SandboxWarmupAnswer) { self.answer = answer }
+    func setAnswer(_ answer: SandboxWarmupAnswer, for repo: String) { answers[repo] = answer }
 
     func askForWarmSandbox(repo: String, holder: String) async -> SandboxWarmupAnswer {
         calls.append(.ask(repo, holder))
-        return answer
+        return answers[repo] ?? answer
     }
 
     func releaseWarmSandbox(holder: String) async { calls.append(.release(holder)) }
@@ -35,9 +37,17 @@ private struct Rig {
 
     var id: String { holder.uuidString }
 
-    /// Lets the queued requests run.
+    /// Lets the queued requests run: yields until the number of calls stops changing for a while, up to a bound.
     func settle() async {
-        for _ in 0..<100 { await Task.yield() }
+        var last = -1
+        var stableRounds = 0
+        let deadline = ContinuousClock.now + TestTiming.defaultTimeout
+        while stableRounds < 30, ContinuousClock.now < deadline {
+            await Task.yield()
+            let count = await service.calls.count
+            if count == last { stableRounds += 1 } else { stableRounds = 0 }
+            last = count
+        }
     }
 
     func calls() async -> [FakeWarmupService.Call] {
@@ -185,4 +195,44 @@ private struct Rig {
     await rig.clock.advance(by: .seconds(60))
     rig.lease.stop()
     #expect(await rig.calls() == [.ask("a/b", rig.id)])
+}
+
+@MainActor @Test func aRefusedRepositoryIsNotRenewedUntilTheRepositoryChanges() async {
+    let rig = Rig()
+    await rig.service.setAnswer(.rejected, for: "a/b")
+    await rig.holdLease(repo: "a/b")
+    await rig.clock.advance(by: .seconds(60))
+    rig.lease.update(repo: "a/b", hasText: true)
+    rig.lease.setVisible(false)
+    rig.lease.setVisible(true)
+    await rig.clock.advance(by: .seconds(60))
+    #expect(await rig.calls() == [.ask("a/b", rig.id)])
+    rig.lease.update(repo: "c/d", hasText: true)
+    await rig.settle()
+    await rig.clock.advance(by: WarmSandboxLease.debounce)
+    #expect(await rig.calls() == [.ask("a/b", rig.id), .ask("c/d", rig.id)])
+}
+
+@MainActor @Test func aPendingAskIsDroppedWhileSendingButAHeldLeaseStays() async {
+    let rig = Rig()
+    rig.lease.update(repo: "a/b", hasText: true)
+    await rig.clock.waitForSleepers(1)
+    rig.lease.cancelPendingAsk()
+    await rig.clock.advance(by: .seconds(5))
+    #expect(await rig.calls().isEmpty)
+    await rig.holdLease(repo: "a/b")
+    rig.lease.cancelPendingAsk()
+    await rig.clock.advance(by: .seconds(20))
+    #expect(await rig.calls() == [.ask("a/b", rig.id), .ask("a/b", rig.id)])
+}
+
+@MainActor @Test func aLeaseResumesAfterASendThatDidNotStand() async {
+    let rig = Rig()
+    await rig.holdLease()
+    rig.lease.markSent()
+    rig.lease.resume()
+    rig.lease.update(repo: "a/b", hasText: true)
+    await rig.clock.waitForSleepers(1)
+    await rig.clock.advance(by: WarmSandboxLease.debounce)
+    #expect(await rig.calls() == [.ask("a/b", rig.id), .ask("a/b", rig.id)])
 }

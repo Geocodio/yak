@@ -34,7 +34,12 @@ final class NewThreadModel {
     private(set) var attachmentFailure: AttachmentFailure?
     /// The item the last send left in the outbox, until its delivery opens the new thread.
     private(set) var pending: OutboxItem?
-    private(set) var isSending = false
+    private(set) var isSending = false {
+        didSet {
+            // A send claims the sandbox: no first ask may start while it runs, and the person's edits count again after.
+            if isSending { warmSandbox.cancelPendingAsk() } else { syncWarmSandbox() }
+        }
+    }
     /// What the server said about each extra repository, once asked.
     private(set) var access: [String: RepositoryAccess] = [:]
     private(set) var checkingAccess: Set<String> = []
@@ -140,7 +145,7 @@ final class NewThreadModel {
 
     /// Tells the lease what is typed. Nothing is asked before the repositories are known or while an item waits.
     private func syncWarmSandbox() {
-        guard isStarted else { return }
+        guard isStarted, !isSending else { return }
         let isTyping = options != nil && pending == nil && !text.allSatisfy(\.isWhitespace)
         warmSandbox.update(repo: isTyping ? form.repo : nil, hasText: isTyping)
     }
@@ -423,6 +428,7 @@ final class NewThreadModel {
         }
         submittedKey = nil
         pending = nil
+        warmSandbox.resume()
         sendKey = item.id
         text = item.text
         attachments = restored
@@ -430,6 +436,7 @@ final class NewThreadModel {
         if case .newThread(let draft) = item.target {
             form = NewThreadForm(options: options, saved: draft, lastUsedRepo: lastRepository, linkRepo: nil)
         }
+        syncWarmSandbox()
         await saveDraftNow()
     }
 
@@ -439,6 +446,7 @@ final class NewThreadModel {
         do { _ = try await outbox.remove(item.id) } catch { return }
         submittedKey = nil
         pending = nil
+        warmSandbox.resume()
         sendKey = nil
         attachments = []
         text = ""
