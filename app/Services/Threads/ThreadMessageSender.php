@@ -23,6 +23,7 @@ use App\Services\Devices\ShortLockWait;
 use App\Services\FollowUpTaskFactory;
 use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Teleport\ThreadNotOwnedByYak;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\OpenQuestions\ThreadOpenQuestions;
 use App\Services\Threads\PullRequests\OpenPullRequest;
 use App\Services\Walkthroughs\WalkthroughExport;
@@ -246,6 +247,7 @@ class ThreadMessageSender
                 };
 
                 if (in_array($input->intent, WalkthroughTurn::INTENTS, true)) {
+                    app(SandboxManager::class)->pushRecorder($thread);
                     app(WalkthroughExport::class)->write($thread);
                 }
 

@@ -21,6 +21,7 @@ class BulkStoreRepositoriesRequest extends FormRequest
         return [
             'repositories' => ['required', 'array', 'min:1', 'max:100'],
             'repositories.*' => ['array'],
+            'thread' => ['nullable', 'string', 'max:64'],
             'apply_to_open_prs' => ['boolean'],
             'default_responsible_user_id' => ['nullable', 'integer', 'exists:users,id'],
         ];

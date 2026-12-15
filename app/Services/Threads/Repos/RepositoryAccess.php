@@ -11,7 +11,8 @@ use Throwable;
 
 /**
  * Whether Yak may clone a repository into a thread: it must be a known, active
- * repository and the GitHub App installation must be able to read it.
+ * repository and the GitHub App must be installed on it. A denial
+ * says which of the two is missing.
  */
 class RepositoryAccess
 {
@@ -21,19 +22,38 @@ class RepositoryAccess
 
     public function check(string $slug): RepositoryAccessResult
     {
-        $denied = new RepositoryAccessResult(false, "Install the Yak GitHub app on {$slug}, or ask an admin.");
-
-        if (! Repository::selectable()->where('slug', $slug)->where('is_active', true)->exists()) {
-            return $denied;
-        }
+        $lowered = mb_strtolower($slug);
+        $known = Repository::selectable()->where(fn ($match) => $match->whereRaw('lower(slug) = ?', [$lowered])->orWhereRaw('lower(github_full_name) = ?', [$lowered]))->orderByDesc('is_active')->first(['slug', 'is_active']);
+        $isInYak = (bool) $known?->is_active;
 
         try {
-            $reachable = $this->github->getRepository((int) config('yak.channels.github.installation_id'), $slug, isTimeBounded: true) !== null;
+            $installationId = (int) config('yak.channels.github.installation_id');
+            $facts = $this->github->getRepository($installationId, $slug, isTimeBounded: true);
+            $facts = $facts !== null && $this->github->isInstalledOn($installationId, $slug) ? $facts : null;
         } catch (Throwable) {
-            $reachable = false;
+            $facts = null;
         }
 
-        return $reachable ? new RepositoryAccessResult(true) : $denied;
+        if ($facts === null) {
+            return new RepositoryAccessResult(false, "Install the Yak GitHub app on {$slug}, or ask an admin.", RepositoryAccessResult::APP_MISSING);
+        }
+
+        if ($isInYak) {
+            return new RepositoryAccessResult(true);
+        }
+
+        // Anyone who can see the thread sees the card, and may have no access to a private repository on GitHub.
+        $isPrivate = (bool) $facts['private'];
+        $isInactive = $known !== null;
+        $reason = $isInactive ? "{$slug} is switched off in Yak. An admin can turn it back on." : "{$slug} is not connected to Yak yet. An admin can connect it.";
+
+        return new RepositoryAccessResult(false, $reason, $isInactive ? RepositoryAccessResult::INACTIVE : RepositoryAccessResult::NOT_IN_YAK, [
+            'description' => $isPrivate ? null : $facts['description'],
+            'isPrivate' => $isPrivate,
+            'language' => $isPrivate ? null : $facts['language'],
+            'defaultBranch' => $isPrivate ? null : $facts['default_branch'],
+            'pushedAt' => $isPrivate ? null : $facts['pushed_at'],
+        ], $known?->slug);
     }
 
     /**

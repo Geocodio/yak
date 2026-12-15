@@ -350,8 +350,16 @@
                         "avatarUrl": null,
                         "count": 7
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 7,
+                        "workingCount": 0
+                    }
                 ]
-            }
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 1,
@@ -989,8 +997,16 @@
                         "avatarUrl": null,
                         "count": 1
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 9,
+                        "workingCount": 0
+                    }
                 ]
-            }
+            },
+            "views": []
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

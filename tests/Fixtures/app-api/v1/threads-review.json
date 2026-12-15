@@ -1,5 +1,12 @@
 {
     "facets": {
+        "repos": [
+            {
+                "count": 4,
+                "key": "example/web",
+                "workingCount": 1
+            }
+        ],
         "sources": [
             {
                 "count": 4,

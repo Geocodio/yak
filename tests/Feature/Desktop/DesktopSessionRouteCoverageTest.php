@@ -158,6 +158,8 @@ function desktopCoverageAllowed(): array
             'threads.reopen',
             'threads.repositories.retry',
             'threads.repositories.update',
+            'threads.repository-access.ask',
+            'threads.repository-access.check',
             'threads.repository-answer.store',
             'threads.request-review',
             'threads.rerun',

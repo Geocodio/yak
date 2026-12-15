@@ -122,7 +122,7 @@ install.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
-* @see routes/web.php:174
+* @see routes/web.php:176
 * @route '/letmein'
 */
 export const letmein = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -136,7 +136,7 @@ letmein.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:174
+* @see routes/web.php:176
 * @route '/letmein'
 */
 letmein.url = (options?: RouteQueryOptions) => {
@@ -144,7 +144,7 @@ letmein.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:174
+* @see routes/web.php:176
 * @route '/letmein'
 */
 letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -153,7 +153,7 @@ letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:174
+* @see routes/web.php:176
 * @route '/letmein'
 */
 letmein.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -383,7 +383,7 @@ analytics.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::repos
-* @see app/Http/Controllers/Repositories/RepositoryController.php:30
+* @see app/Http/Controllers/Repositories/RepositoryController.php:31
 * @route '/repos'
 */
 export const repos = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -398,7 +398,7 @@ repos.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::repos
-* @see app/Http/Controllers/Repositories/RepositoryController.php:30
+* @see app/Http/Controllers/Repositories/RepositoryController.php:31
 * @route '/repos'
 */
 repos.url = (options?: RouteQueryOptions) => {
@@ -407,7 +407,7 @@ repos.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::repos
-* @see app/Http/Controllers/Repositories/RepositoryController.php:30
+* @see app/Http/Controllers/Repositories/RepositoryController.php:31
 * @route '/repos'
 */
 repos.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -417,7 +417,7 @@ repos.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::repos
-* @see app/Http/Controllers/Repositories/RepositoryController.php:30
+* @see app/Http/Controllers/Repositories/RepositoryController.php:31
 * @route '/repos'
 */
 repos.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -466,6 +466,50 @@ observations.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 */
 observations.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: observations.url(options),
+    method: 'head',
+})
+
+/**
+* @see \App\Http\Controllers\ChangelogController::changelog
+* @see app/Http/Controllers/ChangelogController.php:20
+* @route '/changelog'
+*/
+export const changelog = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: changelog.url(options),
+    method: 'get',
+})
+
+changelog.definition = {
+    methods: ["get","head"],
+    url: '/changelog',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\ChangelogController::changelog
+* @see app/Http/Controllers/ChangelogController.php:20
+* @route '/changelog'
+*/
+changelog.url = (options?: RouteQueryOptions) => {
+    return changelog.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\ChangelogController::changelog
+* @see app/Http/Controllers/ChangelogController.php:20
+* @route '/changelog'
+*/
+changelog.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: changelog.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\ChangelogController::changelog
+* @see app/Http/Controllers/ChangelogController.php:20
+* @route '/changelog'
+*/
+changelog.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: changelog.url(options),
     method: 'head',
 })
 
@@ -801,7 +845,7 @@ prReviews.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Deployments\DeploymentController::deployments
-* @see app/Http/Controllers/Deployments/DeploymentController.php:24
+* @see app/Http/Controllers/Deployments/DeploymentController.php:25
 * @route '/deployments'
 */
 export const deployments = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -816,7 +860,7 @@ deployments.definition = {
 
 /**
 * @see \App\Http\Controllers\Deployments\DeploymentController::deployments
-* @see app/Http/Controllers/Deployments/DeploymentController.php:24
+* @see app/Http/Controllers/Deployments/DeploymentController.php:25
 * @route '/deployments'
 */
 deployments.url = (options?: RouteQueryOptions) => {
@@ -825,7 +869,7 @@ deployments.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Deployments\DeploymentController::deployments
-* @see app/Http/Controllers/Deployments/DeploymentController.php:24
+* @see app/Http/Controllers/Deployments/DeploymentController.php:25
 * @route '/deployments'
 */
 deployments.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -835,7 +879,7 @@ deployments.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Deployments\DeploymentController::deployments
-* @see app/Http/Controllers/Deployments/DeploymentController.php:24
+* @see app/Http/Controllers/Deployments/DeploymentController.php:25
 * @route '/deployments'
 */
 deployments.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

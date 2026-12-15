@@ -626,7 +626,7 @@ test('a retry with no prior agent run proceeds normally (e.g. release from a mid
 test('creating a repo dispatches SetupYakJob', function () {
     Queue::fake();
 
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->create(['is_admin' => true]));
 
     $this->post(route('repos.store'), [
         'name' => 'New Repo',
@@ -644,7 +644,7 @@ test('creating a repo dispatches SetupYakJob', function () {
 test('rerun setup dispatches SetupYakJob', function () {
     Queue::fake();
 
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->create(['is_admin' => true]));
     $repository = Repository::factory()->create([
         'slug' => 'rerun-repo',
         'path' => '/home/yak/repos/rerun-repo',
@@ -660,7 +660,7 @@ test('rerun setup dispatches SetupYakJob', function () {
 
 test('a setup task records the dashboard user who started it', function () {
     Queue::fake();
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_admin' => true]);
     $this->actingAs($user);
     $repository = Repository::factory()->create(['slug' => 'starter-repo', 'setup_status' => 'failed']);
 
@@ -672,7 +672,7 @@ test('a setup task records the dashboard user who started it', function () {
 
 test('a repository created from the dashboard records who started its setup', function () {
     Queue::fake();
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_admin' => true]);
     $this->actingAs($user);
 
     $this->post(route('repos.store'), [
@@ -1078,7 +1078,7 @@ test('the stored preview fingerprint is the hash of the preview config the templ
 
 test('rerun setup reuses a setup that is still running instead of starting a second one', function () {
     Queue::fake();
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->create(['is_admin' => true]));
 
     $this->post(route('repos.store'), [
         'name' => 'Busy Repo',
@@ -1100,7 +1100,7 @@ test('rerun setup reuses a setup that is still running instead of starting a sec
 
 test('rerun setup starts a new setup once the last one finished', function () {
     Queue::fake();
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->create(['is_admin' => true]));
     $finished = YakTask::factory()->create(['repo' => 'done-repo', 'mode' => TaskMode::Setup, 'status' => TaskStatus::Failed]);
     $repository = Repository::factory()->create(['slug' => 'done-repo', 'setup_status' => 'failed', 'setup_task_id' => $finished->id]);
 
