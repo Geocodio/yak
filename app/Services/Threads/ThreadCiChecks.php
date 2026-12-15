@@ -34,9 +34,13 @@ use Throwable;
  */
 final class ThreadCiChecks
 {
-    private const BRANCH_CACHE_SECONDS = 15;
+    /**
+     * Fresh and stale seconds of a cached read. A page in the stale window shows the cached checks and refreshes them
+     * after its response, so no page view waits on GitHub. The workflow_job webhook drops the branch read as jobs change.
+     */
+    private const BRANCH_CACHE_SECONDS = [15, 3600];
 
-    private const DEFAULT_BRANCH_CACHE_SECONDS = 60;
+    private const DEFAULT_BRANCH_CACHE_SECONDS = [60, 3600];
 
     private const PASSING_CONCLUSIONS = ['success', 'neutral'];
 
@@ -178,7 +182,7 @@ final class ThreadCiChecks
         $slug = $repository->github_full_name;
         $branch = (string) $task->branch_name;
 
-        return Cache::remember(
+        return Cache::flexible(
             self::cacheKey($slug, $branch),
             self::BRANCH_CACHE_SECONDS,
             fn (): array => app(GitHubAppService::class)->listCheckRuns($installationId, $slug, $branch, isTimeBounded: true),
@@ -193,7 +197,7 @@ final class ThreadCiChecks
     private static function defaultBranchFailures(int $installationId, Repository $repository): ?array
     {
         try {
-            $runs = Cache::remember(
+            $runs = Cache::flexible(
                 self::cacheKey($repository->github_full_name, $repository->default_branch),
                 self::DEFAULT_BRANCH_CACHE_SECONDS,
                 fn (): array => app(GitHubAppService::class)->listCheckRuns($installationId, $repository->github_full_name, $repository->default_branch, isTimeBounded: true),

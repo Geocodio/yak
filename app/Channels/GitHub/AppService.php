@@ -16,6 +16,9 @@ class AppService
 {
     private const TOKEN_BUFFER_SECONDS = 300;
 
+    /** An installation's accepted permissions change only when an owner accepts or removes one, so a short cache keeps each message from asking again. */
+    private const INSTALLATION_PERMISSIONS_CACHE_SECONDS = 600;
+
     /** Label colours of the `risk: <level>` labels, without the leading `#`. */
     private const RISK_LABEL_COLORS = [
         'high' => 'eb6834',
@@ -2242,11 +2245,15 @@ GRAPHQL;
      */
     public function installationPermissions(int $installationId): array
     {
-        return (array) Http::withToken($this->generateJwt())
-            ->withHeaders(['Accept' => 'application/vnd.github+json'])
-            ->throw()
-            ->get("https://api.github.com/app/installations/{$installationId}")
-            ->json('permissions', []);
+        return Cache::remember(
+            "github-installation-permissions:{$installationId}",
+            self::INSTALLATION_PERMISSIONS_CACHE_SECONDS,
+            fn (): array => (array) Http::withToken($this->generateJwt())
+                ->withHeaders(['Accept' => 'application/vnd.github+json'])
+                ->throw()
+                ->get("https://api.github.com/app/installations/{$installationId}")
+                ->json('permissions', []),
+        );
     }
 
     /**

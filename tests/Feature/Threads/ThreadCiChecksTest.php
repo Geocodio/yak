@@ -204,6 +204,17 @@ it('flashes GitHub\'s message when it refuses the re-run', function () {
     $this->actingAs($this->user)->post("/threads/{$thread->public_id}/ci/rerun")->assertSessionHas('error', 'Workflow is disabled');
 });
 
+it('shows the cached checks while it reads them again, so the page never waits on GitHub', function () {
+    $thread = ciThread($this->user);
+    fakeChecks([checkRun('Tests', 'in_progress', null)]);
+    ThreadCiChecks::for($thread, $this->user);
+
+    $this->travel(30)->seconds();
+    Http::fake(fn () => throw new RuntimeException('The page read GitHub while it rendered'));
+
+    expect(ThreadCiChecks::for($thread, $this->user)['state'])->toBe('running');
+});
+
 it('changes the show key only when what the card shows changes', function () {
     Event::fake([ThreadEventBroadcast::class]);
     $thread = ciThread($this->user);
