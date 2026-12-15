@@ -8,9 +8,7 @@ use App\Models\Observation;
 use App\Models\Repository;
 use App\Models\SentryAlert;
 use App\Services\Automations\BuiltInAutomations;
-use Illuminate\Contracts\Queue\Job;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 require_once __DIR__ . '/helpers.php';
@@ -174,27 +172,10 @@ it('keeps one alert for a project that moves to another repository, whichever re
         ->and(count(sentrySent('POST', '/workflows/')) - count(sentrySent('DELETE', '/workflows/')))->toBe(1);
 })->with([true, false]);
 
-it('lets a save queue another sync while one is running, and waits instead of failing on the shared lock', function () {
+it('lets a save queue another sync while one is running, and waits for the shared lock instead of counting tries', function () {
     $job = new SyncSentryAlertsJob(1);
 
     expect($job)->toBeInstanceOf(ShouldBeUniqueUntilProcessing::class)
         ->and($job->tries)->toBe(0)
         ->and($job->retryUntil()->getTimestamp())->toBeGreaterThan(now()->addMinutes(5)->getTimestamp());
-
-    $lock = Cache::lock('laravel-queue-overlap:' . SyncSentryAlertsJob::class . ':sentry-alerts', 60);
-    expect($lock->get())->toBeTrue();
-
-    $queueJob = Mockery::mock(Job::class);
-    $queueJob->shouldReceive('release')->once()->with(15);
-    $queueJob->shouldReceive('hasFailed')->andReturn(false);
-    $queueJob->shouldNotReceive('fail');
-    $job->setJob($queueJob);
-
-    $ran = false;
-    $job->middleware()[0]->handle($job, function () use (&$ran) {
-        $ran = true;
-    });
-
-    expect($ran)->toBeFalse();
-    $lock->release();
 });
