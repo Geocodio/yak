@@ -11,7 +11,9 @@ use App\Models\LinearOauthConnection;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Models\User;
+use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadMessageSender;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -183,4 +185,44 @@ it('queues a refresh for stale tickets and does the reading in the job', functio
 
     expect($stale->fresh()->state_type)->toBe('completed')->and($stale->fresh()->refreshed_at->gt(now()->subMinute()))->toBeTrue()
         ->and($gone->fresh())->toBeNull();
+});
+
+it('keeps a ticket when Linear fails to answer and unlinks it only when Linear says it is gone', function (mixed $response, bool $isKept): void {
+    LinearOauthConnection::factory()->create();
+    $row = ThreadLinearIssue::factory()->create(['thread_id' => $this->thread->id, 'linear_issue_id' => '11111111-1111-4111-8111-111111111111', 'refreshed_at' => now()->subMinutes(5)]);
+    Http::fake(['api.linear.app/graphql' => $response]);
+
+    app()->call([new RefreshThreadLinearIssuesJob($this->thread->id), 'handle']);
+
+    expect(ThreadLinearIssue::query()->whereKey($row->id)->exists())->toBe($isKept);
+})->with([
+    'server error' => [fn () => Http::response('', 500), true],
+    'graphql errors' => [fn () => Http::response(['data' => null, 'errors' => [['message' => 'Rate limited']]]), true],
+    'connection failure' => [fn () => throw new ConnectionException('timeout'), true],
+    'ticket is gone' => [fn () => Http::response(['data' => ['issue' => null]]), false],
+]);
+
+it('shows a failed search as unreachable instead of an empty result', function (): void {
+    Queue::fake();
+    LinearOauthConnection::factory()->create();
+    Http::fake(['api.linear.app/graphql' => Http::response('', 500)]);
+    $url = route('threads.linear-issues.search', [$this->thread, 'q' => 'login bug']);
+
+    $this->actingAs($this->user)->getJson($url);
+    Queue::pushed(RefreshRemoteReadJob::class)->first()->handle();
+
+    $this->getJson($url)->assertJson(['state' => 'unreachable', 'data' => null])->assertJsonPath('error', fn ($error) => $error !== null);
+});
+
+it('answers 403 to a person who can view but cannot drive the thread', function (): void {
+    Queue::fake();
+    $row = ThreadLinearIssue::factory()->create(['thread_id' => $this->thread->id]);
+    $this->partialMock(ThreadAccess::class, fn ($mock) => $mock->shouldReceive('canDrive')->andReturnFalse());
+
+    $this->actingAs($this->user);
+    $this->getJson(route('threads.linear-issues.search', [$this->thread, 'q' => 'x']))->assertForbidden();
+    $this->delete(route('threads.linear-issues.destroy', [$this->thread, $row]))->assertForbidden();
+    $this->post(route('threads.linear-issues.create', $this->thread))->assertForbidden();
+
+    Queue::assertNothingPushed();
 });

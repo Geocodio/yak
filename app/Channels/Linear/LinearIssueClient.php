@@ -6,6 +6,7 @@ use App\DataTransferObjects\LinearIssueSnapshot;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 
 /**
  * Reads and updates Linear tickets for thread linking. Every method returns
@@ -36,6 +37,23 @@ class LinearIssueClient
     }
 
     /**
+     * Like {@see find()}, but tells a ticket Linear says does not exist from a request that failed.
+     */
+    public function lookup(string $reference): LinearIssueLookup
+    {
+        $id = $this->issueIdFrom(trim($reference));
+        $json = $id === null ? null : $this->post('query($id: String!) { issue(id: $id) { ' . self::ISSUE_FIELDS . ' } }', ['id' => $id]);
+
+        if ($json === null) {
+            return LinearIssueLookup::failed();
+        }
+
+        $node = data_get($json, 'data.issue');
+
+        return is_array($node) && isset($node['id']) ? LinearIssueLookup::found(LinearIssueSnapshot::fromGraphql($node)) : LinearIssueLookup::gone();
+    }
+
+    /**
      * Whether the text is a UUID, an identifier (ENG-42) or a Linear issue link.
      */
     public function isReference(string $reference): bool
@@ -48,17 +66,33 @@ class LinearIssueClient
      */
     public function search(string $text, int $limit = 8): array
     {
+        try {
+            return $this->searchOrFail($text, $limit);
+        } catch (RuntimeException) {
+            return [];
+        }
+    }
+
+    /**
+     * Like {@see search()}, but a request that failed throws instead of reading as no results.
+     *
+     * @return list<LinearIssueSnapshot>
+     *
+     * @throws RuntimeException
+     */
+    public function searchOrFail(string $text, int $limit = 8): array
+    {
         if (trim($text) === '') {
             return [];
         }
 
-        $nodes = $this->request(
+        $json = $this->post(
             'query($term: String!, $first: Int) { searchIssues(term: $term, first: $first) { nodes { ' . self::ISSUE_FIELDS . ' } } }',
             ['term' => $text, 'first' => $limit],
-            'data.searchIssues.nodes',
         );
+        $nodes = $json === null ? null : data_get($json, 'data.searchIssues.nodes');
 
-        return is_array($nodes) ? array_values(array_map(LinearIssueSnapshot::fromGraphql(...), $nodes)) : [];
+        return is_array($nodes) ? array_values(array_map(LinearIssueSnapshot::fromGraphql(...), $nodes)) : throw new RuntimeException('Linear search failed.');
     }
 
     /**
@@ -142,6 +176,29 @@ class LinearIssueClient
      */
     private function request(string $query, array $variables, string $resultPath, ?string $successPath = null): mixed
     {
+        $json = $this->post($query, $variables);
+
+        if ($json === null) {
+            return null;
+        }
+
+        if ($successPath !== null && data_get($json, $successPath) !== true) {
+            Log::warning('LinearIssueClient: Linear reported no success', ['operation' => $resultPath]);
+
+            return null;
+        }
+
+        return data_get($json, $resultPath);
+    }
+
+    /**
+     * The decoded response of a GraphQL operation, or null when there is no connection, the call fails or the
+     * response carries GraphQL errors.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function post(string $query, array $variables): ?array
+    {
         $accessToken = $this->resolveAccessToken();
         if ($accessToken === null) {
             return null;
@@ -167,13 +224,7 @@ class LinearIssueClient
             return null;
         }
 
-        if ($successPath !== null && $response->json($successPath) !== true) {
-            Log::warning('LinearIssueClient: Linear reported no success', ['operation' => $resultPath]);
-
-            return null;
-        }
-
-        return $response->json($resultPath);
+        return (array) $response->json();
     }
 
     private function issueIdFrom(string $reference): ?string

@@ -9,7 +9,7 @@
                 "name": "Jane Cooper",
                 "email": "jane@example.com",
                 "initials": "JC",
-                "isAdmin": true
+                "isAdmin": false
             }
         },
         "flash": {
@@ -55,7 +55,7 @@
             "brokenAccount": null,
             "hasDevice": false,
             "latestDeviceName": null,
-            "needsYakAccount": true,
+            "needsYakAccount": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -212,7 +212,7 @@
         },
         "inProgress": [
             {
-                "id": "h9r62fd6",
+                "id": "kzwk8wg6",
                 "status": "running",
                 "prNumber": 11,
                 "title": "Review PR #11: Sort by due date",
@@ -270,7 +270,7 @@
         }
     },
     "url": "/pr-reviews?tab=by_reviewer",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "4adde56f26004a95b2e6606c9921da87",
     "sharedProps": [
         "errors",
         "userActionRuns",

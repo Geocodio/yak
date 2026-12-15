@@ -9,7 +9,7 @@
                 "name": "Jane Cooper",
                 "email": "jane@example.com",
                 "initials": "JC",
-                "isAdmin": true
+                "isAdmin": false
             }
         },
         "flash": {
@@ -55,7 +55,7 @@
             "brokenAccount": null,
             "hasDevice": false,
             "latestDeviceName": null,
-            "needsYakAccount": true,
+            "needsYakAccount": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -149,16 +149,16 @@
         "actionRun": null,
         "runs": [
             {
-                "id": "275kde0k",
+                "id": "cb18yhb8",
                 "status": "reviewing",
                 "scope": "full",
                 "startedAt": "2026-03-02T09:10:00+00:00",
-                "commit": "a195d12",
+                "commit": "fcb96a7",
                 "model": null,
                 "stepCount": 0,
                 "durationSeconds": 0,
                 "costUsd": 0,
-                "verdict": "<p>Reprehenderit voluptas rem in earum.</p>\n",
+                "verdict": "<p>Libero cupiditate laudantium itaque non enim.</p>\n",
                 "counts": {
                     "mustFix": 0,
                     "shouldFix": 0,
@@ -177,14 +177,14 @@
                         "shouldFix": 0,
                         "consider": 0
                     },
-                    "summaryHtml": "<p>Reprehenderit voluptas rem in earum.</p>\n",
+                    "summaryHtml": "<p>Libero cupiditate laudantium itaque non enim.</p>\n",
                     "comments": []
                 },
                 "error": null,
                 "errorIsTruncated": false,
                 "errorDetails": null,
                 "canRerun": false,
-                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/275kde0k/log",
+                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/cb18yhb8/log",
                 "isLive": true,
                 "latestActivity": null,
                 "pipeline": {
@@ -382,7 +382,7 @@
         }
     },
     "url": "/pr-reviews/for/acme/widgets/482",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "4adde56f26004a95b2e6606c9921da87",
     "sharedProps": [
         "errors",
         "userActionRuns",

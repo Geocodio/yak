@@ -130,13 +130,13 @@
             "maxFileBytes": 10485760
         },
         "title": "Add the status badge to the repository page",
-        "videoUrl": "/walkthroughs/45zs13v6/video",
+        "videoUrl": "/walkthroughs/az96ehhk/video",
         "posterUrl": null,
         "pullRequestUrl": "https://github.com/acme/app/pull/7",
         "durationLabel": "1:28"
     },
-    "url": "/walkthroughs/45zs13v6",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "url": "/walkthroughs/az96ehhk",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
         "userActionRuns",

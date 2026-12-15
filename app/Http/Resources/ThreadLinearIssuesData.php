@@ -10,6 +10,7 @@ use App\Models\ThreadLinearIssue;
 use App\Models\User;
 use App\Services\Linear\ThreadLinearIssues;
 use App\Services\Threads\ThreadAccess;
+use RuntimeException;
 
 /**
  * The Linear tickets of a thread family as the page shows them. The array shapes are the source of truth for
@@ -75,10 +76,13 @@ final class ThreadLinearIssuesData
     public static function search(string $query): array
     {
         $client = app(LinearIssueClient::class);
-        $snapshots = match (true) {
-            ! $client->isReference($query) => $client->search($query),
-            default => array_filter([$client->find($query)]),
-        };
+        if ($client->isReference($query)) {
+            $lookup = $client->lookup($query);
+            $lookup->outcome === 'failed' && throw new RuntimeException('Linear could not be reached.');
+            $snapshots = array_filter([$lookup->snapshot]);
+        } else {
+            $snapshots = $client->searchOrFail($query);
+        }
 
         return array_map(fn ($issue): array => [
             'identifier' => $issue->identifier,

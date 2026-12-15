@@ -9,7 +9,7 @@
                 "name": "Jane Cooper",
                 "email": "jane@example.com",
                 "initials": "JC",
-                "isAdmin": true
+                "isAdmin": false
             }
         },
         "flash": {
@@ -55,7 +55,7 @@
             "brokenAccount": null,
             "hasDevice": false,
             "latestDeviceName": null,
-            "needsYakAccount": true,
+            "needsYakAccount": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -149,7 +149,7 @@
         "actionRun": null,
         "runs": [
             {
-                "id": "pwcqcc5v",
+                "id": "312gg2e6",
                 "status": "reviewed",
                 "scope": "full",
                 "startedAt": "2026-03-02T09:10:00+00:00",
@@ -184,7 +184,7 @@
                 "errorIsTruncated": false,
                 "errorDetails": null,
                 "canRerun": true,
-                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/pwcqcc5v/log",
+                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/312gg2e6/log",
                 "isLive": false,
                 "latestActivity": null,
                 "pipeline": {
@@ -274,7 +274,7 @@
         }
     },
     "url": "/pr-reviews/for/acme/widgets/482",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "4adde56f26004a95b2e6606c9921da87",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -180,7 +180,7 @@
         ]
     },
     "url": "/repos",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "7b5dfc63b0a1a7d3d9d21d494a13ec4f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -210,14 +210,14 @@
                 "starters": [],
                 "repos": []
             },
+            "views": [],
             "review": {
                 "needsGitHubLink": true,
                 "backToYou": [],
                 "notReviewed": [],
                 "withYak": [],
                 "approved": []
-            },
-            "views": []
+            }
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

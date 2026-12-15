@@ -52,7 +52,13 @@ class RefreshThreadLinearIssuesJob implements ShouldBeUnique, ShouldQueue
 
         try {
             foreach ($rows as $row) {
-                $snapshot = $client->find($row->linear_issue_id);
+                $lookup = $client->lookup($row->linear_issue_id);
+
+                if ($lookup->outcome === 'failed') {
+                    continue;
+                }
+
+                $snapshot = $lookup->snapshot;
 
                 if ($snapshot === null && $row->origin !== 'started_thread') {
                     $issues->unlink($row);
