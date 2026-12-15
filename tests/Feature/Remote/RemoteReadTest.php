@@ -82,7 +82,7 @@ it('keeps the last good data, reports unreachable and retries at most once a min
     Queue::fake();
     $fetched = readChecks();
     expect($fetched['state'])->toBe('unreachable')->and($fetched['data'])->toBe(['old'])
-        ->and($fetched['error'])->toBe('boom');
+        ->and($fetched['error'])->toBe('The read failed.')->not->toContain('secret');
     Queue::assertNothingPushed();
 
     $this->travel(61)->seconds();

@@ -7,6 +7,8 @@ use App\Services\Remote\RemoteRead;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Log;
 use Laravel\SerializableClosure\SerializableClosure;
 use Throwable;
@@ -41,7 +43,7 @@ class RefreshRemoteReadJob implements ShouldBeUnique, ShouldQueue
         try {
             RemoteRead::put($this->key, ($this->fetch->getClosure())());
         } catch (Throwable $exception) {
-            Log::warning('Remote read failed', ['key' => $this->key, 'exception' => $exception::class]);
+            Log::warning('Remote read failed', ['key' => $this->key, 'exception' => $exception::class, 'message' => $exception->getMessage()]);
             RemoteRead::putFailure($this->key, self::shortMessage($exception));
         } finally {
             RemoteRead::clearRefreshing($this->key);
@@ -50,13 +52,15 @@ class RefreshRemoteReadJob implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * A one-line reason without the request URL or any token the exception text may carry.
+     * A fixed reason for the page. The exception text can carry hosts, URLs or tokens, so it stays in the log.
      */
     private static function shortMessage(Throwable $exception): string
     {
-        $firstLine = strtok($exception->getMessage(), "\n") ?: 'The request failed.';
-        $clean = (string) preg_replace('#https?://\S+#', '', $firstLine);
-
-        return mb_substr(trim($clean) ?: 'The request failed.', 0, 160);
+        return match (true) {
+            $exception instanceof ConnectionException => 'The service did not answer.',
+            $exception instanceof RequestException && $exception->response->serverError() => 'The service had an error.',
+            $exception instanceof RequestException => 'The service refused the request.',
+            default => 'The read failed.',
+        };
     }
 }
