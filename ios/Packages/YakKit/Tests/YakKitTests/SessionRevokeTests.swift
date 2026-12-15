@@ -21,19 +21,19 @@ private final class MemoryDefaults: KeyValueStore, @unchecked Sendable {
     func set(_ value: Data?, forKey key: String) { lock.withLock { values[key] = value } }
 }
 
-/// Writes a token slowly, so a test can act while a sign-in is being stored.
+/// Writes a token slowly, so a test can act while a sign-in is being stored. `startedWrites` counts every write that
+/// has begun and never goes down, so a test that looks late still sees a write that already finished.
 private final class SlowTokens: TokenStore, @unchecked Sendable {
     private let inner = InMemoryTokenStore()
     private let lock = NSLock()
-    private var writing = false
-    var isWriting: Bool { lock.withLock { writing } }
+    private var writes = 0
+    var startedWrites: Int { lock.withLock { writes } }
     func token(for instance: UUID) throws -> String? { try inner.token(for: instance) }
     func removeToken(for instance: UUID) throws { try inner.removeToken(for: instance) }
     func setToken(_ token: String, for instance: UUID) throws {
-        lock.withLock { writing = true }
+        lock.withLock { writes += 1 }
         Thread.sleep(forTimeInterval: 0.3)
         try inner.setToken(token, for: instance)
-        lock.withLock { writing = false }
     }
 }
 
@@ -135,7 +135,7 @@ private func listPath(_ id: UUID) -> String { "\(InstanceFolders.cache(id))/list
         let url = URL(string: "https://example.test")!
         let instance = try await store.add(url: url, name: "Example", userName: "Person", token: "old-token")
         let writing = Task { try await store.add(url: url, name: "Example", userName: "Person", token: "new-token") }
-        while !tokens.isWriting { await Task.yield() }
+        await waitUntil { tokens.startedWrites == 2 }
         let deleted = try await store.markRevoked(instance.id, ifTokenIs: "old-token")
         _ = try await writing.value
         #expect(deleted == false)
