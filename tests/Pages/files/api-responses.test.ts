@@ -258,6 +258,35 @@ test('a result that a send brings is announced, and picking another response is 
     await expect(region).toHaveText('201, 84 milliseconds');
 });
 
+test('a response that is still sending is announced when the refresh brings its answer, and others are not', async ({ yak, page }) => {
+    await openRequests(yak, page);
+    const region = page.getByTestId('api-response-announce');
+    yak.answer('POST', list, ({ body }) => {
+        addResponse(yak, 'apireq01', 'apireq01sent', { state: 'sending', status: null, durationMs: null, finishedAt: null, hasBody: false, createdAt: '2026-03-02T10:00:00+00:00' }, null, [], true);
+        yak.answers[`${list}/apireq01`] = { id: 'apireq01', response: { id: 'apireq01sent', method: 'GET', path: '/v2/geocode', parameters: body.parameters, headers: [], body: '', keyLabel: body.keyLabel } };
+        const request = (yak.answers[list].requests as Json[]).find((candidate) => candidate.id === 'apireq01');
+
+        return { status: 201, json: request.responses[0] };
+    });
+    await value(page, 'min_accuracy').fill('0.5');
+    await page.getByTestId('api-send').click();
+    await expect(page.getByTestId('api-response-status')).toContainText('sending');
+    await expect(region).toHaveText('');
+
+    // A response that another person sent finishes first: it stays silent.
+    addResponse(yak, 'apireq01', 'apireq01other', { state: 'answered', status: 500, durationMs: 10, sentBy: 'person', createdAt: '2026-03-02T10:00:01+00:00' }, '{}', [], true);
+    yak.append('api_requests.changed', {});
+    await expect(page.getByLabel('Response shown').locator('option')).toHaveCount(3);
+    await expect(region).toHaveText('');
+
+    Object.assign((yak.answers[list].requests as Json[]).find((candidate) => candidate.id === 'apireq01').responses.find((response: Json) => response.id === 'apireq01sent'), { state: 'answered', status: 422, durationMs: 84, hasBody: true });
+    yak.append('api_requests.changed', {});
+    await expect(region).toHaveText('422, 84 milliseconds');
+
+    await page.getByLabel('Response shown').selectOption('apireq01r');
+    await expect(region).toHaveText('422, 84 milliseconds');
+});
+
 test('the response can be focused and scrolled with the keyboard', async ({ yak, page }) => {
     await yak.open('thread/api-requests', undefined, previewTab);
     yak.answers[bodyOf('apireq01r')].body = lines(300);

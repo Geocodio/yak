@@ -2,7 +2,7 @@ import { usePage } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { draftOf, isChanged, readDrafts, writeDrafts, type ApiDraft } from '@/threads/api-requests/draft';
-import { announce } from '@/threads/api-requests/responseWords';
+import { announce, stateWords } from '@/threads/api-requests/responseWords';
 import { curlFor, parseCurl } from '@/threads/api-requests/curlCommand';
 import { fillPath, pathParameters } from '@/threads/api-requests/requestPath';
 import type { PanelProps } from '@/threads/panels';
@@ -76,6 +76,7 @@ export function RequestsView({ thread, targetThreadId, canDrive, openRequestId =
     const isInFlight = useRef(false);
     const sendKey = useRef<{ signature: string; key: string } | null>(null);
     const [announcement, setAnnouncement] = useState<{ id: string; text: string } | null>(null);
+    const sentHere = useRef(new Set<string>());
     const bodies = useRef(new Map<string, Promise<ApiResponseBody>>());
 
     // Yak's requests come first, as in the list.
@@ -86,6 +87,20 @@ export function RequestsView({ thread, targetThreadId, canDrive, openRequestId =
     const shown = selected === null ? null : (selected.responses.find((response) => response.id === chosenResponseId) ?? selected.responses[0] ?? null);
     const exactKey = selected !== null && shown !== null ? `${selected.id}:${shown.id}` : null;
     const base = exactKey === null || selected === null ? null : (exacts[exactKey] ?? lastExact.current[selected.id] ?? null);
+
+    // Only a response that this tab sent is announced, once, when it reaches a final state: not picking another request or response, not what others send.
+    useEffect(() => {
+        for (const request of requests) {
+            for (const response of request.responses) {
+                if (!sentHere.current.has(response.id) || !['answered', 'failed', 'canceled'].includes(response.state)) {
+                    continue;
+                }
+
+                sentHere.current.delete(response.id);
+                setAnnouncement({ id: response.id, text: response.state === 'answered' ? announce(response) : stateWords(response, request, { threadFingerprint: null, isTurnRunning: false }).text });
+            }
+        }
+    }, [requests]);
 
     useEffect(() => writeDrafts(targetThreadId, drafts), [targetThreadId, drafts]);
 
@@ -187,8 +202,7 @@ export function RequestsView({ thread, targetThreadId, canDrive, openRequestId =
         try {
             const response = await api.send({ ...payload, clientKey });
             sendKey.current = null;
-            // Only a result that a send brings is announced, not picking another request or response.
-            setAnnouncement({ id: response.id, text: response.state === 'answered' ? announce(response) : '' });
+            sentHere.current.add(response.id);
             setDrafts((current) => without(current, selectedId));
             setChosenId(response.requestId);
             setChosenResponseId(response.id);
