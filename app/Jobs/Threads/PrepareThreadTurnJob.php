@@ -22,6 +22,14 @@ class PrepareThreadTurnJob implements ShouldQueue
 
     public const KIND = 'send_message';
 
+    /**
+     * Each turn has its own run, so a stopped turn's job never reports for the message sent after it.
+     */
+    public static function kindFor(int $turnId): string
+    {
+        return self::KIND . ':' . $turnId;
+    }
+
     /** What a person reads when the job fails on a step. */
     private const FAILURES = [
         ThreadTurns::STEP_SANDBOX => 'Yak could not wake the sandbox for this thread.',

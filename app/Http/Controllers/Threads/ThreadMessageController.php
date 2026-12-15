@@ -107,7 +107,7 @@ class ThreadMessageController extends Controller
             return response()->json(['message' => 'This message is no longer waiting to be sent.'], 422);
         }
 
-        ActionRuns::startAndDispatch($thread, PrepareThreadTurnJob::KIND, request()->user(), fn (ActionRun $actionRun) => PrepareThreadTurnJob::dispatch($run->id, $actionRun->id));
+        ActionRuns::startAndDispatch($thread, PrepareThreadTurnJob::kindFor($run->id), request()->user(), fn (ActionRun $actionRun) => PrepareThreadTurnJob::dispatch($run->id, $actionRun->id));
 
         return response()->json(['status' => 'retrying']);
     }

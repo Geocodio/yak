@@ -331,7 +331,7 @@ class ThreadTurns
         });
 
         if (! $blocked && $queuesAdvance) {
-            PrepareThreadTurnJob::dispatch($run->id, ActionRuns::start($thread, PrepareThreadTurnJob::KIND, $driver)->id);
+            PrepareThreadTurnJob::dispatch($run->id, ActionRuns::start($thread, PrepareThreadTurnJob::kindFor($run->id), $driver)->id);
         } elseif (! $blocked) {
             $this->advance($thread, $run, $account);
         }

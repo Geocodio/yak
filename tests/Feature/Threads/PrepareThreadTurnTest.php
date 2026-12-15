@@ -41,7 +41,7 @@ it('records the message and queues the sandbox and token work instead of doing i
 
     expect($run->turn_state)->toBe(TurnState::Pending)
         ->and($actionRun->status)->toBe('pending')
-        ->and($actionRun->kind)->toBe('send_message');
+        ->and($actionRun->kind)->toBe(PrepareThreadTurnJob::kindFor($run->id));
     Queue::assertPushed(PrepareThreadTurnJob::class, fn (PrepareThreadTurnJob $job): bool => $job->taskRunId === $run->id && $job->actionRunId === $actionRun->id);
     Http::assertNothingSent();
 });
@@ -162,4 +162,27 @@ it('delivers a message sent while the turn was prepared even when the cache is l
     app(ThreadTurns::class)->prepare(TaskRun::query()->sole());
 
     expect(ThreadTurnMessage::query()->where('kind', TurnMessageKind::Steer)->count())->toBe(1);
+});
+
+it('gives the message sent after a stopped one its own run, so the job of the stopped turn cannot report for it', function () {
+    Queue::fake();
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('interrupt');
+    [$thread] = threadWithTask();
+    $user = User::factory()->create();
+
+    sendMessageAs($user, $thread, 'First try', '11111111-6d5c-4d7e-9b7a-2f5d1c6a9e11')->assertOk();
+    $this->actingAs($user)->postJson(route('threads.messages.discard', $thread))->assertOk();
+    sendMessageAs($user, $thread, 'Second try', '22222222-6d5c-4d7e-9b7a-2f5d1c6a9e11')->assertOk();
+
+    [$stopped, $current] = TaskRun::query()->where('thread_id', $thread->id)->orderBy('id')->get()->all();
+    [$stoppedRun, $currentRun] = ActionRun::query()->orderBy('id')->get()->all();
+
+    expect($stoppedRun->kind)->toBe(PrepareThreadTurnJob::kindFor($stopped->id))
+        ->and($currentRun->kind)->toBe(PrepareThreadTurnJob::kindFor($current->id));
+    Queue::assertPushed(PrepareThreadTurnJob::class, fn (PrepareThreadTurnJob $job): bool => $job->taskRunId === $current->id && $job->actionRunId === $currentRun->id);
+
+    $stoppedRun->succeed();
+
+    expect(\App\Http\Resources\ThreadSendRunData::for($thread->fresh())['id'])->toBe($currentRun->id);
 });
