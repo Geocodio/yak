@@ -283,6 +283,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                         notes={notes}
                         openRequestId={previewRequest?.target === selected.id ? (previewRequest.apiRequestId ?? null) : null}
                         openResponseId={previewRequest?.target === selected.id ? (previewRequest.apiResponseId ?? null) : null}
+                        openCompareWithId={previewRequest?.target === selected.id ? (previewRequest.apiCompareWithId ?? null) : null}
                         openToken={previewRequest?.id ?? 0}
                         onAskYak={onAskYak}
                         follow={follow}

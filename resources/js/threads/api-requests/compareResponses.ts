@@ -16,7 +16,15 @@ export function baselineFor(request: ApiRequestItem, response: ApiResponseItem, 
     return source?.responses.find((candidate) => candidate.state === 'answered') ?? null;
 }
 
-/** JSON printed with two spaces and its key order kept; anything else as it came. */
+const sortKeys = (value: unknown): unknown => {
+    if (Array.isArray(value)) {
+        return value.map(sortKeys);
+    }
+
+    return value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).sort(([first], [second]) => (first < second ? -1 : first > second ? 1 : 0)).map(([key, inner]) => [key, sortKeys(inner)])) : value;
+};
+
+/** JSON printed with two spaces and its keys sorted, so that another key order is the same body; anything else as it came. */
 export function comparableBody(body: string, contentType: string | null): string {
     if (!/json/i.test(contentType ?? '')) {
         return body;
@@ -24,7 +32,7 @@ export function comparableBody(body: string, contentType: string | null): string
 
     // ponytail: integer-like keys reorder and integers above 2^53 lose precision through JSON.parse; a lossless printer if that matters.
     try {
-        return JSON.stringify(JSON.parse(body), null, 2);
+        return JSON.stringify(sortKeys(JSON.parse(body)), null, 2);
     } catch {
         return body;
     }

@@ -70,6 +70,7 @@ Claude gets one extra tool server named `yak`, running inside the runner. Each c
 | `add_repository` | Adds a repository to this thread. `role` is `changes` (Claude will edit it, it gets a PR) or `context` (read only). See [Multi-repo threads](multi-repo.md) |
 | `set_merge_order` | Sets the order to merge the thread's pull requests, first to merge first |
 | `request_refresh` | Asks Yak to refresh the sandbox environment |
+| `send_api_request` | Sends an HTTP request to the thread's running app and reads the status, headers and the first 32 KB of the body. `name`, `expected_status` and `path` are required; `keep: false` explores without keeping the request, and `shows` names up to 3 JSON paths for the card. Only for apps with an `api` block. See [Requests that Claude sends](previews.md#requests-that-claude-sends) |
 | `report_note_outcome` | Reports, per pinned note of a note set, whether it was done and what was done |
 | `propose_plan` | Splits a job into parts that sub-threads do side by side, each with its own pull request. A second call replaces the parts that have not started. Inputs: `headline` and `parts` (each with a `key`, `name`, `brief`, and optional `repo`, `model`, `merge_after` and `why`), optional `wait_for_approval` and `needs_joint_test`. See [One job with several pull requests](sub-threads.md#one-job-with-several-pull-requests) |
 | `update_steps` | Keeps the list of steps of a longer piece of work (`pending`, `active` or `done`) |

@@ -156,7 +156,7 @@ class ThreadNotes
      */
     private function storedApiResponseAnchor(Thread $thread, string $responseId): array
     {
-        $response = ThreadApiResponse::query()->with('request:id,name')->whereIn('thread_id', $thread->idsWithSubThreads())->where('public_id', $responseId)->firstOrFail();
+        $response = ThreadApiResponse::query()->with('request:id,name')->whereIn('thread_id', $thread->idsWithSubThreads())->whereHas('request', fn ($query) => $query->where('is_kept', true))->where('public_id', $responseId)->firstOrFail();
 
         return [
             'responseId' => $response->public_id,

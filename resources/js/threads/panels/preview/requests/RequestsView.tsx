@@ -25,6 +25,8 @@ type Props = {
     openRequestId?: string | null;
     /** The response of that request to show, such as the one a note points to. */
     openResponseId?: string | null;
+    /** Opens the shown response on Compare with this earlier response, as the line about the change on a card does. */
+    openCompareWithId?: string | null;
     /** Changes each time something asks for a request, so that asking for the same one again selects it again. */
     openToken?: number;
     follow?: PanelProps['follow'];
@@ -62,13 +64,14 @@ function blockedBecause(draft: ApiDraft, pathValues: Record<string, string>, key
     return null;
 }
 
-export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequestId = null, openResponseId = null, openToken = 0, appName, version, onAskYak }: Props) {
+export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequestId = null, openResponseId = null, openCompareWithId = null, openToken = 0, appName, version, onAskYak }: Props) {
     const meId = usePage<SharedProps>().props.auth.user?.id ?? null;
     const api = useApiRequests(targetThreadId, version, appName);
     const requests = useMemo(() => api.requests.filter((request) => request.app === appName), [api.requests, appName]);
     const defaultKey = api.meta?.keys?.[0]?.label ?? null;
     const [drafts, setDrafts] = useState<Record<string, ApiDraft>>(() => readDrafts(targetThreadId));
     const [chosenId, setChosenId] = useState<string | null>(openRequestId);
+    const [compareWithId, setCompareWithId] = useState<string | null>(openCompareWithId);
     const [chosenResponseId, setChosenResponseId] = useState<string | null>(null);
     const [pathValues, setPathValues] = useState<Record<string, string>>({});
     const [curlHost, setCurlHost] = useState<string | null>(null);
@@ -119,6 +122,7 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
         if (openRequestId !== null) {
             setChosenId(openRequestId);
             setChosenResponseId(openResponseId);
+            setCompareWithId(openCompareWithId);
         }
     }, [openRequestId, openToken]);
 
@@ -378,7 +382,11 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
                                     onAskYak={canDrive ? onAskYak : undefined}
                                 />
                             }
-                            onPick={setChosenResponseId}
+                            compareWithId={compareWithId}
+                            onPick={(responseId) => {
+                                setCompareWithId(null);
+                                setChosenResponseId(responseId);
+                            }}
                             onDelete={removeSelected}
                         />
                     ) : (

@@ -12,6 +12,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
 use App\Models\YakTask;
+use App\Prompts\ApiRequestRules;
 use App\Prompts\PlanningRules;
 use App\Services\CoOwner\CoOwnerGate;
 use App\Services\IncusSandboxManager;
@@ -50,7 +51,11 @@ class YakPromptBuilder
         ]);
 
         // Appended in code so a customised system prompt carries the sections too.
-        foreach ($thread === null ? [] : [Prompts::render('partials-several-people'), PlanningRules::text($thread)] as $section) {
+        foreach ($thread === null ? [] : [Prompts::render('partials-several-people'), PlanningRules::text($thread), ApiRequestRules::text($thread)] as $section) {
+            if ($section === null) {
+                continue;
+            }
+
             $prompt = str_contains($prompt, $section) ? $prompt : rtrim($prompt) . "\n\n" . $section;
         }
 

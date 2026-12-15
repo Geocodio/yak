@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ApiRequestSender;
 use App\Enums\ApiResponseState;
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadSandboxState;
@@ -12,7 +13,9 @@ use App\Listeners\CaptureThreadDiff;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadApiRequest;
+use App\Models\ThreadApiResponse;
 use App\Models\ThreadRepository;
+use App\Services\Threads\Api\ApiRequestCards;
 use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Api\ApiTestKey;
 use App\Services\Threads\Api\CodeFingerprint;
@@ -24,6 +27,7 @@ use App\Services\Threads\ThreadDiffCapture;
 use App\Services\Threads\ThreadEventPublisher;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -275,7 +279,7 @@ it('gives null while another fingerprint of the thread runs and never lets an ol
     $lock = Cache::lock("code-fingerprint:{$this->thread->id}", 30);
     expect($lock->get())->toBeTrue();
 
-    $impatient = new CodeFingerprint($this->git, app(ApiRequests::class), 1);
+    $impatient = new CodeFingerprint($this->git, app(ApiRequests::class), app(ApiRequestCards::class), 1);
     $startedAt = microtime(true);
 
     expect($impatient->take($this->thread))->toBeNull()
@@ -523,4 +527,38 @@ it('stamps the response before a send and sends on when git fails', function () 
 
     expect($response->fresh())->state->toBe(ApiResponseState::Answered)
         ->and($response->fresh()->code_fingerprint)->toBeNull();
+});
+
+function cardEvents(Thread $thread): array
+{
+    return DB::table('thread_events')->where('thread_id', $thread->id)->where('type', 'api_requests.card')->orderBy('sequence')->pluck('payload')->map(fn (string $payload): array => json_decode($payload, true))->all();
+}
+
+it('draws the card again as stale when the code changes after a kept send', function () {
+    $workspace = $this->git->workspace;
+    $first = ($this->take)();
+    $request = ThreadApiRequest::factory()->byYak()->create(['thread_id' => $this->thread->id]);
+    ThreadApiResponse::factory()->create(['thread_api_request_id' => $request->id, 'sent_by' => ApiRequestSender::Yak, 'expected_status' => 200, 'code_fingerprint' => $first]);
+
+    ($this->take)();
+    expect(cardEvents($this->thread))->toBe([]);
+
+    file_put_contents("{$workspace}/README.md", "edited\n");
+    $second = ($this->take)();
+    $cards = cardEvents($this->thread);
+
+    expect($cards)->toHaveCount(1)
+        ->and($cards[0]['isStale'])->toBeTrue()
+        ->and($cards[0]['fingerprint'])->toBe($second);
+
+    ($this->take)();
+    expect(cardEvents($this->thread))->toHaveCount(1);
+});
+
+it('draws no card when the code changes in a thread without requests', function () {
+    ($this->take)();
+    file_put_contents("{$this->git->workspace}/README.md", "edited\n");
+    ($this->take)();
+
+    expect(cardEvents($this->thread))->toBe([]);
 });
