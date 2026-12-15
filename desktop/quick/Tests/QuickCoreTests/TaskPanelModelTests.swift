@@ -126,6 +126,23 @@ private let twoHost = "two.example.test"
         #expect(model.notice == nil)
     }
 
+    @Test func theMenuOffersEveryInstallation() async throws {
+        let harness = PanelHarness()
+        let first = try await harness.pair(oneHost)
+        let second = try await harness.pair(twoHost)
+        await harness.sessions.start()
+        let model = await harness.model(first)
+        #expect(Set(model.installations.map(\.id)) == [first.id, second.id])
+    }
+
+    @Test func checkingAgainAsksTheListsAgain() async throws {
+        let (harness, _, model) = try await ready()
+        await model.opened()
+        let before = harness.transport.count("options")
+        await model.checkAgain()
+        #expect(harness.transport.count("options") > before)
+    }
+
     @Test func offlineStartsLaterWithTheKnownLists() async throws {
         let (harness, _, model) = try await ready()
         await harness.sessions.networkChanged(isOnline: false)

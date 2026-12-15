@@ -70,6 +70,8 @@ public final class TaskPanelModel {
         }
     }
     public private(set) var options: NewThreadOptions?
+    /// Every installation the window may start on, for the menu that switches between them.
+    public var installations: [Instance] { sessions.installations }
     /// True from Start until the answer: the fields wait.
     public private(set) var isLocked = false
 
@@ -238,6 +240,12 @@ public final class TaskPanelModel {
             await $0.ensureLoaded()
             if !(await $0.writeDraft()) { $0.saveFailed = true }
         }
+    }
+
+    /// Asks the installation about its version again, then for the lists, for "Check again".
+    public func checkAgain() async {
+        await sessions.recheck(installation.id)
+        await retry()
     }
 
     /// Asks for the lists again now, for "Try again".

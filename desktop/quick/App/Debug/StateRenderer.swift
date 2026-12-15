@@ -11,6 +11,8 @@
         let view: AnyView
         /// A scene drawn by AppKit itself, as a real window shows it, with no SwiftUI host around it.
         var appKitView: NSView?
+        /// Lets a scene that sizes itself from its content settle, and returns its final size.
+        var settle: (@MainActor () -> CGSize)?
     }
 
     /// Draws every window state, light and dark, to PNG files and quits. It reads no Keychain and uses no network:
@@ -21,7 +23,7 @@
             UserDefaults.standard.string(forKey: "renderStates").map { URL(fileURLWithPath: $0, isDirectory: true) }
         }
 
-        static var all: [DebugScene] { ConnectScenes.all + [PanelScene.empty] }
+        static var all: [DebugScene] { ConnectScenes.all + StateGallery.scenes }
 
         static func render(into folder: URL) {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -40,44 +42,17 @@
                 contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             window.appearance = appearance
             window.contentView = host
+            if let settle = scene.settle {
+                let size = settle()
+                window.setContentSize(size)
+                host.frame = NSRect(origin: .zero, size: size)
+            }
             window.layoutIfNeeded()
             host.layoutSubtreeIfNeeded()
             host.display()
             guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
             host.cacheDisplay(in: host.bounds, to: bitmap)
             try? bitmap.representation(using: .png, properties: [:])?.write(to: file)
-        }
-    }
-
-    /// The hotkey window as drawn by AppKit, with the whole margin for its shadow, on the backdrop of boards W1 and W2.
-    @MainActor private enum PanelScene {
-        static var empty: DebugScene {
-            DebugScene(
-                name: "quick-window-empty", size: TaskPanel.size, view: AnyView(EmptyView()),
-                appKitView: BackdropView(content: QuickPanelContent(cardHeight: TaskPanel.cardHeight)))
-        }
-    }
-
-    private final class BackdropView: NSView {
-        init(content: NSView) {
-            super.init(frame: content.frame)
-            wantsLayer = true
-            content.frame = bounds
-            addSubview(content)
-        }
-
-        @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-
-        override func viewDidChangeEffectiveAppearance() {
-            super.viewDidChangeEffectiveAppearance()
-            effectiveAppearance.performAsCurrentDrawingAppearance {
-                layer?.backgroundColor = Theme.quickBackdrop.cgColor
-            }
-        }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            viewDidChangeEffectiveAppearance()
         }
     }
 

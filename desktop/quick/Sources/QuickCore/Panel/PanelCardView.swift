@@ -11,7 +11,7 @@ public final class PanelCardView: NSView {
     /// Subviews of the card go here.
     public let card = NSView()
     public let shadowLayer = CALayer()
-    private let cardHeight: CGFloat
+    public private(set) var cardHeight: CGFloat
     private let ring: NSColor
     private let fill: NSColor
     private let shadowColor: NSColor
@@ -43,6 +43,13 @@ public final class PanelCardView: NSView {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    /// A new card height. The top edge of the card stays; the owner resizes the window to `windowSize`.
+    public func setCardHeight(_ height: CGFloat) {
+        guard height != cardHeight else { return }
+        cardHeight = height
+        needsLayout = true
+    }
 
     override public func layout() {
         super.layout()

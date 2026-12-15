@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import YakKit
 
 /// Measures how long the hotkey window takes from the press to the first character in its text view. It is part of
 /// release builds, and runs only with the argument `--measure-quick-window` and either the environment variable
@@ -7,6 +8,15 @@ import Foundation
 @MainActor
 enum PanelMeasurement {
     static let runs = 20
+
+    /// A source with nothing in it: the measurement starts no session and reads no Keychain.
+    static var source: FixedPanelSource {
+        FixedPanelSource(
+            options: nil,
+            installations: [
+                Instance(url: URL(string: "https://example.com")!, name: "Example", userName: "", lastUsedAt: Date())
+            ])
+    }
 
     static var isRequested: Bool {
         CommandLine.arguments.contains("--measure-quick-window")

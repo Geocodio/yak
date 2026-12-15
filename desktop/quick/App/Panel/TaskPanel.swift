@@ -1,10 +1,12 @@
 import AppKit
 import OSLog
 import QuickCore
+import SwiftUI
+import YakKit
 
 /// The hotkey window: created at start and kept. It opens at once with the text view ready. It closes by leaving the
 /// screen at once, so the former app gets the keyboard back, while a picture of it fades for 120 ms (no picture with
-/// Reduce Motion). It keeps no state of its own besides where it is.
+/// Reduce Motion). It keeps no state of its own besides where it is; the task lives in the `PanelSource`.
 @MainActor
 final class TaskPanel: NSObject, NSWindowDelegate {
     static let cardHeight: CGFloat = 142
@@ -17,25 +19,66 @@ final class TaskPanel: NSObject, NSWindowDelegate {
     var keepsOpenWhenResigned: () -> Bool = { false }
 
     private let panel: QuickPanel
-    private let textView: QuickTextView
+    private let content: QuickPanelContent
+    private let source: any PanelSource
+    private let ui = PanelUIState()
+    private let openConnect: (Instance) -> Void
+    private var isTrackingMenu = false
     private var lifecycle = PanelLifecycle()
     private var ghost: NSPanel?
     private var visibleFrame: CGRect?
     private let signposter = OSSignposter(subsystem: Bundle.main.bundleIdentifier ?? "quick", category: "panel")
     private var openingInterval: OSSignpostIntervalState?
 
-    override init() {
+    init(source: any PanelSource, openConnect: @escaping (Instance) -> Void = { _ in }) {
+        self.source = source
+        self.openConnect = openConnect
         panel = QuickPanel(size: Self.size)
-        let content = QuickPanelContent(cardHeight: Self.cardHeight)
-        textView = content.textView
+        content = QuickPanelContent(source: source, ui: ui, cardHeight: Self.cardHeight)
         super.init()
         panel.contentView = content
         panel.delegate = self
-        panel.onEscape = { [weak self] in self?.close() }
+        panel.onEscape = { [weak self] in self?.escape() }
         panel.onCloseShortcut = { [weak self] in self?.close() }
         panel.cardFrame = { [weak content] in content?.cardFrame ?? .zero }
         panel.onClickOutside = { [weak self] in self?.close() }
-        textView.onFirstKey = { [weak self] in self?.endOpeningInterval() }
+        ui.onFirstKey = { [weak self] in self?.endOpeningInterval() }
+        ui.onStart = { [weak self] in self?.startPressed() }
+        ui.onNoticeAction = { [weak self] in self?.perform($0) }
+        ui.onHeight = { [weak self] height in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.contentHeightChanged(height) } }
+        }
+        keepsOpenWhenResigned = { [weak self] in self?.isTrackingMenu ?? false }
+        // The installation menu is a native menu: while it is open the panel is not the key window. Only a menu that a
+        // click in the panel opened counts, not the one of the status item.
+        let center = NotificationCenter.default
+        // The panel lives as long as the app, so the observers are never removed.
+        let observers = [
+            center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) {
+                [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.isTrackingMenu = self.panel.isKeyWindow && NSApp.currentEvent?.window === self.panel
+                }
+            },
+            center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.menuEnded() }
+            },
+        ]
+        _ = observers
+        content.layoutSubtreeIfNeeded()
+    }
+
+    /// A menu of the panel closed. When the keyboard did not come back to the panel, the person went elsewhere.
+    private func menuEnded() {
+        guard isTrackingMenu else { return }
+        isTrackingMenu = false
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.isOpen, !self.panel.isKeyWindow else { return }
+                self.close()
+            }
+        }
     }
 
     /// True from the moment the panel is shown until it starts to close.
@@ -64,8 +107,70 @@ final class TaskPanel: NSObject, NSWindowDelegate {
                     size: CGSize(width: Self.size.width, height: height), cardTopInset: Self.cardTopInset, in: visible),
                 display: false)
         }
+        ui.reset()
+        ui.isVisible = true
         panel.makeKeyAndOrderFront(nil)
-        panel.makeFirstResponder(textView)
+        ui.focusText()
+        Task { await source.opened() }
+    }
+
+    /// Escape closes an open list first, then the window.
+    private func escape() {
+        if !ui.escape() { close() }
+    }
+
+    /// Writes the content to disk before the app quits.
+    func flush() async {
+        commitComposition()
+        await source.flush()
+    }
+
+    /// Text that an input method is still composing is committed and given to the model, so closing the window or
+    /// quitting does not lose it.
+    private func commitComposition() {
+        if let text = ui.commitComposition() { source.text = text }
+    }
+
+    private func startPressed() {
+        // Return belongs to an input method that is composing, whether it came from the button or the key.
+        guard !EscapeKey.isComposing(panel.firstResponder) else { return }
+        guard source.canStart, !source.isLocked else { return }
+        Task { @MainActor in
+            if case .started = await source.start() { close() }
+        }
+    }
+
+    private func perform(_ action: PanelAction) {
+        switch action {
+        case .pick: pickForNotice()
+        case .signIn: openConnect(source.installation)
+        case .tryAgain: Task { await source.retry() }
+        case .checkAgain: Task { await source.checkAgain() }
+        case .copyText:
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(source.text, forType: .string)
+        case .updateApp: NSWorkspace.shared.open(QuickLinks.downloadPage)
+        }
+    }
+
+    /// The list that fits what the notice says is wrong.
+    private func pickForNotice() {
+        switch source.notice {
+        case .accountUnusable?, .accountGone?: ui.open(.accountAndModel)
+        case .branchGone?:
+            var form = source.form
+            form.selectWork(nil)
+            source.form = form
+        default: ui.open(.repositories)
+        }
+    }
+
+    private func contentHeightChanged(_ height: CGFloat) {
+        guard height > 0 else { return }
+        content.setCardHeight(height)
+        let size = PanelCardView.windowSize(cardHeight: height)
+        guard abs(panel.frame.height - size.height) > 0.5 else { return }
+        setHeight(size.height)
     }
 
     func close() {
@@ -73,6 +178,10 @@ final class TaskPanel: NSObject, NSWindowDelegate {
         let outcome = lifecycle.close(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         guard outcome != .none else { return }
         abandonOpeningInterval()
+        commitComposition()
+        ui.reset()
+        ui.isVisible = false
+        Task { await source.closed() }
         let picture = snapshot()
         panel.orderOut(nil)
         guard case .fade(let generation) = outcome, let picture else { return }
@@ -102,8 +211,19 @@ final class TaskPanel: NSObject, NSWindowDelegate {
     func send(_ event: NSEvent) { panel.sendEvent(event) }
     var windowNumber: Int { panel.windowNumber }
     var isKeyWindow: Bool { panel.isKeyWindow }
-    var typedText: String { textView.string }
-    func clearText() { textView.string = "" }
+    /// The control that Tab last reached, and whether the keyboard is in the text, for the debug focus check.
+    var focusSummary: String {
+        panel.firstResponder === ui.textView
+            ? "text-view(\(String(describing: ui.focus)))" : String(describing: ui.focus)
+    }
+    var isListOpen: Bool { ui.isListOpen }
+    var filterText: String { ui.filter }
+    var textViewForChecks: NSTextView? { ui.textView }
+    var typedText: String { ui.textView?.string ?? "" }
+    func clearText() {
+        source.text = ""
+        ui.textView?.string = ""
+    }
     func drawNow() { panel.displayIfNeeded() }
 
     private func snapshot() -> NSImage? {
@@ -152,62 +272,34 @@ final class TaskPanel: NSObject, NSWindowDelegate {
     }
 }
 
-/// The text view of the panel. It tells when it took its first key after the panel opened.
-final class QuickTextView: NSTextView {
-    var onFirstKey: (() -> Void)?
-
-    override func insertText(_ insertString: Any, replacementRange: NSRange) {
-        super.insertText(insertString, replacementRange: replacementRange)
-        onFirstKey?()
-    }
+/// Where the app sends a person for things that are not in the window.
+enum QuickLinks {
+    /// The page that holds the latest build of the app.
+    static let downloadPage = URL(string: "https://example.com/yak-quick/download")!
 }
 
-/// The card of boards W1 and W2 with a real text view where the board has its first line.
+/// The card of boards W1 to W8 with the views of the window inside it.
 final class QuickPanelContent: NSView {
-    let textView = QuickTextView()
     private let cardView: PanelCardView
 
-    init(cardHeight: CGFloat) {
+    init(source: any PanelSource, ui: PanelUIState, cardHeight: CGFloat) {
         cardView = PanelCardView(
             cardHeight: cardHeight, fill: Theme.quickCard, ring: Theme.quickRing, shadow: Theme.quickShadow)
         super.init(frame: cardView.frame)
         autoresizingMask = [.width, .height]
         cardView.frame = bounds
         addSubview(cardView)
-
-        let scroll = NSScrollView()
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = false
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        textView.drawsBackground = false
-        textView.isRichText = false
-        textView.allowsUndo = true
-        textView.font = .systemFont(ofSize: 20)
-        textView.textColor = Theme.quickText
-        textView.insertionPointColor = Theme.quickCaret
-        textView.textContainerInset = .zero
-        textView.textContainer?.lineFragmentPadding = 0
-        textView.isAutomaticQuoteSubstitutionEnabled = false
-        textView.isAutomaticDashSubstitutionEnabled = false
-        textView.isAutomaticTextReplacementEnabled = false
-        textView.isAutomaticSpellingCorrectionEnabled = false
-        textView.isVerticallyResizable = true
-        textView.isHorizontallyResizable = false
-        textView.autoresizingMask = [.width]
-        textView.textContainer?.widthTracksTextView = true
-        scroll.documentView = textView
-        cardView.card.addSubview(scroll)
-        let card = cardView.card
-        NSLayoutConstraint.activate([
-            scroll.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 62),
-            scroll.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -130),
-            scroll.topAnchor.constraint(equalTo: card.topAnchor, constant: 20),
-            scroll.heightAnchor.constraint(equalToConstant: 56),
-        ])
+        let hosting = NSHostingView(rootView: TaskPanelView(source: source, ui: ui))
+        hosting.sizingOptions = []
+        hosting.frame = cardView.card.bounds
+        hosting.autoresizingMask = [.width, .height]
+        cardView.card.addSubview(hosting)
     }
 
     /// The card in window coordinates.
     var cardFrame: NSRect { cardView.card.frame }
+
+    func setCardHeight(_ height: CGFloat) { cardView.setCardHeight(height) }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 }

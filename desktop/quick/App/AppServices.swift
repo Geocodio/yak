@@ -8,6 +8,7 @@ import YakKit
 struct AppServices {
     let sessions: QuickSessions
     let instances: InstanceStore
+    let files: any FileStore
     private let appVersion: String
     private let systemDescription: String
 
@@ -32,7 +33,7 @@ struct AppServices {
             instances: instances, tokens: tokens, defaults: defaults, makeEnvironment: { environment },
             networkUpdates: { NetworkPathWatcher().updates() })
         return AppServices(
-            sessions: sessions, instances: instances, appVersion: version, systemDescription: system)
+            sessions: sessions, instances: instances, files: files, appVersion: version, systemDescription: system)
     }
 
     /// A model for one opening of the Connect window.

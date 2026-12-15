@@ -34,6 +34,17 @@ struct PanelCardViewTests {
         #expect(layer.shadowPath != nil)
     }
 
+    @Test func aNewHeightKeepsTheTopEdgeAndTheShadowFollows() {
+        let (window, view) = makeView()
+        _ = window
+        view.setCardHeight(300)
+        view.setFrameSize(PanelCardView.windowSize(cardHeight: 300))
+        view.layoutSubtreeIfNeeded()
+        #expect(view.card.frame.height == 300)
+        #expect(view.card.frame.maxY == view.bounds.height - PanelCardView.margins.top)
+        #expect(view.shadowLayer.frame == view.card.frame)
+    }
+
     @Test func theCardIsCenteredWithRoomForTheShadow() {
         let (window, view) = makeView()
         _ = window

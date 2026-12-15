@@ -16,13 +16,15 @@ final class ConnectWindowController: NSObject, NSWindowDelegate {
 
     var isOpen: Bool { window != nil }
 
-    func show() {
+    /// `address` fills the field of a window that is not open yet.
+    func show(address: String? = nil) {
         if let window {
             bringToFront(window)
             return
         }
         // An attempt that is storing its sign-in keeps its model, so the window shows it again.
         let model = self.model?.isSigningIn == true ? self.model! : makeModel()
+        if let address, !model.isSigningIn { model.address = address }
         self.model = model
         let window = ConnectWindow(
             contentRect: NSRect(x: 0, y: 0, width: ConnectView.size.width, height: ConnectView.size.height),

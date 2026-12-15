@@ -34,22 +34,36 @@ enum Theme {
     static let quickText = nsColor(light: 0x282A30, dark: 0xE6E7EA)
     static let quickCaret = nsColor(light: 0xB45C35, dark: 0xD58F71)
 
+    static let quickMuted = nsColor(light: 0x5D6168, dark: 0xA3A8B0)
+    static let quickChipFill = nsColor(light: 0xFFFFFF, dark: 0x28292D)
+    static let quickChipBorder = nsColor(light: 0xD9DCE1, dark: 0x3A3C43)
+    static let quickHairline = nsColor(light: 0xE3E5E9, dark: 0x303137)
+    /// The row of a list that the arrow keys or the pointer are on.
+    static let quickRowActive = nsColor(light: 0xF3E4DC, dark: 0xD58F71, darkAlpha: 0.16)
+    /// Icons and links in the accent color (the board's `--accent-ink`).
+    static let quickAccentInk = nsColor(light: 0xA8552F, dark: 0xD58F71)
+    static let quickBadgeFill = nsColor(light: 0xEEF0F2, dark: 0xFFFFFF, darkAlpha: 0.08)
+    static let quickAvatar = nsColor(light: 0x41586A, dark: 0x41586A)
+    static let quickSkeleton = nsColor(light: 0xE6E8EC, dark: 0xFFFFFF, darkAlpha: 0.07)
+    static let quickWarningFill = nsColor(light: 0xFBEADB, dark: 0xE8985A, darkAlpha: 0.14)
+    static let quickFailureFill = nsColor(light: 0xF9E3E2, dark: 0xE0655F, darkAlpha: 0.14)
+
     private static func color(light: UInt32, dark: UInt32) -> Color {
         Color(nsColor: nsColor(light: light, dark: dark))
     }
 
-    private static func nsColor(light: UInt32, dark: UInt32) -> NSColor {
+    private static func nsColor(light: UInt32, dark: UInt32, darkAlpha: CGFloat = 1) -> NSColor {
         NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            return NSColor(hex: isDark ? dark : light)
+            return NSColor(hex: isDark ? dark : light, alpha: isDark ? darkAlpha : 1)
         }
     }
 }
 
 extension NSColor {
-    fileprivate convenience init(hex: UInt32) {
+    fileprivate convenience init(hex: UInt32, alpha: CGFloat = 1) {
         self.init(
             srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-            blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+            blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
     }
 }

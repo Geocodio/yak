@@ -27,7 +27,9 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
     private var connectWindow: ConnectWindowController?
     private var panel: TaskPanel?
     private let hotkeyCenter = HotkeyCenter()
+    private var galleryWindow: NSWindow?
     private var wakeObserver: (any NSObjectProtocol)?
+    private var hasRepliedToTerminate = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
@@ -36,13 +38,24 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
                 NSApplication.shared.terminate(nil)
                 return
             }
+            if StateGallery.isFocusCheckRequested {
+                Task {
+                    panel = await StateGallery.runFocusCheck()
+                    Self.terminateOutsideTask()
+                }
+                return
+            }
+            if StateGallery.isRequested {
+                galleryWindow = StateGallery.show()
+                return
+            }
         #endif
         if PanelMeasurement.isRequested {
-            let panel = TaskPanel()
+            let panel = TaskPanel(source: PanelMeasurement.source)
             self.panel = panel
             Task {
                 await PanelMeasurement.run(panel: panel)
-                NSApplication.shared.terminate(nil)
+                Self.terminateOutsideTask()
             }
             return
         }
@@ -54,7 +67,6 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
         let sessions = services.sessions
         self.services = services
         connectWindow = ConnectWindowController(makeModel: { services.makeConnectModel() })
-        panel = TaskPanel()
         hotkeyCenter.onPress = { [weak self] in self?.hotkeyPressed() }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
@@ -64,6 +76,7 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
         Task {
             // The stored installations are known after a read from disk, so the hotkey works while the Yaks answer.
             await sessions.loadInstallations()
+            makePanelIfNeeded()
             registerHotkey()
             if sessions.installations.isEmpty { showConnect() }
             await sessions.start()
@@ -77,6 +90,45 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
             .error("hotkey not registered: \(String(describing: problem), privacy: .public)")
     }
 
+    /// The window of the hotkey needs an installation to start on, so it is made once there is one: after the stored
+    /// installations are read, or after the first sign-in.
+    private func makePanelIfNeeded() {
+        guard panel == nil, let services, let installation = services.sessions.defaultInstallation else { return }
+        let model = TaskPanelModel(sessions: services.sessions, files: services.files, installation: installation)
+        panel = TaskPanel(source: model, openConnect: { [weak self] in self?.showConnect(for: $0) })
+    }
+
+    /// Quits from a later turn of the run loop. Quitting waits for the flush in a task of the main actor, which cannot
+    /// run while the quit itself is called from such a task.
+    private static func terminateOutsideTask() {
+        RunLoop.main.perform { MainActor.assumeIsolated { NSApplication.shared.terminate(nil) } }
+    }
+
+    /// Writes the text of the window to disk before the app quits, and quits after at most three seconds. The flush runs
+    /// in a task of the main actor, so `terminate` must not be called from a main-actor task: the flush could not run
+    /// and only the fallback timer would quit. The timer is a run loop source in the common modes, which the wait for
+    /// the reply keeps running even then.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let panel else { return .terminateNow }
+        hasRepliedToTerminate = false
+        Task { @MainActor in
+            await panel.flush()
+            self.replyToTerminate()
+        }
+        let fallback = Timer(timeInterval: 3, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.replyToTerminate() }
+        }
+        RunLoop.main.add(fallback, forMode: .common)
+        return .terminateLater
+    }
+
+    /// Answers the pending quit once, whichever of the flush and the fallback comes first.
+    private func replyToTerminate() {
+        guard !hasRepliedToTerminate else { return }
+        hasRepliedToTerminate = true
+        NSApplication.shared.reply(toApplicationShouldTerminate: true)
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         hotkeyCenter.unregister()
     }
@@ -84,18 +136,22 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
     /// What the hotkey does: closes the open window; otherwise opens the Connect window when there is no installation
     /// or Connect is open, and the hotkey window when not.
     func hotkeyPressed() {
-        guard let panel, let services else { return }
-        if panel.isOpen {
-            panel.close()
+        guard let services else { return }
+        makePanelIfNeeded()
+        if panel?.isOpen == true {
+            panel?.close()
         } else if services.sessions.installations.isEmpty || connectWindow?.isOpen == true {
             showConnect()
         } else {
-            panel.show()
+            panel?.show()
         }
     }
 
     /// Opens the Connect window, or brings the open one to the front.
     func showConnect() { connectWindow?.show() }
+
+    /// Opens the Connect window with the address of an installation that needs a new sign-in.
+    func showConnect(for installation: Instance) { connectWindow?.show(address: installation.url.absoluteString) }
 
     /// True when an older copy of this app is running, which is then brought to the front. Of two copies started
     /// together the older one stays, so they never both quit.
