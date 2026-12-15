@@ -2,7 +2,6 @@
 title: "Work on a thread together"
 kind: feature
 icon: users
-image: multiplayer-threads.webp
 released: 2026-12-12
 ---
 - See who has the thread open, and queue requests while Yak works.

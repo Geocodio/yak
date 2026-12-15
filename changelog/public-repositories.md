@@ -5,5 +5,5 @@ icon: shield-check
 image: public-repositories.webp
 released: 2026-12-15
 ---
-- A thread in a public repository can use only that repository, and its page says what is off.
-- Text Yak writes for a public repository from a private job waits for a person to send it.
+- A thread in a public repository can use only that repository, and lists what is turned off.
+- Yak asks a person before it posts text from private work to a public repository.
