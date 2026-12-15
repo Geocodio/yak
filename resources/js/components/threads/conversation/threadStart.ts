@@ -9,7 +9,7 @@ export type ThreadSetup = {
     /** The label of the step in progress; null once Claude answered. */
     current: string | null;
     startedAt: string | null;
-    /** How long the setup took, from its start to Claude's first line; null while it runs or when the events do not say. */
+    /** How long the setup took, from the sandbox step to Claude's first line; null while it runs or when the events do not say. */
     readyMs: number | null;
     /** The thread's own branch, once the checkout named it. */
     branch: string | null;
@@ -49,25 +49,28 @@ export function threadSetup({ events, requestSentAt, isRequestRead, isAnswered, 
     const base = latest('checkout')?.data.branch ?? null;
     const branch = latest('agent')?.data.branch ?? fallbackBranch;
     const labels = stepLabels(base, branch);
-    const reached = attempt.length === 0 ? (isRequestRead ? 2 : 0) : Math.max(...attempt.map((event) => ORDER.indexOf(event.data.step)));
-    const currentIndex = isAnswered ? ORDER.length : reached;
+    // A workspace checks nothing out: once Claude has the request without a checkout, there is no such step.
+    const order = latest('agent') !== undefined && latest('checkout') === undefined ? ORDER.filter((step) => step !== 'checkout') : ORDER;
+    const reached = attempt.length === 0 ? (isRequestRead ? order.length - 1 : 0) : Math.max(...attempt.map((event) => order.indexOf(event.data.step)));
+    const currentIndex = isAnswered ? order.length : reached;
     const sandboxAt = startOf('sandbox');
     const sentMs = requestSentAt === null ? Number.NaN : Date.parse(requestSentAt);
+    // The clock starts with the request when the sandbox step followed it closely; the ready time measures the setup itself.
     const startedAt = sandboxAt === null ? requestSentAt : sentMs <= Date.parse(sandboxAt) && Date.parse(sandboxAt) - sentMs < REQUEST_START_WINDOW_MS ? requestSentAt : sandboxAt;
 
-    const steps = ORDER.map((key, index): SetupStepView => {
+    const steps = order.map((key, index): SetupStepView => {
         const state: SetupStepState = index < currentIndex ? 'done' : index === currentIndex ? 'current' : 'upcoming';
         const began = startOf(key);
-        const ended = index + 1 < ORDER.length ? startOf(ORDER[index + 1]) : answeredAt;
+        const ended = index + 1 < order.length ? startOf(order[index + 1]) : answeredAt;
 
         return { key, label: labels[key][state === 'done' ? 'done' : 'current'], state, durationMs: state === 'done' && began !== null && ended !== null ? Math.max(0, Date.parse(ended) - Date.parse(began)) : null };
     });
 
     return {
         steps,
-        current: isAnswered ? null : labels[ORDER[currentIndex]].current,
+        current: isAnswered ? null : labels[order[currentIndex]].current,
         startedAt,
-        readyMs: answeredAt !== null && sandboxAt !== null && startedAt !== null ? Math.max(0, Date.parse(answeredAt) - Date.parse(startedAt)) : null,
+        readyMs: answeredAt !== null && sandboxAt !== null ? Math.max(0, Date.parse(answeredAt) - Date.parse(sandboxAt)) : null,
         branch,
     };
 }

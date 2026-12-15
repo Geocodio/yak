@@ -162,8 +162,8 @@ export type ThreadEventDataMap = {
     public_limit: { source: string; needed: string };
     /** A decision, whole: each update of it republishes the record and the client replaces it by id. */
     decision: ThreadDecision;
-    /** A step of a thread's first setup began: the sandbox, the checkout of `branch` (the base), or Claude reading the request on `branch` (the thread's own). */
-    setup: { step: SetupStep; branch: string | null };
+    /** A step of a thread's first setup began: the sandbox, the checkout of `branch` (the base), or Claude reading the request on `branch` (the thread's own). `at` is when, to the millisecond; older events have only the envelope's time. */
+    setup: { step: SetupStep; branch: string | null; at?: string };
 };
 
 export type SetupStep = 'sandbox' | 'checkout' | 'agent';

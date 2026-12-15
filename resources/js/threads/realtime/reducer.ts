@@ -179,8 +179,11 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
 
             return { ...next, limitCards: [...state.limitCards, { sequence: event.sequence, at: event.createdAt, data }] };
         }
-        case 'setup':
-            return { ...next, setup: [...state.setup, { at: event.createdAt, data: event.data as ThreadEventEnvelope<'setup'>['data'] }] };
+        case 'setup': {
+            const data = event.data as ThreadEventEnvelope<'setup'>['data'];
+
+            return { ...next, setup: [...state.setup, { at: data.at ?? event.createdAt, data }] };
+        }
         default:
             return next;
     }

@@ -93,8 +93,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "installCommand": "curl -fsSL http://localhost/install | sh",
-            "loginCommand": "yak login --url http://localhost",
+            "installCommand": "curl -fsSL http://127.0.0.1:8765/install | sh",
+            "loginCommand": "yak login --url http://127.0.0.1:8765",
             "manualInstallCommands": [
                 "claude plugin marketplace add Geocodio/yak",
                 "claude plugin install yak@yak"
@@ -571,7 +571,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "70955c0afec02090d8232456daa66e67",
+    "version": "25459fc414c67f1877b7bc899e4bf4d9",
     "sharedProps": [
         "errors",
         "auth",
@@ -595,7 +595,8 @@
                     "type": "setup",
                     "data": {
                         "step": "sandbox",
-                        "branch": null
+                        "branch": null,
+                        "at": "2026-03-02T09:30:01.000+00:00"
                     },
                     "createdAt": "2026-03-02T09:30:01+00:00"
                 },
@@ -604,7 +605,8 @@
                     "type": "setup",
                     "data": {
                         "step": "checkout",
-                        "branch": "main"
+                        "branch": "main",
+                        "at": "2026-03-02T09:30:03.400+00:00"
                     },
                     "createdAt": "2026-03-02T09:30:03+00:00"
                 }

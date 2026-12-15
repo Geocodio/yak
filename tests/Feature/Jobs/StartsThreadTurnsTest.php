@@ -185,11 +185,21 @@ it('marks each step of a first setup as it begins, with the branches it works on
     $job->start($this->repository);
 
     $events = ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'setup')->orderBy('sequence')->pluck('payload')->all();
-    expect($events)->toBe([
-        ['step' => 'sandbox', 'branch' => null],
-        ['step' => 'checkout', 'branch' => 'develop'],
-        ['step' => 'agent', 'branch' => 'yak/fix-footer-links'],
+    expect(array_map(fn (array $event): array => [$event['step'], $event['branch']], $events))->toBe([
+        ['sandbox', null],
+        ['checkout', 'develop'],
+        ['agent', 'yak/fix-footer-links'],
     ]);
+    // Each step carries its own time to the millisecond, for setup lengths in tenths of a second.
+    expect($events[0]['at'])->toMatch('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2}$/');
+});
+
+it('has no checkout step in a workspace, which holds files without a remote', function () {
+    $this->repository->update(['is_workspace' => true]);
+
+    $this->job->start($this->repository);
+
+    expect(ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'setup')->orderBy('sequence')->pluck('payload')->pluck('step')->all())->toBe(['sandbox', 'agent']);
 });
 
 it('sends no setup steps for a thread that ran before', function () {

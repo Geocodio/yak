@@ -33,11 +33,11 @@ test('each step names the branch it works on, and earlier steps are done', () =>
     );
 });
 
-test('once Claude answers, the setup is ready and measured from the request', () => {
+test('once Claude answers, the setup is ready and measured from the sandbox step', () => {
     const result = setup({ events: [event('sandbox', 1), event('checkout', 3.4, 'main'), event('agent', 6.2, 'yak/fix-footer-links')], isAnswered: true, answeredAt: at(9.6) });
 
     assert.equal(result.current, null);
-    assert.equal(result.readyMs, 9600);
+    assert.equal(result.readyMs, 8600);
     assert.equal(result.branch, 'yak/fix-footer-links');
     assert.deepEqual(
         result.steps.map((step) => [step.label, step.durationMs]),
@@ -47,6 +47,16 @@ test('once Claude answers, the setup is ready and measured from the request', ()
             ['Claude answered', 3400],
         ],
     );
+});
+
+test('a workspace checks nothing out, so it has no checkout step', () => {
+    const waiting = setup({ events: [event('sandbox', 1), event('agent', 2.2, null)] });
+    const ready = setup({ events: [event('sandbox', 1), event('agent', 2.2, null)], isAnswered: true, answeredAt: at(4.5) });
+
+    assert.equal(waiting.current, 'Claude is reading your request');
+    assert.deepEqual(waiting.steps.map((step) => step.key), ['sandbox', 'agent']);
+    assert.deepEqual(ready.steps.map((step) => [step.label, step.durationMs]), [['Sandbox ready', 1200], ['Claude answered', 2300]]);
+    assert.equal(ready.readyMs, 3500);
 });
 
 test('a retried setup starts again at its last sandbox step, and a request long before it does not count', () => {

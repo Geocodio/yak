@@ -26,13 +26,13 @@ test.describe('the first setup of a thread', () => {
         await yak.open('thread/conversation/setup-ready');
 
         const ready = page.getByTestId('thread-setup-ready');
-        await expect(ready).toContainText('Ready in 9.0 s');
+        await expect(ready).toContainText('Ready in 8.6 s');
         await expect(ready).toContainText('Sandbox · yak/fix-login-redirect');
         await expect(page.getByTestId('thread-setup-band')).toHaveAttribute('data-state', 'ready');
 
         await ready.click();
 
-        await expect(page.getByTestId('thread-setup-steps').getByRole('listitem')).toHaveText([/Sandbox ready\s*2\.0 s/, /On yak\/fix-login-redirect\s*3\.0 s/, /Claude answered\s*3\.0 s/]);
+        await expect(page.getByTestId('thread-setup-steps').getByRole('listitem')).toHaveText([/Sandbox ready\s*2\.4 s/, /On yak\/fix-login-redirect\s*2\.8 s/, /Claude answered\s*3\.4 s/]);
     });
 });
 

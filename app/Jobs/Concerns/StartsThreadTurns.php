@@ -84,7 +84,7 @@ trait StartsThreadTurns
 
             // ensureAwake has already refreshed the sandbox GitHub token, so the tree fetches below authenticate.
             $shell = ThreadShell::for($thread);
-            app(ThreadSetupSignals::class)->begin($thread, 'checkout', $thread->branch ?? $repository->default_branch);
+            app(ThreadSetupSignals::class)->checkout($thread, $repository);
             $prepareStartedAt = hrtime(true);
             $prepareTree($shell, $thread);
             $prepareMilliseconds = self::millisecondsSince($prepareStartedAt);
