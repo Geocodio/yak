@@ -146,6 +146,86 @@ private func desktopFrame(_ event: String, _ data: String) -> String {
     }
 }
 
+private actor FailureScript {
+    private var failures: [APIFailure]
+    private(set) var calls: [String] = []
+    init(_ failures: [APIFailure]) { self.failures = failures }
+    func next(_ channel: String) -> APIFailure? {
+        calls.append(channel)
+        return channel == desktopChannel && !failures.isEmpty ? failures.removeFirst() : nil
+    }
+}
+
+private func failingAuthorizer(_ script: FailureScript) -> ChannelAuthorizer {
+    { socket, channel throws(APIFailure) in
+        if let failure = await script.next(channel) { throw failure }
+        return ChannelAuthorization(auth: "reverb-key:\(socket)", channelData: nil)
+    }
+}
+
+private func serverFailure(_ status: Int) -> APIFailure {
+    .server(APIError(status: status, code: "failed", message: "No.", details: [:]))
+}
+
+@Suite struct PersonChannelRecoveryTests {
+    @Test func aServerErrorIsRetriedOnTheClockUntilItWorks() async throws {
+        let server = FakeWebSocketServer()
+        let clock = ManualClock()
+        let script = FailureScript([serverFailure(503), serverFailure(503)])
+        let realtime = makeRealtime(server: server, clock: clock, authorizer: failingAuthorizer(script))
+        let messages = StreamRecorder(await realtime.subscribe(personChannel: desktopChannel))
+        await realtime.start()
+        let connection = await server.waitForConnection(0)
+        await connection.serverSends(Frames.established(socketID: "1.1", activityTimeout: 30))
+        _ = try await messages.next { $0 == .subscriptionFailed(serverFailure(503)) }
+        await clock.waitForSleeper(endingAt: .seconds(2))
+        await clock.advance(by: .seconds(2))
+        await clock.waitForSleeper(endingAt: .seconds(12))
+        await clock.advance(by: .seconds(10))
+        await connection.waitForSent(1)
+        #expect(await script.calls.count == 3)
+        await connection.serverSends(Frames.subscribed(desktopChannel))
+        _ = try await messages.next { $0 == .subscribed }
+        await realtime.stop()
+    }
+
+    @Test func aRefusalIsNotRetriedAndLeavesAThreadChannelWorking() async throws {
+        let server = FakeWebSocketServer()
+        let script = FailureScript([serverFailure(403)])
+        let realtime = makeRealtime(server: server, clock: ManualClock(), authorizer: failingAuthorizer(script))
+        let person = StreamRecorder(await realtime.subscribe(personChannel: desktopChannel))
+        let thread = StreamRecorder(await realtime.subscribe(thread: threadID))
+        await realtime.start()
+        let connection = await server.waitForConnection(0)
+        await connection.serverSends(Frames.established(socketID: "1.1", activityTimeout: 30))
+        _ = try await person.next { $0 == .subscriptionFailed(serverFailure(403)) }
+        await connection.waitForSent(2)
+        await confirmBoth(connection)
+        _ = try await thread.next { $0 == .subscribed }
+        #expect(await script.calls.filter { $0 == desktopChannel }.count == 1)
+        await realtime.stop()
+    }
+
+    @Test func aSubscriptionErrorFromTheServerIsRetried() async throws {
+        let server = FakeWebSocketServer()
+        let clock = ManualClock()
+        let realtime = makeRealtime(
+            server: server, clock: clock, authorizer: recordingAuthorizer(AuthCallRecorder()))
+        let messages = StreamRecorder(await realtime.subscribe(personChannel: desktopChannel))
+        await realtime.start()
+        let connection = await server.waitForConnection(0)
+        await connection.serverSends(Frames.established(socketID: "1.1", activityTimeout: 30))
+        await connection.waitForSent(1)
+        await connection.serverSends(
+            #"{"event":"pusher:subscription_error","channel":"\#(desktopChannel)","data":"{}"}"#)
+        _ = try await messages.next { $0 == .subscriptionFailed(nil) }
+        await clock.waitForSleeper(endingAt: .seconds(2))
+        await clock.advance(by: .seconds(2))
+        await connection.waitForSent(2)
+        await realtime.stop()
+    }
+}
+
 @Suite struct PusherChannelTests {
     @Test func aReconnectAuthorizesAgainWithTheNewSocketID() async throws {
         let server = FakeWebSocketServer()

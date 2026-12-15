@@ -68,8 +68,10 @@ public actor RealtimeClient {
     private var isSuspended = false
     private var person: PersonSubscription?
     private var personTask: Task<Void, Never>?
+    private var personAttempt = 0
 
     private struct PersonSubscription {
+        let identifier = UUID()
         let name: String
         let continuation: AsyncStream<PersonChannelMessage>.Continuation
         var hasAnnounced = false
@@ -174,10 +176,24 @@ public actor RealtimeClient {
     public func subscribe(personChannel name: String) -> AsyncStream<PersonChannelMessage> {
         let (stream, continuation) = AsyncStream<PersonChannelMessage>.makeStream(bufferingPolicy: .unbounded)
         person?.continuation.finish()
-        person = PersonSubscription(name: name, continuation: continuation)
+        let subscription = PersonSubscription(name: name, continuation: continuation)
+        person = subscription
         continuation.yield(.connection(stateBroadcast.value))
+        continuation.onTermination = { [weak self] _ in
+            Task { await self?.personStreamEnded(subscription.identifier) }
+        }
+        personAttempt = 0
         if let socketID = currentSocketID { startPersonSubscription(socketID: socketID) }
         return stream
+    }
+
+    /// The reader of the stream went away: the channel is left, so nothing keeps retrying for nobody.
+    private func personStreamEnded(_ identifier: UUID) async {
+        guard let subscription = person, subscription.identifier == identifier else { return }
+        person = nil
+        personTask?.cancel()
+        personTask = nil
+        await sendUnsubscribe(channels: [subscription.name])
     }
 
     public func unsubscribe(personChannel name: String) async {
@@ -189,32 +205,58 @@ public actor RealtimeClient {
         subscription.continuation.finish()
     }
 
-    private func startPersonSubscription(socketID: String) {
+    /// Pauses before the nth retry of a person subscription that failed.
+    static let personRetryDelays: [Duration] = [.seconds(2), .seconds(10), .seconds(30), .seconds(60)]
+
+    private func startPersonSubscription(socketID: String, afterDelay: Bool = false) {
         personTask?.cancel()
-        personTask = Task { await self.subscribePersonChannel(socketID: socketID) }
+        personTask = Task { await self.subscribePersonChannel(socketID: socketID, afterDelay: afterDelay) }
     }
 
-    private func subscribePersonChannel(socketID: String) async {
-        guard let name = person?.name else { return }
-        let authorization: ChannelAuthorization
-        do throws(APIFailure) {
-            authorization = try await authorizer(socketID, name)
-        } catch {
-            guard currentSocketID == socketID, !Task.isCancelled else { return }
-            person?.continuation.yield(.subscriptionFailed(error))
-            return
+    /// Subscribes and, when that fails for a reason that can pass, tries again on the clock until it works, the socket
+    /// goes (the next socket starts over) or the channel is left. A refused sign-in (401, 403) is not retried.
+    private func subscribePersonChannel(socketID: String, afterDelay: Bool) async {
+        var shouldWait = afterDelay
+        while currentSocketID == socketID, !Task.isCancelled, let name = person?.name {
+            if shouldWait {
+                let delay = Self.personRetryDelays[min(personAttempt, Self.personRetryDelays.count - 1)]
+                personAttempt += 1
+                do { try await clock.sleep(for: delay) } catch { return }
+                guard currentSocketID == socketID, !Task.isCancelled, person?.name == name else { return }
+            }
+            shouldWait = true
+            let authorization: ChannelAuthorization
+            do throws(APIFailure) {
+                authorization = try await authorizer(socketID, name)
+            } catch {
+                guard currentSocketID == socketID, !Task.isCancelled else { return }
+                person?.continuation.yield(.subscriptionFailed(error))
+                if Self.isRefusal(error) { return }
+                continue
+            }
+            guard currentSocketID == socketID, !Task.isCancelled, person?.name == name, let connection else { return }
+            var data = ["auth": authorization.auth, "channel": name]
+            if let channelData = authorization.channelData { data["channel_data"] = channelData }
+            guard let payload = json(data) else {
+                person?.continuation.yield(.subscriptionFailed(nil))
+                return
+            }
+            do {
+                try await connection.send(PusherFrame(event: "pusher:subscribe", data: payload).encoded())
+                return
+            } catch {
+                log("person subscribe send failed: \(type(of: error))")
+                guard currentSocketID == socketID, !Task.isCancelled else { return }
+                person?.continuation.yield(.subscriptionFailed(nil))
+            }
         }
-        guard currentSocketID == socketID, !Task.isCancelled, person?.name == name, let connection else { return }
-        var data = ["auth": authorization.auth, "channel": name]
-        if let channelData = authorization.channelData { data["channel_data"] = channelData }
-        guard let payload = json(data) else {
-            person?.continuation.yield(.subscriptionFailed(nil))
-            return
-        }
-        do {
-            try await connection.send(PusherFrame(event: "pusher:subscribe", data: payload).encoded())
-        } catch {
-            log("person subscribe send failed: \(type(of: error))")
+    }
+
+    private static func isRefusal(_ failure: APIFailure) -> Bool {
+        switch failure {
+        case .unauthorized: true
+        case .server(let error): error.status == 401 || error.status == 403
+        default: false
         }
     }
 
@@ -222,12 +264,14 @@ public actor RealtimeClient {
         guard var subscription = person else { return }
         switch frame.event {
         case "pusher_internal:subscription_succeeded":
+            personAttempt = 0
             guard !subscription.hasAnnounced else { return }
             subscription.hasAnnounced = true
             person = subscription
             subscription.continuation.yield(.subscribed)
         case "pusher:subscription_error":
             subscription.continuation.yield(.subscriptionFailed(nil))
+            if let socketID = currentSocketID { startPersonSubscription(socketID: socketID, afterDelay: true) }
         case "desktop.notification":
             guard let notification = frame.data?.data(using: .utf8).flatMap(DesktopNotification.decode) else {
                 return log("dropped a desktop notification that does not decode")
@@ -502,6 +546,7 @@ public actor RealtimeClient {
             threadInFlight = nil
             enqueue(subscriptions.keys.sorted(), socketID: socketID)
             person?.hasAnnounced = false
+            personAttempt = 0
             if person != nil { startPersonSubscription(socketID: socketID) }
             activityTimeout = .seconds(min(established.activityTimeout, 30))
             attempt = 0

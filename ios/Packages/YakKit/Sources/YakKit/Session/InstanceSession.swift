@@ -121,6 +121,9 @@ public actor InstanceSession {
     private var nextOutboxUpdateReceiver = 0
     private var feed: ThreadListFeed?
     private var realtime: RealtimeClient?
+    private var desktopContinuation: AsyncStream<PersonChannelMessage>.Continuation?
+    private var desktopForwarder: Task<Void, Never>?
+    private var desktopSubscribed: (name: String, client: RealtimeClient)?
     private var connectionForwarder: Task<Void, Never>?
     private var meRetryTask: Task<Void, Never>?
     private var threads: [String: OpenThread] = [:]
@@ -325,15 +328,51 @@ public actor InstanceSession {
         // A stop or a revoke during the awaits above has already cleared `realtime` and the forwarders, so
         // nothing owns this client any more and it must not run.
         guard isCurrent(run) else { return await abandon(newRealtime) }
+        await bindDesktopChannel(me.desktopChannel, on: newRealtime)
+        guard isCurrent(run) else { return await abandon(newRealtime) }
         await newRealtime.start()
         if !isCurrent(run) { await abandon(newRealtime) }
     }
 
-    /// This Mac's desktop channel, subscribed on the session's realtime connection. Nil until `me` has
-    /// answered, for a phone, and when realtime is not configured. The stream ends when the session stops.
-    public func desktopEvents() async -> AsyncStream<PersonChannelMessage>? {
-        guard let name = currentMe?.desktopChannel, let realtime else { return nil }
-        return await realtime.subscribe(personChannel: name)
+    /// This Mac's desktop channel as one stream. The session subscribes when `me` names a channel, moves to a new name,
+    /// leaves when `me` has none, and subscribes again on a new realtime client, so the stream stays valid until the
+    /// session stops (it then ends; a later call makes a new one). A second call ends the stream of the first.
+    public func desktopEvents() -> AsyncStream<PersonChannelMessage> {
+        desktopContinuation?.finish()
+        let (stream, continuation) = AsyncStream<PersonChannelMessage>.makeStream(bufferingPolicy: .unbounded)
+        desktopContinuation = continuation
+        return stream
+    }
+
+    /// Follows `me.desktopChannel` on `client`: unsubscribes the old name and subscribes the new one.
+    func bindDesktopChannel(_ name: String?, on client: RealtimeClient) async {
+        desktopForwarder?.cancel()
+        desktopForwarder = nil
+        if let previous = desktopSubscribed, previous.name != name || previous.client !== client {
+            await previous.client.unsubscribe(personChannel: previous.name)
+            desktopSubscribed = nil
+        }
+        guard let name else { return }
+        let stream = await client.subscribe(personChannel: name)
+        desktopSubscribed = (name, client)
+        desktopForwarder = Task { [weak self] in
+            for await message in stream {
+                guard let self, !Task.isCancelled else { return }
+                await self.forwardDesktop(message)
+            }
+        }
+    }
+
+    private func forwardDesktop(_ message: PersonChannelMessage) {
+        desktopContinuation?.yield(message)
+    }
+
+    private func endDesktopEvents() {
+        desktopForwarder?.cancel()
+        desktopForwarder = nil
+        desktopSubscribed = nil
+        desktopContinuation?.finish()
+        desktopContinuation = nil
     }
 
     /// False once a stop, a start or an ending (a revoke included) has replaced the run.
@@ -409,6 +448,7 @@ public actor InstanceSession {
         meRetryTask = nil
         connectionForwarder?.cancel()
         connectionForwarder = nil
+        endDesktopEvents()
         await realtime?.stop()
         connectionBroadcast.send(.offline)
         await feed?.setVisible(false)
