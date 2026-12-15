@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { TabManager, type TabDelegate, type TabsState } from '../TabManager';
+import { decideCloseTab, TabManager, type TabDelegate, type TabsState } from '../TabManager';
 
 type Call = { event: string; payload: unknown };
 
@@ -248,5 +248,13 @@ describe('TabManager scope', () => {
         tabs.open('https://a.example.test/2', true, { installationId: 'a' });
         tabs.open('https://b.example.test/1', true, { installationId: 'b' });
         expect(tabs.serialize('a')).toEqual({ urls: ['https://a.example.test/1', 'https://a.example.test/2'], activeIndex: 1 });
+    });
+});
+
+describe('decideCloseTab', () => {
+    it('closes the window with the last tab and the tab otherwise', () => {
+        expect(decideCloseTab(1)).toBe('closeWindow');
+        expect(decideCloseTab(0)).toBe('closeWindow');
+        expect(decideCloseTab(2)).toBe('closeTab');
     });
 });

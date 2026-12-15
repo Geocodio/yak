@@ -178,3 +178,8 @@ export class TabManager {
         this.delegate.onActiveChanged(id);
     }
 }
+
+/** ⌘W closes the tab, and the last tab of the window closes the window. */
+export function decideCloseTab(shownTabCount: number): 'closeTab' | 'closeWindow' {
+    return shownTabCount <= 1 ? 'closeWindow' : 'closeTab';
+}

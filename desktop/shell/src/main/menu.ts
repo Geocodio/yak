@@ -1,5 +1,6 @@
 import { app, Menu, type MenuItemConstructorOptions } from 'electron';
 import type { Shell } from './shell';
+import { decideCloseTab } from './TabManager';
 
 /**
  * Standard macOS menu plus the tab vocabulary. The Edit menu is not optional
@@ -39,6 +40,10 @@ export function installMenu(shell: Shell, extras: MenuItemConstructorOptions[] =
                     label: 'Close Tab',
                     accelerator: 'Cmd+W',
                     click: () => {
+                        if (decideCloseTab(shell.tabs.scoped.length) === 'closeWindow') {
+                            shell.window.close();
+                            return;
+                        }
                         const { activeId } = shell.tabs.state;
                         if (activeId !== null) shell.tabs.close(activeId);
                     },

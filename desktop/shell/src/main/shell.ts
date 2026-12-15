@@ -3,7 +3,8 @@ import { app, BaseWindow, ipcMain, session, shell as electronShell, WebContentsV
 import { acceptTabStatus, isTrustedSender, withTabStatuses, type TabStatus } from './bridge';
 import { resolveAppUrl } from './config';
 import { goneInstallations, InstallationSet } from './installations/InstallationSet';
-import { decideCrash, decideLoadFailure, nextRetryDelaySeconds } from './connection/retrySchedule';
+import { RetryState } from './retry/RetryState';
+import { decideCrash, decideLoadFailure } from './connection/retrySchedule';
 import { deepLinkTarget, parseDeepLink } from './links/deepLinks';
 import { installationPartition, routeLink, type TabKind } from './links/linkRules';
 import { isPermissionAllowed, isSafeExternalUrl } from './origin';
@@ -110,7 +111,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     const noticeViews = new Map<number, WebContentsView>();
     const noticeKinds = new Map<number, NoticePage>();
     const signInStates = new Map<number, TabSignInState>();
-    const retryStates = new Map<number, { attempt: number; timer: NodeJS.Timeout | null; retryNow: () => void }>();
+    const retryStates = new Map<number, RetryState>();
     const sessionKeeper = new SessionKeeper(quickLink);
     const redeemQueue = new RedeemQueue();
 
@@ -264,26 +265,20 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     }
 
     function clearRetry(tabId: number): void {
-        const state = retryStates.get(tabId);
-        if (state?.timer) clearTimeout(state.timer);
+        retryStates.get(tabId)?.dispose();
         retryStates.delete(tabId);
     }
 
-    /** Shows "does not answer" over the tab and loads the wanted page again after the next delay. */
-    function scheduleRetry(tabId: number, view: WebContentsView, wantedUrl: string, installation: Installation): void {
-        const attempt = retryStates.get(tabId)?.attempt ?? 0;
-        const seconds = nextRetryDelaySeconds(attempt);
-        const retryNow = (): void => {
-            const state = retryStates.get(tabId);
-            if (state === undefined || view.webContents.isDestroyed()) return;
-            if (state.timer) clearTimeout(state.timer);
-            state.timer = null;
-            void view.webContents.loadURL(wantedUrl).catch(() => undefined);
-        };
-        const previous = retryStates.get(tabId);
-        if (previous?.timer) clearTimeout(previous.timer);
-        retryStates.set(tabId, { attempt: attempt + 1, timer: setTimeout(retryNow, seconds * 1000), retryNow });
-        showNotice(tabId, 'doesNotAnswer', installation, { seconds: String(seconds) });
+    /** Shows "does not answer" over the tab and loads the wanted page again after the next delay; a preview names its host. */
+    function scheduleRetry(tabId: number, view: WebContentsView, wantedUrl: string, installation: Installation, isPreview: boolean): void {
+        const state = retryStates.get(tabId) ?? new RetryState();
+        retryStates.set(tabId, state);
+        const seconds = state.failed(() => {
+            if (!view.webContents.isDestroyed()) void view.webContents.loadURL(wantedUrl).catch(() => undefined);
+        });
+        const extraQuery: Record<string, string> = { seconds: String(seconds) };
+        if (isPreview) extraQuery.name = new URL(wantedUrl).host;
+        showNotice(tabId, 'doesNotAnswer', installation, extraQuery);
     }
 
     function removeNotice(tabId: number): void {
@@ -493,15 +488,13 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         let hasLoadedBefore = false;
         view.webContents.on('did-finish-load', () => {
             hasLoadedBefore = true;
-            if (retryStates.has(tab.id)) {
-                clearRetry(tab.id);
-                if (noticeKinds.get(tab.id) === 'doesNotAnswer') removeNotice(tab.id);
-            }
+            retryStates.get(tab.id)?.succeeded();
+            if (noticeKinds.get(tab.id) === 'doesNotAnswer') removeNotice(tab.id);
         });
         view.webContents.on('did-fail-load', (_event, errorCode, _description, validatedUrl, isMainFrame) => {
             if (!isMainFrame || decideLoadFailure(errorCode, hasLoadedBefore) === 'ignore') return;
             if (new URL(validatedUrl, installation.url).pathname === '/desktop/session') return;
-            scheduleRetry(tab.id, view, validatedUrl, current());
+            scheduleRetry(tab.id, view, validatedUrl, current(), isPreview);
         });
         view.webContents.once('destroyed', () => clearRetry(tab.id));
 
