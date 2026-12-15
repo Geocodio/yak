@@ -301,7 +301,7 @@ apps:
 | `test_keys` | Up to 5 keys. The first is the default. | none |
 | `test_keys[].label` | What a person sees. At most 40 characters. Unique, and not `none`. Required. | none |
 | `test_keys[].command` | Runs in the sandbox and prints the key, nothing else. Give `command` or `value`. | none |
-| `test_keys[].value` | The key itself, for a key the app already has, such as one its seeders make. One line, 4 to 4096 characters. Give `command` or `value`. | none |
+| `test_keys[].value` | The key itself, for a key the app already has, such as one its seeders make. 4 to 4096 printable ASCII characters, no spaces. Give `command` or `value`. | none |
 | `test_keys[].in` | Where the key goes in a request: `query`, `header` or `bearer`. Required. | none |
 | `test_keys[].name` | The query or header name: letters, digits, `_` and `-`, up to 64 characters. Required for `query` and `header`, not used for `bearer`. | none |
 
