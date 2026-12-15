@@ -225,7 +225,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     // A sub-thread with a row on the board has no card of its own.
     const isOnBoard = (item: ConversationItem) => item.child !== undefined && board !== null && board.threadIds.includes(item.child.childThreadId);
     const isSettled = connection === 'live' || connection === 'offline';
-    const { entries: foldedEntries, toggle } = useFoldedEntries({ threadId, entries: allEntries, runs, isWorking: working, lastReadSequence, leftAt: unread?.afterSequence ?? null, isSettled, helpers: agents?.rows ?? [] });
+    const { entries: foldedEntries, toggle } = useFoldedEntries({ threadId, entries: allEntries, runs, isWorking: working, lastReadSequence, leftAt: unread?.afterSequence ?? null, helpers: agents?.rows ?? [] });
     const entries = foldedEntries.filter((entry) => entry.type === 'person' || !isOnBoard(entry.item));
     const embed = useEmbed();
     const webUnsent = visibleOutbox(useUnsentMessages(threadId), serverMessages);
