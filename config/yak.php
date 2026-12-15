@@ -46,6 +46,8 @@ return [
         'environment' => env('YAK_APNS_ENVIRONMENT', 'production'),
     ],
 
+    'mac_download_url' => env('YAK_MAC_DOWNLOAD_URL') ?: null,
+
     'pairing' => [
         'code_ttl_seconds' => 120,
         'idle_days' => 90,

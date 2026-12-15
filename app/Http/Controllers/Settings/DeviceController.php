@@ -31,6 +31,7 @@ class DeviceController extends Controller
                 ->all(), 'devices'),
             'installCommand' => $setup['installCommand'] ?? '',
             'loginCommand' => $setup['loginCommand'] ?? '',
+            'macDownloadUrl' => config('yak.mac_download_url'),
         ]);
     }
 

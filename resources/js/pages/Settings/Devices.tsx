@@ -1,6 +1,6 @@
 import { Deferred, Head, Link, router } from '@inertiajs/react';
 import { Badge, Button, ConfirmDialog, EmptyState, Skeleton, StatusPill } from '@geocodio/console-ui';
-import { AlertTriangle, Check, Laptop, Monitor, Plus, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, Download, Laptop, LaptopMinimal, Monitor, Plus, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Card } from '@/components/accounts/AccountsSection';
 import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
@@ -16,6 +16,8 @@ import type { PageProps } from '@/types/shared';
 
 type Props = PageProps<{
     devices?: Device[];
+    /** The Yak for Mac download, set by the install; null when it has none. */
+    macDownloadUrl: string | null;
 }>;
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
@@ -112,6 +114,19 @@ function DeviceRow({ device, onRevoke }: { device: Device; onRevoke: (device: De
     );
 }
 
+function MacDownloadCard({ url }: { url: string }) {
+    return (
+        <Card className="flex flex-wrap items-center gap-3 px-4 py-3.5" data-testid="mac-download">
+            <span className="grid size-8 shrink-0 place-items-center rounded-control bg-brand-soft text-brand"><LaptopMinimal size={15} aria-hidden="true" /></span>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <h4 className="text-[14px] font-semibold">Yak for Mac</h4>
+                <p className="text-[12px] text-muted">macOS 15 or later &middot; Apple silicon</p>
+            </div>
+            <a href={url} download className={`inline-flex h-8 items-center gap-1.5 rounded-control border border-hair-strong bg-panel px-3.5 text-[13px] text-body shadow-card hover:bg-panel-2 ${FOCUS}`} data-testid="mac-download-link"><Download size={13} aria-hidden="true" />Download</a>
+        </Card>
+    );
+}
+
 function revokeBody(device: Device | null): ReactNode {
     if (device === null) {
         return '';
@@ -134,7 +149,7 @@ function revokeBody(device: Device | null): ReactNode {
     return <>This computer can no longer teleport. Its token stops working at once, and a teleport in progress there stops with a message that says so. You can pair it again with <code className="font-mono">yak login</code>.</>;
 }
 
-export default function Devices({ devices, isDesktopSession }: Props) {
+export default function Devices({ devices, isDesktopSession, macDownloadUrl }: Props) {
     const [revoking, setRevoking] = useState<Device | null>(null);
     const [isBusy, setIsBusy] = useState(false);
     const [revoked, setRevoked] = useState<Device | null>(null);
@@ -215,6 +230,7 @@ export default function Devices({ devices, isDesktopSession }: Props) {
                                     <div className="flex flex-col gap-4">
                                         <Card><ul className="divide-y divide-hair">{devices.map((device) => <DeviceRow key={device.id} device={device} onRevoke={setRevoking} />)}</ul></Card>
                                         {!isDesktopSession && <AddComputerCard heading="Add a computer" />}
+                                        {!isDesktopSession && macDownloadUrl && <MacDownloadCard url={macDownloadUrl} />}
                                     </div>
                                 )
                                 : <EmptyDevices isDesktopSession={isDesktopSession} />}

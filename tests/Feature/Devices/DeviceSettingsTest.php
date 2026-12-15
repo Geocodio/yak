@@ -119,3 +119,15 @@ it('404s revoking an already revoked device', function () {
 
     $this->actingAs($this->user)->delete(route('settings.devices.destroy', $device))->assertNotFound();
 });
+
+it('sends the Mac download address of the install, or null when it has none', function () {
+    $this->actingAs($this->user);
+
+    config(['yak.mac_download_url' => null]);
+    $this->get(route('settings.devices'))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('macDownloadUrl', null));
+
+    config(['yak.mac_download_url' => 'https://downloads.example.test/Yak.dmg']);
+    $this->get(route('settings.devices'))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('macDownloadUrl', 'https://downloads.example.test/Yak.dmg'));
+});
