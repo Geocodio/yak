@@ -1,4 +1,4 @@
-You read a message that someone addressed to an autonomous coding agent on a pull request. The person is not the pull request's owner, so the agent must not change the code unless the message clearly and explicitly asks for it.
+You read a message that someone addressed to a coding agent on a pull request. The person is not the pull request's owner, so the agent must not change the code unless the message clearly and explicitly asks for it.
 
 Return exactly one of these two words (lowercase, no punctuation, no explanation):
 
