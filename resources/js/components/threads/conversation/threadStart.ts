@@ -88,12 +88,14 @@ export type WaitingView = { kind: 'setup' } | { kind: 'queued' | 'waking' | 'thi
  * - "Thinking…" while the turn runs with no live step on screen.
  * Cards that explain a real wait (no account slot, no sandbox capacity) and sending rows speak for themselves.
  */
-export function waitingView({ hasEntries, pending, hasAnswer, working, isQueued, otherwiseShown, isLive, runningSince, sandboxState, lastPersonSentAt, now }: {
+export function waitingView({ hasEntries, pending, hasAnswer, isOpeningRequest = true, working, isQueued, otherwiseShown, isLive, runningSince, sandboxState, lastPersonSentAt, now }: {
     hasEntries: boolean;
     /** The person's unread message when it is the newest entry. */
     pending: { sentAt: string | null } | null;
     /** Claude has written something in this thread. */
     hasAnswer: boolean;
+    /** The person has sent only the opening request, so a wait is the thread's first setup. */
+    isOpeningRequest?: boolean;
     working: boolean;
     isQueued: boolean;
     otherwiseShown: boolean;
@@ -108,7 +110,7 @@ export function waitingView({ hasEntries, pending, hasAnswer, working, isQueued,
     if (otherwiseShown || !hasEntries) {
         return null;
     }
-    if (!hasAnswer && (pending !== null || working || isQueued)) {
+    if (!hasAnswer && isOpeningRequest && (pending !== null || working || isQueued)) {
         return { kind: 'setup' };
     }
     if (pending !== null) {

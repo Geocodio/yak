@@ -361,6 +361,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
         hasEntries: last !== undefined,
         pending: pendingLast === null ? null : { sentAt: pendingLast.message.sentAt },
         hasAnswer: firstAnswer !== undefined,
+        isOpeningRequest: allEntries.filter((entry) => entry.type === 'person').length <= 1,
         working,
         isQueued,
         otherwiseShown: unsent.length > 0 || notice !== null || isWaitingForRepository,

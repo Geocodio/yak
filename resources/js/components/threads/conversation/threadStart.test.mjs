@@ -75,6 +75,8 @@ const view = (overrides) => waitingView({ hasEntries: true, pending: null, hasAn
 test('the first turn of a thread shows the setup band, never a queue', () => {
     assert.deepEqual(view({ hasAnswer: false, pending: { sentAt: sent }, isQueued: true }), { kind: 'setup' });
     assert.deepEqual(view({ hasAnswer: false, working: true }), { kind: 'setup' });
+    // A reply during a running turn that has written nothing yet is not the first setup.
+    assert.deepEqual(view({ hasAnswer: false, isOpeningRequest: false, working: true, pending: { sentAt: sent }, runningSince: '2026-01-01T00:00:00Z' }), { kind: 'queued', since: sent });
 });
 
 test('a card that explains the wait speaks for itself', () => {
