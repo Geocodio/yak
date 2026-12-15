@@ -21,6 +21,7 @@ use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
 use App\Services\FollowUpTaskFactory;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -262,6 +263,40 @@ test('the reconciler records an extra repo pull request that closed and closes t
         ->and($thread->refresh()->status)->toBe(ThreadStatus::Closed)
         ->and($stillOpen->refresh()->pull_request_state)->toBe('open')
         ->and($failing->refresh()->pull_request_state)->toBe('open');
+});
+
+test('the reconciler reports a pull request that fails to record and still reconciles the rest', function () {
+    config()->set('yak.channels.github.installation_id', 99);
+    GitHubInstallationToken::create(['installation_id' => 99, 'token' => 'ghs', 'expires_at' => now()->addHour()]);
+    Exceptions::fake();
+
+    Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets']);
+    $broken = YakTask::factory()->success()->create(['repo' => 'acme/widgets', 'pr_url' => 'https://github.com/acme/widgets/pull/1', 'pr_number' => 1, 'pr_state_checked_at' => null]);
+    $healthy = YakTask::factory()->success()->create(['repo' => 'acme/widgets', 'pr_url' => 'https://github.com/acme/widgets/pull/2', 'pr_number' => 2, 'pr_state_checked_at' => now()->subDay()]);
+    $brokenRow = ThreadRepository::factory()->changes()->withPullRequest(3)->create(['repo' => 'acme/gadgets', 'pull_request_url' => 'https://github.com/acme/gadgets/pull/3']);
+
+    $this->mock(RecordPullRequestOutcome::class, function ($mock): void {
+        $mock->shouldReceive('record')->andReturnUsing(fn (string $prUrl): bool => match ($prUrl) {
+            'https://github.com/acme/widgets/pull/2' => true,
+            default => throw new RuntimeException("record failed for {$prUrl}"),
+        });
+    });
+
+    Http::fake([
+        'api.github.com/repos/acme/widgets/pulls/*/commits*' => Http::response([]),
+        'api.github.com/repos/acme/widgets/pulls/*' => Http::response(['state' => 'closed', 'merged' => true, 'merged_at' => '2026-09-15T10:00:00Z', 'closed_at' => '2026-09-15T10:00:00Z']),
+        'api.github.com/repos/acme/gadgets/pulls/3' => Http::response(['state' => 'closed', 'merged' => false, 'merged_at' => null, 'closed_at' => '2026-09-15T10:00:00Z']),
+        'api.github.com/*' => Http::response([]),
+    ]);
+
+    $this->artisan('yak:reconcile-pr-state')
+        ->expectsOutputToContain('Checked 2 open PR(s); recorded 1 newly merged/closed.')
+        ->assertSuccessful();
+
+    Exceptions::assertReported(fn (RuntimeException $e) => $e->getMessage() === 'record failed for https://github.com/acme/widgets/pull/1');
+    Exceptions::assertReported(fn (RuntimeException $e) => $e->getMessage() === 'record failed for https://github.com/acme/gadgets/pull/3');
+    expect($broken->refresh()->pr_state_checked_at)->not->toBeNull()
+        ->and($brokenRow->refresh()->pull_request_state)->toBe('open');
 });
 
 test('the reconciler is a no-op when disabled or when GitHub is not configured', function () {
