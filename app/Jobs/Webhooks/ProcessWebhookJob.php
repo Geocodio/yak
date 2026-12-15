@@ -73,10 +73,8 @@ class ProcessWebhookJob implements ShouldQueue
         ]);
         report($exception);
 
-        $controller = app($this->handler);
-
-        if (method_exists($controller, 'discardFailedDelivery')) {
-            $controller->discardFailedDelivery($this->method, $this->arguments);
+        if (method_exists($this->handler, 'discardFailedDelivery')) {
+            app($this->handler)->discardFailedDelivery($this->method, $this->arguments);
         }
     }
 
