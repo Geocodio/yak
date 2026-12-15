@@ -14,6 +14,7 @@ use App\Models\ThreadConnectionUse;
 use App\Models\YakTask;
 use App\Prompts\PlanningRules;
 use App\Services\CoOwner\CoOwnerGate;
+use App\Services\IncusSandboxManager;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
@@ -99,8 +100,10 @@ class YakPromptBuilder
     private static function installationTools(): string
     {
         $description = trim((string) config('yak.sandbox.base_extras_description'));
+        $variables = IncusSandboxManager::passthroughNames();
 
-        return $description === '' ? '' : "\n\nINSTALLATION TOOLS: Every sandbox of this installation also has: {$description}";
+        return ($description === '' ? '' : "\n\nINSTALLATION TOOLS: Every sandbox of this installation also has: {$description}")
+            . ($variables === [] ? '' : "\n\nINSTALLATION VARIABLES: The sandbox environment already holds " . implode(', ', array_map(fn (string $name): string => "`{$name}`", $variables)) . '. Use them as they are for private registries (GitHub Packages, npm) and never replace them with `gh auth token`: the Yak bot token cannot read GitHub Packages.');
     }
 
     /** A stored command renders only when it is a single line without backticks or control characters. */
