@@ -75,7 +75,13 @@ Not yet run. These need your own account and Mac settings.
 - [ ] A tab signs in.
 - [ ] First start with no installation shows only the connect window; after sign-in the main window opens in front.
 - [ ] Yak Quick shows in System Settings, Login Items, after its first run, and stays off once it is switched off.
-- [ ] A deep link from a Yak Quick message opens a tab.
+- [ ] A deep link from a Yak Quick message opens a tab; one to a thread that is already open focuses that tab and scrolls to the card in the link.
+- [ ] A notification arrives with the main window closed.
+- [ ] No notification arrives while the thread is open in a tab of the main window.
+- [ ] A notification click opens the thread's tab, or focuses it if it is open.
+- [ ] Wi-Fi off and on again resubscribes, and notifications arrive after it.
+- [ ] With the notification permission denied, Yak Quick's Settings shows the line that says so.
+- [ ] With two installations, a notification names its installation in a prefix.
 - [ ] Two installations switch.
 - [ ] A removed device lands on "Signed out of {name}".
 - [ ] With the network off a tab shows "does not answer" with the countdown, and recovers when the network returns.

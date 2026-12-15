@@ -10,7 +10,7 @@ import { decideShowWindow, decideWindowVisibility, QuitGuard, restartToUpdate } 
 import { LoadWatcher } from './connection/LoadWatcher';
 import { decideCrash } from './connection/retrySchedule';
 import { handleNoticeAction, Notices } from './notices/Notices';
-import { deepLinkTarget, parseDeepLink } from './links/deepLinks';
+import { deepLinkTarget, findTabForTarget, parseDeepLink } from './links/deepLinks';
 import { installationPartition, routeLink, type TabKind } from './links/linkRules';
 import { isPermissionAllowed, isSafeExternalUrl } from './origin';
 import {
@@ -528,23 +528,16 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     ipcMain.on('tabs:back', () => navigateActiveTab('back'));
     ipcMain.on('tabs:forward', () => navigateActiveTab('forward'));
 
-    /** Focuses an open tab of the installation already on this path and query, else opens one. */
+    /** Focuses an open tab of the installation already on this path and query and moves it to the link's fragment, else opens one. */
     function openOrFocusTab(installation: Installation, url: string): void {
-        const wanted = new URL(url);
-        const existing = tabs.state.tabs.find((tab) => {
-            if (tab.installationId !== installation.id || tab.preview) return false;
-            try {
-                const open = new URL(tab.url);
-                return open.pathname === wanted.pathname && open.search === wanted.search;
-            } catch {
-                return false;
-            }
-        });
-        if (existing !== undefined) {
-            tabs.activate(existing.id);
-        } else {
+        const existing = findTabForTarget(tabs.state.tabs, installation.id, url);
+        if (existing === undefined) {
             tabs.open(url, true, { installationId: installation.id });
+            return;
         }
+        tabs.activate(existing.id);
+        // A change of fragment alone scrolls the page in place; the thread keeps its state and its presence.
+        if (existing.url !== url) void views.get(existing.id)?.webContents.loadURL(url).catch(() => undefined);
     }
 
     /** A link from Yak Quick is untrusted: it needs a known installation and a plain path on that installation's origin. */

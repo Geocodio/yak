@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deepLinkTarget, parseDeepLink } from '../links/deepLinks';
+import { deepLinkTarget, findTabForTarget, parseDeepLink } from '../links/deepLinks';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const open = (query: string): string => `yak-desktop://open?${query}`;
@@ -37,5 +37,23 @@ describe('parseDeepLink', () => {
 describe('deepLinkTarget', () => {
     it('joins the path to the installation', () => {
         expect(deepLinkTarget({ installation: id, path: '/threads/a?x=1' }, 'https://yak.example.test')).toBe('https://yak.example.test/threads/a?x=1');
+    });
+});
+
+describe('findTabForTarget', () => {
+    const tab = (idNumber: number, url: string, extra: Partial<{ installationId: string | null; preview: boolean }> = {}) => ({ id: idNumber, url, installationId: id, preview: false, ...extra });
+    const target = 'https://yak.example.test/threads/abc12345#card-question';
+
+    it('matches a tab of the thread whatever its fragment', () => {
+        const tabs = [tab(1, 'https://yak.example.test/'), tab(2, 'https://yak.example.test/threads/abc12345#card-old')];
+        expect(findTabForTarget(tabs, id, target)?.id).toBe(2);
+        expect(findTabForTarget([tab(3, 'https://yak.example.test/threads/abc12345')], id, target)?.id).toBe(3);
+    });
+
+    it('does not match another thread, another query, another installation or a preview', () => {
+        expect(findTabForTarget([tab(1, 'https://yak.example.test/threads/other')], id, target)).toBeUndefined();
+        expect(findTabForTarget([tab(1, 'https://yak.example.test/threads/abc12345?x=1')], id, target)).toBeUndefined();
+        expect(findTabForTarget([tab(1, 'https://yak.example.test/threads/abc12345', { installationId: 'other' })], id, target)).toBeUndefined();
+        expect(findTabForTarget([tab(1, 'https://yak.example.test/threads/abc12345', { preview: true })], id, target)).toBeUndefined();
     });
 });

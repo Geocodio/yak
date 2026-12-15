@@ -45,3 +45,21 @@ export function deepLinkTarget(link: DeepLink, installationUrl: string): string 
     const target = new URL(link.path, base);
     return target.origin === base.origin ? target.toString() : new URL('/', base).toString();
 }
+
+/** The open tab of this installation that shows the target's path and query, whatever its fragment; preview tabs never match. */
+export function findTabForTarget<Tab extends { id: number; url: string; installationId: string | null; preview: boolean }>(
+    tabs: Tab[],
+    installationId: string,
+    target: string,
+): Tab | undefined {
+    const wanted = new URL(target);
+    return tabs.find((tab) => {
+        if (tab.installationId !== installationId || tab.preview) return false;
+        try {
+            const open = new URL(tab.url);
+            return open.pathname === wanted.pathname && open.search === wanted.search;
+        } catch {
+            return false;
+        }
+    });
+}
