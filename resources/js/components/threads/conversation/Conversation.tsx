@@ -48,6 +48,7 @@ import { MilestoneRow } from './MilestoneRow';
 import { RunFooter } from './RunFooter';
 import { RunLogButton } from './RunLogButton';
 import { runOfReply } from './runOfReply';
+import { latestEntryKey } from './latestEntryKey';
 import { placeRunFooters } from './placeRunFooters';
 import { EnvironmentNoteCard } from './EnvironmentNoteCard';
 import { SideSwitchDivider } from './SideSwitchDivider';
@@ -227,8 +228,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     const webUnsent = visibleOutbox(useUnsentMessages(threadId), serverMessages);
     const embedUnsent = useEmbedUnsent(threadId, serverMessages);
     const unsent = embed === null ? webUnsent : embedUnsent;
-    const latest = entries.at(-1);
-    const latestKey = `${latest === undefined ? '' : latest.type === 'event' ? latest.item.key : (latest.message.uuid ?? latest.message.id)}:${unsent.length}`;
+    const latestKey = `${latestEntryKey(entries)}:${unsent.length}`;
     // Once text has streamed in a running turn the follow keeps its ease through the gaps between blocks, so a block ending never snaps the view.
     const isStreamingNow = entries.some((entry) => entry.type === 'event' && entry.item.streaming === true);
     const [latch, setLatch] = useState({ threadId, isOn: false });
