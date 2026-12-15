@@ -12,7 +12,7 @@ use App\Exceptions\ApiRequestRefused;
 use App\Jobs\Threads\ExpireApiRequestToolCallJob;
 use App\Models\Repository;
 use App\Models\Thread;
-use App\Models\ThreadApiRequest;
+use App\Models\ThreadApiResponse;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\ThreadTurns;
@@ -119,9 +119,12 @@ class ApiRequestToolRouter implements YakToolRouter
     /** A base send adds to a kept request of this branch that has an answer; it never makes a request. */
     private function hasAnsweredSend(Thread $thread, string $name, ?string $app): bool
     {
-        return ThreadApiRequest::query()
-            ->where(['thread_id' => $thread->id, 'app' => app(ApiRequests::class)->appNamed($thread, $app), 'created_by' => ApiRequestSender::Yak->value, 'name' => $name, 'is_kept' => true])
-            ->whereHas('responses', fn ($query) => $query->notBaseBranch()->where('state', ApiResponseState::Answered->value))
+        $appName = app(ApiRequests::class)->appNamed($thread, $app);
+
+        return ThreadApiResponse::query()
+            ->notBaseBranch()
+            ->where('state', ApiResponseState::Answered->value)
+            ->whereHas('request', fn ($query) => $query->where(['thread_id' => $thread->id, 'app' => $appName, 'created_by' => ApiRequestSender::Yak->value, 'name' => $name, 'is_kept' => true]))
             ->exists();
     }
 
