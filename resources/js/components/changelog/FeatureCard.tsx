@@ -50,7 +50,7 @@ export function FeatureCard({ entry, order, isNew }: { entry: ChangelogEntryData
                         className="block cursor-zoom-in rounded-[10px] shadow-[0_10px_30px_-18px_rgb(16_16_20/0.25)] motion-safe:transition-[translate,box-shadow] motion-safe:duration-250 motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)] motion-safe:hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-16px_rgb(16_16_20/0.25)]"
                         data-testid="changelog-image"
                     >
-                        <img src={entry.imageUrl} alt="" loading="lazy" className="block h-[210px] w-full rounded-[10px] border border-hair bg-panel-2 object-cover object-top-left sm:h-[330px]" />
+                        <img src={entry.imageUrl} alt="" loading="lazy" className="block h-auto max-h-[480px] w-full rounded-[10px] border border-hair bg-panel-2 object-cover object-top" />
                     </a>
                 ) : null}
             </div>
