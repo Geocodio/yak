@@ -47,19 +47,31 @@
     }
   },
   "send_message": {
-    "description": "Send a message to another thread in this project.",
+    "description": "Send a message to another thread. In a stack, name the thread or parent. Any other thread is named by its id and is steered as you would from its page.",
     "alwaysLoad": false,
     "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
       "properties": {
         "to": {
           "type": "string"
         },
         "text": {
           "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "effort": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "type": "string"
         }
       },
+      "type": "object",
       "required": [
         "to",
         "text"

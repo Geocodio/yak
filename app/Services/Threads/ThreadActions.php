@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\Http\Resources\PersonRefData;
+use App\Mcp\ToolAttribution;
 use App\Models\Thread;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -71,6 +72,8 @@ class ThreadActions
     public function record(Thread $thread, string $kind, ?User $actor, array $extra = []): void
     {
         if ($actor !== null) {
+            $scopedVia = isset($extra['via']) ? null : ToolAttribution::scopedVia($thread);
+            $extra = $scopedVia === null ? $extra : [...$extra, 'via' => $scopedVia];
             DB::afterCommit(fn () => $this->recordNow($thread, $kind, $actor, $extra));
         }
     }

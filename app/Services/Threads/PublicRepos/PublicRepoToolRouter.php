@@ -22,7 +22,7 @@ class PublicRepoToolRouter implements YakToolRouter
     ];
 
     /** The tools the runner of a limited thread does not offer, because the router refuses them. */
-    public const array HIDDEN_TOOLS = ['add_repository', 'find_threads', 'list_decisions', 'propose_automation', 'read_thread', 'thread_pull_request', 'thread_status'];
+    public const array HIDDEN_TOOLS = ['add_repository', 'answer_decision', 'answer_question', 'approve_plan', 'close_thread', 'find_threads', 'interrupt_thread', 'list_decisions', 'propose_automation', 'read_thread', 'request_access', 'thread_pull_request', 'thread_status'];
 
     public function __construct(
         private readonly YakToolRouter $inner,

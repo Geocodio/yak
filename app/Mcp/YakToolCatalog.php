@@ -3,8 +3,13 @@
 namespace App\Mcp;
 
 use App\Mcp\Tools\AddRepository;
+use App\Mcp\Tools\AnswerDecision;
+use App\Mcp\Tools\AnswerQuestion;
+use App\Mcp\Tools\ApprovePlan;
+use App\Mcp\Tools\CloseThread;
 use App\Mcp\Tools\FindThreads;
 use App\Mcp\Tools\FinishRun;
+use App\Mcp\Tools\InterruptThread;
 use App\Mcp\Tools\ListDecisions;
 use App\Mcp\Tools\ListThreads;
 use App\Mcp\Tools\OfferChoice;
@@ -14,6 +19,7 @@ use App\Mcp\Tools\RaiseDecision;
 use App\Mcp\Tools\ReadThread;
 use App\Mcp\Tools\ReportJointTest;
 use App\Mcp\Tools\ReportNoteOutcome;
+use App\Mcp\Tools\RequestAccess;
 use App\Mcp\Tools\RequestDetails;
 use App\Mcp\Tools\RequestRefresh;
 use App\Mcp\Tools\RequestWalkthrough;
@@ -44,6 +50,7 @@ class YakToolCatalog
         SendMessage::class, ListThreads::class, SetMergeOrder::class, RequestRefresh::class, RaiseDecision::class,
         ReportNoteOutcome::class, UpdateSteps::class, RequestWalkthrough::class, OfferChoice::class,
         ThreadStatus::class, ThreadPullRequest::class, ListDecisions::class,
+        AnswerQuestion::class, ApprovePlan::class, InterruptThread::class, CloseThread::class, AnswerDecision::class, RequestAccess::class,
     ];
 
     /** @var list<class-string<YakTool>>|null */

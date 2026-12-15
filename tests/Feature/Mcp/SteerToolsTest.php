@@ -1,0 +1,187 @@
+<?php
+
+use App\Enums\DecisionState;
+use App\Enums\ToolSource;
+use App\Enums\TurnState;
+use App\Http\Requests\Api\App\StoreThreadClarificationAnswersRequest;
+use App\Jobs\Threads\CloseThreadJob;
+use App\Mcp\ToolCaller;
+use App\Mcp\Tools\AnswerDecision;
+use App\Mcp\Tools\AnswerQuestion;
+use App\Mcp\Tools\ApprovePlan;
+use App\Mcp\Tools\CloseThread;
+use App\Mcp\Tools\InterruptThread;
+use App\Mcp\Tools\RequestAccess;
+use App\Mcp\Tools\SendMessage;
+use App\Models\Thread;
+use App\Models\ThreadAccessRequest;
+use App\Models\ThreadDecision;
+use App\Models\ThreadEvent;
+use App\Models\ThreadPlan;
+use App\Models\ThreadTurnMessage;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Threads\ThreadParticipants;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Laravel\Mcp\Request;
+
+require_once __DIR__ . '/../../Support/ThreadTurnHelpers.php';
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
+
+function steer(string $tool, array $arguments, ?User $person, ?Thread $from = null, ToolSource $source = ToolSource::Thread): array
+{
+    $response = app($tool)->handle(new Request($arguments), new ToolCaller($person, $from, $source));
+
+    return [$response->isError(), (string) $response->content()];
+}
+
+function actionVia(Thread $target): ?array
+{
+    return ThreadEvent::query()->where('thread_id', $target->id)->where('type', 'action')->latest('sequence')->first()?->payload['via'] ?? null;
+}
+
+beforeEach(function () {
+    Http::preventStrayRequests();
+    Queue::fake();
+    $this->ana = User::factory()->create(['name' => 'Ana Example']);
+    $this->target = Thread::factory()->create(['title' => 'Fix login bug', 'repo' => 'acme/widgets']);
+    $this->caller = Thread::factory()->create(['title' => 'fix-login-bug']);
+    // A second person has worked in the target, so its actions are recorded.
+    app(ThreadParticipants::class)->record($this->target, User::factory()->create());
+});
+
+it('refuses every steering tool when no person is behind the turn, and when the person may not see the thread', function (string $tool, array $arguments) {
+    $arguments['thread'] ??= null;
+    $private = Thread::factory()->private(User::factory()->create())->create();
+
+    [$noPersonError, $noPersonText] = steer($tool, [...$arguments, 'thread' => $this->target->public_id, 'to' => $this->target->public_id], null, $this->caller);
+    [$hiddenError, $hiddenText] = steer($tool, [...$arguments, 'thread' => $private->public_id, 'to' => $private->public_id], $this->ana, $this->caller);
+
+    expect($noPersonError)->toBeTrue()->and($noPersonText)->toContain('No person is behind this turn');
+
+    if ($tool !== RequestAccess::class) {
+        expect($hiddenError)->toBeTrue()->and($hiddenText)->toContain('There is no thread with that id that you may read');
+    }
+})->with([
+    'answer_question' => [AnswerQuestion::class, ['answers' => ['q' => ['choices' => ['a']]]]],
+    'approve_plan' => [ApprovePlan::class, []],
+    'interrupt_thread' => [InterruptThread::class, []],
+    'close_thread' => [CloseThread::class, []],
+    'answer_decision' => [AnswerDecision::class, ['decision' => 1, 'choice' => 'first']],
+    'request_access' => [RequestAccess::class, []],
+    'send_message' => [SendMessage::class, ['text' => 'Hello']],
+]);
+
+it('answers a request for access the same way for an unknown thread', function () {
+    $owner = User::factory()->create();
+    $private = Thread::factory()->private($owner)->create();
+    [$knownError, $known] = steer(RequestAccess::class, ['thread' => $private->public_id], $this->ana);
+    [$unknownError, $unknown] = steer(RequestAccess::class, ['thread' => 'nonexistent'], $this->ana);
+
+    expect($knownError)->toBeFalse()->and($known)->toBe($unknown)
+        ->and(ThreadAccessRequest::query()->where('user_id', $this->ana->id)->where('thread_id', $private->id)->exists())->toBeTrue();
+});
+
+it('answers the questions a thread waits on and records the action', function () {
+    YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
+
+    [$error, $text] = steer(AnswerQuestion::class, ['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => ['Small']]], 'note' => 'Keep it short.'], $this->ana, $this->caller);
+
+    $round = $this->target->headTask()->refresh()->clarification_rounds[0];
+    expect($error)->toBeFalse()->and($text)->toBe('Sent to Yak.')
+        ->and($round['answers'])->toHaveKey('scope')
+        ->and(actionVia($this->target))->toBe(['source' => 'thread', 'threadId' => $this->caller->id]);
+});
+
+it('refuses answers that match no question, and questions already answered', function () {
+    YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
+
+    [$error, $text] = steer(AnswerQuestion::class, ['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => ['Huge']]]], $this->ana);
+    expect($error)->toBeTrue()->and($text)->toContain('Pick one of the listed options.');
+
+    steer(AnswerQuestion::class, ['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => ['Small']]]], $this->ana);
+    [$again, $againText] = steer(AnswerQuestion::class, ['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => ['Small']]]], $this->ana);
+    expect($again)->toBeTrue()->and($againText)->toBe(StoreThreadClarificationAnswersRequest::CLOSED_SENTENCE);
+});
+
+it('starts the plan once', function () {
+    $plan = ThreadPlan::factory()->create(['thread_id' => $this->target->id]);
+
+    [$error, $text] = steer(ApprovePlan::class, ['thread' => $this->target->public_id], $this->ana, null, ToolSource::Device);
+    [$secondError, $second] = steer(ApprovePlan::class, ['thread' => $this->target->public_id], $this->ana, null, ToolSource::Device);
+
+    expect($error)->toBeFalse()->and($plan->refresh()->started_at)->not->toBeNull()->and($plan->started_by_user_id)->toBe($this->ana->id)
+        ->and($secondError)->toBeTrue()->and($second)->toBe('The plan has already started.')
+        ->and(actionVia($this->target))->toBe(['source' => 'device']);
+});
+
+it('says when a thread has no plan', function () {
+    [$error, $text] = steer(ApprovePlan::class, ['thread' => $this->target->public_id], $this->ana);
+
+    expect($error)->toBeTrue()->and($text)->toBe('This thread has no plan.');
+});
+
+it('interrupts the running turn', function () {
+    [$running, $run] = runningTurnFor();
+    fakeTurnCollaborators()['commands']->shouldReceive('interrupt')->once();
+    app(ThreadParticipants::class)->record($running, User::factory()->create());
+
+    [$error] = steer(InterruptThread::class, ['thread' => $running->public_id], $this->ana, $this->caller);
+
+    expect($error)->toBeFalse()->and($run->refresh()->turn_state)->toBe(TurnState::Interrupted)->and($run->stopped_by_user_id)->toBe($this->ana->id)
+        ->and(actionVia($running))->toBe(['source' => 'thread', 'threadId' => $this->caller->id]);
+});
+
+it('says when nothing runs', function () {
+    [$error, $text] = steer(InterruptThread::class, ['thread' => $this->target->public_id], $this->ana);
+
+    expect($error)->toBeTrue()->and($text)->toBe('Nothing is running in that thread.');
+});
+
+it('queues the close and leaves the thread open until the job runs', function () {
+    [$error] = steer(CloseThread::class, ['thread' => $this->target->public_id], $this->ana, $this->caller);
+    [$second] = steer(CloseThread::class, ['thread' => $this->target->public_id], $this->ana, $this->caller);
+
+    Queue::assertPushed(CloseThreadJob::class, 1);
+    expect($error)->toBeFalse()->and($second)->toBeFalse()->and($this->target->refresh()->isOpen())->toBeTrue()
+        ->and(ThreadEvent::query()->where('thread_id', $this->target->id)->where('type', 'action')->where('payload->kind', 'thread.closed')->count())->toBe(1);
+});
+
+it('settles a decision and refuses an answered one', function () {
+    $decision = ThreadDecision::factory()->create(['thread_id' => $this->target->id]);
+
+    [$error] = steer(AnswerDecision::class, ['thread' => $this->target->public_id, 'decision' => $decision->id, 'choice' => 'first'], $this->ana, $this->caller);
+    [$second, $text] = steer(AnswerDecision::class, ['thread' => $this->target->public_id, 'decision' => $decision->id, 'choice' => 'second'], $this->ana, $this->caller);
+
+    expect($error)->toBeFalse()->and($decision->refresh()->state)->toBe(DecisionState::Settled)->and($decision->decided_by_user_id)->toBe($this->ana->id)
+        ->and($second)->toBeTrue()->and($text)->not->toBe('')
+        ->and(ThreadEvent::query()->where('thread_id', $this->target->id)->where('type', 'action')->where('payload->kind', 'decision.chosen')->first()->payload['text'])->toBe('first');
+});
+
+it('refuses a decision of another thread', function () {
+    $other = ThreadDecision::factory()->create();
+
+    [$error, $text] = steer(AnswerDecision::class, ['thread' => $this->target->public_id, 'decision' => $other->id, 'choice' => 'first'], $this->ana);
+
+    expect($error)->toBeTrue()->and($text)->toContain('no decision with that id');
+});
+
+it('sends a message to a thread outside the stack and records the action', function () {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    [$idle] = threadWithTask();
+    app(ThreadParticipants::class)->record($idle, User::factory()->create());
+
+    [$error] = steer(SendMessage::class, ['to' => $idle->public_id, 'text' => 'Please add a test.', 'effort' => 'high'], $this->ana, $this->caller);
+
+    expect($error)->toBeFalse()
+        ->and(ThreadTurnMessage::query()->where('text', 'like', '%Please add a test.%')->exists())->toBeTrue()
+        ->and(ThreadEvent::query()->where('thread_id', $idle->id)->where('type', 'action')->where('payload->kind', 'message.sent')->exists())->toBeTrue();
+});
+
+it('refuses an unknown model and an unknown effort', function () {
+    [$modelError] = steer(SendMessage::class, ['to' => $this->target->public_id, 'text' => 'Hi', 'model' => 'no-such-model'], $this->ana, $this->caller);
+    [$effortError] = steer(SendMessage::class, ['to' => $this->target->public_id, 'text' => 'Hi', 'effort' => 'extreme'], $this->ana, $this->caller);
+
+    expect($modelError)->toBeTrue()->and($effortError)->toBeTrue();
+});
