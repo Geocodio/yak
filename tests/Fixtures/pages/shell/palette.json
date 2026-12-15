@@ -361,7 +361,7 @@
             "accounts": [
                 {
                     "id": 1,
-                    "name": "iusto dolores",
+                    "name": "est voluptas",
                     "kind": "setup_token",
                     "icon": "briefcase",
                     "color": "violet",
@@ -463,7 +463,7 @@
         }
     },
     "url": "/",
-    "version": "50a933193f7e8bcc3031dc80c002bad0",
+    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -520,7 +520,7 @@
                     "slug": "acme/site",
                     "name": "website",
                     "url": "http://localhost/repos/acme/site/edit",
-                    "githubUrl": "https://github.com/acme/quis-dicta-et",
+                    "githubUrl": "https://github.com/acme/cum-quae",
                     "isActive": true
                 }
             ],

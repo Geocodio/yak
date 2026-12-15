@@ -7,7 +7,7 @@
             "user": {
                 "id": 3,
                 "name": "Jane Cooper",
-                "email": "davonte91@example.com",
+                "email": "vandervort.nedra@example.net",
                 "initials": "JC",
                 "isAdmin": false
             }
@@ -33,7 +33,7 @@
                     "isQueued": false,
                     "needsYouReason": "blocked",
                     "needsYouLabel": "Failed",
-                    "needsYouDetail": "Repository 'et-ipsam' not found or not configured in Yak.",
+                    "needsYouDetail": "Repository 'iure-laborum-rem' not found or not configured in Yak.",
                     "isFailed": true,
                     "failureCount": 1,
                     "pullRequests": [],
@@ -179,7 +179,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "corrupti-excepturi-voluptatibus",
+            "name": "voluptatem-consequatur-alias",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -274,7 +274,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "et placeat",
+            "accountName": "vitae voluptas",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -303,8 +303,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "f5a30100-e26c-4cab-94fc-0833b1fb6786",
-                "text": "Totam et incidunt sunt deleniti nam.",
+                "uuid": "a09b34ac-e699-44d0-818e-9424f237d7e4",
+                "text": "Et cupiditate quaerat assumenda.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
                 "via": null,
@@ -328,7 +328,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Totam et incidunt sunt deleniti nam.</p>\n",
+                "bodyHtml": "<p>Et cupiditate quaerat assumenda.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -408,7 +408,7 @@
                     "older": []
                 }
             ],
-            "accountName": "et placeat",
+            "accountName": "vitae voluptas",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -515,7 +515,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:30:31+00:00",
-            "errorLog": "Repository 'et-ipsam' not found or not configured in Yak.",
+            "errorLog": "Repository 'iure-laborum-rem' not found or not configured in Yak.",
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,
@@ -524,7 +524,7 @@
         "stopped": {
             "kind": "yak_stopped",
             "summary": "Yak ran into a problem on its side and stopped before finishing.",
-            "detail": "Repository 'et-ipsam' not found or not configured in Yak.",
+            "detail": "Repository 'iure-laborum-rem' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false
@@ -543,7 +543,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "r7m2cx9s": "message-f5a30100-e26c-4cab-94fc-0833b1fb6786"
+            "av2zhab1": "message-a09b34ac-e699-44d0-818e-9424f237d7e4"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -604,7 +604,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "50a933193f7e8bcc3031dc80c002bad0",
+    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -651,7 +651,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "f5a30100-e26c-4cab-94fc-0833b1fb6786",
+                        "uuid": "a09b34ac-e699-44d0-818e-9424f237d7e4",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -712,7 +712,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "f5a30100-e26c-4cab-94fc-0833b1fb6786",
+                        "uuid": "a09b34ac-e699-44d0-818e-9424f237d7e4",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -730,7 +730,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "et placeat",
+                "name": "vitae voluptas",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -748,8 +748,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "4e2b58624cc54183ce2af9a0f46cdc3baf8a10b2",
-                "headSha": "21216826c6c85b9e2f1e5ff98d954beeca23abc1",
+                "baseSha": "832fe645f0296981d4bbfdcbeb52f991ba77b7ef",
+                "headSha": "2c01976960bee2db5133b3230e1a3aeb625b1e8a",
                 "capturedAt": "2026-03-02T09:30:31+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -762,8 +762,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "4e2b58624cc54183ce2af9a0f46cdc3baf8a10b2",
-                        "headSha": "21216826c6c85b9e2f1e5ff98d954beeca23abc1",
+                        "baseSha": "832fe645f0296981d4bbfdcbeb52f991ba77b7ef",
+                        "headSha": "2c01976960bee2db5133b3230e1a3aeb625b1e8a",
                         "filesCount": 1,
                         "additions": 3,
                         "deletions": 0,
@@ -865,7 +865,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "et placeat",
+            "parentAccountName": "vitae voluptas",
             "usage": {
                 "turnCount": 1,
                 "costUsd": 0,

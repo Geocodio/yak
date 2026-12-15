@@ -482,13 +482,13 @@
                         "threadId": "sct00001",
                         "title": "Scout the API",
                         "kind": "implement",
-                        "url": "https://t-hyeuh8r3pz.yak.example.com/",
+                        "url": "https://t-i45k6ywgos.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-hyeuh8r3pz.yak.example.com/",
+                                "url": "https://t-i45k6ywgos.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true
                             }
@@ -1250,7 +1250,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "50a933193f7e8bcc3031dc80c002bad0",
+    "version": "d474fecdc67ed4ddceb67534d5ceaafa",
     "sharedProps": [
         "errors",
         "userActionRuns",
