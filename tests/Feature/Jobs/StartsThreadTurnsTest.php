@@ -11,6 +11,7 @@ use App\Jobs\Concerns\StartsThreadTurns;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
@@ -153,4 +154,35 @@ it('fails the task with the missing-account message when no account is usable', 
 
     expect($started)->toBeFalse()
         ->and($this->job->failure)->toBe('No Claude account is available. Ask an admin to add a Yak system account.');
+});
+
+it('marks each step of a first setup as it begins, with the branches it works on', function () {
+    $this->repository->update(['default_branch' => 'develop']);
+    $job = new class($this->task) extends StartingJob
+    {
+        public function start(Repository $repository): bool
+        {
+            return $this->startThreadTurn($repository, TaskRunKind::Initial, fn (Thread $thread): string => 'do the work', function (SandboxShell $shell, Thread $thread): void {
+                $thread->forceFill(['branch' => 'yak/fix-footer-links'])->save();
+            });
+        }
+    };
+    $job->withFakeQueueInteractions();
+
+    $job->start($this->repository);
+
+    $events = ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'setup')->orderBy('sequence')->pluck('payload')->all();
+    expect($events)->toBe([
+        ['step' => 'sandbox', 'branch' => null],
+        ['step' => 'checkout', 'branch' => 'develop'],
+        ['step' => 'agent', 'branch' => 'yak/fix-footer-links'],
+    ]);
+});
+
+it('sends no setup steps for a thread that ran before', function () {
+    TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Completed]);
+
+    $this->job->start($this->repository);
+
+    expect(ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'setup')->count())->toBe(0);
 });

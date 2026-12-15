@@ -19,6 +19,7 @@ use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadSandbox;
+use App\Services\Threads\ThreadSetupSignals;
 use App\Services\Threads\ThreadShell;
 use App\Services\Threads\ThreadTurns;
 use App\YakPromptBuilder;
@@ -65,6 +66,8 @@ trait StartsThreadTurns
                 return false;
             }
 
+            app(ThreadSetupSignals::class)->begin($thread, 'sandbox');
+
             if (! app(ThreadSandbox::class)->ensureAwake($thread)->ready) {
                 $this->task->update(['status' => $statusWhileWaiting]);
                 $this->release(60);
@@ -76,6 +79,7 @@ trait StartsThreadTurns
             app(ThreadGitHubCredentials::class)->ensureFresh($thread);
 
             $shell = ThreadShell::for($thread);
+            app(ThreadSetupSignals::class)->begin($thread, 'checkout', $thread->branch ?? $repository->default_branch);
             $prepareTree($shell, $thread);
             $prompt = $promptFor($thread);
             $setupFailure = ThreadRepositoryPrompt::setupFailureNotice($thread);
@@ -97,6 +101,7 @@ trait StartsThreadTurns
             $speaker = $answeredRound === null ? TurnSpeaker::forTask($this->task) : TurnSpeaker::forAnsweredRound($answeredRound);
             $driverId = $this->task->source === YakTask::SOURCE_STACK ? $speaker->user?->id : $this->task->author_user_id ?? $this->task->started_by_user_id;
             $driver = $driverId === null ? null : User::query()->find($driverId);
+            app(ThreadSetupSignals::class)->begin($thread, 'agent', $thread->branch);
             $run = app(ThreadTurns::class)->start($this->task, $prompt, $driver, null, shownText: $shownText, answeredQuestions: $answeredRound === null ? null : ThreadBuilder::answeredQuestions($answeredRound), speaker: $speaker);
 
             // The turn starter names a run by whether the thread has run before; the job knows which kind of turn it wrote.

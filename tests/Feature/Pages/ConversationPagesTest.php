@@ -110,6 +110,32 @@ it('saves a thread whose message is queued', function (): void {
     SavedPage::thread('thread/conversation/queued', $this->thread);
 });
 
+/** The setup steps of a thread's first turn, each after the given seconds. */
+function conversationSetup(array $steps): void
+{
+    foreach ($steps as [$seconds, $step, $branch]) {
+        test()->travel((int) round($seconds * 1000))->milliseconds();
+        app(ThreadEventPublisher::class)->append(test()->thread->id, 'setup', ['step' => $step, 'branch' => $branch]);
+    }
+}
+
+it('saves a thread whose first setup checks out the code', function (): void {
+    conversationRun('running', messageState: TurnMessageState::Queued);
+    conversationSetup([[1, 'sandbox', null], [2.4, 'checkout', 'main']]);
+
+    SavedPage::thread('thread/conversation/setup', $this->thread);
+});
+
+it('saves a thread whose first setup is done and Claude answered', function (): void {
+    $run = conversationRun('running');
+    conversationSetup([[1, 'sandbox', null], [2.4, 'checkout', 'main'], [2.8, 'agent', 'yak/fix-login-redirect']]);
+    conversationTurn($run, 'running');
+    $this->travel(3400)->milliseconds();
+    conversationReply('m1', [['type' => 'text', 'text' => 'I will start with the redirect after login.', 'html' => '<p>I will start with the redirect after login.</p>']]);
+
+    SavedPage::thread('thread/conversation/setup-ready', $this->thread);
+});
+
 it('saves a thread with step groups, a failed step and a lone command', function (): void {
     $run = conversationRun();
     $publisher = app(ThreadEventPublisher::class);

@@ -1,19 +1,64 @@
 import { expect, savedPage, test } from '../support/yak.ts';
 
-test.describe('a message that Claude has not read', () => {
-    test('is greyed and says it is queued', async ({ yak, page }) => {
+test.describe('the first setup of a thread', () => {
+    test('names the step that runs instead of a queue', async ({ yak, page }) => {
         await yak.open('thread/conversation/queued');
 
-        await expect(page.getByTestId('thread-message-pending')).toContainText('Not read yet');
-        await expect(page.getByTestId('thread-queued')).toContainText('Queued. Yak picks this up next.');
+        await expect(page.getByTestId('thread-setup-band-current')).toHaveText('Starting a sandbox');
+        await expect(page.getByTestId('thread-message')).toContainText('Fix the login redirect');
+        await expect(page.getByTestId('thread-queued')).toHaveCount(0);
+        await expect(page.getByTestId('thread-message-pending')).toHaveCount(0);
     });
 
-    test('turns into Claude thinking once it is read and before its first step', async ({ yak, page }) => {
-        await yak.open('thread/conversation/queued', (props) => {
-            props.messages[0].state = 'read';
+    test('lists the finished steps and moves on as the server reports the next one', async ({ yak, page }) => {
+        await yak.open('thread/conversation/setup');
+
+        await expect(page.getByTestId('thread-setup-band-current')).toHaveText('Checking out main');
+        await expect(page.getByTestId('thread-setup-band-done')).toHaveText(['Sandbox ready']);
+
+        yak.append('setup', { step: 'agent', branch: 'yak/fix-login-redirect' });
+
+        await expect(page.getByTestId('thread-setup-band-current')).toHaveText('Claude is reading your request');
+        await expect(page.getByTestId('thread-setup-band-done')).toHaveText(['Sandbox ready', 'On yak/fix-login-redirect']);
+    });
+
+    test('folds into one ready line once Claude answers, which opens the steps again', async ({ yak, page }) => {
+        await yak.open('thread/conversation/setup-ready');
+
+        const ready = page.getByTestId('thread-setup-ready');
+        await expect(ready).toContainText('Ready in 9.0 s');
+        await expect(ready).toContainText('Sandbox · yak/fix-login-redirect');
+        await expect(page.getByTestId('thread-setup-band')).toHaveAttribute('data-state', 'ready');
+
+        await ready.click();
+
+        await expect(page.getByTestId('thread-setup-steps').getByRole('listitem')).toHaveText([/Sandbox ready\s*2\.0 s/, /On yak\/fix-login-redirect\s*3\.0 s/, /Claude answered\s*3\.0 s/]);
+    });
+});
+
+test.describe('a reply that Claude has not read', () => {
+    test('waits behind a turn that began before it', async ({ yak, page }) => {
+        await yak.open('thread/conversation/setup-ready', (props) => {
+            props.messages.push({ ...props.messages[0], id: 'turn-message-2', uuid: 'reply-1', text: 'Also keep the query string.', bodyHtml: '<p>Also keep the query string.</p>', state: 'pending', readAfterSequence: null, sentAt: '2026-03-02T09:30:09+00:00' });
+            props.composer.state = 'working';
+        });
+
+        await expect(page.getByTestId('thread-queued')).toContainText('Queued. Yak picks this up next.');
+        await expect(page.getByTestId('thread-message-pending')).toContainText('Not read yet');
+    });
+
+    test('names the sleeping sandbox after a moment, then thinks', async ({ yak, page }) => {
+        await yak.open('thread/conversation/setup-ready', (props) => {
+            props.messages.push({ ...props.messages[0], id: 'turn-message-2', uuid: 'reply-1', text: 'Also keep the query string.', bodyHtml: '<p>Also keep the query string.</p>', state: 'pending', readAfterSequence: null, sentAt: '2026-03-02T09:31:00+00:00' });
+            props.runs = [];
+            props.composer.state = 'idle';
+            props.thread.sandboxState = 'paused';
         });
 
         await expect(page.getByTestId('thread-thinking')).toContainText('Thinking…');
+        // The reply was sent a minute after the page's clock; its moment passes once the clock reaches it.
+        await page.clock.fastForward(60_000);
+        await expect(page.getByTestId('thread-waking')).toContainText('Waking the sandbox');
         await expect(page.getByTestId('thread-queued')).toHaveCount(0);
     });
 });

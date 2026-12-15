@@ -300,3 +300,11 @@ test('keeps each stack.message line once, in order', () => {
 
     assert.deepEqual(state.stackMessages.map((entry) => entry.data.kind), ['brief', 'question']);
 });
+
+test('keeps every setup step with the time it began, and passes over a type it does not know', () => {
+    const setup = (sequence, step, createdAt) => ({ sequence, type: 'setup', createdAt, data: { step, branch: null } });
+    const state = apply(initialEventState(), setup(1, 'sandbox', '2026-11-11T00:00:01Z'), { sequence: 2, type: 'later.kind', createdAt: at, data: {} }, setup(3, 'checkout', '2026-11-11T00:00:03Z'));
+
+    assert.deepEqual(state.setup.map((event) => [event.data.step, event.at]), [['sandbox', '2026-11-11T00:00:01Z'], ['checkout', '2026-11-11T00:00:03Z']]);
+    assert.equal(state.lastSequence, 3);
+});
