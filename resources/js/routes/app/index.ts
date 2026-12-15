@@ -1,6 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../wayfinder'
 import embed from './embed'
 import device from './device'
+import actionRuns from './action-runs'
 import threads from './threads'
 import broadcasting from './broadcasting'
 import observations from './observations'
@@ -148,6 +149,7 @@ const app = {
     instance: Object.assign(instance, instance),
     device: Object.assign(device, device),
     me: Object.assign(me, me),
+    actionRuns: Object.assign(actionRuns, actionRuns),
     threads: Object.assign(threads, threads),
     broadcasting: Object.assign(broadcasting, broadcasting),
     observations: Object.assign(observations, observations),

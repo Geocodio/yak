@@ -16,6 +16,7 @@ use App\Http\Resources\Redesign\ThreadListTab;
 use App\Http\Resources\Redesign\ThreadOpenQuestionsData;
 use App\Http\Resources\Redesign\ThreadWaitingData;
 use App\Http\Resources\ThreadAccessRequestData;
+use App\Http\Resources\ThreadActionRunsData;
 use App\Http\Resources\ThreadAgentsData;
 use App\Http\Resources\ThreadAppNotesData;
 use App\Http\Resources\ThreadCardsData;
@@ -61,6 +62,7 @@ class ThreadController extends Controller
 
         return Inertia::render('Threads/Show', [
             ...$page,
+            'actionRuns' => ThreadActionRunsData::for($thread, $viewer),
             'accessRequests' => ThreadAccessRequestData::openFor($thread, $request->user()),
             ...(($existingWorkRun = self::existingWorkRun($thread)) === null ? [] : ['existingWorkRun' => $existingWorkRun]),
             'pullRequest' => ThreadPageData::webPullRequest($thread),
@@ -139,7 +141,12 @@ class ThreadController extends Controller
 
         $ciChecks = ThreadCiChecks::for($thread, $request->user());
 
-        return $ciChecks === null ? ['ciChecks' => null] : ['ciChecks' => $ciChecks, 'card' => 'ci_checks'];
+        // A read that found nothing to show (no runs, or everything passed) leaves the generic card.
+        if ($ciChecks === null || ($ciChecks['state'] !== 'loading' && $ciChecks['data'] === null && $ciChecks['state'] !== 'unreachable')) {
+            return ['ciChecks' => null];
+        }
+
+        return ['ciChecks' => $ciChecks, 'card' => 'ci_checks'];
     }
 
     /**

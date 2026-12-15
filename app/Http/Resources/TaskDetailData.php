@@ -17,6 +17,7 @@ use App\Models\TaskLog;
 use App\Models\YakTask;
 use App\Services\BranchPreviewLookup;
 use App\Services\ChainMediaResolver;
+use App\Services\Remote\RemoteAudience;
 use App\Services\Tasks\PullRequestDescription;
 use App\Services\Tasks\TaskProgressSteps;
 use App\Services\Tasks\TaskStopSummary;
@@ -88,7 +89,7 @@ final class TaskDetailData
             'task' => self::task($task, $head, $coOwnerRequest, $focusedRun, $attempt, $attemptCount, $isFollowUp),
             'thread' => self::thread($task, $conversation),
             'progress' => ['steps' => TaskProgressSteps::for($task, $head, $coOwnerRequest)],
-            'coOwner' => $request->user() !== null ? CoOwnerPanelData::forRequest($coOwnerRequest, $request->user(), $isTimeBounded) : null,
+            'coOwner' => $request->user() !== null ? CoOwnerPanelData::forRequest($coOwnerRequest, $request->user(), $isTimeBounded, $task->thread === null ? RemoteAudience::forUser($request->user()) : RemoteAudience::forThread($task->thread)) : null,
             'earlyWarning' => EarlyWarningData::forTask($task, $coOwnerRequest, $request->user()),
             'media' => self::latestMedia($conversation),
             'walkthrough' => self::walkthrough($task),

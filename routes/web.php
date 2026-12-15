@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AnalyticsController;
+use App\Http\Controllers\Api\App\ActionRunController as AppActionRunController;
 use App\Http\Controllers\Api\App\BroadcastAuthController as AppBroadcastAuthController;
 use App\Http\Controllers\Api\App\DeviceCodeController as AppDeviceCodeController;
 use App\Http\Controllers\Api\App\DeviceController as AppDeviceController;
@@ -115,6 +116,7 @@ use App\Http\Controllers\Threads\TerminalSessionController;
 use App\Http\Controllers\Threads\ThreadAccessRequestController;
 use App\Http\Controllers\Threads\ThreadAgentController;
 use App\Http\Controllers\Threads\ThreadChecklistController;
+use App\Http\Controllers\Threads\ThreadCiRefreshController;
 use App\Http\Controllers\Threads\ThreadCiRerunController;
 use App\Http\Controllers\Threads\ThreadCloseController;
 use App\Http\Controllers\Threads\ThreadCommentController;
@@ -433,6 +435,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/continue-work/retry', RetryExistingWorkController::class)->name('threads.continue-work.retry');
         Route::post('threads/{thread}/continue-work/skip', SkipExistingWorkController::class)->name('threads.continue-work.skip');
         Route::post('threads/{thread}/ci/rerun', ThreadCiRerunController::class)->name('threads.ci.rerun');
+        Route::post('threads/{thread}/ci/refresh', ThreadCiRefreshController::class)->name('threads.ci.refresh');
         Route::post('threads/{thread}/run-next', ThreadRunNextController::class)->name('threads.run-next');
         Route::post('threads/{thread}/cancel', [ThreadTaskActionController::class, 'cancel'])->name('threads.cancel');
         Route::post('threads/{thread}/move', [ThreadTaskActionController::class, 'move'])->name('threads.move');
@@ -659,6 +662,7 @@ Route::prefix('api/app/v1')->middleware('client.protocol:app')->withoutMiddlewar
     Route::middleware('auth.device:phone,mac')->group(function (): void {
         Route::get('me', AppMeController::class)->name('app.me');
         Route::delete('device', [AppDeviceController::class, 'destroy'])->name('app.device.destroy');
+        Route::get('action-runs/{actionRun}', [AppActionRunController::class, 'show'])->whereNumber('actionRun')->name('app.action-runs.show');
         Route::get('threads', AppThreadListController::class)->name('app.threads.index');
         Route::get('threads/new', [AppNewThreadController::class, 'create'])->name('app.threads.new');
         Route::get('threads/new/repository-access', RepositoryAccessController::class)->middleware('throttle:30,1')->name('app.threads.repository-access');

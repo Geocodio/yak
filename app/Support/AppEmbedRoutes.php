@@ -93,6 +93,7 @@ final class AppEmbedRoutes
         'threads.shared-files.team-share',
         'threads.pull-requests.fix',
         'threads.ci.rerun',
+        'threads.ci.refresh',
         'threads.plan.start',
         'threads.plan.parts.update',
         'threads.plan.parts.destroy',

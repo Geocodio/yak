@@ -1,4 +1,13 @@
 {
     "id": "<volatile:string>",
-    "status": "deleted"
+    "run": {
+        "finishedAt": "<volatile:null>",
+        "id": "<volatile:int>",
+        "kind": "<volatile:string>",
+        "message": null,
+        "result": null,
+        "startedAt": "<volatile:string>",
+        "status": "pending"
+    },
+    "status": "deleting"
 }

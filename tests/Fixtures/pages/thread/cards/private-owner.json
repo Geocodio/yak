@@ -501,7 +501,7 @@
             "durationSeconds": 0,
             "costUsd": 0,
             "apiSpendUsd": 0,
-            "sessionId": "47717e8c-2da6-449d-a909-0af4b8f0387c",
+            "sessionId": "dbdae075-4c7b-44d8-be44-dddf1357cb2a",
             "startedAt": null,
             "completedAt": null,
             "errorLog": null,
@@ -521,6 +521,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -556,7 +557,6 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
-        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -567,7 +567,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "1d2ed8ac826279e61cb881b81b959500",
     "sharedProps": [
         "errors",
         "auth",

@@ -202,8 +202,8 @@
             "sharedWorkStartedAt": null,
             "preview": {
                 "state": "waking_sandbox",
-                "url": "https://t-jwjqbl0hta.yak.example.com/",
-                "host": "t-jwjqbl0hta.yak.example.com",
+                "url": "https://t-e3lnxobyyb.yak.example.com/",
+                "host": "t-e3lnxobyyb.yak.example.com",
                 "repoLabel": "acme/site",
                 "canRestore": false,
                 "safariFallback": true,
@@ -212,13 +212,13 @@
                         "threadId": "thread01",
                         "title": "Add rate limit headers",
                         "kind": "general",
-                        "url": "https://t-jwjqbl0hta.yak.example.com/",
+                        "url": "https://t-e3lnxobyyb.yak.example.com/",
                         "state": "waking_sandbox",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-jwjqbl0hta.yak.example.com/",
+                                "url": "https://t-e3lnxobyyb.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true
                             }
@@ -232,7 +232,7 @@
                 "apps": [
                     {
                         "name": "default",
-                        "url": "https://t-jwjqbl0hta.yak.example.com/",
+                        "url": "https://t-e3lnxobyyb.yak.example.com/",
                         "path": "/",
                         "isDefault": true
                     }
@@ -507,6 +507,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -542,7 +543,6 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
-        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -553,7 +553,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "1d2ed8ac826279e61cb881b81b959500",
     "sharedProps": [
         "errors",
         "auth",

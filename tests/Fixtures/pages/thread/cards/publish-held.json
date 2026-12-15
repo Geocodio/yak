@@ -60,7 +60,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "ncm6v3pt",
+                            "id": "ymwby6wc",
                             "title": "Api",
                             "repo": "acme/app",
                             "step": null,
@@ -102,7 +102,7 @@
                             "canClose": true
                         },
                         {
-                            "id": "4m6ww1ej",
+                            "id": "w6djnq7b",
                             "title": "Docs",
                             "repo": "acme/app",
                             "step": null,
@@ -529,6 +529,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -546,7 +547,7 @@
             "agents": [],
             "subThreads": [
                 {
-                    "id": "ncm6v3pt",
+                    "id": "ymwby6wc",
                     "name": "qui-itaque-voluptatem-quis",
                     "title": "Api",
                     "kind": "implement",
@@ -556,7 +557,7 @@
                     "pullRequestUrl": null
                 },
                 {
-                    "id": "4m6ww1ej",
+                    "id": "w6djnq7b",
                     "name": "sint-laboriosam",
                     "title": "Docs",
                     "kind": "implement",
@@ -590,7 +591,7 @@
             "rows": [
                 {
                     "key": "qui-itaque-voluptatem-quis",
-                    "threadId": "ncm6v3pt",
+                    "threadId": "ymwby6wc",
                     "position": null,
                     "name": "Api",
                     "title": "Api",
@@ -641,7 +642,7 @@
                 },
                 {
                     "key": "sint-laboriosam",
-                    "threadId": "4m6ww1ej",
+                    "threadId": "w6djnq7b",
                     "position": null,
                     "name": "Docs",
                     "title": "Docs",
@@ -698,7 +699,6 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
-        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -709,7 +709,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "1d2ed8ac826279e61cb881b81b959500",
     "sharedProps": [
         "errors",
         "auth",
@@ -788,7 +788,7 @@
             "parent": null,
             "children": [
                 {
-                    "id": "ncm6v3pt",
+                    "id": "ymwby6wc",
                     "name": "qui-itaque-voluptatem-quis",
                     "title": "Api",
                     "kind": "implement",
@@ -808,7 +808,7 @@
                     "canOverride": false
                 },
                 {
-                    "id": "4m6ww1ej",
+                    "id": "w6djnq7b",
                     "name": "sint-laboriosam",
                     "title": "Docs",
                     "kind": "implement",

@@ -100,6 +100,7 @@ function desktopCoverageAllowed(): array
             'threads.cancel',
             'threads.checklist.update',
             'threads.ci.rerun',
+            'threads.ci.refresh',
             'threads.clarification-answers.store',
             'threads.close',
             'threads.co-owner.approve',

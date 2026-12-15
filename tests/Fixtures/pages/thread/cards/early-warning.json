@@ -524,6 +524,7 @@
             "canRetryRender": false
         },
         "card": "early_warning",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": [],
@@ -559,7 +560,6 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
-        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -570,7 +570,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "1d2ed8ac826279e61cb881b81b959500",
     "sharedProps": [
         "errors",
         "auth",
@@ -588,8 +588,23 @@
     ],
     "answers": {
         "/threads/thread01/events": {
-            "events": [],
-            "latestSequence": 0,
+            "events": [
+                {
+                    "sequence": 1,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "5e9c5cbf04b6"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
+            "latestSequence": 1,
             "source": "database"
         },
         "/threads/thread01/environment": {
@@ -712,13 +727,18 @@
             "boardStates": null
         },
         "/threads/thread01/co-owner/candidates": {
-            "candidates": [
-                {
-                    "id": 3,
-                    "name": "Sam Lee"
-                }
-            ],
-            "isComplete": true
+            "state": "ready",
+            "data": {
+                "candidates": [
+                    {
+                        "id": 3,
+                        "name": "Sam Lee"
+                    }
+                ],
+                "isComplete": true
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

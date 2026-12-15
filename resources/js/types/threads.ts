@@ -2,6 +2,7 @@ import type { ActionRun } from '@/types/async';
 import type { StepView } from '@/components/activity/types';
 import type { ModelFamily, PickerAccount } from '@/types/claudeAccounts';
 import type { AttachmentData, QuestionData } from '@/types/tasks';
+import type { ActionRun, Fetched } from '@/types/async';
 import type { CoOwnerData, EarlyWarningData } from '@/types/coOwner';
 import type { PersonRef } from '@/types/people';
 import type { ThreadAccessRequests } from '@/types/thread-share';
@@ -355,7 +356,9 @@ export type ThreadPageData = {
     /** The one card to show above the composer; `question` is the question form inside the conversation. */
     card: 'question' | 'repository_question' | 'early_warning' | 'co_owner' | 'stopped' | 'ci_checks' | null;
     /** Web only: the GitHub checks behind the `ci_checks` card; null when the thread has none to show. */
-    ciChecks: ThreadCiChecks | null;
+    ciChecks: Fetched<ThreadCiChecks> | null;
+    /** Web only: the latest run of each action started on this thread, by kind. */
+    actionRuns: Record<string, ActionRun>;
     /** Web only: the job that checks with GitHub the pull request or branch the thread continues, while it works or after it failed. */
     existingWorkRun?: ActionRun | null;
     /** Web only: the element id of each follow-up task's first message, by the task's public id, for old `#turn-<id>` links. */

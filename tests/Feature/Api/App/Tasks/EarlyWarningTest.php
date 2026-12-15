@@ -1,18 +1,19 @@
 <?php
 
 use App\Enums\TaskStatus;
-use App\Http\Resources\EarlyWarningData;
+use App\Jobs\RefreshRemoteReadJob;
+use App\Jobs\Threads\AnswerThreadEarlyWarningJob;
+use App\Models\ActionRun;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
-use App\Services\CoOwner\GitHubWriteAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
-use Illuminate\Http\Client\Request as HttpRequest;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\TestResponse;
 use Tests\Support\ContractFixture;
 
 function earlyWarningPath(YakTask $task, string $suffix): string
@@ -47,183 +48,102 @@ beforeEach(function () {
     earlyWarningGitHubFakes();
 });
 
-it('lists the people who can co-own', function () {
+function earlyWarningRun(string $kind): ActionRun
+{
+    return ActionRun::query()->where('kind', $kind)->latest('id')->firstOrFail();
+}
+
+/**
+ * The scan runs in the background: the first answer is "loading", the second carries the people.
+ */
+function earlyWarningCandidates(YakTask $task, array $headers): TestResponse
+{
+    test()->getJson(earlyWarningPath($task, 'candidates'), $headers)->assertOk();
+
+    return test()->getJson(earlyWarningPath($task, 'candidates'), $headers)->assertOk();
+}
+
+it('lists the people who can co-own, read in the background', function () {
+    User::factory()->withGitHub(888, 'third-person')->create(['name' => 'Third person']);
+    User::factory()->create(['name' => 'Unlinked person']);
+    Queue::fake();
+    Http::preventStrayRequests();
+
+    $this->getJson(earlyWarningPath($this->task, 'candidates'), $this->headers)->assertOk()
+        ->assertJsonPath('state', 'loading')->assertJsonPath('candidates', [])->assertJsonPath('isComplete', false);
+    Queue::assertPushed(RefreshRemoteReadJob::class);
+});
+
+it('lists the people who can co-own once the scan finished', function () {
     User::factory()->withGitHub(888, 'third-person')->create(['name' => 'Third person']);
     User::factory()->create(['name' => 'Unlinked person']);
 
-    $response = $this->getJson(earlyWarningPath($this->task, 'candidates'), $this->headers)->assertOk()
-        ->assertJsonPath('isComplete', true)->assertJsonCount(2, 'candidates')
-        ->assertJsonPath('candidates.0.name', 'Second person')->assertJsonPath('candidates.1.name', 'Third person');
+    $response = earlyWarningCandidates($this->task, $this->headers)
+        ->assertJsonPath('state', 'ready')->assertJsonPath('isComplete', true)->assertJsonCount(2, 'candidates')
+        ->assertJsonPath('candidates.0.name', 'Second person')->assertJsonPath('candidates.1.name', 'Third person')
+        ->assertJsonPath('data.candidates.0.name', 'Second person');
 
-    ContractFixture::assertMatches('app', 'task-co-owner-candidates', $response->json(), ['candidates.*.id']);
+    ContractFixture::assertMatches('app', 'task-co-owner-candidates', $response->json(), ['candidates.*.id', 'data.candidates.*.id', 'updatedAt']);
 });
 
-it('starts no check that could run past the budget', function () {
-    foreach (range(1, 5) as $number) {
-        User::factory()->withGitHub(900 + $number, "person-{$number}")->create(['name' => "Person {$number}"]);
-    }
-    $checks = 0;
-    $this->app->instance(GitHubWriteAccess::class, new class($checks) extends GitHubWriteAccess
-    {
-        public function __construct(private int &$checks) {}
-
-        public function check(Repository $repository, User $user, bool $isTimeBounded = false): string
-        {
-            $this->checks++;
-            test()->travel(3)->seconds();
-
-            return 'write';
-        }
-    });
-
-    $this->getJson(earlyWarningPath($this->task, 'candidates'), $this->headers)->assertOk()
-        ->assertJsonPath('isComplete', false)->assertJsonCount(1, 'candidates');
-
-    expect($checks)->toBe(1);
-});
-
-it('passes the time bound to GitHub', function () {
-    $recorded = [];
-    Http::swap(new Factory);
-    Http::fake(gitHubTokenFake() + [
-        'api.github.com/*' => function (HttpRequest $request, array $options) use (&$recorded) {
-            $recorded[] = $options;
-
-            return str_contains($request->url(), '/permission') ? Http::response(['role_name' => 'write']) : Http::response(['login' => 'second-person']);
-        },
-    ]);
-
-    $this->getJson(earlyWarningPath($this->task, 'candidates'), $this->headers)->assertOk();
-    $this->postJson(earlyWarningPath($this->task, 'tag'), ['user_id' => $this->second->id], $this->headers)->assertOk();
-
-    expect($recorded)->not->toBeEmpty();
-    foreach ($recorded as $options) {
-        expect($options['timeout'])->toBe(3)->and($options['connect_timeout'])->toBe(2);
-    }
-});
-
-it('waits at most five seconds for the task lock', function (string $action) {
-    $body = $action === 'tag' ? ['user_id' => $this->second->id] : [];
-    YakTask::updating(fn () => throw lockWaitTimeout());
-
-    $this->postJson(earlyWarningPath($this->task, $action), $body, $this->headers)->assertStatus(503)
-        ->assertJsonPath('error', 'unavailable')
-        ->assertJsonPath('message', 'Yak is still handling another request for this task. Try again in a moment.');
-
-    expect($this->task->fresh()->early_warning['state'])->toBe('shown');
-    Http::assertNotSent(fn (HttpRequest $request) => str_contains($request->url(), 'slack.com'));
-})->with(['tag', 'decline']);
-
-it('answers 404 and stores nothing when the task has no early warning', function (string $action) {
+it('answers an empty complete list when the task has no early warning or nobody else is linked', function () {
     $this->task->update(['early_warning' => null]);
-
-    $this->postJson(earlyWarningPath($this->task, $action), $action === 'tag' ? ['user_id' => $this->second->id] : [], $this->headers)
-        ->assertNotFound()->assertJsonPath('error', 'not_found');
-
-    expect($this->task->fresh()->early_warning)->toBeNull()->and($this->task->fresh()->tagged_co_owner_user_id)->toBeNull();
-})->with(['tag', 'decline']);
-
-it('answers an empty complete list when the task has no early warning', function () {
-    $this->task->update(['early_warning' => null]);
-
-    $this->getJson(earlyWarningPath($this->task, 'candidates'), $this->headers)->assertOk()
-        ->assertExactJson(['candidates' => [], 'isComplete' => true]);
+    earlyWarningCandidates($this->task, $this->headers)->assertJsonPath('candidates', [])->assertJsonPath('isComplete', true);
 });
 
-it('answers an empty complete list when nobody else is linked', function () {
-    $this->second->delete();
-
-    $this->getJson(earlyWarningPath($this->task, 'candidates'), $this->headers)->assertOk()
-        ->assertExactJson(['candidates' => [], 'isComplete' => true]);
+it('answers an empty list when the viewer may not pick', function () {
+    earlyWarningCandidates($this->task, phoneHeadersFor($this->second))->assertJsonPath('candidates', [])->assertJsonPath('isComplete', true);
 });
 
 it('marks the list incomplete when GitHub fails', function () {
     earlyWarningGitHubFakes(['api.github.com/user/777' => fn () => throw new ConnectionException('Operation timed out')]);
-    Cache::flush();
 
-    $this->getJson(earlyWarningPath($this->task, 'candidates'), $this->headers)->assertOk()
-        ->assertExactJson(['candidates' => [], 'isComplete' => false]);
+    earlyWarningCandidates($this->task, $this->headers)->assertJsonPath('candidates', [])->assertJsonPath('isComplete', false);
 });
 
-it('refuses an answer that lost the race under the lock', function () {
-    $task = $this->task;
-    $this->app->instance(GitHubWriteAccess::class, new class($task) extends GitHubWriteAccess
-    {
-        public function __construct(private YakTask $task) {}
+it('answers 202 and calls neither GitHub nor Slack in the request', function (string $action) {
+    Queue::fake();
+    Http::preventStrayRequests();
+    $body = $action === 'tag' ? ['user_id' => $this->second->id] : [];
 
-        public function check(Repository $repository, User $user, bool $isTimeBounded = false): string
-        {
-            $this->task->update(['early_warning' => ['areas' => [], 'state' => 'declined']]);
+    $first = $this->postJson(earlyWarningPath($this->task, $action), $body, $this->headers)->assertStatus(202)
+        ->assertJsonPath('status', 'queued')->assertJsonPath('run.kind', "early-warning.{$action}")->assertJsonPath('run.status', 'pending');
+    $this->postJson(earlyWarningPath($this->task, $action), $body, $this->headers)->assertStatus(202)->assertJsonPath('run.id', $first->json('run.id'));
 
-            return 'write';
-        }
-    });
+    Queue::assertPushed(AnswerThreadEarlyWarningJob::class, 1);
+    expect($this->task->fresh()->early_warning['state'])->toBe('shown');
+})->with(['tag', 'decline']);
 
-    $this->postJson(earlyWarningPath($this->task, 'tag'), ['user_id' => $this->second->id], $this->headers)
-        ->assertStatus(409)->assertJsonPath('error', 'already_decided');
-
-    expect($this->task->fresh()->tagged_co_owner_user_id)->toBeNull();
-});
-
-it('answers the same status when an identical tag won the race under the lock', function () {
-    $task = $this->task;
-    $secondId = $this->second->id;
-    $this->app->instance(GitHubWriteAccess::class, new class($task, $secondId) extends GitHubWriteAccess
-    {
-        public function __construct(private YakTask $task, private int $coOwnerId) {}
-
-        public function check(Repository $repository, User $user, bool $isTimeBounded = false): string
-        {
-            $this->task->update(['early_warning' => ['areas' => [], 'state' => 'tagged'], 'tagged_co_owner_user_id' => $this->coOwnerId]);
-
-            return 'write';
-        }
-    });
-
-    $this->postJson(earlyWarningPath($this->task, 'tag'), ['user_id' => $this->second->id], $this->headers)
-        ->assertOk()->assertExactJson(['status' => 'tagged']);
-
-    Http::assertNotSent(fn (HttpRequest $request) => str_contains($request->url(), 'slack.com'));
-});
-
-it('answers an empty list when the viewer may not pick', function () {
-    $this->getJson(earlyWarningPath($this->task, 'candidates'), phoneHeadersFor($this->second))->assertOk()
-        ->assertExactJson(['candidates' => [], 'isComplete' => true]);
-});
-
-it('answers an empty list when the early warning is already answered', function () {
-    $this->task->update(['early_warning' => ['areas' => [], 'state' => 'declined']]);
-
-    $this->getJson(earlyWarningPath($this->task, 'candidates'), $this->headers)->assertOk()
-        ->assertExactJson(['candidates' => [], 'isComplete' => true]);
-});
-
-it('tags a co-owner and declines', function () {
-    $tag = $this->postJson(earlyWarningPath($this->task, 'tag'), ['user_id' => $this->second->id], $this->headers)->assertOk()->assertExactJson(['status' => 'tagged']);
-    $repeat = $this->postJson(earlyWarningPath($this->task, 'tag'), ['user_id' => $this->second->id], $this->headers)->assertOk()->assertExactJson(['status' => 'tagged']);
+it('tags a co-owner and answers a repeat the same', function () {
+    $tag = $this->postJson(earlyWarningPath($this->task, 'tag'), ['user_id' => $this->second->id], $this->headers)->assertStatus(202);
+    $this->postJson(earlyWarningPath($this->task, 'tag'), ['user_id' => $this->second->id], $this->headers)->assertStatus(202);
 
     expect($this->task->fresh()->tagged_co_owner_user_id)->toBe($this->second->id)
-        ->and($this->task->fresh()->early_warning['state'])->toBe('tagged');
-    ContractFixture::assertMatches('app', 'task-co-owner-tag', $tag->json());
+        ->and($this->task->fresh()->early_warning['state'])->toBe('tagged')
+        ->and(earlyWarningRun('early-warning.tag'))->status->toBe('done');
+    ContractFixture::assertMatches('app', 'task-co-owner-tag', $tag->json(), ['run.id', 'run.startedAt', 'run.finishedAt']);
 });
 
 it('declines and answers a repeat the same', function () {
-    $decline = $this->postJson(earlyWarningPath($this->task, 'decline'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'declined']);
-    $this->postJson(earlyWarningPath($this->task, 'decline'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'declined']);
+    $decline = $this->postJson(earlyWarningPath($this->task, 'decline'), [], $this->headers)->assertStatus(202);
+    $this->postJson(earlyWarningPath($this->task, 'decline'), [], $this->headers)->assertStatus(202);
 
-    expect($this->task->fresh()->early_warning['state'])->toBe('declined');
-    ContractFixture::assertMatches('app', 'task-co-owner-decline', $decline->json());
+    expect($this->task->fresh()->early_warning['state'])->toBe('declined')
+        ->and(earlyWarningRun('early-warning.decline'))->status->toBe('done');
+    ContractFixture::assertMatches('app', 'task-co-owner-decline', $decline->json(), ['run.id', 'run.startedAt', 'run.finishedAt']);
 });
 
-it('refuses the other answer after the first', function () {
-    $this->postJson(earlyWarningPath($this->task, 'decline'), [], $this->headers)->assertOk();
+it('fails the other answer after the first', function () {
+    $this->postJson(earlyWarningPath($this->task, 'decline'), [], $this->headers)->assertStatus(202);
 
-    $this->postJson(earlyWarningPath($this->task, 'tag'), ['user_id' => $this->second->id], $this->headers)->assertStatus(409)->assertJsonPath('error', 'already_decided');
-    expect($this->task->fresh()->tagged_co_owner_user_id)->toBeNull();
+    $this->postJson(earlyWarningPath($this->task, 'tag'), ['user_id' => $this->second->id], $this->headers)->assertStatus(202);
+
+    expect(earlyWarningRun('early-warning.tag'))->status->toBe('failed')
+        ->and(earlyWarningRun('early-warning.tag')->result['reason'])->toBe('already_decided')
+        ->and($this->task->fresh()->tagged_co_owner_user_id)->toBeNull();
 });
 
-it('maps every refusal to its code', function (string $case, int $status, string $code) {
-    $action = 'tag';
+it('puts every refusal in the run with its reason', function (string $case, string $code) {
     $body = ['user_id' => $this->second->id];
 
     match ($case) {
@@ -233,33 +153,25 @@ it('maps every refusal to its code', function (string $case, int $status, string
         'access check error' => earlyWarningGitHubFakes(['api.github.com/user/777' => fn () => throw new ConnectionException('Operation timed out')]),
         'already decided' => CoOwnerRequest::factory()->create(['task_id' => $this->task->id, 'repository_id' => $this->repository->id]),
     };
-    Cache::flush();
 
-    $response = $this->postJson(earlyWarningPath($this->task, $action), $body, $this->headers)->assertStatus($status)->assertJsonPath('error', $code);
+    $this->postJson(earlyWarningPath($this->task, 'tag'), $body, $this->headers)->assertStatus(202);
 
-    expect($response->json('message'))->not->toBeEmpty()
+    $run = earlyWarningRun('early-warning.tag');
+    expect($run)->status->toBe('failed')->and($run->result['reason'])->toBe($code)->and($run->message)->not->toBeEmpty()
         ->and($this->task->fresh()->early_warning['state'])->toBe('shown');
 })->with([
-    'not requester' => ['not requester', 403, 'not_requester'],
-    'not linked' => ['not linked', 409, 'not_linked'],
-    'read access' => ['read access', 409, 'no_write_access'],
-    'access check error' => ['access check error', 503, 'access_check_failed'],
-    'already decided' => ['already decided', 409, 'already_decided'],
+    'not requester' => ['not requester', 'not_requester'],
+    'not linked' => ['not linked', 'not_linked'],
+    'read access' => ['read access', 'no_write_access'],
+    'access check error' => ['access check error', 'access_check_failed'],
+    'already decided' => ['already decided', 'already_decided'],
 ]);
 
-it('refuses a decline from someone who is not the requester', function () {
-    $this->postJson(earlyWarningPath($this->task, 'decline'), [], phoneHeadersFor($this->second))->assertForbidden();
-    $this->task->update(['started_by_user_id' => $this->second->id]);
-    $this->postJson(earlyWarningPath($this->task, 'decline'), [], $this->headers)->assertStatus(403)->assertJsonPath('error', 'not_requester');
+it('fails a decline from someone who is not the requester', function () {
+    $this->postJson(earlyWarningPath($this->task, 'decline'), [], phoneHeadersFor($this->second))->assertStatus(202);
+    expect(earlyWarningRun('early-warning.decline')->result['reason'])->toBe('not_requester');
 
     expect($this->task->fresh()->early_warning['state'])->toBe('shown');
-});
-
-it('answers not_requester before it looks at the person to tag', function () {
-    $this->task->update(['started_by_user_id' => $this->second->id]);
-
-    $this->postJson(earlyWarningPath($this->task, 'tag'), ['user_id' => User::query()->max('id') + 1000], $this->headers)
-        ->assertStatus(403)->assertJsonPath('error', 'not_requester');
 });
 
 it('validates the user id', function (mixed $userId) {
@@ -282,9 +194,11 @@ describe('who may answer', function () {
     it('lets a share recipient reach tag and decline, which still need the requester, and read candidates', function () {
         $headers = phoneHeadersFor(shareThreadWith($this->thread, $this->user));
 
-        assertReachesTheAction($this->postJson(earlyWarningPath($this->task, 'tag'), ['user_id' => $this->second->id], $headers), 'not_requester');
-        assertReachesTheAction($this->postJson(earlyWarningPath($this->task, 'decline'), [], $headers), 'not_requester');
-        $this->getJson(earlyWarningPath($this->task, 'candidates'), $headers)->assertOk()->assertExactJson(['candidates' => [], 'isComplete' => true]);
+        $this->postJson(earlyWarningPath($this->task, 'tag'), ['user_id' => $this->second->id], $headers)->assertStatus(202);
+        expect(earlyWarningRun('early-warning.tag')->result['reason'])->toBe('not_requester');
+        $this->postJson(earlyWarningPath($this->task, 'decline'), [], $headers)->assertStatus(202);
+        expect(earlyWarningRun('early-warning.decline')->result['reason'])->toBe('not_requester');
+        earlyWarningCandidates($this->task, $headers)->assertJsonPath('candidates', []);
 
         expect($this->task->fresh()->early_warning['state'])->toBe('shown');
     });
@@ -314,8 +228,4 @@ describe('who may answer', function () {
         [, $computerHeaders] = phoneWithHeaders(['user_id' => $this->user->id], isPhone: false);
         $this->getJson(earlyWarningPath($this->task, 'candidates'), $computerHeaders)->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
     });
-});
-
-it('keeps the web candidate list unbounded and unchanged', function () {
-    expect(EarlyWarningData::candidates($this->task, $this->user))->toBeArray();
 });

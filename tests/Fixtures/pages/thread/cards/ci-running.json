@@ -512,50 +512,56 @@
             "canRetryRender": false
         },
         "card": "ci_checks",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": {
-            "state": "running",
-            "pullRequestUrl": "https://github.com/acme/app/pull/1234",
-            "defaultBranch": "main",
-            "counts": {
-                "failing": 0,
-                "passed": 1,
-                "skipped": 0,
-                "running": 2
+            "state": "ready",
+            "data": {
+                "state": "running",
+                "pullRequestUrl": "https://github.com/acme/app/pull/1234",
+                "defaultBranch": "main",
+                "counts": {
+                    "failing": 0,
+                    "passed": 1,
+                    "skipped": 0,
+                    "running": 2
+                },
+                "checks": [
+                    {
+                        "name": "browser / browser (1)",
+                        "status": "running",
+                        "url": "https://github.com/acme/app/runs/browser-/-browser-(1)",
+                        "startedAt": "2026-03-02T09:28:46+00:00",
+                        "durationSeconds": null,
+                        "title": null,
+                        "alsoFailsOnDefaultBranch": null
+                    },
+                    {
+                        "name": "tests / tests",
+                        "status": "running",
+                        "url": "https://github.com/acme/app/runs/tests-/-tests",
+                        "startedAt": "2026-03-02T09:28:46+00:00",
+                        "durationSeconds": null,
+                        "title": null,
+                        "alsoFailsOnDefaultBranch": null
+                    },
+                    {
+                        "name": "linter / linter",
+                        "status": "passed",
+                        "url": "https://github.com/acme/app/runs/linter-/-linter",
+                        "startedAt": "2026-03-02T09:28:46+00:00",
+                        "durationSeconds": 15,
+                        "title": null,
+                        "alsoFailsOnDefaultBranch": null
+                    }
+                ],
+                "sharedWithDefaultBranch": false,
+                "defaultBranchWait": null,
+                "diagnosis": null,
+                "canRerun": false
             },
-            "checks": [
-                {
-                    "name": "browser / browser (1)",
-                    "status": "running",
-                    "url": "https://github.com/acme/app/runs/browser-/-browser-(1)",
-                    "startedAt": "2026-03-02T09:28:46+00:00",
-                    "durationSeconds": null,
-                    "title": null,
-                    "alsoFailsOnDefaultBranch": null
-                },
-                {
-                    "name": "tests / tests",
-                    "status": "running",
-                    "url": "https://github.com/acme/app/runs/tests-/-tests",
-                    "startedAt": "2026-03-02T09:28:46+00:00",
-                    "durationSeconds": null,
-                    "title": null,
-                    "alsoFailsOnDefaultBranch": null
-                },
-                {
-                    "name": "linter / linter",
-                    "status": "passed",
-                    "url": "https://github.com/acme/app/runs/linter-/-linter",
-                    "startedAt": "2026-03-02T09:28:46+00:00",
-                    "durationSeconds": 15,
-                    "title": null,
-                    "alsoFailsOnDefaultBranch": null
-                }
-            ],
-            "sharedWithDefaultBranch": false,
-            "defaultBranchWait": null,
-            "diagnosis": null,
-            "canRerun": false
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
         },
         "turnAnchors": [],
         "isExpiredCoOwnerStop": false,
@@ -590,7 +596,6 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
-        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -601,7 +606,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "1d2ed8ac826279e61cb881b81b959500",
     "sharedProps": [
         "errors",
         "auth",

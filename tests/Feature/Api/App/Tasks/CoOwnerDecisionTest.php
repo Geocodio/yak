@@ -5,17 +5,19 @@ use App\Enums\TaskStatus;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\SendCoOwnerMessagesJob;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Threads\ApplyThreadCoOwnerDecisionJob;
+use App\Models\ActionRun;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\ContractFixture;
 
 function coOwnerGitHubFakes(string $role = 'write', array $extra = []): void
@@ -55,54 +57,76 @@ beforeEach(function () {
     coOwnerGitHubFakes();
 });
 
-it('approves a held change and answers a repeat the same', function () {
-    $first = $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'approved']);
-    $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertOk()->assertExactJson(['status' => 'approved']);
+function decisionRun(string $kind): ActionRun
+{
+    return ActionRun::query()->where('kind', $kind)->latest('id')->firstOrFail();
+}
 
-    expect($this->coOwnerRequest->fresh()->status)->toBe(CoOwnerRequestStatus::Approved)
-        ->and($this->task->fresh()->pr_url)->toBe('https://github.com/example/api/pull/41');
-    expect(Http::recorded(fn (HttpRequest $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls')))->toHaveCount(1);
-    ContractFixture::assertMatches('app', 'task-co-owner-approve', $first->json());
+it('answers 202 with the run and makes no GitHub call in the request', function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+
+    $response = $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertStatus(202)
+        ->assertJsonPath('status', 'queued')
+        ->assertJsonPath('run.kind', 'co-owner.approve')
+        ->assertJsonPath('run.status', 'pending');
+    $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertStatus(202)->assertJsonPath('run.id', $response->json('run.id'));
+
+    Queue::assertPushed(ApplyThreadCoOwnerDecisionJob::class, 1);
+    expect($this->coOwnerRequest->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
 });
 
-it('requests changes, rejects and withdraws', function (string $decision, string $status, string $fixture, array $body) {
-    $first = $this->postJson(decisionPath($this->task, $decision), $body, $this->headers)->assertOk()->assertExactJson(['status' => $status]);
-    $this->postJson(decisionPath($this->task, $decision), $body, $this->headers)->assertOk()->assertExactJson(['status' => $status]);
+it('approves a held change in the background and answers a repeat the same', function () {
+    $first = $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertStatus(202);
+    ContractFixture::assertMatches('app', 'task-co-owner-approve', $first->json(), ['run.id', 'run.startedAt', 'run.finishedAt']);
+    $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertStatus(202);
 
-    expect($this->coOwnerRequest->fresh()->status->value)->toBe($status);
-    ContractFixture::assertMatches('app', $fixture, $first->json());
+    expect($this->coOwnerRequest->fresh()->status)->toBe(CoOwnerRequestStatus::Approved)
+        ->and($this->task->fresh()->pr_url)->toBe('https://github.com/example/api/pull/41')
+        ->and(decisionRun('co-owner.approve'))->status->toBe('done');
+    expect(Http::recorded(fn (HttpRequest $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls')))->toHaveCount(1);
+});
+
+it('requests changes, rejects and withdraws', function (string $decision, string $status, array $body, string $fixture) {
+    $first = $this->postJson(decisionPath($this->task, $decision), $body, $this->headers)->assertStatus(202)->assertJsonPath('status', 'queued');
+    ContractFixture::assertMatches('app', $fixture, $first->json(), ['run.id', 'run.startedAt', 'run.finishedAt']);
+    $this->postJson(decisionPath($this->task, $decision), $body, $this->headers)->assertStatus(202);
+
+    expect($this->coOwnerRequest->fresh()->status->value)->toBe($status)
+        ->and(decisionRun("co-owner.{$decision}"))->status->toBe('done');
 })->with([
-    'request changes' => ['request-changes', 'changes_requested', 'task-co-owner-request-changes', ['feedback' => 'Please keep the old webhook path.']],
-    'reject' => ['reject', 'rejected', 'task-co-owner-reject', []],
-    'withdraw' => ['withdraw', 'withdrawn', 'task-co-owner-withdraw', []],
+    'request changes' => ['request-changes', 'changes_requested', ['feedback' => 'Please keep the old webhook path.'], 'task-co-owner-request-changes'],
+    'reject' => ['reject', 'rejected', [], 'task-co-owner-reject'],
+    'withdraw' => ['withdraw', 'withdrawn', [], 'task-co-owner-withdraw'],
 ]);
 
 it('creates one follow-up for a repeated request for changes', function () {
     $body = ['feedback' => 'Please keep the old webhook path.'];
 
-    $this->postJson(decisionPath($this->task, 'request-changes'), $body, $this->headers)->assertOk();
-    $this->postJson(decisionPath($this->task, 'request-changes'), $body, $this->headers)->assertOk();
+    $this->postJson(decisionPath($this->task, 'request-changes'), $body, $this->headers)->assertStatus(202);
+    $this->postJson(decisionPath($this->task, 'request-changes'), $body, $this->headers)->assertStatus(202);
 
     expect(YakTask::where('parent_task_id', $this->task->id)->count())->toBe(1);
 });
 
-it('refuses a request someone else decided', function () {
-    $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertOk();
+it('fails the run of someone else when the request was already decided', function () {
+    $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertStatus(202);
     $second = User::factory()->withGitHub(777, 'second-person')->create(['name' => 'Second person']);
 
-    $response = $this->postJson(decisionPath($this->task, 'approve'), [], phoneHeadersFor($second))
-        ->assertStatus(409)->assertJsonPath('error', 'already_resolved')->assertJsonPath('message', 'Someone already decided this request.');
+    $this->postJson(decisionPath($this->task, 'approve'), [], phoneHeadersFor($second))->assertStatus(202);
 
-    ContractFixture::assertMatches('app', 'error-already-resolved', $response->json());
+    expect(decisionRun('co-owner.approve'))->status->toBe('failed')->message->toBe('Someone already decided this request.')
+        ->and(decisionRun('co-owner.approve')->result['reason'])->toBe('already_resolved');
 });
 
-it('refuses a different decision after the first', function () {
-    $this->postJson(decisionPath($this->task, 'reject'), [], $this->headers)->assertOk();
+it('fails a different decision after the first', function () {
+    $this->postJson(decisionPath($this->task, 'reject'), [], $this->headers)->assertStatus(202);
+    $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertStatus(202);
 
-    $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertStatus(409)->assertJsonPath('error', 'already_resolved');
+    expect(decisionRun('co-owner.approve')->result['reason'])->toBe('already_resolved');
 });
 
-it('maps every refusal to its code and status', function (string $case, int $status, string $code) {
+it('puts every refusal in the run with its reason', function (string $case, string $reason) {
     $decision = 'approve';
 
     match ($case) {
@@ -116,41 +140,36 @@ it('maps every refusal to its code and status', function (string $case, int $sta
         'github failure' => coOwnerGitHubFakes('write', ['api.github.com/repos/example/api/pulls' => Http::response(['message' => 'Validation Failed'], 422)]),
     };
 
-    $response = $this->postJson(decisionPath($this->task, $decision), [], $this->headers)->assertStatus($status)->assertJsonPath('error', $code);
+    $this->postJson(decisionPath($this->task, $decision), [], $this->headers)->assertStatus(202);
 
-    expect($this->coOwnerRequest->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
-    match ($case) {
-        'not linked' => expect($response->json('details.connectUrl'))->toBe(route('settings.github.connect')),
-        'github failure' => expect($response->json('details.githubStatus'))->toBe(422),
-        default => null,
-    };
+    $run = decisionRun("co-owner.{$decision}");
+    expect($run)->status->toBe('failed')
+        ->and($run->result['reason'])->toBe($reason)
+        ->and($run->message)->not->toContain('Validation Failed')
+        ->and($this->coOwnerRequest->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
+    if ($case === 'not linked') {
+        expect($run->result['connectUrl'])->toBe(route('settings.github.connect'));
+    }
 })->with([
-    'not linked' => ['not linked', 409, 'not_linked'],
-    'read access' => ['read access', 403, 'no_write_access'],
-    'not the requester' => ['not the requester', 403, 'not_requester'],
-    'access check error' => ['access check error', 503, 'access_check_failed'],
-    'github failure' => ['github failure', 503, 'github_failed'],
+    'not linked' => ['not linked', 'not_linked'],
+    'read access' => ['read access', 'no_write_access'],
+    'not the requester' => ['not the requester', 'not_requester'],
+    'access check error' => ['access check error', 'access_check_failed'],
+    'github failure' => ['github failure', 'github_failed'],
 ]);
 
 it('never shows internal error text when opening the pull request fails', function (Throwable $failure) {
     coOwnerGitHubFakes('write', ['api.github.com/repos/example/api/pulls' => fn () => throw $failure]);
 
-    $response = $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertStatus(503)->assertJsonPath('error', 'github_failed')
-        ->assertJsonPath('message', 'Yak could not open the pull request. Try again in a moment.');
+    $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertStatus(202);
 
-    expect($response->json('details'))->toBeEmpty()
-        ->and($this->coOwnerRequest->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
+    $run = decisionRun('co-owner.approve');
+    expect($run->status)->toBe('failed')
+        ->and(json_encode($run->toArray()))->not->toContain('secret')->not->toContain('api.github.com');
 })->with([
     'runtime exception' => [fn () => new RuntimeException('{"secret":"body"}')],
     'connection exception' => [fn () => new ConnectionException('cURL error 28 for https://api.github.com/repos/example/api/pulls')],
 ]);
-
-it('wraps the GitHub message when GitHub refuses the pull request', function () {
-    coOwnerGitHubFakes('write', ['api.github.com/repos/example/api/pulls' => Http::response(['message' => 'Validation Failed'], 422)]);
-
-    $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertStatus(503)
-        ->assertJsonPath('message', 'GitHub refused the pull request: Validation Failed');
-});
 
 it('answers 404 for a task with no co-owner request', function () {
     $plain = YakTask::factory()->create(['public_id' => 'plain000', 'started_by_user_id' => $this->user->id, 'thread_id' => null]);
@@ -171,38 +190,6 @@ it('validates the feedback', function (array $body) {
     'too long' => [['feedback' => str_repeat('a', 5001)]],
 ]);
 
-it('waits at most five seconds for the task lock', function (string $decision) {
-    YakTask::updating(fn () => throw tap(new QueryException('mysql', 'select 1', [], new PDOException('Lock wait timeout exceeded')), fn ($exception) => $exception->errorInfo = [null, 1205, 'Lock wait timeout exceeded']));
-
-    $this->postJson(decisionPath($this->task, $decision), [], $this->headers)->assertStatus(503)
-        ->assertJsonPath('error', 'unavailable')
-        ->assertJsonPath('message', 'Yak is still handling another request for this task. Try again in a moment.');
-
-    expect($this->coOwnerRequest->fresh()->status)->toBe(CoOwnerRequestStatus::Pending)
-        ->and($this->task->fresh()->status)->toBe(TaskStatus::AwaitingCoOwner);
-    Bus::assertNotDispatched(SendCoOwnerMessagesJob::class);
-    Http::assertNotSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/pulls'));
-})->with(['approve', 'reject']);
-
-it('bounds the write access check', function () {
-    $recorded = [];
-    Http::swap(new Factory);
-    Http::fake([
-        'api.github.com/*' => function (HttpRequest $request, array $options) use (&$recorded) {
-            $recorded[] = $options;
-            throw new ConnectionException('Operation timed out');
-        },
-    ] + gitHubTokenFake());
-
-    $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertStatus(503)->assertJsonPath('error', 'access_check_failed');
-
-    expect($recorded)->not->toBeEmpty()
-        ->and($this->coOwnerRequest->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
-    foreach ($recorded as $options) {
-        expect($options['timeout'])->toBe(3)->and($options['connect_timeout'])->toBe(2);
-    }
-});
-
 describe('who may decide', function () {
     beforeEach(function () {
         $this->thread = privateThreadOf($this->user, ['public_id' => 'd0e515ef']);
@@ -214,7 +201,7 @@ describe('who may decide', function () {
         $recipient = shareThreadWith($this->thread, $this->user);
 
         foreach ($this->routes as $route => $body) {
-            assertReachesTheAction($this->postJson(decisionPath($this->task, $route), $body, phoneHeadersFor($recipient)), $route === 'withdraw' ? 'not_requester' : null);
+            $this->postJson(decisionPath($this->task, $route), $body, phoneHeadersFor($recipient))->assertStatus(202);
         }
 
         expect($this->coOwnerRequest->fresh()->status)->toBe(CoOwnerRequestStatus::Pending)

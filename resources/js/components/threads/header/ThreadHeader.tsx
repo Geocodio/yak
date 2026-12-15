@@ -18,6 +18,8 @@ import { VisibilityBadge } from '@/components/threads/share/VisibilityBadge';
 import { breadcrumbParent } from '@/components/threads/header/breadcrumbParent';
 import { refreshThreadList, toggleStar } from '@/lib/threadStar';
 import { DELETE_THREAD_CONFIRM, closeThread, closeThreadConfirm, deleteThread } from '@/lib/threadLifecycle';
+import { RUN_KIND, useRunFailure, useRunOutcome, useThreadRun } from '@/components/threads/actions/threadActionRuns';
+import { ThreadLifecycleStrip } from '@/components/threads/actions/ThreadLifecycleStrip';
 import { cancel, reopen, requestReview, show } from '@/routes/threads';
 import type { ClosedInfo } from '@/types/redesign';
 import { update as updateTitle } from '@/routes/threads/title';
@@ -87,6 +89,17 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const [isSharing, setIsSharing] = useState(false);
     const [confirming, setConfirming] = useState<'close' | 'delete' | 'cancel' | 'requestReview' | null>(null);
     const [isBusy, setIsBusy] = useState(false);
+    const reviewRun = useThreadRun(RUN_KIND.requestReview);
+    const isReviewing = reviewRun?.status === 'pending';
+    useRunOutcome(reviewRun, (run) => {
+        const reviewThread = run.result?.threadId;
+        toast.success(String(run.result?.sentence ?? 'Review requested.'));
+
+        if (typeof reviewThread === 'string') {
+            router.visit(show.url(reviewThread));
+        }
+    });
+    useRunFailure(reviewRun, (run) => toast.error('Could not request a review', { description: run.message ?? 'Try again in a moment.' }));
     const [isRenaming, setIsRenaming] = useState(false);
     const [draftTitle, setDraftTitle] = useState('');
     const [titleError, setTitleError] = useState<string | null>(null);
@@ -351,6 +364,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             </div>
             {/* The header leaves room for the navigation button at its left; this button takes the whole width under it. */}
             {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} withoutPullRequest={withoutPullRequest} testId="thread-header-pull-requests-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
+            <ThreadLifecycleStrip threadId={thread.id} />
             <ConfirmDialog
                 open={confirming === 'close'}
                 onOpenChange={(open) => !open && setConfirming(null)}
@@ -386,7 +400,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 body="Yak starts a new review task for the latest commit on this PR."
                 confirmLabel="Confirm"
                 destructive={false}
-                busy={isBusy}
+                busy={isBusy || isReviewing}
                 confirmTestId="thread-request-review-confirm"
                 onConfirm={() => runConfirmed(requestReview.url(thread.id))}
             />

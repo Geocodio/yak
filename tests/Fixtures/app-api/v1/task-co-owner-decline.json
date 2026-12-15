@@ -1,3 +1,12 @@
 {
-    "status": "declined"
+    "run": {
+        "finishedAt": "<volatile:null>",
+        "id": "<volatile:int>",
+        "kind": "early-warning.decline",
+        "message": null,
+        "result": null,
+        "startedAt": "<volatile:string>",
+        "status": "pending"
+    },
+    "status": "queued"
 }

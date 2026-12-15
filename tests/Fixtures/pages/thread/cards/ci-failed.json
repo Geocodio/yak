@@ -512,62 +512,68 @@
             "canRetryRender": false
         },
         "card": "ci_checks",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": {
-            "state": "failed",
-            "pullRequestUrl": "https://github.com/acme/app/pull/1234",
-            "defaultBranch": "main",
-            "counts": {
-                "failing": 1,
-                "passed": 2,
-                "skipped": 1,
-                "running": 0
+            "state": "ready",
+            "data": {
+                "state": "failed",
+                "pullRequestUrl": "https://github.com/acme/app/pull/1234",
+                "defaultBranch": "main",
+                "counts": {
+                    "failing": 1,
+                    "passed": 2,
+                    "skipped": 1,
+                    "running": 0
+                },
+                "checks": [
+                    {
+                        "name": "CI / Security Audit",
+                        "status": "failed",
+                        "url": "https://github.com/acme/app/runs/CI-/-Security-Audit",
+                        "startedAt": "2026-03-02T09:28:46+00:00",
+                        "durationSeconds": 15,
+                        "title": "composer audit found 2 advisories",
+                        "alsoFailsOnDefaultBranch": true
+                    },
+                    {
+                        "name": "tests / tests",
+                        "status": "passed",
+                        "url": "https://github.com/acme/app/runs/tests-/-tests",
+                        "startedAt": "2026-03-02T09:28:46+00:00",
+                        "durationSeconds": 15,
+                        "title": null,
+                        "alsoFailsOnDefaultBranch": null
+                    },
+                    {
+                        "name": "linter / linter",
+                        "status": "passed",
+                        "url": "https://github.com/acme/app/runs/linter-/-linter",
+                        "startedAt": "2026-03-02T09:28:46+00:00",
+                        "durationSeconds": 15,
+                        "title": null,
+                        "alsoFailsOnDefaultBranch": null
+                    },
+                    {
+                        "name": "Deploy staging",
+                        "status": "skipped",
+                        "url": "https://github.com/acme/app/runs/Deploy-staging",
+                        "startedAt": "2026-03-02T09:28:46+00:00",
+                        "durationSeconds": 15,
+                        "title": null,
+                        "alsoFailsOnDefaultBranch": null
+                    }
+                ],
+                "sharedWithDefaultBranch": true,
+                "defaultBranchWait": null,
+                "diagnosis": {
+                    "why": "acme/http-client 4.9 has two advisories, and the fix is a major version.",
+                    "next": "Upgrade it in its own pull request, or merge this one as is."
+                },
+                "canRerun": true
             },
-            "checks": [
-                {
-                    "name": "CI / Security Audit",
-                    "status": "failed",
-                    "url": "https://github.com/acme/app/runs/CI-/-Security-Audit",
-                    "startedAt": "2026-03-02T09:28:46+00:00",
-                    "durationSeconds": 15,
-                    "title": "composer audit found 2 advisories",
-                    "alsoFailsOnDefaultBranch": true
-                },
-                {
-                    "name": "tests / tests",
-                    "status": "passed",
-                    "url": "https://github.com/acme/app/runs/tests-/-tests",
-                    "startedAt": "2026-03-02T09:28:46+00:00",
-                    "durationSeconds": 15,
-                    "title": null,
-                    "alsoFailsOnDefaultBranch": null
-                },
-                {
-                    "name": "linter / linter",
-                    "status": "passed",
-                    "url": "https://github.com/acme/app/runs/linter-/-linter",
-                    "startedAt": "2026-03-02T09:28:46+00:00",
-                    "durationSeconds": 15,
-                    "title": null,
-                    "alsoFailsOnDefaultBranch": null
-                },
-                {
-                    "name": "Deploy staging",
-                    "status": "skipped",
-                    "url": "https://github.com/acme/app/runs/Deploy-staging",
-                    "startedAt": "2026-03-02T09:28:46+00:00",
-                    "durationSeconds": 15,
-                    "title": null,
-                    "alsoFailsOnDefaultBranch": null
-                }
-            ],
-            "sharedWithDefaultBranch": true,
-            "defaultBranchWait": null,
-            "diagnosis": {
-                "why": "acme/http-client 4.9 has two advisories, and the fix is a major version.",
-                "next": "Upgrade it in its own pull request, or merge this one as is."
-            },
-            "canRerun": true
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
         },
         "turnAnchors": [],
         "isExpiredCoOwnerStop": false,
@@ -602,7 +608,6 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
-        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -613,7 +618,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "1d2ed8ac826279e61cb881b81b959500",
     "sharedProps": [
         "errors",
         "auth",

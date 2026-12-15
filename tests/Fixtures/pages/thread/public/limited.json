@@ -178,7 +178,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "sint-doloribus",
+            "name": "quibusdam-itaque-ut-quia",
             "title": "Add a --timeout flag",
             "repo": "acme/cli",
             "kind": "general",
@@ -297,7 +297,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "5e956814-2f8e-3b7d-ac94-23234163824b",
+                "uuid": "68d1cbb4-1e58-3dbf-b2de-2565ccd5d588",
                 "text": "Add a --timeout flag. The details are in ENG-123.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
@@ -506,10 +506,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 98,
+            "stepCount": 22,
             "attempts": null,
-            "durationSeconds": 395,
-            "costUsd": 0.947,
+            "durationSeconds": 492,
+            "costUsd": 3.7414,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:10:00+00:00",
@@ -531,10 +531,11 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "8n634xyj": "message-5e956814-2f8e-3b7d-ac94-23234163824b"
+            "kf61jav7": "message-68d1cbb4-1e58-3dbf-b2de-2565ccd5d588"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -568,7 +569,6 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
-        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -579,7 +579,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d46d43c6667f3b47d6d7192de691e2b6",
+    "version": "1d2ed8ac826279e61cb881b81b959500",
     "sharedProps": [
         "errors",
         "auth",
@@ -658,8 +658,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "dd102a6e636a3898e4adfc97dc9c1585cc6e93aa",
-                "headSha": "0d809b440141cdbc08ee553236b91136e280ca8d",
+                "baseSha": "49b59fc87819770c27e2289a11b169f0e373552b",
+                "headSha": "53adeda4c92761e08edd74c3dfaa3035aea053e8",
                 "capturedAt": "2026-03-02T09:30:00+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -672,8 +672,8 @@
                         "repo": "acme/cli",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "dd102a6e636a3898e4adfc97dc9c1585cc6e93aa",
-                        "headSha": "0d809b440141cdbc08ee553236b91136e280ca8d",
+                        "baseSha": "49b59fc87819770c27e2289a11b169f0e373552b",
+                        "headSha": "53adeda4c92761e08edd74c3dfaa3035aea053e8",
                         "filesCount": 1,
                         "additions": 3,
                         "deletions": 1,
@@ -685,7 +685,7 @@
                     {
                         "id": 1,
                         "repo": "acme/cli",
-                        "path": "src/eveniet-cum-unde.php",
+                        "path": "src/necessitatibus-adipisci.php",
                         "oldPath": null,
                         "status": "modified",
                         "additions": 3,

@@ -105,10 +105,11 @@ class VisibilityRoutes
         'threads.run-next' => ['POST', '/threads/{thread}/run-next'],
         'threads.rerun' => ['POST', '/threads/{child}/rerun'],
         'threads.ci.rerun' => ['POST', '/threads/{thread}/ci/rerun'],
+        'threads.ci.refresh' => ['POST', '/threads/{thread}/ci/refresh'],
         'threads.cancel' => ['POST', '/threads/{thread}/cancel'],
         'threads.move' => ['POST', '/threads/{thread}/move', ['repo' => 'nope']],
         'threads.setup-and-continue' => ['POST', '/threads/{thread}/setup-and-continue'],
-        'threads.request-review' => ['POST', '/threads/{thread}/request-review', [], 502],
+        'threads.request-review' => ['POST', '/threads/{thread}/request-review'],
         'threads.retry-render' => ['POST', '/threads/{thread}/retry-render'],
         'threads.wip-rescue.dismiss' => ['POST', '/threads/{thread}/wip-rescue/dismiss', [], 302],
         'threads.clarification-answers.store' => ['POST', '/threads/{thread}/clarification-answers', ['answers' => []]],
@@ -242,7 +243,8 @@ class VisibilityRoutes
             // Names the threads that work on a pull request; ExistingWorkListTest covers what a private one gives away.
             'threads.existing-work', 'threads.my-pull-requests',
             // Device-token protocol for the app: phones, no web session; instance is public discovery, me reads the device owner only.
-            'app.instance', 'app.device.code', 'app.device.token', 'app.device.pair', 'app.me', 'app.device.destroy',
+            'app.instance', 'app.device.code', 'app.device.token', 'app.device.pair', 'app.me', 'app.device.destroy', 'app.action-runs.show',
+            // A queued action's run: the person who started it or anyone who may view its thread; ActionRunTest covers a stranger.
             // Web-session routes that read only the signed-in user's own pairing codes.
             'settings.devices.pairing-codes.store', 'settings.devices.pairing-codes.show',
             // Device-token protocol for the CLI: no web session; each controller resolves the thread through the device owner's visibility.
