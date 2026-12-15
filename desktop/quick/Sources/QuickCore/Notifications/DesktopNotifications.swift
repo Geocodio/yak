@@ -22,6 +22,7 @@ public final class DesktopNotifications {
     private var watcher: Task<Void, Never>?
     private var hasAskedPermission = false
     private var liveInstallations: Set<UUID> = []
+    private var seenInstallations: Set<UUID> = []
     private var pendingClick: [String: String]?
 
     /// `events` is the session's desktop channel (`{ await $0.desktopEvents() }`); tests give their own stream.
@@ -69,10 +70,13 @@ public final class DesktopNotifications {
     /// The session keeps the stream valid across reconnects, a new `me` and a new realtime client.
     func reconcile() async {
         let present = Set(sessions.installations.map(\.id))
-        for id in Array(subscriptions.keys) where !present.contains(id) {
+        // An installation that is gone clears its notifications, whether or not it ever had a session.
+        for id in seenInstallations.subtracting(present) {
             drop(id)
             await poster.removeDelivered(installation: id)
         }
+        seenInstallations = present
+        for id in Array(subscriptions.keys) where !present.contains(id) { drop(id) }
         for installation in sessions.installations {
             let id = installation.id
             guard let session = sessions.session(id) else {
@@ -147,6 +151,10 @@ public final class DesktopNotifications {
         // A click that launched the app comes before the stored installations are read; it waits for them.
         guard sessions.isLoaded else {
             pendingClick = userInfo
+            Task { [weak self] in
+                await self?.sessions.waitUntilLoaded()
+                self?.openPendingClick()
+            }
             return
         }
         guard let identifier = userInfo[NotificationContent.installationKey].flatMap(UUID.init(uuidString:)),

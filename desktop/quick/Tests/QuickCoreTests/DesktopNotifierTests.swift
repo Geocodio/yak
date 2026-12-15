@@ -177,7 +177,6 @@ struct DesktopNotifierTests {
         ])
         #expect(opened.isEmpty)
         await harness.sessions.loadInstallations()
-        notifications.start()
         await waitUntil("the click opens") { opened == ["/threads/x"] }
         notifications.stop()
     }
