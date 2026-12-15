@@ -187,7 +187,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "porro-rerum",
+            "name": "quibusdam-itaque-ut-quia",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -278,7 +278,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "id illum",
+            "accountName": "aut ipsum",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -305,7 +305,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "9b223298-8183-4a24-b755-c897628fe815",
+                "uuid": "9600b878-4ac2-424f-b0a7-0fb955b0f679",
                 "text": "add docs afterwards",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -410,7 +410,7 @@
                     "older": []
                 }
             ],
-            "accountName": "id illum",
+            "accountName": "aut ipsum",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -429,7 +429,7 @@
                 "limit": null,
                 "canAddSteps": false,
                 "stepsToAdd": 300,
-                "startedAt": "2026-03-02T09:30:00+00:00",
+                "startedAt": "2026-03-02T09:11:00+00:00",
                 "isRunning": true
             },
             "draft": ""
@@ -473,8 +473,8 @@
             "runCount": 1,
             "stepCount": 95,
             "attempts": null,
-            "durationSeconds": 617,
-            "costUsd": 2.7385,
+            "durationSeconds": 140,
+            "costUsd": 2.4837,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
@@ -567,11 +567,17 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -618,7 +624,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "id illum",
+                "name": "aut ipsum",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -716,7 +722,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "id illum",
+            "parentAccountName": "aut ipsum",
             "usage": {
                 "turnCount": 1,
                 "costUsd": 0,

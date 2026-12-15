@@ -311,7 +311,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "ad2d73ca-c680-4a0a-95fe-70e05fda508e",
+                "uuid": "92469d20-4bb3-4994-be97-7b6f1e53a733",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -551,7 +551,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "d5tnfv6w": "message-ad2d73ca-c680-4a0a-95fe-70e05fda508e"
+            "13e4b2vj": "message-92469d20-4bb3-4994-be97-7b6f1e53a733"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -608,11 +608,17 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -659,7 +665,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "ad2d73ca-c680-4a0a-95fe-70e05fda508e",
+                        "uuid": "92469d20-4bb3-4994-be97-7b6f1e53a733",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -720,7 +726,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "ad2d73ca-c680-4a0a-95fe-70e05fda508e",
+                        "uuid": "92469d20-4bb3-4994-be97-7b6f1e53a733",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -756,8 +762,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "0315a5f225d62d7f06c93d1edcce4f17a98a2da9",
-                "headSha": "49dec81bad41637280e14e07d741258468d11f24",
+                "baseSha": "6e389105a10fd94ce12ef82280bf5b004f7417da",
+                "headSha": "b113c123adf4c5e0eb40b616dabb2bd4b89675ff",
                 "capturedAt": "2026-03-02T09:30:31+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -770,8 +776,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "0315a5f225d62d7f06c93d1edcce4f17a98a2da9",
-                        "headSha": "49dec81bad41637280e14e07d741258468d11f24",
+                        "baseSha": "6e389105a10fd94ce12ef82280bf5b004f7417da",
+                        "headSha": "b113c123adf4c5e0eb40b616dabb2bd4b89675ff",
                         "filesCount": 1,
                         "additions": 3,
                         "deletions": 0,

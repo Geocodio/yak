@@ -132,7 +132,7 @@
         "repos": [
             {
                 "slug": "acme/api",
-                "name": "Quibusdam Itaque Ut",
+                "name": "Blanditiis Vel",
                 "setupStatus": "ready",
                 "setupStep": null,
                 "isPublic": false,
@@ -140,7 +140,7 @@
             },
             {
                 "slug": "acme/cli",
-                "name": "Occaecati Nihil Quam",
+                "name": "Perspiciatis Ab Sit",
                 "setupStatus": "ready",
                 "setupStep": null,
                 "isPublic": false,
@@ -148,7 +148,7 @@
             },
             {
                 "slug": "acme/docs",
-                "name": "At Quia",
+                "name": "Praesentium Aut Voluptas",
                 "setupStatus": "ready",
                 "setupStep": null,
                 "isPublic": false,
@@ -156,7 +156,7 @@
             },
             {
                 "slug": "acme/ops",
-                "name": "Itaque Voluptatem Quis",
+                "name": "Veritatis Voluptatum",
                 "setupStatus": "ready",
                 "setupStep": null,
                 "isPublic": false,
@@ -164,7 +164,7 @@
             },
             {
                 "slug": "acme/sdk",
-                "name": "Ipsum Earum Vel",
+                "name": "Vitae Quaerat Quis",
                 "setupStatus": "ready",
                 "setupStep": null,
                 "isPublic": false,
@@ -172,7 +172,7 @@
             },
             {
                 "slug": "acme/secret",
-                "name": "Dicta Accusamus",
+                "name": "Omnis Quis Voluptas",
                 "setupStatus": "ready",
                 "setupStep": null,
                 "isPublic": false,
@@ -180,7 +180,7 @@
             },
             {
                 "slug": "acme/web",
-                "name": "Commodi Fugiat Debitis",
+                "name": "Voluptatem Aliquid Repellat",
                 "setupStatus": "ready",
                 "setupStep": null,
                 "isPublic": false,
@@ -188,7 +188,7 @@
             },
             {
                 "slug": "beta/docs",
-                "name": "Laboriosam Ad",
+                "name": "Culpa Sapiente Quos",
                 "setupStatus": "ready",
                 "setupStep": null,
                 "isPublic": false,
@@ -199,7 +199,7 @@
             "accounts": [
                 {
                     "id": 1,
-                    "name": "eius tempore",
+                    "name": "eos delectus",
                     "kind": "setup_token",
                     "icon": "briefcase",
                     "color": "violet",
@@ -338,7 +338,7 @@
         "follows": null
     },
     "url": "/threads/new",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",

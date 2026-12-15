@@ -30,8 +30,10 @@
             "hasAnyThreads": false,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -185,7 +187,7 @@
         "earlierUrl": null
     },
     "url": "/changelog",
-    "version": "b3470c29d8dd4767780befbb70d24654",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -136,7 +136,7 @@
         "confirmUrl": "/email-addresses/1/confirm?signature=34adbc1605b107967e605ff09adc7ef2176433523475db708bfef1d55970d873"
     },
     "url": "/email-addresses/1/confirm?signature=34adbc1605b107967e605ff09adc7ef2176433523475db708bfef1d55970d873",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -18,7 +18,7 @@
             "link": null,
             "connectedAccount": null,
             "startedThreadId": null,
-            "id": "f7c4721e-dbfc-4b6f-835f-470c403b9b02"
+            "id": "fc34a41a-0000-4c70-9982-69773db8b45e"
         },
         "embed": null,
         "threadList": {
@@ -349,7 +349,7 @@
                 },
                 "noteSet": null,
                 "decision": null,
-                "uuid": "ec73401e-31a2-4d2b-9574-4a66c846cad5",
+                "uuid": "59c9aaf6-295c-440a-b94c-7fc2a18ea32e",
                 "text": "Cancelled the questions",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -653,11 +653,17 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -703,7 +709,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "ec73401e-31a2-4d2b-9574-4a66c846cad5",
+                        "uuid": "59c9aaf6-295c-440a-b94c-7fc2a18ea32e",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"

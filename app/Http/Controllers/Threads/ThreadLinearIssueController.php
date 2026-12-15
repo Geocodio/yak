@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Http\Controllers\Threads;
+
+use App\DataTransferObjects\ThreadMessageInput;
+use App\Enums\MessageDelivery;
+use App\Exceptions\ThreadActionRefused;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Threads\AnswerThreadLinearIssueRequest;
+use App\Http\Requests\Threads\LinkThreadLinearIssueRequest;
+use App\Http\Resources\ThreadLinearIssuesData;
+use App\Jobs\Threads\AnswerThreadLinearIssueJob;
+use App\Jobs\Threads\LinkThreadLinearIssueJob;
+use App\Jobs\Threads\UnlinkThreadLinearIssueJob;
+use App\Models\ActionRun;
+use App\Models\LinearOauthConnection;
+use App\Models\Thread;
+use App\Models\ThreadLinearIssue;
+use App\Services\Remote\ActionRuns;
+use App\Services\Remote\RemoteAudience;
+use App\Services\Remote\RemoteRead;
+use App\Services\Threads\ThreadMessageSender;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+
+/**
+ * Links Linear tickets to a thread family and starts the ticket-creating turn. Nothing here waits on Linear: the
+ * search is a remote read and each change is a queued job whose run the page shows.
+ */
+class ThreadLinearIssueController extends Controller
+{
+    public const CREATE_MESSAGE = 'Create a Linear ticket from this work.';
+
+    private const SEARCH_FRESH_SECONDS = 60;
+
+    public function search(Request $request, Thread $thread): JsonResponse
+    {
+        $this->authorizeDriving($thread);
+
+        $query = trim((string) $request->query('q'));
+
+        if ($query === '') {
+            return response()->json(['state' => 'ready', 'data' => [], 'updatedAt' => null, 'error' => null]);
+        }
+
+        return response()->json(RemoteRead::read(
+            "linear-issue-search:{$thread->id}:" . md5(mb_strtolower($query)),
+            self::SEARCH_FRESH_SECONDS,
+            static fn (): array => ThreadLinearIssuesData::search($query),
+            RemoteAudience::forThread($thread),
+        ));
+    }
+
+    public function store(LinkThreadLinearIssueRequest $request, Thread $thread): RedirectResponse
+    {
+        $user = $request->user() ?? abort(401);
+        $reference = trim((string) $request->validated('issue'));
+
+        ActionRuns::startAndDispatch($thread, LinkThreadLinearIssueJob::KIND, $user, fn (ActionRun $run) => LinkThreadLinearIssueJob::dispatch($run->id, $thread->id, $user->id, $reference));
+
+        return back();
+    }
+
+    public function destroy(Request $request, Thread $thread, ThreadLinearIssue $row): RedirectResponse
+    {
+        $this->authorizeDriving($thread);
+        abort_unless($row->thread_id === $thread->rootThread()->id, 404);
+
+        ActionRuns::startAndDispatch($thread, UnlinkThreadLinearIssueJob::kindFor($row->id), $request->user(), fn (ActionRun $run) => UnlinkThreadLinearIssueJob::dispatch($run->id, $row->id));
+
+        return back();
+    }
+
+    public function create(Request $request, Thread $thread, ThreadMessageSender $sender): RedirectResponse
+    {
+        $this->authorizeDriving($thread);
+        $user = $request->user() ?? abort(401);
+
+        if (! ThreadLinearIssuesData::forFamily($thread, $user)['canCreate']) {
+            return back()->with('error', LinearOauthConnection::active() === null ? 'Linear is not connected.' : 'You cannot create tickets from this thread.');
+        }
+
+        try {
+            $result = $sender->send($thread, $user, new ThreadMessageInput(self::CREATE_MESSAGE, null, null, null, MessageDelivery::Steer, null, queueWithoutRepository: true));
+        } catch (ThreadActionRefused $refusal) {
+            return back()->with('error', $refusal->getMessage());
+        }
+
+        return $result->threadId !== null ? redirect()->route('threads.show', $result->threadId) : back();
+    }
+
+    public function answer(AnswerThreadLinearIssueRequest $request, Thread $thread, ThreadLinearIssue $row): RedirectResponse
+    {
+        abort_unless($row->thread_id === $thread->rootThread()->id && $row->check_state === 'asking', 404);
+
+        $moveIt = $request->boolean('move');
+        ActionRuns::startAndDispatch($thread, AnswerThreadLinearIssueJob::kindFor($row->id), $request->user(), fn (ActionRun $run) => AnswerThreadLinearIssueJob::dispatch($run->id, $row->id, $moveIt));
+
+        return back();
+    }
+
+    private function authorizeDriving(Thread $thread): void
+    {
+        // A hidden thread answers exactly like a missing one.
+        abort_unless(Gate::allows('view', $thread), 404);
+        Gate::authorize('drive', $thread);
+    }
+}

@@ -9,7 +9,7 @@
                 "name": "Jane Cooper",
                 "email": "jane@example.com",
                 "initials": "JC",
-                "isAdmin": false
+                "isAdmin": true
             }
         },
         "flash": {
@@ -45,7 +45,7 @@
             "brokenAccount": null,
             "hasDevice": false,
             "latestDeviceName": null,
-            "needsYakAccount": false,
+            "needsYakAccount": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -441,7 +441,7 @@
         "versions": []
     },
     "url": "/prompts/tasks-risk-profile",
-    "version": "4adde56f26004a95b2e6606c9921da87",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",

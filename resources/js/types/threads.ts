@@ -404,6 +404,10 @@ export type ThreadPageData = {
     lastReadSequence: number | null;
     /** Web only: the pull requests of the main thread and all its sub-threads, in merge order. */
     familyPullRequests: PullRequestLink[];
+    /** Web only: the Linear tickets linked to the main thread and all its sub-threads. */
+    familyLinearIssues: LinearIssueLinks;
+    /** Web only: the linked ticket Yak holds for an answer, or null. */
+    linearIssueCheck: LinearIssueCheck | null;
     /** The last request failed, as the thread list says it; cancelled or held work only stopped. */
     hasFailed: boolean;
     /** Web only: true while the thread works in the workspace without a repository. */
@@ -683,3 +687,24 @@ export type RepositoryProgressData = {
 
 /** What the Preview tab needs to offer notes on the running app; absent while the install setting is off. */
 export type ThreadAppNotes = { policyRewrite: boolean; repositorySlug: string | null };
+
+export type LinearIssueState = 'backlog' | 'unstarted' | 'started' | 'completed' | 'canceled' | 'triage';
+
+export type LinearIssueLink = {
+    rowId: number;
+    identifier: string;
+    title: string;
+    url: string;
+    stateName: string | null;
+    stateType: LinearIssueState | null;
+    assigneeName: string | null;
+};
+
+export type LinearIssueLinks = { canEdit: boolean; canCreate: boolean; issues: LinearIssueLink[] };
+
+export type LinearIssueCheck = { rowId: number; identifier: string; stateName: string; assigneeName: string | null };
+
+export type LinearIssueSearchResult = Pick<LinearIssueLink, 'identifier' | 'title' | 'url' | 'stateName' | 'stateType'>;
+
+/** The answer of the search route: a remote read the page polls until it is `ready`. */
+export type LinearIssueSearch = { state: 'loading' | 'ready' | 'refreshing' | 'unreachable'; data: LinearIssueSearchResult[] | null; updatedAt: string | null; error: string | null };

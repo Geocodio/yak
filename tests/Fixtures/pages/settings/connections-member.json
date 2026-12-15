@@ -131,7 +131,7 @@
         },
         "connections": [
             {
-                "id": "36r4vn7n",
+                "id": "fgd68n6v",
                 "name": "Analytics",
                 "slug": "analytics",
                 "description": "Reads numbers from a dashboard.",
@@ -199,7 +199,7 @@
         "docsUrl": "https://geocodio.github.io/yak/connections/"
     },
     "url": "/settings/connections",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",

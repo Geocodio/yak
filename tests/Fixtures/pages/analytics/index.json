@@ -533,7 +533,7 @@
             {
                 "runId": 1,
                 "taskId": 1,
-                "taskUrl": "/threads/wj3s2pxg",
+                "taskUrl": "/threads/5n7jhz8y",
                 "externalId": "OSP-4242",
                 "repo": "acme/widgets",
                 "kind": "initial",
@@ -643,7 +643,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/wj3s2pxg",
+                    "taskUrl": "/threads/5n7jhz8y",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -661,7 +661,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/wj3s2pxg",
+                    "taskUrl": "/threads/5n7jhz8y",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -675,7 +675,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/wj3s2pxg",
+                    "taskUrl": "/threads/5n7jhz8y",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -689,7 +689,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/wj3s2pxg",
+                    "taskUrl": "/threads/5n7jhz8y",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -700,7 +700,7 @@
         }
     },
     "url": "/analytics",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",

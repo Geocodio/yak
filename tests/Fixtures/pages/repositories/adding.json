@@ -9,7 +9,7 @@
                 "name": "Jane Cooper",
                 "email": "jane@example.com",
                 "initials": "JC",
-                "isAdmin": false
+                "isAdmin": true
             }
         },
         "flash": {
@@ -55,7 +55,7 @@
             "brokenAccount": null,
             "hasDevice": false,
             "latestDeviceName": null,
-            "needsYakAccount": false,
+            "needsYakAccount": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -158,7 +158,7 @@
                 "detail": "The clone failed: repository not found",
                 "prReviewEnabled": false,
                 "repositoryUrl": "/repos/acme/legacy-tools/edit",
-                "setupUrl": "/repos/acme/legacy-tools/runs/m1apxxsh"
+                "setupUrl": "/repos/acme/legacy-tools/runs/r8rcm8at"
             },
             {
                 "slug": "acme/sprockets",
@@ -178,12 +178,12 @@
                 "detail": "Installing composer packages",
                 "prReviewEnabled": true,
                 "repositoryUrl": "/repos/acme/widgets/edit",
-                "setupUrl": "/repos/acme/widgets/runs/j3gvgs0m"
+                "setupUrl": "/repos/acme/widgets/runs/f400zveb"
             }
         ]
     },
     "url": "/repos/adding?ids%5B0%5D=acme%2Fwidgets&ids%5B1%5D=acme%2Fgadgets&ids%5B2%5D=acme%2Fsprockets&ids%5B3%5D=acme%2Flegacy-tools",
-    "version": "4adde56f26004a95b2e6606c9921da87",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",

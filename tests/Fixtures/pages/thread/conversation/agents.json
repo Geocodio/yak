@@ -61,7 +61,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "5pgjjhjv",
+                            "id": "1xjh3wf5",
                             "title": "Widgets design tokens",
                             "repo": "acme/app",
                             "step": null,
@@ -230,7 +230,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "qui-itaque-voluptatem-quis",
+            "name": "ipsum-velit-eos-non",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -337,7 +337,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "ff8b3bc8-a74e-364e-b4bb-1a718b848132",
+                "uuid": "172ec6c9-2aff-325e-9b53-a40f06bca903",
                 "text": "Fix the login redirect",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -558,7 +558,7 @@
             "stepCount": 3,
             "attempts": null,
             "durationSeconds": 60,
-            "costUsd": 0.4852,
+            "costUsd": 1.6521,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:25:00+00:00",
@@ -584,7 +584,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-ff8b3bc8-a74e-364e-b4bb-1a718b848132"
+            "task0001": "message-172ec6c9-2aff-325e-9b53-a40f06bca903"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -646,7 +646,7 @@
                     "id": "achild",
                     "kind": "agent",
                     "parentTaskId": "aone",
-                    "toolUseId": "toolu_fNpifAc2OJ2NQJVncA6w",
+                    "toolUseId": "toolu_eFznDEGT7KuKCp0ot8d0",
                     "depth": 2,
                     "agentType": "general-purpose",
                     "description": "Check Widgets tokens",
@@ -702,7 +702,7 @@
                     "id": "astopped",
                     "kind": "agent",
                     "parentTaskId": null,
-                    "toolUseId": "toolu_nYLgR8b9DtVZwu5j48ER",
+                    "toolUseId": "toolu_ToJorMeciaOueflYOWok",
                     "depth": 1,
                     "agentType": "general-purpose",
                     "description": "First pass at settings",
@@ -727,7 +727,7 @@
                     "messages": []
                 },
                 {
-                    "id": "wjrhx1mgv",
+                    "id": "wew4ev3kz",
                     "kind": "workflow",
                     "parentTaskId": null,
                     "toolUseId": "toolu_flow",
@@ -788,8 +788,8 @@
             ],
             "subThreads": [
                 {
-                    "id": "5pgjjhjv",
-                    "name": "neque-enim-nostrum-consequatur-perspiciatis",
+                    "id": "1xjh3wf5",
+                    "name": "praesentium-quae-cum-sed",
                     "title": "Widgets design tokens",
                     "kind": "implement",
                     "state": "starting",
@@ -821,8 +821,8 @@
             "anchorSequence": 10,
             "rows": [
                 {
-                    "key": "neque-enim-nostrum-consequatur-perspiciatis",
-                    "threadId": "5pgjjhjv",
+                    "key": "praesentium-quae-cum-sed",
+                    "threadId": "1xjh3wf5",
                     "position": null,
                     "name": "Widgets design tokens",
                     "title": "Widgets design tokens",
@@ -886,11 +886,17 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1093,8 +1099,8 @@
             "parent": null,
             "children": [
                 {
-                    "id": "5pgjjhjv",
-                    "name": "neque-enim-nostrum-consequatur-perspiciatis",
+                    "id": "1xjh3wf5",
+                    "name": "praesentium-quae-cum-sed",
                     "title": "Widgets design tokens",
                     "kind": "implement",
                     "model": "sonnet",

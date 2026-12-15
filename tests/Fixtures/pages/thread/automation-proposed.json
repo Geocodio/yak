@@ -481,7 +481,7 @@
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": {
-            "id": "3ghjwdxx",
+            "id": "gp1gq64v",
             "revision": "0f5d64c276f7c61bdb764deefbdb51478f8b474c",
             "name": "Weekly report",
             "trigger": "time",
@@ -504,11 +504,17 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",

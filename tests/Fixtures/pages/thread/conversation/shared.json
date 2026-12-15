@@ -294,7 +294,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "ff8b3bc8-a74e-364e-b4bb-1a718b848132",
+                "uuid": "7c633f21-70ec-38f8-8950-2e2c7ec50c20",
                 "text": "Fix the login redirect",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -335,7 +335,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "a1991c79-6209-3247-877e-99c387de10c1",
+                "uuid": "e9068595-b26e-372b-98e0-49cf680698e5",
                 "text": "Also add a test",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
@@ -548,10 +548,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 56,
+            "stepCount": 98,
             "attempts": null,
-            "durationSeconds": 835,
-            "costUsd": 0.4852,
+            "durationSeconds": 894,
+            "costUsd": 2.7195,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
@@ -577,7 +577,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-ff8b3bc8-a74e-364e-b4bb-1a718b848132"
+            "task0001": "message-7c633f21-70ec-38f8-8950-2e2c7ec50c20"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -586,8 +586,8 @@
             {
                 "runId": "1",
                 "afterSequence": 3,
-                "durationSeconds": 835,
-                "stepCount": 56,
+                "durationSeconds": 894,
+                "stepCount": 98,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -684,11 +684,17 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",

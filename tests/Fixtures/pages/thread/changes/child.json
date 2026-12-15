@@ -257,7 +257,7 @@
         },
         "thread": {
             "id": "thread02",
-            "name": "ullam-voluptas",
+            "name": "occaecati-nihil-quam-quaerat",
             "title": "Build the client",
             "repo": "acme/app",
             "kind": "implement",
@@ -483,7 +483,7 @@
         },
         "stackParent": {
             "id": "thread01",
-            "name": "ut-non-libero-quis-voluptate",
+            "name": "quibusdam-itaque-ut-quia",
             "title": "Ship the importer"
         },
         "question": null,
@@ -590,11 +590,17 @@
                 "changedFiles": null
             }
         ],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread02",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -671,8 +677,8 @@
         },
         "/threads/thread02/diff": {
             "diff": {
-                "baseSha": "993828ef43a59e6202fbafa7e6fd96bc0eea6156",
-                "headSha": "212ba409d192974ec316d8c8a95735becdfeb3be",
+                "baseSha": "26757e96d47ae5e195007aa2e347dbe41457d15b",
+                "headSha": "bd710c4706d5d9d2fe45c4da372fa354ea9fc4fc",
                 "capturedAt": "2026-03-02T09:30:00+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -685,8 +691,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "993828ef43a59e6202fbafa7e6fd96bc0eea6156",
-                        "headSha": "212ba409d192974ec316d8c8a95735becdfeb3be",
+                        "baseSha": "26757e96d47ae5e195007aa2e347dbe41457d15b",
+                        "headSha": "bd710c4706d5d9d2fe45c4da372fa354ea9fc4fc",
                         "filesCount": 0,
                         "additions": 7,
                         "deletions": 2,
@@ -702,13 +708,13 @@
             "isRoot": false,
             "parent": {
                 "id": "thread01",
-                "name": "ut-non-libero-quis-voluptate",
+                "name": "quibusdam-itaque-ut-quia",
                 "title": "Ship the importer"
             },
             "children": [
                 {
                     "id": "thread02",
-                    "name": "ullam-voluptas",
+                    "name": "occaecati-nihil-quam-quaerat",
                     "title": "Build the client",
                     "kind": "implement",
                     "model": "sonnet",

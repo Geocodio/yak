@@ -1,0 +1,186 @@
+<?php
+
+use App\DataTransferObjects\ThreadMessageResult;
+use App\Jobs\RefreshRemoteReadJob;
+use App\Jobs\Threads\AnswerThreadLinearIssueJob;
+use App\Jobs\Threads\LinkThreadLinearIssueJob;
+use App\Jobs\Threads\RefreshThreadLinearIssuesJob;
+use App\Jobs\Threads\UnlinkThreadLinearIssueJob;
+use App\Models\ActionRun;
+use App\Models\LinearOauthConnection;
+use App\Models\Thread;
+use App\Models\ThreadLinearIssue;
+use App\Models\User;
+use App\Services\Threads\ThreadMessageSender;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia;
+
+function linearNode(string $identifier = 'ENG-7', string $stateType = 'unstarted'): array
+{
+    return ['id' => "id-{$identifier}", 'identifier' => $identifier, 'title' => "Ticket {$identifier}", 'url' => "https://linear.app/t/issue/{$identifier}", 'team' => ['id' => 'team-1'], 'state' => ['name' => 'Todo', 'type' => $stateType], 'assignee' => null];
+}
+
+beforeEach(function (): void {
+    $this->user = User::factory()->create();
+    $this->thread = Thread::factory()->create();
+    Http::preventStrayRequests();
+});
+
+it('resolves identifiers and links through a remote read that never calls Linear in the request', function (): void {
+    Queue::fake();
+
+    $this->actingAs($this->user)->getJson(route('threads.linear-issues.search', [$this->thread, 'q' => 'ENG-7']))
+        ->assertOk()->assertJson(['state' => 'loading']);
+    Queue::assertPushed(RefreshRemoteReadJob::class);
+
+    LinearOauthConnection::factory()->create();
+    Http::fake(['api.linear.app/graphql' => fn (Request $request) => Http::response(str_contains($request['query'], 'searchIssues')
+        ? ['data' => ['searchIssues' => ['nodes' => [linearNode('ENG-9')]]]]
+        : ['data' => ['issue' => linearNode('ENG-7')]])]);
+    Queue::pushed(RefreshRemoteReadJob::class)->first()->handle();
+
+    $this->getJson(route('threads.linear-issues.search', [$this->thread, 'q' => 'ENG-7']))
+        ->assertJson(['state' => 'ready', 'data' => [['identifier' => 'ENG-7', 'title' => 'Ticket ENG-7', 'url' => 'https://linear.app/t/issue/ENG-7', 'stateName' => 'Todo', 'stateType' => 'unstarted']]]);
+
+    $this->getJson(route('threads.linear-issues.search', [$this->thread, 'q' => 'https://linear.app/t/issue/ENG-7']))->assertJson(['state' => 'loading']);
+    $this->getJson(route('threads.linear-issues.search', [$this->thread, 'q' => 'login bug']))->assertJson(['state' => 'loading']);
+    Queue::pushed(RefreshRemoteReadJob::class)->last()->handle();
+    $this->getJson(route('threads.linear-issues.search', [$this->thread, 'q' => 'login bug']))->assertJsonPath('data.0.identifier', 'ENG-9');
+
+    $this->getJson(route('threads.linear-issues.search', [$this->thread, 'q' => '  ']))->assertJson(['state' => 'ready', 'data' => []]);
+});
+
+it('queues linking and unlinking for people who can drive the thread', function (): void {
+    Queue::fake();
+    $row = ThreadLinearIssue::factory()->create(['thread_id' => $this->thread->id]);
+
+    $this->actingAs($this->user)->post(route('threads.linear-issues.store', $this->thread), ['issue' => 'ENG-7'])->assertRedirect();
+    $this->actingAs($this->user)->post(route('threads.linear-issues.store', $this->thread), ['issue' => 'ENG-7']);
+    $this->delete(route('threads.linear-issues.destroy', [$this->thread, $row]))->assertRedirect();
+
+    Queue::assertPushed(LinkThreadLinearIssueJob::class, 1);
+    Queue::assertPushed(UnlinkThreadLinearIssueJob::class, fn ($job) => $job->rowId === $row->id);
+    expect(ActionRun::query()->where('kind', LinkThreadLinearIssueJob::KIND)->count())->toBe(1)
+        ->and($row->fresh())->not->toBeNull();
+});
+
+it('links the ticket and adds the thread link when the job runs', function (): void {
+    LinearOauthConnection::factory()->create();
+    Http::fake(['api.linear.app/graphql' => fn (Request $request) => Http::response(str_contains($request['query'], 'attachmentCreate')
+        ? ['data' => ['attachmentCreate' => ['success' => true, 'attachment' => ['id' => 'att-1']]]]
+        : ['data' => ['issue' => linearNode('ENG-7', 'started')]])]);
+    $run = ActionRun::create(['subject_type' => $this->thread->getMorphClass(), 'subject_id' => $this->thread->id, 'kind' => LinkThreadLinearIssueJob::KIND, 'status' => 'pending', 'heartbeat_at' => now()]);
+
+    (new LinkThreadLinearIssueJob($run->id, $this->thread->id, $this->user->id, 'ENG-7'))->handle();
+
+    $row = ThreadLinearIssue::query()->where('thread_id', $this->thread->id)->sole();
+    expect($row->identifier)->toBe('ENG-7')->and($row->origin)->toBe('linked')->and($row->attachment_id)->toBe('att-1')
+        ->and($run->refresh()->status)->toBe('done');
+});
+
+it('fails the run when Linear has no such ticket', function (): void {
+    LinearOauthConnection::factory()->create();
+    Http::fake(['api.linear.app/graphql' => Http::response(['data' => ['issue' => null]])]);
+    $run = ActionRun::create(['subject_type' => $this->thread->getMorphClass(), 'subject_id' => $this->thread->id, 'kind' => LinkThreadLinearIssueJob::KIND, 'status' => 'pending', 'heartbeat_at' => now()]);
+
+    (new LinkThreadLinearIssueJob($run->id, $this->thread->id, $this->user->id, 'ENG-404'))->handle();
+
+    expect(ThreadLinearIssue::query()->count())->toBe(0)->and($run->refresh()->status)->toBe('failed');
+});
+
+it('removes the attachment and the row when the unlink job runs', function (): void {
+    LinearOauthConnection::factory()->create();
+    Http::fake(['api.linear.app/graphql' => Http::response(['data' => ['attachmentDelete' => ['success' => true]]])]);
+    $row = ThreadLinearIssue::factory()->create(['thread_id' => $this->thread->id, 'attachment_id' => 'att-1']);
+    $run = ActionRun::create(['subject_type' => $this->thread->getMorphClass(), 'subject_id' => $this->thread->id, 'kind' => UnlinkThreadLinearIssueJob::kindFor($row->id), 'status' => 'pending', 'heartbeat_at' => now()]);
+
+    (new UnlinkThreadLinearIssueJob($run->id, $row->id))->handle();
+
+    expect(ThreadLinearIssue::query()->count())->toBe(0);
+    Http::assertSent(fn (Request $request): bool => ($request['variables']['id'] ?? null) === 'att-1');
+});
+
+it('refuses a person who cannot see the thread', function (): void {
+    Queue::fake();
+    $hidden = Thread::factory()->private(User::factory()->create())->create();
+    $row = ThreadLinearIssue::factory()->create(['thread_id' => $hidden->id]);
+
+    $this->actingAs($this->user);
+    $this->getJson(route('threads.linear-issues.search', [$hidden, 'q' => 'x']))->assertNotFound();
+    $this->post(route('threads.linear-issues.store', $hidden), ['issue' => 'ENG-7'])->assertNotFound();
+    $this->delete(route('threads.linear-issues.destroy', [$hidden, $row]))->assertNotFound();
+    $this->post(route('threads.linear-issues.create', $hidden))->assertNotFound();
+    $this->post(route('threads.linear-issues.answer', [$hidden, $row]), ['move' => true])->assertNotFound();
+
+    Queue::assertNothingPushed();
+});
+
+it('does not unlink a ticket of another thread', function (): void {
+    Queue::fake();
+    $other = ThreadLinearIssue::factory()->create();
+
+    $this->actingAs($this->user)->delete(route('threads.linear-issues.destroy', [$this->thread, $other]))->assertNotFound();
+
+    Queue::assertNothingPushed();
+});
+
+it('queues the create message as the clicking person', function (): void {
+    LinearOauthConnection::factory()->create();
+    $sent = null;
+    $this->mock(ThreadMessageSender::class, function ($mock) use (&$sent): void {
+        $mock->shouldReceive('send')->once()->andReturnUsing(function ($thread, $user, $input) use (&$sent) {
+            $sent = [$thread->id, $user->id, $input->text, $input->queueWithoutRepository];
+
+            return new ThreadMessageResult('sent', null, null);
+        });
+    });
+
+    $this->actingAs($this->user)->post(route('threads.linear-issues.create', $this->thread))->assertRedirect();
+
+    expect($sent)->toBe([$this->thread->id, $this->user->id, 'Create a Linear ticket from this work.', true]);
+});
+
+it('disables create without a Linear connection', function (): void {
+    $this->mock(ThreadMessageSender::class)->shouldNotReceive('send');
+
+    $this->actingAs($this->user)->post(route('threads.linear-issues.create', $this->thread))->assertSessionHas('error');
+    $this->get(route('threads.show', $this->thread))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('familyLinearIssues.canCreate', false)->where('familyLinearIssues.canEdit', true));
+});
+
+it('answers the check and shows it on the page', function (): void {
+    Queue::fake();
+    LinearOauthConnection::factory()->create();
+    $row = ThreadLinearIssue::factory()->create(['thread_id' => $this->thread->id, 'check_state' => 'asking', 'state_name' => 'Done', 'state_type' => 'completed', 'refreshed_at' => now()]);
+
+    $this->actingAs($this->user)->get(route('threads.show', $this->thread))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('familyLinearIssues.canCreate', true)
+        ->where('familyLinearIssues.issues.0.rowId', $row->id)
+        ->where('linearIssueCheck', ['rowId' => $row->id, 'identifier' => $row->identifier, 'stateName' => 'Done', 'assigneeName' => null]));
+    Queue::assertNotPushed(RefreshThreadLinearIssuesJob::class);
+
+    $this->post(route('threads.linear-issues.answer', [$this->thread, $row]), ['move' => false])->assertRedirect();
+    Queue::assertPushed(AnswerThreadLinearIssueJob::class, fn ($job) => $job->rowId === $row->id && $job->moveIt === false);
+
+    (new AnswerThreadLinearIssueJob(ActionRun::query()->latest('id')->value('id'), $row->id, false))->handle();
+    expect($row->fresh()->check_state)->toBe('left');
+    $this->get(route('threads.show', $this->thread))->assertInertia(fn (AssertableInertia $page) => $page->where('linearIssueCheck', null));
+});
+
+it('queues a refresh for stale tickets and does the reading in the job', function (): void {
+    Queue::fake();
+    LinearOauthConnection::factory()->create();
+    $stale = ThreadLinearIssue::factory()->create(['thread_id' => $this->thread->id, 'linear_issue_id' => '11111111-1111-4111-8111-111111111111', 'refreshed_at' => now()->subMinutes(5)]);
+    $gone = ThreadLinearIssue::factory()->create(['thread_id' => $this->thread->id, 'linear_issue_id' => '22222222-2222-4222-8222-222222222222', 'refreshed_at' => now()->subMinutes(5)]);
+
+    $this->actingAs($this->user)->get(route('threads.show', $this->thread))->assertOk();
+    Queue::assertPushed(RefreshThreadLinearIssuesJob::class, fn ($job) => $job->rootThreadId === $this->thread->id);
+
+    Http::fake(['api.linear.app/graphql' => fn (Request $request) => Http::response(['data' => ['issue' => $request['variables']['id'] === '22222222-2222-4222-8222-222222222222' ? null : linearNode('ENG-7', 'completed')]])]);
+    app()->call([new RefreshThreadLinearIssuesJob($this->thread->id), 'handle']);
+
+    expect($stale->fresh()->state_type)->toBe('completed')->and($stale->fresh()->refreshed_at->gt(now()->subMinute()))->toBeTrue()
+        ->and($gone->fresh())->toBeNull();
+});

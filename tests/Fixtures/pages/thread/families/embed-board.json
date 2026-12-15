@@ -38,7 +38,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "vitae-alias-laudantium-et",
+            "name": "aperiam-repellat-magnam-ut-adipisci",
             "title": "Add the export",
             "repo": "acme/app",
             "kind": "general",
@@ -135,7 +135,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "qui itaque",
+            "accountName": "nihil dolor",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -163,7 +163,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Nemo voluptatibus necessitatibus tenetur veniam odit ducimus consequuntur voluptatem.",
+                "text": "Facere necessitatibus quae ut consequatur harum quia sapiente.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
@@ -192,7 +192,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Nemo voluptatibus necessitatibus tenetur veniam odit ducimus consequuntur voluptatem.</p>\n",
+                "bodyHtml": "<p>Facere necessitatibus quae ut consequatur harum quia sapiente.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -272,7 +272,7 @@
                     "older": []
                 }
             ],
-            "accountName": "qui itaque",
+            "accountName": "nihil dolor",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -708,11 +708,17 @@
                 "changedFiles": 3
             }
         ],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -750,7 +756,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "0nn6a4aq",
+                        "childThreadId": "m2407pmd",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -773,7 +779,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "mn5m94qk",
+                        "childThreadId": "zkkr896s",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -796,7 +802,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "qp617zjh",
+                        "childThreadId": "xawrf086",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1001,7 +1007,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "qui itaque",
+            "parentAccountName": "nihil dolor",
             "usage": {
                 "turnCount": 3,
                 "costUsd": 0,
@@ -1012,7 +1018,7 @@
                 {
                     "id": 1,
                     "fromName": "api",
-                    "toName": "vitae-alias-laudantium-et",
+                    "toName": "aperiam-repellat-magnam-ut-adipisci",
                     "kind": "result",
                     "text": "The export route pages by cursor.",
                     "createdAt": "2026-03-02T09:22:00+00:00"
@@ -1020,7 +1026,7 @@
                 {
                     "id": 2,
                     "fromName": "docs",
-                    "toName": "vitae-alias-laudantium-et",
+                    "toName": "aperiam-repellat-magnam-ut-adipisci",
                     "kind": "failure",
                     "text": "The link checker found 3 broken links.",
                     "createdAt": "2026-03-02T09:18:00+00:00"

@@ -20,6 +20,7 @@ use App\Http\Resources\ThreadActionRunsData;
 use App\Http\Resources\ThreadAgentsData;
 use App\Http\Resources\ThreadAppNotesData;
 use App\Http\Resources\ThreadCardsData;
+use App\Http\Resources\ThreadLinearIssuesData;
 use App\Http\Resources\ThreadPageData;
 use App\Http\Resources\ThreadQueueData;
 use App\Http\Resources\ThreadQueuedMessagesData;
@@ -92,6 +93,8 @@ class ThreadController extends Controller
             'listTab' => ThreadListTab::for($thread, $viewer),
             'lastReadSequence' => $lastReadSequence === null ? null : (int) $lastReadSequence,
             'familyPullRequests' => PullRequestLinkData::forFamily($thread, $viewer),
+            'familyLinearIssues' => ThreadLinearIssuesData::forFamily($thread, $viewer),
+            'linearIssueCheck' => ThreadLinearIssuesData::check($thread),
             'isWithoutRepository' => $thread->isWorkspaceOnly() && ! $thread->repositories()->where('role', '!=', RepositoryRole::Primary)->exists(),
             'openLog' => (is_string($entryId) && ctype_digit($entryId) ? ThreadRunLogData::locate($thread, (int) $entryId) : null) ?? $this->openRun($request, $thread),
         ]);

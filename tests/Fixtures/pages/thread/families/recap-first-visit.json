@@ -7,7 +7,7 @@
             "user": {
                 "id": 5,
                 "name": "Elena Costa",
-                "email": "ewald.mertz@example.com",
+                "email": "devonte.schulist@example.net",
                 "initials": "EC",
                 "isAdmin": false
             }
@@ -251,7 +251,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "6ededa06-c014-4fa4-81e8-a930b96f3dd9",
+                "uuid": "8bb37abb-f09e-4402-ad12-587faa082286",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -496,7 +496,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "19t3fqjf": "message-6ededa06-c014-4fa4-81e8-a930b96f3dd9"
+            "5q8dw24t": "message-8bb37abb-f09e-4402-ad12-587faa082286"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -594,11 +594,17 @@
         "listTab": "everyone",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -645,7 +651,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "6ededa06-c014-4fa4-81e8-a930b96f3dd9",
+                        "uuid": "8bb37abb-f09e-4402-ad12-587faa082286",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -706,7 +712,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "6ededa06-c014-4fa4-81e8-a930b96f3dd9",
+                        "uuid": "8bb37abb-f09e-4402-ad12-587faa082286",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"

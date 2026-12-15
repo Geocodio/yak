@@ -38,7 +38,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "quam-quaerat-ipsum-earum",
+            "name": "voluptatem-doloribus-et-quia",
             "title": "Build the client",
             "repo": "acme/app",
             "kind": "implement",
@@ -243,7 +243,7 @@
         },
         "stackParent": {
             "id": "parent01",
-            "name": "quia-at-quia",
+            "name": "reprehenderit-reprehenderit-unde-veritatis-sed",
             "title": "Build the importer"
         },
         "question": null,
@@ -339,11 +339,17 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -371,13 +377,13 @@
             "isRoot": false,
             "parent": {
                 "id": "parent01",
-                "name": "quia-at-quia",
+                "name": "reprehenderit-reprehenderit-unde-veritatis-sed",
                 "title": "Build the importer"
             },
             "children": [
                 {
                     "id": "thread01",
-                    "name": "quam-quaerat-ipsum-earum",
+                    "name": "voluptatem-doloribus-et-quia",
                     "title": "Build the client",
                     "kind": "implement",
                     "model": "sonnet",

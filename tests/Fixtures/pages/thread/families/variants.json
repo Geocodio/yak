@@ -131,7 +131,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "cupiditate-laudantium",
+            "name": "officia-veritatis-corporis-aliquid",
             "title": "Add the invite page",
             "repo": "acme/app",
             "kind": "general",
@@ -228,7 +228,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "quibusdam commodi",
+            "accountName": "inventore alias",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -243,7 +243,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Aut nisi ipsa omnis doloribus.",
+                "text": "Dicta facilis quia repellat quis aut.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
@@ -272,7 +272,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Aut nisi ipsa omnis doloribus.</p>\n",
+                "bodyHtml": "<p>Dicta facilis quia repellat quis aut.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -283,11 +283,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9X8VX2CVJPH8PXYKB8KVWPS",
+                "id": "01M9XWPJRJS2AWX5N30H1NDPKJ",
                 "name": "one-page.html",
                 "kind": "report",
-                "sizeBytes": 1840100,
-                "url": "/files/01M9X8VX2CVJPH8PXYKB8KVWPS",
+                "sizeBytes": 4745861,
+                "url": "/files/01M9XWPJRJS2AWX5N30H1NDPKJ",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -298,11 +298,11 @@
                 "versions": []
             },
             {
-                "id": "01M9X8VX2D21K66YD1CRVNCGZR",
+                "id": "01M9XWPJRK91P7RCRWPPT86TXZ",
                 "name": "steps.html",
                 "kind": "report",
-                "sizeBytes": 696979,
-                "url": "/files/01M9X8VX2D21K66YD1CRVNCGZR",
+                "sizeBytes": 1102022,
+                "url": "/files/01M9XWPJRK91P7RCRWPPT86TXZ",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -383,7 +383,7 @@
                     "older": []
                 }
             ],
-            "accountName": "quibusdam commodi",
+            "accountName": "inventore alias",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -553,11 +553,17 @@
         "listTab": "everyone",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -618,7 +624,7 @@
                         "reason": "Which invite page do you like more?",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9X8VX2CVJPH8PXYKB8KVWPS",
+                            "artifactId": "01M9XWPJRJS2AWX5N30H1NDPKJ",
                             "fileName": "one-page.html"
                         },
                         "variants": {
@@ -656,7 +662,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "quibusdam commodi",
+                "name": "inventore alias",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -765,7 +771,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "quibusdam commodi",
+            "parentAccountName": "inventore alias",
             "usage": {
                 "turnCount": 0,
                 "costUsd": 0,
