@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Services\Remote;
+
+use App\Jobs\RefreshRemoteReadJob;
+use Closure;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Laravel\SerializableClosure\SerializableClosure;
+
+/**
+ * Data that lives on an outside service, read without waiting for it. A request gets what is cached at
+ * once; a queued {@see RefreshRemoteReadJob} runs the fetcher and tells the audience when it is done.
+ * Nothing calls the fetcher inline.
+ *
+ * @phpstan-type FetchedData array{state: 'loading'|'ready'|'refreshing'|'unreachable', data: mixed, updatedAt: ?string, error: ?string}
+ * @phpstan-type Entry array{data: mixed, fetchedAt: ?string, failedAt: ?string, error: ?string}
+ */
+final class RemoteRead
+{
+    public const TTL_SECONDS = 86400;
+
+    public const REFRESHING_HINT_SECONDS = 30;
+
+    public const RETRY_SECONDS = 60;
+
+    public const REFRESH_LOCK_SECONDS = 120;
+
+    /**
+     * @param  Closure(): mixed  $fetch  Runs in a queued job: declare it `static fn` (it must not capture `$this`) and return JSON-friendly data.
+     * @return FetchedData
+     */
+    public static function read(string $key, int $freshSeconds, Closure $fetch, RemoteAudience $audience): array
+    {
+        $entry = self::entry($key);
+
+        if ($entry === null) {
+            self::queueRefresh($key, $fetch, $audience);
+
+            return ['state' => 'loading', 'data' => null, 'updatedAt' => null, 'error' => null];
+        }
+
+        $fetchedAt = $entry['fetchedAt'] === null ? null : Carbon::parse($entry['fetchedAt']);
+        $failedAt = $entry['failedAt'] === null ? null : Carbon::parse($entry['failedAt']);
+
+        if ($failedAt !== null && ($fetchedAt === null || $failedAt->greaterThan($fetchedAt))) {
+            if ($failedAt->diffInSeconds(now(), true) >= self::RETRY_SECONDS) {
+                self::queueRefresh($key, $fetch, $audience);
+            }
+
+            return ['state' => 'unreachable', 'data' => $entry['data'], 'updatedAt' => $fetchedAt?->toIso8601String(), 'error' => $entry['error']];
+        }
+
+        $age = $fetchedAt === null ? PHP_INT_MAX : $fetchedAt->diffInSeconds(now(), true);
+
+        if ($age >= $freshSeconds) {
+            self::queueRefresh($key, $fetch, $audience);
+        }
+
+        return [
+            'state' => $age >= $freshSeconds && $age > self::REFRESHING_HINT_SECONDS ? 'refreshing' : 'ready',
+            'data' => $entry['data'],
+            'updatedAt' => $fetchedAt?->toIso8601String(),
+            'error' => null,
+        ];
+    }
+
+    /**
+     * Stores data a job already has, as a fresh successful read.
+     */
+    public static function put(string $key, mixed $data): void
+    {
+        self::store($key, ['data' => $data, 'fetchedAt' => now()->toIso8601String(), 'failedAt' => null, 'error' => null]);
+    }
+
+    public static function forget(string $key): void
+    {
+        Cache::forget(self::cacheKey($key));
+    }
+
+    /**
+     * Keeps the last good data and records that the latest attempt failed.
+     */
+    public static function putFailure(string $key, string $error): void
+    {
+        $entry = self::entry($key) ?? ['data' => null, 'fetchedAt' => null, 'failedAt' => null, 'error' => null];
+
+        self::store($key, [...$entry, 'failedAt' => now()->toIso8601String(), 'error' => $error]);
+    }
+
+    public static function clearRefreshing(string $key): void
+    {
+        Cache::forget(self::refreshingKey($key));
+    }
+
+    /**
+     * @return Entry|null
+     */
+    private static function entry(string $key): ?array
+    {
+        /** @var Entry|null $entry */
+        $entry = Cache::get(self::cacheKey($key));
+
+        return $entry;
+    }
+
+    /**
+     * @param  Entry  $entry
+     */
+    private static function store(string $key, array $entry): void
+    {
+        Cache::put(self::cacheKey($key), $entry, self::TTL_SECONDS);
+    }
+
+    private static function queueRefresh(string $key, Closure $fetch, RemoteAudience $audience): void
+    {
+        if (! Cache::add(self::refreshingKey($key), true, self::REFRESH_LOCK_SECONDS)) {
+            return;
+        }
+
+        RefreshRemoteReadJob::dispatch($key, new SerializableClosure($fetch), $audience);
+    }
+
+    private static function cacheKey(string $key): string
+    {
+        return "remote-read:{$key}";
+    }
+
+    private static function refreshingKey(string $key): string
+    {
+        return "remote-read:refreshing:{$key}";
+    }
+}
