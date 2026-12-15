@@ -17,10 +17,12 @@ public final class DesktopNotifications {
     private let open: (String, Instance) -> Void
     private let setNeedsYouCount: (UUID, Int) -> Void
     private let refresh: (UUID) -> Void
-    private let setChannelLive: (UUID, Bool) -> Void
+    private let reportChannelLive: (UUID, Bool) -> Void
     private var subscriptions: [UUID: Subscription] = [:]
     private var watcher: Task<Void, Never>?
     private var hasAskedPermission = false
+    private var liveInstallations: Set<UUID> = []
+    private var pendingClick: [String: String]?
 
     /// `events` is the session's desktop channel (`{ await $0.desktopEvents() }`); tests give their own stream.
     public init(
@@ -29,7 +31,7 @@ public final class DesktopNotifications {
         open: @escaping (String, Instance) -> Void, setNeedsYouCount: @escaping (UUID, Int) -> Void,
         refresh: @escaping (UUID) -> Void, setChannelLive: @escaping (UUID, Bool) -> Void
     ) {
-        self.setChannelLive = setChannelLive
+        self.reportChannelLive = setChannelLive
         self.sessions = sessions
         self.poster = poster
         self.events = events
@@ -38,12 +40,21 @@ public final class DesktopNotifications {
         self.refresh = refresh
     }
 
+    private func setChannelLive(_ id: UUID, _ isLive: Bool) {
+        if isLive { liveInstallations.insert(id) } else { liveInstallations.remove(id) }
+        reportChannelLive(id, isLive)
+    }
+
     public func start() {
         guard watcher == nil else { return }
         let changes = sessions.sessionChanges()
         watcher = Task { [weak self] in
             await self?.reconcile()
-            for await _ in changes { await self?.reconcile() }
+            self?.openPendingClick()
+            for await _ in changes {
+                await self?.reconcile()
+                self?.openPendingClick()
+            }
         }
     }
 
@@ -58,7 +69,10 @@ public final class DesktopNotifications {
     /// The session keeps the stream valid across reconnects, a new `me` and a new realtime client.
     func reconcile() async {
         let present = Set(sessions.installations.map(\.id))
-        for id in Array(subscriptions.keys) where !present.contains(id) { drop(id) }
+        for id in Array(subscriptions.keys) where !present.contains(id) {
+            drop(id)
+            await poster.removeDelivered(installation: id)
+        }
         for installation in sessions.installations {
             let id = installation.id
             guard let session = sessions.session(id) else {
@@ -94,6 +108,8 @@ public final class DesktopNotifications {
         guard subscriptions[id]?.token == token else { return }
         subscriptions[id] = nil
         setChannelLive(id, false)
+        // The session may be the same object, stopped and started again: it keeps a stream for the next run.
+        if sessions.session(id) != nil { Task { await reconcile() } }
     }
 
     private func askPermissionOnce() async {
@@ -108,7 +124,7 @@ public final class DesktopNotifications {
         case .notification(let notification):
             setNeedsYouCount(id, notification.needsYouCount)
             let content = DesktopNotifier.content(
-                for: notification, installation: installation, connectedCount: subscriptions.count)
+                for: notification, installation: installation, connectedCount: liveInstallations.union([id]).count)
             await poster.post(content)
             refresh(id)
         case .subscribed:
@@ -128,10 +144,21 @@ public final class DesktopNotifications {
     /// A click on a notification: opens its path in the installation it came from. A notification of an installation
     /// that is gone, or one without a usable path, does nothing.
     public func handleClick(userInfo: [String: String]) {
+        // A click that launched the app comes before the stored installations are read; it waits for them.
+        guard sessions.isLoaded else {
+            pendingClick = userInfo
+            return
+        }
         guard let identifier = userInfo[NotificationContent.installationKey].flatMap(UUID.init(uuidString:)),
             let installation = sessions.installations.first(where: { $0.id == identifier }),
             let path = userInfo[NotificationContent.pathKey], path.hasPrefix("/")
         else { return }
         open(path, installation)
+    }
+
+    private func openPendingClick() {
+        guard sessions.isLoaded, let click = pendingClick else { return }
+        pendingClick = nil
+        handleClick(userInfo: click)
     }
 }

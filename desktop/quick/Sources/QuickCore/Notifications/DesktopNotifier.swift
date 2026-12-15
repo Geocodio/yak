@@ -29,6 +29,8 @@ public protocol NotificationPosting {
     /// Asks the person once; the system shows its question only while the permission is `notDetermined`.
     func requestPermission() async -> NotificationPermission
     func post(_ content: NotificationContent) async
+    /// Takes the notifications of one installation out of the notification center.
+    func removeDelivered(installation: UUID) async
     func openSystemSettings()
 }
 
@@ -55,7 +57,9 @@ public enum DesktopNotifier {
     static func path(for notification: DesktopNotification) -> String {
         guard notification.kind != accountKind else { return "/" }
         let url = notification.url
-        guard url.hasPrefix("/"), !url.hasPrefix("//"), !url.contains("\\"), url.count <= 512 else { return "/" }
+        let hasControlCharacter = url.unicodeScalars.contains { $0.value <= 0x1f || (0x7f...0x9f).contains($0.value) }
+        guard url.hasPrefix("/"), !url.hasPrefix("//"), !url.contains("\\"), !hasControlCharacter, url.count <= 512
+        else { return "/" }
         return url
     }
 }

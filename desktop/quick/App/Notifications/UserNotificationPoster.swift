@@ -7,7 +7,12 @@ import UserNotifications
 @MainActor
 final class UserNotificationPoster: NSObject, NotificationPosting, UNUserNotificationCenterDelegate {
     /// Called with the `userInfo` of the notification the person clicked.
-    var onClick: (([String: String]) -> Void)?
+    var onClick: (([String: String]) -> Void)? {
+        didSet { flushPendingClick() }
+    }
+
+    /// A click that arrived before `onClick` was set (the click launched the app).
+    private var pendingClick: [String: String]?
 
     private let center = UNUserNotificationCenter.current()
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "quick", category: "notifications")
@@ -36,6 +41,20 @@ final class UserNotificationPoster: NSObject, NotificationPosting, UNUserNotific
         do { try await center.add(request) } catch {
             logger.error("notification not posted: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    func removeDelivered(installation: UUID) async {
+        let delivered = await center.deliveredNotifications()
+        let identifiers = delivered.filter {
+            $0.request.content.userInfo[NotificationContent.installationKey] as? String == installation.uuidString
+        }.map(\.request.identifier)
+        center.removeDeliveredNotifications(withIdentifiers: identifiers)
+    }
+
+    private func flushPendingClick() {
+        guard let onClick, let click = pendingClick else { return }
+        pendingClick = nil
+        onClick(click)
     }
 
     func openSystemSettings() {
@@ -69,13 +88,15 @@ final class UserNotificationPoster: NSObject, NotificationPosting, UNUserNotific
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
             let info = response.notification.request.content.userInfo as? [String: String]
         else { return }
-        await MainActor.run { onClick?(info) }
+        await MainActor.run {
+            if let onClick { onClick(info) } else { pendingClick = info }
+        }
     }
 
     /// A notification shows while the app is in front too: Yak Quick has no window the person is looking at.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+        [.banner, .list, .sound]
     }
 }

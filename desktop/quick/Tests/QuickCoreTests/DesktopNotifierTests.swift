@@ -17,6 +17,8 @@ private final class FakePoster: NotificationPosting {
         return state
     }
     func post(_ content: NotificationContent) async { posted.append(content) }
+    private(set) var removed: [UUID] = []
+    func removeDelivered(installation: UUID) async { removed.append(installation) }
     func openSystemSettings() { openedSettings += 1 }
 }
 
@@ -35,7 +37,7 @@ private func notification(
 @MainActor
 @Suite("DesktopNotifier")
 struct DesktopNotifierTests {
-    private func instance(_ name: String = "Geocodio") async throws -> (Instance, PanelHarness) {
+    private func instance() async throws -> (Instance, PanelHarness) {
         let harness = PanelHarness()
         let instance = try await harness.pair("one.example.test")
         return (instance, harness)
@@ -133,5 +135,71 @@ struct DesktopNotifierTests {
             setNeedsYouCount: { _, _ in }, refresh: { _ in }, setChannelLive: { _, _ in })
         await notifications.handle(.notification(notification()), from: UUID())
         #expect(poster.posted.isEmpty)
+    }
+
+    @Test func aControlCharacterInThePathOpensTheRoot() async throws {
+        let (instance, _) = try await instance()
+        for url in ["/threads/a\u{0}b", "/threads/a\u{85}b", "/threads/a\u{7f}"] {
+            let content = DesktopNotifier.content(
+                for: notification(url: url), installation: instance, connectedCount: 1)
+            #expect(content.userInfo[NotificationContent.pathKey] == "/")
+        }
+    }
+
+    @Test func aStoppedAndStartedSessionIsFollowedAgain() async throws {
+        let harness = PanelHarness()
+        let instance = try await harness.pair("one.example.test")
+        await harness.sessions.start()
+        var calls = 0
+        let notifications = DesktopNotifications(
+            sessions: harness.sessions, poster: FakePoster(),
+            events: { session in
+                calls += 1
+                return await session.desktopEvents()
+            }, open: { _, _ in }, setNeedsYouCount: { _, _ in }, refresh: { _ in }, setChannelLive: { _, _ in })
+        notifications.start()
+        await waitUntil("followed") { calls == 1 }
+        await harness.sessions.session(instance.id)?.stop()
+        await waitUntil("followed again") { calls == 2 }
+        notifications.stop()
+    }
+
+    @Test func aClickBeforeTheInstallationsAreLoadedWaitsForThem() async throws {
+        let harness = PanelHarness()
+        let instance = try await harness.pair("one.example.test")
+        var opened: [String] = []
+        let notifications = DesktopNotifications(
+            sessions: harness.sessions, poster: FakePoster(), events: { _ in AsyncStream { _ in } },
+            open: { path, _ in opened.append(path) }, setNeedsYouCount: { _, _ in }, refresh: { _ in },
+            setChannelLive: { _, _ in })
+        notifications.handleClick(userInfo: [
+            NotificationContent.installationKey: instance.id.uuidString, NotificationContent.pathKey: "/threads/x",
+        ])
+        #expect(opened.isEmpty)
+        await harness.sessions.loadInstallations()
+        notifications.start()
+        await waitUntil("the click opens") { opened == ["/threads/x"] }
+        notifications.stop()
+    }
+
+    @Test func thePrefixCountsOnlyConnectedInstallationsAndARemovedOneClearsItsNotifications() async throws {
+        let harness = PanelHarness()
+        let first = try await harness.pair("one.example.test")
+        _ = try await harness.pair("two.example.test")
+        await harness.sessions.start()
+        let poster = FakePoster()
+        let (stream, feed) = AsyncStream<PersonChannelMessage>.makeStream()
+        let notifications = DesktopNotifications(
+            sessions: harness.sessions, poster: poster,
+            events: { _ in stream }, open: { _, _ in }, setNeedsYouCount: { _, _ in }, refresh: { _ in },
+            setChannelLive: { _, _ in })
+        notifications.start()
+        feed.yield(.notification(notification()))
+        await waitUntil("posted") { !poster.posted.isEmpty }
+        // Only one installation is connected, so there is no prefix.
+        #expect(poster.posted[0].title == "Plain team thread")
+        try await harness.sessions.remove(first.id)
+        await waitUntil("cleared") { poster.removed == [first.id] }
+        notifications.stop()
     }
 }
