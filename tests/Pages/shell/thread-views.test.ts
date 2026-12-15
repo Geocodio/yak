@@ -146,3 +146,12 @@ test('a second Enter while the view is saving sends it once', async ({ yak, page
     await expect(page.getByTestId('thread-view-name')).toHaveCount(0);
     expect(yak.sentTo('POST', '/threads/views')).toHaveLength(1);
 });
+
+test('every tab fits beside a picked filter at the narrowest sidebar', async ({ yak, page }) => {
+    await openWithViews(yak, page, [mineView]);
+    await page.getByTestId('thread-view-pick-' + mineView.id).click();
+
+    const group = await page.getByTestId('thread-filter').boundingBox();
+    const closed = await page.getByTestId('thread-filter-closed').boundingBox();
+    expect(closed!.x + closed!.width).toBeLessThanOrEqual(group!.x + group!.width);
+});

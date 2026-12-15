@@ -165,6 +165,19 @@ export function ThreadListPanel({
                             data-testid="thread-search-button"
                         />
                     </Tooltip>
+                    {hasNoThreadsAtAll ? null : (
+                        <ThreadFilterMenu
+                            facets={data?.facets ?? null}
+                            sources={sources}
+                            starters={starters}
+                            repos={repos}
+                            onSourcesChange={setSources}
+                            onStartersChange={setStarters}
+                            onReposChange={setRepos}
+                            viewerStarterKey={viewerStarterKey}
+                        className={cn(touch && "h-10")}
+                        />
+                    )}
                 </div>
                 {hasNoThreadsAtAll ? (
                     <p
@@ -177,13 +190,13 @@ export function ThreadListPanel({
                 ) : (
                     <>
                         <div
-                            className="flex min-w-0 items-center justify-between gap-1.5"
+                            className="flex min-w-0"
                             data-testid="thread-filter"
                         >
                             <div
                                 role="group"
                                 aria-label="Thread filter"
-                                className={cn("flex min-w-0 rounded-control bg-panel-2 p-0.5", touch && "flex-1")}
+                                className="flex min-w-0 flex-1 rounded-control bg-panel-2 p-0.5"
                             >
                                 {FILTERS.map((option) => (
                                     <button
@@ -193,8 +206,8 @@ export function ThreadListPanel({
                                         data-testid={`thread-filter-${option.value}`}
                                         onClick={() => pickTab(option.value)}
                                         className={cn(
-                                            "rounded-control px-2 py-0.5 text-[12px] text-muted",
-                                            touch && "h-9 flex-auto px-1.5",
+                                            "flex-auto whitespace-nowrap rounded-control px-1.5 py-0.5 text-[12px] text-muted",
+                                            touch && "h-9",
                                             filter === option.value &&
                                                 "bg-panel font-medium text-body shadow-card",
                                         )}
@@ -210,16 +223,6 @@ export function ThreadListPanel({
                                     </button>
                                 ))}
                             </div>
-                            <ThreadFilterMenu
-                                facets={data?.facets ?? null}
-                                sources={sources}
-                                starters={starters}
-                                repos={repos}
-                                onSourcesChange={setSources}
-                                onStartersChange={setStarters}
-                                onReposChange={setRepos}
-                                viewerStarterKey={viewerStarterKey}
-                            />
                         </div>
                         <ThreadViews
                             views={data?.views ?? []}
