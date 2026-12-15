@@ -588,8 +588,23 @@
     ],
     "answers": {
         "/threads/thread01/events": {
-            "events": [],
-            "latestSequence": 0,
+            "events": [
+                {
+                    "sequence": 1,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "5e9c5cbf04b6"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
+            "latestSequence": 1,
             "source": "database"
         },
         "/threads/thread01/environment": {
@@ -712,9 +727,17 @@
             "boardStates": null
         },
         "/threads/thread01/co-owner/candidates": {
-            "state": "loading",
-            "data": null,
-            "updatedAt": null,
+            "state": "ready",
+            "data": {
+                "candidates": [
+                    {
+                        "id": 3,
+                        "name": "Sam Lee"
+                    }
+                ],
+                "isComplete": true
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
             "error": null
         }
     },

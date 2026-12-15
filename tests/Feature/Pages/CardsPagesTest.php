@@ -10,6 +10,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
 use App\Enums\TurnState;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\BranchDeployment;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
@@ -77,6 +78,28 @@ function cardsRepository(string $slug = 'acme/app'): Repository
     return Repository::query()->where('slug', $slug)->first() ?? Repository::factory()->create(['slug' => $slug, 'github_full_name' => $slug, 'is_active' => true]);
 }
 
+/**
+ * Opens the page once so it queues its background reads, then runs them: the saved page is the one a person sees
+ * once the reads have landed.
+ *
+ * @param  list<string>  $alsoFetches
+ */
+function landBackgroundReads(Thread $thread, array $alsoFetches = []): void
+{
+    configureFakeGitHubApp();
+    Http::fake(gitHubTokenFake() + [
+        'api.github.com/user/*' => Http::response(['login' => test()->jane->github_login]),
+        'api.github.com/repos/*/collaborators/*/permission' => Http::response(['role_name' => 'write']),
+    ]);
+    test()->get(route('threads.show', $thread))->assertOk();
+
+    foreach ($alsoFetches as $address) {
+        test()->getJson($address)->assertOk();
+    }
+
+    runPushedJobs(RefreshRemoteReadJob::class);
+}
+
 /** A change held for a co-owner. Jane is asked, Priya asked her. */
 function heldForCoOwner(): array
 {
@@ -132,6 +155,7 @@ function rebuildingThread(bool $hasFailed = false): Thread
 
 it('saves a change that is held for a co-owner', function (): void {
     [$thread] = heldForCoOwner();
+    landBackgroundReads($thread);
 
     SavedPage::thread('thread/cards/co-owner', $thread);
 });
@@ -139,6 +163,7 @@ it('saves a change that is held for a co-owner', function (): void {
 it('saves the held change as the person who asked sees it', function (): void {
     [$thread] = heldForCoOwner();
     $this->actingAs($this->priya);
+    landBackgroundReads($thread);
 
     SavedPage::thread('thread/cards/co-owner-requester', $thread);
 });
@@ -148,6 +173,8 @@ it('saves an early warning that the requester answers', function (): void {
     [$thread] = savedCardsThread([], 'running', ['early_warning' => ['areas' => [['name' => 'API response pipeline', 'risk' => 'high']], 'state' => 'shown'], 'started_by_user_id' => test()->jane->id]);
     $sam = User::factory()->withGitHub(11, 'sam-lee')->create(['name' => 'Sam Lee']);
     Cache::put("co-owner:write-access:{$repository->id}:{$sam->github_id}", 'write', now()->addMinutes(10));
+
+    landBackgroundReads($thread, [route('threads.co-owner.candidates', $thread)]);
 
     SavedPage::thread('thread/cards/early-warning', $thread, [route('threads.co-owner.candidates', $thread)]);
 });

@@ -550,7 +550,7 @@
                 "isRequester": false,
                 "isLinked": true,
                 "login": "jane-cooper",
-                "access": "checking"
+                "access": "write"
             },
             "connectUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01",
             "requesterName": "Priya Shah",
@@ -647,9 +647,23 @@
                         "showKey": "0f7a45a40b4a"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 2,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "f5db18234cd4"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
-            "latestSequence": 1,
+            "latestSequence": 2,
             "source": "database"
         },
         "/threads/thread01/environment": {
