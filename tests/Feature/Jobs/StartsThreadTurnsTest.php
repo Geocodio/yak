@@ -82,9 +82,9 @@ it('prepares the tree and writes the turn, naming its kind', function () {
         ->and($this->thread->refresh()->append_system_prompt)->not->toBeEmpty();
 });
 
-it('leaves the GitHub token refresh to the sandbox wake', function () {
+it('refreshes the GitHub token only when the turn is written, not again after the sandbox wake', function () {
     $credentials = Mockery::mock(ThreadGitHubCredentials::class);
-    $credentials->shouldReceive('ensureFresh')->never();
+    $credentials->shouldReceive('ensureFresh')->once();
     app()->instance(ThreadGitHubCredentials::class, $credentials);
 
     $this->job->start($this->repository);

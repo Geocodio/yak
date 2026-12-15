@@ -88,7 +88,7 @@ test('start waits until the container answers an exec', function () {
 });
 
 test('start polls every 200 milliseconds and gives up after the timeout in seconds', function () {
-    Sleep::fake()->syncWithCarbon();
+    Sleep::fake(syncWithCarbon: true);
     config(['yak.sandbox.ready_timeout_seconds' => 2]);
     Process::fake([
         '*start*' => Process::result(),
