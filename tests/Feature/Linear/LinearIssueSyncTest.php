@@ -183,3 +183,26 @@ it('reads a webhook row from Linear before it checks it', function (): void {
 
     expect($row->refresh())->state_type->toBe('completed')->team_id->toBe('team-1')->check_state->toBe('asking');
 });
+
+it('holds a linked ticket it cannot read', function (): void {
+    $thread = Thread::factory()->create();
+    $row = ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_issue_id' => 'not-readable', 'origin' => 'linked', 'state_type' => null, 'state_name' => null]);
+
+    app(LinearIssueSync::class)->linked($row);
+
+    expect($row->refresh()->check_state)->toBe('asking');
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request['query'] ?? '', 'issueUpdate'));
+});
+
+it('posts no activity text when the thread is hidden by the visibility scope', function (): void {
+    $thread = Thread::factory()->private()->create();
+    $task = syncTaskOn($thread);
+    ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_issue_id' => 'issue-a', 'agent_session_id' => 'session-a']);
+    $this->actingAs(User::factory()->create());
+
+    expect(Thread::query()->find($thread->id))->toBeNull();
+
+    app(LinearIssueSync::class)->notify($task->fresh(), NotificationType::Progress, 'Secret progress.');
+
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request['query'] ?? '', 'agentActivityCreate'));
+});

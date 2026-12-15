@@ -37,7 +37,7 @@ class LinearIssueSync
 
     /**
      * Adds the thread link to a newly linked ticket, then runs the check. A ticket that passes gets an assignee
-     * when it has none; one that looks off is held and nothing moves.
+     * when it has none; one that looks off, or that Linear could not be read for, is held and nothing moves.
      */
     public function linked(ThreadLinearIssue $row): void
     {
@@ -51,7 +51,9 @@ class LinearIssueSync
 
             $this->refresh($row);
 
-            if ($this->check->looksOff($row, $thread)) {
+            $isUnreadable = $row->origin !== 'started_thread' && $row->state_type === null;
+
+            if ($isUnreadable || $this->check->looksOff($row, $thread)) {
                 $row->update(['check_state' => 'asking']);
 
                 return;
@@ -173,9 +175,14 @@ class LinearIssueSync
         }
     }
 
+    /**
+     * A thread that cannot be resolved counts as private.
+     */
     private function isPrivate(YakTask $task): bool
     {
-        return $task->thread?->isPrivate() === true;
+        $thread = $task->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($task->thread_id);
+
+        return $thread === null || $thread->isPrivate();
     }
 
     private function isHeld(ThreadLinearIssue $row): bool
