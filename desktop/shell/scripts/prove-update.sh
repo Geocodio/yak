@@ -24,8 +24,15 @@ hadOffered="untouched"
 cleanup() {
     [ -n "$serverPid" ] && kill "$serverPid" 2>/dev/null
     [ -n "$appPid" ] && kill "$appPid" 2>/dev/null
-    # The Yak Quick the app started runs from the temporary folder and outlives the app.
-    for quickPid in $(pgrep -f "$work/.*Yak Quick.app/Contents/MacOS/Yak Quick" 2>/dev/null); do kill "$quickPid" 2>/dev/null; done
+    # The updated app relaunches itself and starts its own Yak Quick, both from the temporary
+    # folder and both outliving the first app: stop everything that runs from there until
+    # nothing is left, so no late Yak Quick registers a login item after the default is reset.
+    for attempt in $(seq 1 20); do
+        leftover=$(pgrep -f "$work/" 2>/dev/null)
+        [ -z "$leftover" ] && break
+        for leftoverPid in $leftover; do kill "$leftoverPid" 2>/dev/null; done
+        sleep 1
+    done
     # Put the default back as it was.
     if [ "$hadOffered" = "" ]; then defaults delete "$YAK_QUICK_BUNDLE_ID" loginItemOffered 2>/dev/null; fi
     return 0
