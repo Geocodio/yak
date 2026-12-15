@@ -1,5 +1,3 @@
-import { toneOf } from '../components/threads/board/boardWords.ts';
-import type { BoardRowState } from '@/types/redesign';
 import type { ThreadRequestStatus } from '@/types/threads';
 
 export type DesktopTabStatus = 'none' | 'working' | 'needsYou' | 'failed';
@@ -17,16 +15,18 @@ export function desktopBridge(): YakDesktopBridge | null {
     return (globalThis as { yakDesktop?: YakDesktopBridge }).yakDesktop ?? null;
 }
 
+const STATUS_BY_KEY: Record<ThreadRequestStatus['key'], DesktopTabStatus> = {
+    working: 'working',
+    needs_you: 'needsYou',
+    waiting_for_co_owner: 'needsYou',
+    stopped: 'none',
+    done: 'none',
+    closed: 'none',
+};
+
 /** The tab's dot says what the thread list's dot says: accent needs you, red failed, blue working. */
 export function tabStatusForThread(thread: { status: Pick<ThreadRequestStatus, 'key'>; hasFailed: boolean }): DesktopTabStatus {
-    const key = thread.status.key;
-    if (key === 'needs_you' || key === 'waiting_for_co_owner') {
-        return 'needsYou';
-    }
-    if (thread.hasFailed) {
-        return 'failed';
-    }
-    const tone = toneOf(key as BoardRowState);
+    const status = STATUS_BY_KEY[thread.status.key];
 
-    return tone === 'accent' ? 'needsYou' : tone === 'fail' ? 'failed' : tone === 'info' ? 'working' : 'none';
+    return status === 'needsYou' ? status : thread.hasFailed ? 'failed' : status;
 }

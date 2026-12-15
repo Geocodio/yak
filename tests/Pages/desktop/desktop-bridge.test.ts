@@ -32,13 +32,14 @@ test('the sidebar offers to restart once an update is ready, and restarts on cli
     await expect(page.getByTestId('restart-to-update')).toHaveCount(0);
 
     await page.evaluate(() => (window as unknown as { __announce: (version: string) => void }).__announce('0.2.0'));
+    await expect(page.getByTestId('restart-to-update')).toBeVisible();
+    await expect(page.getByTestId('restart-to-update')).toHaveText('Restart to update');
     await page.getByTestId('restart-to-update').click();
 
-    await expect(page.getByTestId('restart-to-update')).toHaveText('Restart to update');
     expect(await page.evaluate(() => (window as unknown as { __calls: string[] }).__calls)).toContain('restart');
 });
 
-test('without the bridge there is no dot call and no restart line', async ({ yak, page }) => {
+test('without the bridge there is no restart line', async ({ yak, page }) => {
     await yak.open('thread/working');
 
     await expect(page.getByTestId('sidebar')).toBeVisible();

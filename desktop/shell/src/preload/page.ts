@@ -7,7 +7,9 @@ if (location.origin === argument('yak-origin')) {
     contextBridge.exposeInMainWorld('yakDesktop', {
         version: argument('yak-version') ?? '',
         setTabStatus: (status: string): void => ipcRenderer.send('desktop:tab-status', status),
-        restartToUpdate: (): void => ipcRenderer.send('desktop:restart-to-update'),
+        restartToUpdate: (): void => {
+            if (navigator.userActivation.isActive) ipcRenderer.send('desktop:restart-to-update');
+        },
         onUpdateReady(callback: (version: string) => void): () => void {
             const listener = (_event: IpcRendererEvent, version: string): void => callback(version);
             ipcRenderer.on('desktop:update-ready', listener);

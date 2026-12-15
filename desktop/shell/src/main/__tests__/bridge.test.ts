@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptTabStatus, isTrustedSender, parseTabStatus, withTabStatuses, type BridgeSender } from '../bridge';
+import { acceptTabStatus, isBridgeSender, isTrustedSender, parseTabStatus, withTabStatuses, type BridgeSender } from '../bridge';
 
 const ORIGIN = 'https://yak.example.com';
 const sender = (overrides: Partial<BridgeSender> = {}): BridgeSender => ({
@@ -28,6 +28,14 @@ describe('the bridge', () => {
     it('aMessageFromASubframeOrFromNoTabIsIgnored', () => {
         expect(acceptTabStatus(sender({ isMainFrame: false }), 'working')).toBeNull();
         expect(acceptTabStatus(sender({ tab: null }), 'working')).toBeNull();
+    });
+
+    it('restartIsRefusedForAPreviewAForeignPageAndASubframe', () => {
+        expect(isBridgeSender(sender())).toBe(true);
+        expect(isBridgeSender(sender({ tab: { id: 4, isPreview: true, installationOrigin: ORIGIN } }))).toBe(false);
+        expect(isBridgeSender(sender({ url: 'https://evil.example/' }))).toBe(false);
+        expect(isBridgeSender(sender({ isMainFrame: false }))).toBe(false);
+        expect(isBridgeSender(sender({ tab: null }))).toBe(false);
     });
 
     it('anUnknownStatusIsIgnored', () => {

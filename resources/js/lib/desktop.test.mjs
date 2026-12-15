@@ -15,3 +15,4 @@ test('a finished or closed thread shows no dot', () => {
     assert.equal(status('closed'), 'none');
     assert.equal(status('stopped'), 'none');
 });
+test('a failed thread that waits for the person still needs them', () => assert.equal(status('needs_you', true), 'needsYou'));

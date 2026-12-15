@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { app, BaseWindow, ipcMain, session, shell as electronShell, WebContentsView } from 'electron';
-import { acceptTabStatus, isTrustedSender, withTabStatuses, type TabStatus } from './bridge';
+import { acceptTabStatus, isBridgeSender, isTrustedSender, withTabStatuses, type TabStatus } from './bridge';
 import { resolveAppUrl } from './config';
 import { goneInstallations, InstallationSet } from './installations/InstallationSet';
 import { decideWindowClose } from './windowClose';
@@ -666,15 +666,10 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         const record = found === undefined ? undefined : tabs.state.tabs.find((tab) => tab.id === found[0]);
         const installation = installationSet.get(record?.installationId ?? null);
         return {
-            isMainFrame: event.senderFrame !== null && event.senderFrame === event.sender.mainFrame,
+            isMainFrame: event.senderFrame?.parent === null,
             url: event.senderFrame?.url ?? '',
             tab: record === undefined || installation === null ? null : { id: record.id, isPreview: record.preview, installationOrigin: new URL(installation.url).origin },
         };
-    }
-
-    function isBridgeSender(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
-        const sender = senderOf(event);
-        return sender.tab !== null && !sender.tab.isPreview && sender.isMainFrame && isTrustedSender(sender.url, sender.tab.installationOrigin);
     }
 
     ipcMain.on('desktop:tab-status', (event, raw: unknown) => {
@@ -684,9 +679,9 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         else tabStatuses.set(accepted.tabId, accepted.status);
         pushState(tabs.state);
     });
-    ipcMain.handle('desktop:update-version', (event) => (isBridgeSender(event) ? updateReadyVersion : null));
+    ipcMain.handle('desktop:update-version', (event) => (isBridgeSender(senderOf(event)) ? updateReadyVersion : null));
     ipcMain.on('desktop:restart-to-update', (event) => {
-        if (isBridgeSender(event) && updateReadyVersion !== null) options.restartToUpdate();
+        if (isBridgeSender(senderOf(event)) && updateReadyVersion !== null) options.restartToUpdate();
     });
 
     function announceUpdateReady(version: string): void {

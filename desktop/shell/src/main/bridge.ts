@@ -20,11 +20,16 @@ export type BridgeSender = {
     tab: { id: number; isPreview: boolean; installationOrigin: string } | null;
 };
 
+/** Only the main frame of a non-preview tab, on the installation's own origin, may use the bridge. */
+export function isBridgeSender(sender: BridgeSender): boolean {
+    return sender.tab !== null && !sender.tab.isPreview && sender.isMainFrame && isTrustedSender(sender.url, sender.tab.installationOrigin);
+}
+
 /** The tab and status of a setTabStatus message, or null when the sender may not set one or the status is unknown. */
 export function acceptTabStatus(sender: BridgeSender, raw: unknown): { tabId: number; status: TabStatus } | null {
     const status = parseTabStatus(raw);
-    if (status === null || sender.tab === null || sender.tab.isPreview || !sender.isMainFrame) return null;
-    return isTrustedSender(sender.url, sender.tab.installationOrigin) ? { tabId: sender.tab.id, status } : null;
+    if (status === null || sender.tab === null || !isBridgeSender(sender)) return null;
+    return { tabId: sender.tab.id, status };
 }
 
 /** The strip's tabs, each with the dot its own page asked for. */
