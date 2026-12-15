@@ -1,3 +1,4 @@
+import { decideWindowVisibility, type InstallationsState } from '../windowClose';
 import { goneInstallations, type InstallationSet } from './InstallationSet';
 import { dropUnknownInstallations, type PersistedWindow } from '../persistence';
 import type { Installation, InstallationsAnswer } from '../quick/QuickLink';
@@ -24,7 +25,11 @@ export type InstallationsDependencies = {
     hasView(tabId: number): boolean;
     createView(tab: TabRecord, installation: Installation): void;
     clearInstallationData(installationId: string): Promise<void>;
-    setEmptyNoticeVisible(isVisible: boolean): void;
+    /** Brings the main window on screen; `steal` also takes the focus from the connect window or the browser. */
+    showWindow(options: { steal: boolean }): void;
+    hideWindow(): void;
+    /** Asks Yak Quick to show its connect window. */
+    openConnect(): void;
     /** The address `YAK_SHELL_URL` points development at, or `about:blank`. */
     appUrl(): string;
 };
@@ -32,6 +37,8 @@ export type InstallationsDependencies = {
 /** Yak Quick's list of installations: loading it, applying a change, and what each tab shows meanwhile. */
 export class InstallationsController {
     isListKnown = false;
+    state: InstallationsState = 'pending';
+    private lastCount: number | null = null;
     private loading: Promise<LoadStatus> | null = null;
     private loadGeneration = 0;
     private isRetryingQuick = false;
@@ -41,13 +48,35 @@ export class InstallationsController {
     /** Waits for Yak Quick and takes its list of installations once; a retry starts over. */
     load(): Promise<LoadStatus> {
         this.loading ??= (async (): Promise<LoadStatus> => {
-            if ((await this.dependencies.ensureQuickRunning()) === 'unavailable') return 'unavailable';
+            if ((await this.dependencies.ensureQuickRunning()) === 'unavailable') return this.markUnavailable();
             const answer = await this.dependencies.quick.installations();
-            if ('error' in answer) return 'unavailable';
+            if ('error' in answer) return this.markUnavailable();
+            this.state = 'ready';
             this.applyAnswer(answer);
             return 'ready';
         })();
         return this.loading;
+    }
+
+    /** The error notice is on a hidden window until now, so the window shows. */
+    private markUnavailable(): 'unavailable' {
+        this.state = 'unavailable';
+        this.dependencies.showWindow({ steal: false });
+        return 'unavailable';
+    }
+
+    /** The window shows with an installation, and stays hidden behind Yak Quick's connect window without one. */
+    private applyWindowVisibility(count: number): void {
+        const wasEmpty = this.lastCount === 0;
+        const isFirstOrChanged = this.lastCount === null || wasEmpty || count === 0;
+        this.lastCount = count;
+        const decision = decideWindowVisibility({ installationsState: this.state, count });
+        if (decision === 'hidden-connect') {
+            this.dependencies.hideWindow();
+            this.dependencies.openConnect();
+        } else if (decision === 'show' && isFirstOrChanged) {
+            this.dependencies.showWindow({ steal: wasEmpty });
+        }
     }
 
     /** Yak Quick said the list changed. */
@@ -88,6 +117,7 @@ export class InstallationsController {
             if (preferred !== null) installationSet.switchTo(preferred.id);
         }
         this.showScope();
+        this.applyWindowVisibility(knownIds.length);
     }
 
     /** The strip and the shortcuts follow the active installation; an installation without tabs gets its home page. */
@@ -95,7 +125,6 @@ export class InstallationsController {
         const { installationSet, tabs } = this.dependencies;
         const active = installationSet.active;
         tabs.setScope(active);
-        this.dependencies.setEmptyNoticeVisible(this.isListKnown && active === null);
         if (active === null) return;
         const visible = tabs.scoped;
         if (visible.length === 0) {

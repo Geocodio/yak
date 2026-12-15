@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { decideShowWindow, decideWindowClose, QuitGuard, restartToUpdate } from '../windowClose';
+import { decideShowWindow, decideWindowClose, decideWindowVisibility, QuitGuard, restartToUpdate } from '../windowClose';
 
 it('hides the window on macOS unless the app is quitting', () => {
     expect(decideWindowClose(false, 'darwin')).toBe('hide');
@@ -10,6 +10,13 @@ it('hides the window on macOS unless the app is quitting', () => {
 it('quitsInsteadOfShowingADestroyedWindow', () => {
     expect(decideShowWindow(false)).toBe('show');
     expect(decideShowWindow(true)).toBe('quit');
+});
+
+it('showsTheWindowOnlyWithAReason', () => {
+    expect(decideWindowVisibility({ installationsState: 'pending', count: 0 })).toBe('wait');
+    expect(decideWindowVisibility({ installationsState: 'unavailable', count: 0 })).toBe('show');
+    expect(decideWindowVisibility({ installationsState: 'ready', count: 0 })).toBe('hidden-connect');
+    expect(decideWindowVisibility({ installationsState: 'ready', count: 2 })).toBe('show');
 });
 
 describe('restart to update', () => {

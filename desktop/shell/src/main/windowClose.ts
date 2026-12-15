@@ -8,6 +8,18 @@ export function decideShowWindow(isDestroyed: boolean): 'show' | 'quit' {
     return isDestroyed ? 'quit' : 'show';
 }
 
+export type InstallationsState = 'pending' | 'ready' | 'unavailable';
+
+/**
+ * Whether the main window has a reason to be on screen: an installation to show, or an error the person must see.
+ * With no installation only Yak Quick's connect window shows; before the first answer nothing does.
+ */
+export function decideWindowVisibility(options: { installationsState: InstallationsState; count: number }): 'hidden-connect' | 'show' | 'wait' {
+    if (options.installationsState === 'pending') return 'wait';
+    if (options.installationsState === 'unavailable') return 'show';
+    return options.count > 0 ? 'show' : 'hidden-connect';
+}
+
 /** Remembers that the app is quitting, so closing the window then closes it for real. */
 export class QuitGuard {
     private isQuitting = false;

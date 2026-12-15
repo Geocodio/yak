@@ -4,7 +4,7 @@ import { acceptTabStatus, isBridgeSender, isTrustedSender, withTabStatuses, type
 import { resolveAppUrl } from './config';
 import { InstallationSet } from './installations/InstallationSet';
 import { InstallationsController } from './installations/InstallationsController';
-import { decideShowWindow, QuitGuard, restartToUpdate } from './windowClose';
+import { decideShowWindow, decideWindowVisibility, QuitGuard, restartToUpdate } from './windowClose';
 import { LoadWatcher } from './connection/LoadWatcher';
 import { decideCrash } from './connection/retrySchedule';
 import { handleNoticeAction, Notices } from './notices/Notices';
@@ -35,6 +35,8 @@ export type Shell = {
     restore(saved: PersistedWindow): void;
     /** A new tab on the active installation's home page. */
     newTab(): void;
+    /** Dock click or a second start: shows the window with an installation, opens Yak Quick's connect window without one. */
+    showOrConnect(): void;
     /** Opens a `yak-desktop://open` address; anything the policy refuses is dropped. */
     openDeepLink(url: string): Promise<void>;
     reloadActiveTab(): void;
@@ -90,6 +92,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         minHeight: 500,
         titleBarStyle: 'hiddenInset',
         title: 'Yak',
+        show: false,
     });
 
     const views = new Map<number, WebContentsView>();
@@ -166,7 +169,16 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         hasView: (tabId) => views.has(tabId),
         createView: (tab, installation) => createView(tab, installation),
         clearInstallationData,
-        setEmptyNoticeVisible: (isVisible) => emptyNotice.setVisible(isVisible),
+        showWindow: ({ steal }) => {
+            if (window.isDestroyed()) return;
+            window.show();
+            window.focus();
+            if (steal && process.platform === 'darwin') app.focus({ steal: true });
+        },
+        hideWindow: () => {
+            if (!window.isDestroyed()) window.hide();
+        },
+        openConnect: () => void quickLink.openConnect().catch(() => undefined),
         appUrl: resolveAppUrl,
     });
 
@@ -178,15 +190,6 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         await storage.clearCache().catch(() => undefined);
     }
 
-    const emptyNotice = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true } });
-    emptyNotice.setVisible(false);
-    emptyNotice.webContents.on('will-navigate', (event, url) => {
-        if (!url.startsWith('yak-notice:')) return;
-        event.preventDefault();
-        void quickLink.openConnect().catch(() => undefined);
-    });
-    void emptyNotice.webContents.loadFile(NOTICE_PAGE, { query: { notice: 'noInstallations', name: '' } });
-
     const tabStrip = new WebContentsView({
         webPreferences: {
             preload: path.join(__dirname, '../preload/tabstrip.js'),
@@ -196,7 +199,6 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     function layout(): void {
         const { width, height } = window.getContentBounds();
         tabStrip.setBounds({ x: 0, y: 0, width, height: TAB_STRIP_HEIGHT });
-        emptyNotice.setBounds({ x: 0, y: TAB_STRIP_HEIGHT, width, height: height - TAB_STRIP_HEIGHT });
         for (const view of [...views.values(), ...notices.views.values()]) {
             view.setBounds({ x: 0, y: TAB_STRIP_HEIGHT, width, height: height - TAB_STRIP_HEIGHT });
         }
@@ -398,7 +400,6 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         pushNavState();
     });
 
-    window.contentView.addChildView(emptyNotice);
     window.contentView.addChildView(tabStrip);
     if (process.env.ELECTRON_RENDERER_URL) {
         void tabStrip.webContents.loadURL(process.env.ELECTRON_RENDERER_URL);
@@ -531,10 +532,18 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         for (const tab of visible) void installations.startTab(tab);
     }
 
+    /** Dock click or a second start: the window shows once there is an installation; without one Yak Quick's connect window opens. */
+    function showOrConnect(): void {
+        const decision = decideWindowVisibility({ installationsState: installations.state, count: installationSet.all.length });
+        if (decision === 'show') window.show();
+        else if (decision === 'hidden-connect') void quickLink.openConnect().catch(() => undefined);
+    }
+
     return {
         window,
         tabs,
         restore,
+        showOrConnect,
         newTab,
         openDeepLink,
         reloadActiveTab() {

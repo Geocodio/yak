@@ -26,11 +26,11 @@ app.on('open-url', (event, url) => {
     }
 });
 
-/** Shows the main window; one that was destroyed (a close after Restart to update did not quit) ends the app. */
+/** Shows the main window, or Yak Quick's connect window with no installation; one that was destroyed (a close after Restart to update did not quit) ends the app. */
 function showMainWindow(): void {
     if (shell === null) return;
     if (decideShowWindow(shell.window.isDestroyed()) === 'quit') app.quit();
-    else shell.window.show();
+    else shell.showOrConnect();
 }
 
 function startQuick(): Promise<void> {

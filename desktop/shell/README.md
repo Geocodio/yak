@@ -73,6 +73,7 @@ Not run with a real sign-in: an `installations` answer to the shell with an actu
 Not yet run. These need your own account and Mac settings.
 
 - [ ] A tab signs in.
+- [ ] First start with no installation shows only the connect window; after sign-in the main window opens in front.
 - [ ] Yak Quick shows in System Settings, Login Items, after its first run, and stays off once it is switched off.
 - [ ] A deep link from a Yak Quick message opens a tab.
 - [ ] Two installations switch.

@@ -16,6 +16,7 @@ const installation: Installation = {
 
 describe('InstallationsController', () => {
     function setup(answers: (InstallationsAnswer | 'unavailable')[]) {
+        const calls: string[] = [];
         const installationSet = new InstallationSet();
         const tabs = new TabManager({ onTabAdded: () => undefined, onTabRemoved: () => undefined, onActiveChanged: () => undefined, onStateChanged: () => undefined });
         const persistence: { current: PersistedWindow } = { current: emptyPersistedWindow };
@@ -39,10 +40,12 @@ describe('InstallationsController', () => {
             hasView: () => false,
             createView: () => undefined,
             clearInstallationData: () => Promise.resolve(),
-            setEmptyNoticeVisible: () => undefined,
+            showWindow: (options) => calls.push(options.steal ? 'show-steal' : 'show'),
+            hideWindow: () => calls.push('hide'),
+            openConnect: () => calls.push('connect'),
             appUrl: () => 'about:blank',
         });
-        return { controller, ensureQuickRunning, quick, installationSet };
+        return { controller, ensureQuickRunning, quick, installationSet, calls };
     }
 
     it('anInstallationsChangeAfterAnUnavailableLoadStartsYakQuickAgain', async () => {
@@ -67,5 +70,60 @@ describe('InstallationsController', () => {
         expect(await controller.load()).toBe('ready');
         await controller.refresh();
         expect(installationSet.all).toEqual([]);
+    });
+
+    it('theWindowStaysHiddenWhileTheFirstAnswerIsPending', () => {
+        const { controller, calls } = setup([]);
+        expect(controller.state).toBe('pending');
+        expect(calls).toEqual([]);
+    });
+
+    it('anEmptyListHidesTheWindowAndOpensConnect', async () => {
+        const { controller, calls } = setup([{ installations: [], defaultInstallation: null }]);
+        await controller.load();
+        expect(calls).toEqual(['hide', 'connect']);
+    });
+
+    it('aFirstListWithAnInstallationShowsTheWindowWithoutStealingFocus', async () => {
+        const { controller, calls } = setup([{ installations: [installation], defaultInstallation: installation.id }]);
+        await controller.load();
+        expect(calls).toEqual(['show']);
+    });
+
+    it('signingInFromTheConnectWindowShowsAndFocusesTheWindow', async () => {
+        const { controller, calls } = setup([
+            { installations: [], defaultInstallation: null },
+            { installations: [installation], defaultInstallation: installation.id },
+        ]);
+        await controller.load();
+        await controller.refresh();
+        expect(calls).toEqual(['hide', 'connect', 'show-steal']);
+    });
+
+    it('aLaterChangeDoesNotShowAWindowThePersonClosed', async () => {
+        const second = { ...installation, id: 'installation-b' };
+        const { controller, calls } = setup([
+            { installations: [installation], defaultInstallation: installation.id },
+            { installations: [installation, second], defaultInstallation: installation.id },
+        ]);
+        await controller.load();
+        await controller.refresh();
+        expect(calls).toEqual(['show']);
+    });
+
+    it('removingTheLastInstallationHidesTheWindowAndOpensConnect', async () => {
+        const { controller, calls } = setup([
+            { installations: [installation], defaultInstallation: installation.id },
+            { installations: [], defaultInstallation: null },
+        ]);
+        await controller.load();
+        await controller.refresh();
+        expect(calls).toEqual(['show', 'hide', 'connect']);
+    });
+
+    it('anUnavailableYakQuickShowsTheWindowForTheErrorNotice', async () => {
+        const { controller, calls } = setup(['unavailable']);
+        expect(await controller.load()).toBe('unavailable');
+        expect(calls).toEqual(['show']);
     });
 });
