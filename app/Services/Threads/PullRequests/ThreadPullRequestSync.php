@@ -5,6 +5,7 @@ namespace App\Services\Threads\PullRequests;
 use App\Enums\RepositoryRole;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
+use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -106,7 +107,7 @@ class ThreadPullRequestSync
     }
 
     /**
-     * A reopened pull request goes back to open on its row and on every task that recorded its end.
+     * A reopened pull request goes back to open on its row and on every task and review that recorded its end.
      */
     public function recordReopened(string $pullRequestUrl): void
     {
@@ -118,6 +119,7 @@ class ThreadPullRequestSync
         }
 
         YakTask::query()->where('pr_url', $pullRequestUrl)->update(['pr_merged_at' => null, 'pr_closed_at' => null]);
+        PrReview::query()->where('pr_url', $pullRequestUrl)->update(['pr_merged_at' => null, 'pr_closed_at' => null]);
     }
 
     /**

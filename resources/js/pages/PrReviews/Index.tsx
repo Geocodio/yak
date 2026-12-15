@@ -7,6 +7,7 @@ import { AppLayout } from '@/layouts/AppLayout';
 import { useRowEntrance } from '@/lib/useRowEntrance';
 import { InProgressStrip } from '@/components/prReviews/InProgressStrip';
 import { StatTile } from '@/components/costs/StatTile';
+import { formatCount } from '@/lib/format';
 import { forPr } from '@/routes/pr-reviews';
 import { repos, prReviews as prReviewsIndex } from '@/routes';
 import embedPrReviews from '@/routes/app/embed/pr-reviews';
@@ -146,8 +147,8 @@ export default function Index({ comments, inProgress, stats, reviewerStats, filt
             <InProgressStrip rows={inProgress} />
 
             <div className="grid grid-cols-2 gap-3 px-4 sm:px-5 py-3 md:grid-cols-4">
-                <StatTile label="Reviews" value={String(stats.reviews)} sub="total" />
-                <StatTile label="Suggestions" value={String(stats.suggestions)} sub="total" />
+                <StatTile label="Reviews" value={formatCount(stats.reviews)} sub="total" />
+                <StatTile label="Suggestions" value={formatCount(stats.suggestions)} sub="total" />
                 <StatTile label="👍 rate" value={`${stats.thumbsUpRate}%`} sub="of reacted comments" />
                 <StatTile label="Most 👎 category" value={stats.mostDownvotedCategory ?? '—'} sub="by downvotes" />
             </div>
@@ -293,13 +294,13 @@ export default function Index({ comments, inProgress, stats, reviewerStats, filt
                                     <StackedTr key={r.login}>
                                         <StackedTd label="Reviewer">{r.login}</StackedTd>
                                         <StackedTd label="Reactions" className="tnum">
-                                            {r.total}
+                                            {formatCount(r.total)}
                                         </StackedTd>
                                         <StackedTd label="👍" className="tnum">
-                                            {r.up}
+                                            {formatCount(r.up)}
                                         </StackedTd>
                                         <StackedTd label="👎" className="tnum">
-                                            {r.down}
+                                            {formatCount(r.down)}
                                         </StackedTd>
                                     </StackedTr>
                                 ))

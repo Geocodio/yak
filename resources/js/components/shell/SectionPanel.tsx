@@ -4,6 +4,7 @@ import { IconButton, cn } from '@geocodio/console-ui';
 import { ADMIN_ONLY_URLS, SECTION_COPY, isAutomationsUrl } from '@/components/shell/sections';
 import type { RailSection } from '@/components/shell/sections';
 import { isActive } from '@/components/Sidebar';
+import { formatCount } from '@/lib/format';
 import { deployments, observations, prReviews, repos } from '@/routes';
 import type { SharedProps } from '@/types/shared';
 
@@ -17,10 +18,10 @@ function operationsTrailing(panel: SharedProps['operationsPanel']): Record<strin
     const entry = (count: number, text: string, className: string): Trailing | undefined => (count > 0 ? { text, className } : undefined);
 
     return {
-        [repos.url()]: entry(panel.counts.repositories, String(panel.counts.repositories), 'text-muted'),
-        [deployments.url()]: entry(panel.deploymentsRunning, `${panel.deploymentsRunning} running`, 'text-ok') ?? entry(panel.counts.deployments, String(panel.counts.deployments), 'text-muted'),
-        [prReviews.url()]: entry(panel.prReviewsOpen, `${panel.prReviewsOpen} open`, 'text-muted') ?? entry(panel.counts.prReviews, String(panel.counts.prReviews), 'text-muted'),
-        [observations.url()]: entry(panel.observationsNew, `${panel.observationsNew} new`, 'text-warn') ?? entry(panel.counts.observations, String(panel.counts.observations), 'text-muted'),
+        [repos.url()]: entry(panel.counts.repositories, formatCount(panel.counts.repositories), 'text-muted'),
+        [deployments.url()]: entry(panel.deploymentsRunning, `${formatCount(panel.deploymentsRunning)} running`, 'text-ok') ?? entry(panel.counts.deployments, formatCount(panel.counts.deployments), 'text-muted'),
+        [prReviews.url()]: entry(panel.prReviewsOpen, `${formatCount(panel.prReviewsOpen)} open`, 'text-muted') ?? entry(panel.counts.prReviews, formatCount(panel.counts.prReviews), 'text-muted'),
+        [observations.url()]: entry(panel.observationsNew, `${formatCount(panel.observationsNew)} new`, 'text-warn') ?? entry(panel.counts.observations, formatCount(panel.counts.observations), 'text-muted'),
     };
 }
 
