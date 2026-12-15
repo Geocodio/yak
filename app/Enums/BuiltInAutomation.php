@@ -32,7 +32,7 @@ enum BuiltInAutomation: string
         return match ($this) {
             self::CiFailures => 'When the default branch fails, or several branches fail for one cause',
             self::FlakyTests => 'Every 2 hours, from the CI logs',
-            self::SentryIssues => 'When a Sentry alert reports an error',
+            self::SentryIssues => 'When a Sentry issue in a linked project passes the threshold',
             self::PreviewRepairs => 'When a preview does not start',
         };
     }
@@ -42,7 +42,7 @@ enum BuiltInAutomation: string
         return match ($this) {
             self::CiFailures => 'Finds the cause of a failed CI job and opens a PR with the fix. A failure that only one branch has stays with the author of that branch.',
             self::FlakyTests => 'Finds tests that failed on the default branch in the last two days and opens a PR with the fix.',
-            self::SentryIssues => 'Finds the cause of a new error and opens a PR with the fix. It skips errors that code cannot fix, such as a short network problem.',
+            self::SentryIssues => 'Finds the cause of a Sentry issue and opens a PR with the fix: new issues as their alert fires, and existing ones within the daily limit. It skips errors that code cannot fix, such as a short network problem.',
             self::PreviewRepairs => 'Finds out why a preview failed. It opens a PR only when the shared preview setup of the repository is broken.',
         };
     }

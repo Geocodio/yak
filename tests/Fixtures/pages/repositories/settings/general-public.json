@@ -207,10 +207,29 @@
             "defaultResponsibleUserId": null,
             "ciSystem": "github_actions",
             "sentryProjects": [],
+            "sentryPolicy": {
+                "minimumLevel": null,
+                "eventCount": null,
+                "window": null,
+                "dailyLimit": null,
+                "includeBacklog": null
+            },
             "prReviewEnabled": false,
             "githubFullName": "acme/cli",
             "githubUrl": "https://github.com/acme/at-quia",
             "githubNameDiverged": false
+        },
+        "sentryDefaults": {
+            "minimumLevel": "error",
+            "eventCount": 5,
+            "window": "1d",
+            "dailyLimit": 5,
+            "includeBacklog": true
+        },
+        "sentryAlerts": [],
+        "sentryToday": {
+            "started": 0,
+            "waiting": null
         },
         "options": {
             "ciSystems": [
@@ -300,7 +319,7 @@
         }
     },
     "url": "/repos/acme/cli/edit",
-    "version": "1b44958fda5b5101e0d20745fd224249",
+    "version": "8cacf2aabcd952767bc4a61817bc8a68",
     "sharedProps": [
         "errors",
         "auth",

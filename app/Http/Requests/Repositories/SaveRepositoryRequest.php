@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Repositories;
 
+use App\Channels\Sentry\SentryPolicyRules;
 use App\Models\Repository;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -32,6 +33,8 @@ class SaveRepositoryRequest extends FormRequest
             'ci_system' => ['required', 'string', Rule::in(['github_actions', 'drone', 'none'])],
             'sentry_projects' => ['nullable', 'array'],
             'sentry_projects.*' => ['nullable', 'string', 'max:255', 'distinct', fn (string $attribute, mixed $value, \Closure $fail) => $this->failWhenLinkedElsewhere($value, $repositoryId, $fail)],
+            'sentry_policy' => ['nullable', 'array'],
+            ...SentryPolicyRules::fields(nullable: true, prefix: 'sentry_policy.'),
             'pr_review_enabled' => ['boolean'],
             'apply_to_open_prs' => ['boolean'],
             'deployments_enabled' => ['boolean'],

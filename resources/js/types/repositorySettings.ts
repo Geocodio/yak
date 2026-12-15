@@ -1,3 +1,4 @@
+import type { SentryPolicyValues } from '@/types/automations';
 import type { RepositoryDetail } from '@/types/repositories';
 export type ApprovalHeaderMode = 'off' | 'shadow' | 'enforce';
 
@@ -23,8 +24,16 @@ export type RepositorySettingsHeader = {
 export type GeneralRepository = Pick<
     RepositoryDetail,
     | 'slug' | 'name' | 'description' | 'agentInstructions' | 'gitUrl' | 'path' | 'defaultBranch' | 'publicSiteUrl' | 'isActive' | 'isDefault'
-    | 'defaultResponsibleUserId' | 'ciSystem' | 'sentryProjects' | 'prReviewEnabled' | 'githubFullName' | 'githubUrl' | 'githubNameDiverged'
+    | 'defaultResponsibleUserId' | 'ciSystem' | 'sentryProjects' | 'sentryPolicy' | 'prReviewEnabled' | 'githubFullName' | 'githubUrl' | 'githubNameDiverged'
 >;
+
+/** The Sentry props of the general section, next to `repository.sentryPolicy`. */
+export type GeneralSentryProps = {
+    sentryDefaults: SentryPolicyValues;
+    sentryAlerts: { projectSlug: string; status: 'pending' | 'active' | 'failed' | 'disabled'; error: string | null }[];
+    /** `waiting` is null: Yak does not ask Sentry while it builds the page. */
+    sentryToday: { started: number; waiting: number | null };
+};
 
 export type ReviewRepository = Pick<RepositoryDetail, 'slug' | 'defaultBranch' | 'prReviewEnabled' | 'pathExcludes'>;
 

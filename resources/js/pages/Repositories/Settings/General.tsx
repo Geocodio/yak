@@ -7,6 +7,7 @@ import { ConfigSourceBadge, LockedField, ProposeChangeLink } from '@/components/
 import { InfoTip } from '@/components/repositories/settings/InfoTip';
 import { RepositoryStatusCard } from '@/components/repositories/settings/RepositoryStatusCard';
 import { InstantSelectRow, InstantSentryProjectsRow, InstantToggle } from '@/components/repositories/settings/InstantToggle';
+import { SentryPolicyRows } from '@/components/repositories/settings/SentryPolicyRows';
 import { SectionSaveBar } from '@/components/repositories/settings/SectionSaveBar';
 import { FieldSkeleton, FieldStack, SectionIntro, SettingRow, SettingsCard } from '@/components/repositories/settings/SettingsCard';
 import { SetupChecklist } from '@/components/repositories/settings/SetupChecklist';
@@ -18,7 +19,7 @@ import { PublicRepoLimits, type PublicLimits } from '@/threads/panels/environmen
 import repos from '@/routes/repos';
 import type { PageProps } from '@/types/shared';
 import type { RepositoryDocsLinks, RepositoryOptions, SandboxData, YakConfig } from '@/types/repositories';
-import type { GeneralRepository, RepositorySettingsHeader } from '@/types/repositorySettings';
+import type { GeneralRepository, GeneralSentryProps, RepositorySettingsHeader } from '@/types/repositorySettings';
 
 type Props = PageProps<{
     header: RepositorySettingsHeader;
@@ -31,7 +32,7 @@ type Props = PageProps<{
     publicLimits: PublicLimits | null;
     concernsPullRequest?: { number: number; url: string } | null;
     yakConfig?: YakConfig;
-}>;
+} & GeneralSentryProps>;
 
 /** Fields on the General page that can hold a setting: name, branch, Git URL, public site URL, Sentry, description, instructions, default repository, responsible and CI. */
 const SETTING_COUNT = 10;
@@ -61,7 +62,7 @@ function PublicRepoLimitsCard({ limits, isUnknown }: { limits: PublicLimits; isU
     );
 }
 
-export default function General({ header, repository, options, sandbox, docsLinks, shadowDays, publicLimits, concernsPullRequest: loadedConcernsPullRequest, yakConfig: loadedYakConfig }: Props) {
+export default function General({ header, repository, options, sandbox, docsLinks, shadowDays, publicLimits, concernsPullRequest: loadedConcernsPullRequest, yakConfig: loadedYakConfig, sentryDefaults, sentryAlerts, sentryToday }: Props) {
     const yakConfig = useRetained(`yak-config:${header.slug}`, loadedYakConfig);
     const concernsPullRequest = useRetained(`concerns-pull-request:${header.slug}`, loadedConcernsPullRequest);
     const fileValues = yakConfig?.values;
@@ -263,7 +264,10 @@ export default function General({ header, repository, options, sandbox, docsLink
                     />
                 )}
                 {isSentryListed && (
-                    <InstantSentryProjectsRow slug={repository.slug} projects={repository.sentryProjects} options={options.sentryProjects} />
+                    <InstantSentryProjectsRow slug={repository.slug} projects={repository.sentryProjects} options={options.sentryProjects} alerts={sentryAlerts} />
+                )}
+                {repository.sentryProjects.length > 0 && (
+                    <SentryPolicyRows slug={repository.slug} policy={repository.sentryPolicy} defaults={sentryDefaults} startedToday={sentryToday.started} />
                 )}
             </SettingsCard>
 

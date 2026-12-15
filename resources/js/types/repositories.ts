@@ -1,3 +1,4 @@
+import type { SentryPolicyValues } from '@/types/automations';
 import type { ModelFamily, PickerAccount } from '@/types/claudeAccounts';
 
 export type RepositorySummary = {
@@ -33,6 +34,8 @@ export type RepositoryDetail = {
     defaultResponsibleUserId: number | null;
     ciSystem: string;
     sentryProjects: string[];
+    /** The repository's own Sentry policy: a field is null when it follows the default. */
+    sentryPolicy: { [K in keyof SentryPolicyValues]: SentryPolicyValues[K] | null };
     prReviewEnabled: boolean;
     deploymentsEnabled: boolean;
     previewRepairEnabled: boolean;

@@ -797,3 +797,21 @@ it('answers an alert but opens no task while the job is turned off', function ()
         ->and(ObservationKind::of(Observation::where('kind', 'sentry.turned_off')->where('subject', '99001')->sole())->label)->toBe('Turned off');
     Queue::assertNothingPushed();
 });
+
+it('skips an alert over the daily limit, records why and answers 200', function () {
+    $secret = enableSentryChannel();
+    Queue::fake();
+    $repository = Repository::factory()->withSentry()->create(['slug' => 'my-app', 'sentry_projects' => ['my-sentry-project'], 'sentry_policy' => ['dailyLimit' => 1]]);
+    YakTask::factory()->create(['source' => 'sentry', 'repo' => 'my-app', 'external_id' => 'earlier']);
+    $body = sentryAlertPayload(['issueId' => '99002', 'projectSlug' => 'my-sentry-project']);
+
+    $this->call('POST', '/webhooks/sentry', content: $body, server: ['HTTP_Sentry-Hook-Signature' => signSentryPayload($body, $secret), 'CONTENT_TYPE' => 'application/json'])
+        ->assertOk()->assertJson(['skipped' => 'daily limit']);
+
+    expect(YakTask::where('external_id', '99002')->exists())->toBeFalse()
+        ->and(Observation::where('kind', 'sentry.over_daily_limit')->where('subject', '99002')->sole()->summary)->toContain('next day');
+
+    $this->travelTo(now()->addDay());
+    $this->call('POST', '/webhooks/sentry', content: $body, server: ['HTTP_Sentry-Hook-Signature' => signSentryPayload($body, $secret), 'CONTENT_TYPE' => 'application/json'])
+        ->assertCreated();
+});
