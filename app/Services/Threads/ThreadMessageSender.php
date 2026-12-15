@@ -298,12 +298,9 @@ class ThreadMessageSender
                 $input->effort,
                 noteSet: $input->noteSet,
                 answeredQuestions: $input->answeredQuestions,
+                // A message sent while the turn is still being prepared is stored with that turn and joins it once it starts.
+                joinsTaskRunId: ! $waitsForOwnTurn && $input->noteSet === null && in_array($activeTurn->getAttribute('turn_state'), ThreadTurns::WAITING_STATES, true) ? $activeTurn->id : null,
             );
-
-            // A message sent while the turn is still being prepared joins that turn once it starts.
-            if (! $waitsForOwnTurn && $input->noteSet === null && $message->mode === SteeringMode::Queue && in_array($activeTurn->getAttribute('turn_state'), ThreadTurns::WAITING_STATES, true)) {
-                $this->turns->joinWhenStarted($activeTurn, $message);
-            }
 
             // The recording gives way to a person: it stops, and the request starts its own turn.
             if ($isRecording) {

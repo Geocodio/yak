@@ -3,6 +3,7 @@ import { router, usePage } from '@inertiajs/react';
 import { Check, CircleAlert, Loader2, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { isStillWorking } from '@/components/async/asyncState';
+import { useEmbed } from '@/embed/useEmbed';
 import { csrfToken } from '@/lib/csrfToken';
 import { discard, retry } from '@/routes/threads/messages';
 import type { ActionRun } from '@/types/async';
@@ -23,6 +24,8 @@ export function SendProgress({ threadId, onEdit }: { threadId: string; onEdit?: 
     const run = usePage<{ sendRun?: ActionRun | null }>().props.sendRun ?? null;
     const [now, setNow] = useState(() => Date.now());
     const [isBusy, setIsBusy] = useState(false);
+    // The app shell has no composer to hand the text back to, so it offers Retry only.
+    const isEmbedded = useEmbed() !== null;
     const isPending = run?.status === 'pending';
 
     useEffect(() => {
@@ -62,9 +65,11 @@ export function SendProgress({ threadId, onEdit }: { threadId: string; onEdit?: 
                         <Button variant="secondary" icon={<RefreshCw size={13} />} pending={isBusy} onClick={() => void settle(retry.url(threadId))}>
                             Retry
                         </Button>
-                        <Button variant="secondary" disabled={isBusy} onClick={() => void settle(discard.url(threadId), (body) => onEdit?.(body.text ?? ''))}>
-                            Edit
-                        </Button>
+                        {!isEmbedded && (
+                            <Button variant="secondary" disabled={isBusy} onClick={() => void settle(discard.url(threadId), (body) => onEdit?.(body.text ?? ''))}>
+                                Edit
+                            </Button>
+                        )}
                     </div>
                 </div>
             </div>

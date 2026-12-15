@@ -31,7 +31,9 @@ class PrepareThreadTurnJob implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 900;
+    public const TIMEOUT_SECONDS = 900;
+
+    public int $timeout = self::TIMEOUT_SECONDS;
 
     public function __construct(public readonly int $taskRunId, public readonly int $actionRunId)
     {

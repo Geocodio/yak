@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Jobs\Threads\PrepareThreadTurnJob;
 use App\Services\Remote\RemoteAudience;
 use Database\Factories\ActionRunFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -36,6 +37,9 @@ class ActionRun extends Model
 
     public const STALE_AFTER_SECONDS = 120;
 
+    /** A job that waits on a slow sandbox is silent for as long as its own timeout, so its kind is stale only after that. */
+    public const STALE_AFTER_SECONDS_BY_KIND = [PrepareThreadTurnJob::KIND => PrepareThreadTurnJob::TIMEOUT_SECONDS];
+
     protected $guarded = [];
 
     /**
@@ -63,12 +67,12 @@ class ActionRun extends Model
     }
 
     /**
-     * A pending run nobody has heard from for two minutes is treated as failed.
+     * A pending run nobody has heard from for two minutes (its job's timeout, for a kind with a longer one) is treated as failed.
      */
     public function isStale(): bool
     {
         return $this->status === 'pending'
-            && ($this->heartbeat_at ?? $this->created_at)->lt(now()->subSeconds(self::STALE_AFTER_SECONDS));
+            && ($this->heartbeat_at ?? $this->created_at)->lt(now()->subSeconds(self::STALE_AFTER_SECONDS_BY_KIND[$this->kind] ?? self::STALE_AFTER_SECONDS));
     }
 
     public function heartbeat(?string $message = null): void

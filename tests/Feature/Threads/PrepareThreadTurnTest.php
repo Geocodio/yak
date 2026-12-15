@@ -1,14 +1,18 @@
 <?php
 
 use App\Enums\RunnerState;
+use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
+use App\Http\Resources\ActionRunData;
 use App\Jobs\Threads\PrepareThreadTurnJob;
 use App\Models\ActionRun;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -118,4 +122,44 @@ it('retries a failed preparation with a new run and takes the message back on Ed
 
     expect(TaskRun::query()->sole()->turn_state)->toBe(TurnState::Interrupted);
     $this->actingAs($user)->postJson(route('threads.messages.retry', $thread))->assertStatus(422);
+});
+
+it('keeps a send run pending while its job waits on a slow sandbox, and fails it once the job timeout passes', function () {
+    Queue::fake();
+    fakeTurnCollaborators();
+    [$thread] = threadWithTask();
+    sendMessageAs(User::factory()->create(), $thread, 'Cover the retry path', '11111111-6d5c-4d7e-9b7a-2f5d1c6a9e11')->assertOk();
+    $actionRun = ActionRun::query()->sole();
+
+    $this->travel(5)->minutes();
+
+    expect(ActionRunData::for($actionRun->refresh())['status'])->toBe('pending');
+
+    $this->travel(11)->minutes();
+
+    expect(ActionRunData::for($actionRun->refresh())['status'])->toBe('failed');
+});
+
+it('delivers a message sent while the turn was prepared even when the cache is lost in between', function () {
+    Queue::fake();
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner')->andReturnUsing(fn (Thread $started) => $started->forceFill(['runner_state' => RunnerState::Idle]));
+    $fakes['commands']->shouldReceive('turn', 'setModel');
+    [$thread] = threadWithTask();
+    $user = User::factory()->create();
+    sendMessageAs($user, $thread, 'Cover the retry path', '22222222-6d5c-4d7e-9b7a-2f5d1c6a9e11')->assertOk();
+    sendMessageAs($user, $thread, 'And add a test for it', '33333333-6d5c-4d7e-9b7a-2f5d1c6a9e11')->assertOk();
+
+    Cache::flush();
+
+    $fakes['commands']->shouldReceive('steer')->once()->with(Mockery::any(), Mockery::type('string'), Mockery::on(fn (string $text): bool => str_contains($text, 'And add a test for it')));
+    Queue::pushed(PrepareThreadTurnJob::class)->sole()->handle(app(ThreadTurns::class));
+
+    expect(PendingSteeringMessage::query()->sole())->mode->value->toBe('steer')
+        ->and(ThreadTurnMessage::query()->where('kind', TurnMessageKind::Steer)->count())->toBe(1);
+
+    // A second pass, as the sweep makes, delivers nothing twice.
+    app(ThreadTurns::class)->prepare(TaskRun::query()->sole());
+
+    expect(ThreadTurnMessage::query()->where('kind', TurnMessageKind::Steer)->count())->toBe(1);
 });

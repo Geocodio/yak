@@ -68,9 +68,6 @@ class ThreadTurns
 
     private const ADVANCE_LOCK_SECONDS = 960;
 
-    /** The turns whose messages arrived while the turn was still being prepared, so they join it once it starts. */
-    private const JOINING_TTL_SECONDS = 3600;
-
     /** @var (Closure(string): void)|null Told which step a turn that is being prepared has reached. */
     private ?Closure $progress = null;
 
@@ -679,6 +676,7 @@ class ThreadTurns
      * person outside Yak (name only) or a linked Yak user under a channel source.
      * `$startsAs` names how a waiting request starts when it is not a thread turn.
      * `$noteSet` is the frozen card of a note set; such a message never steers and its text is not edited.
+     * `$joinsTaskRunId` names a turn that is still being prepared: the stored message goes into it once it runs.
      *
      * Delivery is at least once: when the command reached the runner but its
      * answer was lost, or the bookkeeping after it failed, the message is queued
@@ -687,7 +685,7 @@ class ThreadTurns
      * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}>}|null  $noteSet
      * @param  array<string, mixed>|null  $answeredQuestions  the questions the text answers, which the thread shows as a card
      */
-    public function steer(Thread $thread, string $text, ?User $sender, ?string $model, ?Closure $storeAttachments = null, string $source = 'system', ?string $sendKey = null, bool $isQueueOnly = false, ?string $effort = null, ?TurnSpeaker $author = null, ?string $startsAs = null, ?array $noteSet = null, ?array $answeredQuestions = null): PendingSteeringMessage
+    public function steer(Thread $thread, string $text, ?User $sender, ?string $model, ?Closure $storeAttachments = null, string $source = 'system', ?string $sendKey = null, bool $isQueueOnly = false, ?string $effort = null, ?TurnSpeaker $author = null, ?string $startsAs = null, ?array $noteSet = null, ?array $answeredQuestions = null, ?int $joinsTaskRunId = null): PendingSteeringMessage
     {
         app(ThreadOwnership::class)->assertYakMayRunTurns($thread->fresh() ?? $thread);
 
@@ -707,6 +705,7 @@ class ThreadTurns
             'starts_as' => $startsAs,
             'note_set' => $noteSet,
             'answered_questions' => $answeredQuestions,
+            'joins_task_run_id' => $joinsTaskRunId,
         ]);
 
         if ($storeAttachments !== null) {
@@ -845,18 +844,6 @@ class ThreadTurns
     }
 
     /**
-     * Notes that a message waits to join the turn that is being prepared.
-     */
-    public function joinWhenStarted(TaskRun $run, PendingSteeringMessage $message): void
-    {
-        Cache::lock("thread-turns:joining-lock:{$run->id}", 5)->block(3, function () use ($run, $message): void {
-            $ids = Cache::get($this->joiningKey($run), []);
-            $ids[] = $message->id;
-            Cache::put($this->joiningKey($run), array_values(array_unique($ids)), self::JOINING_TTL_SECONDS);
-        });
-    }
-
-    /**
      * The messages that waited for this turn to start are steered into it. One that cannot be delivered stays queued
      * for the next prompt, as a message sent to a turn that was not running always did.
      */
@@ -866,14 +853,14 @@ class ThreadTurns
             return;
         }
 
-        $ids = Cache::pull($this->joiningKey($run), []);
-        $thread = $ids === [] ? null : Thread::query()->withoutGlobalScopes()->find($run->thread_id);
+        $messages = PendingSteeringMessage::query()->where('joins_task_run_id', $run->id)->where('mode', SteeringMode::Queue)->oldest('id')->get();
+        $thread = $messages->isEmpty() ? null : Thread::query()->withoutGlobalScopes()->find($run->thread_id);
 
         if ($thread === null) {
             return;
         }
 
-        foreach (PendingSteeringMessage::query()->whereIn('id', $ids)->where('mode', SteeringMode::Queue)->oldest('id')->get() as $message) {
+        foreach ($messages as $message) {
             try {
                 app(SteeringDelivery::class)->deliver($thread, $message);
             } catch (Throwable $exception) {
@@ -886,11 +873,6 @@ class ThreadTurns
     private static function isBlockedOnAccount(Thread $thread): bool
     {
         return in_array($thread->blocked_reason, [ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired, ThreadBlockReason::UsageLimit], true);
-    }
-
-    private function joiningKey(TaskRun $run): string
-    {
-        return "thread-turns:joining:{$run->id}";
     }
 
     private function reportStep(string $step): void
