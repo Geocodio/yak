@@ -531,7 +531,7 @@
             {
                 "runId": 1,
                 "taskId": 1,
-                "taskUrl": "/threads/awv25axa",
+                "taskUrl": "/threads/wj3s2pxg",
                 "externalId": "OSP-4242",
                 "repo": "acme/widgets",
                 "kind": "initial",
@@ -641,7 +641,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/awv25axa",
+                    "taskUrl": "/threads/wj3s2pxg",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -659,7 +659,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/awv25axa",
+                    "taskUrl": "/threads/wj3s2pxg",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -673,7 +673,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/awv25axa",
+                    "taskUrl": "/threads/wj3s2pxg",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -687,7 +687,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/awv25axa",
+                    "taskUrl": "/threads/wj3s2pxg",
                     "durationMs": null,
                     "value": null,
                     "properties": {

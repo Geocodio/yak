@@ -78,7 +78,7 @@ it('answers 202 with the run and makes no GitHub call in the request', function 
 
 it('approves a held change in the background and answers a repeat the same', function () {
     $first = $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertStatus(202);
-    ContractFixture::assertMatches('app', 'task-co-owner-approve', $first->json(), ['run.id', 'run.startedAt', 'run.finishedAt']);
+    ContractFixture::assertMatches('app', 'task-co-owner-approve', $first->json(), ['run.id', 'run.kind', 'run.startedAt', 'run.finishedAt']);
     $this->postJson(decisionPath($this->task, 'approve'), [], $this->headers)->assertStatus(202);
 
     expect($this->coOwnerRequest->fresh()->status)->toBe(CoOwnerRequestStatus::Approved)
@@ -89,7 +89,7 @@ it('approves a held change in the background and answers a repeat the same', fun
 
 it('requests changes, rejects and withdraws', function (string $decision, string $status, array $body, string $fixture) {
     $first = $this->postJson(decisionPath($this->task, $decision), $body, $this->headers)->assertStatus(202)->assertJsonPath('status', 'queued');
-    ContractFixture::assertMatches('app', $fixture, $first->json(), ['run.id', 'run.startedAt', 'run.finishedAt']);
+    ContractFixture::assertMatches('app', $fixture, $first->json(), ['run.id', 'run.kind', 'run.startedAt', 'run.finishedAt']);
     $this->postJson(decisionPath($this->task, $decision), $body, $this->headers)->assertStatus(202);
 
     expect($this->coOwnerRequest->fresh()->status->value)->toBe($status)

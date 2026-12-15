@@ -90,7 +90,9 @@ test('closing a thread destroys its sandbox and marks it closed', function () {
     $sandbox->shouldReceive('destroy')->once();
     app()->instance(ThreadSandbox::class, $sandbox);
 
-    $this->actingAs($user)->post(route('threads.close', $thread))->assertRedirect();
+    // The page learns which run is its own, so it reports a close that ended before the page loaded again.
+    $this->actingAs($user)->post(route('threads.close', $thread))->assertRedirect()
+        ->assertSessionHas('startedRunId', ActionRun::query()->where('subject_id', $thread->id)->value('id'));
 
     expect($thread->refresh()->status)->toBe(ThreadStatus::Closed)
         ->and($thread->close_reason)->toBe('manual');

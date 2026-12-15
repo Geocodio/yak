@@ -121,7 +121,7 @@ it('tags a co-owner and answers a repeat the same', function () {
     expect($this->task->fresh()->tagged_co_owner_user_id)->toBe($this->second->id)
         ->and($this->task->fresh()->early_warning['state'])->toBe('tagged')
         ->and(earlyWarningRun('early-warning.tag'))->status->toBe('done');
-    ContractFixture::assertMatches('app', 'task-co-owner-tag', $tag->json(), ['run.id', 'run.startedAt', 'run.finishedAt']);
+    ContractFixture::assertMatches('app', 'task-co-owner-tag', $tag->json(), ['run.id', 'run.kind', 'run.startedAt', 'run.finishedAt']);
 });
 
 it('declines and answers a repeat the same', function () {
@@ -130,7 +130,7 @@ it('declines and answers a repeat the same', function () {
 
     expect($this->task->fresh()->early_warning['state'])->toBe('declined')
         ->and(earlyWarningRun('early-warning.decline'))->status->toBe('done');
-    ContractFixture::assertMatches('app', 'task-co-owner-decline', $decline->json(), ['run.id', 'run.startedAt', 'run.finishedAt']);
+    ContractFixture::assertMatches('app', 'task-co-owner-decline', $decline->json(), ['run.id', 'run.kind', 'run.startedAt', 'run.finishedAt']);
 });
 
 it('fails the other answer after the first', function () {

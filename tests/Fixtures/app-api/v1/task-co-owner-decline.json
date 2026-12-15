@@ -2,7 +2,7 @@
     "run": {
         "finishedAt": "<volatile:null>",
         "id": "<volatile:int>",
-        "kind": "early-warning.decline:u1:t1",
+        "kind": "<volatile:string>",
         "message": null,
         "result": null,
         "startedAt": "<volatile:string>",

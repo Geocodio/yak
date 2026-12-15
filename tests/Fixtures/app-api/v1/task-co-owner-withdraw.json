@@ -2,7 +2,7 @@
     "run": {
         "finishedAt": "<volatile:null>",
         "id": "<volatile:int>",
-        "kind": "co-owner.withdraw:u1:t1",
+        "kind": "<volatile:string>",
         "message": null,
         "result": null,
         "startedAt": "<volatile:string>",

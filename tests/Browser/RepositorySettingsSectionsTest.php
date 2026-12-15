@@ -1,11 +1,13 @@
 <?php
 
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
 use App\Models\User;
 use Illuminate\Support\Facades\Bus;
 
 it('adds a repository, lands on General, and saves a change with the save bar', function () {
-    Bus::fake();
+    // The .yak/ files are a background read.
+    Bus::fake()->except(RefreshRemoteReadJob::class);
     fakeYakFiles([]);
     $this->actingAs(User::factory()->create());
 

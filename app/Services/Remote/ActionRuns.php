@@ -63,6 +63,11 @@ final class ActionRuns
             $dispatch($run);
         }
 
+        // The page that asked learns which run is its own, so it reports the outcome even when the job finished before the page loaded again.
+        if (request()->hasSession()) {
+            request()->session()->flash('startedRunId', $run->id);
+        }
+
         return $run;
     }
 

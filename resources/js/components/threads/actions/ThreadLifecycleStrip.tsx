@@ -1,3 +1,4 @@
+import { toast } from '@geocodio/console-ui';
 import { router, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
 import { JobFailure } from '@/components/async/JobFailure';
@@ -57,6 +58,7 @@ export function ThreadLifecycleStrip({ threadId }: { threadId: string }) {
     const deleteRun = useThreadRun(deleteRunKind(threadId));
 
     useRunOutcome(closeRun, (run) => {
+        toast.success('Thread closed.');
         refreshThreadList();
         goTo(run.result);
     });

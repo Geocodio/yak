@@ -37,7 +37,8 @@ final class RemoteRead
         if ($entry === null) {
             self::queueRefresh($key, $fetch, $audience);
 
-            return ['state' => 'loading', 'data' => null, 'updatedAt' => null, 'error' => null];
+            // A sync queue has already run the refresh; a worker has not, and the page waits for its broadcast.
+            return self::peek($key, $freshSeconds) ?? ['state' => 'loading', 'data' => null, 'updatedAt' => null, 'error' => null];
         }
 
         $fetchedAt = $entry['fetchedAt'] === null ? null : Carbon::parse($entry['fetchedAt']);

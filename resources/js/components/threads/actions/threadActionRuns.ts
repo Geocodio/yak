@@ -32,14 +32,19 @@ export function useThreadRun(kind: string): ActionRun | null {
     return useThreadRuns()[kind] ?? null;
 }
 
+/** Runs whose outcome was reported in this tab, so a page that mounts again never repeats a toast or a redirect. */
+const reported = new Set<number>();
+
 /**
- * Calls `onDone` once when a run this page saw pending finishes. A run that was already done when the page loaded
- * says nothing, so a reload never repeats a toast or a redirect.
+ * Calls `onEnd` once when a run of this page ends with `status`: one it saw pending, or the one it just started (the
+ * server flashes its id), which may already be over when the page loads again. A run that was already over when the
+ * page loaded says nothing, so a reload never repeats a toast or a redirect.
  */
-export function useRunOutcome(run: ActionRun | null, onDone: (run: ActionRun) => void): void {
+function useRunEnd(run: ActionRun | null, status: 'done' | 'failed', onEnd: (run: ActionRun) => void): void {
+    const startedRunId = usePage<{ flash?: { startedRunId?: number } }>().props.flash?.startedRunId;
     const seenPending = useRef<number | null>(null);
-    const handler = useRef(onDone);
-    handler.current = onDone;
+    const handler = useRef(onEnd);
+    handler.current = onEnd;
 
     useEffect(() => {
         if (run === null) {
@@ -48,29 +53,20 @@ export function useRunOutcome(run: ActionRun | null, onDone: (run: ActionRun) =>
 
         if (run.status === 'pending') {
             seenPending.current = run.id;
-        } else if (run.status === 'done' && seenPending.current === run.id) {
+        } else if (run.status === status && (seenPending.current === run.id || startedRunId === run.id) && !reported.has(run.id)) {
             seenPending.current = null;
+            reported.add(run.id);
             handler.current(run);
         }
-    }, [run]);
+    }, [run, status, startedRunId]);
 }
 
-/** Calls `onFailed` once for each run this page saw pending that then failed. A failure already on the page at load stays quiet here. */
+/** Calls `onDone` once when a run of this page finishes. */
+export function useRunOutcome(run: ActionRun | null, onDone: (run: ActionRun) => void): void {
+    useRunEnd(run, 'done', onDone);
+}
+
+/** Calls `onFailed` once when a run of this page fails. A failure already on the page at load stays quiet here. */
 export function useRunFailure(run: ActionRun | null, onFailed: (run: ActionRun) => void): void {
-    const seenPending = useRef<number | null>(null);
-    const handler = useRef(onFailed);
-    handler.current = onFailed;
-
-    useEffect(() => {
-        if (run === null) {
-            return;
-        }
-
-        if (run.status === 'pending') {
-            seenPending.current = run.id;
-        } else if (run.status === 'failed' && seenPending.current === run.id) {
-            seenPending.current = null;
-            handler.current(run);
-        }
-    }, [run]);
+    useRunEnd(run, 'failed', onFailed);
 }
