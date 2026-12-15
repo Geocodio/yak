@@ -29,7 +29,7 @@ class ThreadShareData
             'secretFiles' => $secrets['files'],
             'memoryFolder' => $secrets['memoryFolder'],
             'memoryFiles' => $secrets['memoryFiles'],
-            'hasApiResponses' => ThreadApiResponse::query()->whereIn('thread_id', $thread->idsWithSubThreads())->whereHas('request', fn ($query) => $query->where('is_kept', true))->exists(),
+            'hasApiResponses' => ThreadApiResponse::query()->notBaseBranch()->whereIn('thread_id', $thread->idsWithSubThreads())->whereHas('request', fn ($query) => $query->where('is_kept', true))->exists(),
         ];
     }
 }

@@ -91,7 +91,7 @@ class ThreadApiRequest extends Model
      */
     public function latestResponse(): HasOne
     {
-        return $this->hasOne(ThreadApiResponse::class)->latestOfMany();
+        return $this->hasOne(ThreadApiResponse::class)->ofMany(['id' => 'max'], fn ($query) => $query->notBaseBranch());
     }
 
     /**

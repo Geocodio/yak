@@ -88,6 +88,7 @@ class ApiRequestCards
     private function keptResponses(Thread $thread)
     {
         return ThreadApiResponse::query()
+            ->notBaseBranch()
             ->where('thread_id', $thread->id)
             ->where('sent_by', ApiRequestSender::Yak->value)
             ->whereIn('state', ['answered', 'failed', 'canceled'])

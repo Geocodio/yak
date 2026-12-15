@@ -139,7 +139,7 @@ final class ThreadNotesData
             return [];
         }
 
-        return ThreadApiResponse::query()->with(['request:id,public_id,app', 'thread' => fn ($query) => $query->withoutGlobalScopes()->select(['id', 'public_id'])])->whereIn('public_id', $responseIds)->get(['public_id', 'thread_id', 'thread_api_request_id'])
+        return ThreadApiResponse::query()->notBaseBranch()->with(['request:id,public_id,app', 'thread' => fn ($query) => $query->withoutGlobalScopes()->select(['id', 'public_id'])])->whereIn('public_id', $responseIds)->get(['public_id', 'thread_id', 'thread_api_request_id'])
             ->filter(fn (ThreadApiResponse $response): bool => $response->request !== null && $response->thread !== null)
             ->mapWithKeys(fn (ThreadApiResponse $response): array => [$response->public_id => ['requestId' => (string) $response->request?->public_id, 'threadId' => (string) $response->thread?->public_id, 'app' => (string) $response->request?->app]])->all();
     }

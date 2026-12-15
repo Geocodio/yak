@@ -5,14 +5,21 @@ namespace App\Services\Threads\Api;
 use App\DataTransferObjects\ApiRequestInput;
 use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
+use App\Enums\ApiRequestSender;
+use App\Enums\ApiResponseState;
 use App\Enums\ThreadOwnerSide;
 use App\Exceptions\ApiRequestRefused;
 use App\Jobs\Threads\ExpireApiRequestToolCallJob;
+use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadApiRequest;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\YakToolRouter;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * Serves the `send_api_request` tool and passes every other tool to the router it wraps. The row is made here and sent
@@ -41,7 +48,7 @@ class ApiRequestToolRouter implements YakToolRouter
         $name = is_string($input['name'] ?? null) ? mb_substr(trim($input['name']), 0, 200) : '';
         $expected = $input['expected_status'] ?? null;
         $shows = $input['shows'] ?? [];
-        $isKept = ($input['keep'] ?? true) !== false;
+        $isKept = ($input['keep'] ?? true) !== false || ($input['base_branch_port'] ?? null) !== null;
         $app = is_string($input['app'] ?? null) && $input['app'] !== '' ? $input['app'] : null;
 
         if ($name === '' || ! is_int($expected) || $expected < 100 || $expected > 599) {
@@ -74,9 +81,32 @@ class ApiRequestToolRouter implements YakToolRouter
                 'keyLabel' => $this->keyLabel($thread, $input['key'] ?? null, $app),
             ]);
 
-            $turnId = ThreadTurns::activeTurn($thread)?->id;
+            $activeTurn = ThreadTurns::activeTurn($thread);
+            $turnId = $activeTurn?->id;
+            $port = $input['base_branch_port'] ?? null;
+            $baseFingerprint = null;
 
-            app(ApiRequests::class)->sendForYak($thread, $request, $name, $expected, $turnId, $call->callId, $app, $isKept, array_values($shows));
+            if ($port !== null) {
+                if (! is_int($port) || $port < 1024 || $port > 65535) {
+                    throw new ApiRequestRefused('base_branch_port is a port between 1024 and 65535.');
+                }
+
+                if (! app(WalkthroughTurn::class)->isRecordingTurn($activeTurn)) {
+                    throw new ApiRequestRefused('Only the recording turn can send to the default branch.');
+                }
+
+                if ($request->method !== 'GET') {
+                    throw new ApiRequestRefused('The default branch only gets GET requests in a recording.');
+                }
+
+                if (! $this->hasAnsweredSend($thread, $name, $app)) {
+                    throw new ApiRequestRefused('Send this request to this branch first, then to the default branch.');
+                }
+
+                $baseFingerprint = 'base:' . $this->defaultBranchSha($thread);
+            }
+
+            app(ApiRequests::class)->sendForYak($thread, $request, $name, $expected, $turnId, $call->callId, $app, $isKept, array_values($shows), port: $port, fingerprintOverride: $baseFingerprint);
         } catch (ApiRequestRefused|InvalidArgumentException $exception) {
             return new YakToolResult(true, $exception->getMessage());
         }
@@ -84,6 +114,45 @@ class ApiRequestToolRouter implements YakToolRouter
         ExpireApiRequestToolCallJob::dispatch($thread->id, $call->callId)->delay(now()->addSeconds(ExpireApiRequestToolCallJob::DELAY_SECONDS))->afterCommit();
 
         return YakToolResult::pending();
+    }
+
+    /** A base send adds to a kept request of this branch that has an answer; it never makes a request. */
+    private function hasAnsweredSend(Thread $thread, string $name, ?string $app): bool
+    {
+        return ThreadApiRequest::query()
+            ->where(['thread_id' => $thread->id, 'app' => app(ApiRequests::class)->appNamed($thread, $app), 'created_by' => ApiRequestSender::Yak->value, 'name' => $name, 'is_kept' => true])
+            ->whereHas('responses', fn ($query) => $query->notBaseBranch()->where('state', ApiResponseState::Answered->value))
+            ->exists();
+    }
+
+    /**
+     * The commit of the default branch in the primary checkout, as the sandbox last fetched it. It is the fetched
+     * `origin/<default>` ref, so it may differ from what the app on the second port runs if the sandbox fetched in between.
+     *
+     * @throws ApiRequestRefused when it cannot be read: nothing is guessed
+     */
+    private function defaultBranchSha(Thread $thread): string
+    {
+        $branch = Repository::query()->where('slug', $thread->repo)->value('default_branch');
+        $directory = $thread->primaryRepository()->value('sandbox_path') ?? (string) config('yak.sandbox.workspace_path', '/workspace');
+
+        if (! is_string($branch) || $branch === '') {
+            throw new ApiRequestRefused('Yak could not find the default branch of this repository, so nothing was sent.');
+        }
+
+        try {
+            $result = app(SandboxManager::class)->exec($thread, ['git', '-C', $directory, 'rev-parse', '--verify', '--end-of-options', "origin/{$branch}^{commit}"], timeout: 15);
+        } catch (Throwable) {
+            throw new ApiRequestRefused('Yak could not read the default branch in the sandbox, so nothing was sent.');
+        }
+
+        $sha = trim($result->output());
+
+        if ($result->failed() || preg_match('/\A[0-9a-f]{40,64}\z/D', $sha) !== 1) {
+            throw new ApiRequestRefused('Yak could not read the commit of the default branch, so nothing was sent.');
+        }
+
+        return $sha;
     }
 
     /**

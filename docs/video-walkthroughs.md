@@ -4,14 +4,15 @@ When a change can be seen in a browser, changes what an API or CLI returns, or c
 
 ## What a walkthrough shows
 
-A walkthrough has 1 to 12 shots and runs at least 10 seconds. Each shot is one of four kinds:
+A walkthrough has 1 to 12 shots and runs at least 10 seconds. Each shot is one of five kinds:
 
 - **Page**: a browser shot of the real page.
-- **Terminal**: a command that really runs in the sandbox, for example `acme export --format csv orders.csv`. Its output is saved and replayed, and secrets are redacted. For an API change, Claude runs `curl -s -i` against the app running in the sandbox, so the response comes from the running code. For a CLI or API change it can also run the same read-only command against the default branch to show the old behaviour. If the old code cannot start, the video says the old behaviour is not shown.
+- **Request**: a request Yak sent and stored while it worked the change, shown with its status and body. For an API change it can show the old response from the default branch next to the new one. Yak sends the requests itself and keeps them; the narrator never types one, so what you see is what the running code answered. Only requests that read data are sent to the default branch, and a request that changes data shows its stored response.
+- **Terminal**: a command that really runs in the sandbox, for example `acme export --format csv orders.csv`. Its output is saved and replayed, and secrets are redacted. For a CLI change it can also run the same read-only command against the default branch to show the old behaviour. If the old code cannot start, the video says the old behaviour is not shown.
 - **Code**: up to 18 lines of a changed file, read from git and highlighted, for a point nothing running can show, such as a value no request reached.
 - **Diagram or chart**: a hand-drawn SVG, such as an order flow, revealed step by step and always next to the shot that proves it.
 
-Each shot proves one thing the change does, and its narration says only what is on screen. The people who watch include marketing, sales and support, so the narration is plain language and never reads out code, underscores or header names. Any goal of the request that no shot proves is named in the closing line, starting `Not shown:`. A change with nothing to confirm (a refactor, a dependency bump, tests or docs only) records nothing. Stored API request shots are planned for a later release.
+Each shot proves one thing the change does, and its narration says only what is on screen. The people who watch include marketing, sales and support, so the narration is plain language and never reads out code, underscores or header names. Any goal of the request that no shot proves is named in the closing line, starting `Not shown:`. A change with nothing to confirm (a refactor, a dependency bump, tests or docs only) records nothing.
 
 ## Theming
 

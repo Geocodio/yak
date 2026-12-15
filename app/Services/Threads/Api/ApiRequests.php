@@ -93,10 +93,12 @@ class ApiRequests
      * changed. A new kept request over `$keptPerTurn` in the turn is refused, counted under the thread's row lock.
      *
      * @param  list<string>  $shownPaths  The paths into the JSON answer that the card shows.
+     * @param  int|null  $port  Sends to this port on 127.0.0.1 (the default branch in a recording) in place of the app's.
+     * @param  string|null  $fingerprintOverride  Stored as the code fingerprint, and never replaced by the job.
      *
      * @throws ApiRequestRefused
      */
-    public function sendForYak(Thread $thread, ApiRequestInput $input, string $name, int $expectedStatus, ?int $taskRunId, string $clientKey, ?string $app = null, bool $isKept = true, array $shownPaths = [], int $keptPerTurn = self::KEPT_PER_TURN): ThreadApiResponse
+    public function sendForYak(Thread $thread, ApiRequestInput $input, string $name, int $expectedStatus, ?int $taskRunId, string $clientKey, ?string $app = null, bool $isKept = true, array $shownPaths = [], int $keptPerTurn = self::KEPT_PER_TURN, ?int $port = null, ?string $fingerprintOverride = null): ThreadApiResponse
     {
         $app = $this->appNamed($thread, $app);
 
@@ -105,6 +107,8 @@ class ApiRequests
             'task_run_id' => $taskRunId,
             'expected_status' => $expectedStatus,
             'shown_paths' => $shownPaths === [] ? null : $shownPaths,
+            'base_branch_port' => $port,
+            'code_fingerprint' => $fingerprintOverride,
         ], function () use ($thread, $name, $taskRunId, $app, $isKept, $keptPerTurn): ThreadApiRequest {
             $existing = $isKept ? ThreadApiRequest::query()
                 ->where(['thread_id' => $thread->id, 'app' => $app, 'created_by' => ApiRequestSender::Yak->value, 'name' => $name, 'is_kept' => true])
@@ -136,7 +140,7 @@ class ApiRequests
     {
         $isChanged = false;
 
-        foreach (ThreadApiResponse::query()->where('thread_id', $thread->id)->where('state', ApiResponseState::Waiting->value)->orderBy('id')->get() as $response) {
+        foreach (ThreadApiResponse::query()->whereNull('base_branch_port')->where('thread_id', $thread->id)->where('state', ApiResponseState::Waiting->value)->orderBy('id')->get() as $response) {
             if ($response->method !== 'GET' && $response->created_at->lt(now()->subSeconds(self::CHANGING_WAIT_SECONDS))) {
                 $isChanged = $this->conclude($response, ApiResponseState::Waiting, ApiResponseState::Failed, ['error' => 'The app is ready now. Send this request again if you still want it.']) || $isChanged;
 
@@ -164,7 +168,9 @@ class ApiRequests
     {
         $waiting = ThreadApiResponse::query()
             ->where('thread_id', $thread->id)
-            ->whereIn('state', [ApiResponseState::Waiting->value, ApiResponseState::Queued->value]);
+            ->where(fn ($query) => $query
+                ->where('state', ApiResponseState::Queued->value)
+                ->orWhere(fn ($waitingRows) => $waitingRows->where('state', ApiResponseState::Waiting->value)->whereNull('base_branch_port')));
         $yakTurns = (clone $waiting)->where('sent_by', ApiRequestSender::Yak->value)->pluck('task_run_id', 'id');
         $count = $waiting->update(['state' => ApiResponseState::Failed->value, 'error' => $sentence, 'finished_at' => now(), 'updated_at' => now()]);
 
@@ -445,7 +451,7 @@ class ApiRequests
             });
         }
 
-        $waiting = ThreadApiResponse::query()->where('state', ApiResponseState::Waiting->value)->distinct()->pluck('thread_id');
+        $waiting = ThreadApiResponse::query()->whereNull('base_branch_port')->where('state', ApiResponseState::Waiting->value)->distinct()->pluck('thread_id');
         $queued = ThreadApiResponse::query()->where('state', ApiResponseState::Queued->value)->distinct()->pluck('thread_id');
 
         foreach (Thread::withoutGlobalScopes()->whereIn('id', $waiting)->get() as $thread) {
@@ -548,7 +554,13 @@ class ApiRequests
 
         if ($isNew) {
             $this->publish($thread);
-            $this->advance($thread);
+
+            if ($response->base_branch_port === null) {
+                $this->advance($thread);
+            } elseif ($this->move($response, ApiResponseState::Waiting, ApiResponseState::Queued)) {
+                // The default branch runs on its own port: the preview of this branch is neither woken nor waited for.
+                $this->startNext($thread);
+            }
         }
 
         return $response->fresh() ?? $response;

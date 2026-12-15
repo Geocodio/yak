@@ -152,3 +152,12 @@ it('lists the kept API requests of a thread with their status, never a body', fu
 
     expect($read)->toContain('API requests:')->toContain('Lists orders | GET /v1/orders | 200, expected 422')->not->toContain('body text')->not->toContain('Explores');
 });
+
+it('shows the status of the newest response of this branch, never a default branch one', function () {
+    actAs($this->sam);
+    $request = ThreadApiRequest::factory()->byYak()->create(['thread_id' => $this->team->id, 'name' => 'Lists orders']);
+    ThreadApiResponse::factory()->create(['thread_api_request_id' => $request->id, 'path' => '/v1/orders', 'status' => 200, 'expected_status' => 200]);
+    ThreadApiResponse::factory()->create(['thread_api_request_id' => $request->id, 'path' => '/v1/orders', 'status' => 500, 'expected_status' => 200, 'code_fingerprint' => 'base:0123456789abcdef0123456789abcdef01234567']);
+
+    expect(lookup($this->current, 'read_thread', ['thread' => $this->team->public_id]))->toContain('Lists orders | GET /v1/orders | 200')->not->toContain('500');
+});

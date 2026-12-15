@@ -133,6 +133,13 @@ class SendApiRequestJob implements ShouldQueue
     /** The sandbox went to sleep between the queue and the claim: the row waits for it like a new one, or ends with a sentence. */
     private function waitForSandbox(ApiRequests $requests, Thread $thread, ThreadApiResponse $response): void
     {
+        if ($response->base_branch_port !== null) {
+            $this->failQuietly($requests, $response, 'The sandbox was not running, so the default branch could not be reached.');
+            $requests->publishQuietly($thread);
+
+            return;
+        }
+
         try {
             if ($requests->returnToWaiting($response)) {
                 $requests->advance($thread);
@@ -196,7 +203,7 @@ class SendApiRequestJob implements ShouldQueue
             return ['Yak could not read the stored test keys, so the request was not sent.', false];
         }
 
-        $fingerprint = app(CodeFingerprint::class)->take($thread);
+        $fingerprint = $response->base_branch_port === null ? app(CodeFingerprint::class)->take($thread) : null;
 
         if ($fingerprint !== null) {
             ThreadApiResponse::query()->whereKey($response->id)->update(['code_fingerprint' => $fingerprint]);
@@ -227,13 +234,13 @@ class SendApiRequestJob implements ShouldQueue
         $result = app(SandboxCurl::class)->send(
             $thread,
             $response->public_id,
-            $manifest->portFor($previewApp),
+            $response->base_branch_port ?? $manifest->portFor($previewApp),
             $input,
             $keyConfig,
             $key,
             $secrets,
             $seconds,
-            $this->hostFor($thread, $manifest, $previewApp->name, $previewApp->isDefault),
+            $response->base_branch_port === null ? $this->hostFor($thread, $manifest, $previewApp->name, $previewApp->isDefault) : null,
         );
 
         app(ThreadPreviewActivity::class)->record($thread);
