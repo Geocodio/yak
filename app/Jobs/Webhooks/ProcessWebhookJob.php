@@ -6,6 +6,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Runs the part of a webhook delivery that calls an outside service (a reply, a reaction, a comment, a re-run, a
@@ -17,7 +18,7 @@ class ProcessWebhookJob implements ShouldQueue
 {
     use Queueable;
 
-    /** Unlimited attempts, so a released overlap lock is not a failure; one exception fails the job. */
+    /** Unlimited attempts, so releases while waiting for the overlap lock never end the job; one exception fails it. */
     public int $tries = 0;
 
     public int $maxExceptions = 1;
@@ -48,9 +49,17 @@ class ProcessWebhookJob implements ShouldQueue
         return $this->lockKey === null ? [] : [(new WithoutOverlapping($this->lockKey))->releaseAfter(2)->expireAfter(60)];
     }
 
-    public function retryUntil(): \DateTimeInterface
+    /** A delivery that ends without running is reported, never lost quietly. */
+    public function failed(\Throwable $exception): void
     {
-        return now()->addMinutes(2);
+        Log::error('A webhook delivery was not processed', [
+            'handler' => $this->handler,
+            'method' => $this->method,
+            'event' => $this->telemetry['event'] ?? null,
+            'lock' => $this->lockKey,
+            'error' => $exception->getMessage(),
+        ]);
+        report($exception);
     }
 
     public function handle(): void

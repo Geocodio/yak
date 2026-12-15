@@ -2,6 +2,7 @@
 
 use App\Jobs\RunConfigCheckJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
+use App\Jobs\WithdrawApprovalsOnPushJob;
 use App\Models\Repository;
 use App\Providers\ChannelServiceProvider;
 use Illuminate\Support\Facades\Http;
@@ -15,7 +16,7 @@ beforeEach(function () {
         'app_bot_login' => 'yak-bot[bot]',
     ]);
     (new ChannelServiceProvider(app()))->boot();
-    Queue::fake()->except(ProcessWebhookJob::class);
+    Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
 });
 
 function postConfigCheckPullRequest(string $action, string $fullName = 'example-org/example-repo', string $headRepository = 'example-org/example-repo'): void

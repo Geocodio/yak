@@ -6,7 +6,6 @@ use App\Actions\EnqueuePrReview;
 use App\Actions\RecordPullRequestOutcome;
 use App\Actions\Repositories\RenameRepositorySlug;
 use App\Actions\StartSecondRound;
-use App\Actions\WithdrawApprovalOnPush;
 use App\Enums\DeploymentStatus;
 use App\Enums\TaskStatus;
 use App\Http\Concerns\RecordsWebhookTelemetry;
@@ -28,6 +27,7 @@ use App\Jobs\SyncThreadCiChecksJob;
 use App\Jobs\Threads\StartRepositoryTurnJob;
 use App\Jobs\TriageReviewJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
+use App\Jobs\WithdrawApprovalsOnPushJob;
 use App\Models\BranchDeployment;
 use App\Models\FollowUpPendingComment;
 use App\Models\PrReviewComment;
@@ -188,7 +188,7 @@ class WebhookController extends Controller
                     )->delay(now()->addMinutes(60));
                 }
 
-                $this->dispatchJob($request, 'withdrawApprovals', lockKey: $this->pullRequestLockKey($request));
+                WithdrawApprovalsOnPushJob::dispatch($repository->id, (array) $request->input('pull_request'));
             }
 
             return response()->json(['ok' => true, 'skipped' => 'synchronize does not trigger review']);
@@ -199,7 +199,7 @@ class WebhookController extends Controller
             $repository = $this->resolveRepositoryFromPayload($request);
 
             if ($repository !== null) {
-                $this->dispatchJob($request, 'withdrawApprovals', lockKey: $this->pullRequestLockKey($request));
+                WithdrawApprovalsOnPushJob::dispatch($repository->id, (array) $request->input('pull_request'));
             }
 
             return response()->json(['ok' => true, 'skipped' => 'edit did not change the base branch approval']);
@@ -293,20 +293,6 @@ class WebhookController extends Controller
         }
 
         return $this->handleReviewTrigger($request, $action);
-    }
-
-    /** Dismisses Yak's approval of a pull request that received a new commit and reviews it again. */
-    public function withdrawApprovals(Request $request): JsonResponse
-    {
-        $repository = $this->resolveRepositoryFromPayload($request);
-
-        if ($repository === null) {
-            return response()->json(['ok' => true, 'skipped' => 'repo not found']);
-        }
-
-        $withdrawn = app(WithdrawApprovalOnPush::class)->handle($repository, (array) $request->input('pull_request'));
-
-        return response()->json(['ok' => true, 'withdrawn' => $withdrawn]);
     }
 
     /** Reads the visibility of a repository from GitHub after a rename, transfer or privatization. */

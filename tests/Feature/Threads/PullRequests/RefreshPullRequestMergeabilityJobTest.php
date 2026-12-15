@@ -3,6 +3,7 @@
 use App\Channels\GitHub\AppService;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
+use App\Jobs\WithdrawApprovalsOnPushJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -72,7 +73,7 @@ it('releases while github is still computing', function () {
 });
 
 it('dispatches on synchronize and on base change', function () {
-    Queue::fake()->except(ProcessWebhookJob::class);
+    Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
 
     postMergeabilityWebhook('pull_request', mergeabilityPullRequestPayload('synchronize'));
     postMergeabilityWebhook('pull_request', mergeabilityPullRequestPayload('edited', ['changes' => ['base' => ['ref' => ['from' => 'dev']]]]));
@@ -83,7 +84,7 @@ it('dispatches on synchronize and on base change', function () {
 });
 
 it('dispatches for every open PR on a default branch push', function () {
-    Queue::fake()->except(ProcessWebhookJob::class);
+    Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
     ThreadRepository::factory()->for(Thread::factory()->create())->withPullRequest(43)->create(['repo' => 'acme-app']);
     ThreadRepository::factory()->for(Thread::factory()->create())->withPullRequest(44, 'merged')->create(['repo' => 'acme-app']);
 
@@ -94,7 +95,7 @@ it('dispatches for every open PR on a default branch push', function () {
 });
 
 it('skips an open row that has no pull request number on a default branch push', function () {
-    Queue::fake()->except(ProcessWebhookJob::class);
+    Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
     ThreadRepository::factory()->for(Thread::factory()->create())->create(['repo' => 'acme-app', 'pull_request_state' => 'open', 'pull_request_number' => null]);
 
     postMergeabilityWebhook('push', ['ref' => 'refs/heads/main', 'after' => 'def', 'repository' => ['full_name' => 'acme/app']]);
@@ -104,7 +105,7 @@ it('skips an open row that has no pull request number on a default branch push',
 });
 
 it('ignores a push to another branch', function () {
-    Queue::fake()->except(ProcessWebhookJob::class);
+    Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
 
     postMergeabilityWebhook('push', ['ref' => 'refs/heads/feature', 'after' => 'def', 'repository' => ['full_name' => 'acme/app']]);
 
