@@ -274,12 +274,13 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                 <>
                     {toolbarFor({})}
                     <RequestsView
+                        key={`${target.threadId}:${app?.name ?? 'default'}`}
                         thread={thread}
                         targetThreadId={target.threadId}
                         canDrive={canDrive}
                         notes={notes}
-                        openRequestId={previewRequest?.apiRequestId ?? null}
-                        openResponseId={previewRequest?.apiResponseId ?? null}
+                        openRequestId={previewRequest?.target === selected.id ? (previewRequest.apiRequestId ?? null) : null}
+                        openResponseId={previewRequest?.target === selected.id ? (previewRequest.apiResponseId ?? null) : null}
                         openToken={previewRequest?.id ?? 0}
                         onAskYak={onAskYak}
                         follow={follow}

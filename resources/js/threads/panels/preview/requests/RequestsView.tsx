@@ -2,7 +2,7 @@ import { usePage } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { draftOf, isChanged, readDrafts, writeDrafts, type ApiDraft } from '@/threads/api-requests/draft';
-import { announce, stateWords } from '@/threads/api-requests/responseWords';
+import { announce, isKeyFailure, stateWords } from '@/threads/api-requests/responseWords';
 import { curlFor, parseCurl } from '@/threads/api-requests/curlCommand';
 import { fillPath, pathParameters } from '@/threads/api-requests/requestPath';
 import type { PanelProps } from '@/threads/panels';
@@ -75,6 +75,9 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
     const [problem, setProblem] = useState<string | null>(null);
     const [isSending, setIsSending] = useState(false);
     const [exacts, setExacts] = useState<Record<string, ApiExactRequest | null>>({});
+    // The request that could not be read, and how often it was tried, so that Retry reads it again.
+    const [failedExactKey, setFailedExactKey] = useState<string | null>(null);
+    const [loadAttempt, setLoadAttempt] = useState(0);
     const lastExact = useRef<Record<string, ApiExactRequest>>({});
     const isInFlight = useRef(false);
     const sendKey = useRef<{ signature: string; key: string } | null>(null);
@@ -125,6 +128,7 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
         }
 
         let isCurrent = true;
+        setFailedExactKey(null);
         api.loadRequest(selected.id, shown.id)
             .then((detail) => {
                 if (isCurrent && detail.response !== null) {
@@ -132,13 +136,13 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
                     setExacts((current) => ({ ...current, [exactKey]: detail.response }));
                 }
             })
-            .catch(() => undefined);
+            .catch(() => isCurrent && setFailedExactKey(exactKey));
 
         return () => {
             isCurrent = false;
         };
-        // A request is read once for each response that is shown.
-    }, [exactKey]);
+        // A request is read once for each response that is shown, and again after a failure when a person asks.
+    }, [exactKey, loadAttempt]);
 
     // Another request starts with nothing carried over from the last one.
     useEffect(() => {
@@ -152,9 +156,11 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
     const draft = drafts[selectedId] ?? baseDraft ?? fallback;
     // A request's fields are not editable until the request it was sent with has loaded: a draft needs it to know what changed.
     const isBaseLoading = !isNew && shown !== null && base === null;
+    const hasLoadFailed = isBaseLoading && failedExactKey === exactKey;
     const hasChanges = !isNew && drafts[selectedId] !== undefined;
     const isOwn = selected !== null && selected.createdBy === 'person' && selected.createdByUser?.id === meId;
-    const isClosed = thread.preview.state === 'closed';
+    // A send cannot go out from a closed thread, a removed sandbox or a person's computer.
+    const canSend = !['closed', 'destroyed', 'local_machine'].includes(thread.preview.state);
 
     const edit = (change: (current: ApiDraft) => ApiDraft) => {
         if (isBaseLoading) {
@@ -177,7 +183,8 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
 
     /** Sends the fields that are shown, or, for Send again, the request of the shown response as it was sent. */
     const send = async (again: ApiDraft | null = null) => {
-        if (isInFlight.current || isClosed) {
+        // The fields hold only a fallback until the exact request has loaded, so a send waits for it; Send again carries its own.
+        if (isInFlight.current || !canSend || (again === null && isBaseLoading)) {
             return;
         }
 
@@ -267,7 +274,6 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
     };
     const curlKey = api.meta?.keys?.find((key) => key.label === baseDraft?.keyLabel) ?? null;
     const askYak = () => onAskYak?.(askYakToAddOpenApi);
-    const canSend = !['closed', 'destroyed', 'local_machine'].includes(thread.preview.state);
     const cancel = (responseId: string) => void api.cancel(responseId).catch((failure: unknown) => toast.error(failure instanceof Error ? failure.message : 'Yak could not cancel the request.'));
 
     if (api.isLoading) {
@@ -309,6 +315,14 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
                 ) : (
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
                     <ThreadNotice thread={thread} targetThreadId={targetThreadId} canDrive={canDrive} />
+                    {hasLoadFailed && (
+                        <p className="flex items-center gap-2 px-3 pt-3 text-[12.5px] text-muted" data-testid="api-request-load-failed">
+                            The request could not be loaded.
+                            <button type="button" onClick={() => setLoadAttempt((current) => current + 1)} className="cursor-pointer text-accent-text hover:underline">
+                                Retry
+                            </button>
+                        </p>
+                    )}
                     <RequestEditor
                         key={selectedId}
                         request={selected}
@@ -322,9 +336,10 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
                         problem={problem}
                         dataNotice={api.meta?.dataNotice ?? null}
                         isSending={isSending}
-                        isClosed={isClosed}
+                        isClosed={!canSend}
                         isLoading={isBaseLoading}
                         shownStatus={shown?.status ?? null}
+                        keyFailure={selected !== null && selected.responses[0] !== undefined && isKeyFailure(selected.responses[0]) ? (selected.responses[0].error ?? 'The test key could not be made.') : null}
                         canAskYak={canDrive && onAskYak !== undefined}
                         onEdit={edit}
                         onPathValues={setPathValues}

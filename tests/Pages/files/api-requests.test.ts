@@ -150,21 +150,21 @@ test('a list parameter is a multi-select with search that the keyboard can drive
 
     await page.getByTestId('api-list-toggle-fields').click();
     const search = page.getByLabel('Search fields');
-    await search.fill('cens');
+    await search.fill('colo');
     const options = page.getByTestId('api-list-options');
     await expect(options.getByRole('checkbox')).toHaveCount(3);
-    await expect(options.getByRole('checkbox', { name: 'census2024' })).toBeVisible();
-    await expect(options.getByRole('checkbox', { name: 'school' })).toHaveCount(0);
+    await expect(options.getByRole('checkbox', { name: 'color_family' })).toBeVisible();
+    await expect(options.getByRole('checkbox', { name: 'material' })).toHaveCount(0);
 
-    await page.getByRole('checkbox', { name: 'census2024' }).focus();
+    await page.getByRole('checkbox', { name: 'color_family' }).focus();
     await page.keyboard.press('Space');
-    await search.fill('cd');
-    await page.getByRole('checkbox', { name: 'cd', exact: true }).focus();
+    await search.fill('size');
+    await page.getByRole('checkbox', { name: 'size', exact: true }).focus();
     await page.keyboard.press('Space');
 
     await page.getByTestId('api-send').click();
     await expect.poll(() => yak.sentTo('POST', list).length).toBe(1);
-    expect(yak.sentTo('POST', list)[0].body.parameters).toContainEqual({ name: 'fields', value: 'census2024,cd', isOn: true });
+    expect(yak.sentTo('POST', list)[0].body.parameters).toContainEqual({ name: 'fields', value: 'color_family,size', isOn: true });
 });
 
 test('a body offers its named examples, an upload-only endpoint says so, and older versions use the hints of the file', async ({ yak, page }) => {
@@ -393,4 +393,55 @@ test('a request cannot be edited before the request it was sent with has loaded'
 
     release();
     await expect(page.getByLabel('Path', { exact: true })).toBeEnabled();
+});
+
+test('an optional parameter that was only suggested is off until a value is typed into it', async ({ yak, page }) => {
+    answerSends(yak);
+    await openRequests(yak, page);
+    await page.getByTestId('api-new-request').click();
+    await page.getByTestId('api-endpoint-suggestions').getByRole('button').first().click();
+
+    await expect(page.getByLabel('Send min_total')).not.toBeChecked();
+    await expect(page.getByLabel('Send q')).toBeChecked();
+
+    await value(page, 'min_total').fill('0.5');
+    await expect(page.getByLabel('Send min_total')).toBeChecked();
+
+    await value(page, 'q').fill('blue');
+    await page.getByTestId('api-send').click();
+    await expect.poll(() => yak.sentTo('POST', list).length).toBe(1);
+    expect(yak.sentTo('POST', list)[0].body.parameters).toEqual([{ name: 'q', value: 'blue', isOn: true }, { name: 'min_total', value: '0.5', isOn: true }]);
+});
+
+test('Cmd+Enter waits for the exact request, and a failed read says so and can be retried', async ({ yak, page }) => {
+    answerSends(yak);
+    await yak.open('thread/api-requests', undefined, previewTab);
+    const detailPath = `${list}/apireq04`;
+    const detail = yak.answers[detailPath];
+    let isFailing = true;
+    yak.answer('GET', detailPath, () => (isFailing ? { status: 500, json: {} } : { json: detail }));
+    await page.getByTestId('preview-view-requests').click();
+
+    await expect(page.getByTestId('api-request-load-failed')).toHaveText('The request could not be loaded.Retry');
+    await expect(page.getByLabel('Path', { exact: true })).toBeDisabled();
+    await item(page, 'apireq04').press('Meta+Enter');
+    expect(yak.sentTo('POST', list)).toHaveLength(0);
+
+    isFailing = false;
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByLabel('Path', { exact: true })).toBeEnabled();
+    await expect(page.getByTestId('api-request-load-failed')).toHaveCount(0);
+});
+
+test('endpoint suggestions arrive after a send woke the sandbox', async ({ yak, page }) => {
+    await yak.open('thread/api-requests', undefined, previewTab);
+    const ready = yak.answers[endpointsAnswer];
+    yak.answers[endpointsAnswer] = { state: 'asleep', file: null, error: null, isCut: false, endpoints: [] };
+    await page.getByTestId('preview-view-requests').click();
+    await page.getByTestId('api-new-request').click();
+    await expect(page.getByTestId('api-endpoint-suggestions').getByRole('button')).toHaveCount(0);
+
+    yak.answers[endpointsAnswer] = ready;
+    yak.append('api_requests.changed', {});
+    await expect(page.getByTestId('api-endpoint-suggestions').getByRole('button').first()).toContainText('GET /v1/orders');
 });

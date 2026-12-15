@@ -40,7 +40,8 @@ export function ParameterRows({ kind, rows, onChange, endpoint = null }: Props) 
                     return row;
                 }
 
-                const next = { ...row, ...change };
+                // An optional row that was added empty and off is sent once a value is typed into it.
+                const next = { ...row, ...change, ...(row.value === '' && change.value !== undefined && change.value !== '' && change.isOn === undefined ? { isOn: true } : {}) };
                 rowIds.set(next, rowId(row));
 
                 return next;

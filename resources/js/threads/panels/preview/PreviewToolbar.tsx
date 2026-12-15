@@ -33,7 +33,7 @@ type Props = {
     noteToggle?: ReactNode;
     /** The pointer switch; null while nobody else is on the app. */
     pointerToggle?: ReactNode;
-    /** The Page and Requests switch; null where the target has no API requests. */
+    /** The Page and Requests switch; null for a shared file and while no page is shared. */
     viewSwitch?: ReactNode;
     /** The Requests view is shown: the bar keeps the pickers and the switch, and drops the address and the page widths. */
     isRequestsShown?: boolean;

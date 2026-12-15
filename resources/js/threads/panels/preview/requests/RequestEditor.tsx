@@ -31,6 +31,8 @@ type Props = {
     isLoading: boolean;
     /** The status of the shown response; a key is not offered anew next to a 401 or a 403. */
     shownStatus: number | null;
+    /** The sentence of the latest send when its test key could not be made. */
+    keyFailure: string | null;
     canAskYak: boolean;
     onEdit: (change: (draft: ApiDraft) => ApiDraft) => void;
     onPathValues: (values: Record<string, string>) => void;
@@ -53,7 +55,7 @@ const tabs: { id: Tab; label: string }[] = [
 const opensOnBody = (method: string) => ['POST', 'PUT', 'PATCH'].includes(method);
 
 export function RequestEditor(props: Props) {
-    const { request, draft, isChanged, isOwn, keys, endpoints, pathValues, curlHost, problem, dataNotice, isSending, isClosed, isLoading, shownStatus, canAskYak, onEdit } = props;
+    const { request, draft, isChanged, isOwn, keys, endpoints, pathValues, curlHost, problem, dataNotice, isSending, isClosed, isLoading, shownStatus, keyFailure, canAskYak, onEdit } = props;
     const isNew = request === null;
     const [tab, setTab] = useState<Tab>(opensOnBody(draft.method) && !isNew ? 'body' : 'parameters');
     const match = useMemo(() => {
@@ -88,14 +90,15 @@ export function RequestEditor(props: Props) {
             ...current,
             method: chosen.method,
             path: chosen.path,
-            parameters: chosen.parameters.filter((parameter) => parameter.in === 'query' && (parameter.isRequired || parameter.isChanged === true)).map((parameter): ApiRow => ({ name: parameter.name, value: '', isOn: true })),
+            parameters: chosen.parameters.filter((parameter) => parameter.in === 'query' && (parameter.isRequired || parameter.isChanged === true)).map((parameter): ApiRow => ({ name: parameter.name, value: '', isOn: parameter.isRequired })),
             body: chosen.bodyExamples[0]?.value ?? '',
             headers: chosen.bodyExamples.length > 0 ? withBodyType(current.headers, 'json') : current.headers,
         }));
         setTab(opensOnBody(chosen.method) ? 'body' : 'parameters');
     };
+    // The editor reports the body again when the request it shows finishes loading: the same text is no edit.
     const setBody = (body: string) =>
-        onEdit((current) => ({ ...current, body, headers: body !== '' && !current.headers.some((row) => row.name.toLowerCase() === 'content-type') ? withBodyType(current.headers, 'json') : current.headers }));
+        onEdit((current) => (body === current.body ? current : { ...current, body, headers: body !== '' && !current.headers.some((row) => row.name.toLowerCase() === 'content-type') ? withBodyType(current.headers, 'json') : current.headers }));
 
     return (
         <form
@@ -166,7 +169,7 @@ export function RequestEditor(props: Props) {
                 )}
                 {isChanged && (
                     <div className="mx-3 mt-2 flex flex-wrap items-center gap-3 rounded-chip bg-panel-2 px-2.5 py-1.5 text-[12.5px] text-body" data-testid="api-changed">
-                        {!isOwn && request !== null && <span>Sending this makes your own copy. {request.createdBy === 'yak' ? "Yak's" : `${request.createdByUser?.name ?? 'The'}'s`} request stays as it was.</span>}
+                        {!isOwn && request !== null && <span>Sending this makes your own copy. {request.createdBy === 'yak' ? "Yak's" : `${request.createdByUser?.name ?? 'The other person'}'s`} request stays as it was.</span>}
                         {isOwn && <span>This request has changes that are not sent.</span>}
                         <button type="button" onClick={props.onDiscard} className="cursor-pointer text-accent-text hover:underline">
                             Discard changes
@@ -235,6 +238,7 @@ export function RequestEditor(props: Props) {
                             <KeyChoice
                                 keys={keys}
                                 keyLabel={draft.keyLabel}
+                                failure={keyFailure}
                                 onChange={(keyLabel) => onEdit((current) => ({ ...current, keyLabel }))}
                                 canMakeNewKeys={shownStatus !== 401 && shownStatus !== 403}
                                 onMakeNewKeys={props.onMakeNewKeys}

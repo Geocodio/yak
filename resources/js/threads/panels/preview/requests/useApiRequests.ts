@@ -73,6 +73,9 @@ export function useApiRequests(threadId: string, version: number, app: string) {
         void load();
     }, [load, version]);
 
+    // An asleep sandbox or a failed read is asked again whenever the requests change, which is when a send wakes the sandbox.
+    const endpointsVersion = endpoints === null || endpoints.state === 'asleep' ? version : 0;
+
     useEffect(() => {
         let isCurrent = true;
         call<ApiEndpointsResponse>(endpointsRoute.url(threadId, { query: { app } }), 'GET')
@@ -82,7 +85,7 @@ export function useApiRequests(threadId: string, version: number, app: string) {
         return () => {
             isCurrent = false;
         };
-    }, [threadId, app]);
+    }, [threadId, app, endpointsVersion]);
 
     const afterwards = useCallback(
         async <T,>(work: Promise<T>): Promise<T> => {

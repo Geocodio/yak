@@ -4,12 +4,14 @@ type Props = {
     keys: ApiTestKeyItem[] | null;
     keyLabel: string | null;
     onChange: (label: string | null) => void;
+    /** Why the last send had no key: shown on the key row. */
+    failure: string | null;
     /** Offered only where the key is not the likely cause of an answer: never next to a 401 or a 403. */
     canMakeNewKeys: boolean;
     onMakeNewKeys: () => void;
 };
 
-export function KeyChoice({ keys, keyLabel, onChange, canMakeNewKeys, onMakeNewKeys }: Props) {
+export function KeyChoice({ keys, keyLabel, onChange, failure, canMakeNewKeys, onMakeNewKeys }: Props) {
     const labels = keys?.map((key) => key.label) ?? [];
     // A label that the settings no longer name stays in the menu, so that the person sees what the request has.
     const shown = keyLabel !== null && !labels.includes(keyLabel) ? [...labels, keyLabel] : labels;
@@ -34,6 +36,11 @@ export function KeyChoice({ keys, keyLabel, onChange, canMakeNewKeys, onMakeNewK
                     </button>
                 )}
             </div>
+            {failure !== null && (
+                <p className="text-[12px] text-fail" data-testid="api-key-failure">
+                    {failure}
+                </p>
+            )}
             <p className="text-[12px] text-muted">{keyLabel === null ? 'Sent without a key' : "Made in this thread's sandbox, added when sent"}</p>
         </div>
     );

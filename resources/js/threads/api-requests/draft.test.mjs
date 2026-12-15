@@ -55,3 +55,9 @@ test('drafts are read and written through sessionStorage, and a throwing storage
     assert.doesNotThrow(() => writeDrafts(7, {}));
     delete globalThis.window;
 });
+
+test('a row without a name is not a change', () => {
+    const draft = draftOf(sent);
+    draft.parameters.push({ name: '', value: '', isOn: true });
+    assert.equal(isChanged(draft, sent), false);
+});

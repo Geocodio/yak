@@ -27,7 +27,8 @@ export function isChanged(draft: ApiDraft, response: ApiExactRequest): boolean {
 }
 
 function normalized(draft: ApiDraft): unknown[] {
-    const rows = (list: ApiRow[]) => list.map((row) => [row.name, row.value, row.isOn]);
+    // A row without a name is never sent, so it is not a change.
+    const rows = (list: ApiRow[]) => list.filter((row) => row.name !== '').map((row) => [row.name, row.value, row.isOn]);
 
     return [draft.method, draft.path, rows(draft.parameters), rows(draft.headers), draft.body, draft.keyLabel];
 }
