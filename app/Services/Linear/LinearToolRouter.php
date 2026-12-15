@@ -17,6 +17,8 @@ class LinearToolRouter implements YakToolRouter
 {
     public const string BAD_INPUT_SENTENCE = 'Give issue as ENG-123 or a Linear link.';
 
+    private const int CREATED_WITHIN_MINUTES = 30;
+
     public function __construct(
         private readonly YakToolRouter $inner,
         private readonly LinearIssueClient $client,
@@ -50,9 +52,18 @@ class LinearToolRouter implements YakToolRouter
             return new YakToolResult(true, 'No Linear ticket ' . trim($reference) . '.');
         }
 
-        $origin = ($call->input['created'] ?? false) === true ? 'created' : 'linked';
-        $this->sync->linked($this->issues->link($thread, $snapshot, $origin, null));
+        $isTrustedCreation = ($call->input['created'] ?? false) === true
+            && $snapshot->createdAt !== null
+            && $snapshot->createdAt->greaterThan(now()->subMinutes(self::CREATED_WITHIN_MINUTES));
 
-        return new YakToolResult(false, "Linked {$snapshot->identifier}.");
+        $row = $this->issues->link($thread, $snapshot, $isTrustedCreation ? 'created' : 'linked', null);
+
+        if (! $isTrustedCreation && $row->wasRecentlyCreated) {
+            $row->update(['check_state' => 'asking']);
+        }
+
+        $this->sync->linked($row);
+
+        return new YakToolResult(false, "Linked {$snapshot->identifier}." . ($row->check_state === 'asking' ? ' A person needs to confirm before Yak updates it.' : ''));
     }
 }

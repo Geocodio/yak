@@ -129,6 +129,20 @@ it('keeps a ticket shared by two families in review until both merge', function 
     assertIssueMoved('shared-issue', 'state-done');
 });
 
+it('leaves the thread name out of the attachment on a private thread', function (): void {
+    fakeLinearForSync();
+    $private = Thread::factory()->create(['visibility' => 'private', 'name' => 'secret-plan']);
+    $shared = Thread::factory()->create(['visibility' => 'team', 'name' => 'open-plan']);
+
+    foreach ([$private, $shared] as $thread) {
+        app(LinearIssueSync::class)->linked(ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_issue_id' => 'issue-a']));
+    }
+
+    $titles = Http::recorded(fn (Request $request): bool => str_contains($request['query'] ?? '', 'attachmentCreate'))
+        ->map(fn (array $pair): string => $pair[0]['variables']['input']['title'] ?? '')->all();
+    expect($titles[0])->toBe('Yak thread')->and($titles[1])->toStartWith('Yak thread: ');
+});
+
 it('keeps going when assigning fails', function (): void {
     config()->set('yak.test_assignee_fails', true);
     $owner = User::factory()->create();

@@ -2,6 +2,8 @@
 
 namespace App\DataTransferObjects;
 
+use Carbon\CarbonImmutable;
+
 /**
  * A Linear issue as the thread header shows it: identity, title, state and assignee.
  */
@@ -17,10 +19,11 @@ final readonly class LinearIssueSnapshot
         public ?string $stateType = null,
         public ?string $assigneeName = null,
         public ?string $assigneeEmail = null,
+        public ?CarbonImmutable $createdAt = null,
     ) {}
 
     /**
-     * @param  array<string, mixed>  $node  A Linear `Issue` node: id, identifier, title, url, team{id}, state{name,type}, assignee{name,email}.
+     * @param  array<string, mixed>  $node  A Linear `Issue` node: id, identifier, title, url, createdAt, team{id}, state{name,type}, assignee{name,email}.
      */
     public static function fromGraphql(array $node): self
     {
@@ -34,6 +37,7 @@ final readonly class LinearIssueSnapshot
             stateType: $node['state']['type'] ?? null,
             assigneeName: $node['assignee']['name'] ?? null,
             assigneeEmail: $node['assignee']['email'] ?? null,
+            createdAt: isset($node['createdAt']) ? CarbonImmutable::parse($node['createdAt']) : null,
         );
     }
 }

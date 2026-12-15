@@ -45,8 +45,12 @@ class LinearIssueSync
             $thread = $row->thread;
 
             if ($row->attachment_id === null) {
-                $attachmentId = $this->client->addThreadAttachment($row->linear_issue_id, 'Yak thread: ' . $thread->shortName(), route('threads.show', ['thread' => $thread->public_id]));
+                $attachmentId = $this->client->addThreadAttachment($row->linear_issue_id, $thread->isPrivate() ? 'Yak thread' : 'Yak thread: ' . $thread->shortName(), route('threads.show', ['thread' => $thread->public_id]));
                 $row->update(['attachment_id' => $attachmentId]);
+            }
+
+            if ($this->isHeld($row)) {
+                return;
             }
 
             $isReadable = $row->state_type !== null || $this->refresh($row);

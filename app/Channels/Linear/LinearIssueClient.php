@@ -19,7 +19,7 @@ class LinearIssueClient
 
     private const GRAPHQL_ENDPOINT = 'https://api.linear.app/graphql';
 
-    private const ISSUE_FIELDS = 'id identifier title url team { id } state { name type } assignee { name email }';
+    private const ISSUE_FIELDS = 'id identifier title url createdAt team { id } state { name type } assignee { name email }';
 
     /**
      * Find a ticket by UUID, identifier (ENG-42) or Linear issue link.

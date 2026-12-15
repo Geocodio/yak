@@ -1,7 +1,9 @@
 <?php
 
 use App\DataTransferObjects\YakToolCall;
+use App\DataTransferObjects\YakToolResult;
 use App\Models\LinearOauthConnection;
+use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Http\Client\Request;
@@ -9,18 +11,23 @@ use Illuminate\Support\Facades\Http;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
-function callLinkLinearIssue(App\Models\Thread $thread, array $input): App\DataTransferObjects\YakToolResult
+function callLinkLinearIssue(Thread $thread, array $input): YakToolResult
 {
     return app(YakToolRouter::class)->handle($thread, new YakToolCall('call-1', 'link_linear_issue', $input));
 }
 
-function fakeLinearIssue(): void
+function fakeLinearIssue(?string $createdAt = null): void
 {
-    Http::fake(function (Request $request) {
+    $createdAt ??= now()->subMinutes(5)->toIso8601String();
+    Http::fake(function (Request $request) use ($createdAt) {
         $query = $request['query'] ?? '';
 
+        if (str_contains($query, 'attachmentCreate')) {
+            return Http::response(['data' => ['attachmentCreate' => ['success' => true, 'attachment' => ['id' => 'attachment-1']]]]);
+        }
+
         return str_contains($query, 'issue(id: $id)') && ! str_contains($query, 'team { states {')
-            ? Http::response(['data' => ['issue' => ['id' => 'issue-a', 'identifier' => 'ENG-123', 'title' => 'Fix it', 'url' => 'https://linear.app/t/issue/ENG-123', 'team' => ['id' => 'team-1'], 'state' => ['name' => 'Todo', 'type' => 'unstarted'], 'assignee' => null]]])
+            ? Http::response(['data' => ['issue' => ['id' => 'issue-a', 'identifier' => 'ENG-123', 'title' => 'Fix it', 'createdAt' => $createdAt, 'url' => 'https://linear.app/t/issue/ENG-123', 'team' => ['id' => 'team-1'], 'state' => ['name' => 'Todo', 'type' => 'unstarted'], 'assignee' => null]]])
             : Http::response(['data' => []]);
     });
 }
@@ -40,14 +47,42 @@ it('links a created ticket', function () {
         ->and($row->linked_by_user_id)->toBeNull();
 });
 
-it('records a named ticket as linked', function () {
+it('holds an existing ticket the agent links', function () {
     LinearOauthConnection::factory()->create();
     fakeLinearIssue();
     [$thread] = threadWithTask();
 
-    callLinkLinearIssue($thread, ['issue' => 'https://linear.app/t/issue/ENG-123/fix-it', 'created' => false]);
+    $result = callLinkLinearIssue($thread, ['issue' => 'https://linear.app/t/issue/ENG-123/fix-it', 'created' => false]);
 
-    expect(ThreadLinearIssue::query()->sole()->origin)->toBe('linked');
+    $row = ThreadLinearIssue::query()->sole();
+    expect($result->content)->toBe('Linked ENG-123. A person needs to confirm before Yak updates it.')
+        ->and($row->origin)->toBe('linked')
+        ->and($row->check_state)->toBe('asking')
+        ->and($row->attachment_id)->not->toBeNull();
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request['query'] ?? '', 'issueUpdate'));
+});
+
+it('trusts a ticket created in the last 30 minutes', function () {
+    LinearOauthConnection::factory()->create();
+    fakeLinearIssue(now()->subMinutes(29)->toIso8601String());
+    [$thread] = threadWithTask();
+
+    callLinkLinearIssue($thread, ['issue' => 'ENG-123', 'created' => true]);
+
+    expect(ThreadLinearIssue::query()->sole()->check_state)->not->toBe('asking');
+});
+
+it('holds a ticket the agent claims it created long ago', function () {
+    LinearOauthConnection::factory()->create();
+    fakeLinearIssue(now()->subHours(3)->toIso8601String());
+    [$thread] = threadWithTask();
+
+    $result = callLinkLinearIssue($thread, ['issue' => 'ENG-123', 'created' => true]);
+
+    $row = ThreadLinearIssue::query()->sole();
+    expect($row->origin)->toBe('linked')
+        ->and($row->check_state)->toBe('asking')
+        ->and($result->content)->toContain('A person needs to confirm');
 });
 
 it('refuses junk input', function (mixed $issue) {
