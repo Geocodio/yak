@@ -96,8 +96,10 @@ class YakPromptBuilder
         return $open;
     }
 
-    /** The tools this installation adds to every sandbox, or an empty string when it adds none. */
-    /** The sandbox of a public repository has the forwarded variables removed, so its prompt does not name them. */
+    /**
+     * The tools this installation adds to every sandbox, or an empty string when it adds none. The sandbox of a
+     * public repository has the forwarded variables removed, so its prompt does not name them.
+     */
     private static function installationTools(bool $hasForwardedVariables): string
     {
         $description = trim((string) config('yak.sandbox.base_extras_description'));
