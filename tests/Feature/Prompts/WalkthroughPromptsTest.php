@@ -53,7 +53,7 @@ it('the recording turn teaches page, terminal, code and diagram shots as the lin
     $prompt = YakPromptBuilder::recordWalkthroughPrompt();
 
     expect($prompt)
-        ->toContain('{ "run": "curl -s -i $APP_URL/v1/orders/42"')
+        ->toContain('{ "run": "acme export --format csv orders.csv", "highlight": ["orders.csv"] }')
         ->toContain('"highlight"')
         ->toContain('{ "code": "app/Orders/Totals.php", "lines": "12-24" }')
         ->toContain('"diff": true')
@@ -66,7 +66,13 @@ it('the recording turn teaches page, terminal, code and diagram shots as the lin
         ->toContain('1 to 5 distinct titles')
         ->toContain('1–12 shots')
         ->toContain('at least 10 seconds')
-        ->toContain('An API response is shown with a terminal shot that runs `curl -s -i`')
+        ->toContain('{ "request": "Order total", "compare": true }')
+        ->toContain('Send each request you want to film with `send_api_request` and keep it; the shot names it by its name.')
+        ->toContain('To show the old response, start the default branch on another port and send the same request with `base_branch_port`; then set `"compare": true`.')
+        ->toContain('is refused unless this branch already answered that request')
+        ->toContain('curl in a terminal shot is a fallback only when the app cannot be reached by `send_api_request`')
+        ->toContain('Use sandbox or test keys only')
+        ->not->toContain('An API response is shown with a terminal shot that runs `curl -s -i`')
         ->toContain('git worktree add /tmp/yak-before')
         ->toContain('The worktree has no installed dependencies, so install them there with the repository\'s own setup commands (for example `composer install` and `npm ci`)')
         ->toContain('never symlink `vendor` or `node_modules` from the current checkout')
@@ -78,8 +84,7 @@ it('the recording turn teaches page, terminal, code and diagram shots as the lin
         ->toContain('only if the repository\'s own tests already use it')
         ->toContain('Say so in the `say` of that shot')
         ->toContain('theme variables only, type at least 22 px, about 8 boxes at most, labelled axes; no Mermaid or chart library')
-        ->toContain('A visual always sits next to the code or terminal shot that proves it')
+        ->toContain('A visual always sits next to the request, code or terminal shot that proves it')
         ->toContain('more than a third')
-        ->not->toContain('3–12 shots')
-        ->not->toContain('"request":');
+        ->not->toContain('3–12 shots');
 });
