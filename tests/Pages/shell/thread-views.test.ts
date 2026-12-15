@@ -151,7 +151,7 @@ test('every tab fits beside a picked filter at the narrowest sidebar', async ({ 
     await openWithViews(yak, page, [mineView]);
     await page.getByTestId('thread-view-pick-' + mineView.id).click();
 
-    const group = await page.getByTestId('thread-filter').boundingBox();
+    const group = await page.getByRole('group', { name: 'Thread filter' }).boundingBox();
     const closed = await page.getByTestId('thread-filter-closed').boundingBox();
     expect(closed!.x + closed!.width).toBeLessThanOrEqual(group!.x + group!.width);
 });
