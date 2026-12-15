@@ -97,11 +97,14 @@ test('keys stay stable when a turn grows', () => {
 
     assert.deepEqual(steps.map((lines) => lines.map((line) => line.item.key)), [['steps:a'], ['steps:a'], ['steps:a'], ['steps:a']]);
     assert.deepEqual(steps.map(([line]) => line.item.isLive), [true, true, true, true]);
-    assert.deepEqual(shape(fold(third, options)), ['t1', 'steps(a b)', 't2'], 'the newest words stay while the next step runs');
-    assert.deepEqual(shape(fold(fourth, options)), ['t1', 'steps(a t2 b)', 't3']);
+    assert.deepEqual(shape(fold(third, options)), ['t1', 't2', 'steps(a b)'], 'the newest words stay, above the live line, while the next step runs');
+    assert.deepEqual(shape(fold(fourth, options)), ['t1', 't3', 'steps(a t2 b)'], 'the live line is the last row while the turn runs');
 
     const longer = [...fourth.slice(0, -1), text('t3', 5, long, { streaming: true })];
-    assert.deepEqual(shape(fold(longer, options)), ['t1', 'steps(a t2 b)', 't3'], 'nothing comes back out of the line when the last words grow long');
+    assert.deepEqual(shape(fold(longer, options)), ['t1', 'steps(a t2 b)', 't3'], 'nothing comes back out of the line when the last words grow long; the streaming reply ends the live line');
+
+    const queued = { ...person('queued', null), pending: true };
+    assert.deepEqual(shape(fold([...fourth, queued], options)), ['t1', 't3', 'steps(a t2 b)', 'queued'], 'a queued message stays below the live line');
 
     const ended = fold(fourth, { ...options, isWorking: false, runs: [run('1', 5)] });
     assert.deepEqual(shape(ended), ['t1', 'steps(a t2 b)', 't3'], 'a turn the person watched keeps its line when it ends');

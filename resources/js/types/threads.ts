@@ -569,7 +569,7 @@ export type ThreadComposer = {
     /** Window size by model id and family alias, plus `default`. */
     contextWindows: Record<string, number> & { default: number };
     /** The turn running now: steps so far, its step limit (null when a person started it) and whether "Add steps" applies. Null otherwise. */
-    turn: { steps: number; limit: number | null; canAddSteps: boolean; stepsToAdd: number } | null;
+    turn: { steps: number; limit: number | null; canAddSteps: boolean; stepsToAdd: number; startedAt: string } | null;
 };
 
 export type ThreadNoticeKind =

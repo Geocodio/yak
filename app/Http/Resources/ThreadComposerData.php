@@ -33,7 +33,7 @@ final class ThreadComposerData
     ];
 
     /**
-     * @return array{state: 'idle'|'working'|'stopped'|'disabled_closed'|'legacy'|'disabled_computer'|'disabled_blocked'|'readonly', model: ?string, effort: ?string, models: list<array{family: string, latest: array{value: string, label: string, description: string, efforts: list<string>}, older: list<array{value: string, label: string, efforts: list<string>}>}>, accountName: ?string, nextAttachmentNumber: int, context: ?array{tokens: int, input: int, cacheRead: int, cacheCreation: int}, contextWindows: array<string, int>, turn: ?array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int}, draft: string}
+     * @return array{state: 'idle'|'working'|'stopped'|'disabled_closed'|'legacy'|'disabled_computer'|'disabled_blocked'|'readonly', model: ?string, effort: ?string, models: list<array{family: string, latest: array{value: string, label: string, description: string, efforts: list<string>}, older: list<array{value: string, label: string, efforts: list<string>}>}>, accountName: ?string, nextAttachmentNumber: int, context: ?array{tokens: int, input: int, cacheRead: int, cacheCreation: int}, contextWindows: array<string, int>, turn: ?array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int, startedAt: string}, draft: string}
      */
     public static function for(Thread $thread, ?User $viewer): array
     {
@@ -71,9 +71,9 @@ final class ThreadComposerData
     }
 
     /**
-     * The running turn's steps so far and its step limit; a turn a person started has none.
+     * The running turn's steps so far, its step limit (a turn a person started has none) and when it started.
      *
-     * @return array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int}|null
+     * @return array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int, startedAt: string}|null
      */
     public static function turn(Thread $thread): ?array
     {
@@ -90,6 +90,7 @@ final class ThreadComposerData
             'limit' => $hasLimit ? RunawayGuard::turnLimit($run) : null,
             'canAddSteps' => $hasLimit,
             'stepsToAdd' => (int) config('yak.max_turns'),
+            'startedAt' => $run->started_at->toIso8601String(),
         ];
     }
 

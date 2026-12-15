@@ -160,3 +160,18 @@ test.describe('in the web view of the app', () => {
         await expect(page.getByTestId('open-question')).toHaveCount(0);
     });
 });
+
+test('the live line stays the last row of a running turn, below the newest words', async ({ yak, page }) => {
+    await yak.open('thread/phone/running');
+    await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+    const live = page.locator('[data-testid="thread-steps"][data-live="true"]');
+    await expect(live).toHaveCount(1);
+
+    yak.append('entry', { role: 'assistant', messageId: 'note1', blocks: [{ type: 'text', text: 'Next I run the tests.', html: '<p>Next I run the tests.</p>' }] });
+    const note = page.getByText('Next I run the tests.');
+    await expect(note).toBeVisible();
+
+    await expect(live).toHaveCount(1);
+    expect(await note.evaluate((element, line) => Boolean(element.compareDocumentPosition(line as Node) & Node.DOCUMENT_POSITION_FOLLOWING), await live.elementHandle())).toBe(true);
+    await expect(live.getByTestId('thread-steps-toggle')).toHaveClass(/bg-accent-soft/);
+});

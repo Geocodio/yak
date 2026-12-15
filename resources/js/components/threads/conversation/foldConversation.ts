@@ -189,8 +189,12 @@ function markLive(entries: ConversationEntry[], runs: ReadonlyArray<Run>, isWork
     const isWriting = next?.type === 'event' && next.item.streaming === true;
 
     const live: ConversationEntry = { type: 'event', item: { ...entry.item, isLive: true, ...(isWriting ? { isWriting: true } : {}) } };
+    // The live line is the last row of the turn, so the newest words sit above it and a finished-looking reply never ends
+    // the thread while Yak works; queued messages of people stay below it.
+    const words = entries.slice(at + 1).filter((candidate) => candidate.type === 'event');
+    const queued = entries.slice(at + 1).filter((candidate) => candidate.type === 'person');
 
-    return entries.map((candidate, index) => (index === at ? live : candidate));
+    return [...entries.slice(0, at), ...words, live, ...queued];
 }
 
 /** Joins the briefs Yak sent together into one row, and puts the line about a report on the report's own row. */

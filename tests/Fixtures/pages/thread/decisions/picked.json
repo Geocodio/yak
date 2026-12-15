@@ -658,7 +658,8 @@
                 "steps": 0,
                 "limit": null,
                 "canAddSteps": false,
-                "stepsToAdd": 300
+                "stepsToAdd": 300,
+                "startedAt": "2026-03-02T09:31:33+00:00"
             },
             "draft": ""
         },
