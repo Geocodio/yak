@@ -54,7 +54,24 @@ A packaged app with a feed checks at start and every 4 hours, downloads in the b
 
 Before a scratch copy of Yak launches, set Yak Quick's default so it never registers a login item: `defaults write <YAK_QUICK_BUNDLE_ID> loginItemOffered -bool true` (the script does this and puts it back). Do the same before any other smoke run of a copy.
 
-Not proven yet: notarization. `spctl` is expected to report an unnotarized Developer ID build until the release step adds it.
+Notarization runs only in the release workflow (see Releasing); a local build without `APPLE_API_KEY` is signed but not notarized, and `spctl` reports it as such.
+
+## Releasing
+
+A `mac-v*` tag on main builds, signs, notarizes and publishes Yak. `.github/workflows/mac-release.yml` runs `scripts/release.sh` (the same script runs on a Mac with the same environment; leave `APPLE_API_KEY` unset to skip notarization).
+
+Repository variables: `YAK_MAC_RELEASE` (`on` turns the workflow on; a fork without it skips), `YAK_TEAM_ID`, `YAK_DESKTOP_BUNDLE_ID`, `YAK_QUICK_BUNDLE_ID`, and optionally `YAK_QUICK_DISPLAY_NAME`.
+
+Repository secrets: `MAC_DEVELOPER_ID_P12` (the Developer ID Application certificate with its key, base64), `MAC_DEVELOPER_ID_P12_PASSWORD`, and the App Store Connect key `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_CONTENT` (the `.p8` text), which notarizes.
+
+To release:
+
+1. In `desktop/shell`, run `npm version <x.y.z> --no-git-tag-version`, commit and merge to main.
+2. On main, tag `mac-v<x.y.z>` and push the tag.
+
+The workflow checks that the tag is on main and matches `package.json` before it reads a secret. It builds Yak Quick and Yak, signs with a temporary keychain, notarizes, and then proves with `codesign --verify --deep --strict`, `spctl` and `stapler validate` on the app. It publishes the dmg, zip, blockmap, `latest-mac.yml` and `SHA256SUMS` on the numbered release (never GitHub's "latest", which belongs to the CLI), then overwrites the fixed `mac-latest` release that the app updates from, with the zip, blockmap, `latest-mac.yml` and a copy of the dmg named `Yak.dmg` (a stable download link). The feed URL is that release's download folder, set at build time.
+
+What the workflow does not prove, so check by hand before each release: install the dmg on a clean Mac and open it with no warning; sign in; the hotkey opens Yak Quick and the time from hotkey to ready is within the table in `../quick/README.md`; a notification arrives with the main window closed; Open at login survives a restart; the previous version updates itself and "Restart to update" restarts into the new one; Yak Quick keeps its draft through the update.
 
 ## Checked
 

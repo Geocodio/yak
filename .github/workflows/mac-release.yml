@@ -1,0 +1,148 @@
+name: Mac release
+
+# Builds Yak.app, signs it with a Developer ID certificate, notarizes it and publishes it on
+# GitHub Releases when a mac-v tag is pushed. It holds the certificate and the App Store Connect
+# key, so it never runs for pull requests.
+on:
+  push:
+    tags: ['mac-v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The mac-v tag to release again'
+        required: true
+        type: string
+
+# A release is never cancelled half way.
+concurrency:
+  group: mac-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # `shell: bash` runs `bash -eo pipefail`, so a failing command in a pipe fails the step.
+    shell: bash
+
+jobs:
+  release:
+    # A fork without the variable skips quietly.
+    if: vars.YAK_MAC_RELEASE == 'on'
+    permissions:
+      contents: write
+    # GitHub's hosted Xcode 27 image. Never register a self-hosted runner under this label: the
+    # job holds the signing certificate and the App Store Connect key.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      YAK_TEAM_ID: ${{ vars.YAK_TEAM_ID }}
+      YAK_DESKTOP_BUNDLE_ID: ${{ vars.YAK_DESKTOP_BUNDLE_ID }}
+      YAK_QUICK_BUNDLE_ID: ${{ vars.YAK_QUICK_BUNDLE_ID }}
+      YAK_QUICK_DISPLAY_NAME: ${{ vars.YAK_QUICK_DISPLAY_NAME }}
+      YAK_UPDATE_URL: https://github.com/${{ github.repository }}/releases/download/mac-latest
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          fetch-depth: 0
+      # Before any secret is read: the tag is on main and names the version in package.json.
+      - name: Check the tag
+        working-directory: desktop/shell
+        run: |
+          case "$TAG" in mac-v*) ;; *) echo "$TAG is not a mac-v tag." >&2; exit 1 ;; esac
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "$TAG is not on main." >&2
+            exit 1
+          fi
+          version=$(node -p "require('./package.json').version")
+          if [ "$TAG" != "mac-v$version" ]; then
+            echo "Tag $TAG does not match package.json version $version (expected mac-v$version)." >&2
+            exit 1
+          fi
+          echo "YAK_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Select Xcode
+        run: sudo xcode-select -s "/Applications/Xcode_$(cat ios/.xcode-version).app"
+      - name: Install tools
+        run: brew install xcodegen
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/shell/package-lock.json
+      - name: Install packages
+        working-directory: desktop/shell
+        run: npm ci
+      - name: Import the signing certificate
+        env:
+          MAC_DEVELOPER_ID_P12: ${{ secrets.MAC_DEVELOPER_ID_P12 }}
+          MAC_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.MAC_DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/yak-release.keychain-db"
+          password=$(uuidgen)
+          echo "$MAC_DEVELOPER_ID_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$MAC_DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          existing=$(security list-keychains -d user | tr -d '"')
+          # shellcheck disable=SC2086
+          security list-keychains -d user -s "$keychain" $existing
+          identity=$(security find-identity -v -p codesigning "$keychain" | grep "Developer ID Application" | head -1 | sed 's/^[^"]*"\(.*\)"$/\1/')
+          if [ -z "$identity" ]; then
+            echo "No Developer ID Application identity in the certificate." >&2
+            exit 1
+          fi
+          echo "::add-mask::$identity"
+          echo "YAK_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "YAK_RELEASE_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+      # The secrets exist only in the steps that read them.
+      - name: Build, sign and notarize
+        working-directory: desktop/shell
+        env:
+          ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+          APPLE_API_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          printf '%s' "$ASC_KEY_CONTENT" > "$RUNNER_TEMP/AuthKey.p8"
+          export APPLE_API_KEY="$RUNNER_TEMP/AuthKey.p8"
+          scripts/release.sh
+      - name: Verify
+        working-directory: desktop/shell/release
+        run: |
+          app=mac-arm64/Yak.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign --verify --strict "$app/Contents/Library/LoginItems/Yak Quick.app"
+          spctl -a -vv -t execute "$app"
+          # electron-builder staples the app; the dmg and the zip carry the stapled app.
+          xcrun stapler validate "$app"
+      - name: Checksums
+        working-directory: desktop/shell/release
+        run: shasum -a 256 -- *.dmg *.zip *.zip.blockmap latest-mac.yml > SHA256SUMS
+      - name: Publish the release
+        working-directory: desktop/shell/release
+        run: |
+          files=(*.dmg *.zip *.zip.blockmap latest-mac.yml SHA256SUMS)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            gh release create "$TAG" "${files[@]}" --verify-tag --notes-from-tag --latest=false --title "Yak for Mac ${TAG#mac-v}"
+          fi
+      # The app reads its updates from this one release, which each version overwrites. GitHub's
+      # "latest" stays with the CLI.
+      - name: Update the feed
+        working-directory: desktop/shell/release
+        run: |
+          gh release view mac-latest >/dev/null 2>&1 || gh release create mac-latest --title "Yak for Mac (update feed)" --notes "The files the Mac app updates from. Download Yak from the numbered releases." --latest=false --prerelease=false --target "$GITHUB_SHA"
+          cp ./*.dmg Yak.dmg
+          gh release upload mac-latest ./*.zip ./*.zip.blockmap latest-mac.yml Yak.dmg --clobber
+      - name: Remove the keychain and the key
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/certificate.p12"
+          if [ -n "${YAK_RELEASE_KEYCHAIN:-}" ]; then security delete-keychain "$YAK_RELEASE_KEYCHAIN" || true; fi
