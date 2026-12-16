@@ -25,7 +25,7 @@ class SpreadPersonGhTokenJob implements ShouldBeUniqueUntilProcessing, ShouldQue
 
     public function __construct(public readonly int $userId)
     {
-        $this->onQueue('yak-deployments');
+        $this->onQueue('yak-interactive');
     }
 
     public function uniqueId(): string

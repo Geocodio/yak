@@ -249,6 +249,8 @@ No manual setup needed before provisioning. Leave the `github_app_id` fields bla
 
 The App asks for **Actions: Read and write**, so people can re-run a failed job through Yak as themselves. Yak's own bot token only reads Actions. An installation made before this permission was added must accept it on the installation's page in GitHub.
 
+Under **Optional features** in the App's settings, keep **Expire user authorization tokens** on. Yak ends a person's token after each turn by refreshing it, which only works for tokens that expire.
+
 #### Slack (optional)
 
 1. Go to [api.slack.com/apps](https://api.slack.com/apps) and click **Create New App → From scratch**

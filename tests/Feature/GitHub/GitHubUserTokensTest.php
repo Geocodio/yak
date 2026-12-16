@@ -16,7 +16,6 @@ use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -177,25 +176,6 @@ function fakeGitHubRefresh(string $accessToken = 'ghu_new'): void
     ])]);
 }
 
-it('rotate refreshes a token that is still fresh', function () {
-    Queue::fake();
-    fakeGitHubRefresh();
-    $user = userWithGitHubToken();
-
-    expect(app(GitHubUserTokens::class)->rotate($user))->toBe('ghu_new')
-        ->and($user->refresh()->github_access_token)->toBe('ghu_new');
-    Queue::assertPushed(SpreadPersonGhTokenJob::class, fn ($job) => $job->userId === $user->id);
-});
-
-it('rotate returns the stored token when the app does not expire tokens', function () {
-    Queue::fake();
-    $user = userWithGitHubToken(['github_access_token_expires_at' => null, 'github_refresh_token' => null]);
-
-    expect(app(GitHubUserTokens::class)->rotate($user))->toBe('ghu_old');
-    Http::assertNothingSent();
-    Queue::assertNothingPushed();
-});
-
 it('rotateIfStill rotates the stored token and revokes one that is not stored', function () {
     Queue::fake();
     Http::fake(['api.github.com/applications/client-id/token' => Http::response(null, 204), '*' => fn () => Http::response(['access_token' => 'ghu_c', 'refresh_token' => 'ghr_c', 'expires_in' => 28800])]);
@@ -208,31 +188,6 @@ it('rotateIfStill rotates the stored token and revokes one that is not stored', 
     expect(app(GitHubUserTokens::class)->rotateIfStill($user, 'ghu_b'))->toBeTrue();
     expect($user->fresh()->github_access_token)->toBe('ghu_c');
 });
-
-it('revokeGrant deletes the grant with the app credentials', function () {
-    Http::fake(['api.github.com/*' => Http::response(null, 204)]);
-
-    app(GitHubUserTokens::class)->revokeGrant(userWithGitHubToken());
-
-    Http::assertSent(fn (Request $request) => $request->method() === 'DELETE'
-        && $request->url() === 'https://api.github.com/applications/client-id/grant'
-        && $request->header('Authorization') === ['Basic ' . base64_encode('client-id:client-secret')]
-        && $request['access_token'] === 'ghu_old');
-});
-
-it('revokeGrant treats a missing grant as done', function () {
-    Http::fake(['api.github.com/*' => Http::response(['message' => 'Not Found'], 404)]);
-
-    app(GitHubUserTokens::class)->revokeGrant(userWithGitHubToken());
-
-    Http::assertSentCount(1);
-});
-
-it('revokeGrant throws on a server error', function () {
-    Http::fake(['api.github.com/*' => Http::response(null, 502)]);
-
-    app(GitHubUserTokens::class)->revokeGrant(userWithGitHubToken());
-})->throws(RequestException::class);
 
 it('the spread job reinstalls the person\'s running sandboxes only', function () {
     $person = User::factory()->withGitHub(1111)->create();

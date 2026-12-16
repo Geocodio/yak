@@ -4,6 +4,7 @@ namespace App\Mcp\Tools;
 
 use App\Mcp\ToolCaller;
 use App\Mcp\ToolRefused;
+use App\Models\Thread;
 use App\Models\ThreadGitHubLinkRequest;
 use App\Services\Threads\Repos\ThreadGhIdentity;
 use App\Services\Threads\ThreadPageRevision;
@@ -42,7 +43,8 @@ class RequestGitHubLink extends YakTool
             throw new ToolRefused('Give the reason as a short phrase of at most ' . self::MAX_REASON . ' characters, for example "re-run the failed lint job on #412".');
         }
 
-        $identity = ThreadGhIdentity::for($thread);
+        // A research sub-thread's gh reads the file of its parent's sandbox, so the parent's turn decides.
+        $identity = ThreadGhIdentity::for($thread->sharesParentSandbox() ? Thread::query()->withoutGlobalScopes()->findOrFail($thread->parent_thread_id) : $thread);
 
         if ($identity->kind === 'person') {
             throw new ToolRefused('`gh` already writes as the person of this turn. Run the command again.');

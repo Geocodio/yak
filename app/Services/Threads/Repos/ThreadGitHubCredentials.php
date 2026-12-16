@@ -57,6 +57,9 @@ class ThreadGitHubCredentials
 
     private const CREDENTIAL_HELPER = '!f() { echo protocol=https; echo host=github.com; echo username=x-access-token; echo "password=$(cat ' . self::GIT_TOKEN_FILE . ')"; }; f';
 
+    /** @var array<int, true> holders whose retirement job is queued when the lock is released */
+    private array $retryAfterLock = [];
+
     public function __construct(private AppService $github, private SandboxManager $sandboxes) {}
 
     /** Mints fresh tokens whatever the sandbox holds. */
@@ -98,7 +101,8 @@ class ThreadGitHubCredentials
                 $this->removeGitToken($holder);
             }
 
-            if ($holder->lostPrivateAccess()) {
+            // A gh token written for an earlier identity must not outlive a failed rewrite; only Yak's own work keeps a file it may rely on.
+            if ($holder->lostPrivateAccess() || ThreadGhIdentity::for($holder)->kind !== 'bot') {
                 $this->removeGhToken($holder);
             }
 
@@ -155,7 +159,7 @@ class ThreadGitHubCredentials
     {
         $holder = $this->holder($thread);
 
-        return $this->livePushTokens($holder) !== [] || $this->liveGhTokens($holder) !== [];
+        return $this->livePushTokens($holder) !== [] || $this->liveGhTokens($holder) !== [] || $this->livePersonTokens($holder) !== [];
     }
 
     /**
@@ -202,6 +206,11 @@ class ThreadGitHubCredentials
     {
         try {
             $this->writeTokens($thread);
+        } catch (Throwable $exception) {
+            // A failed write leaves a file nobody can vouch for, so the next check writes again.
+            Cache::forget($this->freshKey($thread));
+
+            throw $exception;
         } finally {
             $this->retireOrQueue($thread);
         }
@@ -220,6 +229,13 @@ class ThreadGitHubCredentials
         // Recorded as read before minting: rights that change during the mint then no longer match, and the next check writes again.
         $identity = ThreadGhIdentity::for($thread);
         $prepared = self::preparedMarker($access, $isAccessLost, $identity);
+
+        // The file goes first, so a failure later leaves no token of another person or Yak's write token behind: a sandbox
+        // starts with the agent token, and a person's own file is rewritten below.
+        if ($identity->kind !== 'bot' || $this->livePersonTokens($thread) !== []) {
+            Cache::forget($this->freshKey($thread));
+            $this->removeGhToken($thread);
+        }
 
         if ($isAccessLost) {
             $this->takeEverythingBack($thread);
@@ -384,17 +400,30 @@ class ThreadGitHubCredentials
      */
     public function retirePersonTokens(Thread $thread): void
     {
-        $this->exclusively($thread, fn (Thread $holder) => $this->retireOrQueue($holder));
+        $this->exclusively($thread, function (Thread $holder): void {
+            $this->forgetMarkerOfPersonTokens($holder);
+            $this->retireOrQueue($holder);
+        });
     }
 
     /** The queued retry: throws while a token is still live, so the queue tries again after its backoff. */
     public function retryPersonTokens(Thread $thread): void
     {
         $this->exclusively($thread, function (Thread $holder): void {
+            $this->forgetMarkerOfPersonTokens($holder);
+
             if (! $this->retireEarlierPersonTokens($holder, $this->tokenInUse($holder))) {
                 throw new RuntimeException('A GitHub user token of a sandbox is still live');
             }
         });
+    }
+
+    /** Ending a person's token leaves the file stale, so the next check rewrites it. */
+    private function forgetMarkerOfPersonTokens(Thread $holder): void
+    {
+        if ($this->livePersonTokens($holder) !== []) {
+            Cache::forget($this->freshKey($holder));
+        }
     }
 
     private function retireOrQueue(Thread $holder): void
@@ -406,8 +435,9 @@ class ThreadGitHubCredentials
             $isRetired = false;
         }
 
+        // Queued once the lock is free: a sync queue runs the job at once and it needs the lock.
         if (! $isRetired) {
-            RetirePersonGhTokensJob::dispatch($holder->id);
+            $this->retryAfterLock[$holder->id] = true;
         }
     }
 
@@ -501,7 +531,15 @@ class ThreadGitHubCredentials
     {
         $holder = $this->holder($thread);
 
-        Cache::lock("thread-git-token:{$holder->id}", self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, fn () => $change($this->holder($holder)));
+        try {
+            Cache::lock("thread-git-token:{$holder->id}", self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, fn () => $change($this->holder($holder)));
+        } finally {
+            if (isset($this->retryAfterLock[$holder->id])) {
+                unset($this->retryAfterLock[$holder->id]);
+
+                rescue(fn () => RetirePersonGhTokensJob::dispatch($holder->id));
+            }
+        }
     }
 
     /** The thread whose sandbox gets the tokens, as it is now. A Research sub-thread works in the sandbox of its parent. */

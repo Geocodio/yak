@@ -5,10 +5,12 @@ use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
+use App\Events\TurnFailed;
 use App\Jobs\InstallThreadGhTokenJob;
 use App\Jobs\RetirePersonGhTokensJob;
 use App\Jobs\RevokeGitHubGrantJob;
 use App\Jobs\SpreadPersonGhTokenJob;
+use App\Listeners\DispatchAfterTurnWork;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -39,7 +41,7 @@ beforeEach(function () {
     config(['services.github.client_id' => 'client-id', 'services.github.client_secret' => 'client-secret']);
     Cache::flush();
     Queue::fake();
-    $world = $this->world = (object) ['files' => [], 'isSandboxStuck' => false, 'refreshes' => [], 'isRefreshDown' => false, 'isRefreshRefused' => false, 'revokedTokens' => [], 'revokeStatus' => 204, 'nextTokens' => ['ghu_b', 'ghu_c', 'ghu_d'], 'tokenRequests' => []];
+    $world = $this->world = (object) ['files' => [], 'isSandboxStuck' => false, 'refreshes' => [], 'isRefreshDown' => false, 'isRefreshRefused' => false, 'isMintDown' => false, 'revokedTokens' => [], 'revokeStatus' => 204, 'nextTokens' => ['ghu_b', 'ghu_c', 'ghu_d'], 'tokenRequests' => []];
 
     Http::fake(function (Request $request) use ($world) {
         if ($request->method() === 'DELETE' && str_ends_with($request->url(), '/token')) {
@@ -72,6 +74,10 @@ beforeEach(function () {
 
         if (! isset($request['repositories'])) {
             return Http::response(['token' => 'installation', 'expires_at' => now()->addHour()->toIso8601String()], 201);
+        }
+
+        if ($world->isMintDown) {
+            return Http::response('', 500);
         }
 
         $world->tokenRequests[] = $request['permissions'];
@@ -403,6 +409,7 @@ it('the revocation job revokes the grant and moves the person\'s sandboxes to re
 });
 
 it('the revocation job trades the refresh token for a new access token when the first one is unknown', function () {
+    $this->jane->forceFill(['github_id' => null])->save();
     Http::swap(new Factory);
     Http::fake([
         'api.github.com/applications/*/grant' => Http::sequence()->push(null, 404)->push(null, 204),
@@ -416,6 +423,7 @@ it('the revocation job trades the refresh token for a new access token when the 
 });
 
 it('the revocation job counts a refused refresh as done and a GitHub outage as a retry', function () {
+    $this->jane->forceFill(['github_id' => null])->save();
     Http::swap(new Factory);
     Http::fake([
         'api.github.com/applications/*/grant' => Http::response(null, 404),
@@ -430,6 +438,7 @@ it('the revocation job counts a refused refresh as done and a GitHub outage as a
 });
 
 it('the revocation job retries when the refresh trade answers with an unknown error', function () {
+    $this->jane->forceFill(['github_id' => null])->save();
     Http::swap(new Factory);
     Http::fake([
         'api.github.com/applications/*/grant' => Http::response(null, 404),
@@ -440,6 +449,7 @@ it('the revocation job retries when the refresh trade answers with an unknown er
 });
 
 it('a failed second delete carries the new token pair in a new job', function () {
+    $this->jane->forceFill(['github_id' => null])->save();
     Http::swap(new Factory);
     Http::fake([
         'api.github.com/applications/*/grant' => Http::sequence()->push(null, 404)->push(null, 502),
@@ -449,4 +459,64 @@ it('a failed second delete carries the new token pair in a new job', function ()
     app()->call([new RevokeGitHubGrantJob($this->jane->id, 'ghu_expired', 'ghr_old'), 'handle']);
 
     Queue::assertPushed(RevokeGitHubGrantJob::class, fn (RevokeGitHubGrantJob $job): bool => $job->accessToken === 'ghu_fresh' && $job->refreshToken === 'ghr_next');
+});
+
+it('an interrupted person turn ends the token through the listener and the next turn writes it again', function () {
+    $thread = personGhThread();
+    $run = personGhTurn($thread, $this->jane);
+    $credentials = app(ThreadGitHubCredentials::class);
+    $credentials->install($thread);
+    expect($credentials->isCurrent($thread))->toBeTrue();
+
+    $run->update(['turn_state' => TurnState::Interrupted]);
+    app(DispatchAfterTurnWork::class)->handle(new TurnFailed($run->refresh()));
+    Queue::assertPushed(RetirePersonGhTokensJob::class, fn (RetirePersonGhTokensJob $job): bool => $job->threadId === $thread->id);
+    app()->call([new RetirePersonGhTokensJob($thread->id), 'handle']);
+
+    expect($this->world->refreshes)->toBe(['ghr_old'])
+        ->and($this->jane->refresh()->github_access_token)->toBe('ghu_b')
+        ->and($credentials->isCurrent($thread))->toBeFalse();
+
+    personGhTurn($thread, $this->jane);
+    $credentials->renew($thread);
+
+    expect($this->world->files['box'])->toBe('ghu_b');
+});
+
+it('a failed rewrite after an identity change leaves no file and no freshness marker', function () {
+    $thread = personGhThread();
+    $run = personGhTurn($thread, $this->jane);
+    $credentials = app(ThreadGitHubCredentials::class);
+    $credentials->install($thread);
+    personGhEndTurn($run);
+    $this->world->isSandboxStuck = true;
+
+    $credentials->ensureFresh($thread);
+
+    expect($credentials->isCurrent($thread))->toBeFalse();
+    $this->world->isSandboxStuck = false;
+    $credentials->ensureFresh($thread);
+    expect($this->world->files['box'])->toBe('ghs_bot');
+});
+
+it('removes the gh file before minting for an unlinked person, so the first write never leaves the bot write token', function () {
+    $thread = personGhThread();
+    $this->world->files['box'] = 'ghs_bot';
+    $unlinked = User::factory()->create(['github_id' => null, 'github_access_token' => null]);
+    personGhTurn($thread, $unlinked);
+    $this->world->isMintDown = true;
+
+    app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+
+    expect($this->world->files['box'])->toBeNull();
+});
+
+it('the revocation job revokes only its own token when the person linked again', function () {
+    Http::swap(new Factory);
+    Http::fake(['api.github.com/applications/*/token' => Http::response(null, 204), 'api.github.com/applications/*/grant' => Http::response(null, 204)]);
+
+    app()->call([new RevokeGitHubGrantJob($this->jane->id, 'ghu_old', 'ghr_old'), 'handle']);
+
+    Http::assertSentCount(1);
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/token') && $request['access_token'] === 'ghu_old');
 });

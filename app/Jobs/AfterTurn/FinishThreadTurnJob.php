@@ -351,7 +351,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             try {
                 $credentials->retirePersonTokens($thread);
             } catch (\Throwable $e) {
-                RetirePersonGhTokensJob::dispatch($thread->id);
+                rescue(fn () => RetirePersonGhTokensJob::dispatch($thread->id));
                 Log::warning('Ending the GitHub user token after the turn failed', ['thread' => $thread->id, 'error' => $e->getMessage()]);
             }
         }

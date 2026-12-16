@@ -3,14 +3,17 @@
 use App\Enums\ToolSource;
 use App\Http\Controllers\Settings\GitHubAccountController;
 use App\Http\Resources\Redesign\ThreadConnectionRequestsData;
+use App\Jobs\SpreadPersonGhTokenJob;
 use App\Mcp\ToolCaller;
 use App\Mcp\Tools\RequestGitHubLink;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\ThreadGitHubLinkRequest;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Threads\Repos\ThreadGhIdentity;
 use App\Services\Threads\ThreadParticipants;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Laravel\Mcp\Request;
 use Laravel\Socialite\Facades\Socialite;
@@ -129,11 +132,31 @@ it('collapses whitespace in the reason', function () {
     expect(ThreadGitHubLinkRequest::query()->sole()->reason)->toBe('re-run the failed lint job on #412');
 });
 
-it('the tool answers neutrally when gh is read-only and no person is known', function () {
+it('a token without a refresh token still gets the connect card', function () {
     $this->priya->forceFill(['github_id' => 77, 'github_login' => 'priya', 'github_access_token' => 'ghu_token', 'github_refresh_token' => null])->save();
     startRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Re-run the lint job'));
+
+    [$isError] = requestGitHubLink($this->priya, $this->thread, ['reason' => 're-run the lint job']);
+
+    expect($isError)->toBeFalse()->and(ThreadGitHubLinkRequest::query()->count())->toBe(1);
+});
+
+it('the tool answers neutrally when the turn does not come from the person in Yak or Slack', function () {
+    $run = recapAsk($this->thread, $this->priya, 'Re-run the lint job');
+    ThreadTurnMessage::query()->where('task_run_id', $run->id)->update(['source' => 'github']);
+    startRecapTurn($this->thread, $run);
 
     [$isError, $text] = requestGitHubLink($this->priya, $this->thread, ['reason' => 're-run the lint job']);
 
     expect($isError)->toBeTrue()->and($text)->toBe("Yak can't act on GitHub as the person who asked for this turn. Tell them.");
+});
+
+it('linking while a turn runs hands the running sandbox the new token', function () {
+    Bus::fake([SpreadPersonGhTokenJob::class]);
+    startRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Re-run the lint job'));
+    ThreadGitHubLinkRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+
+    ($this->link)($this->priya);
+
+    Bus::assertDispatched(SpreadPersonGhTokenJob::class, fn (SpreadPersonGhTokenJob $job): bool => $job->userId === $this->priya->id);
 });

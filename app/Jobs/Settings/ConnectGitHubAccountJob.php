@@ -3,6 +3,7 @@
 namespace App\Jobs\Settings;
 
 use App\Jobs\Concerns\ReportsToActionRun;
+use App\Jobs\SpreadPersonGhTokenJob;
 use App\Models\ThreadGitHubLinkRequest;
 use App\Models\User;
 use App\Services\Connections\ConnectionReadyTurn;
@@ -96,10 +97,12 @@ class ConnectGitHubAccountJob implements ShouldBeEncrypted, ShouldQueue
             return;
         }
 
+        // A turn already running in a sandbox whose gh is read-only picks the new token up.
+        SpreadPersonGhTokenJob::dispatch($user->id);
+        $this->closeLinkCards($user);
+
         $run->heartbeat('Fetching your SSH keys');
         $keyDirectory->refresh($user, true);
-
-        $this->closeLinkCards($user);
 
         $run->succeed(['login' => $user->github_login]);
     }

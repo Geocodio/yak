@@ -7,6 +7,7 @@ use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
+use App\Jobs\RetirePersonGhTokensJob;
 use App\Listeners\DispatchAfterTurnWork;
 use App\Listeners\PushTurnFinished;
 use App\Models\ClaudeAccount;
@@ -177,7 +178,7 @@ it('holds the after-turn work of a reply to one agent until the last agent has f
     $running = ThreadAgent::factory()->create(['thread_id' => $thread->id]);
 
     app(DispatchAfterTurnWork::class)->handle(new TurnCompleted($run));
-    Queue::assertNothingPushed();
+    expect(array_keys(Queue::pushedJobs()))->each->toBe(RetirePersonGhTokensJob::class);
 
     $running->update(['status' => ThreadAgentStatus::Completed, 'finished_at' => now()]);
     app(DispatchAfterTurnWork::class)->handle(new TurnCompleted($run));

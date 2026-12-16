@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Enums\ThreadSandboxState;
 use App\Models\Thread;
+use App\Models\User;
 use App\Services\Threads\Repos\ThreadGhIdentity;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -24,7 +25,7 @@ class RevokeGitHubGrantJob implements ShouldBeEncrypted, ShouldQueue
 
     public function __construct(public readonly int $userId, #[\SensitiveParameter] public readonly string $accessToken, #[\SensitiveParameter] public readonly ?string $refreshToken = null)
     {
-        $this->onQueue('yak-deployments');
+        $this->onQueue('yak-interactive');
     }
 
     /** @return list<int> */
@@ -43,6 +44,15 @@ class RevokeGitHubGrantJob implements ShouldBeEncrypted, ShouldQueue
                 && ThreadGhIdentity::for($thread)->person?->id === $this->userId)
             ->each(fn (Thread $thread) => InstallThreadGhTokenJob::dispatch($thread->id));
 
+        // A person who linked again since owns a new grant, which stays; only the token this job holds ends.
+        $isLinkedAgain = User::query()->whereKey($this->userId)->whereNotNull('github_id')->exists();
+
+        if ($isLinkedAgain) {
+            $this->revokeToken($this->accessToken);
+
+            return;
+        }
+
         if ($this->deleteGrant($this->accessToken) || $this->refreshToken === null) {
             return;
         }
@@ -59,6 +69,21 @@ class RevokeGitHubGrantJob implements ShouldBeEncrypted, ShouldQueue
             // The old refresh token is spent, so a retry of this job could not trade it again: the new pair carries on.
             self::dispatch($this->userId, $traded['access_token'], $traded['refresh_token'])->delay(30);
             report($exception);
+        }
+    }
+
+    /** Ends one access token and leaves the grant alone. A token GitHub does not know counts as ended; any other error throws, so the job retries. */
+    private function revokeToken(#[\SensitiveParameter] string $token): void
+    {
+        $clientId = config('services.github.client_id');
+
+        $response = Http::withBasicAuth($clientId, config('services.github.client_secret'))
+            ->acceptJson()
+            ->timeout(10)
+            ->send('DELETE', "https://api.github.com/applications/{$clientId}/token", ['json' => ['access_token' => $token]]);
+
+        if (! in_array($response->status(), [204, 404, 422], true)) {
+            $response->throw();
         }
     }
 

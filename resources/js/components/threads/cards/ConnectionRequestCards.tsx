@@ -22,7 +22,7 @@ export function ConnectionRequestCards({ threadId, requests }: { threadId: strin
             {requests.map((request) => {
                 const isSensitive = request.kind === 'sensitive';
                 const Icon = isSensitive ? Lock : PlugZap;
-                const titleId = `connection-request-${request.id}`;
+                const titleId = `connection-request-${request.kind}-${request.id}`;
                 const person = request.personName ?? 'Someone';
 
                 if (request.kind === 'github_link') {

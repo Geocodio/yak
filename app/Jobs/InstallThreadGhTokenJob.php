@@ -24,7 +24,7 @@ class InstallThreadGhTokenJob implements ShouldBeUniqueUntilProcessing, ShouldQu
 
     public function __construct(public readonly int $threadId)
     {
-        $this->onQueue('yak-deployments');
+        $this->onQueue('yak-interactive');
     }
 
     public function uniqueId(): string

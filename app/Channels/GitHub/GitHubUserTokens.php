@@ -50,24 +50,6 @@ class GitHubUserTokens
     }
 
     /**
-     * Forces a refresh, which ends the previous access token at GitHub, and returns the new one. A token the app
-     * does not expire comes back unchanged. shortcut: such a token can't be revoked without ending the person's
-     * only token, upgrade if an install turns expiring tokens off.
-     */
-    public function rotate(User $user): ?string
-    {
-        try {
-            return Cache::lock("github-user-token:{$user->id}", 30)->block(10, function () use ($user): ?string {
-                $user->refresh();
-
-                return $this->rotateStored($user);
-            });
-        } catch (LockTimeoutException) {
-            return null;
-        }
-    }
-
-    /**
      * Ends a token at GitHub and says whether GitHub confirmed it. The stored token is rotated, which ends it; a token that is
      * not the stored one (the person linked again) and a stored token that cannot be refreshed are revoked exactly. A lock timeout, a connection failure or a GitHub error leaves it unconfirmed.
      */
@@ -117,37 +99,6 @@ class GitHubUserTokens
         $this->forgetIfStill($user, $token);
 
         return true;
-    }
-
-    /** Rotates the stored token; the caller holds the lock and has reloaded the user. */
-    private function rotateStored(User $user): ?string
-    {
-        if ($user->github_access_token === null) {
-            return null;
-        }
-
-        return $user->github_refresh_token === null ? $user->github_access_token : $this->refresh($user);
-    }
-
-    /** Revokes the person's authorization of the app at GitHub. A grant that is already gone counts as done. */
-    public function revokeGrant(User $user): void
-    {
-        if ($user->github_access_token === null) {
-            return;
-        }
-
-        $clientId = config('services.github.client_id');
-
-        $response = Http::withBasicAuth($clientId, config('services.github.client_secret'))
-            ->acceptJson()
-            ->timeout(self::REFRESH_TIMEOUT_SECONDS)
-            ->send('DELETE', "https://api.github.com/applications/{$clientId}/grant", [
-                'json' => ['access_token' => $user->github_access_token],
-            ]);
-
-        if (! in_array($response->status(), [404, 422], true)) {
-            $response->throw();
-        }
     }
 
     /** Clears the token GitHub refused, unless another job has stored a newer one since. */
