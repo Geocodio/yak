@@ -11,12 +11,16 @@ use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Exceptions\AccountSlotUnavailable;
 use App\Exceptions\ClaudeAuthException;
+use App\Http\Resources\PrReviewPipelineData;
 use App\Jobs\AddReviewGraphicsJob;
 use App\Jobs\RunYakReviewJob;
+use App\Models\ClaudeAccount;
+use App\Models\ClaudeAccountUsageSample;
 use App\Models\PrReview;
 use App\Models\PrReviewCandidate;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
+use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewPlanner;
@@ -31,6 +35,7 @@ use App\Services\ReviewGraphics\ReviewBodyParts;
 use App\Services\ReviewGraphics\ReviewItem;
 use App\Services\ReviewOutputParser;
 use App\Support\TaskPageUrl;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
@@ -320,7 +325,7 @@ it('records the diff size on the fast run when deep review is available', functi
 });
 
 it('holds a fast approval as COMMENT and says a deep review is running', function () {
-    $setup = deepJobSetup(['enforce' => true, 'concerns' => true, 'verdict' => 'Approve', 'findings' => [], 'numstat' => "500\t0\tapp/Foo.php\n", 'queueDeep' => false]);
+    $setup = deepJobSetup(['enforce' => true, 'concerns' => true, 'verdict' => 'Approve', 'findings' => [], 'numstat' => "1500\t0\tapp/Foo.php\n3000\t0\ttests/FooTest.php\n", 'queueDeep' => false]);
     $setup['agent']->queueException(new RuntimeException('stop here'));
 
     deepJobRun($setup);
@@ -329,6 +334,7 @@ it('holds a fast approval as COMMENT and says a deep review is running', functio
     $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
 
     expect($event)->toBe('COMMENT')
+        ->and($review->pipeline['decision']['changed_lines'])->toBe(1500)
         ->and($body)->toStartWith('**A deep review is running.** It runs because the change is large')
         ->and($body)->toContain('Yak will add a second review with sandbox-checked findings.')
         ->and($body)->toContain('Decision: COMMENT.')
@@ -568,6 +574,71 @@ it('releases the job and keeps the plan pending when no account slot is free for
         ->and($setup['state']->comments)->toBe([])
         ->and($setup['state']->destroyed ?? false)->toBeTrue();
     $job->assertReleased(30);
+});
+
+function deepJobAccountAt(float $utilisation, ?CarbonImmutable $resetsAt = null): ClaudeAccount
+{
+    $account = ClaudeAccount::factory()->system()->create(['name' => 'Shared', 'is_default' => true]);
+    ClaudeAccountUsageSample::factory()->for($account)->fiveHour()->create([
+        'utilisation' => $utilisation,
+        'resets_at' => $resetsAt ?? CarbonImmutable::now()->addHours(2),
+    ]);
+
+    return $account;
+}
+
+it('holds the deep run until the 5-hour window resets when the account is near its limit', function () {
+    $this->freezeTime();
+    deepJobAccountAt(0.86, CarbonImmutable::now()->addHours(2));
+    $setup = deepJobSetup();
+    $job = new RunYakReviewJob($setup['task']);
+    $job->withFakeQueueInteractions();
+
+    $job->handle($setup['agent']);
+
+    $task = $setup['task']->fresh();
+    $review = PrReview::where('yak_task_id', $task->id)->sole();
+    $held = $review->deep_review['held'];
+
+    expect($task->status)->toBe(TaskStatus::Pending)
+        ->and($setup['agent']->calls)->toHaveCount(1)
+        ->and($review->deep_review['status'])->toBe('pending')
+        ->and($held['account'])->toBe('Shared')
+        ->and($held['percent'])->toBe(86)
+        ->and(CarbonImmutable::parse($held['until'])->between(now()->addHours(2)->addMinute(), now()->addHours(2)->addMinutes(10)))->toBeTrue()
+        ->and(TaskRun::where('yak_task_id', $task->id)->where('kind', TaskRunKind::ReviewDeep)->exists())->toBeFalse()
+        ->and(TaskLog::where('yak_task_id', $task->id)->where('level', 'warning')->latest('id')->value('message'))
+        ->toContain('Deep review waits: Claude account Shared is at 86% of its 5-hour limit')
+        ->and(PrReviewPipelineData::for($task->fresh(), $review)['lead']['held'])->toBe($held);
+    $job->assertReleased((int) ceil(now()->diffInSeconds(CarbonImmutable::parse($held['until']))));
+});
+
+it('runs the deep pass when the account is below the limit or its reading is from a window that has reset', function (float $utilisation, string $resetsIn) {
+    deepJobAccountAt($utilisation, CarbonImmutable::now()->modify($resetsIn));
+    $setup = deepJobSetup();
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+    expect($setup['agent']->calls)->toHaveCount(2)
+        ->and($review->deep_review['status'])->toBe('done')
+        ->and($review->deep_review['held'] ?? null)->toBeNull();
+})->with([
+    'below the limit' => [0.79, '+2 hours'],
+    'window already reset' => [0.99, '-1 minute'],
+]);
+
+it('says the account stayed near its limit when the job gives up while the deep run is held', function () {
+    $setup = deepJobSetup(['queueDeep' => false]);
+    $review = PrReview::factory()->create([
+        'yak_task_id' => $setup['task']->id, 'repo' => 'acme/widgets', 'pr_number' => 42,
+        'commit_sha_reviewed' => 'abc123', 'graphics' => ['first' => []],
+        'deep_review' => ['status' => 'pending', 'held' => ['account' => 'Shared', 'percent' => 90, 'until' => now()->toIso8601String()]],
+    ]);
+
+    (new RunYakReviewJob($setup['task']))->failed(new RuntimeException('retry window over'));
+
+    expect($review->fresh()->deep_review['failure'])->toBe('The Claude account stayed near its 5-hour limit, so the deep review never started.');
 });
 
 it('a retried job with a pending plan runs only the deep pass', function () {

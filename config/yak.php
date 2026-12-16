@@ -678,15 +678,25 @@ return [
         // often a specialist runs in every deep review (default 1); `repeat_on_critical`
         // raises that to `repeat_runs` on a critical change.
         'deep' => [
-            'large_change_lines' => (int) env('YAK_PR_REVIEW_DEEP_LARGE_CHANGE_LINES', 400),
+            // Changed lines of code at which a change counts as large. Paths that match
+            // `large_change_ignore` (tests, docs, lock files, fixtures, generated files) are not counted.
+            'large_change_lines' => (int) env('YAK_PR_REVIEW_DEEP_LARGE_CHANGE_LINES', 1000),
+            'large_change_ignore' => [
+                'tests/**', '**/tests/**', 'test/**', '**/test/**', '**/__tests__/**', 'spec/**', '**/spec/**',
+                '**/fixtures/**', '**/__snapshots__/**', '*.test.*', '*.spec.*', '*_test.go', '*Test.php',
+                '*.md', 'docs/**', 'changelog/**', '*.lock', 'package-lock.json', 'pnpm-lock.yaml', 'go.sum', '*.snap', '*.svg',
+                'resources/js/routes/**', 'resources/js/actions/**',
+            ],
+            // A deep review waits for the 5-hour window to reset when the account's last reading is at or above this share.
+            'max_account_usage' => (float) env('YAK_PR_REVIEW_DEEP_MAX_ACCOUNT_USAGE', 0.8),
             'lead_model' => env('YAK_PR_REVIEW_DEEP_LEAD_MODEL', 'opus'),
             'repeat_runs' => (int) env('YAK_PR_REVIEW_DEEP_REPEAT_RUNS', 3),
             'specialist_max_turns' => 50,
             // The deep review posts at most this many nits (`consider` findings).
             'max_nits' => (int) env('YAK_PR_REVIEW_DEEP_MAX_NITS', 3),
             'specialists' => [
-                'logic' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_LOGIC', 'fable'), 'always' => true, 'runs' => (int) env('YAK_PR_REVIEW_DEEP_LOGIC_RUNS', 3), 'repeat_on_critical' => true],
-                'security' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_SECURITY', 'fable'), 'always' => true, 'repeat_on_critical' => true],
+                'logic' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_LOGIC', 'fable'), 'always' => true, 'runs' => (int) env('YAK_PR_REVIEW_DEEP_LOGIC_RUNS', 2), 'repeat_on_critical' => true],
+                'security' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_SECURITY', 'opus'), 'always' => true, 'repeat_on_critical' => true],
                 'tests' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_TESTS', 'sonnet'), 'always' => true],
                 'conventions' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_CONVENTIONS', 'sonnet'), 'always' => true],
                 'data' => [
