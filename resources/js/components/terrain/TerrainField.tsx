@@ -17,6 +17,43 @@ export function useTerrainFieldHost(): HTMLElement | null {
     return useContext(TerrainFieldHostContext);
 }
 
+type PaneBox = { top: number; left: number; width: number; height: number };
+
+/**
+ * The host layer of a scrolling pane, placed as the pane's first child: it stays pinned over the visible part of the
+ * pane as the reader scrolls, covers it edge to edge across the pane's padding, and sits behind the content.
+ */
+export function TerrainFieldLayer({ onHost }: { onHost: (element: HTMLDivElement | null) => void }) {
+    const pinRef = useRef<HTMLDivElement>(null);
+    const [box, setBox] = useState<PaneBox | null>(null);
+
+    useLayoutEffect(() => {
+        const pane = pinRef.current?.parentElement;
+        if (!pane) {
+            return;
+        }
+
+        const measure = () => {
+            const style = getComputedStyle(pane);
+            const next = { top: parseFloat(style.paddingTop) || 0, left: parseFloat(style.paddingLeft) || 0, width: pane.clientWidth, height: pane.clientHeight };
+
+            setBox((current) => (current && current.top === next.top && current.left === next.left && current.width === next.width && current.height === next.height ? current : next));
+        };
+
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(pane);
+
+        return () => observer.disconnect();
+    }, []);
+
+    return (
+        <div ref={pinRef} className="pointer-events-none sticky top-0 z-0 h-0" aria-hidden="true">
+            {box !== null && <div ref={onHost} className="absolute overflow-hidden" style={{ top: -box.top, left: -box.left, width: box.width, height: box.height }} data-testid="terrain-field-host" />}
+        </div>
+    );
+}
+
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
@@ -51,13 +88,22 @@ export function TerrainField({ host, anchor, anchorX, anchorY, waves, isLeaving,
             timer = window.setTimeout(measure, 80);
         });
         // The anchor moves when anything above it grows, so every box between it and the pane is watched.
-        for (let element: HTMLElement | null = anchor; element !== null && element !== host.parentElement; element = element.parentElement) {
+        for (let element: HTMLElement | null = anchor; element !== null && !element.contains(host); element = element.parentElement) {
             observer.observe(element);
         }
         observer.observe(host);
+        // The host stays over the visible pane while the anchor scrolls with the content.
+        let frame = 0;
+        const onScroll = () => {
+            window.cancelAnimationFrame(frame);
+            frame = window.requestAnimationFrame(measure);
+        };
+        document.addEventListener('scroll', onScroll, { capture: true, passive: true });
 
         return () => {
             window.clearTimeout(timer);
+            window.cancelAnimationFrame(frame);
+            document.removeEventListener('scroll', onScroll, { capture: true });
             observer.disconnect();
         };
     }, [host, anchor, anchorX, anchorY]);

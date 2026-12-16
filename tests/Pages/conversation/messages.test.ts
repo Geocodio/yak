@@ -34,7 +34,33 @@ test.describe('the first setup of a thread', () => {
         yak.append('entry', { role: 'assistant', messageId: 'm2', blocks: [{ type: 'text', text: 'Looking at the redirect.', html: '<p>Looking at the redirect.</p>' }] });
 
         await expect(page.getByTestId('thread-setup-ready')).toBeVisible();
+        await expect(field).toHaveAttribute('data-state', 'leaving');
         await expect(field).toHaveCount(0);
+    });
+
+    test('keeps its terrain around the band when the band sits below the first screen', async ({ yak, page }) => {
+        const long = Array.from({ length: 120 }, () => 'After signing in, people land on the dashboard instead of the page they asked for.').join(' ');
+        await yak.open('thread/conversation/setup', (props) => {
+            props.messages[0] = { ...props.messages[0], text: long, bodyHtml: `<p>${long}</p>` };
+        });
+
+        const band = page.getByTestId('thread-setup-band');
+        await band.scrollIntoViewIfNeeded();
+        await expect(page.getByTestId('terrain-field')).toHaveAttribute('data-state', 'waiting');
+
+        const host = await page.getByTestId('terrain-field-host').boundingBox();
+        const scroller = await page.getByTestId('thread-conversation-scroller').boundingBox();
+        const drawn = await band.boundingBox();
+        expect(host !== null && scroller !== null && drawn !== null).toBe(true);
+        expect(Math.abs(host!.y - scroller!.y)).toBeLessThan(2);
+        expect(drawn!.y).toBeGreaterThan(host!.y);
+        expect(drawn!.y).toBeLessThan(host!.y + host!.height);
+        // The rings stay centred on the band's mark as it scrolls into view.
+        await expect.poll(async () => {
+            const field = await page.getByTestId('terrain-field').boundingBox();
+
+            return field === null ? Infinity : Math.abs(field.y + field.height / 2 - (drawn!.y + 70));
+        }).toBeLessThan(4);
     });
 
     test('draws no terrain once it is ready on arrival', async ({ yak, page }) => {
