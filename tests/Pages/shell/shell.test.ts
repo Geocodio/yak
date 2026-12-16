@@ -212,6 +212,18 @@ test.describe('on a phone', () => {
         expect(new URL(page.url()).pathname).toBe('/repos');
     });
 
+    for (const [name, isDesktopSession] of [['inside the Mac app', true], ['in a browser', false]] as const) {
+        test(`the Log out row is ${isDesktopSession ? 'absent' : 'present'} ${name}`, async ({ yak, page }) => {
+            await yak.open('shell/repositories', (props) => {
+                props.isDesktopSession = isDesktopSession;
+            });
+            await page.getByTestId('mobile-nav-trigger').click();
+
+            await expect(page.getByTestId('mobile-nav-user')).toBeVisible();
+            await expect(page.getByRole('button', { name: 'Log out' })).toHaveCount(isDesktopSession ? 0 : 1);
+        });
+    }
+
     test('the round button opens the new thread dialog from any page', async ({ yak, page }) => {
         await yak.open('shell/repositories', dialogData);
 
