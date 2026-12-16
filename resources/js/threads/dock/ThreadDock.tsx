@@ -171,7 +171,7 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose }:
                     </div>
                 )}
                 <shown.component {...panelProps} />
-                {hasTray && <NotesTray threadId={panelProps.thread.id} notes={notes.notes} waitingSendKeys={notes.waitingSendKeys} runningSendKey={runningSendKey} isLayerOn={isLayerOn} onSend={notes.send} />}
+                {hasTray && <NotesTray threadId={panelProps.thread.id} notes={notes} runningSendKey={runningSendKey} isLayerOn={isLayerOn} onShowNote={panelProps.onShowNotePin} />}
             </section>
         </>
     );

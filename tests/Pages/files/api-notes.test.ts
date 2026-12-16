@@ -1,6 +1,7 @@
 import type { Page } from 'playwright/test';
 import { expect, savedPage, test, type Yak } from '../support/yak.ts';
-import { previewTab } from './helpers.ts';
+import { previewTab, showFromList } from './helpers.ts';
+
 
 /* A note on an API response. The server is the saved page `thread/api-requests`. */
 const list = '/threads/thread01/api-requests';
@@ -92,11 +93,11 @@ test('a note that opens its response while Requests is shown selects it', async 
     await item(page, 'apireq01').click();
     await expect(item(page, 'apireq01')).toHaveAttribute('aria-current', 'true');
 
-    await page.getByRole('button', { name: 'Open the response of note 1' }).click();
+    await showFromList(page, 1);
     await expect(item(page, 'apireq03')).toHaveAttribute('aria-current', 'true');
     await expect(value(page, 'min_total')).toHaveValue('1.5');
 
-    await page.getByRole('button', { name: 'Open the response of note 2' }).click();
+    await showFromList(page, 2);
     await expect(item(page, 'apireq01')).toHaveAttribute('aria-current', 'true');
     await expect(page.getByLabel('Response shown')).toHaveValue('apireq01old');
 });
@@ -152,12 +153,12 @@ test('a note on a sub-thread response opens that sub-thread, and a deleted reque
     yak.answers[list].requests = yak.answers[list].requests.filter((request: Json) => request.id !== 'apireq03');
     await expect(page.getByTestId('notes-tray')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Open the response of note 1' }).click();
+    await showFromList(page, 1);
     await expect(page.getByTestId('preview-target-picker')).toContainText('Try a second take');
     await expect(item(page, 'apireq03')).toHaveAttribute('aria-current', 'true');
     await expect(value(page, 'min_total')).toHaveValue('1.5');
 
-    await page.getByRole('button', { name: 'Open the response of note 2' }).click();
+    await showFromList(page, 2);
     await expect(page.getByTestId('api-request-missing')).toHaveText('This request was deleted.');
 });
 
@@ -177,7 +178,7 @@ test('a note on the response of another app opens that app\'s Requests', async (
     yak.answer('GET', list, ({ query }) => ({ json: query.app === 'storefront' ? { ...yak.answers[list], requests: [storefront] } : yak.answers[list] }));
     await expect(page.getByTestId('notes-tray')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Open the response of note 1' }).click();
+    await showFromList(page, 1);
     await expect(page.getByTestId('api-requests-view')).toBeVisible();
     await expect(item(page, 'store001')).toHaveAttribute('aria-current', 'true');
     await expect(page.getByTestId('api-request-missing')).toHaveCount(0);

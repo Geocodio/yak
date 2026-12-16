@@ -1,7 +1,7 @@
 import type { Page } from 'playwright/test';
 import { expect, savedPage, test, type Yak } from '../support/yak.ts';
 import { expectTouchTarget, phone } from '../phone/helpers.ts';
-import { previewTab } from './helpers.ts';
+import { previewTab, showFromList } from './helpers.ts';
 
 /* The waiting and failure states of the request client, one for each row of the spec's table, and the phone. The server is the saved page `thread/api-requests`. */
 const list = '/threads/thread01/api-requests';
@@ -279,7 +279,7 @@ test('a request that something opens is not called deleted while the list of its
     await page.getByTestId('preview-view-requests').click();
     await expect(page.getByTestId('api-request-item-apireq01')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Open the response of note 1' }).click();
+    await showFromList(page, 1);
     await expect(page.getByTestId('preview-target-picker')).toContainText('Try a second take');
     await expect(page.getByTestId('api-request-missing')).toHaveCount(0);
     release();
@@ -363,7 +363,7 @@ test('switching the Preview target shows that thread\'s requests, not the last t
     await page.getByTestId('preview-view-requests').click();
     await expect(page.getByTestId('api-request-item-apireq01')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Open the response of note 1' }).click();
+    await showFromList(page, 1);
     await expect(page.getByTestId('preview-target-picker')).toContainText('Try a second take');
     await expect(page.getByTestId('api-request-item-apireq03')).toHaveAttribute('aria-current', 'true');
 

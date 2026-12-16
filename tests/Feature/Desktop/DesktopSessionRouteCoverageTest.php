@@ -146,6 +146,7 @@ function desktopCoverageAllowed(): array
             'threads.messages.store',
             'threads.move',
             'threads.notes.destroy',
+            'threads.notes.restore',
             'threads.notes.send',
             'threads.notes.send-now',
             'threads.notes.store',

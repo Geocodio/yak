@@ -46,6 +46,42 @@ test.describe('with the app ready and two notes', () => {
         await expect(page.getByTestId('note-pin')).toHaveCount(1);
     });
 
+    test('lists a note left on another page of the app, and Show takes the preview back to it', async ({ page }) => {
+        await frameOf(page).locator('#open-northwind').click();
+        await expect(page.getByTestId('note-pin')).toHaveCount(0);
+        await expect(page.getByTestId('notes-tray')).toContainText('1 on board.html, 1 on page /');
+
+        await page.getByTestId('notes-tray-toggle').click();
+        const row = page.getByTestId('notes-list').locator('[data-testid="notes-list-row"][data-note-number="2"]');
+        await expect(row).toContainText('Add the call date here.');
+        await expect(row).toContainText('“Call with Marta Visser”');
+        await row.getByTestId('notes-list-show').click();
+
+        await expect(page.getByTestId('notes-list')).toHaveCount(0);
+        await expect(page.getByTestId('note-pin-bubble')).toContainText('Add the call date here.');
+        await expect(page.getByTestId('notes-tray')).toContainText('1 on this page');
+    });
+
+    test('a click inside the running app closes the list', async ({ page }) => {
+        await page.getByTestId('notes-tray-toggle').click();
+        await expect(page.getByTestId('notes-list')).toBeVisible();
+
+        await frameOf(page).locator('body').click({ position: { x: 5, y: 5 } });
+
+        await expect(page.getByTestId('notes-list')).toHaveCount(0);
+    });
+
+    test('Show from the list leaves the Requests view for the page of the note', async ({ page }) => {
+        await page.getByTestId('preview-view-requests').click();
+        await expect(page.getByTestId('app-preview-view')).toHaveCount(0);
+
+        await page.getByTestId('notes-tray-toggle').click();
+        await page.getByTestId('notes-list').locator('[data-testid="notes-list-row"][data-note-number="2"]').getByTestId('notes-list-show').click();
+
+        await expect(page.getByTestId('preview-view-page')).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByTestId('note-pin-bubble')).toContainText('Add the call date here.');
+    });
+
     test('counts the open notes of the running app in the picker, apart from the file\'s', async ({ page }) => {
         await page.getByTestId('preview-target-picker').click();
 

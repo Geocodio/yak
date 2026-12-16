@@ -126,9 +126,13 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
             if (previewRequest.path !== undefined && previewRequest.path !== null) {
                 setPath(previewRequest.path);
             }
+            // A request opens Requests; a page of the app, such as the page of a note, opens the page.
             if (previewRequest.apiRequestId !== undefined) {
                 setView('requests');
                 rememberPreviewView(thread.id, 'requests');
+            } else if (previewRequest.path !== undefined && previewRequest.path !== null) {
+                setView('page');
+                rememberPreviewView(thread.id, 'page');
             }
         }
     }, [previewRequest?.id]);

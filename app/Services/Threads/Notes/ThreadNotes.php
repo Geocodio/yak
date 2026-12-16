@@ -26,6 +26,7 @@ use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadShowChanged;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
@@ -45,6 +46,11 @@ class ThreadNotes
 
     /** How old a sent set with no stored request must be before a later send gives its notes back. */
     private const int UNSTORED_SET_SECONDS = 120;
+
+    /** How long a removed note can be put back; the list offers Undo for a shorter time, so a slow request still lands. */
+    public const int UNDO_SECONDS = 30;
+
+    public const string UNDO_TOO_LATE_SENTENCE = 'This note can no longer be put back.';
 
     public function __construct(private readonly ThreadEventPublisher $publisher) {}
 
@@ -415,8 +421,47 @@ class ThreadNotes
     {
         $this->assertIsAuthor($note, $actor);
         $this->assertChanged($this->changeable($note)->delete());
+        Cache::put($this->undoKey($note->thread_id, $note->id), $note->getAttributes(), self::UNDO_SECONDS);
 
         $this->publishChange($note->thread_id);
+    }
+
+    /**
+     * Puts a note its author removed moments ago back as it was, with its id and number. Numbers are never handed out
+     * twice, so the number is still free. A note removed before a Send comes back ready for the next one. An app note
+     * whose picture was not taken yet is pictured again.
+     *
+     * @throws ThreadActionRefused
+     */
+    public function restore(Thread $thread, int $noteId, User $actor): ThreadNote
+    {
+        if (! $thread->isOpen()) {
+            throw ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, 'This thread is closed.');
+        }
+
+        $key = $this->undoKey($thread->id, $noteId);
+        /** @var array<string, mixed>|null $attributes */
+        $attributes = Cache::get($key);
+
+        if (! is_array($attributes) || (int) ($attributes['author_user_id'] ?? 0) !== $actor->id || ThreadNote::query()->whereKey($noteId)->exists()) {
+            throw new ThreadActionRefused('undo_too_late', self::UNDO_TOO_LATE_SENTENCE, [], 410);
+        }
+
+        ThreadNote::query()->insert($attributes);
+        Cache::forget($key);
+        $this->publishChange($thread->id);
+        $note = ThreadNote::query()->findOrFail($noteId);
+
+        if ($note->surface === NoteSurface::App && $note->appAnchor()['screenshotAttachmentId'] === null) {
+            CaptureAppNoteScreenshotJob::dispatch($note->id);
+        }
+
+        return $note;
+    }
+
+    private function undoKey(int $threadId, int $noteId): string
+    {
+        return "thread-notes:{$threadId}:removed:{$noteId}";
     }
 
     private function putBackToReady(Thread $thread, string $sendKey): void
