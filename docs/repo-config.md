@@ -302,8 +302,8 @@ apps:
 | `test_keys[].label` | What a person sees. At most 40 characters. Unique, and not `none`. Required. | none |
 | `test_keys[].command` | Runs in the sandbox and prints the key, nothing else. Give `command` or `value`. | none |
 | `test_keys[].value` | The key itself, for a key the app already has, such as one its seeders make. 4 to 4096 printable ASCII characters, no spaces. Give `command` or `value`. | none |
-| `test_keys[].in` | Where the key goes in a request: `query`, `header` or `bearer`. Required. | none |
-| `test_keys[].name` | The query or header name: letters, digits, `_` and `-`, up to 64 characters. Required for `query` and `header`, not used for `bearer`. | none |
+| `test_keys[].in` | Where the key goes in a request: `query`, `header`, `bearer` (`Authorization: Bearer <key>`) or `basic` (HTTP Basic auth; give the key as `user:password`, or `key:` for an API that takes the key as the user). Required. | none |
+| `test_keys[].name` | The query or header name: letters, digits, `_` and `-`, up to 64 characters. Required for `query` and `header`, not used for `bearer` and `basic`. | none |
 
 A test key from `command` is made in the thread's sandbox, for data in that sandbox. A `value` is in the repository for anyone who can read it, so use it only for keys that work in a sandbox and nowhere else. Claude runs as the same user and can read it.
 

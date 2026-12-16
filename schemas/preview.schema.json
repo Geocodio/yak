@@ -150,14 +150,15 @@
                 "enum": [
                   "query",
                   "header",
-                  "bearer"
+                  "bearer",
+                  "basic"
                 ],
                 "description": "Where the key goes in a request."
               },
               "name": {
                 "type": "string",
                 "pattern": "^[A-Za-z0-9_-]{1,64}$",
-                "description": "The query or header name. Required for query and header, not used for bearer."
+                "description": "The query or header name. Required for query and header, not used for bearer and basic."
               }
             },
             "required": [

@@ -209,7 +209,7 @@ class RepositoryConfigParser
             }],
             "{$prefix}.test_keys.*.command" => ["required_without:{$prefix}.test_keys.*.value", "prohibits:{$prefix}.test_keys.*.value", 'string', 'max:2000'],
             "{$prefix}.test_keys.*.value" => ['string', 'min:4', 'max:4096', 'regex:/^[\x21-\x7E]+$/D'],
-            "{$prefix}.test_keys.*.in" => ['required', Rule::in(['query', 'header', 'bearer'])],
+            "{$prefix}.test_keys.*.in" => ['required', Rule::in(['query', 'header', 'bearer', 'basic'])],
             "{$prefix}.test_keys.*.name" => ["required_if:{$prefix}.test_keys.*.in,query,header", 'string', 'regex:/^[A-Za-z0-9_-]{1,64}$/D'],
         ];
     }
