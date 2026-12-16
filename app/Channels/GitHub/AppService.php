@@ -1430,7 +1430,7 @@ GRAPHQL;
                 ]);
 
             $batch = $response->json();
-            if (! is_array($batch) || $batch === []) {
+            if (! is_array($batch) || ! array_is_list($batch) || $batch === []) {
                 break;
             }
 
@@ -1463,7 +1463,7 @@ GRAPHQL;
                 ->throw()
                 ->json();
 
-            if (! is_array($batch) || $batch === []) {
+            if (! is_array($batch) || ! array_is_list($batch) || $batch === []) {
                 break;
             }
 
@@ -1535,7 +1535,7 @@ GRAPHQL;
                 ]);
 
             $batch = $response->json();
-            if (! is_array($batch) || $batch === []) {
+            if (! is_array($batch) || ! array_is_list($batch) || $batch === []) {
                 break;
             }
 
@@ -1596,7 +1596,7 @@ GRAPHQL;
             }
 
             $batch = $response->json();
-            if (! is_array($batch) || $batch === []) {
+            if (! is_array($batch) || ! array_is_list($batch) || $batch === []) {
                 break;
             }
 
@@ -1641,7 +1641,7 @@ GRAPHQL;
                 ]);
 
             $batch = $response->json();
-            if (! is_array($batch) || $batch === []) {
+            if (! is_array($batch) || ! array_is_list($batch) || $batch === []) {
                 break;
             }
 
@@ -1950,7 +1950,7 @@ GRAPHQL;
     }
 
     /**
-     * Every commit on a PR, oldest first. Used to count commits that
+     * Every commit on a PR, oldest first. Throws on a GitHub error. Used to count commits that
      * someone other than Yak pushed to a Yak branch before it merged.
      *
      * @return array<int, array<string, mixed>>
@@ -1965,10 +1965,11 @@ GRAPHQL;
                 ->get("https://api.github.com/repos/{$repoSlug}/pulls/{$prNumber}/commits", [
                     'per_page' => 100,
                     'page' => $page,
-                ]);
+                ])
+                ->throw();
 
             $batch = $response->json();
-            if (! is_array($batch) || $batch === []) {
+            if (! is_array($batch) || ! array_is_list($batch) || $batch === []) {
                 break;
             }
 
