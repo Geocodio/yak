@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { drawWithTransition } from '@/components/shell/listMotion';
 import { DEFAULT_COLLAPSED, movesRows, toggleCollapsed } from '@/components/shell/threadStates';
 import { csrfToken } from '@/lib/csrfToken';
 import { update as updatePreferences } from '@/routes/settings/thread-list';
@@ -45,13 +46,9 @@ export function useListPreferences(data: ThreadListData | null) {
     };
 }
 
-function canAnimate(): boolean {
-    return typeof document.startViewTransition === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
 /**
  * The list as drawn. A refresh that moves a row to another group slides it there with a view transition, each row
- * carrying its own `view-transition-name`; without support, or with reduced motion, the rows swap at once.
+ * carrying its own `view-transition-name`; without support, with reduced motion or in a hidden tab, the rows swap at once.
  */
 export function useListMotion(data: ThreadListData | null, grouping: ThreadListGrouping): ThreadListData | null {
     const [shown, setShown] = useState(data);
@@ -61,8 +58,9 @@ export function useListMotion(data: ThreadListData | null, grouping: ThreadListG
         if (data === shown) {
             return;
         }
-        if (movesRows(shown, data, grouping) && canAnimate()) {
-            document.startViewTransition(() => flushSync(() => setShown(data)));
+        if (movesRows(shown, data, grouping)) {
+            const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            drawWithTransition(document, prefersReducedMotion, () => flushSync(() => setShown(data)));
         } else {
             setShown(data);
         }
