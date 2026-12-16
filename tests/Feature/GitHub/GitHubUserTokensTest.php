@@ -99,3 +99,12 @@ it('keeps the token when GitHub cannot be reached', function () {
     expect(app(GitHubUserTokens::class)->for($user))->toBeNull();
     expect($user->fresh()->github_refresh_token)->toBe('ghr_old');
 });
+
+it('keeps the token when GitHub answers 503', function () {
+    Http::fake(['github.com/login/oauth/access_token' => Http::response('unavailable', 503)]);
+    $user = userWithGitHubToken(['github_access_token_expires_at' => now()->subMinute()]);
+
+    expect(app(GitHubUserTokens::class)->for($user))->toBeNull();
+    expect($user->fresh()->github_refresh_token)->toBe('ghr_old')
+        ->and($user->fresh()->github_access_token)->toBe('ghu_old');
+});

@@ -83,6 +83,10 @@ class GitHubUserTokens
             return null;
         }
 
+        if ($response->serverError() || $response->status() === 429) {
+            return null;
+        }
+
         $accessToken = $response->json('access_token');
 
         if (! $response->successful() || $response->json('error') !== null || ! is_string($accessToken)) {
