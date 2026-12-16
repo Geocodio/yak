@@ -16,7 +16,7 @@ class UsageCoverController extends Controller
 {
     public function store(CoverSharedAccountRequest $request, ClaudeAccount $account, CoverSharedAccount $covers): RedirectResponse
     {
-        $covers->start($account, ClaudeAccount::query()->findOrFail($request->integer('account_id')));
+        abort_unless($covers->start($account, ClaudeAccount::query()->findOrFail($request->integer('account_id'))), 409);
 
         return back();
     }
