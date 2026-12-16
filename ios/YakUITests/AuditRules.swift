@@ -96,8 +96,10 @@ enum AuditRules {
         return isOffScreen(drawer, window: window)
     }
 
-    /// A contrast finding about text whose centre lies behind a bar, so the bar covers it. A bar's own title and
-    /// buttons are descendants of the bar and stay audited; scroll content is not a descendant of a bar.
+    /// A contrast finding about text a bar covers, wholly or in part. Text that scrolls under a bar's edge shows only
+    /// some of its glyphs, and the audit measures the bar's pixels in with them, so it has no contrast to judge. A
+    /// bar's own title and buttons are descendants of the bar and stay audited; scroll content is not a descendant of
+    /// a bar.
     static func isContrastOfTextBehindABar(_ issue: XCUIAccessibilityAuditIssue, bars: Bars) -> Bool {
         guard issue.auditType == .contrast, let element = issue.element,
             [.staticText, .other].contains(element.elementType)
@@ -121,9 +123,9 @@ enum AuditRules {
         }
     }
 
-    /// True when the frame has an area and its centre lies inside the bar's frame.
+    /// True when the frame has an area and the bar's frame covers some of it; frames that only touch do not count.
     static func isBehind(_ frame: CGRect, bar: CGRect) -> Bool {
-        !frame.isEmpty && bar.contains(CGPoint(x: frame.midX, y: frame.midY))
+        !frame.isEmpty && !frame.intersection(bar).isEmpty
     }
 
     /// True when the frame has an area and does not intersect the window at all; an empty frame is not off screen, and

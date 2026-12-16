@@ -14,7 +14,11 @@ final class AuditRulesSmokeTests: XCTestCase {
     func testBehindABarGeometry() {
         let bar = CGRect(x: 0, y: 0, width: 400, height: 100)
         XCTAssertTrue(AuditRules.isBehind(CGRect(x: 10, y: 70, width: 50, height: 40), bar: bar))
-        XCTAssertFalse(AuditRules.isBehind(CGRect(x: 10, y: 90, width: 50, height: 40), bar: bar))
+        XCTAssertTrue(
+            AuditRules.isBehind(CGRect(x: 10, y: 90, width: 50, height: 40), bar: bar),
+            "text the bar's edge cuts shows only part of its glyphs")
+        XCTAssertFalse(AuditRules.isBehind(CGRect(x: 10, y: 100, width: 50, height: 40), bar: bar))
+        XCTAssertFalse(AuditRules.isBehind(CGRect(x: 10, y: 120, width: 50, height: 40), bar: bar))
         XCTAssertFalse(AuditRules.isBehind(CGRect(x: 10, y: 50, width: 0, height: 0), bar: bar))
         XCTAssertFalse(AuditRules.isBehind(CGRect(x: 10, y: 50, width: 50, height: 20), bar: .zero))
     }

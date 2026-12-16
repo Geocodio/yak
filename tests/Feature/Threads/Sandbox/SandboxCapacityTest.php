@@ -20,7 +20,7 @@ function pausedThread(array $attributes = []): Thread
     return Thread::factory()->paused()->create(['last_activity_at' => now()->subHour(), ...$attributes]);
 }
 
-function runningThread(array $attributes = []): Thread
+function runningThreadForCapacity(array $attributes = []): Thread
 {
     return Thread::factory()->create([
         'sandbox_container' => 'yak-thread-' . fake()->unique()->numberBetween(1, 99999),
@@ -40,9 +40,9 @@ test('under all limits can wake', function () {
 });
 
 test('global cap with no eligible paused sandbox cannot wake', function () {
-    runningThread();
-    runningThread();
-    runningThread();
+    runningThreadForCapacity();
+    runningThreadForCapacity();
+    runningThreadForCapacity();
 
     $thread = Thread::factory()->stopped()->create();
 
@@ -50,8 +50,8 @@ test('global cap with no eligible paused sandbox cannot wake', function () {
 });
 
 test('global cap with an old enough paused sandbox can wake', function () {
-    runningThread();
-    runningThread();
+    runningThreadForCapacity();
+    runningThreadForCapacity();
     $paused = pausedThread();
 
     $thread = Thread::factory()->stopped()->create();
@@ -61,8 +61,8 @@ test('global cap with an old enough paused sandbox can wake', function () {
 });
 
 test('eviction grace protects a recently paused sandbox', function () {
-    runningThread();
-    runningThread();
+    runningThreadForCapacity();
+    runningThreadForCapacity();
     pausedThread(['last_activity_at' => now()->subMinutes(2)]);
 
     expect(capacity()->canWake(Thread::factory()->stopped()->create()))->toBeFalse();
@@ -70,8 +70,8 @@ test('eviction grace protects a recently paused sandbox', function () {
 
 test('person share blocks while another person waits, even when global slots are free', function () {
     $owner = User::factory()->create();
-    runningThread(['owner_user_id' => $owner->id]);
-    runningThread(['owner_user_id' => $owner->id]);
+    runningThreadForCapacity(['owner_user_id' => $owner->id]);
+    runningThreadForCapacity(['owner_user_id' => $owner->id]);
     Thread::factory()->create(['owner_user_id' => User::factory()->create()->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
 
     $thread = Thread::factory()->stopped()->create(['owner_user_id' => $owner->id]);
@@ -81,8 +81,8 @@ test('person share blocks while another person waits, even when global slots are
 
 test('person share does not count when nobody else waits', function () {
     $owner = User::factory()->create();
-    runningThread(['owner_user_id' => $owner->id]);
-    runningThread(['owner_user_id' => $owner->id]);
+    runningThreadForCapacity(['owner_user_id' => $owner->id]);
+    runningThreadForCapacity(['owner_user_id' => $owner->id]);
 
     expect(capacity()->needsEviction(Thread::factory()->stopped()->create(['owner_user_id' => $owner->id])))->toBeNull();
 });
@@ -102,7 +102,7 @@ test('person share evicts the owners own oldest paused sandbox first', function 
 test('children count against the roots owner', function () {
     $owner = User::factory()->create();
     $root = Thread::factory()->private($owner)->create();
-    runningThread(['owner_user_id' => $owner->id]);
+    runningThreadForCapacity(['owner_user_id' => $owner->id]);
     $child = Thread::factory()->child($root)->create([
         'sandbox_container' => 'yak-thread-child',
         'sandbox_state' => ThreadSandboxState::Running,
@@ -113,7 +113,7 @@ test('children count against the roots owner', function () {
 });
 
 test('a shared research sandbox counts once', function () {
-    $parent = runningThread();
+    $parent = runningThreadForCapacity();
     Thread::factory()->child($parent)->create(['sandbox_container' => $parent->sandbox_container, 'sandbox_state' => ThreadSandboxState::Running]);
 
     expect(capacity()->awakeCount())->toBe(1);
