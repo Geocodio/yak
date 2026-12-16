@@ -174,27 +174,35 @@ export function NotesTray({ threadId, notes, runningSendKey, isLayerOn, onShowNo
                 close();
             }
         };
+        // A press inside a frame, such as the preview of the running app, reaches only the frame: the page sees its focus leave.
+        const onBlur = (): void => {
+            if (document.activeElement instanceof HTMLIFrameElement) {
+                close();
+            }
+        };
         document.addEventListener('pointerdown', onPointerDown);
         document.addEventListener('keydown', onKeyDown);
+        window.addEventListener('blur', onBlur);
 
         return () => {
             document.removeEventListener('pointerdown', onPointerDown);
             document.removeEventListener('keydown', onKeyDown);
+            window.removeEventListener('blur', onBlur);
         };
     });
 
-    // An empty tray forgets that its list was open, so the next note does not open it by itself.
-    const isEmpty = tray.notes.length === 0;
+    const isUndoOnly = tray.state !== 'notes' && lastRemoved !== null;
+
+    // A tray without its list (empty, or showing only Undo) forgets that the list was open, so it does not open again by itself.
+    const isListGone = tray.notes.length === 0 || isUndoOnly;
     useEffect(() => {
-        if (isEmpty) {
+        if (isListGone) {
             clearTimeout(closeTimer.current);
             setIsOpen(false);
             setIsClosing(false);
             setEditingId(null);
         }
-    }, [isEmpty]);
-
-    const isUndoOnly = tray.state !== 'notes' && lastRemoved !== null;
+    }, [isListGone]);
 
     if (tray.state === 'none' && !isUndoOnly) {
         return null;

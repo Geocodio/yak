@@ -140,10 +140,10 @@ export function createNotesStore(fetcher: NotesFetcher, timers: NotesTimers = gl
             undoTimers.set(id, timers.setTimeout(() => forgetRemoved(id), UNDO_MILLISECONDS));
         },
 
-        /** Puts a removed note back as the server stored it. */
+        /** Puts a removed note back as the server stored it. A failed Undo keeps the note offered for another try. */
         async undoRemove(threadId: string, id: number): Promise<void> {
-            forgetRemoved(id);
             const note = await fetcher.restore(threadId, id);
+            forgetRemoved(id);
             ifShown(threadId, () => ({ notes: byNumber([...snapshot.notes.filter((known) => known.id !== id), note]) }));
         },
 

@@ -125,12 +125,19 @@ test.describe('the list of the notes on the tray', () => {
         await expect(page.getByTestId('notes-tray')).toContainText('1 on this file');
     });
 
-    test('names the file on screen as this file, and not a file on the hidden side of Files', async ({ page }) => {
+    test('names the file on screen as this file, and not a file on the hidden side of Files', async ({ yak, page }) => {
+        yak.answer('GET', '/threads/thread01/files', () => ({ json: { state: 'ready', entries: [{ name: 'a.txt', path: 'a.txt', isDirectory: false, isWritable: true, size: 4 }], root: '/workspace', changedPaths: [], addedPaths: [] } }));
+        yak.answer('GET', '/threads/thread01/files/content', () => ({ json: { state: 'ready', canEdit: true, path: 'a.txt', sha256: 'a', size: 4, isBinary: false, isTooLarge: false, content: 'one\n', headContent: null, language: 'text' } }));
         await page.getByTestId('changes-file-resources/js/board/DealCard.tsx').locator('button').first().click();
         await expect(page.getByTestId('notes-tray')).toContainText('1 on this file, 1 on Format.php');
 
         await page.getByTestId('files-mode-everything').click();
         await expect(page.getByTestId('notes-tray')).toContainText('1 on DealCard.tsx, 1 on Format.php');
+
+        await page.getByTestId('files-tree-item').click();
+        await expect(page.getByTestId('notes-tray')).toContainText('1 on DealCard.tsx, 1 on Format.php');
+        await page.getByTestId('files-mode-changed').click();
+        await expect(page.getByTestId('notes-tray')).toContainText('1 on this file, 1 on Format.php');
     });
 });
 
@@ -141,4 +148,21 @@ test('lists how Yak answered each note of a finished set, without edit or remove
     await page.getByTestId('notes-tray-toggle').click();
     await expect(list(page).getByTestId('notes-list-outcome')).toHaveText(['Used the helper.', 'The name is public API.']);
     await expect(list(page).getByTestId('notes-list-edit')).toHaveCount(0);
+});
+
+test('removing the last unsent note next to a finished set does not reopen the list when Undo is over', async ({ yak, page }) => {
+    await yak.open('thread/changes/notes-settled');
+    const first = notesOf(yak)[0];
+    notesOf(yak).push({ ...first, id: 9, number: 9, state: 'ready', body: 'One more thing.', isMine: true, canEdit: true, sendKey: null, sentAt: null, answeredAt: null, outcome: null, outcomeSummary: null });
+    yak.answer('DELETE', '/threads/thread01/notes/*', () => ({ status: 204 }));
+    await openDiff(page);
+
+    await page.getByTestId('notes-tray-toggle').click();
+    await row(page, 9).getByTestId('notes-list-remove').click();
+    await expect(page.getByTestId('notes-tray')).toHaveAttribute('data-tray-state', 'removed');
+
+    await page.clock.runFor(6_500);
+
+    await expect(page.getByTestId('notes-tray-toggle')).toHaveAttribute('aria-expanded', 'false');
+    await expect(list(page)).toHaveCount(0);
 });

@@ -2,11 +2,13 @@
 
 use App\Enums\NoteState;
 use App\Events\ThreadEventBroadcast;
+use App\Jobs\CaptureAppNoteScreenshotJob;
 use App\Models\ThreadEvent;
 use App\Models\ThreadNote;
 use App\Services\Threads\Notes\ThreadNotes;
 use App\Services\Threads\ThreadParticipants;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/NoteTestHelpers.php';
 
@@ -170,6 +172,28 @@ it('keeps a removed note out of a send that happens before Undo', function () {
     sendNotes($thread, $priya)->assertOk();
 
     expect(ThreadNote::query()->pluck('body')->all())->toBe(['Second note.']);
+});
+
+it('cannot put a note back in a thread that was closed meanwhile', function () {
+    [$thread, $priya] = notesWorld();
+    $id = postNote($thread, $priya)->json('note.id');
+    $this->actingAs($priya)->deleteJson(route('threads.notes.destroy', [$thread, $id]))->assertNoContent();
+
+    $thread->forceFill(['status' => 'closed'])->save();
+
+    $this->actingAs($priya)->postJson(route('threads.notes.restore', [$thread, $id]))->assertStatus(409)->assertJsonPath('message', 'This thread is closed.');
+    expect(ThreadNote::query()->count())->toBe(0);
+});
+
+it('pictures an app note again when it comes back without its picture', function () {
+    Queue::fake([CaptureAppNoteScreenshotJob::class]);
+    [$thread, $priya] = appNotesWorld();
+    $id = postNote($thread, $priya, appNotePayload())->json('note.id');
+    $this->actingAs($priya)->deleteJson(route('threads.notes.destroy', [$thread, $id]))->assertNoContent();
+
+    $this->actingAs($priya)->postJson(route('threads.notes.restore', [$thread, $id]))->assertCreated();
+
+    Queue::assertPushed(CaptureAppNoteScreenshotJob::class, 2);
 });
 
 it('cannot put a note back once the undo time is over', function () {

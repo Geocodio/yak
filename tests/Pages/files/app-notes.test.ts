@@ -62,6 +62,15 @@ test.describe('with the app ready and two notes', () => {
         await expect(page.getByTestId('notes-tray')).toContainText('1 on this page');
     });
 
+    test('a click inside the running app closes the list', async ({ page }) => {
+        await page.getByTestId('notes-tray-toggle').click();
+        await expect(page.getByTestId('notes-list')).toBeVisible();
+
+        await frameOf(page).locator('body').click({ position: { x: 5, y: 5 } });
+
+        await expect(page.getByTestId('notes-list')).toHaveCount(0);
+    });
+
     test('Show from the list leaves the Requests view for the page of the note', async ({ page }) => {
         await page.getByTestId('preview-view-requests').click();
         await expect(page.getByTestId('app-preview-view')).toHaveCount(0);

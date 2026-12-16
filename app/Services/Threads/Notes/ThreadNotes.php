@@ -428,12 +428,17 @@ class ThreadNotes
 
     /**
      * Puts a note its author removed moments ago back as it was, with its id and number. Numbers are never handed out
-     * twice, so the number is still free.
+     * twice, so the number is still free. A note removed before a Send comes back ready for the next one. An app note
+     * whose picture was not taken yet is pictured again.
      *
      * @throws ThreadActionRefused
      */
     public function restore(Thread $thread, int $noteId, User $actor): ThreadNote
     {
+        if (! $thread->isOpen()) {
+            throw ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, 'This thread is closed.');
+        }
+
         $key = $this->undoKey($thread->id, $noteId);
         /** @var array<string, mixed>|null $attributes */
         $attributes = Cache::get($key);
@@ -445,8 +450,13 @@ class ThreadNotes
         ThreadNote::query()->insert($attributes);
         Cache::forget($key);
         $this->publishChange($thread->id);
+        $note = ThreadNote::query()->findOrFail($noteId);
 
-        return ThreadNote::query()->findOrFail($noteId);
+        if ($note->surface === NoteSurface::App && $note->appAnchor()['screenshotAttachmentId'] === null) {
+            CaptureAppNoteScreenshotJob::dispatch($note->id);
+        }
+
+        return $note;
     }
 
     private function undoKey(int $threadId, int $noteId): string

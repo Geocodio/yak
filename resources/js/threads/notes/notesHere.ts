@@ -17,12 +17,23 @@ const setHere = (key: string | null): void => {
     }
 };
 
-/** Says which place the view shows while it is mounted. */
+/**
+ * Says which place the view shows while it is mounted. Null reports nothing, and a view clears only its own place, so a
+ * hidden view that runs after the shown one cannot wipe what the shown one said.
+ */
 export function useReportNotesHere(key: string | null): void {
     useEffect(() => {
+        if (key === null) {
+            return;
+        }
+
         setHere(key);
 
-        return () => setHere(null);
+        return () => {
+            if (hereKey === key) {
+                setHere(null);
+            }
+        };
     }, [key]);
 }
 

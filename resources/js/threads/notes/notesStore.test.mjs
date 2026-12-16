@@ -179,6 +179,18 @@ test('undo puts back the note as the server restored it', async () => {
     assert.equal(clock.count(), 0);
 });
 
+test('a failed undo keeps the note offered for another try', async () => {
+    const { fetcher } = fakeFetcher({ restore: async () => { throw new Error('No'); } });
+    const clock = fakeTimers();
+    const store = createNotesStore(fetcher, clock.timers);
+    await store.load('t1');
+    await store.removeWithUndo('t1', 1);
+
+    await assert.rejects(store.undoRemove('t1', 1), /No/);
+    assert.deepEqual(store.getSnapshot().removed.map((entry) => entry.id), [1]);
+    assert.equal(clock.count(), 1);
+});
+
 test('a failed delete brings the note back and is thrown', async () => {
     const { fetcher } = fakeFetcher({ remove: async () => { throw new Error('No'); } });
     const store = createNotesStore(fetcher, fakeTimers().timers);
