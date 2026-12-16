@@ -567,6 +567,7 @@
                 "id": 1,
                 "kind": "sensitive",
                 "connection": "Analytics",
+                "reason": null,
                 "personName": "Jane Cooper",
                 "isForViewer": false,
                 "canAllow": true,
@@ -579,6 +580,7 @@
                 "id": 2,
                 "kind": "sign_in",
                 "connection": "Billing",
+                "reason": null,
                 "personName": "Priya Shah",
                 "isForViewer": false,
                 "canAllow": false,
@@ -586,6 +588,19 @@
                 "whoCanAllow": null,
                 "othersCount": 0,
                 "signInUrl": null
+            },
+            {
+                "id": 1,
+                "kind": "github_link",
+                "connection": "GitHub",
+                "reason": "re-run the failed lint job on #412",
+                "personName": "Jane Cooper",
+                "isForViewer": true,
+                "canAllow": false,
+                "canDecline": false,
+                "whoCanAllow": null,
+                "othersCount": 0,
+                "signInUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01"
             }
         ],
         "automationCard": null,
@@ -602,7 +617,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "eaed4cf66d49cea0a4bf9acd51b865f0",
     "sharedProps": [
         "errors",
         "userActionRuns",
