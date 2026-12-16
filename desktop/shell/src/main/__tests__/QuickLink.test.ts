@@ -105,7 +105,7 @@ describe('QuickLink', () => {
 
     it.each([
         ['installations', 5000, 'quickUnavailable', (quick: QuickLink) => quick.installations()],
-        ['sessionCode', 12_000, 'unreachable', (quick: QuickLink) => quick.sessionCode('11111111-1111-1111-1111-111111111111', '/')],
+        ['sessionCode', 20_000, 'unreachable', (quick: QuickLink) => quick.sessionCode('11111111-1111-1111-1111-111111111111', '/')],
     ])('a %s request without answer times out after %d ms with %s', async (_name, limit, error, send) => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         const quick = link();

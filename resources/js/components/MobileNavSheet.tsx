@@ -76,14 +76,16 @@ export function MobileNavSheet() {
                         <div className="truncate text-[13px] font-medium">{user.name}</div>
                         <div className="truncate text-[11px] text-muted">{user.email}</div>
                     </div>
-                    <button
-                        type="button"
-                        onClick={() => router.post(logout.url())}
-                        className="flex h-10 items-center gap-1.5 rounded-control px-2 text-[13px] text-muted hover:bg-panel-2"
-                    >
-                        <LogOut size={15} />
-                        Log out
-                    </button>
+                    {props.isDesktopSession ? null : (
+                        <button
+                            type="button"
+                            onClick={() => router.post(logout.url())}
+                            className="flex h-10 items-center gap-1.5 rounded-control px-2 text-[13px] text-muted hover:bg-panel-2"
+                        >
+                            <LogOut size={15} />
+                            Log out
+                        </button>
+                    )}
                 </div>
             ) : null}
             <VersionLine />
