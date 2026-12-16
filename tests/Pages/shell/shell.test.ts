@@ -102,6 +102,34 @@ test.describe('on a wide screen', () => {
         expect(new URL(page.url()).pathname).toBe('/');
     });
 
+    test('the new thread dialog and its prompt survive a full reload of the thread page', async ({ yak, page }) => {
+        await yak.open('thread/working', dialogData);
+        await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+        await page.getByTestId('new-thread').click();
+        await page.getByTestId('start-thread-description').fill('Fix the flaky checkout test');
+
+        // A full reload leaves out optional props, as the server does.
+        delete yak.props.newThread;
+        const reloaded = page.waitForResponse((response) => new URL(response.url()).pathname === '/threads/thread01');
+        yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'reloaded' });
+        await reloaded;
+        // The reloaded props reach the screen on the next frames.
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+        await expect(page.getByTestId('new-thread-dialog')).toBeVisible();
+        await expect(page.getByTestId('start-thread-description')).toHaveValue('Fix the flaky checkout test');
+    });
+
+    test('the prompt typed on the start screen is waiting in the new thread dialog', async ({ yak, page }) => {
+        await yak.open('home/start', dialogData);
+        await page.getByTestId('start-thread-description').fill('Fix the flaky checkout test');
+        await page.reload();
+
+        await page.getByTestId('new-thread').click();
+
+        await expect(page.getByTestId('new-thread-dialog').getByTestId('start-thread-description')).toHaveValue('Fix the flaky checkout test');
+    });
+
     test('the search button opens the command palette', async ({ yak, page }) => {
         await yak.open('threads/new');
 

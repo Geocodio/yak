@@ -49,6 +49,20 @@ test.describe('ready to start', () => {
         });
     }
 
+    test('keeps the typed prompt in the browser and clears it once the thread starts', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+        await description(page).fill('Fix the flaky checkout test');
+        await expect.poll(() => page.evaluate(() => localStorage.getItem('yak.newThreadPrompt'))).toBe('Fix the flaky checkout test');
+
+        await page.reload();
+        await expect(description(page)).toHaveValue('Fix the flaky checkout test');
+
+        yak.answer('POST', '/threads', () => {});
+        await description(page).press('Meta+Enter');
+        await yak.waitForSent('POST', '/threads');
+        await expect.poll(() => page.evaluate(() => localStorage.getItem('yak.newThreadPrompt'))).toBeNull();
+    });
+
     test('opens a repository picker when @ is typed and applies the pick', async ({ yak, page }) => {
         await yak.open('new-thread/ready');
         await expect(page.getByTestId('start-thread-repo')).toContainText('app');
