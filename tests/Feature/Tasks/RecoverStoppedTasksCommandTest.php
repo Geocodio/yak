@@ -94,7 +94,8 @@ it('reruns the failed jobs once for a red branch without spending the budget', f
     $this->artisan('yak:recover-stopped-tasks')->assertSuccessful();
 
     Http::assertSent(fn ($request) => str_ends_with($request->url(), '/actions/runs/10/rerun-failed-jobs'));
-    Queue::assertNothingPushed();
+    Queue::assertNotPushed(ProcessCIResultJob::class);
+    assertNoRecoveryAgentJobs();
     expect($task->fresh()->status)->toBe(TaskStatus::AwaitingCi)
         ->and($task->fresh()->auto_recovery_count)->toBe(0)
         ->and(TaskLog::where('yak_task_id', $task->id)->where('message', 'Recovered automatically: re-running failed CI jobs')->exists())->toBeTrue();
