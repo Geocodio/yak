@@ -47,10 +47,18 @@ class RevokeGitHubGrantJob implements ShouldBeEncrypted, ShouldQueue
             return;
         }
 
-        $newToken = $this->tradeRefreshToken($this->refreshToken);
+        $traded = $this->tradeRefreshToken($this->refreshToken);
 
-        if ($newToken !== null) {
-            $this->deleteGrant($newToken);
+        if ($traded === null) {
+            return;
+        }
+
+        try {
+            $this->deleteGrant($traded['access_token']);
+        } catch (\Throwable $exception) {
+            // The old refresh token is spent, so a retry of this job could not trade it again: the new pair carries on.
+            self::dispatch($this->userId, $traded['access_token'], $traded['refresh_token'])->delay(30);
+            report($exception);
         }
     }
 
@@ -73,8 +81,13 @@ class RevokeGitHubGrantJob implements ShouldBeEncrypted, ShouldQueue
         return true;
     }
 
-    /** A new access token for the refresh token, or null when GitHub refuses it, which means the grant is already gone. */
-    private function tradeRefreshToken(#[\SensitiveParameter] string $refreshToken): ?string
+    /**
+     * A new token pair for the refresh token, or null when GitHub says the refresh token is bad, which means the grant
+     * is already gone. Any other answer throws, so the job retries.
+     *
+     * @return array{access_token: string, refresh_token: ?string}|null
+     */
+    private function tradeRefreshToken(#[\SensitiveParameter] string $refreshToken): ?array
     {
         $response = Http::asForm()->acceptJson()->timeout(10)->post('https://github.com/login/oauth/access_token', [
             'client_id' => config('services.github.client_id'),
@@ -83,12 +96,17 @@ class RevokeGitHubGrantJob implements ShouldBeEncrypted, ShouldQueue
             'refresh_token' => $refreshToken,
         ]);
 
-        if ($response->serverError() || $response->status() === 429) {
-            $response->throw();
+        if ($response->json('error') === 'bad_refresh_token') {
+            return null;
         }
 
+        $response->throw();
         $token = $response->json('access_token');
 
-        return is_string($token) && $response->json('error') === null ? $token : null;
+        if (! is_string($token)) {
+            throw new \RuntimeException('GitHub answered the refresh without an access token');
+        }
+
+        return ['access_token' => $token, 'refresh_token' => $response->json('refresh_token')];
     }
 }

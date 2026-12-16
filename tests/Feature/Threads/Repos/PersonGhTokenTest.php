@@ -428,3 +428,25 @@ it('the revocation job counts a refused refresh as done and a GitHub outage as a
     Http::fake(['api.github.com/applications/*/grant' => Http::response(null, 502)]);
     expect(fn () => app()->call([new RevokeGitHubGrantJob($this->jane->id, 'ghu_a', 'ghr_old'), 'handle']))->toThrow(RequestException::class);
 });
+
+it('the revocation job retries when the refresh trade answers with an unknown error', function () {
+    Http::swap(new Factory);
+    Http::fake([
+        'api.github.com/applications/*/grant' => Http::response(null, 404),
+        'github.com/login/oauth/access_token' => Http::response(['error' => 'incorrect_client_credentials']),
+    ]);
+
+    expect(fn () => app()->call([new RevokeGitHubGrantJob($this->jane->id, 'ghu_expired', 'ghr_old'), 'handle']))->toThrow(RuntimeException::class);
+});
+
+it('a failed second delete carries the new token pair in a new job', function () {
+    Http::swap(new Factory);
+    Http::fake([
+        'api.github.com/applications/*/grant' => Http::sequence()->push(null, 404)->push(null, 502),
+        'github.com/login/oauth/access_token' => Http::response(['access_token' => 'ghu_fresh', 'refresh_token' => 'ghr_next']),
+    ]);
+
+    app()->call([new RevokeGitHubGrantJob($this->jane->id, 'ghu_expired', 'ghr_old'), 'handle']);
+
+    Queue::assertPushed(RevokeGitHubGrantJob::class, fn (RevokeGitHubGrantJob $job): bool => $job->accessToken === 'ghu_fresh' && $job->refreshToken === 'ghr_next');
+});

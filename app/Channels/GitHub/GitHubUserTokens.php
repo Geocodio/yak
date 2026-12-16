@@ -219,6 +219,11 @@ class GitHubUserTokens
             return null;
         }
 
+        // A disconnect that cleared the person while GitHub answered wins: nothing is stored for an unlinked person.
+        if (User::query()->whereKey($user->id)->value('github_id') === null) {
+            return null;
+        }
+
         $user->forceFill([
             'github_access_token' => $accessToken,
             'github_refresh_token' => $response->json('refresh_token') ?? $user->github_refresh_token,
