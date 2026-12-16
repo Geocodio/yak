@@ -40,7 +40,11 @@ struct MenuTasksModelTests {
         await waitUntil("the loop sleeps") { world.clock.sleeperCount >= sleepers }
     }
 
-    private func settle() async { for _ in 0..<60 { await Task.yield() } }
+    /// After an advance short of every deadline each sleeper is back asleep. The countdown of an open menu wakes every
+    /// second and registers its next sleep a moment later, so the count is awaited, not read once.
+    private func expectSleeping(_ world: World, sleepers: Int = 1) async {
+        await waitUntil("the sleepers are asleep") { world.clock.sleeperCount == sleepers }
+    }
 
     @Test func theDiskListIsOnlyReadForAnInstallationWithoutASignIn() async throws {
         let harness = PanelHarness()
@@ -84,7 +88,7 @@ struct MenuTasksModelTests {
         await waitUntil("first request") { transport.count("threads") == 1 }
         await waitForSleep(world)
         await world.clock.advance(by: .seconds(59))
-        await settle()
+        await expectSleeping(world)
         #expect(transport.count("threads") == 1)
         await world.clock.advance(by: .seconds(1))
         await waitUntil("second request") { transport.count("threads") == 2 }
@@ -93,11 +97,54 @@ struct MenuTasksModelTests {
         // The loop and the countdown of the open menu both sleep.
         await waitForSleep(world, sleepers: 2)
         await world.clock.advance(by: .seconds(4))
-        await settle()
+        await expectSleeping(world, sleepers: 2)
         #expect(transport.count("threads") == 3)
         await world.clock.advance(by: .seconds(1))
         await waitUntil("five seconds later") { transport.count("threads") == 4 }
         #expect(world.model.tasks.working.rows.map(\.title) == ["Remove the banner"])
+    }
+
+    @Test func aLiveChannelSlowsTheClosedPollToFiveMinutesAndLosingItAsksAtOnce() async throws {
+        let world = try await world()
+        defer { world.model.stop() }
+        let transport = world.harness.transport
+        await waitUntil("first request") { transport.count("threads") == 1 }
+        await waitForSleep(world)
+        world.model.setChannelLive(world.instance.id, true)
+        // The sleeping 60 s wait ends, and the next wait is five minutes.
+        await world.clock.advance(by: .seconds(60))
+        await waitUntil("second request") { transport.count("threads") == 2 }
+        await waitForSleep(world)
+        await world.clock.advance(by: .seconds(299))
+        await expectSleeping(world)
+        #expect(transport.count("threads") == 2)
+        world.model.setChannelLive(world.instance.id, false)
+        await waitUntil("asked at once when the channel is lost") { transport.count("threads") == 3 }
+        world.model.setMenuOpen(true)
+        await waitUntil("asked at once on opening") { transport.count("threads") == 4 }
+    }
+
+    @Test func aChannelThatIsLiveBeforeTheModelKnowsTheInstallationKeepsItsFlag() async throws {
+        let world = try await world()
+        defer { world.model.stop() }
+        let transport = world.harness.transport
+        await waitUntil("first request") { transport.count("threads") == 1 }
+        world.model.setChannelLive(UUID(), true)
+        world.model.setChannelLive(world.instance.id, true)
+        world.model.setChannelLive(world.instance.id, false)
+        await waitUntil("asked at once when the channel is lost") { transport.count("threads") == 2 }
+    }
+
+    @Test func aPushedCountSurvivesAnOlderFetchAndShowsWithoutAList() async throws {
+        let gate = Gate()
+        let world = try await world(threads: .gated(gate, 200, Self.working))
+        defer { world.model.stop() }
+        await waitUntil("the request waits") { gate.waitingCount == 1 }
+        world.model.setNeedsYouCount(world.instance.id, 4)
+        #expect(world.model.tasks.icon == .count(4))
+        gate.open()
+        await waitUntil("the answer is in") { world.model.tasks.working.rows.count == 1 }
+        #expect(world.model.tasks.icon == .count(4))
     }
 
     @Test func onlyOneRequestIsOnItsWayPerInstallation() async throws {
@@ -107,12 +154,11 @@ struct MenuTasksModelTests {
         let transport = world.harness.transport
         await waitUntil("the request waits") { gate.waitingCount == 1 }
         for _ in 0..<3 { world.model.refreshNow() }
-        await settle()
         #expect(transport.count("threads") == 1)
         #expect(gate.waitingCount == 1)
         gate.open()
         await waitUntil("one new request after the old one") { transport.count("threads") == 2 }
-        await settle()
+        await waitForSleep(world)
         #expect(transport.count("threads") == 2)
     }
 
@@ -134,7 +180,6 @@ struct MenuTasksModelTests {
         world.model.refreshNow(ignoringPause: true)
         gate.open()
         await waitUntil("the next request hangs") { world.harness.transport.count("threads") == before + 2 }
-        await settle()
         #expect(world.harness.sessions.health(id) == .ready)
     }
 
@@ -146,11 +191,10 @@ struct MenuTasksModelTests {
         await waitForSleep(world)
         world.model.setMenuOpen(true)
         world.model.refreshNow()
-        await settle()
-        #expect(transport.count("threads") == 1)
         await waitForSleep(world, sleepers: 2)
+        #expect(transport.count("threads") == 1)
         await world.clock.advance(by: .seconds(119))
-        await settle()
+        await expectSleeping(world, sleepers: 2)
         #expect(transport.count("threads") == 1)
         await world.clock.advance(by: .seconds(1))
         await waitUntil("asked after the pause") { transport.count("threads") == 2 }
@@ -161,7 +205,7 @@ struct MenuTasksModelTests {
         defer { world.model.stop() }
         let transport = world.harness.transport
         await waitUntil("first request") { transport.count("threads") == 1 }
-        await settle()
+        await waitForSleep(world)
         world.model.refreshNow(ignoringPause: true)
         await waitUntil("asked at once") { transport.count("threads") == 2 }
     }
@@ -174,7 +218,7 @@ struct MenuTasksModelTests {
         await waitForSleep(world)
         let asked = transport.count("threads")
         world.model.refreshNow()
-        await settle()
+        await expectSleeping(world)
         #expect(transport.count("threads") == asked)
         await world.clock.advance(by: .seconds(90))
         await waitUntil("asked after the pause") { transport.count("threads") > asked }
@@ -192,7 +236,8 @@ struct MenuTasksModelTests {
         let world = try await world(me: .json(401, #"{"error":"unauthenticated","message":"","details":{}}"#))
         defer { world.model.stop() }
         await waitUntil("the sign-in line") { world.model.tasks.problems.first?.kind == .signedOut }
-        await settle()
+        world.model.refreshNow(ignoringPause: true)
+        await waitUntil("the sign-in line stays") { world.model.tasks.problems.first?.kind == .signedOut }
         #expect(world.model.tasks.working.rows.isEmpty)
         #expect(world.harness.transport.count("threads") == 0)
     }

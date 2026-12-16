@@ -17,10 +17,18 @@ public protocol DesktopLinkSessions: AnyObject {
 public final class DesktopLinkHandler {
     private let sessions: any DesktopLinkSessions
     private let openConnect: @MainActor () -> Void
+    private let flushDrafts: @MainActor () async -> Void
+    private let terminate: @MainActor () -> Void
 
-    public init(sessions: any DesktopLinkSessions, openConnect: @escaping @MainActor () -> Void = {}) {
+    /// `flushDrafts` writes the text of an open window to disk; `terminate` quits the app from a later run loop turn.
+    public init(
+        sessions: any DesktopLinkSessions, openConnect: @escaping @MainActor () -> Void = {},
+        flushDrafts: @escaping @MainActor () async -> Void = {}, terminate: @escaping @MainActor () -> Void = {}
+    ) {
         self.sessions = sessions
         self.openConnect = openConnect
+        self.flushDrafts = flushDrafts
+        self.terminate = terminate
     }
 
     /// The answer line for one request line. Always an answer: a line that is not understood gets an error.
@@ -47,6 +55,10 @@ public final class DesktopLinkHandler {
                 isStoreReadable: sessions.isStoreReadable())
         case .openConnect:
             openConnect()
+            return .ok(id: id)
+        case .quit:
+            await flushDrafts()
+            terminate()
             return .ok(id: id)
         case .sessionCode(let installation, let path):
             return await mint(id: id, installation: installation, path: path)
@@ -75,8 +87,7 @@ public final class DesktopLinkHandler {
     /// An absolute path of the installation: one slash first, not two (that is another host), no backslash, no control
     /// character, a bounded length. Anything else never reaches the server.
     static func isAcceptable(path: String) -> Bool {
-        path.hasPrefix("/") && !path.hasPrefix("//") && path.count <= DesktopLinkLimits.maxPathLength
-            && !path.unicodeScalars.contains { $0 == "\\" || $0.properties.generalCategory == .control }
+        PlainPath.isAcceptable(path, maximumLength: DesktopLinkLimits.maxPathLength)
     }
 
     static func code(for failure: APIFailure) -> DesktopLinkErrorCode {

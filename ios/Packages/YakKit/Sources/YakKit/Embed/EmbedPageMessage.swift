@@ -161,9 +161,7 @@ extension EmbedPageMessage {
         /// A thread page names its thread and feed position; the other pages carry neither, and one without the other
         /// is malformed. A path starting with a second slash or a backslash would read as another host.
         func message() -> EmbedPageMessage? {
-            guard !hasNull, url.hasPrefix("/"), !url.hasPrefix("//"), !url.contains("\\"),
-                url.utf8.count <= maximumURLLength
-            else { return nil }
+            guard !hasNull, PlainPath.isAcceptable(url, maximumLength: maximumURLLength) else { return nil }
             let cutTitle = String(title.prefix(maximumTitleLength))
             switch (threadId, latestSequence) {
             case (nil, nil): return .pageReady(path: url, title: cutTitle)

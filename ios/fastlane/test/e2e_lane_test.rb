@@ -69,7 +69,7 @@ class E2eLaneTest < Minitest::Test
     seeded = %w[seeded1 seeded2]
     assert E2eLane.realtime_subscribed?(subscribe_to("private-thread.new1"), seeded)
     refute E2eLane.realtime_subscribed?(subscribe_to("private-thread.seeded1"), seeded)
-    refute E2eLane.realtime_subscribed?(subscribe_to("presence-thread-presence.new1"), seeded)
+    refute E2eLane.realtime_subscribed?(subscribe_to("presence-thread-viewing.new1"), seeded)
     refute E2eLane.realtime_subscribed?(subscribe_to("private-thread.new1").sub("pusher:subscribe", "pusher:unsubscribe"), seeded)
     refute E2eLane.realtime_subscribed?("", seeded)
   end

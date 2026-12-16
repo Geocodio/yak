@@ -18,6 +18,7 @@ module.exports = {
     },
     afterPack: 'scripts/signQuick.cjs',
     mac: {
+        artifactName: '${productName}-${version}-${arch}.${ext}',
         target: [
             { target: 'dmg', arch: ['arm64'] },
             { target: 'zip', arch: ['arm64'] },
@@ -29,7 +30,8 @@ module.exports = {
         entitlementsInherit: 'build/entitlements.mac.plist',
         // Yak Quick is signed by scripts/signQuick.cjs with no entitlements.
         signIgnore: ['Yak Quick\\.app'],
-        notarize: false,
+        // Notarizes with the App Store Connect key (APPLE_API_KEY, APPLE_API_KEY_ID, APPLE_API_ISSUER) when it is set.
+        notarize: Boolean(process.env.APPLE_API_KEY),
         minimumSystemVersion: '15.0',
         extraFiles: [{ from: 'build/quick/Yak Quick.app', to: 'Library/LoginItems/Yak Quick.app' }],
     },

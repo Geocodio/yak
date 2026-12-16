@@ -122,7 +122,7 @@ public enum ReviewLink {
     /// `path` against the instance's address, or nil: the path must start with one `/` (never `//`), the answer
     /// stays on the instance's host, and it passes `WebLinkRule`.
     public static func url(path: String?, instance: URL) -> URL? {
-        guard let path, path.hasPrefix("/"), !path.hasPrefix("//"),
+        guard let path, PlainPath.isAcceptable(path),
             var components = URLComponents(url: instance, resolvingAgainstBaseURL: false)
         else { return nil }
         let target = URLComponents(string: path)

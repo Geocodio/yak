@@ -64,6 +64,7 @@ export default defineConfig({
             { slug: 'cli' },
             { slug: 'claude-accounts' },
             { slug: 'notifications' },
+            { slug: 'mac-app' },
             { slug: 'pr-review' },
             { slug: 'video-walkthroughs' },
             { slug: 'dashboard' },

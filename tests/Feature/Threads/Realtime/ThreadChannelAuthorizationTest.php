@@ -32,17 +32,17 @@ it('lets only the owner onto the channels of a private thread', function (string
 
     authorizeChannel($owner, $channelPrefix . $thread->public_id)->assertOk();
     authorizeChannel(User::factory()->create(), $channelPrefix . $thread->public_id)->assertForbidden();
-})->with(['private-thread.', 'presence-thread-presence.']);
+})->with(['private-thread.', 'presence-thread-presence.', 'presence-thread-viewing.']);
 
 it('answers a missing thread like a hidden one', function (string $channelPrefix) {
     authorizeChannel(User::factory()->create(), $channelPrefix . 'zzzzzzzz')->assertForbidden();
-})->with(['private-thread.', 'presence-thread-presence.']);
+})->with(['private-thread.', 'presence-thread-presence.', 'presence-thread-viewing.']);
 
 it('opens a team thread to any signed-in user', function (string $channelPrefix) {
     $thread = Thread::factory()->create();
 
     authorizeChannel(User::factory()->create(), $channelPrefix . $thread->public_id)->assertOk();
-})->with(['private-thread.', 'presence-thread-presence.']);
+})->with(['private-thread.', 'presence-thread-presence.', 'presence-thread-viewing.']);
 
 it('shares the person reference and no email in the presence payload', function () {
     $user = User::factory()->create();
@@ -100,4 +100,16 @@ it('authorises in a fixed number of queries however many people took part', func
     };
 
     expect($countFor(8))->toBe($countFor(2));
+});
+
+it('shares only the person id on the viewing channel', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create();
+
+    $response = authorizeChannel($user, 'presence-thread-viewing.' . $thread->public_id)->assertOk();
+    $channelData = json_decode($response->json('channel_data'), true);
+
+    expect($channelData['user_info'])->toBe(['id' => $user->id])
+        ->and($response->getContent())->not->toContain($user->email)
+        ->and($response->getContent())->not->toContain($user->name);
 });

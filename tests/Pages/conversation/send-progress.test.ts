@@ -24,6 +24,8 @@ test.describe('a message that Yak is still preparing', () => {
         await expect(steps).toContainText('Preparing GitHub access');
         await expect(steps).toContainText('Starting the turn');
         await expect(steps).not.toContainText('Still working');
+        // The step list is the only thing that says what happens to the message.
+        await expect(page.locator('[data-testid="thread-queued"], [data-testid="thread-waking"], [data-testid="thread-thinking"]')).toHaveCount(0);
     });
 
     test('says Still working after 20 seconds', async ({ yak, page }) => {

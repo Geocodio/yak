@@ -48,6 +48,40 @@ it('skips a person viewing the thread', function () {
     $this->push->assertNothingSent();
 });
 
+function bindChannelMember(User $user, string $channel): void
+{
+    $pusher = Mockery::mock(Pusher\Pusher::class);
+    $pusher->shouldReceive('get')->andReturnUsing(
+        fn (string $path) => ['users' => str_contains($path, $channel) ? [['id' => $user->id]] : []]
+    );
+    app()->instance(ThreadPresence::class, new class($pusher) extends ThreadPresence
+    {
+        public function __construct(private readonly Pusher\Pusher $fake) {}
+
+        protected function pusher(): ?Pusher\Pusher
+        {
+            return $this->fake;
+        }
+    });
+}
+
+it('skips a person whose page has the thread on screen', function () {
+    $this->push->subscription($this->user);
+    bindChannelMember($this->user, 'presence-thread-viewing.' . $this->thread->public_id);
+
+    expect(sendPush($this->thread, [$this->user]))->toBe(0);
+    $this->push->assertNothingSent();
+});
+
+it('notifies a person who is only on the presence channel', function () {
+    $device = $this->push->subscription($this->user);
+    $this->push->respondWith();
+    bindChannelMember($this->user, 'presence-thread-presence.' . $this->thread->public_id);
+
+    expect(sendPush($this->thread, [$this->user]))->toBe(1);
+    $this->push->assertSentTo($device->endpoint);
+});
+
 it('skips a person with neither a Web Push device nor an alert token', function () {
     expect(sendPush($this->thread, [$this->user]))->toBe(0);
     $this->push->assertNothingSent();

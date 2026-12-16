@@ -31,6 +31,7 @@ public final class QuickSessions {
     private var failedRequests: Set<UUID> = []
     private var hasNetwork = true
     @ObservationIgnored private var hasLoadedInstallations = false
+    @ObservationIgnored private var loadWaiters: [CheckedContinuation<Void, Never>] = []
     private var defaultID: UUID?
 
     public init(
@@ -57,6 +58,12 @@ public final class QuickSessions {
     public var isLoaded: Bool { hasLoadedInstallations }
 
     public func session(_ id: UUID) -> InstanceSession? { sessions[id] }
+
+    /// Returns once the stored installations are read.
+    public func waitUntilLoaded() async {
+        guard !hasLoadedInstallations else { return }
+        await withCheckedContinuation { loadWaiters.append($0) }
+    }
 
     /// Called after an installation was removed, for what lives outside the sessions: its background uploads.
     @ObservationIgnored public var removed: (@MainActor (UUID) async -> Void)?
@@ -129,6 +136,9 @@ public final class QuickSessions {
     public func loadInstallations() async {
         installations = Self.ordered(await instances.all())
         hasLoadedInstallations = true
+        let waiters = loadWaiters
+        loadWaiters = []
+        for waiter in waiters { waiter.resume() }
         await eraseReplaced()
     }
 

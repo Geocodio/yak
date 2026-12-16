@@ -11,12 +11,16 @@ public final class MenuTasksModel {
 
     private struct Known {
         var list: ThreadList?
+        /// The count a push brought; the next answered list replaces it.
+        var pushedNeedsYouCount: Int?
         var listAsOf: Date?
         var outbox: [OutboxItem] = []
         var sentBodies: Set<UUID> = []
         var nextAttempt: Date?
         /// No request before this time: the last answer had no data, or asked to wait.
         var pausedUntil: Date?
+        /// Counts pushes, so a fetch that started before one does not replace its count with an older one.
+        var pushSequence = 0
         var session: InstanceSession?
         var loop: Task<Void, Never>?
         var outboxTask: Task<Void, Never>?
@@ -25,6 +29,9 @@ public final class MenuTasksModel {
     @ObservationIgnored private let sessions: QuickSessions
     @ObservationIgnored private let clock: any YakClock
     @ObservationIgnored private var known: [UUID: Known] = [:]
+    /// The installations whose desktop channel is subscribed, so the closed poll is only a fallback. Kept apart from
+    /// `known`: a channel can be subscribed before the model has met the installation.
+    @ObservationIgnored private var liveChannels: Set<UUID> = []
     @ObservationIgnored private var isMenuOpen = false
     @ObservationIgnored private var watcher: Task<Void, Never>?
     @ObservationIgnored private var ticker: Task<Void, Never>?
@@ -87,6 +94,25 @@ public final class MenuTasksModel {
         }
     }
 
+    /// The server pushed a new needs-you count: the menu bar shows it now, and the next list answer replaces it.
+    public func setNeedsYouCount(_ id: UUID, _ count: Int) {
+        if known[id] == nil {
+            guard sessions.installations.contains(where: { $0.id == id }) else { return }
+            known[id] = Known()
+        }
+        known[id]?.pushedNeedsYouCount = count
+        known[id]?.pushSequence += 1
+        recompute()
+    }
+
+    /// The desktop channel of an installation is subscribed or not. Losing it asks again at once, so the slow wait of a
+    /// live channel does not outlast it.
+    public func setChannelLive(_ id: UUID, _ isLive: Bool) {
+        guard liveChannels.contains(id) != isLive else { return }
+        if isLive { liveChannels.insert(id) } else { liveChannels.remove(id) }
+        if !isLive { refreshNow(id) }
+    }
+
     // MARK: Following the installations
 
     /// Looks again whenever the health of an installation changes, because "Try now" and the faded icon follow it, and
@@ -129,6 +155,7 @@ public final class MenuTasksModel {
         known[id]?.loop?.cancel()
         known[id]?.outboxTask?.cancel()
         known[id] = nil
+        liveChannels.remove(id)
         recompute()
     }
 
@@ -188,7 +215,8 @@ public final class MenuTasksModel {
                 // Without a client nothing is asked; the loop waits for a session change to start it again.
                 guard let result = await self.fetch(id, session) else { return }
                 guard !Task.isCancelled else { return }
-                let delay = MenuRefresh.delay(after: result, isMenuOpen: self.isMenuOpen)
+                let delay = MenuRefresh.delay(
+                    after: result, isMenuOpen: self.isMenuOpen, isChannelLive: self.liveChannels.contains(id))
                 let next = self.clock.now().addingTimeInterval(Double(delay.components.seconds))
                 self.known[id]?.nextAttempt = next
                 self.known[id]?.pausedUntil = MenuRefresh.pauses(result) ? next : nil
@@ -204,11 +232,13 @@ public final class MenuTasksModel {
     private func fetch(_ id: UUID, _ session: InstanceSession) async -> MenuRefresh.Result? {
         guard let client = await session.apiClient() else { return nil }
         let result: MenuRefresh.Result
+        let sequenceAtStart = known[id]?.pushSequence
         do {
             let list = try await client.send(.threads(filter: .mine))
             guard !Task.isCancelled else { return .cancelled }
             let answeredAt = clock.now()
             known[id]?.list = list
+            if known[id]?.pushSequence == sequenceAtStart { known[id]?.pushedNeedsYouCount = nil }
             known[id]?.listAsOf = answeredAt
             await session.instanceCache()?.saveThreadList(list, filter: .mine, savedAt: answeredAt)
             result = .answered
@@ -245,7 +275,7 @@ public final class MenuTasksModel {
                 outbox: state?.outbox ?? [],
                 retryInSeconds: Self.retrySeconds(
                     health: sessions.health(installation.id), nextAttempt: state?.nextAttempt, now: now),
-                sentBodies: state?.sentBodies ?? [])
+                sentBodies: state?.sentBodies ?? [], needsYouCount: state?.pushedNeedsYouCount)
         }
         let next = ActiveTasks.make(sources: sources, now: now)
         if next != tasks { tasks = next }

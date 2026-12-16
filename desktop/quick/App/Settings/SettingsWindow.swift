@@ -51,6 +51,7 @@ struct SettingsView: View {
                         .padding(.bottom, 10)
                 }
             }
+            if model.notificationsAreOff { notificationsOff }
             installations
         }
         .padding(.horizontal, 24)
@@ -60,7 +61,9 @@ struct SettingsView: View {
         .background(Theme.background)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshLoginItem()
+            Task { await model.refreshNotifications() }
         }
+        .task { await model.refreshNotifications() }
         .onChange(of: model.notice) { _, text in announce(text) }
         .onChange(of: model.hotkeyMessage) { _, text in announce(text) }
         .alert(
@@ -85,6 +88,14 @@ struct SettingsView: View {
 
     private var questionIsShown: Binding<Bool> {
         Binding(get: { model.signOutQuestion != nil }, set: { if !$0 { model.cancelSignOut() } })
+    }
+
+    private var notificationsOff: some View {
+        card {
+            row(title: "Notifications are off", detail: "Turn them on to hear when a thread needs you") {
+                Button("Open System Settings") { model.openNotificationSettings() }
+            }
+        }
     }
 
     private var installations: some View {
