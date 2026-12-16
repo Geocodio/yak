@@ -256,7 +256,8 @@ class ThreadPullRequestsPanel
             return ['required' => null, 'optionalFailures' => $failing];
         }
 
-        if ($names === []) {
+        // Only the check-suite webhook stores the per-check list; a row that got its answer another way says nothing about each check.
+        if ($names === [] || $row->ci_checks === null) {
             return ['required' => null, 'optionalFailures' => []];
         }
 

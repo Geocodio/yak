@@ -483,6 +483,18 @@ it('shows the menu props from stored facts without calling GitHub', function () 
     Http::assertNothingSent();
 });
 
+it('leaves the required count out when the row has no per-check details', function () {
+    $repository = Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api']);
+    RemoteRead::put(RepositoryRemoteReads::key($repository, 'required-checks'), ['present' => true, 'names' => ['tests', 'lint']]);
+    $world = mergeWorld(['ci_checks' => null, 'ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean', 'base_has_required_checks' => true]);
+    Queue::fake();
+
+    $this->actingAs($world['user'])->getJson(route('threads.pull-requests.show', $world['thread']))
+        ->assertOk()
+        ->assertJsonPath('pullRequests.0.requiredChecks', null)
+        ->assertJsonPath('pullRequests.0.ci.status', 'passing');
+});
+
 it('opens the pull request when only optional checks fail on a row without one', function () {
     config()->set('yak.channels.github.installation_id', 99);
     Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api']);
