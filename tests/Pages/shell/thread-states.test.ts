@@ -117,3 +117,17 @@ test('a list change on the live channel moves the row to its new group', async (
     await expect(page.getByTestId('thread-group-waiting-on-others')).toHaveCount(0);
     await expect(page.getByTestId('rail-threads-badge')).toHaveText('3');
 });
+
+test('a thread that comes onto the list on the live channel arrives with a short motion, and the rows already there stay still', async ({ yak, page, live }) => {
+    const saved = await yak.open('threads/new', (props) => withStates(props));
+    await expect(page.getByTestId('thread-row-parent01')).toBeVisible();
+    await expect.poll(() => live.hasSubscriber('private-user.1')).toBe(true);
+
+    const list = structuredClone(saved.props.threadList);
+    list.threads.unshift({ ...list.threads.find((row: Json) => row.id === 'parent01'), id: 'arrived1', title: 'Just started', children: [] });
+    answerThreadList(yak, { everyone: list });
+    live.send('private-user.1', 'thread-list.changed', {});
+
+    await expect(page.getByTestId('thread-row-arrived1').getByRole('link').first()).toHaveClass(/thread-row-arrive/);
+    await expect(page.getByTestId('thread-row-parent01').getByRole('link').first()).not.toHaveClass(/thread-row-arrive/);
+});
