@@ -69,7 +69,7 @@ data:
 review:
   # Yak reviews every open, non-draft PR on this repository.
   enabled: true
-  # Opt in to a second, deeper pass on risky or large PRs.
+  # Turn off the second, deeper pass on risky or large PRs.
   deep:
     enabled: false
   # How Yak words its comments: "labels" (default) or "plain".
@@ -108,7 +108,7 @@ co_owner_gate:
 | `data.version_key` | The S3 form: the object whose first line is the current version string. Same character rules as `prefix`. Required with `prefix`. |
 | `data.size_gb` | The size limit of the data volume in GB, at least 1, approved by an admin. Without it the volume has no limit. A larger size needs a new approval. |
 | `review.enabled` | Whether Yak reviews pull requests in this repository. |
-| `review.deep.enabled` | Whether Yak runs a second, deep review pass on pull requests that warrant one. Off unless set here or on the repository in Yak. |
+| `review.deep.enabled` | Whether Yak runs a second, deep review pass on pull requests that warrant one (see [Deep review](pr-review.md#deep-review)). Set it to `false` to turn the deep review off. |
 | `review.comment_style` | How Yak words its pull request comments: `labels` (default) starts a comment with a label such as `[Correctness · SHOULD_FIX]`; `plain` starts it with how serious it is in words (`Blocks merge.`, `Should fix.`, `Nit.`, `Question.`) and ends it with a small line naming the category. Falls back to the repository's setting in Yak. |
 | `review.exclude_paths` | Path globs Yak leaves out of reviews. Up to 100, each up to 500 characters. When the key is present it replaces the dashboard list and the host defaults. |
 | `review.approval` | Ignored. Yak still accepts the block so older files stay valid, but the approval level and mode are set on the repository's Auto-approval settings in Yak. |
@@ -296,14 +296,14 @@ apps:
 
 | Key | Meaning | Default when absent |
 |---|---|---|
-| `openapi` | Path of the OpenAPI file inside the repository: no leading slash, no `..`. | Yak looks for `openapi.yml`, `openapi.yaml` and `openapi.json` in the root, `docs/` and `resources/` |
+| `openapi` | Path of the OpenAPI file inside the repository, such as `docs/openapi.yml`. A path that starts with a slash, such as `/openapi.json`, is read from the running app instead, for a spec the app generates; its endpoints are never marked as changed. No `..`. | Yak looks for `openapi.yml`, `openapi.yaml` and `openapi.json` in the root, `docs/` and `resources/` |
 | `base_path` | Put before the paths from the OpenAPI file. Starts with a slash. | The path of the first `servers` entry in the OpenAPI file, else empty |
 | `test_keys` | Up to 5 keys. The first is the default. | none |
 | `test_keys[].label` | What a person sees. At most 40 characters. Unique, and not `none`. Required. | none |
 | `test_keys[].command` | Runs in the sandbox and prints the key, nothing else. Give `command` or `value`. | none |
 | `test_keys[].value` | The key itself, for a key the app already has, such as one its seeders make. 4 to 4096 printable ASCII characters, no spaces. Give `command` or `value`. | none |
-| `test_keys[].in` | Where the key goes in a request: `query`, `header` or `bearer`. Required. | none |
-| `test_keys[].name` | The query or header name: letters, digits, `_` and `-`, up to 64 characters. Required for `query` and `header`, not used for `bearer`. | none |
+| `test_keys[].in` | Where the key goes in a request: `query`, `header`, `bearer` (`Authorization: Bearer <key>`) or `basic` (HTTP Basic auth; give the key as `user:password`, or `key:` for an API that takes the key as the user). Required. | none |
+| `test_keys[].name` | The query or header name: letters, digits, `_` and `-`, up to 64 characters. Required for `query` and `header`, not used for `bearer` and `basic`. | none |
 
 A test key from `command` is made in the thread's sandbox, for data in that sandbox. A `value` is in the repository for anyone who can read it, so use it only for keys that work in a sandbox and nowhere else. Claude runs as the same user and can read it.
 

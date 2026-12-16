@@ -1,16 +1,18 @@
 import path from 'node:path';
-import { app, BaseWindow, ipcMain, session, shell as electronShell, WebContentsView } from 'electron';
+import { app, BaseWindow, ipcMain, powerMonitor, session, shell as electronShell, WebContentsView } from 'electron';
 import { acceptTabStatus, isBridgeSender, isTrustedSender, withTabStatuses, type TabStatus } from './bridge';
 import { resolveAppUrl } from './config';
 import { InstallationSet } from './installations/InstallationSet';
 import { InstallationsController } from './installations/InstallationsController';
 import { HtmlFullscreen } from './htmlFullscreen';
 import { decideFullscreenLayout } from './fullscreenLayout';
-import { decideShowWindow, decideWindowVisibility, QuitGuard, restartToUpdate } from './windowClose';
+import { consumeUpdateMarker, decideKeptHidden, startIdleInstallWatcher, writeUpdateMarker } from './idleInstall';
+import { prepareUpdateInstall } from './updater';
+import { decideBeforeQuit, isUpdateInstallable, decideShowWindow, decideWindowVisibility, QuitGuard, recoverFromInstall as recoverInstall, ShutdownFlag, restartToUpdate, startInstall } from './windowClose';
 import { LoadWatcher } from './connection/LoadWatcher';
 import { decideCrash } from './connection/retrySchedule';
 import { handleNoticeAction, Notices } from './notices/Notices';
-import { deepLinkTarget, parseDeepLink } from './links/deepLinks';
+import { deepLinkTarget, decideFragmentMove, findTabForTarget, fragmentScript, parseDeepLink } from './links/deepLinks';
 import { installationPartition, routeLink, type TabKind } from './links/linkRules';
 import { isPermissionAllowed, isSafeExternalUrl } from './origin';
 import {
@@ -45,6 +47,7 @@ export type Shell = {
     navigateActiveTab(direction: 'back' | 'forward'): void;
     /** Tells the pages that have the bridge, now and when they load later, that an update waits for a restart. */
     announceUpdateReady(version: string): void;
+    announceUpdateStaged(): void;
 };
 
 export type NavState = { canGoBack: boolean; canGoForward: boolean };
@@ -86,7 +89,7 @@ function preparePartition(partition: string, allowedUrl: () => string): void {
     }
 }
 
-export function buildShell(options: { startQuick: () => Promise<void>; restartToUpdate: () => void }): Shell {
+export function buildShell(options: { startQuick: () => Promise<void>; restartToUpdate: () => void; startHidden?: boolean }): Shell {
     const window = new BaseWindow({
         width: 1280,
         height: 840,
@@ -100,6 +103,8 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     const views = new Map<number, WebContentsView>();
     const tabStatuses = new Map<number, TabStatus>();
     let updateReadyVersion: string | null = null;
+    // The start after an idle install keeps the window hidden until the person asks for it.
+    let isKeptHiddenAfterUpdate = options.startHidden === true;
     const sessionKeeper = new SessionKeeper(quickLink);
     const installationSet = new InstallationSet();
     const persistence: { current: PersistedWindow } = { current: emptyPersistedWindow };
@@ -172,8 +177,10 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         hasView: (tabId) => views.has(tabId),
         createView: (tab, installation) => createView(tab, installation),
         clearInstallationData,
-        showWindow: ({ steal }) => {
-            if (window.isDestroyed()) return;
+        showWindow: ({ steal, isRequired }) => {
+            const kept = decideKeptHidden({ isKeptHidden: isKeptHiddenAfterUpdate, isRequired });
+            isKeptHiddenAfterUpdate = kept.isKeptHidden;
+            if (window.isDestroyed() || kept.suppress) return;
             showWindow();
             window.focus();
             if (steal && process.platform === 'darwin') app.focus({ steal: true });
@@ -236,6 +243,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
 
     /** Every way the window comes back goes through here, so a hide that is still waiting for full screen to end is dropped. */
     function showWindow(): void {
+        isKeptHiddenAfterUpdate = false;
         htmlFullscreen.cancelPendingHide();
         window.show();
     }
@@ -290,7 +298,71 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         clearTimeout(saveTimer);
         saveNow();
     });
-    app.on('before-quit', () => quitGuard.prepareToQuit());
+    // A downloaded update installs through quitAndInstall, so Yak Quick is asked to save and quit first.
+    let updatePreparation: Promise<void> | null = null;
+    let isUpdatePrepared = false;
+    // Squirrel has staged the update; only then does quitAndInstall install and relaunch.
+    let isUpdateStaged = false;
+    // macOS emits powerMonitor 'shutdown' before a log out, restart or shut down; the quit that follows must not be held.
+    const shutdownFlag = new ShutdownFlag();
+    powerMonitor.on('shutdown', () => shutdownFlag.markShutdown());
+    async function prepareForUpdate(): Promise<void> {
+        try {
+            await (updatePreparation ??= prepareUpdateInstall(quickLink));
+        } catch (error) {
+            updatePreparation = null;
+            throw error;
+        }
+        isUpdatePrepared = true;
+    }
+    // An install that was called off or never quit the app leaves Yak Quick running again and the preparation forgotten.
+    function recoverFromInstall(): void {
+        void recoverInstall({
+            guard: quitGuard,
+            forget: (isQuitByPerson) => {
+                updatePreparation = null;
+                isUpdatePrepared = false;
+                // A quit the person started is not tried again: it ends in a plain quit.
+                if (isQuitByPerson) isUpdateStaged = false;
+                consumeUpdateMarker(app.getPath('userData'));
+            },
+            ensureQuickRunning: () => ensureQuickRunning(quickLink, options.startQuick),
+            quit: () => app.quit(),
+        });
+    }
+    app.on('before-quit', (event) => {
+        quitGuard.quitStarted();
+        if (decideBeforeQuit({ isUpdateStaged, isUpdatePrepared, isSystemShuttingDown: shutdownFlag.isActive }) === 'prepare-then-install') {
+            event.preventDefault();
+            // A Yak Quick that does not answer must not swallow the person's quit; its quit marker brings it back after the install.
+            void prepareForUpdate()
+                .catch(() => {})
+                .then(() => {
+                    isUpdatePrepared = true;
+                    writeUpdateMarker(app.getPath('userData'), 'quit-after-update');
+                    startInstall(options.restartToUpdate, recoverFromInstall);
+                });
+        }
+    });
+    const idleInstall = startIdleInstallWatcher({
+        systemIdleSeconds: () => powerMonitor.getSystemIdleTime(),
+        install: () =>
+            restartToUpdate({
+                isAllowed: isUpdateInstallable({ readyVersion: updateReadyVersion, isUpdateStaged }) && !window.isVisible(),
+                guard: quitGuard,
+                prepareUpdateInstall: prepareForUpdate,
+                // The person may have opened the window while Yak Quick was saving; then the install waits for a later check.
+                isStillAllowed: () => !window.isDestroyed() && !window.isVisible(),
+                recover: recoverFromInstall,
+                restart: () => {
+                    writeUpdateMarker(app.getPath('userData'), 'after-update');
+                    options.restartToUpdate();
+                },
+            }),
+    });
+    window.on('show', () => idleInstall.windowShown());
+    window.on('hide', () => idleInstall.windowHidden());
+    window.on('closed', () => idleInstall.stop());
     window.on('close', (event) => {
         if (quitGuard.closeDecision(process.platform) === 'hide') {
             event.preventDefault();
@@ -494,15 +566,22 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     });
     ipcMain.handle('desktop:update-version', (event) => (isBridgeSender(senderOf(event)) ? updateReadyVersion : null));
     ipcMain.on('desktop:restart-to-update', (event) => {
-        restartToUpdate({
-            isAllowed: isBridgeSender(senderOf(event)) && updateReadyVersion !== null,
+        void restartToUpdate({
+            isAllowed: isBridgeSender(senderOf(event)) && isUpdateInstallable({ readyVersion: updateReadyVersion, isUpdateStaged }),
             guard: quitGuard,
+            prepareUpdateInstall: prepareForUpdate,
+            recover: recoverFromInstall,
             restart: options.restartToUpdate,
         });
     });
 
+    function announceUpdateStaged(): void {
+        isUpdateStaged = true;
+    }
+
     function announceUpdateReady(version: string): void {
         updateReadyVersion = version;
+        idleInstall.updateReady();
         for (const [tabId, view] of views) {
             const record = tabs.state.tabs.find((tab) => tab.id === tabId);
             const installation = installationSet.get(record?.installationId ?? null);
@@ -528,22 +607,23 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     ipcMain.on('tabs:back', () => navigateActiveTab('back'));
     ipcMain.on('tabs:forward', () => navigateActiveTab('forward'));
 
-    /** Focuses an open tab of the installation already on this path and query, else opens one. */
+    /** Focuses an open tab of the installation already on this path and query and moves it to the link's fragment, else opens one. */
     function openOrFocusTab(installation: Installation, url: string): void {
-        const wanted = new URL(url);
-        const existing = tabs.state.tabs.find((tab) => {
-            if (tab.installationId !== installation.id || tab.preview) return false;
-            try {
-                const open = new URL(tab.url);
-                return open.pathname === wanted.pathname && open.search === wanted.search;
-            } catch {
-                return false;
-            }
-        });
-        if (existing !== undefined) {
-            tabs.activate(existing.id);
-        } else {
+        const existing = findTabForTarget(tabs.state.tabs, installation.id, url);
+        if (existing === undefined) {
             tabs.open(url, true, { installationId: installation.id });
+            return;
+        }
+        tabs.activate(existing.id);
+        const fragment = new URL(url).hash.slice(1);
+        const view = views.get(existing.id);
+        const move = decideFragmentMove(view !== undefined, fragment);
+        if (move === 'address') {
+            // A restored tab has no page yet; its address carries the fragment when the page loads.
+            tabs.setUrl(existing.id, url);
+        } else if (move === 'script') {
+            // The page scrolls on `hashchange`; nothing reloads, so a reply being typed stays.
+            void view?.webContents.executeJavaScript(fragmentScript(fragment)).catch(() => undefined);
         }
     }
 
@@ -611,5 +691,6 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         },
         navigateActiveTab,
         announceUpdateReady,
+        announceUpdateStaged,
     };
 }

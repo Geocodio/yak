@@ -812,8 +812,12 @@ private let twoHost = "two.example.test"
         let one = try await harness.pair(oneHost)
         await harness.sessions.start()
         let session = try #require(harness.sessions.session(one.id))
+        let gate = Gate()
+        harness.transport.setOthers(oneHost, .gated(gate))
         async let first = session.unpairLocalFirstReportingServer()
+        await waitUntil("the server call is out") { gate.waitingCount == 1 }
         async let second = session.unpairLocalFirstReportingServer()
+        gate.open()
         #expect(try await first)
         #expect(try await second)
     }

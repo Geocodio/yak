@@ -116,3 +116,13 @@ it('orders replace after encode', function () {
         ->and($order)->toBeLessThan(strpos($this->caddyfile, '{{ yak_domain }} {'))
         ->and(substr($this->caddyfile, 0, $order))->toContain('{% if yak_thread_app_notes | default(false) %}');
 });
+
+it('lets only the dashboard read preview responses, with its preview cookie', function () {
+    $matcher = strpos($this->snippet, '@dashboardRead header Origin https://{{ yak_domain }}');
+    $block = substr($this->snippet, strpos($this->snippet, 'header @dashboardRead {'), 200);
+
+    expect($matcher)->not->toBeFalse()
+        ->and($matcher)->toBeLessThan(strpos($this->snippet, 'reverse_proxy {http.request.header.X-Upstream-Host}'))
+        ->and($block)->toContain('Access-Control-Allow-Origin https://{{ yak_domain }}', 'Access-Control-Allow-Credentials true', 'defer')
+        ->and($this->snippet)->not->toContain('Access-Control-Allow-Origin *');
+});

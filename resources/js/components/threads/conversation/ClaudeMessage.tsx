@@ -1,6 +1,6 @@
 import { Tooltip, cn } from '@geocodio/console-ui';
 import { ChevronDown, CircleStop, Info } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Prose } from '@/components/Prose';
 import { PersonChip } from '@/components/threads/people/PersonChip';
 import { Timestamp } from './Timestamp';
@@ -10,6 +10,9 @@ import type { PersonRef } from '@/types/people';
 import type { ConversationItem } from './conversationItem';
 import { plainText, splitReply } from './foldConversation';
 import { pickHtml } from './streamedHtml';
+import { useOpenPreviewPage } from '@/threads/panels/preview/OpenPreviewPageContext';
+import { PreviewPageCards } from '@/threads/panels/preview/PreviewPageCards';
+import { previewPaths } from '@/threads/panels/preview/previewLinks';
 
 type MessageProps = { item: ConversationItem; modelLabels?: Record<string, string>; requester?: PersonRef | null; showsModel?: boolean };
 
@@ -70,6 +73,17 @@ function Message({ item, modelLabels = {}, requester = null, showsModel = true, 
         }
     }, [streamedHtml]);
     const html = shownHtml ?? streamedHtml ?? (item.html ? pickHtml(lastStreamedHtml.current, item.html) : item.html);
+    const openPreviewPage = useOpenPreviewPage();
+    const pagePaths = useMemo(() => (item.kind === 'text' && streamedHtml === null && item.html ? previewPaths(item.html) : []), [item.kind, item.html, streamedHtml]);
+    /** A `preview:` link in the words opens Preview too; the browser cannot follow that scheme. */
+    const openPreviewLink = (event: MouseEvent<HTMLDivElement>) => {
+        const link = (event.target as HTMLElement).closest('a[href^="preview:/"]');
+
+        if (link !== null && openPreviewPage !== null) {
+            event.preventDefault();
+            openPreviewPage(decodeURI(link.getAttribute('href')!.slice('preview:'.length)));
+        }
+    };
 
     return (
         <div ref={box} id={`message-${item.key}`} className={cn('flex gap-3 rounded-[10px]', entersStreaming && 'row-enter')} data-testid="thread-claude-message" aria-busy={item.streaming === true ? true : undefined}>
@@ -94,10 +108,13 @@ function Message({ item, modelLabels = {}, requester = null, showsModel = true, 
                 ) : item.workSummary && streamedHtml === null ? (
                     <WorkSummaryCard summary={item.workSummary} />
                 ) : html || streamedHtml !== null ? (
-                    <Prose html={html ?? ''} className={cn('mt-1', item.kind === 'thinking' && 'text-muted italic', shownHtml !== undefined && 'line-clamp-12')} />
+                    <div onClick={openPreviewLink}>
+                        <Prose html={html ?? ''} className={cn('mt-1', item.kind === 'thinking' && 'text-muted italic', shownHtml !== undefined && 'line-clamp-12')} />
+                    </div>
                 ) : (
                     <p className={cn('mt-1 text-[13px] leading-relaxed whitespace-pre-wrap wrap-break-word', item.kind === 'thinking' && 'text-muted italic')}>{item.text}</p>
                 )}
+                <PreviewPageCards paths={pagePaths} />
                 {item.cutOff && <CutOffMarker reason={item.cutReason} />}
                 {children}
             </div>

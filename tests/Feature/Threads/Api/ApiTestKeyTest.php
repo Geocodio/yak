@@ -220,6 +220,15 @@ it('gives up when the lock cannot be had within the command limit plus a margin'
         ->toThrow(TestKeyUnavailable::class, 'Another request is still making it.');
 });
 
+it('adds the base64 form and the user and password of a stored Basic key, so every redaction hides them', function (): void {
+    $this->sandboxes->queueExecResult(Process::result(base64_encode('sk_live_user:secretpass') . "\n" . base64_encode('ab:longer_part') . "\n"));
+
+    expect(app(ApiTestKey::class)->allStored($this->thread))->toBe([
+        'sk_live_user:secretpass', base64_encode('sk_live_user:secretpass'), 'sk_live_user', 'secretpass',
+        'ab:longer_part', base64_encode('ab:longer_part'), 'longer_part',
+    ]);
+});
+
 it('reads every stored key in one exec and tolerates an absent folder', function (): void {
     $this->sandboxes->queueExecResult(Process::result(base64_encode("one\ntwo") . "\n" . base64_encode('three') . "\n\n"));
     $this->sandboxes->queueExecResult(Process::result());

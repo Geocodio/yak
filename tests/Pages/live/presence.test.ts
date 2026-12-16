@@ -143,3 +143,28 @@ test('clears the typing line when the teammate leaves', async ({ yak, join, page
 
     await expect(typing(page)).toHaveCount(0);
 });
+
+test('a page hidden for a minute leaves the viewing channel but stays on the presence channel', async ({ yak, page }) => {
+    const presence = 'presence-thread-presence.thread01';
+    const viewing = 'presence-thread-viewing.thread01';
+    const setVisibility = (state: 'hidden' | 'visible') =>
+        page.evaluate((value) => {
+            Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value });
+            document.dispatchEvent(new Event('visibilitychange'));
+        }, state);
+    await openTeam(yak);
+    await expect.poll(() => yak.live.hasSubscriber(presence)).toBe(true);
+    await expect.poll(() => yak.live.hasSubscriber(viewing)).toBe(true);
+
+    await setVisibility('hidden');
+    await page.clock.runFor(59_000);
+    expect(yak.live.hasSubscriber(viewing)).toBe(true);
+
+    await page.clock.runFor(1_000);
+    await expect.poll(() => yak.live.hasSubscriber(viewing)).toBe(false);
+    expect(yak.live.hasSubscriber(presence)).toBe(true);
+
+    await setVisibility('visible');
+    await expect.poll(() => yak.live.hasSubscriber(viewing)).toBe(true);
+    expect(yak.live.hasSubscriber(presence)).toBe(true);
+});

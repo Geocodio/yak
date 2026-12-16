@@ -1010,17 +1010,15 @@
     "alwaysLoad": false
   },
   "request_preview": {
-    "description": "Ask Yak to bring up the preview of a thread. It wakes or restores the sandbox in the background and answers where the preview stands, with its address once it is ready. Ask again to see progress.",
+    "description": "Ask Yak to bring up the preview of a thread: this thread when you leave thread out. It wakes or restores the sandbox in the background and answers where the preview stands, with its address once it is ready. Ask again to see progress.",
     "inputSchema": {
       "properties": {
         "thread": {
-          "type": "string"
+          "type": "string",
+          "description": "The id of another thread. Leave it out for this thread."
         }
       },
-      "type": "object",
-      "required": [
-        "thread"
-      ]
+      "type": "object"
     },
     "alwaysLoad": false
   },

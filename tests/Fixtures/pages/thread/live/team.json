@@ -291,7 +291,8 @@
                                 "name": "default",
                                 "url": "https://app.example.test/",
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -305,7 +306,8 @@
                         "name": "default",
                         "url": "https://app.example.test/",
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {

@@ -46,7 +46,7 @@ npm run build
 npm run build && npx electron-builder --config electron-builder.config.cjs --mac --arm64
 ```
 
-A packaged app with a feed checks at start and every 4 hours, downloads in the background and installs when the app quits. It never restarts by itself.
+A packaged app with a feed checks at start and every 4 hours, downloads in the background and installs when the app quits. An idle install and the person's own quit restart it; nothing else does.
 
 ### Proving an update
 
@@ -54,7 +54,25 @@ A packaged app with a feed checks at start and every 4 hours, downloads in the b
 
 Before a scratch copy of Yak launches, set Yak Quick's default so it never registers a login item: `defaults write <YAK_QUICK_BUNDLE_ID> loginItemOffered -bool true` (the script does this and puts it back). Do the same before any other smoke run of a copy.
 
-Not proven yet: notarization. `spctl` is expected to report an unnotarized Developer ID build until the release step adds it.
+Notarization runs only in the release workflow (see Releasing); a local build without `APPLE_API_KEY` is signed but not notarized, and `spctl` reports it as such.
+
+## Releasing
+
+A `mac-v*` tag on main builds, signs, notarizes and publishes Yak. `.github/workflows/mac-release.yml` runs `scripts/release.sh` (the same script runs on a Mac with the same environment; leave `APPLE_API_KEY` unset to skip notarization).
+
+Repository variables: `YAK_MAC_RELEASE` (`on` turns the workflow on; a fork without it skips), `YAK_TEAM_ID`, `YAK_DESKTOP_BUNDLE_ID`, `YAK_QUICK_BUNDLE_ID`, and optionally `YAK_QUICK_DISPLAY_NAME`.
+
+Secrets live in the environment `mac-release`, whose deployment rules allow only the tags `mac-v*` and the branch `main`; a tag ruleset that protects `mac-v*` keeps others from creating them. The secrets are `MAC_DEVELOPER_ID_P12` (the Developer ID Application certificate with its key, base64), `MAC_DEVELOPER_ID_P12_PASSWORD`, and the App Store Connect key `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_CONTENT` (the `.p8` text), which notarizes.
+
+To release:
+
+1. In `desktop/shell`, run `npm version <x.y.z> --no-git-tag-version`, commit and merge to main.
+2. The PR that bumps the version for the first release also adds the changelog entry (`changelog/mac-app.md`: type feature, icon `laptop-minimal`, which must first be added to the icon lists in `app/Support/Changelog/ChangelogIcons.php` and `resources/js/components/changelog/changelogIcon.ts` on main), and the install sets `YAK_MAC_DOWNLOAD_URL` to `https://github.com/<owner>/<repo>/releases/download/mac-latest/Yak.dmg`. Nothing is visible before both.
+3. On main, tag `mac-v<x.y.z>` with `git tag -a` (an annotated tag is required; a version with a `-`, such as a beta, is refused) and push the tag. A third tag pushed while one run is waiting cancels the waiting run.
+
+The workflow checks that the tag is on main and matches `package.json` before it reads a secret. It builds Yak Quick and Yak, signs with a temporary keychain, notarizes, and then proves with `codesign --verify --deep --strict`, `spctl` and `stapler validate` on the app and the dmg (the dmg is signed, notarized and stapled too). It publishes the dmg, zip, blockmap, `latest-mac.yml` and `SHA256SUMS` on the numbered release (never GitHub's "latest", which belongs to the CLI), then overwrites the fixed `mac-latest` release (only when the version is not older than the one there; `latest-mac.yml` is uploaded last) that the app updates from, with the zip, blockmap, `latest-mac.yml` and a copy of the dmg named `Yak.dmg` (a stable download link). The feed URL is that release's download folder, set at build time.
+
+What the workflow does not prove, so check by hand before each release: install the dmg on a clean Mac and open it with no warning; sign in; the hotkey opens Yak Quick and the time from hotkey to ready is within the table in `../quick/README.md`; a notification arrives with the main window closed; Open at login survives a restart; the previous version updates itself and "Restart to update" restarts into the new one; Yak Quick keeps its draft through the update.
 
 ## Checked
 
@@ -68,6 +86,20 @@ On Apple Silicon, signed with a Developer ID identity, no update feed, zip targe
 
 Not run with a real sign-in: an `installations` answer to the shell with an actual account.
 
+## Notifications
+
+How a notification gets to the Mac:
+
+1. The server queues a job when a thread needs a person (a question, a plan to approve, a finished task).
+2. The job sends it on `private-desktop.{deviceId}` on Reverb, one channel per Mac installation. Only a device of kind Mac may subscribe; the broadcast auth route refuses the rest.
+3. YakKit, inside Yak Quick, holds the subscription (one per installation) and resubscribes after the network or the Mac comes back.
+4. Yak Quick shows a macOS notification, named with its installation when more than one is signed in.
+5. A click opens `yak-desktop://open?installation=...&path=...#card-...`; the main window focuses the thread's tab, or opens one, and scrolls to the card.
+
+Presence rule: a thread page in the main window joins `presence-thread-presence.{id}` like any browser tab and stays on it, so others see you. It also joins `presence-thread-viewing.{id}` while it is shown, and the server holds back a notification while the person is on that channel. A page that has been hidden for a minute (background tab, hidden or minimized window, covered window) leaves the viewing channel, so a hidden page no longer stops notifications; it joins again the moment it shows.
+
+By hand: the notification items under "To check by hand" below, run on a Mac with a signed build and a real account.
+
 ## To check by hand
 
 Not yet run. These need your own account and Mac settings.
@@ -75,7 +107,15 @@ Not yet run. These need your own account and Mac settings.
 - [ ] A tab signs in.
 - [ ] First start with no installation shows only the connect window; after sign-in the main window opens in front.
 - [ ] Yak Quick shows in System Settings, Login Items, after its first run, and stays off once it is switched off.
-- [ ] A deep link from a Yak Quick message opens a tab.
+- [ ] A deep link from a Yak Quick message opens a tab; one to a thread that is already open focuses that tab and scrolls to the card in the link.
+- [ ] A notification arrives with the main window closed.
+- [ ] No notification arrives while the thread is open in a visible tab of the main window; a tab in the background, a hidden or minimized window, or a window fully covered by other apps counts as hidden and gets them after a minute, as in a browser. Others still see you on the thread meanwhile.
+- [ ] A notification click opens the thread's tab, or focuses it if it is open; a second click on the same card scrolls to it again.
+- [ ] A reply typed in an open thread survives a click that moves its tab to a card.
+- [ ] A click on a thread whose tab was restored but not yet loaded opens it at the card.
+- [ ] Wi-Fi off and on again resubscribes, and notifications arrive after it.
+- [ ] With the notification permission denied, Yak Quick's Settings shows the line that says so.
+- [ ] With two installations, a notification names its installation in a prefix.
 - [ ] Two installations switch.
 - [ ] A removed device lands on "Signed out of {name}".
 - [ ] With the network off a tab shows "does not answer" with the countdown, and recovers when the network returns.
@@ -89,4 +129,8 @@ Not yet run. These need your own account and Mac settings.
 - [ ] Cmd+W on the last tab hides the window, and the Dock icon brings it back.
 - [ ] A thread that needs you gets a dot in its tab.
 - [ ] "Restart to update" appears when an update is ready.
-- [ ] Restart to update restarts into the new version.
+- [ ] Restart to update restarts into the new version (once a release exists, install the previous release and update from the `mac-latest` feed).
+- [ ] Cmd+Q with an update waiting installs it, and Yak Quick comes back (menu bar icon, hotkey) with no window, no Dock icon and no focus taken. Cmd+Q from a copy run from the disk image (never staged) just quits.
+- [ ] Open at login is still on after an update.
+- [ ] The relaunch after an idle install takes no focus and shows no window.
+- [ ] Log Out or Restart of the Mac with an update waiting does not hang and Yak Quick is there after login.

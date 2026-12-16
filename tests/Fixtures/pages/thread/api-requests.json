@@ -251,7 +251,8 @@
                                 "name": "default",
                                 "url": "https://t-acmeapp01.yak.example.com/",
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": true
                             }
                         ]
                     }
@@ -265,7 +266,8 @@
                         "name": "default",
                         "url": "https://t-acmeapp01.yak.example.com/",
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": true
                     }
                 ],
                 "setup": {

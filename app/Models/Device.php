@@ -37,6 +37,9 @@ class Device extends Model
 
     public const STALE_AFTER_DAYS = 90;
 
+    /** A Mac unused for longer than this stops receiving desktop broadcasts; the API stamps `last_seen_at` on every use. */
+    public const LIVE_MAC_WINDOW_DAYS = 7;
+
     protected $guarded = [];
 
     /** @var list<string> */
@@ -89,6 +92,22 @@ class Device extends Model
         $lastActive = $this->last_seen_at ?? $this->created_at;
 
         return $lastActive !== null && $lastActive->lt(now()->subDays(self::STALE_AFTER_DAYS));
+    }
+
+    /**
+     * Macs that are not revoked and were used within the window, so an unused Mac costs no broadcast.
+     *
+     * @param  Builder<covariant Device>  $query
+     * @return Builder<covariant Device>
+     */
+    public function scopeLiveMacs(Builder $query): Builder
+    {
+        $since = now()->subDays(self::LIVE_MAC_WINDOW_DAYS);
+
+        return $query->where('kind', DeviceKind::Mac->value)
+            ->whereNull('revoked_at')
+            ->where(fn (Builder $recent) => $recent->where('last_seen_at', '>=', $since)
+                ->orWhere(fn (Builder $unseen) => $unseen->whereNull('last_seen_at')->where('created_at', '>=', $since)));
     }
 
     /**

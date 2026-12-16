@@ -1,4 +1,5 @@
-import { ConfirmDialog, cn, toast } from '@geocodio/console-ui';
+import { ConfirmDialog, Menu, cn, toast } from '@geocodio/console-ui';
+import { ChevronDown, GitCompareArrows, MessageSquare } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { THREAD_GROUP } from '@/commandPalette/threadPageActions';
 import type { PaletteAction } from '@/commandPalette/types';
@@ -6,12 +7,13 @@ import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActi
 import { CodeViewer } from '@/components/editor/CodeViewer';
 import { baselineFor, comparableBody, readableBody } from '@/threads/api-requests/compareResponses';
 import { isTextType, responseExtension } from '@/threads/api-requests/responseFile';
-import { announce, askWhyMessage, keyWords, sizeWords, stateLabel, stateWords, type ResponseContext } from '@/threads/api-requests/responseWords';
+import { askWhyMessage, keyWords, sizeWords, stateLabel, stateWords, statusWords, type ResponseContext } from '@/threads/api-requests/responseWords';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import type { ApiRequestItem, ApiResponseBody, ApiResponseItem } from '@/types/api-requests';
 import { CompareView } from './CompareView';
 import { ResponseNote } from './ResponseNote';
 import { ResponseMenu } from './ResponseMenu';
+import { statusBackground, statusTone } from './methodTone';
 
 type Props = {
     request: ApiRequestItem;
@@ -70,6 +72,14 @@ function useBody(loadBody: Props['loadBody'], responseId: string | null): { body
 const hasAnswered = (response: ApiResponseItem) => response.state === 'answered';
 
 /** The shown response: status, a menu of earlier sends, the body and headers, Compare and the actions menu. */
+function senderName(response: ApiResponseItem): string {
+    return response.sentBy === 'yak' ? 'Yak' : (response.sentByUser?.name ?? 'You');
+}
+
+function timeWords(response: ApiResponseItem): string {
+    return new Date(response.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
 export function ResponseView({ request, requests, response, context, isChanged, curl, loadBody, notes, stateCard, onAskYak, compareWithId = null, onPick, onDelete }: Props) {
     const [part, setPart] = useState<Part>('body');
     const [isComparing, setIsComparing] = useState(compareWithId !== null);
@@ -134,25 +144,42 @@ export function ResponseView({ request, requests, response, context, isChanged, 
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-2 p-3" data-testid="api-response">
             <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-                <span className="font-mono font-medium text-body" data-testid="api-response-status">
-                    {response.state === 'answered' ? `${announce(response)}, ${sizeWords(response.bodyBytes)}` : stateLabel(response)}
+                <span
+                    className={cn('inline-flex h-[22px] items-center gap-1.5 rounded-pill px-2 font-mono text-[12px] font-semibold', response.state === 'answered' && response.status !== null ? `${statusTone(response.status)} ${statusBackground(response.status)}` : 'bg-panel-2 text-body')}
+                    data-testid="api-response-status"
+                >
+                    {response.state === 'answered' && response.status !== null && <span className="size-1.5 rounded-pill bg-current" aria-hidden="true" />}
+                    {response.state === 'answered' ? statusWords(response.status ?? 0) : stateLabel(response)}
                 </span>
+                {response.state === 'answered' && (
+                    <span className="font-mono text-[12px] text-muted">
+                        {response.durationMs !== null && `${response.durationMs} ms`}
+                        {response.durationMs !== null && <span className="mx-2 inline-block size-[3px] rounded-pill bg-faint align-middle" aria-hidden="true" />}
+                        {sizeWords(response.bodyBytes)}
+                    </span>
+                )}
                 <span className="ml-auto flex items-center gap-1.5">
-                    <select
+                    <Menu
                         aria-label="Response shown"
-                        value={response.id}
                         disabled={isChanged}
-                        onChange={(event) => onPick(event.target.value)}
-                        className="rounded-control border border-hair bg-app px-1.5 py-0.5 text-[12px] text-body disabled:opacity-50"
-                    >
-                        {request.responses.map((candidate) => (
-                            <option key={candidate.id} value={candidate.id}>
-                                {candidate.sentBy === 'yak' ? 'Yak' : (candidate.sentByUser?.name ?? 'You')} · {candidate.status ?? stateLabel(candidate)} · {new Date(candidate.createdAt).toLocaleString()}
-                            </option>
-                        ))}
-                    </select>
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-control px-2 py-1 text-[12px] text-muted hover:bg-panel-2 hover:text-body disabled:cursor-not-allowed disabled:opacity-50"
+                        trigger={
+                            <>
+                                {senderName(response)}, {timeWords(response)}
+                                <ChevronDown size={12} aria-hidden="true" />
+                            </>
+                        }
+                        items={request.responses.map((candidate) => ({
+                            key: candidate.id,
+                            label: `${senderName(candidate)} · ${candidate.status ?? stateLabel(candidate)} · ${timeWords(candidate)}`,
+                            checked: candidate.id === response.id,
+                            testId: `api-response-option-${candidate.id}`,
+                            onSelect: () => onPick(candidate.id),
+                        }))}
+                    />
                     {canNote && (
-                        <button type="button" aria-pressed={isNoting} onClick={() => setIsNoting((current) => !current)} className={cn('cursor-pointer rounded-control border border-hair px-2.5 py-0.5 text-[12px] text-body', isNoting && 'bg-panel-2')} data-testid="api-response-add-note">
+                        <button type="button" aria-pressed={isNoting} onClick={() => setIsNoting((current) => !current)} className={cn('inline-flex cursor-pointer items-center gap-1.5 rounded-control px-2 py-1 text-[12.5px] font-medium text-muted hover:bg-panel-2 hover:text-body', isNoting && 'bg-panel-2 text-body')} data-testid="api-response-add-note">
+                            <MessageSquare size={13} aria-hidden="true" />
                             Add note
                         </button>
                     )}
@@ -161,8 +188,9 @@ export function ResponseView({ request, requests, response, context, isChanged, 
                             type="button"
                             aria-pressed={isComparing}
                             onClick={() => setIsComparing((current) => !current)}
-                            className={cn('cursor-pointer rounded-control border border-hair px-2.5 py-0.5 text-[12px] text-body', isComparing && 'bg-panel-2')}
+                            className={cn('inline-flex cursor-pointer items-center gap-1.5 rounded-control px-2 py-1 text-[12.5px] font-medium text-muted hover:bg-panel-2 hover:text-body', isComparing && 'bg-panel-2 text-body')}
                         >
+                            <GitCompareArrows size={13} aria-hidden="true" />
                             Compare
                         </button>
                     )}

@@ -4,6 +4,8 @@ import type { PersonRef } from '@/types/people';
 import type { SharedProps } from '@/types/shared';
 import type { ThreadData } from '@/types/threads';
 import { getEcho } from '../realtime/echo';
+import { useEmbed } from '@/embed/useEmbed';
+import { watchViewing } from './pageAway';
 import { othersOf } from './people';
 import { createThreadPresence, type PresenceChannelLike, type PresenceSnapshot } from './presenceStore';
 
@@ -33,12 +35,32 @@ export const threadPresence = createThreadPresence((channelName) => {
 export function useJoinThreadPresence(threadId: string | null, knownPeople: PersonRef[]): void {
     const signature = knownPeople.map((person) => `${person.id}:${person.colour}`).join(',');
     const stablePeople = useMemo(() => knownPeople, [signature]);
+    // The phone app freezes timers while it is in the background, so inside it a hidden page leaves viewing at once.
+    const isEmbedded = useEmbed() !== null;
 
     useEffect(() => {
         threadPresence.setKnownPeople(stablePeople);
     }, [stablePeople]);
 
     useEffect(() => (threadId === null ? undefined : threadPresence.join(threadId)), [threadId]);
+
+    // The viewing channel is what the server reads before it notifies: a page is on it while shown and leaves after a
+    // minute hidden, and a failed join leaves the person unlisted, so they are notified. The presence channel stays.
+    useEffect(() => {
+        const echo = getEcho();
+
+        if (threadId === null || echo === null) {
+            return undefined;
+        }
+
+        const channelName = `thread-viewing.${threadId}`;
+
+        return watchViewing(document, () => {
+            echo.join(channelName);
+
+            return () => echo.leave(channelName);
+        }, isEmbedded ? 0 : undefined);
+    }, [threadId, isEmbedded]);
 }
 
 export function useThreadPresence(): PresenceSnapshot {

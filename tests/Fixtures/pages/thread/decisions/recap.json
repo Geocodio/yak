@@ -185,7 +185,8 @@
                                 "name": "default",
                                 "url": "https://t-wh67iijhxa.yak.example.com/",
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -199,7 +200,8 @@
                         "name": "default",
                         "url": "https://t-wh67iijhxa.yak.example.com/",
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {

@@ -186,6 +186,14 @@ class User extends Authenticatable
     }
 
     /**
+     * Whether the person has a Mac that is not revoked.
+     */
+    public function hasMacDevice(): bool
+    {
+        return $this->devices()->liveMacs()->exists();
+    }
+
+    /**
      * The alert tokens of this person's phones that are not revoked. Empty while APNs is not configured, so a person with only a phone is skipped exactly as before APNs existed.
      *
      * @return Collection<int, DevicePushToken>

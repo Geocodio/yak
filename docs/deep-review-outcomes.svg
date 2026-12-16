@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" width="960" height="470" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>What each proof outcome does to a specialist candidate and to a first-review finding</title>
+  <style>
+    .bg { fill: #ffffff; }
+    .card { fill: #f6f8fa; stroke: #d0d7de; stroke-width: 1; }
+    .rule { stroke: #d0d7de; stroke-width: 1; }
+    .foot { fill: #ffffff; stroke: #d0d7de; stroke-width: 1; }
+    .h { fill: #1f2328; font-size: 16px; font-weight: 600; }
+    .t { fill: #1f2328; font-size: 13px; }
+    .m { fill: #59636e; font-size: 12px; }
+    .k { fill: #59636e; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; }
+    .green { fill: #1a7f37; }
+    .blue { fill: #0969da; }
+    .gray { fill: #818b98; }
+    .amber { fill: #bf8700; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0d1117; }
+      .card { fill: #151b23; stroke: #3d444d; }
+      .rule { stroke: #3d444d; }
+      .foot { fill: #0d1117; stroke: #3d444d; }
+      .h, .t { fill: #f0f6fc; }
+      .m, .k { fill: #9198a1; }
+      .green { fill: #3fb950; }
+      .blue { fill: #4493f8; }
+      .gray { fill: #9198a1; }
+      .amber { fill: #d29922; }
+    }
+  </style>
+  <rect class="bg" width="960" height="470"/>
+
+  <!-- Column headers on the left -->
+  <text class="k" x="24" y="128">NEEDS</text>
+  <text class="k" x="24" y="200">SPECIALIST</text>
+  <text class="k" x="24" y="216">CANDIDATE</text>
+  <text class="k" x="24" y="290">FIRST-REVIEW</text>
+  <text class="k" x="24" y="306">FINDING</text>
+
+  <!-- Reproduced -->
+  <rect class="card" x="128" y="24" width="196" height="332" rx="8"/>
+  <circle class="green" cx="150" cy="56" r="6"/>
+  <text class="h" x="164" y="62">Reproduced</text>
+  <text class="m" x="144" y="86">a command showed the failure</text>
+  <line class="rule" x1="144" y1="104" x2="308" y2="104"/>
+  <text class="t" x="144" y="128">the command and</text>
+  <text class="t" x="144" y="146">its output</text>
+  <line class="rule" x1="144" y1="172" x2="308" y2="172"/>
+  <text class="t" x="144" y="200">posted as a finding,</text>
+  <text class="t" x="144" y="218">with the command</text>
+  <text class="t" x="144" y="236">and output</text>
+  <line class="rule" x1="144" y1="262" x2="308" y2="262"/>
+  <text class="t" x="144" y="290">stands; Yak replies on</text>
+  <text class="t" x="144" y="308">its thread with the proof</text>
+
+  <!-- Traced -->
+  <rect class="card" x="336" y="24" width="196" height="332" rx="8"/>
+  <circle class="blue" cx="358" cy="56" r="6"/>
+  <text class="h" x="372" y="62">Traced</text>
+  <text class="m" x="352" y="86">every step is in the repository</text>
+  <line class="rule" x1="352" y1="104" x2="516" y2="104"/>
+  <text class="t" x="352" y="128">the code path, cited</text>
+  <text class="t" x="352" y="146">as file:line hops</text>
+  <line class="rule" x1="352" y1="172" x2="516" y2="172"/>
+  <text class="t" x="352" y="200">posted as a finding,</text>
+  <text class="t" x="352" y="218">ranked after the</text>
+  <text class="t" x="352" y="236">reproduced ones</text>
+  <line class="rule" x1="352" y1="262" x2="516" y2="262"/>
+  <text class="t" x="352" y="290">stands; Yak replies on</text>
+  <text class="t" x="352" y="308">its thread with the trace</text>
+
+  <!-- Refuted -->
+  <rect class="card" x="544" y="24" width="196" height="332" rx="8"/>
+  <circle class="gray" cx="566" cy="56" r="6"/>
+  <text class="h" x="580" y="62">Refuted</text>
+  <text class="m" x="560" y="86">shown to be wrong</text>
+  <line class="rule" x1="560" y1="104" x2="724" y2="104"/>
+  <text class="t" x="560" y="128">the code or output</text>
+  <text class="t" x="560" y="146">that contradicts it</text>
+  <line class="rule" x1="560" y1="172" x2="724" y2="172"/>
+  <text class="t" x="560" y="200">dropped, never</text>
+  <text class="t" x="560" y="218">posted</text>
+  <line class="rule" x1="560" y1="262" x2="724" y2="262"/>
+  <text class="t" x="560" y="290">withdrawn; Yak replies</text>
+  <text class="t" x="560" y="308">on its thread with why</text>
+  <text class="m" x="560" y="330">a blocking review is left for</text>
+  <text class="m" x="560" y="346">a person to dismiss</text>
+
+  <!-- Unproven -->
+  <rect class="card" x="752" y="24" width="196" height="332" rx="8"/>
+  <circle class="amber" cx="774" cy="56" r="6"/>
+  <text class="h" x="788" y="62">Unproven</text>
+  <text class="m" x="768" y="86">depends on an outside fact</text>
+  <line class="rule" x1="768" y1="104" x2="932" y2="104"/>
+  <text class="t" x="768" y="128">a question: "Does X</text>
+  <text class="t" x="768" y="146">happen? If yes, Y breaks."</text>
+  <line class="rule" x1="768" y1="172" x2="932" y2="172"/>
+  <text class="t" x="768" y="200">posted as a question</text>
+  <text class="t" x="768" y="218">for the author</text>
+  <line class="rule" x1="768" y1="262" x2="932" y2="262"/>
+  <text class="t" x="768" y="290">stays as the first</text>
+  <text class="t" x="768" y="308">review posted it</text>
+
+  <!-- Posting rules -->
+  <rect class="foot" x="128" y="368" width="820" height="86" rx="8"/>
+  <text class="t" x="144" y="394" font-weight="600">What gets posted</text>
+  <text class="t" x="144" y="416">Every proven must-fix. The rest by severity, then reproduced before traced, then how many specialist runs</text>
+  <text class="t" x="144" y="434">raised it, up to 10 findings with at most 3 nits. Nothing on an excluded path is posted.</text>
+</svg>

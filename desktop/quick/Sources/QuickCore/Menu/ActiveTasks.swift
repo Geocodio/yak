@@ -16,11 +16,14 @@ public struct InstallationTasks: Sendable {
     public let retryInSeconds: Int?
     /// The waiting tasks whose files the upload ledger says may have been sent whole.
     public let sentBodies: Set<UUID>
+    /// A count pushed by the server after `list` was read; it wins over the count inside `list`.
+    public let needsYouCount: Int?
 
     public init(
         id: UUID, name: String, host: String?, health: InstallationHealth, list: ThreadList?, listAsOf: Date?,
-        outbox: [OutboxItem], retryInSeconds: Int?, sentBodies: Set<UUID> = []
+        outbox: [OutboxItem], retryInSeconds: Int?, sentBodies: Set<UUID> = [], needsYouCount: Int? = nil
     ) {
+        self.needsYouCount = needsYouCount
         self.sentBodies = sentBodies
         self.id = id
         self.name = name
@@ -187,6 +190,10 @@ public struct ActiveTasks: Equatable, Sendable {
             waiting += waitingRows(
                 of: source, make: { make($0, $1, $2, date: nil, marker: $3, opening: $4, actionTitle: $5) })
             // A signed-out installation shows only the tasks that wait on this Mac; Yak holds nothing to list.
+            if source.health != .signedOut, source.list == nil, let pushed = source.needsYouCount {
+                needsYouCount += pushed
+                attentionCount += pushed
+            }
             guard source.health != .signedOut, let list = source.list else { continue }
             let isViewerList = (list.needsYou.compactMap(\.threadRow) + list.starred + list.threads).contains {
                 $0.viewerState != nil
@@ -198,8 +205,9 @@ public struct ActiveTasks: Equatable, Sendable {
                     list.attentionCount ?? needsYouRows.count + rows.filter { $0.viewerState == .reviewForYou }.count
                 needsYouCount += needsYouRows.count
             } else {
-                needsYouCount += list.needsYouCount
-                attentionCount += list.needsYouCount
+                let count = source.needsYouCount ?? list.needsYouCount
+                needsYouCount += count
+                attentionCount += count
             }
             for item in list.needsYou {
                 switch item {

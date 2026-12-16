@@ -251,7 +251,8 @@
                                 "name": "default",
                                 "url": "https://t-20kvrygm3n.yak.example.com/",
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -265,7 +266,8 @@
                         "name": "default",
                         "url": "https://t-20kvrygm3n.yak.example.com/",
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {
