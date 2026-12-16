@@ -24,6 +24,78 @@ const sortKeys = (value: unknown): unknown => {
     return value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).sort(([first], [second]) => (first < second ? -1 : first > second ? 1 : 0)).map(([key, inner]) => [key, sortKeys(inner)])) : value;
 };
 
+/** Deeper than this a body stays as sent: indenting grows with the square of the depth. */
+const maximumIndentDepth = 64;
+
+/** The text of a JSON body indented with two spaces, value for value and key for key as the app sent it; null when it nests too deep to indent. */
+const indentJson = (text: string): string | null => {
+    let out = '';
+    let depth = 0;
+    let isInString = false;
+    let isEscaped = false;
+    const newline = () => `\n${'  '.repeat(depth)}`;
+
+    for (let index = 0; index < text.length; index++) {
+        const character = text[index];
+
+        if (isInString) {
+            out += character;
+            isInString = isEscaped || character !== '"';
+            isEscaped = !isEscaped && character === '\\';
+            continue;
+        }
+
+        if (/\s/.test(character)) {
+            continue;
+        }
+
+        if (character === '{' || character === '[') {
+            const closing = text.slice(index + 1).match(/^\s*([\]}])/);
+
+            if (closing) {
+                out += character + closing[1];
+                index += closing[0].length;
+                continue;
+            }
+
+            depth++;
+
+            if (depth > maximumIndentDepth) {
+                return null;
+            }
+
+            out += character + newline();
+        } else if (character === '}' || character === ']') {
+            depth--;
+            out += newline() + character;
+        } else if (character === ',') {
+            out += `,${newline()}`;
+        } else if (character === ':') {
+            out += ': ';
+        } else {
+            out += character;
+            isInString = character === '"';
+        }
+    }
+
+    return out;
+};
+
+/** JSON indented with two spaces for reading, every value and key exactly as sent; anything else, or JSON that does not parse, as it came. */
+export function readableBody(body: string, contentType: string | null): string {
+    if (!/json/i.test(contentType ?? '')) {
+        return body;
+    }
+
+    try {
+        JSON.parse(body);
+    } catch {
+        return body;
+    }
+
+    return indentJson(body) ?? body;
+}
+
 /** JSON printed with two spaces and its keys sorted, so that another key order is the same body; anything else as it came. */
 export function comparableBody(body: string, contentType: string | null): string {
     if (!/json/i.test(contentType ?? '')) {
