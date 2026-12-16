@@ -41,18 +41,22 @@ function foldRows(threadId: string): { animations: Animation[]; release: () => v
     };
 }
 
+/** A black hole on screen: `done` settles when it has played out, or at once when `release` cuts it short. */
+export type BlackHole = { done: Promise<void>; release: BlackHoleRelease };
+
 /**
  * Plays the close of a thread: the page spirals into a black hole of contour
- * rings while the thread's row leaves the sidebar. Resolves when the core has closed, with a release that shows the page
+ * rings while the thread's row leaves the sidebar. `release` shows the page
  * again; call it once the next page is on screen, because the thread page can
- * stay mounted when the close leads to its parent thread. Under reduced motion,
- * in a hidden tab, or with nothing to swallow, it resolves at once.
+ * stay mounted when the close leads to its parent thread, or earlier to stop the
+ * black hole halfway. Under reduced motion, in a hidden tab, or with nothing to
+ * swallow, it is done at once.
  */
-export async function swallowThread(threadId: string): Promise<BlackHoleRelease> {
+export function swallowThread(threadId: string): BlackHole {
     const target = swallowedElement();
 
     if (target === null || document.hidden || prefersReducedMotion() || typeof target.animate !== 'function') {
-        return () => {};
+        return { done: Promise.resolve(), release: () => {} };
     }
 
     const box = target.getBoundingClientRect();
@@ -116,8 +120,8 @@ export async function swallowThread(threadId: string): Promise<BlackHoleRelease>
         rows.release();
     };
 
-    // A cancelled animation rejects `finished`; the close goes on either way.
-    await Promise.allSettled([...animations, ...rows.animations].map((animation) => animation.finished));
+    // A cancelled animation rejects `finished`, so a release settles `done` at once.
+    const done = Promise.allSettled([...animations, ...rows.animations].map((animation) => animation.finished)).then(() => undefined);
 
-    return release;
+    return { done, release };
 }

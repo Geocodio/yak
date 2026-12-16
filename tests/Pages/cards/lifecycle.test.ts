@@ -77,4 +77,29 @@ test.describe('closing and deleting a thread', () => {
         await expect(page.getByTestId('welcome-page')).toBeVisible();
         expect(await page.evaluate(() => (window as unknown as { sawBlackHole?: boolean }).sawBlackHole === true)).toBe(false);
     });
+
+    test('going somewhere else while the black hole plays stops it, and the close does not pull the person back', async ({ yak, page }) => {
+        yak.serve('home/start');
+        yak.serve('changelog');
+        // The redirect home, if it came; a link prefetching the home page is not a visit.
+        const visitsHome: string[] = [];
+        page.on('request', (request) => {
+            if (new URL(request.url()).pathname === '/' && request.headers().purpose !== 'prefetch') {
+                visitsHome.push(request.url());
+            }
+        });
+        await yak.open('thread/cards/with-pull-request', (props) => {
+            props.actionRuns = { 'thread.close': run('thread.close', 'done', { result: { redirectTo: '/' } }) };
+            props.flash = { ...props.flash, startedRunId: 21 };
+        });
+
+        await expect(page.getByTestId('thread-black-hole')).toBeAttached();
+        await page.getByTestId('rail-changelog').click();
+
+        await expect(page).toHaveURL('/changelog');
+        await expect(page.getByTestId('thread-black-hole')).not.toBeAttached();
+        await expect(page.getByText('Thread closed.')).toBeVisible();
+        await expect(page.getByTestId('app-content')).toHaveCSS('opacity', '1');
+        expect(visitsHome).toEqual([]);
+    });
 });

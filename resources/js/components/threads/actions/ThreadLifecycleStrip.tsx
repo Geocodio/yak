@@ -29,7 +29,8 @@ function goTo(result: Record<string, unknown> | null): void {
 /**
  * A close the person started from the thread's own page ends with the page falling into a black hole of contour
  * rings before it leaves for the parent or home. A close that stays on the page (the thread was closed from
- * elsewhere) just says so.
+ * elsewhere) just says so. When the person goes somewhere else while the black hole plays, it stops, the page shows
+ * again, and the close does not pull them back.
  */
 async function leaveClosedThread(threadId: string, result: Record<string, unknown> | null): Promise<void> {
     const redirectTo = redirectOf(result);
@@ -41,10 +42,30 @@ async function leaveClosedThread(threadId: string, result: Record<string, unknow
         return;
     }
 
-    const release = await swallowThread(threadId);
+    const blackHole = swallowThread(threadId);
+    let hasLeft = false;
+    const startedOn = window.location.pathname + window.location.search;
+    // Leaving is a visit to another page. A reload of this page's props (a poll, a live event), a prefetch of a link,
+    // a request in the background or a form sent from here is not.
+    const stopWatching = router.on('start', (event) => {
+        const { url, method, prefetch, async } = event.detail.visit;
+
+        if (method === 'get' && !prefetch && !async && url.pathname + url.search !== startedOn) {
+            hasLeft = true;
+            blackHole.release();
+        }
+    });
+
+    await blackHole.done;
+    stopWatching();
     toast.success('Thread closed.');
     refreshThreadList();
-    router.visit(redirectTo, { onFinish: release });
+
+    if (hasLeft) {
+        return;
+    }
+
+    router.visit(redirectTo, { onFinish: blackHole.release });
 }
 
 /**
