@@ -98,6 +98,9 @@ yak_drain_max_wait_seconds: 2700
 # plugin, adds the notes script to the preview's HTML pages, and the container gets YAK_THREADS_APP_NOTES.
 yak_thread_app_notes: false
 
+# The Yak.dmg link of the fixed mac-latest release, e.g. https://github.com/<owner>/<repo>/releases/download/mac-latest/Yak.dmg. Empty hides the Mac app card.
+yak_mac_download_url: ""
+
 # Login values for dataset commands, by the names a repository's .yak/config.yml lists under
 # `secrets:`. Set the values in the vault; each becomes YAK_DATASET_SECRET_<NAME> in the container.
 yak_dataset_secrets: {}
