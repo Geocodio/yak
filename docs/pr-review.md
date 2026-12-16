@@ -60,6 +60,50 @@ review event. It shows risk, subjective confidence, policy reasons, and expandab
 signals and observed evidence. Shadow recommendations are explicitly labelled and
 never displayed as an approval that was submitted.
 
+## Deep Review (opt-in)
+
+Every pull request gets the fast review. On a repository with `review.deep.enabled: true` in `.yak/config.yml` (see [Repository config](repo-config.md#configyml)), a deeper second pass follows when the change warrants one. The first review posts right away and never waits for the deep one. While the deep review runs, a **Yak review** check on the reviewed commit stays in progress.
+
+![How a deep review runs](deep-review-flow.svg)
+
+### When it runs
+
+After the fast review, a planner decides. Any one of these starts a deep review:
+
+- the fast review found a `must_fix` outside the excluded paths
+- the fast review asked for a closer look
+- the change has 1,000 or more changed lines of code (`YAK_PR_REVIEW_DEEP_LARGE_CHANGE_LINES`). Tests, docs, lockfiles, fixtures and generated files are not counted
+- the change touches a concern from `.yak/risk-profile.yml`, or Yak cannot tell how risky it is
+
+A change that touches an `always_human` concern counts as **critical**. A deep review is the largest single use of the shared Claude account, so when the account is at 80% or more of its 5-hour window (`YAK_PR_REVIEW_DEEP_MAX_ACCOUNT_USAGE`), it waits for the reset.
+
+### The specialists
+
+A lead agent (Opus) dispatches the specialists in parallel. Each hunts for one kind of defect and reports candidates in plain text. Four run on every deep review. The other four run when a changed file matches their paths, or when the lead judges from the diff that they apply.
+
+| Specialist | Model | Runs | Hunts for |
+|---|---|---|---|
+| logic | Fable | always, 2 times | wrong results and wrong state: boundaries, null and empty cases, inverted branches, swallowed failures |
+| security | Fable | always | missing authorization, dropped tenant scoping, mass assignment, user input reaching queries, paths, shells or URLs |
+| tests | Sonnet | always | tests that pass with the change reverted, assertions that cannot fail, tests mocked until they prove nothing |
+| conventions | Sonnet | always | breaks of the rules in `CLAUDE.md`, `AGENTS.md` and linter config, and of the patterns the code around them follows |
+| data | Opus | migrations, models, seeders, SQL | migrations that lock or rewrite live tables, irreversible `down`, destructive drops, unbatched backfills |
+| deployment | Opus | config, env, Docker, CI, jobs, console, dependency files | the minutes when old and new code run side by side, new config with no default, changed queue payloads and cache formats |
+| compatibility | Opus | routes, API resources, events, API controllers, schemas | callers the diff did not update, a second path to the same outcome, changed API and payload contracts |
+| performance | Opus | when the lead sees queries, loops, request handlers or outside calls | N+1 queries, unbounded results, queries on unindexed columns, slow work on the request path |
+
+On a critical change, logic and security run 3 times (`YAK_PR_REVIEW_DEEP_REPEAT_RUNS`). Each run reads the changed files in a different order, so the runs do not all stop in the same place. `YAK_PR_REVIEW_DEEP_MODEL_<NAME>` changes a specialist's model and `YAK_PR_REVIEW_DEEP_LEAD_MODEL` the lead's. Deployment findings are filed under Compatibility. Ticket alignment stays with the fast review.
+
+### Proof
+
+The lead merges every candidate with the fast review's findings. The merged list is a union, not a vote: a defect one run found counts until it is tested, and agreement between runs only moves it up the queue. The lead then proves each candidate in the sandbox, one at a time, most severe first. It runs a failing test or a short script where it can, and traces the code path file by file where it cannot. Each candidate ends with one outcome:
+
+![What each proof outcome does](deep-review-outcomes.svg)
+
+An unproven candidate becomes a question only when the failure hangs on a fact the repository cannot show, such as production data, the deploy order, or what another system sends. When several candidates hang on the same fact, they become one question. How rare a trigger is does not make a question: when the code shows the failure can happen, it is a finding, with a severity to match.
+
+The deep review posts as a second GitHub review. Its verdict covers both reviews together: any `must_fix` still standing gives **Request changes**, any `should_fix` gives **Approve with suggestions**, and otherwise **Approve**. On the review page in the dashboard, the review pipeline shows why the deep review ran, which specialists it started and how each proof went.
+
 ## Risk-based approval (opt-in)
 
 By default a review is a GitHub comment. A repository can opt in to approvals. Yak never merges. Start with **Shadow** on one repository and compare its decisions with human reviews before using **Enforce**. The score and confidence thresholds are starting heuristics, not calibrated probabilities.
