@@ -17,17 +17,17 @@ function useDecisions(decisions: ThreadEventState['decisions']): ThreadDecision[
     return useMemo(() => decisions.map((decision) => decision.data), [decisions]);
 }
 
-export function useConversation(threadId: string, messages: ThreadMessage[], fallbackTurnStart = 0): { entries: ConversationEntry[]; liveSteps: number; lastSequence: number; connection: string; link: LinkState; agents: ThreadEventState['agents']; children: ThreadEventState['children']; notesVersion: number; decisions: ThreadDecision[]; setup: ThreadEventState['setup']; sandboxState: string | null } {
+export function useConversation(threadId: string, messages: ThreadMessage[], fallbackTurnStart = 0): { entries: ConversationEntry[]; liveSteps: number; lastSequence: number; connection: string; link: LinkState; agents: ThreadEventState['agents']; children: ThreadEventState['children']; notesVersion: number; apiRequestsVersion: number; decisions: ThreadDecision[]; setup: ThreadEventState['setup']; sandboxState: string | null } {
     const { state: events, entrySequences, entryTimes, link } = useThreadEventFeed(threadId);
     useEffect(() => reportFeedProgress({ threadId, lastSequence: events.lastSequence, isSettled: events.connection === 'live' || events.connection === 'offline' }), [threadId, events.lastSequence, events.connection]);
     useRefreshThreadProps(livePropsSignature(threadId, events));
     const track = useRef(createReadTracker()).current;
-    const { items, readSequences } = useMemo(() => projectConversation(events, entrySequences, entryTimes), [events.entries, entrySequences, entryTimes, events.streamingBlocks, events.children, events.childResults, events.stackMessages, events.repositories, events.actions, events.comments, events.decisions, events.limitCards, events.lastSequence]);
+    const { items, readSequences } = useMemo(() => projectConversation(events, entrySequences, entryTimes), [events.entries, entrySequences, entryTimes, events.streamingBlocks, events.children, events.childResults, events.stackMessages, events.repositories, events.apiRequestCards, events.actions, events.comments, events.decisions, events.limitCards, events.lastSequence]);
     const readUuids = track(Object.keys(readSequences));
     const readKey = readUuids.join(',');
     const entries = useMemo(() => mergeConversation(messages, readUuids, items, readSequences), [messages, readKey, items, readSequences]);
 
     const liveSteps = useMemo(() => liveStepCount(events.entries, entrySequences, events.turnStartSequence ?? fallbackTurnStart), [events.entries, entrySequences, events.turnStartSequence, fallbackTurnStart]);
 
-    return { entries, liveSteps, lastSequence: events.lastSequence, connection: events.connection, link, agents: events.agents, children: events.children, notesVersion: events.notesVersion, decisions: useDecisions(events.decisions), setup: events.setup, sandboxState: events.thread?.sandboxState ?? null };
+    return { entries, liveSteps, lastSequence: events.lastSequence, connection: events.connection, link, agents: events.agents, children: events.children, notesVersion: events.notesVersion, apiRequestsVersion: events.apiRequestsVersion, decisions: useDecisions(events.decisions), setup: events.setup, sandboxState: events.thread?.sandboxState ?? null };
 }

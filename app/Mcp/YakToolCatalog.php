@@ -29,6 +29,7 @@ use App\Mcp\Tools\RequestRefresh;
 use App\Mcp\Tools\RequestReview;
 use App\Mcp\Tools\RequestWalkthrough;
 use App\Mcp\Tools\RunAutomation;
+use App\Mcp\Tools\SendApiRequest;
 use App\Mcp\Tools\SendMessage;
 use App\Mcp\Tools\SetChecklist;
 use App\Mcp\Tools\SetMergeOrder;
@@ -60,6 +61,7 @@ class YakToolCatalog
         AnswerQuestion::class, ApprovePlan::class, InterruptThread::class, CloseThread::class, AnswerDecision::class, RequestAccess::class,
         RequestReview::class, FixCi::class, RequestPreview::class,
         ListAutomations::class, AutomationRuns::class, RunAutomation::class, WaitForThread::class,
+        SendApiRequest::class,
     ];
 
     /** @var list<class-string<YakTool>>|null */

@@ -80,8 +80,16 @@
                         "avatarUrl": null,
                         "count": 1
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 1,
+                        "workingCount": 1
+                    }
                 ]
-            }
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 1,
@@ -414,7 +422,9 @@
                 "steps": 0,
                 "limit": null,
                 "canAddSteps": false,
-                "stepsToAdd": 300
+                "stepsToAdd": 300,
+                "startedAt": "2026-03-02T09:10:00+00:00",
+                "isRunning": false
             },
             "draft": ""
         },

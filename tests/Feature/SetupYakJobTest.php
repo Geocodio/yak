@@ -6,6 +6,7 @@ use App\Enums\NotificationType;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Jobs\Middleware\ClaimsTaskAtomically;
+use App\Jobs\Middleware\LimitsConcurrentSetups;
 use App\Jobs\Middleware\PausesDuringDrain;
 use App\Jobs\RunYakReviewJob;
 use App\Jobs\SendNotificationJob;
@@ -20,6 +21,7 @@ use App\YakPromptBuilder;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -487,7 +489,7 @@ test('SetupYakJob dispatches to yak-claude queue', function () {
 |--------------------------------------------------------------------------
 */
 
-test('SetupYakJob has PausesDuringDrain and ClaimsTaskAtomically middleware', function () {
+test('SetupYakJob has PausesDuringDrain, LimitsConcurrentSetups and ClaimsTaskAtomically middleware', function () {
     Process::fake();
 
     $repository = Repository::factory()->create(['slug' => 'mw-repo', 'path' => '/home/yak/repos/mw-repo']);
@@ -496,9 +498,10 @@ test('SetupYakJob has PausesDuringDrain and ClaimsTaskAtomically middleware', fu
     $job = new SetupYakJob($task);
     $middleware = $job->middleware();
 
-    expect($middleware)->toHaveCount(2)
+    expect($middleware)->toHaveCount(3)
         ->and($middleware[0])->toBeInstanceOf(PausesDuringDrain::class)
-        ->and($middleware[1])->toBeInstanceOf(ClaimsTaskAtomically::class);
+        ->and($middleware[1])->toBeInstanceOf(LimitsConcurrentSetups::class)
+        ->and($middleware[2])->toBeInstanceOf(ClaimsTaskAtomically::class);
 });
 
 /*
@@ -623,7 +626,7 @@ test('a retry with no prior agent run proceeds normally (e.g. release from a mid
 test('creating a repo dispatches SetupYakJob', function () {
     Queue::fake();
 
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->create(['is_admin' => true]));
 
     $this->post(route('repos.store'), [
         'name' => 'New Repo',
@@ -641,7 +644,7 @@ test('creating a repo dispatches SetupYakJob', function () {
 test('rerun setup dispatches SetupYakJob', function () {
     Queue::fake();
 
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->create(['is_admin' => true]));
     $repository = Repository::factory()->create([
         'slug' => 'rerun-repo',
         'path' => '/home/yak/repos/rerun-repo',
@@ -657,7 +660,7 @@ test('rerun setup dispatches SetupYakJob', function () {
 
 test('a setup task records the dashboard user who started it', function () {
     Queue::fake();
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_admin' => true]);
     $this->actingAs($user);
     $repository = Repository::factory()->create(['slug' => 'starter-repo', 'setup_status' => 'failed']);
 
@@ -669,7 +672,7 @@ test('a setup task records the dashboard user who started it', function () {
 
 test('a repository created from the dashboard records who started its setup', function () {
     Queue::fake();
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_admin' => true]);
     $this->actingAs($user);
 
     $this->post(route('repos.store'), [
@@ -882,6 +885,20 @@ test('setup opens a PR adding .yak/ files when the repository has none', functio
         && str_contains($request['body'], 'Yak already uses these values. Merging makes them reviewable here.'));
 });
 
+test('the setup PR carries the CI system as it is when the PR opens, not as it was when the job loaded the repository', function () {
+    fakeYakFiles([]);
+    fakeGithubConfigPullRequestApi();
+    Repository::updated(function (Repository $repository): void {
+        if ($repository->wasChanged('setup_status') && $repository->setup_status === 'ready') {
+            DB::table('repositories')->where('id', $repository->id)->update(['ci_system' => 'drone']);
+        }
+    });
+
+    runSetupEmittingManifest();
+
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/git/blobs') && str_contains((string) base64_decode((string) $request['content'], true) . (string) $request['content'], 'ci: drone'));
+});
+
 test('setup opens the config PR only after the repository is ready', function () {
     $snapshotWhenPullRequestOpened = 'not opened';
     Http::fake(function (Request $request) use (&$snapshotWhenPullRequestOpened) {
@@ -1061,7 +1078,7 @@ test('the stored preview fingerprint is the hash of the preview config the templ
 
 test('rerun setup reuses a setup that is still running instead of starting a second one', function () {
     Queue::fake();
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->create(['is_admin' => true]));
 
     $this->post(route('repos.store'), [
         'name' => 'Busy Repo',
@@ -1083,7 +1100,7 @@ test('rerun setup reuses a setup that is still running instead of starting a sec
 
 test('rerun setup starts a new setup once the last one finished', function () {
     Queue::fake();
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->create(['is_admin' => true]));
     $finished = YakTask::factory()->create(['repo' => 'done-repo', 'mode' => TaskMode::Setup, 'status' => TaskStatus::Failed]);
     $repository = Repository::factory()->create(['slug' => 'done-repo', 'setup_status' => 'failed', 'setup_task_id' => $finished->id]);
 

@@ -201,6 +201,12 @@
     }
 }
 
+@keyframes dock-view-enter {
+    from {
+        opacity: 0;
+    }
+}
+
 @keyframes presence-enter {
     from {
         opacity: 0;
@@ -241,6 +247,11 @@
     .presence-enter-row {
         --presence-enter-from: 6px;
         animation: presence-enter 220ms var(--ease-out-quart) both;
+    }
+
+    /* A view that replaces another in the open dock fades in; opening and closing move the dock's width instead. */
+    .dock-view-enter {
+        animation: dock-view-enter 180ms var(--ease-out-quart) backwards;
     }
 
     .row-enter {
@@ -532,7 +543,30 @@ details[open] > summary > .activity-chevron {
     rotate: 90deg;
 }
 
+/* A sidebar thread that is working: a soft ring grows out of its dot every two seconds. */
+@keyframes thread-working {
+    0% {
+        scale: 1;
+        opacity: 0.55;
+    }
+    80%,
+    100% {
+        scale: 2.6;
+        opacity: 0;
+    }
+}
+
+.thread-working {
+    animation: thread-working 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
+    .thread-working {
+        animation: none;
+        scale: 1.8;
+        opacity: 0.25;
+    }
+
     .activity-rise,
     .activity-spin,
     .activity-pulse {
@@ -1005,4 +1039,54 @@ details[open] > summary > .activity-chevron {
     border: 3px solid var(--panel);
     border-radius: 7px;
     background: var(--accent);
+}
+
+/*
+ * The new version card rises in (on a phone it drops from the top), its
+ * sparkle pops a beat later, and "Later" folds it into a pill that pops in.
+ */
+@keyframes new-version-in {
+    from {
+        opacity: 0;
+        transform: translateY(var(--new-version-rise, 14px)) scale(0.96);
+    }
+}
+
+@keyframes new-version-out {
+    to {
+        opacity: 0;
+        transform: translateY(6px) scale(0.98);
+    }
+}
+
+@keyframes new-version-sparkle {
+    0% {
+        opacity: 0;
+        transform: scale(0.4) rotate(-30deg);
+    }
+
+    60% {
+        opacity: 1;
+        transform: scale(1.15) rotate(6deg);
+    }
+}
+
+@keyframes new-version-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.85);
+    }
+}
+
+@keyframes new-version-fade {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes whats-new-in {
+    from {
+        opacity: 0;
+        transform: translateX(-8px);
+    }
 }

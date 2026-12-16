@@ -5,9 +5,10 @@ A repository is a codebase Yak can work in. This page covers how to add one, wha
 ## Adding A Repository
 
 1. Open **Repositories** and choose **Add repository** (`/repos/create`).
-2. Under **GitHub repository**, search your GitHub repositories and pick one. Yak fills in the display name, description, Git URL and default branch, and guesses the CI system and Sentry project.
-3. Adjust the display name, description, CI system and Sentry project, and decide whether Yak reviews pull requests. Everything else lives in the repository's settings sections (see [The repository page](#the-repository-page)).
-4. Choose **Add repository**. Yak dispatches a setup task (see [The Setup Task](#the-setup-task)).
+2. The page lists every repository the GitHub App can see that is not on Yak yet. **Active** (the default) leaves out archived repositories and those not pushed to in a year; **All** shows everything; **Selected** shows your picks. Search matches the name and the description.
+3. Tick the repositories to add. Each one gets a **Review PRs** switch (on by default). Open a row to change its display name, default branch, description, CI system and Sentry projects; Yak detects the CI system and guesses a Sentry project when you tick a row.
+4. In **For every repository you add**, choose whether Yak also reviews the pull requests that are open now, and who the responsible person is.
+5. Choose **Add N repositories**. Yak creates every valid one and shows a reason in the row of any it could not add; the others are not held back. A progress page then follows each setup (see [The Setup Task](#the-setup-task)). At most two setups run at once; the rest wait their turn.
 
 The repository must be reachable by the GitHub App installation. Yak clones over HTTPS with the App's token.
 

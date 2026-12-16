@@ -23,13 +23,13 @@ use App\Services\Threads\ThreadTurns;
  * @phpstan-type ApiPerson array{id: int, name: string}
  * @phpstan-type ApiExactRequest array{id: string, method: string, path: string, parameters: list<ApiRow>, headers: list<ApiRow>, body: string, keyLabel: ?string}
  * @phpstan-type ApiRow array{name: string, value: string, isOn: bool}
- * @phpstan-type ApiResponseItem array{id: string, requestId: string, state: string, sentBy: string, sentByUser: ?ApiPerson, method: string, path: string, keyLabel: ?string, expectedStatus: ?int, status: ?int, contentType: ?string, durationMs: ?int, bodyBytes: int, cutBytes: int, isBodyCut: bool, hasBody: bool, error: ?string, codeFingerprint: ?string, sentAt: ?string, finishedAt: ?string, createdAt: string}
+ * @phpstan-type ApiResponseItem array{id: string, requestId: string, state: string, sentBy: string, sentByUser: ?ApiPerson, method: string, path: string, keyLabel: ?string, expectedStatus: ?int, status: ?int, contentType: ?string, durationMs: ?int, bodyBytes: int, cutBytes: int, isBodyCut: bool, hasBody: bool, error: ?string, errorKind: ?string, codeFingerprint: ?string, sentAt: ?string, finishedAt: ?string, createdAt: string}
  * @phpstan-type ApiRequestItem array{id: string, app: string, name: string, method: string, path: string, createdBy: string, createdByUser: ?ApiPerson, sourceRequestId: ?string, sourceName: ?string, createdAt: string, responses: list<ApiResponseItem>}
  */
 final class ThreadApiRequestsData
 {
     /** What the list reads of a response: never the response body, its headers or the exact request. */
-    private const LIST_COLUMNS = ['id', 'public_id', 'thread_api_request_id', 'thread_id', 'sent_by', 'sent_by_user_id', 'method', 'path', 'key_label', 'expected_status', 'state', 'status', 'content_type', 'duration_ms', 'body_bytes', 'cut_bytes', 'is_body_cut', 'error', 'code_fingerprint', 'sent_at', 'finished_at', 'created_at', 'updated_at'];
+    private const LIST_COLUMNS = ['id', 'public_id', 'thread_api_request_id', 'thread_id', 'sent_by', 'sent_by_user_id', 'method', 'path', 'key_label', 'expected_status', 'state', 'status', 'content_type', 'duration_ms', 'body_bytes', 'cut_bytes', 'is_body_cut', 'error', 'error_kind', 'code_fingerprint', 'sent_at', 'finished_at', 'created_at', 'updated_at'];
 
     /**
      * `keys` and `port` are null while the preview settings are not known (the cached copy expired).
@@ -40,7 +40,7 @@ final class ThreadApiRequestsData
     {
         $manifest = app(ThreadPreviewDevServer::class)->cachedManifest($thread);
         $app = $manifest?->app($appName);
-        $requests = ThreadApiRequest::query()->where('thread_id', $thread->id)->with(['responses' => fn ($query) => $query->select(self::LIST_COLUMNS)->selectRaw('response_body IS NOT NULL AS has_body'), 'source:id,public_id,name'])->orderByDesc('id')->get();
+        $requests = ThreadApiRequest::query()->where('thread_id', $thread->id)->where('is_kept', true)->with(['responses' => fn ($query) => $query->notBaseBranch()->select(self::LIST_COLUMNS)->selectRaw('response_body IS NOT NULL AS has_body'), 'source:id,public_id,name'])->orderByDesc('id')->get();
         $people = self::people($requests->flatMap(fn (ThreadApiRequest $request): array => [$request->created_by_user_id, ...$request->responses->pluck('sent_by_user_id')->all()])->all());
 
         return [
@@ -70,7 +70,7 @@ final class ThreadApiRequestsData
      */
     public static function requestFor(ThreadApiRequest $request, ?string $responseId = null): array
     {
-        $query = $request->responses()->select(['id', 'public_id', 'method', 'path', 'parameters', 'headers', 'body', 'key_label']);
+        $query = $request->responses()->notBaseBranch()->select(['id', 'public_id', 'method', 'path', 'parameters', 'headers', 'body', 'key_label']);
         $response = $responseId === null ? $query->first() : $query->where('public_id', $responseId)->firstOrFail();
 
         return [
@@ -188,6 +188,7 @@ final class ThreadApiRequestsData
             'isBodyCut' => $response->is_body_cut,
             'hasBody' => array_key_exists('has_body', $response->getAttributes()) ? (bool) $response->getAttribute('has_body') : $response->response_body !== null,
             'error' => $response->error,
+            'errorKind' => $response->error_kind,
             'codeFingerprint' => $response->code_fingerprint,
             'sentAt' => $response->sent_at?->toIso8601String(),
             'finishedAt' => $response->finished_at?->toIso8601String(),

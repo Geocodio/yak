@@ -45,9 +45,10 @@ export type RepositoryDetail = {
     githubNameDiverged: boolean;
 };
 
+export type SentryProjectOption = { value: string; label: string; linkedTo: string | null };
+
 export type RepositoryOptions = {
     ciSystems: { value: string; label: string }[];
-    sentryProjects: { value: string; label: string; linkedTo: string | null }[];
     users: { value: string; label: string }[];
     defaultPathExcludes: string[];
 };
@@ -160,4 +161,27 @@ export type RepositoryClaudeAccounts = {
     canChangeUnattended: boolean;
     models: ModelFamily[];
     docsUrl: string;
+};
+
+/** A repository the GitHub App can see that is not on Yak yet. Mirrors InstallationRepositories::addable(). */
+export type AddableRepository = GitHubSearchRepo & { archived: boolean };
+
+/** The `catalog` prop of the add page: a background read, `loading` until the first answer lands. */
+export type AddableCatalog = {
+    state: 'loading' | 'ready' | 'refreshing' | 'unreachable';
+    repositories: AddableRepository[];
+    error: string | null;
+    onYakCount: number;
+};
+
+/** One row of the setup progress page. Mirrors RepositorySetupProgressData::rows(). */
+export type SetupProgressRow = {
+    slug: string;
+    name: string;
+    state: 'ready' | 'running' | 'waiting' | 'failed';
+    position: number | null;
+    detail: string;
+    prReviewEnabled: boolean;
+    repositoryUrl: string;
+    setupUrl: string | null;
 };

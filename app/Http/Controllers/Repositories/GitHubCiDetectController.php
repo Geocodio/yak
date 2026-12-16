@@ -36,4 +36,12 @@ class GitHubCiDetectController extends Controller
             'state' => $fetched['state'] === 'loading' ? 'loading' : 'ready',
         ]);
     }
+
+    /**
+     * Reads the CI system straight from GitHub. It makes the call itself, so it belongs in a queued job.
+     */
+    public function detectCiSystem(string $fullName): string
+    {
+        return app(GitHubAppService::class)->detectCiSystem((int) config('yak.channels.github.installation_id'), $fullName);
+    }
 }

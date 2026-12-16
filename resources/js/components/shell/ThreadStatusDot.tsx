@@ -35,7 +35,23 @@ function dotClass(row: ThreadListRow): string {
     return TONE[familyState(row)?.tone ?? (checks.length === 0 ? 'idle' : checks.includes('failing') || checks.includes('no_answer') ? 'fail' : checks.includes('pending') ? 'info' : 'ok')];
 }
 
-/** Needs you, failed, working, a pull request to review, or quiet; a sub-thread has the colour of its state. The line under the title says the same in words. */
+/** A main row whose blue dot means that Yak works on it right now. */
+export function isWorking(row: ThreadListRow): boolean {
+    return row.state === undefined && row.status === 'running' && dotClass(row) === 'bg-info';
+}
+
+/** Needs you, failed, working, a pull request to review, or quiet; a sub-thread has the colour of its state. A working row's dot pulses. The line under the title says the same in words. */
 export function ThreadStatusDot({ row }: { row: ThreadListRow }) {
-    return <span aria-hidden className={cn('inline-block h-2 w-2 shrink-0 rounded-pill', dotClass(row))} data-status={row.status} />;
+    const dot = <span aria-hidden className={cn('inline-block h-2 w-2 shrink-0 rounded-pill', dotClass(row))} data-status={row.status} />;
+
+    if (!isWorking(row)) {
+        return dot;
+    }
+
+    return (
+        <span aria-hidden className="relative inline-flex h-2 w-2 shrink-0" data-testid="thread-working-dot">
+            <span className="thread-working absolute inset-0 rounded-pill bg-info" />
+            {dot}
+        </span>
+    );
 }

@@ -119,6 +119,12 @@ export function ShareThreadDialog({ thread, onClose }: { thread: ThreadData; onC
                             </div>
                         )}
 
+                        {state.hasApiResponses && (
+                            <p data-testid="share-api-responses" className="rounded-control bg-panel-2 p-3 text-[12.5px] text-muted">
+                                This thread has API responses. Everyone you share with can read their bodies and headers.
+                            </p>
+                        )}
+
                         {hasSecrets && (
                             <div data-testid="share-secret-warning" className="flex flex-col gap-2 rounded-control bg-warn-soft p-3 text-[12.5px]">
                                 <p className="flex items-start gap-1.5"><KeyRound size={14} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />

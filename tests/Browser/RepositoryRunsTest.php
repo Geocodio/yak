@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Queue;
 
 it('retries a failed setup run', function () {
     Queue::fake();
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->admin()->create());
     Repository::factory()->create(['slug' => 'acme/site']);
     $failed = YakTask::factory()->create(['repo' => 'acme/site', 'mode' => TaskMode::Setup, 'external_id' => 'setup-failed', 'status' => TaskStatus::Failed, 'error_log' => 'port 8000 never answered within 90 seconds']);
 

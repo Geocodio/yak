@@ -79,11 +79,24 @@ export function RepositorySettingsLayout({ header, yakConfig, actionRuns = {}, r
                         skeleton={<YakConfigStripSkeleton branch={branch} />}
                         onRetry={() => router.post(repos.config.refresh.url(slug), {}, { preserveScroll: true })}
                     >
-                        {(config) => <YakConfigStrip config={config} slug={slug} branch={branch} setupDone={config.setupStatus === 'ready'} configUrl={header.configDocsUrl} migrateRun={actionRuns['migrate-config'] ?? null} />}
+                        {(config) => <YakConfigStrip config={config} canEdit={header.canEdit} slug={slug} branch={branch} setupDone={config.setupStatus === 'ready'} configUrl={header.configDocsUrl} migrateRun={actionRuns['migrate-config'] ?? null} />}
                     </FetchedSection>
                     <div className="flex flex-col gap-6 lg:flex-row">
                         <SectionNav header={header} active={active} dirtySections={dirtySections} />
-                        <main className="min-w-0 flex-1" data-testid="settings-main">{children}</main>
+                        <main className="min-w-0 flex-1" data-testid="settings-main">
+                            {header.canEdit || active === 'runs' || active === 'accounts' ? (
+                                children
+                            ) : (
+                                <>
+                                    <p className="mb-4 text-[13px] text-muted" data-testid="settings-read-only">
+                                        Only Yak admins change repository settings. You can read them here.
+                                    </p>
+                                    <fieldset disabled className="min-w-0 border-0 p-0">
+                                        {children}
+                                    </fieldset>
+                                </>
+                            )}
+                        </main>
                     </div>
                 </div>
             </div>

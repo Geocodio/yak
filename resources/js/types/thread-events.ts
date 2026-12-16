@@ -100,7 +100,16 @@ export type ChildResultData = {
     at: string;
 };
 
-export type RepositoryCardState = 'running' | 'setup' | 'done' | 'setup_failed' | 'no_access';
+export type RepositoryCardState = 'running' | 'setup' | 'done' | 'setup_failed' | 'no_access' | 'connected';
+
+/** What the GitHub app can see of a repository Yak cannot use yet. */
+export type RepositoryGitHubFacts = {
+    description: string | null;
+    isPrivate: boolean;
+    language: string | null;
+    defaultBranch: string | null;
+    pushedAt: string | null;
+};
 
 /** The latest state of one repository Claude added, as the conversation shows it. */
 export type RepositoryCardData = {
@@ -115,9 +124,58 @@ export type RepositoryCardData = {
     setupSeconds: number | null;
     output: string | null;
     error: string | null;
+    /** `no_access` only. `not_in_yak`: the GitHub app can see it, Yak has no active repository for it. `inactive`: Yak has it but it is switched off. `app_missing`: the GitHub app cannot see it. */
+    cause?: 'not_in_yak' | 'inactive' | 'app_missing' | null;
+    /** `no_access` only. Null when the GitHub app cannot see the repository. */
+    github?: RepositoryGitHubFacts | null;
+    /** `no_access` only. The stored slug of a switched-off repository, where an admin turns it back on. */
+    repositorySlug?: string | null;
+    /** `no_access` only. Everyone who can connect it, or the admins a member asked once somebody did. */
+    admins?: { id: number; name: string }[];
+    /** `no_access` only. Where an owner of the GitHub organization installs the app, when the cause is `app_missing`. */
+    installUrl?: string | null;
+    /** `no_access` only. The member who asked the admins, and when. */
+    askedBy?: { id: number; name: string } | null;
+    askedAt?: string | null;
+    /** `no_access` only. A member asked, and no admin has a device that can get the notification. */
+    noAdminNotified?: boolean;
+    /** `connected` only. */
+    connectedAt?: string | null;
 };
 
-export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'decision' | 'public_limit' | 'setup';
+/** One request Claude sent and kept, as the card in the conversation lists it. Every word comes from Yak's rows; only `name` is Claude's. */
+export type ApiRequestsCardLine = {
+    requestId: string;
+    responseId: string;
+    name: string;
+    /** The preview app that receives the request. */
+    app: string;
+    method: string;
+    path: string;
+    expectedStatus: number | null;
+    /** Null when the request did not get an answer. */
+    status: number | null;
+    state: 'answered' | 'failed' | 'canceled';
+    /** Against the last send that had another code fingerprint in the turn; null says nothing. */
+    comparison: 'same' | 'changed' | null;
+    earlierResponseId: string | null;
+    /** The values Claude asked to see, read from the stored response; a null value means the path is not in it. */
+    shows: { path: string; value: string | null; isUnknown: boolean }[];
+    codeFingerprint: string | null;
+};
+
+/** The requests Claude kept in one turn, with the thread's newest code fingerprint at the time the card was drawn. */
+export type ApiRequestsCardData = {
+    turnId: number | null;
+    lines: ApiRequestsCardLine[];
+    fingerprint: string | null;
+    /** True when a line was sent before the last code change. */
+    isStale: boolean;
+    /** Set when the card is drawn again after a code change: the page keeps it where it was. */
+    isRedraw?: boolean;
+};
+
+export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'api_requests.card' | 'decision' | 'public_limit' | 'setup';
 
 /** One brief, message, question, answer, result or failure between this thread and a sub-thread. */
 export type StackMessageData = {
@@ -145,6 +203,8 @@ export type ThreadEventDataMap = {
     /** A note was added, changed, sent, answered or moved; live only, with no data. */
     'notes.changed': Record<string, never>;
     'api_requests.changed': Record<string, never>;
+    /** The kept API requests of one turn; the page keeps the latest per turn. */
+    'api_requests.card': ApiRequestsCardData;
     child: ChildCardData;
     'child.result': Omit<ChildResultData, 'at'>;
     /** A brief, message, question, answer, result or failure between the main thread and a sub-thread; stored on the main thread. */
@@ -208,6 +268,8 @@ export type ThreadEventState = {
     setup: { at: string; data: ThreadEventDataMap['setup'] }[];
     /** Latest event per added repository, keyed by slug, with the sequence of its first event. */
     repositories: Record<string, { sequence: number; data: RepositoryCardData }>;
+    /** Latest `api_requests.card` per turn, keyed by turn id, at the sequence of the latest event. */
+    apiRequestCards: Record<string, { sequence: number; data: ApiRequestsCardData }>;
     /** Latest state of each agent or workflow by task id, from the `agent.*` events. */
     agents: Record<string, ThreadAgent>;
     /** How many `notes.changed` events arrived; the notes store reads again when it changes. */

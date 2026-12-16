@@ -70,11 +70,11 @@ test('it answers every pending call with an error on rejectAll', async () => {
   assert.deepEqual(await pending, { content: [{ type: 'text', text: 'runner ended' }], isError: true });
 });
 
-test('it defines exactly the nineteen Yak tools on a server named yak', () => {
+test('it defines exactly the twenty Yak tools on a server named yak', () => {
   const { createServer } = setup();
   assert.equal(createServer().name, 'yak');
   assert.deepEqual(createServer().instance.tools.map((entry) => entry.name).sort(),
-    ['add_repository', 'find_threads', 'finish_run', 'list_threads', 'offer_choice', 'propose_automation', 'propose_plan', 'raise_decision', 'read_thread', 'report_joint_test', 'report_note_outcome', 'request_details', 'request_refresh', 'request_walkthrough', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'update_steps']);
+    ['add_repository', 'find_threads', 'finish_run', 'list_threads', 'offer_choice', 'propose_automation', 'propose_plan', 'raise_decision', 'read_thread', 'report_joint_test', 'report_note_outcome', 'request_details', 'request_refresh', 'request_walkthrough', 'send_api_request', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'update_steps']);
 });
 
 test('spawn_thread says to use the Agent tool for work in this checkout', () => {
@@ -217,4 +217,32 @@ test('request_details sends its source and need to Yak', async () => {
   assert.deepEqual(written, [{ type: 'yak.tool_call', call_id: 'call-1', tool: 'request_details', input: { source: 'the staging log', needed: 'the last error' } }]);
   yak.resolveToolResult({ call_id: 'call-1', is_error: false, content: 'ok' });
   await pending;
+});
+
+test('send_api_request defaults to GET and keep, and limits its lists', () => {
+  const { byName } = setup();
+  const { schema } = byName('send_api_request');
+  const parsed = schema.parse({ name: 'rejects a bad order id', expected_status: 422, path: '/v1/orders' });
+  assert.equal(parsed.method, 'GET');
+  assert.equal(parsed.keep, true);
+  assert.throws(() => schema.parse({ name: 'n', expected_status: 99, path: '/' }));
+  assert.throws(() => schema.parse({ name: 'n', expected_status: 200, path: '/', method: 'TRACE' }));
+  assert.throws(() => schema.parse({ name: 'n', expected_status: 200, path: '/', shows: ['a', 'b', 'c', 'd'] }));
+  assert.match(byName('send_api_request').description, /compares the status/);
+  assert.match(byName('send_api_request').description, /behavior/);
+});
+
+test('send_api_request takes an optional base_branch_port between 1024 and 65535', () => {
+  const { schema, description } = (() => { const { byName } = setup(); return byName('send_api_request'); })();
+  const base = { name: 'n', expected_status: 200, path: '/v1/orders' };
+  assert.equal(schema.parse(base).base_branch_port, undefined);
+  assert.equal(schema.parse({ ...base, base_branch_port: 3100 }).base_branch_port, 3100);
+  for (const port of [1023, 65536, 3100.5, '3100']) assert.throws(() => schema.parse({ ...base, base_branch_port: port }));
+  assert.match(description, /base_branch_port/);
+});
+
+test('send_api_request sends a call_id that is a real UUID by default', () => {
+  const { written, byName } = setup({ randomUuid: undefined });
+  byName('send_api_request').handler({ name: 'n', expected_status: 200, path: '/' });
+  assert.match(written[0].call_id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });

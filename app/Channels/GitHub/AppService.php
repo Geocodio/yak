@@ -123,7 +123,7 @@ class AppService
     }
 
     /**
-     * @return array<int, array{id: int, full_name: string, name: string, description: ?string, default_branch: string, clone_url: string, pushed_at: ?string, private: bool, language: ?string}>
+     * @return array<int, array{id: int, full_name: string, name: string, description: ?string, default_branch: string, clone_url: string, pushed_at: ?string, private: bool, language: ?string, archived: bool}>
      */
     public function listInstallationRepositories(int $installationId): array
     {
@@ -155,6 +155,7 @@ class AppService
                     'pushed_at' => $repo['pushed_at'] ?? null,
                     'private' => (bool) ($repo['private'] ?? false),
                     'language' => $repo['language'] ?? null,
+                    'archived' => (bool) ($repo['archived'] ?? false),
                 ];
             }
 
@@ -215,7 +216,7 @@ class AppService
     /**
      * Fetch a single repository's metadata (description, topics, etc.) from GitHub.
      *
-     * @return array{description: ?string, topics: array<int, string>}|null
+     * @return array{id: ?int, full_name: ?string, name: ?string, clone_url: ?string, description: ?string, topics: array<int, string>, private: bool, language: ?string, default_branch: ?string, pushed_at: ?string}|null
      */
     public function getRepository(int $installationId, string $repoSlug, bool $isTimeBounded = false): ?array
     {
@@ -231,9 +232,31 @@ class AppService
         }
 
         return [
+            'id' => $response->json('id'),
+            'full_name' => $response->json('full_name'),
+            'name' => $response->json('name'),
+            'clone_url' => $response->json('clone_url'),
             'description' => $response->json('description'),
             'topics' => $response->json('topics', []),
+            'private' => (bool) $response->json('private', false),
+            'language' => $response->json('language'),
+            'default_branch' => $response->json('default_branch'),
+            'pushed_at' => $response->json('pushed_at'),
         ];
+    }
+
+    /**
+     * Whether this installation covers the repository. An installation token reads every public repository, so only the
+     * app's own answer (`GET /repos/{repo}/installation`, which is 404 when the app is not installed there) tells.
+     */
+    public function isInstalledOn(int $installationId, string $repoSlug): bool
+    {
+        $response = Http::withToken($this->generateJwt())
+            ->connectTimeout(2)->timeout(3)
+            ->withHeaders(['Accept' => 'application/vnd.github+json'])
+            ->get("https://api.github.com/repos/{$repoSlug}/installation");
+
+        return $response->successful() && $response->json('id') === $installationId;
     }
 
     /**

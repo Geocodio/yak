@@ -15,6 +15,7 @@ use App\Services\Threads\ThreadOrigin;
 use App\Support\Markdown;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
 /**
@@ -176,9 +177,9 @@ final class RepositoryRunData
             'remembered' => $isSetup && $taskStatus === TaskStatus::Success && self::newestSetupId($repository, TaskStatus::Success) === $run->id ? self::remembered($repository) : null,
             'waitingThreads' => $isSetup && self::newestSetupId($repository) === $run->id ? self::waitingThreads($repository) : [],
             ...PrReviewRunData::error($run, $taskStatus, 'The run stopped without a recorded reason.'),
-            'canRetry' => $isSetup && in_array($taskStatus, [TaskStatus::Failed, TaskStatus::Expired], true),
+            'canRetry' => $isSetup && Gate::allows('manageRepositories') && in_array($taskStatus, [TaskStatus::Failed, TaskStatus::Expired], true),
             'logUrl' => route('repos.runs.log', ['repository' => $repository, 'task' => $run]),
-            'retryUrl' => $isSetup ? route('repos.runs.retry', ['repository' => $repository, 'task' => $run]) : null,
+            'retryUrl' => $isSetup && Gate::allows('manageRepositories') ? route('repos.runs.retry', ['repository' => $repository, 'task' => $run]) : null,
             'threadUrl' => $thread === null ? null : route('threads.show', $thread),
             'concernsUrl' => $isSetup || $isReview ? null : route('repos.approvals.show', $repository),
             'prNumber' => $prNumber,

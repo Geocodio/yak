@@ -22,9 +22,10 @@ test.describe('on a wide screen', () => {
             await expect(line).toBeInViewport({ ratio: 1 });
         }
         await expect(line).toHaveAttribute('title', /^Deployed Monday, March 2, 2026/);
-        await expect(line.getByRole('link')).toHaveAttribute('href', version.url);
+        await expect(line.getByRole('link', { name: /on GitHub/ })).toHaveAttribute('href', version.url);
+        await expect(line.getByRole('link', { name: /deployed/ })).toHaveAttribute('href', '/changelog');
         // A drawer that is longer than the screen scrolls above the line.
-        await line.getByRole('link').click({ trial: true });
+        await line.getByRole('link', { name: /on GitHub/ }).click({ trial: true });
 
         await page.getByTestId('section-panel-collapse').click();
         await expect(page.getByTestId('sidebar-panel')).toHaveAttribute('aria-hidden', 'true');
@@ -145,6 +146,21 @@ test.describe('beside a thread', () => {
 
         await expect(page.getByTestId('icon-rail')).toBeVisible();
         await expect(panel).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    test('the handle on the divider gives the conversation its full width back', async ({ yak, page }) => {
+        await yak.open('thread/shell-stack');
+        const conversation = page.getByTestId('thread-conversation');
+
+        await page.getByTestId('thread-dock-toggle-preview').click();
+        await expect(page.getByTestId('thread-dock')).toHaveAttribute('data-open', 'true');
+        await expect.poll(async () => (await conversation.boundingBox())?.width).toBe(380);
+        await page.getByRole('button', { name: 'Show full thread' }).click();
+
+        await expect(page.getByTestId('thread-dock')).toHaveCount(0);
+        await expect(page.getByTestId('thread-dock-toggle-preview')).toHaveAttribute('aria-pressed', 'false');
+        await expect.poll(async () => (await conversation.boundingBox())?.width).toBeGreaterThan(600);
+        await expect.poll(() => new URL(page.url()).hash).toBe('');
     });
 
     for (const section of ['threads', 'operations']) {

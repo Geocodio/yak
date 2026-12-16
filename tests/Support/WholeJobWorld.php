@@ -290,6 +290,7 @@ class WholeJobGitHub
         [$repo, $rest] = [$matches[1], rawurldecode($matches[2] ?? '')];
 
         return match (true) {
+            $rest === '/installation' => Http::response(['id' => 11]),
             $rest === '' => Http::response(['id' => crc32($repo), 'full_name' => $repo, 'default_branch' => 'main', 'private' => true]),
             $rest === '/pulls' && $method === 'POST' => $this->open($repo, $request->data()),
             $rest === '/pulls' => Http::response(array_values(array_map($this->present(...), array_filter($this->pulls, fn (array $pull): bool => $pull['repo'] === $repo

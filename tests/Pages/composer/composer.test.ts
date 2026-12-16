@@ -153,6 +153,29 @@ test.describe('Stop', () => {
     });
 });
 
+test.describe('the working bar', () => {
+    test('says Yak is working and for how long, above the composer', async ({ yak, page }) => {
+        await yak.open('thread/composer/running');
+
+        // The page opens at the time it was saved, twenty minutes into the turn.
+        await expect(page.getByTestId('thread-working-bar')).toHaveText(/^Yak is working · 20m \d{2}s$/);
+    });
+
+    test('is not there while Claude is idle', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        await expect(page.getByTestId('thread-send')).toBeVisible();
+
+        await expect(page.getByTestId('thread-working-bar')).toHaveCount(0);
+    });
+
+    test('is not there while the turn only waits for an account', async ({ yak, page }) => {
+        await yak.open('thread/cards/waiting-for-account');
+        await expect(page.getByTestId('thread-stop')).toBeVisible();
+
+        await expect(page.getByTestId('thread-working-bar')).toHaveCount(0);
+    });
+});
+
 test.describe('the slash menu', () => {
     test('opens on a leading slash, filters, moves with the arrows and completes with Tab', async ({ yak, page }) => {
         await yak.open('thread/composer/idle');

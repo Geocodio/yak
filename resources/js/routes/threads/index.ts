@@ -21,6 +21,7 @@ import queuedMessages from './queued-messages'
 import queue from './queue'
 import wipRescue from './wip-rescue'
 import restore from './restore'
+import views from './views'
 import draft from './draft'
 import title from './title'
 import sharedFiles from './shared-files'
@@ -37,6 +38,7 @@ import stack from './stack'
 import preview from './preview'
 import files from './files'
 import terminalSessions from './terminal-sessions'
+import repositoryAccessE0c408 from './repository-access'
 import repositories from './repositories'
 import pullRequests from './pull-requests'
 /**
@@ -753,7 +755,7 @@ show.head = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadListController::__invoke
-* @see app/Http/Controllers/Threads/ThreadListController.php:14
+* @see app/Http/Controllers/Threads/ThreadListController.php:15
 * @route '/threads/list'
 */
 export const list = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -768,7 +770,7 @@ list.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadListController::__invoke
-* @see app/Http/Controllers/Threads/ThreadListController.php:14
+* @see app/Http/Controllers/Threads/ThreadListController.php:15
 * @route '/threads/list'
 */
 list.url = (options?: RouteQueryOptions) => {
@@ -777,7 +779,7 @@ list.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadListController::__invoke
-* @see app/Http/Controllers/Threads/ThreadListController.php:14
+* @see app/Http/Controllers/Threads/ThreadListController.php:15
 * @route '/threads/list'
 */
 list.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -787,7 +789,7 @@ list.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadListController::__invoke
-* @see app/Http/Controllers/Threads/ThreadListController.php:14
+* @see app/Http/Controllers/Threads/ThreadListController.php:15
 * @route '/threads/list'
 */
 list.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1388,7 +1390,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:662
+* @see routes/web.php:702
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1402,7 +1404,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:662
+* @see routes/web.php:702
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1428,7 +1430,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:662
+* @see routes/web.php:702
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1437,7 +1439,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:662
+* @see routes/web.php:702
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1482,6 +1484,7 @@ const threads = {
     store: Object.assign(store, store),
     show: Object.assign(show, show),
     list: Object.assign(list, list),
+    views: Object.assign(views, views),
     seen: Object.assign(seen, seen),
     star: Object.assign(star, star),
     draft: Object.assign(draft, draft),
@@ -1505,7 +1508,7 @@ const threads = {
     preview: Object.assign(preview, preview),
     files: Object.assign(files, files),
     terminalSessions: Object.assign(terminalSessions, terminalSessions),
-    repositoryAccess: Object.assign(repositoryAccess, repositoryAccess),
+    repositoryAccess: Object.assign(repositoryAccess, repositoryAccessE0c408),
     existingWork: Object.assign(existingWork, existingWork),
     myPullRequests: Object.assign(myPullRequests, myPullRequests),
     repositorySetup: Object.assign(repositorySetup, repositorySetup),

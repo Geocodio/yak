@@ -30,8 +30,10 @@
             "hasAnyThreads": false,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -145,6 +147,7 @@
             "isPublic": false,
             "isVisibilityUnknown": false,
             "isActive": true,
+            "canEdit": false,
             "prReviewEnabled": true,
             "deploymentsEnabled": false,
             "approval": {
@@ -235,7 +238,7 @@
         "actionRuns": []
     },
     "url": "/repos/acme/site/settings/danger",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "c194c8ad462afc414f30f945b8e8fbc8",
     "sharedProps": [
         "errors",
         "userActionRuns",

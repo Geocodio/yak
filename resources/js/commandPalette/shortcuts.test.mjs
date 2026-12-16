@@ -75,6 +75,7 @@ const KEYDOWN_LISTENER_ALLOWLIST = [
     'commandPalette/ShortcutListener.tsx',
     'components/settings/FontPicker.tsx',
     'components/shared/TranscriptOverlay.tsx',
+    'components/shell/WhatsNewCard.tsx',
     'components/tasks/MediaLightbox.tsx',
     'components/threads/conversation/useStickToBottom.ts',
     'threads/dock/PanelFrameBridge.tsx',

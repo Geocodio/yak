@@ -17,6 +17,8 @@ use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Remote\ActionRuns;
+use App\Services\Repositories\InstallationRepositories;
+use App\Services\Repositories\RepositoryConnectLink;
 use App\Services\Repositories\RepositoryRemoteReads;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,23 +28,32 @@ use Inertia\Response;
 
 class RepositoryController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
         return Inertia::render('Repositories/Index', [
+            'canAdd' => $request->user()?->isAdmin() === true,
             'repositories' => fn () => $this->repositoryRows(),
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request, InstallationRepositories $installation, RepositoryConnectLink $link): Response
     {
+        $installationId = (int) config('yak.channels.github.installation_id');
+
         return Inertia::render('Repositories/Create', [
             'options' => fn () => RepositorySettingsData::options(),
-            'sentryProjects' => fn (): array => RepositoryRemoteReads::sentryProjects(auth()->user()),
+            'sentryProjects' => fn (): array => RepositorySettingsData::withLinkedTo(RepositoryRemoteReads::sentryProjects(auth()->user())),
             'docsLinks' => RepositorySettingsData::docsLinks(),
+            'prefill' => $link->prefill($request),
+            'currentUserId' => (string) $request->user()?->id,
+            'installationUrl' => $installationId ? "https://github.com/settings/installations/{$installationId}" : null,
+            // Slugs of the repositories a partly failed batch did create, flashed by the bulk store.
+            'added' => (array) $request->session()->get('added', []),
+            'catalog' => fn (): array => $installation->catalog($request->user()),
         ]);
     }
 
-    public function store(SaveRepositoryRequest $request, DispatchRepositorySetupTask $dispatchSetup): RedirectResponse
+    public function store(SaveRepositoryRequest $request, DispatchRepositorySetupTask $dispatchSetup, RepositoryConnectLink $link): RedirectResponse
     {
         $validated = $request->validated();
 
@@ -76,7 +87,7 @@ class RepositoryController extends Controller
             $this->queueReviewOfOpenPullRequests($repository, $request->user());
         }
 
-        return redirect()->route('repos.edit', $repository)->with('success', 'Repository created. Setup task dispatched.');
+        return $link->redirectAfterStore($request, $repository);
     }
 
     public function edit(Request $request, Repository $repository): Response

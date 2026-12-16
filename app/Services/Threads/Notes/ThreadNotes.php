@@ -14,6 +14,7 @@ use App\Models\Artifact;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadApiResponse;
 use App\Models\ThreadNote;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -51,7 +52,7 @@ class ThreadNotes
      * Stores a ready note under the thread row lock: the author joins the thread's people first, so the note carries
      * their colour, and the next number comes from the thread, so a removed number is never reused.
      *
-     * @param  array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath?: ?string}|array{app?: ?string, path: string, selector: string, tag: string, text: string, elementPath?: ?string, frameWidth: int, rect: array{x: float|int|string, y: float|int|string, width: float|int|string, height: float|int|string}}  $anchor
+     * @param  array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath?: ?string}|array{app?: ?string, path: string, selector: string, tag: string, text: string, elementPath?: ?string, frameWidth: int, rect: array{x: float|int|string, y: float|int|string, width: float|int|string, height: float|int|string}}|array{responseId: string}  $anchor
      *
      * @throws ThreadActionRefused
      */
@@ -129,6 +130,7 @@ class ThreadNotes
                 'lines' => $anchor['lines'],
             ],
             NoteSurface::SharedFile => $this->storedSharedFileAnchor($thread, $anchor),
+            NoteSurface::ApiResponse => $this->storedApiResponseAnchor($thread, (string) $anchor['responseId']),
             NoteSurface::App => (isset($anchor['app']) ? ['app' => (string) $anchor['app']] : []) + [
                 'path' => (string) $anchor['path'],
                 'selector' => (string) $anchor['selector'],
@@ -145,6 +147,25 @@ class ThreadNotes
                 'screenshotAttachmentId' => null,
             ],
         };
+    }
+
+    /**
+     * What the response looked like when the note was left: the browser sends only the id.
+     *
+     * @return array{responseId: string, requestName: string, method: string, path: string, status: ?int, codeFingerprint: ?string}
+     */
+    private function storedApiResponseAnchor(Thread $thread, string $responseId): array
+    {
+        $response = ThreadApiResponse::query()->notBaseBranch()->with('request:id,name')->whereIn('thread_id', $thread->idsWithSubThreads())->whereHas('request', fn ($query) => $query->where('is_kept', true))->where('public_id', $responseId)->firstOrFail();
+
+        return [
+            'responseId' => $response->public_id,
+            'requestName' => (string) $response->request?->name,
+            'method' => $response->method,
+            'path' => $response->path,
+            'status' => $response->status,
+            'codeFingerprint' => $response->code_fingerprint,
+        ];
     }
 
     /**

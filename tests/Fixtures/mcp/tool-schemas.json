@@ -689,5 +689,117 @@
         "outcome"
       ]
     }
+  },
+  "send_api_request": {
+    "description": "Send an HTTP request to the API of this thread's running app and read the answer. Yak starts the app when it is not running and waits up to 100 seconds. Use it to prove an API change: send the requests that cover the change before your first edit and the same names again after your last edit. Name each request by the behavior it shows, such as \"rejects a bad order id\" or \"returns the new field\". Yak compares the status of the answer with expected_status and shows the person the result; you do not need to judge it, but you read the status, headers and the first 32 KB of the body. The same name sends again and adds a response to the same request. keep true (the default) keeps the request in the list of the thread as evidence, at most 5 per turn; keep false only answers, to explore. shows lists up to 3 paths into a JSON answer, such as data.0.status, that the card shows the person. Yak adds the test key when it sends, so do not put it in the request yourself, and the answer you read has its exact value replaced. key is a label, or none for no key (the default is the first key). base_branch_port sends a GET to the default branch that you started on that port of 127.0.0.1, only while recording a walkthrough.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The behavior the request shows, in a few words."
+        },
+        "expected_status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599,
+          "description": "The status that a correct app answers with."
+        },
+        "method": {
+          "default": "GET",
+          "type": "string",
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "description": "Starts with one /. No host and no scheme. A {name} in the path takes the value of the parameter with that name."
+        },
+        "parameters": {
+          "description": "Query parameters, in order.",
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "headers": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "body": {
+          "description": "The request body as text, at most 1 MB.",
+          "type": "string"
+        },
+        "key": {
+          "description": "The label of a test key, or none. Default: the first key.",
+          "type": "string"
+        },
+        "keep": {
+          "default": true,
+          "description": "Keep the request in the list as evidence.",
+          "type": "boolean"
+        },
+        "shows": {
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "app": {
+          "description": "The name of the app when the preview settings declare more than one.",
+          "type": "string"
+        },
+        "base_branch_port": {
+          "description": "Only in a walkthrough recording and only for GET: send the request to the default branch that you started on this port of 127.0.0.1, so the video can show the old answer next to the new one.",
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "name",
+        "expected_status",
+        "path"
+      ],
+      "additionalProperties": false
+    }
   }
 }

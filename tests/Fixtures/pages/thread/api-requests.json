@@ -1,0 +1,1234 @@
+{
+    "component": "Threads/Show",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [
+                {
+                    "id": "thread01",
+                    "title": "Add min_total to the orders endpoint",
+                    "repo": "acme/app",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": []
+                }
+            ],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 1
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null,
+                        "count": 1
+                    }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 1,
+                        "workingCount": 0
+                    }
+                ]
+            },
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "version": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "thread": {
+            "id": "thread01",
+            "name": "quibusdam-itaque-ut-quia",
+            "title": "Add min_total to the orders endpoint",
+            "repo": "acme/app",
+            "kind": "general",
+            "status": "open",
+            "visibility": "team",
+            "branch": null,
+            "sandboxState": "running",
+            "runnerState": "none",
+            "ownerSide": "yak",
+            "blockedReason": null,
+            "parentThreadId": null,
+            "rootThreadId": null,
+            "lastActivityAt": null,
+            "repositories": [
+                {
+                    "repo": "acme/app",
+                    "role": "primary",
+                    "setupStatus": "ready"
+                }
+            ],
+            "pullRequestCount": 0,
+            "isOwner": true,
+            "canShare": true,
+            "isStarred": false,
+            "sharedWithCount": 0,
+            "startedOnDevice": false,
+            "sharedWorkStartedAt": null,
+            "preview": {
+                "state": "ready",
+                "url": "https://t-acmeapp01.yak.example.com/",
+                "host": "t-acmeapp01.yak.example.com",
+                "repoLabel": "acme/app",
+                "canRestore": false,
+                "safariFallback": true,
+                "targets": [
+                    {
+                        "threadId": "thread01",
+                        "title": "Add min_total to the orders endpoint",
+                        "kind": "general",
+                        "url": "https://t-acmeapp01.yak.example.com/",
+                        "state": "ready",
+                        "canRestore": false,
+                        "apps": [
+                            {
+                                "name": "default",
+                                "url": "https://t-acmeapp01.yak.example.com/",
+                                "path": "/",
+                                "isDefault": true
+                            }
+                        ]
+                    }
+                ],
+                "awakeCap": 8,
+                "personAwakeCap": 4,
+                "port": 3000,
+                "coldStartCommand": null,
+                "apps": [
+                    {
+                        "name": "default",
+                        "url": "https://t-acmeapp01.yak.example.com/",
+                        "path": "/",
+                        "isDefault": true
+                    }
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
+            },
+            "pullRequestOpening": null,
+            "hasRepository": true
+        },
+        "canDrive": true,
+        "diffTotals": null,
+        "pullRequest": null,
+        "brief": null,
+        "publishWarning": false,
+        "teleport": {
+            "state": "none",
+            "ownerDevice": null,
+            "ownerName": null,
+            "since": null,
+            "viewerIsOwner": false,
+            "command": "yak teleport thread01",
+            "link": "yak://teleport/thread01",
+            "hasDevices": false,
+            "runningTurn": false,
+            "requestedRunningTurn": null,
+            "openTeleportState": null,
+            "failure": null,
+            "heldEvents": [],
+            "environmentNote": null,
+            "environmentSwitches": [],
+            "environmentSwitch": null,
+            "accountName": null,
+            "continuedFromThreadId": null,
+            "continuedFromTitle": null,
+            "canTeleport": true
+        },
+        "capacity": null,
+        "isLegacy": false,
+        "legacyAnswers": [],
+        "messages": [],
+        "localTurnStints": [],
+        "localTurns": null,
+        "walkthrough": null,
+        "earlierWalkthroughs": [],
+        "sharedFiles": [],
+        "composer": {
+            "state": "idle",
+            "model": "sonnet",
+            "effort": null,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "accountName": null,
+            "nextAttachmentNumber": 1,
+            "context": null,
+            "contextWindows": {
+                "default": 200000,
+                "opus": 1000000,
+                "fable": 1000000,
+                "sonnet": 1000000,
+                "haiku": 1000000,
+                "claude-fable-5-2": 1000000,
+                "claude-opus-5-5": 1000000,
+                "claude-sonnet-5-5": 1000000,
+                "claude-haiku-5-5": 1000000
+            },
+            "turn": null,
+            "draft": ""
+        },
+        "notice": null,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-5": "Opus 5.5",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.5",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        },
+        "stackParent": null,
+        "question": null,
+        "milestones": [],
+        "researchReport": null,
+        "request": {
+            "source": {
+                "key": "dashboard",
+                "label": "Dashboard",
+                "reference": null,
+                "url": null
+            },
+            "starter": {
+                "key": "user:1",
+                "name": "Jane Cooper",
+                "avatarUrl": null
+            },
+            "responsibleName": null,
+            "status": {
+                "key": "done",
+                "label": "Done",
+                "tone": "ok"
+            }
+        },
+        "progress": null,
+        "runDetails": {
+            "runCount": 0,
+            "stepCount": 0,
+            "attempts": null,
+            "durationSeconds": 0,
+            "costUsd": 0,
+            "apiSpendUsd": 0,
+            "sessionId": null,
+            "startedAt": null,
+            "completedAt": null,
+            "errorLog": null,
+            "errorLogTruncated": false
+        },
+        "repositoryQuestion": null,
+        "earlyWarning": null,
+        "coOwner": null,
+        "stopped": null,
+        "actions": {
+            "canStop": false,
+            "canRetry": false,
+            "canCancel": false,
+            "canMove": false,
+            "moveTargets": [],
+            "canRequestReview": false,
+            "canRetryRender": false
+        },
+        "card": null,
+        "actionRuns": [],
+        "accessRequests": null,
+        "ciChecks": null,
+        "turnAnchors": [],
+        "isExpiredCoOwnerStop": false,
+        "queuedMessages": [],
+        "queue": null,
+        "runs": [],
+        "recap": null,
+        "agents": {
+            "main": {
+                "state": "idle",
+                "stepsThisTurn": null,
+                "runningAgents": 0
+            },
+            "agents": [],
+            "subThreads": [],
+            "runningCount": 0
+        },
+        "slashCommands": {
+            "commands": [
+                {
+                    "name": "clear",
+                    "description": "Start a fresh conversation on a new thread, linked back to this one",
+                    "argumentHint": null,
+                    "kind": "yak"
+                }
+            ],
+            "capturedAt": null
+        },
+        "board": null,
+        "hasFailed": false,
+        "steps": [],
+        "checklist": [],
+        "openQuestions": [],
+        "waitingForPlace": null,
+        "sendRun": null,
+        "closedInfo": null,
+        "connectionRequests": [],
+        "automationCard": null,
+        "listTab": "mine",
+        "lastReadSequence": null,
+        "familyPullRequests": [],
+        "isWithoutRepository": false,
+        "openLog": null
+    },
+    "url": "/threads/thread01",
+    "version": "7b5dfc63b0a1a7d3d9d21d494a13ec4f",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "version",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/threads/thread01/events": {
+            "events": [],
+            "latestSequence": 0,
+            "source": "database"
+        },
+        "/threads/thread01/environment": {
+            "sandbox": {
+                "state": "running",
+                "stateChangedAt": null
+            },
+            "branch": null,
+            "pullRequest": null,
+            "deployment": null,
+            "account": null,
+            "model": "sonnet",
+            "effort": null,
+            "startedBy": {
+                "name": "Jane Cooper",
+                "at": "2026-03-02T09:30:00+00:00"
+            },
+            "stoppedAfterMinutes": 30,
+            "repositories": [
+                {
+                    "id": 1,
+                    "repo": "acme/app",
+                    "role": "primary",
+                    "path": "/workspace",
+                    "setupStatus": "ready",
+                    "setupError": null,
+                    "setupOutput": null,
+                    "addedBy": null,
+                    "addedAt": "2026-03-02T09:30:00+00:00",
+                    "isDatasetAttached": true,
+                    "canMakeContextOnly": false
+                }
+            ],
+            "notUploadedDirectories": []
+        },
+        "/threads/thread01/diff": {
+            "diff": null
+        },
+        "/threads/thread01/stack": {
+            "rootId": "thread01",
+            "isRoot": true,
+            "parent": null,
+            "children": [],
+            "limit": {
+                "current": 0,
+                "max": 8,
+                "oneMore": null,
+                "awake": 0,
+                "waiting": 0
+            },
+            "maxChildren": 12,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "parentAccountName": null,
+            "usage": {
+                "turnCount": 0,
+                "costUsd": 0,
+                "activeHours": 0,
+                "note": "API-equivalent estimate. Subscription accounts are not billed per token."
+            },
+            "messages": [],
+            "canDrive": true,
+            "canStop": false,
+            "stoppedAt": null,
+            "addChild": {
+                "allowed": true,
+                "error": null,
+                "message": null
+            },
+            "boardStates": null
+        },
+        "/threads/thread01/api-requests": {
+            "threadFingerprint": null,
+            "isTurnRunning": false,
+            "keys": [
+                {
+                    "label": "Test key",
+                    "placement": "query",
+                    "name": "api_key"
+                },
+                {
+                    "label": "Admin key",
+                    "placement": "query",
+                    "name": "api_key"
+                }
+            ],
+            "dataNotice": null,
+            "port": 3000,
+            "requests": [
+                {
+                    "id": "apireq04",
+                    "app": "default",
+                    "name": "Works in a batch",
+                    "method": "POST",
+                    "path": "/v1/orders",
+                    "createdBy": "yak",
+                    "createdByUser": null,
+                    "sourceRequestId": null,
+                    "sourceName": null,
+                    "createdAt": "2026-03-02T09:30:00+00:00",
+                    "responses": [
+                        {
+                            "id": "apireq04r",
+                            "requestId": "apireq04",
+                            "state": "answered",
+                            "sentBy": "yak",
+                            "sentByUser": null,
+                            "method": "POST",
+                            "path": "/v1/orders",
+                            "keyLabel": "Test key",
+                            "expectedStatus": 200,
+                            "status": 200,
+                            "contentType": "application/json",
+                            "durationMs": 84,
+                            "bodyBytes": 14,
+                            "cutBytes": 0,
+                            "isBodyCut": false,
+                            "hasBody": true,
+                            "error": null,
+                            "errorKind": null,
+                            "codeFingerprint": null,
+                            "sentAt": "2026-03-02T09:30:00+00:00",
+                            "finishedAt": "2026-03-02T09:30:00+00:00",
+                            "createdAt": "2026-03-02T09:30:00+00:00"
+                        }
+                    ]
+                },
+                {
+                    "id": "apireq03",
+                    "app": "default",
+                    "name": "Refuses a bad total",
+                    "method": "GET",
+                    "path": "/v1/orders",
+                    "createdBy": "yak",
+                    "createdByUser": null,
+                    "sourceRequestId": null,
+                    "sourceName": null,
+                    "createdAt": "2026-03-02T09:30:00+00:00",
+                    "responses": [
+                        {
+                            "id": "apireq03r",
+                            "requestId": "apireq03",
+                            "state": "answered",
+                            "sentBy": "yak",
+                            "sentByUser": null,
+                            "method": "GET",
+                            "path": "/v1/orders",
+                            "keyLabel": "Test key",
+                            "expectedStatus": 422,
+                            "status": 422,
+                            "contentType": "application/json",
+                            "durationMs": 84,
+                            "bodyBytes": 45,
+                            "cutBytes": 0,
+                            "isBodyCut": false,
+                            "hasBody": true,
+                            "error": null,
+                            "errorKind": null,
+                            "codeFingerprint": null,
+                            "sentAt": "2026-03-02T09:30:00+00:00",
+                            "finishedAt": "2026-03-02T09:30:00+00:00",
+                            "createdAt": "2026-03-02T09:30:00+00:00"
+                        }
+                    ]
+                },
+                {
+                    "id": "apireq02",
+                    "app": "default",
+                    "name": "Unchanged without the parameter",
+                    "method": "GET",
+                    "path": "/v1/orders",
+                    "createdBy": "yak",
+                    "createdByUser": null,
+                    "sourceRequestId": null,
+                    "sourceName": null,
+                    "createdAt": "2026-03-02T09:30:00+00:00",
+                    "responses": [
+                        {
+                            "id": "apireq02r",
+                            "requestId": "apireq02",
+                            "state": "answered",
+                            "sentBy": "yak",
+                            "sentByUser": null,
+                            "method": "GET",
+                            "path": "/v1/orders",
+                            "keyLabel": "Test key",
+                            "expectedStatus": 200,
+                            "status": 200,
+                            "contentType": "application/json",
+                            "durationMs": 84,
+                            "bodyBytes": 14,
+                            "cutBytes": 0,
+                            "isBodyCut": false,
+                            "hasBody": true,
+                            "error": null,
+                            "errorKind": null,
+                            "codeFingerprint": null,
+                            "sentAt": "2026-03-02T09:30:00+00:00",
+                            "finishedAt": "2026-03-02T09:30:00+00:00",
+                            "createdAt": "2026-03-02T09:30:00+00:00"
+                        }
+                    ]
+                },
+                {
+                    "id": "apireq01",
+                    "app": "default",
+                    "name": "Lists large orders",
+                    "method": "GET",
+                    "path": "/v1/orders",
+                    "createdBy": "yak",
+                    "createdByUser": null,
+                    "sourceRequestId": null,
+                    "sourceName": null,
+                    "createdAt": "2026-03-02T09:30:00+00:00",
+                    "responses": [
+                        {
+                            "id": "apireq01r",
+                            "requestId": "apireq01",
+                            "state": "answered",
+                            "sentBy": "yak",
+                            "sentByUser": null,
+                            "method": "GET",
+                            "path": "/v1/orders",
+                            "keyLabel": "Test key",
+                            "expectedStatus": 200,
+                            "status": 200,
+                            "contentType": "application/json",
+                            "durationMs": 84,
+                            "bodyBytes": 50,
+                            "cutBytes": 0,
+                            "isBodyCut": false,
+                            "hasBody": true,
+                            "error": null,
+                            "errorKind": null,
+                            "codeFingerprint": null,
+                            "sentAt": "2026-03-02T09:30:00+00:00",
+                            "finishedAt": "2026-03-02T09:30:00+00:00",
+                            "createdAt": "2026-03-02T09:30:00+00:00"
+                        }
+                    ]
+                }
+            ]
+        },
+        "/threads/thread01/api-endpoints": {
+            "state": "ready",
+            "file": "resources/openapi.yml",
+            "error": null,
+            "isCut": false,
+            "endpoints": [
+                {
+                    "method": "GET",
+                    "path": "/v1/orders",
+                    "summary": "List orders",
+                    "isCut": false,
+                    "isChanged": true,
+                    "parameters": [
+                        {
+                            "name": "q",
+                            "in": "query",
+                            "isRequired": true,
+                            "description": "The text to search for.",
+                            "options": [],
+                            "isOptionsCut": false,
+                            "isList": false,
+                            "isRepeated": false,
+                            "hint": "",
+                            "isChanged": false
+                        },
+                        {
+                            "name": "min_total",
+                            "in": "query",
+                            "isRequired": false,
+                            "description": "Drop orders below this total.",
+                            "options": [],
+                            "isOptionsCut": false,
+                            "isList": false,
+                            "isRepeated": false,
+                            "hint": "0 to 1",
+                            "isChanged": true
+                        },
+                        {
+                            "name": "limit",
+                            "in": "query",
+                            "isRequired": false,
+                            "description": "How many results to return.",
+                            "options": [],
+                            "isOptionsCut": false,
+                            "isList": false,
+                            "isRepeated": false,
+                            "hint": "",
+                            "isChanged": false
+                        },
+                        {
+                            "name": "fields",
+                            "in": "query",
+                            "isRequired": false,
+                            "description": "Extra data to append.",
+                            "options": [
+                                "color",
+                                "color_code",
+                                "color_family",
+                                "size",
+                                "material",
+                                "warehouse",
+                                "supplier",
+                                "field_001",
+                                "field_002",
+                                "field_003",
+                                "field_004",
+                                "field_005",
+                                "field_006",
+                                "field_007",
+                                "field_008",
+                                "field_009",
+                                "field_010",
+                                "field_011",
+                                "field_012",
+                                "field_013",
+                                "field_014",
+                                "field_015",
+                                "field_016",
+                                "field_017",
+                                "field_018",
+                                "field_019",
+                                "field_020",
+                                "field_021",
+                                "field_022",
+                                "field_023",
+                                "field_024",
+                                "field_025",
+                                "field_026",
+                                "field_027",
+                                "field_028",
+                                "field_029",
+                                "field_030",
+                                "field_031",
+                                "field_032",
+                                "field_033",
+                                "field_034",
+                                "field_035",
+                                "field_036",
+                                "field_037",
+                                "field_038",
+                                "field_039",
+                                "field_040",
+                                "field_041",
+                                "field_042",
+                                "field_043",
+                                "field_044",
+                                "field_045",
+                                "field_046",
+                                "field_047",
+                                "field_048",
+                                "field_049",
+                                "field_050",
+                                "field_051",
+                                "field_052",
+                                "field_053",
+                                "field_054",
+                                "field_055",
+                                "field_056",
+                                "field_057",
+                                "field_058",
+                                "field_059",
+                                "field_060",
+                                "field_061",
+                                "field_062",
+                                "field_063",
+                                "field_064",
+                                "field_065",
+                                "field_066",
+                                "field_067",
+                                "field_068",
+                                "field_069",
+                                "field_070",
+                                "field_071",
+                                "field_072",
+                                "field_073",
+                                "field_074",
+                                "field_075",
+                                "field_076",
+                                "field_077",
+                                "field_078",
+                                "field_079",
+                                "field_080",
+                                "field_081",
+                                "field_082",
+                                "field_083",
+                                "field_084",
+                                "field_085",
+                                "field_086",
+                                "field_087",
+                                "field_088",
+                                "field_089",
+                                "field_090",
+                                "field_091",
+                                "field_092",
+                                "field_093"
+                            ],
+                            "isOptionsCut": false,
+                            "isList": true,
+                            "isRepeated": false,
+                            "hint": "",
+                            "isChanged": false
+                        }
+                    ],
+                    "bodyTypes": [],
+                    "isUploadOnly": false,
+                    "bodyExamples": []
+                },
+                {
+                    "method": "POST",
+                    "path": "/v1/orders",
+                    "summary": "Create orders in a batch",
+                    "isCut": false,
+                    "isChanged": true,
+                    "parameters": [],
+                    "bodyTypes": [
+                        "application/json"
+                    ],
+                    "isUploadOnly": false,
+                    "bodyExamples": [
+                        {
+                            "name": "Two orders",
+                            "value": "[\n  \"blue widget\",\n  \"red widget\"\n]",
+                            "isCut": false
+                        },
+                        {
+                            "name": "One order",
+                            "value": "[\n  \"blue widget\"\n]",
+                            "isCut": false
+                        }
+                    ]
+                },
+                {
+                    "method": "GET",
+                    "path": "/v1/customers/{id}",
+                    "summary": "Show one customer",
+                    "isCut": false,
+                    "isChanged": false,
+                    "parameters": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "isRequired": true,
+                            "description": "",
+                            "options": [],
+                            "isOptionsCut": false,
+                            "isList": false,
+                            "isRepeated": false,
+                            "hint": "",
+                            "isChanged": false
+                        }
+                    ],
+                    "bodyTypes": [],
+                    "isUploadOnly": false,
+                    "bodyExamples": []
+                },
+                {
+                    "method": "GET",
+                    "path": "/v1/refunds",
+                    "summary": "List refunds",
+                    "isCut": false,
+                    "isChanged": false,
+                    "parameters": [],
+                    "bodyTypes": [],
+                    "isUploadOnly": false,
+                    "bodyExamples": []
+                },
+                {
+                    "method": "POST",
+                    "path": "/v1/orders/upload",
+                    "summary": "Upload a spreadsheet",
+                    "isCut": false,
+                    "isChanged": false,
+                    "parameters": [],
+                    "bodyTypes": [],
+                    "isUploadOnly": true,
+                    "bodyExamples": []
+                },
+                {
+                    "method": "POST",
+                    "path": "/v1/orders/import",
+                    "summary": "Import a list",
+                    "isCut": false,
+                    "isChanged": false,
+                    "parameters": [],
+                    "bodyTypes": [
+                        "application/json"
+                    ],
+                    "isUploadOnly": false,
+                    "bodyExamples": [
+                        {
+                            "name": "One row",
+                            "value": "[\n  \"1 widget\"\n]",
+                            "isCut": false
+                        }
+                    ]
+                },
+                {
+                    "method": "GET",
+                    "path": "/v1.2/search",
+                    "summary": "Search orders",
+                    "isCut": false,
+                    "isChanged": false,
+                    "parameters": [],
+                    "bodyTypes": [],
+                    "isUploadOnly": false,
+                    "bodyExamples": []
+                }
+            ]
+        },
+        "/threads/thread01/api-requests/apireq01": {
+            "id": "apireq01",
+            "response": {
+                "id": "apireq01r",
+                "method": "GET",
+                "path": "/v1/orders",
+                "parameters": [
+                    {
+                        "isOn": true,
+                        "name": "q",
+                        "value": "blue widget"
+                    },
+                    {
+                        "isOn": true,
+                        "name": "min_total",
+                        "value": "0.8"
+                    }
+                ],
+                "headers": [],
+                "body": "",
+                "keyLabel": "Test key"
+            }
+        },
+        "/threads/thread01/api-responses/apireq01r": {
+            "id": "apireq01r",
+            "body": "{\"results\":[{\"order_number\":\"A-1041\",\"total\":42}]}",
+            "headers": [
+                {
+                    "name": "Content-Type",
+                    "value": "application/json"
+                }
+            ],
+            "contentType": "application/json",
+            "bodyBytes": 50,
+            "cutBytes": 0,
+            "isBodyCut": false
+        },
+        "/threads/thread01/api-requests/apireq02": {
+            "id": "apireq02",
+            "response": {
+                "id": "apireq02r",
+                "method": "GET",
+                "path": "/v1/orders",
+                "parameters": [
+                    {
+                        "isOn": true,
+                        "name": "q",
+                        "value": "blue widget"
+                    }
+                ],
+                "headers": [],
+                "body": "",
+                "keyLabel": "Test key"
+            }
+        },
+        "/threads/thread01/api-responses/apireq02r": {
+            "id": "apireq02r",
+            "body": "{\"results\":[]}",
+            "headers": [
+                {
+                    "name": "Content-Type",
+                    "value": "application/json"
+                }
+            ],
+            "contentType": "application/json",
+            "bodyBytes": 14,
+            "cutBytes": 0,
+            "isBodyCut": false
+        },
+        "/threads/thread01/api-requests/apireq03": {
+            "id": "apireq03",
+            "response": {
+                "id": "apireq03r",
+                "method": "GET",
+                "path": "/v1/orders",
+                "parameters": [
+                    {
+                        "isOn": true,
+                        "name": "q",
+                        "value": "blue widget"
+                    },
+                    {
+                        "isOn": true,
+                        "name": "min_total",
+                        "value": "1.5"
+                    }
+                ],
+                "headers": [],
+                "body": "",
+                "keyLabel": "Test key"
+            }
+        },
+        "/threads/thread01/api-responses/apireq03r": {
+            "id": "apireq03r",
+            "body": "{\"error\":\"min_total must be a whole number.\"}",
+            "headers": [
+                {
+                    "name": "Content-Type",
+                    "value": "application/json"
+                }
+            ],
+            "contentType": "application/json",
+            "bodyBytes": 45,
+            "cutBytes": 0,
+            "isBodyCut": false
+        },
+        "/threads/thread01/api-requests/apireq04": {
+            "id": "apireq04",
+            "response": {
+                "id": "apireq04r",
+                "method": "POST",
+                "path": "/v1/orders",
+                "parameters": [
+                    {
+                        "isOn": true,
+                        "name": "min_total",
+                        "value": "0.8"
+                    }
+                ],
+                "headers": [],
+                "body": "[\n  \"blue widget\"\n]",
+                "keyLabel": "Test key"
+            }
+        },
+        "/threads/thread01/api-responses/apireq04r": {
+            "id": "apireq04r",
+            "body": "{\"results\":[]}",
+            "headers": [
+                {
+                    "name": "Content-Type",
+                    "value": "application/json"
+                }
+            ],
+            "contentType": "application/json",
+            "bodyBytes": 14,
+            "cutBytes": 0,
+            "isBodyCut": false
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

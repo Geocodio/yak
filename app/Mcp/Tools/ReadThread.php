@@ -65,7 +65,25 @@ class ReadThread extends YakTool
             $pullRequests !== '' ? 'Pull requests: ' . $pullRequests : null,
             $thread->current_step !== null ? 'Now: ' . ThreadText::oneLine($thread->current_step) : null,
             $thread->result_summary !== null ? "Result:\n" . Str::limit($thread->result_summary, 4000) : null,
+            $this->apiRequests($thread),
         ]));
+    }
+
+    /** The kept API requests with the status of their latest answer; never a body. */
+    private function apiRequests(Thread $thread): ?string
+    {
+        $lines = [];
+
+        foreach ($thread->apiRequests()->with('latestResponse')->latest('id')->limit(20)->get() as $request) {
+            $response = $request->latestResponse;
+
+            if ($response !== null) {
+                $status = $response->status === null ? $response->state->value : (string) $response->status;
+                $lines[] = ThreadText::oneLine($request->name) . ' | ' . $response->method . ' ' . ThreadText::oneLine($response->path) . ' | ' . $status . ($response->expected_status === null ? '' : ", expected {$response->expected_status}");
+            }
+        }
+
+        return $lines === [] ? null : "API requests:\n" . implode("\n", $lines);
     }
 
     private function messages(Thread $thread): string
