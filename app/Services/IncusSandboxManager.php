@@ -329,8 +329,49 @@ class IncusSandboxManager implements SandboxShell
             'cat > /usr/local/bin/gh && chmod 755 /usr/local/bin/gh',
             timeout: 10,
             asRoot: true,
-            input: "#!/bin/sh\nGH_TOKEN=\"$(cat /home/yak/.config/yak/gh-token 2>/dev/null)\" exec /usr/bin/gh \"$@\"\n",
+            input: self::ghWrapperScript(),
         );
+    }
+
+    /**
+     * The `gh` wrapper: runs the real CLI with the token file's token and refuses merges and
+     * deletes. The refusal only guards against honest mistakes, because the token file is readable.
+     */
+    public static function ghWrapperScript(): string
+    {
+        return <<<'SH'
+#!/bin/sh
+refuse() {
+    echo "Yak does not merge or delete on GitHub. A person merges from the pull request menu." >&2
+    exit 2
+}
+case "$1 $2" in
+    "pr merge" | "repo delete") refuse ;;
+esac
+if [ "$1" = "api" ]; then
+    isDelete=
+    hasRefsPath=
+    previous=
+    for argument in "$@"; do
+        case "$argument" in
+            */merge | */merges) refuse ;;
+            */git/refs/*) hasRefsPath=1 ;;
+        esac
+        case "$previous:$argument" in
+            -X:DELETE | --method:DELETE) isDelete=1 ;;
+        esac
+        case "$argument" in
+            --method=DELETE) isDelete=1 ;;
+        esac
+        previous="$argument"
+    done
+    if [ -n "$isDelete" ] && [ -n "$hasRefsPath" ]; then
+        refuse
+    fi
+fi
+GH_TOKEN="$(cat /home/yak/.config/yak/gh-token 2>/dev/null)" exec "${YAK_REAL_GH:-/usr/bin/gh}" "$@"
+
+SH;
     }
 
     /**
