@@ -1,0 +1,293 @@
+<?php
+
+use App\DataTransferObjects\SandboxWake;
+use App\Enums\GitHubVisibility;
+use App\Enums\ThreadKind;
+use App\Enums\ThreadSandboxState;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnState;
+use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
+use App\Jobs\InstallThreadGhTokenJob;
+use App\Jobs\RetirePersonGhTokensJob;
+use App\Jobs\RevokeGitHubGrantJob;
+use App\Jobs\SpreadPersonGhTokenJob;
+use App\Models\Repository;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\IncusSandboxManager;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\IncusThreadSandboxManager;
+use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use App\Services\Threads\ThreadSandbox;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
+
+require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
+
+/**
+ * Sandboxes that keep their gh token file (`files`, by container), and a GitHub that mints a gh token named after the
+ * access it was asked for and hands out the next user token on each refresh.
+ */
+beforeEach(function () {
+    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);
+    config()->set('yak.channels.github', ['app_id' => '999', 'private_key' => $privateKey, 'installation_id' => 42] + (array) config('yak.channels.github'));
+    config(['services.github.client_id' => 'client-id', 'services.github.client_secret' => 'client-secret']);
+    Cache::flush();
+    Queue::fake();
+    $world = $this->world = (object) ['files' => [], 'isSandboxStuck' => false, 'refreshes' => [], 'isRefreshDown' => false, 'nextTokens' => ['ghu_b', 'ghu_c', 'ghu_d'], 'tokenRequests' => []];
+
+    Http::fake(function (Request $request) use ($world) {
+        if (str_contains($request->url(), 'login/oauth/access_token')) {
+            $world->refreshes[] = $request['refresh_token'];
+
+            if ($world->isRefreshDown) {
+                return Http::response('', 503);
+            }
+
+            return Http::response(['access_token' => array_shift($world->nextTokens), 'refresh_token' => 'ghr_next', 'expires_in' => 28800, 'refresh_token_expires_in' => 15897600]);
+        }
+
+        if (str_contains($request->url(), '/installation/repositories')) {
+            return Http::response(['total_count' => 1, 'repositories' => [['id' => 1, 'full_name' => 'acme/app', 'name' => 'app', 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/app.git', 'private' => true]]]);
+        }
+
+        if (! str_ends_with($request->url(), '/access_tokens')) {
+            return Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'metadata' => 'read', 'issues' => 'write', 'pull_requests' => 'write', 'actions' => 'write']]);
+        }
+
+        if (! isset($request['repositories'])) {
+            return Http::response(['token' => 'installation', 'expires_at' => now()->addHour()->toIso8601String()], 201);
+        }
+
+        $world->tokenRequests[] = $request['permissions'];
+        $token = ($request['permissions']['issues'] ?? '') === 'write' ? 'ghs_bot' : (($request['permissions']['contents'] ?? '') === 'write' ? 'ghs_git' : 'ghs_read');
+
+        return Http::response(['token' => $token, 'repository_selection' => 'selected', 'repositories' => [['name' => 'app']], 'permissions' => $request['permissions']], 201);
+    });
+
+    $sandboxes = Mockery::mock(IncusThreadSandboxManager::class)->shouldIgnoreMissing();
+    $sandboxes->shouldReceive('exec')->andReturnUsing(function (Thread $thread, array $command, ?string $stdin = null) use ($world) {
+        if ($world->isSandboxStuck) {
+            return Process::result(exitCode: 1);
+        }
+
+        if (end($command) === '/home/yak/.config/yak/gh-token') {
+            $command[0] === 'rm' ? $world->files[$thread->sandbox_container] = null : $world->files[$thread->sandbox_container] = $stdin;
+        }
+
+        return Process::result();
+    });
+    app()->instance(SandboxManager::class, $sandboxes);
+    $this->wrappers = [];
+    $this->mock(IncusSandboxManager::class)->shouldReceive('installGhWrapper')->andReturnUsing(fn (string $container) => $this->wrappers[] = $container);
+
+    Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
+    $this->jane = personGhLinkedUser('ghu_a');
+});
+
+function personGhLinkedUser(string $token, array $attributes = []): User
+{
+    return User::factory()->withGitHub(random_int(1000, 999999))->create($attributes + [
+        'github_access_token' => $token,
+        'github_refresh_token' => 'ghr_old',
+        'github_access_token_expires_at' => now()->addHour(),
+        'github_refresh_token_expires_at' => now()->addMonths(5),
+    ]);
+}
+
+function personGhThread(string $container = 'box'): Thread
+{
+    return Thread::factory()->create(['repo' => 'acme/app', 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => $container]);
+}
+
+/** Starts a running turn on the thread that works for the user (or for nobody when the user is null). */
+function personGhTurn(Thread $thread, ?User $user, string $source = 'thread'): TaskRun
+{
+    [, $task] = [null, YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/app'])];
+    $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Running]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'text' => 'Do it', 'source' => $source, 'author_user_id' => $user?->id, 'author_name' => $user?->name]);
+
+    return $run;
+}
+
+function personGhEndTurn(TaskRun $run): void
+{
+    $run->update(['turn_state' => TurnState::Completed]);
+}
+
+it('a person turn writes the person\'s stored token', function () {
+    $thread = personGhThread();
+    personGhTurn($thread, $this->jane);
+
+    app(ThreadGitHubCredentials::class)->install($thread);
+
+    expect($this->world->files['box'])->toBe('ghu_a')
+        ->and($this->world->refreshes)->toBe([])
+        ->and($this->wrappers)->toBe(['']);
+});
+
+it('a bot turn writes the installation token as today', function () {
+    $thread = personGhThread();
+    personGhTurn($thread, null, 'system');
+
+    app(ThreadGitHubCredentials::class)->install($thread);
+
+    expect($this->world->files['box'])->toBe('ghs_bot')
+        ->and($this->wrappers)->toBe([]);
+});
+
+it('an unlinked person\'s turn writes a read-only installation token', function () {
+    $thread = personGhThread();
+    $nobody = User::factory()->create();
+    $nobody->forceFill(['github_id' => null, 'github_access_token' => null])->save();
+    personGhTurn($thread, $nobody);
+
+    app(ThreadGitHubCredentials::class)->install($thread);
+
+    $readOnly = ['actions' => 'read', 'contents' => 'read', 'issues' => 'read', 'metadata' => 'read', 'pull_requests' => 'read'];
+    expect($this->world->files['box'])->toBe('ghs_read')
+        ->and($this->world->tokenRequests)->toContain($readOnly)
+        ->and(collect($this->world->tokenRequests)->contains(fn (array $permissions): bool => ($permissions['issues'] ?? '') === 'write'))->toBeFalse();
+});
+
+it('a person whose token cannot be renewed gets read-only', function () {
+    $user = personGhLinkedUser('ghu_expired', ['github_access_token_expires_at' => now()->subMinute()]);
+    $thread = personGhThread();
+    personGhTurn($thread, $user);
+    $this->world->nextTokens = [];
+    Http::fake([
+        'github.com/login/oauth/access_token' => Http::response(['error' => 'bad_refresh_token']),
+        '*' => fn (Request $request) => str_contains($request->url(), '/installation/repositories')
+            ? Http::response(['total_count' => 1, 'repositories' => [['id' => 1, 'full_name' => 'acme/app', 'name' => 'app', 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/app.git', 'private' => true]]])
+            : (str_ends_with($request->url(), '/access_tokens')
+                ? Http::response(['token' => 'ghs_read', 'repository_selection' => 'selected', 'repositories' => [['name' => 'app']], 'permissions' => $request['permissions']], 201)
+                : Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'metadata' => 'read', 'issues' => 'write']])),
+    ]);
+
+    app(ThreadGitHubCredentials::class)->install($thread);
+
+    expect($this->world->files['box'])->toBe('ghs_read');
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/access_tokens') && ($request['permissions']['issues'] ?? null) === 'read');
+});
+
+it('a thread that lost private access gets no gh token on a person turn', function () {
+    $thread = personGhThread();
+    Repository::query()->where('slug', 'acme/app')->update(['github_visibility' => GitHubVisibility::Public]);
+    personGhTurn($thread, $this->jane);
+    $this->world->files['box'] = 'stale';
+
+    app(ThreadGitHubCredentials::class)->install($thread);
+
+    expect($this->world->files['box'])->toBeNull();
+});
+
+it('a person turn on a public-limited thread still gets the person\'s token', function () {
+    $thread = personGhThread();
+    $thread->forceFill(['has_public_repo_limits' => true])->save();
+    personGhTurn($thread, $this->jane);
+
+    app(ThreadGitHubCredentials::class)->install($thread);
+
+    expect($this->world->files['box'])->toBe('ghu_a');
+});
+
+it('the end of the turn rewrites the bot token and rotates the person token', function () {
+    $thread = personGhThread();
+    $run = personGhTurn($thread, $this->jane);
+    $credentials = app(ThreadGitHubCredentials::class);
+    $credentials->install($thread);
+
+    personGhEndTurn($run);
+    $credentials->refresh($thread);
+    $credentials->retirePersonTokens($thread);
+
+    expect($this->world->files['box'])->toBe('ghs_bot')
+        ->and($this->world->refreshes)->toBe(['ghr_old'])
+        ->and($this->jane->refresh()->github_access_token)->toBe('ghu_b');
+});
+
+it('rotates the person token at turn end even when the sandbox cannot be written', function () {
+    $thread = personGhThread();
+    $run = personGhTurn($thread, $this->jane);
+    app(ThreadGitHubCredentials::class)->install($thread);
+    personGhEndTurn($run);
+    $this->world->isSandboxStuck = true;
+    $threadSandbox = Mockery::mock(ThreadSandbox::class);
+    $threadSandbox->shouldReceive('ensureAwake')->andReturn(SandboxWake::ready());
+    $job = new FinishFollowUpTurnJob($run->id);
+
+    $method = new ReflectionMethod($job, 'refreshGitCredentials');
+    $method->invoke($job, app(SandboxManager::class), $threadSandbox, $thread);
+
+    expect($this->world->refreshes)->toBe(['ghr_old'])
+        ->and($this->jane->refresh()->github_access_token)->toBe('ghu_b');
+});
+
+it('ending one person turn moves the person\'s other sandbox to the new token', function () {
+    $x = personGhThread('box-x');
+    $y = personGhThread('box-y');
+    $runX = personGhTurn($x, $this->jane);
+    personGhTurn($y, $this->jane);
+    $credentials = app(ThreadGitHubCredentials::class);
+    $credentials->install($x);
+    $credentials->install($y);
+    expect($this->world->files)->toBe(['box-x' => 'ghu_a', 'box-y' => 'ghu_a']);
+
+    personGhEndTurn($runX);
+    $credentials->refresh($x);
+    $credentials->retirePersonTokens($x);
+    Queue::assertPushed(SpreadPersonGhTokenJob::class, fn (SpreadPersonGhTokenJob $job): bool => $job->userId === $this->jane->id);
+    app()->call([new SpreadPersonGhTokenJob($this->jane->id), 'handle']);
+    Queue::pushed(InstallThreadGhTokenJob::class)->each(fn (InstallThreadGhTokenJob $job) => app()->call([$job, 'handle']));
+
+    expect($this->world->refreshes)->toBe(['ghr_old'])
+        ->and($this->world->files['box-x'])->toBe('ghs_bot')
+        ->and($this->world->files['box-y'])->toBe('ghu_b')
+        ->and($this->jane->refresh()->github_access_token)->toBe('ghu_b');
+});
+
+it('a sub-thread sharing the sandbox uses the holder\'s identity', function () {
+    $holder = personGhThread();
+    personGhTurn($holder, $this->jane);
+    $child = Thread::factory()->child($holder)->create(['kind' => ThreadKind::Research, 'repo' => 'acme/app', 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'box']);
+    expect($child->sharesParentSandbox())->toBeTrue();
+
+    app(ThreadGitHubCredentials::class)->install($child);
+
+    expect($this->world->files['box'])->toBe('ghu_a');
+});
+
+it('retries retiring a token that could not be rotated', function () {
+    $thread = personGhThread();
+    $run = personGhTurn($thread, $this->jane);
+    $credentials = app(ThreadGitHubCredentials::class);
+    $credentials->install($thread);
+    personGhEndTurn($run);
+    $this->world->isRefreshDown = true;
+
+    $credentials->retirePersonTokens($thread);
+
+    Queue::assertPushed(RetirePersonGhTokensJob::class, fn (RetirePersonGhTokensJob $job): bool => $job->threadId === $thread->id);
+    expect(fn () => app()->call([new RetirePersonGhTokensJob($thread->id), 'handle']))->toThrow(RuntimeException::class);
+});
+
+it('disconnecting GitHub revokes the person\'s live sandbox tokens', function () {
+    $thread = personGhThread();
+    personGhTurn($thread, $this->jane);
+    app(ThreadGitHubCredentials::class)->install($thread);
+
+    $this->actingAs($this->jane)->delete(route('settings.github.disconnect'))->assertRedirect();
+
+    Queue::assertPushed(RevokeGitHubGrantJob::class);
+    Http::fake(['api.github.com/applications/*/grant' => Http::response(null, 204), '*' => Http::response([])]);
+    Queue::pushed(RevokeGitHubGrantJob::class)->each(fn (RevokeGitHubGrantJob $job) => app()->call([$job, 'handle']));
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && str_contains($request->url(), '/grant') && $request['access_token'] === 'ghu_a');
+    Queue::assertPushed(InstallThreadGhTokenJob::class, fn (InstallThreadGhTokenJob $job): bool => $job->threadId === $thread->id);
+});

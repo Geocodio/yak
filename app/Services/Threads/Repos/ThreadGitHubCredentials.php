@@ -3,10 +3,15 @@
 namespace App\Services\Threads\Repos;
 
 use App\Channels\GitHub\AppService;
+use App\Channels\GitHub\GitHubUserTokens;
+use App\DataTransferObjects\GhIdentity;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\PushRightNotTaken;
+use App\Jobs\RetirePersonGhTokensJob;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\User;
+use App\Services\IncusSandboxManager;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\PublicRepos\RepositoryMix;
@@ -26,7 +31,8 @@ use Throwable;
  * a private thread waits for its owner. The agent's `gh` wrapper holds the
  * agent token, which writes issues and pull requests and reads everything else
  * in the repositories it names (see AppService::getAgentInstallationToken and
- * RepositoryReach). A thread under public repo limits gets both tokens for its own repositories only; any
+ * RepositoryReach), or, during a turn that works for a person with a linked GitHub account, that person's own GitHub App
+ * token (see ThreadGhIdentity), which ends at GitHub once the turn is over. A thread under public repo limits gets both tokens for its own repositories only; any
  * other thread never gets a token that names a public repository.
  * Token values travel on stdin only and never appear in a command line.
  */
@@ -40,6 +46,9 @@ class ThreadGitHubCredentials
     private const FRESH_SECONDS = 45 * 60;
 
     private const LIFETIME_SECONDS = 60 * 60;
+
+    /** A GitHub App user token lives eight hours. */
+    private const PERSON_LIFETIME_SECONDS = 8 * 60 * 60;
 
     /** Longer than the calls to GitHub and the sandbox for one change take. */
     private const LOCK_SECONDS = 120;
@@ -120,6 +129,7 @@ class ThreadGitHubCredentials
             Cache::forget($this->freshKey($holder));
             $this->revokeLivePushTokens($holder);
             $this->revokeLiveGhTokens($holder);
+            $this->retireEarlierPersonTokens($holder, null);
         });
     }
 
@@ -167,12 +177,12 @@ class ThreadGitHubCredentials
     /** What a finished preparation records: the git access and whether the private access was lost. */
     private function preparedFor(Thread $thread): string
     {
-        return self::preparedMarker($this->gitAccess($thread), $thread->lostPrivateAccess());
+        return self::preparedMarker($this->gitAccess($thread), $thread->lostPrivateAccess(), ThreadGhIdentity::for($thread));
     }
 
-    private static function preparedMarker(string $access, bool $isAccessLost): string
+    private static function preparedMarker(string $access, bool $isAccessLost, GhIdentity $identity): string
     {
-        return $access . ($isAccessLost ? ':private-access-lost' : '');
+        return $access . ($isAccessLost ? ':private-access-lost' : '') . ':gh-' . $identity->key();
     }
 
     /** Makes the next ensureFresh mint new tokens, so a permission granted since the last mint takes effect. */
@@ -198,7 +208,9 @@ class ThreadGitHubCredentials
         $access = $this->gitAccess($thread);
         $isAccessLost = $thread->lostPrivateAccess();
         // Recorded as read before minting: rights that change during the mint then no longer match, and the next check writes again.
-        $prepared = self::preparedMarker($access, $isAccessLost);
+        $identity = ThreadGhIdentity::for($thread);
+        $prepared = self::preparedMarker($access, $isAccessLost, $identity);
+        $personToken = null;
 
         if ($isAccessLost) {
             $this->takeEverythingBack($thread);
@@ -210,6 +222,7 @@ class ThreadGitHubCredentials
 
         // A thread that works only in the workspace has no repository to give tokens for.
         if ($slugs === []) {
+            $this->retireEarlierPersonTokens($thread, null);
             Cache::put($this->freshKey($thread), $prepared, self::FRESH_SECONDS);
 
             return;
@@ -247,11 +260,22 @@ class ThreadGitHubCredentials
             if ($ghNames === []) {
                 $this->removeGhToken($thread);
             } else {
-                $ghToken = $this->github->getAgentInstallationToken($installationId, $ghNames);
-                $this->rememberGhToken($thread, $ghToken);
-                $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $ghToken);
+                $personToken = $identity->kind === 'person' ? app(GitHubUserTokens::class)->for($identity->person) : null;
+
+                if ($personToken !== null) {
+                    $this->rememberPersonToken($thread, $identity->person, $personToken);
+                    $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $personToken);
+                    $this->installGhWrapper($thread);
+                } else {
+                    // A person without a usable token and anyone else who is not Yak's own work gets read access.
+                    $ghToken = $this->github->getAgentInstallationToken($installationId, $ghNames, $identity->kind !== 'bot');
+                    $this->rememberGhToken($thread, $ghToken);
+                    $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $ghToken);
+                }
             }
         }
+
+        $this->retireEarlierPersonTokens($thread, $personToken);
 
         // `gh auth setup-git` leaves several entries under this key, and a plain `git config` refuses to replace more than one.
         $configured = $this->sandboxes->exec($thread, ['git', 'config', '--global', '--replace-all', 'credential.https://github.com.helper', self::CREDENTIAL_HELPER]);
@@ -293,7 +317,7 @@ class ThreadGitHubCredentials
         Cache::forget($this->freshKey($thread));
         $failures = [];
 
-        foreach ([fn () => $this->removeGitToken($thread), fn () => $this->removeGhToken($thread), fn () => $this->revokeLivePushTokens($thread), fn () => $this->revokeLiveGhTokens($thread)] as $step) {
+        foreach ([fn () => $this->removeGitToken($thread), fn () => $this->removeGhToken($thread), fn () => $this->revokeLivePushTokens($thread), fn () => $this->revokeLiveGhTokens($thread), fn () => $this->retireEarlierPersonTokens($thread, null)] as $step) {
             try {
                 $step();
             } catch (Throwable $exception) {
@@ -345,6 +369,99 @@ class ThreadGitHubCredentials
     private function ghTokensKey(Thread $thread): string
     {
         return "thread-gh-tokens:{$thread->id}";
+    }
+
+    /**
+     * Ends the person tokens this thread's sandbox held, except the one now written, by rotating them at GitHub, which
+     * ends the old access token. A rotation that did not go through is tried again by a queued job. It needs no
+     * running sandbox.
+     */
+    public function retirePersonTokens(Thread $thread): void
+    {
+        $this->exclusively($thread, function (Thread $holder): void {
+            if (! $this->retireEarlierPersonTokens($holder, $this->tokenInUse($holder))) {
+                RetirePersonGhTokensJob::dispatch($holder->id);
+            }
+        });
+    }
+
+    /** The queued retry: throws while a token is still live, so the queue tries again after its backoff. */
+    public function retryPersonTokens(Thread $thread): void
+    {
+        $this->exclusively($thread, function (Thread $holder): void {
+            if (! $this->retireEarlierPersonTokens($holder, $this->tokenInUse($holder))) {
+                throw new RuntimeException('A GitHub user token of a sandbox is still live');
+            }
+        });
+    }
+
+    /**
+     * Whether every person token on the list except `$kept` has ended or was replaced. A token that is gone from the
+     * list was ended; one that GitHub could not rotate stays on it.
+     */
+    private function retireEarlierPersonTokens(Thread $thread, ?string $kept): bool
+    {
+        $key = $this->personTokensKey($thread);
+        $isRetired = true;
+
+        foreach ($this->livePersonTokens($thread) as $encrypted => [$userId]) {
+            $token = Crypt::decryptString($encrypted);
+            if ($token === $kept) {
+                continue;
+            }
+
+            $person = User::query()->find($userId);
+
+            if ($person !== null) {
+                app(GitHubUserTokens::class)->rotateIfStill($person, $token);
+
+                if ($person->refresh()->github_access_token === $token && $person->github_refresh_token !== null) {
+                    $isRetired = false;
+
+                    continue;
+                }
+            }
+
+            Cache::put($key, array_diff_key(Cache::get($key, []), [$encrypted => true]), self::PERSON_LIFETIME_SECONDS);
+        }
+
+        return $isRetired;
+    }
+
+    /** The person token a turn that is active now carries, which a retirement must leave alone. */
+    private function tokenInUse(Thread $thread): ?string
+    {
+        $identity = ThreadGhIdentity::for($thread);
+
+        return $identity->kind === 'person' ? $identity->person->github_access_token : null;
+    }
+
+    private function rememberPersonToken(Thread $thread, User $person, string $token): void
+    {
+        $others = array_filter($this->livePersonTokens($thread), fn (array $entry, string $encrypted): bool => Crypt::decryptString($encrypted) !== $token, ARRAY_FILTER_USE_BOTH);
+
+        Cache::put($this->personTokensKey($thread), [...$others, Crypt::encryptString($token) => [$person->id, now()->addSeconds(self::PERSON_LIFETIME_SECONDS)->timestamp]], self::PERSON_LIFETIME_SECONDS);
+    }
+
+    /**
+     * @return array<string, array{0: int, 1: int}> the person and when the token ends, by its encrypted value
+     */
+    private function livePersonTokens(Thread $thread): array
+    {
+        return array_filter(Cache::get($this->personTokensKey($thread), []), fn (array $entry): bool => $entry[1] > now()->timestamp);
+    }
+
+    private function personTokensKey(Thread $thread): string
+    {
+        return "thread-gh-person-tokens:{$thread->id}";
+    }
+
+    /** Puts the `gh` wrapper on PATH, so a sandbox made before the wrapper existed reads the token file too. */
+    private function installGhWrapper(Thread $thread): void
+    {
+        if ($this->sandboxes instanceof IncusThreadSandboxManager) {
+            app(IncusSandboxManager::class)->installGhWrapper($this->sandboxes->containerName($thread));
+        }
     }
 
     private function rememberPushToken(Thread $thread, string $token): void

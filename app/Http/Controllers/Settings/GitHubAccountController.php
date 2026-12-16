@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\RevokeGitHubGrantJob;
 use App\Jobs\Settings\ConnectGitHubAccountJob;
 use App\Models\ActionRun;
 use App\Models\User;
@@ -68,6 +69,7 @@ class GitHubAccountController extends Controller
     public function disconnect(GitHubKeyDirectory $keyDirectory): RedirectResponse
     {
         $user = $this->authenticatedUser();
+        $accessToken = $user->github_access_token;
 
         $user->forceFill([
             'github_id' => null,
@@ -80,6 +82,10 @@ class GitHubAccountController extends Controller
         ])->save();
 
         $keyDirectory->revoke($user);
+
+        if ($accessToken !== null) {
+            RevokeGitHubGrantJob::dispatch($user->id, $accessToken);
+        }
 
         return redirect()->route('profile.edit')->with('success', 'GitHub disconnected.');
     }

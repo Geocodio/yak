@@ -343,6 +343,20 @@ abstract class FinishThreadTurnJob implements ShouldQueue
 
         $credentials = app(ThreadGitHubCredentials::class);
 
+        // The turn is over, so the rewrite hands gh back to the bot; the person's token ends even when it fails.
+        try {
+            $this->rewriteGitCredentials($threadSandbox, $thread, $credentials);
+        } finally {
+            try {
+                $credentials->retirePersonTokens($thread);
+            } catch (\Throwable $e) {
+                Log::warning('Ending the GitHub user token after the turn failed', ['thread' => $thread->id, 'error' => $e->getMessage()]);
+            }
+        }
+    }
+
+    private function rewriteGitCredentials(ThreadSandbox $threadSandbox, Thread $thread, ThreadGitHubCredentials $credentials): void
+    {
         try {
             $credentials->refresh($thread);
 

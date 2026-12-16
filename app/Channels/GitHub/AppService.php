@@ -2310,14 +2310,14 @@ GRAPHQL;
      *
      * @param  list<string>  $repositoryNames  at least one; an empty list would reach every repository of the installation
      */
-    public function getAgentInstallationToken(int $installationId, array $repositoryNames): string
+    public function getAgentInstallationToken(int $installationId, array $repositoryNames, bool $isReadOnly = false): string
     {
         $granted = $this->installationPermissions($installationId);
         $permissions = [];
 
         foreach (self::AGENT_PERMISSIONS as $name => $level) {
             if (isset($granted[$name])) {
-                $permissions[$name] = $level === 'write' && $granted[$name] === 'write' ? 'write' : 'read';
+                $permissions[$name] = ! $isReadOnly && $level === 'write' && $granted[$name] === 'write' ? 'write' : 'read';
             }
         }
 
