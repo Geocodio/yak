@@ -7,16 +7,18 @@ use App\Models\GithubKeySync;
 use App\Models\SshKey;
 use App\Models\User;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\GithubProvider as GitHubProvider;
 use Laravel\Socialite\Two\User as SocialiteUser;
 
-function fakeGitHubUser(int $id = 4242, string $login = 'amorgan'): void
+/** @param  array<string, mixed>  $tokenResponse */
+function fakeGitHubUser(int $id = 4242, string $login = 'amorgan', array $tokenResponse = ['access_token' => 'gho_secret']): void
 {
     $provider = Mockery::mock(GitHubProvider::class);
-    $provider->shouldReceive('getAccessTokenResponse')->with('the-code')->andReturn(['access_token' => 'gho_secret']);
+    $provider->shouldReceive('getAccessTokenResponse')->with('the-code')->andReturn($tokenResponse);
     $provider->shouldReceive('userFromToken')->with('gho_secret')->andReturn((new SocialiteUser)->map(['id' => $id, 'nickname' => $login, 'name' => 'Someone']));
     $provider->shouldReceive('setScopes')->andReturnSelf();
     $provider->shouldReceive('redirect')->andReturn(redirect('https://github.test/authorize'));
@@ -128,6 +130,55 @@ it('refuses a GitHub account linked to another user', function () {
         ->and($user->refresh()->hasLinkedGitHub())->toBeFalse();
 });
 
+it('stores the user token GitHub returns when linking', function () {
+    $this->freezeSecond();
+    $user = User::factory()->create();
+    fakeGitHubUser(tokenResponse: ['access_token' => 'gho_secret', 'refresh_token' => 'ghr_def', 'expires_in' => 28800, 'refresh_token_expires_in' => 15897600]);
+    $this->actingAs($user);
+
+    githubCallback($this);
+
+    $user->refresh();
+    expect($user->github_access_token)->toBe('gho_secret')
+        ->and($user->github_refresh_token)->toBe('ghr_def')
+        ->and($user->github_access_token_expires_at->equalTo(now()->addSeconds(28800)))->toBeTrue()
+        ->and($user->github_refresh_token_expires_at->equalTo(now()->addSeconds(15897600)))->toBeTrue()
+        ->and(DB::table('users')->where('id', $user->id)->value('github_access_token'))->not->toBe('gho_secret');
+});
+
+it('stores a user token that never expires', function () {
+    $user = User::factory()->create();
+    fakeGitHubUser();
+    $this->actingAs($user);
+
+    githubCallback($this);
+
+    $user->refresh();
+    expect($user->github_access_token)->toBe('gho_secret')
+        ->and($user->github_refresh_token)->toBeNull()
+        ->and($user->github_access_token_expires_at)->toBeNull()
+        ->and($user->github_refresh_token_expires_at)->toBeNull();
+});
+
+it('forgets the user token on disconnect', function () {
+    $user = User::factory()->withGitHub()->create();
+    $user->forceFill([
+        'github_access_token' => 'gho_secret',
+        'github_refresh_token' => 'ghr_def',
+        'github_access_token_expires_at' => now()->addHour(),
+        'github_refresh_token_expires_at' => now()->addMonth(),
+    ])->save();
+    $this->actingAs($user);
+
+    $this->delete(route('settings.github.disconnect'));
+
+    $user->refresh();
+    expect($user->github_access_token)->toBeNull()
+        ->and($user->github_refresh_token)->toBeNull()
+        ->and($user->github_access_token_expires_at)->toBeNull()
+        ->and($user->github_refresh_token_expires_at)->toBeNull();
+});
+
 it('stores only the GitHub id, login and linked time', function () {
     $user = User::factory()->create();
     fakeGitHubUser();
@@ -138,7 +189,7 @@ it('stores only the GitHub id, login and linked time', function () {
     githubCallback($this);
 
     $changed = array_keys(array_diff_assoc($user->fresh()->getAttributes(), $before));
-    expect(array_values(array_diff($changed, ['updated_at'])))->toEqualCanonicalizing(['github_id', 'github_login', 'github_linked_at']);
+    expect(array_values(array_diff($changed, ['updated_at'])))->toEqualCanonicalizing(['github_id', 'github_login', 'github_linked_at', 'github_access_token']);
 });
 
 it('disconnects the GitHub account', function () {

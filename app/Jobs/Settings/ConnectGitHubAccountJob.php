@@ -58,7 +58,7 @@ class ConnectGitHubAccountJob implements ShouldBeEncrypted, ShouldQueue
         $run->heartbeat('Reading your GitHub account');
 
         try {
-            $githubUser = $this->githubUser();
+            ['user' => $githubUser, 'token' => $tokenResponse] = $this->githubUser();
         } catch (Throwable $exception) {
             Log::warning('GitHub account connect failed', ['exception' => $exception::class]);
             $run->fail('GitHub did not accept the sign-in. Try again.');
@@ -74,6 +74,10 @@ class ConnectGitHubAccountJob implements ShouldBeEncrypted, ShouldQueue
                     'github_id' => $githubUser->getId(),
                     'github_login' => $githubUser->getNickname(),
                     'github_linked_at' => now(),
+                    'github_access_token' => $tokenResponse['access_token'],
+                    'github_refresh_token' => $tokenResponse['refresh_token'] ?? null,
+                    'github_access_token_expires_at' => isset($tokenResponse['expires_in']) ? now()->addSeconds((int) $tokenResponse['expires_in']) : null,
+                    'github_refresh_token_expires_at' => isset($tokenResponse['refresh_token_expires_in']) ? now()->addSeconds((int) $tokenResponse['refresh_token_expires_in']) : null,
                 ])->save();
             } catch (UniqueConstraintViolationException $exception) {
                 $owner = $this->ownerOtherThan($githubUser->getId(), $user) ?? throw $exception;
@@ -95,17 +99,21 @@ class ConnectGitHubAccountJob implements ShouldBeEncrypted, ShouldQueue
         $run->succeed(['login' => $user->github_login]);
     }
 
-    private function githubUser(): SocialiteUser
+    /**
+     * @return array{user: SocialiteUser, token: array<string, mixed>}
+     */
+    private function githubUser(): array
     {
         /** @var AbstractProvider $driver */
         $driver = Socialite::driver('github');
-        $token = $driver->getAccessTokenResponse($this->code)['access_token'] ?? null;
+        $token = $driver->getAccessTokenResponse($this->code);
+        $accessToken = $token['access_token'] ?? null;
 
-        if (! is_string($token) || $token === '') {
+        if (! is_string($accessToken) || $accessToken === '') {
             throw new \RuntimeException('GitHub returned no access token.');
         }
 
-        return $driver->userFromToken($token);
+        return ['user' => $driver->userFromToken($accessToken), 'token' => $token];
     }
 
     private function ownerOtherThan(mixed $githubId, User $user): ?User
