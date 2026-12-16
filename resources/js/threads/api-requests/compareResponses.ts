@@ -24,8 +24,11 @@ const sortKeys = (value: unknown): unknown => {
     return value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).sort(([first], [second]) => (first < second ? -1 : first > second ? 1 : 0)).map(([key, inner]) => [key, sortKeys(inner)])) : value;
 };
 
-/** The text of a JSON body indented with two spaces, value for value and key for key as the app sent it. */
-const indentJson = (text: string): string => {
+/** Deeper than this a body stays as sent: indenting grows with the square of the depth. */
+const maximumIndentDepth = 64;
+
+/** The text of a JSON body indented with two spaces, value for value and key for key as the app sent it; null when it nests too deep to indent. */
+const indentJson = (text: string): string | null => {
     let out = '';
     let depth = 0;
     let isInString = false;
@@ -37,8 +40,8 @@ const indentJson = (text: string): string => {
 
         if (isInString) {
             out += character;
-            isEscaped = !isEscaped && character === '\\';
             isInString = isEscaped || character !== '"';
+            isEscaped = !isEscaped && character === '\\';
             continue;
         }
 
@@ -56,6 +59,11 @@ const indentJson = (text: string): string => {
             }
 
             depth++;
+
+            if (depth > maximumIndentDepth) {
+                return null;
+            }
+
             out += character + newline();
         } else if (character === '}' || character === ']') {
             depth--;
@@ -85,7 +93,7 @@ export function readableBody(body: string, contentType: string | null): string {
         return body;
     }
 
-    return indentJson(body);
+    return indentJson(body) ?? body;
 }
 
 /** JSON printed with two spaces and its keys sorted, so that another key order is the same body; anything else as it came. */
