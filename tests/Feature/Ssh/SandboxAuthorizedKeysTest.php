@@ -69,6 +69,18 @@ it('writes the keys for the dev user and a refusing copy for the old yak user', 
         ->toContain('/home/yak/.ssh/authorized_keys');
 });
 
+it('ends the shells people opened as yak once, behind a marker, and only sshd sessions', function () {
+    $script = SandboxShellUser::syncScript('Yak', 'yak@noreply.github.com');
+
+    expect($script)->toContain("if [ ! -e /etc/yak/dev-user-ready ]; then\n    pkill -HUP -f '^sshd(-session)?: yak(@| \\[)' || true")
+        ->toContain('touch /etc/yak/dev-user-ready')
+        ->and(strpos($script, 'pkill'))->toBeLessThan(strpos($script, 'touch /etc/yak/dev-user-ready'))
+        ->and(preg_match('/^sshd(-session)?: yak(@| \[)/', 'sshd-session: yak@pts/0'))->toBe(1)
+        ->and(preg_match('/^sshd(-session)?: yak(@| \[)/', 'sshd: yak [priv]'))->toBe(1)
+        ->and(preg_match('/^sshd(-session)?: yak(@| \[)/', 'incus exec box -- sudo -u yak sh'))->toBe(0)
+        ->and(preg_match('/^sshd(-session)?: yak(@| \[)/', 'sshd: dev@pts/0'))->toBe(0);
+});
+
 it('makes the sandbox ready for dev: no sudo or docker, sign-ins closed, ACLs both ways, old locks gone', function () {
     $script = SandboxShellUser::syncScript('Yak', 'yak@noreply.github.com');
 
@@ -78,7 +90,13 @@ it('makes the sandbox ready for dev: no sudo or docker, sign-ins closed, ACLs bo
         ->toContain('chmod 600 /home/yak/.gitconfig')
         ->toContain('setfacl -m u:dev:--x /home/yak')
         ->toContain('setfacl -R -d -m u:dev:rwX,u:yak:rwX "$folder"')
-        ->toContain('rm -f /usr/local/bin/yak-shell /usr/local/sbin/yak-shell-cg')
+        ->toContain('for entry in /home/yak/.config /home/yak/.ssh /home/yak/.claude')
+        ->toContain('chmod 700 "$entry"')
+        ->toContain('PLAYWRIGHT_BROWSERS_PATH=/home/yak/.cache/ms-playwright')
+        ->toContain('/etc/profile.d/yak-tools.sh')
+        ->not->toContain('yak-shell')
+        ->not->toContain('cgroup')
+        ->not->toContain('docker "')
         ->toContain("git config --global --add safe.directory '*'")
         ->not->toContain('NOPASSWD')
         ->and(SandboxShellUser::WORKSPACE_FOLDERS)->toContain('/workspace');

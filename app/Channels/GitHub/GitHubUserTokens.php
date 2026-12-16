@@ -62,11 +62,13 @@ class GitHubUserTokens
                 if ($user->github_access_token === $token && $user->github_refresh_token !== null) {
                     $this->refresh($user);
 
-                    if ($user->github_access_token !== null && $user->github_access_token !== $token) {
+                    $stored = $user->getAttribute('github_access_token');
+
+                    if ($stored !== null && $stored !== $token) {
                         return true;
                     }
 
-                    if ($user->github_access_token === $token) {
+                    if ($stored === $token) {
                         return false;
                     }
                 }

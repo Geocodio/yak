@@ -6,7 +6,8 @@ namespace App\Services\Ssh;
  * The second Unix user that people's shells run as (`yak ssh`, scp, the web terminal). It has no sudo and no docker
  * group, and it cannot read the folder where the agent keeps its GitHub sign-ins, so a teammate's shell never sees a
  * token the agent holds. It reaches the code through POSIX ACLs that give `dev` and `yak` read and write on every
- * workspace folder, with default entries so a file either one creates stays writable by the other.
+ * workspace folder, with default entries so a file either one creates stays writable by the other. Docker stays
+ * agent-only: the docker group is root-equivalent, so `dev` is never in it.
  */
 class SandboxShellUser
 {
@@ -44,20 +45,25 @@ class SandboxShellUser
 set -e
 user=dev
 home=/home/dev
-# Shell protection from an earlier design: a forced command, a root helper and frozen cgroups.
-for directory in /sys/fs/cgroup/yak-shells/*/; do [ -d "\$directory" ] && echo 0 > "\$directory/cgroup.freeze" || true; done
-rm -f /usr/local/bin/yak-shell /usr/local/sbin/yak-shell-cg /etc/sudoers.d/yak-shell /etc/sudoers.d/dev
-rm -rf /run/yak-shells
 command -v setfacl >/dev/null 2>&1 || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq acl >/dev/null 2>&1
 command -v setfacl >/dev/null
 id "\$user" >/dev/null 2>&1 || useradd -m -u 1002 -s /bin/bash "\$user"
 passwd -l "\$user" >/dev/null 2>&1 || true
 for group in sudo adm docker; do gpasswd -d "\$user" "\$group" >/dev/null 2>&1 || true; done
-# The agent's sign-ins stay closed to every other user; \$HOME/.gitconfig can hold a git token.
+# The agent's sign-ins and settings stay owner-only; \$HOME/.gitconfig can hold a git token.
 chmod o-w /home/yak
 setfacl -m u:dev:--x /home/yak
+for entry in /home/yak/.config /home/yak/.ssh /home/yak/.claude; do [ ! -d "\$entry" ] || chmod 700 "\$entry"; done
 [ ! -d /home/yak/.config/yak ] || chmod 700 /home/yak/.config/yak
 [ ! -e /home/yak/.gitconfig ] || chmod 600 /home/yak/.gitconfig
+# Tools read these from yak's .bashrc; a login as dev gets them from here.
+printf '%s\\n' 'export AGENT_BROWSER_ENGINE=playwright' 'export PLAYWRIGHT_BROWSERS_PATH=/home/yak/.cache/ms-playwright' > /etc/profile.d/yak-tools.sh
+# Shells people opened as yak before dev existed end once, so none of them keeps sudo or the sign-ins.
+if [ ! -e /etc/yak/dev-user-ready ]; then
+    pkill -HUP -f '^sshd(-session)?: yak(@| \[)' || true
+    mkdir -p /etc/yak
+    touch /etc/yak/dev-user-ready
+fi
 for folder in $folders; do
     [ -d "\$folder" ] || continue
     if ! getfacl -p "\$folder" | grep -q '^default:user:dev:'; then

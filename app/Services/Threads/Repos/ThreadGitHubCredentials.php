@@ -290,10 +290,11 @@ class ThreadGitHubCredentials
             if ($ghNames === []) {
                 $this->removeGhToken($thread);
             } else {
-                $personToken = $identity->kind === 'person' ? app(GitHubUserTokens::class)->for($identity->person) : null;
+                $person = $identity->kind === 'person' ? $identity->person : null;
+                $personToken = $person === null ? null : app(GitHubUserTokens::class)->for($person);
 
-                if ($personToken !== null) {
-                    $this->rememberPersonToken($thread, $identity->person, $personToken);
+                if ($person !== null && $personToken !== null) {
+                    $this->rememberPersonToken($thread, $person, $personToken);
                     $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $personToken);
                     $this->installGhWrapper($thread);
                 } else {
@@ -483,7 +484,7 @@ class ThreadGitHubCredentials
     {
         $identity = ThreadGhIdentity::for($thread);
 
-        return $identity->kind === 'person' && ! $thread->lostPrivateAccess() ? $identity->person->github_access_token : null;
+        return $identity->kind === 'person' && ! $thread->lostPrivateAccess() ? $identity->person?->github_access_token : null;
     }
 
     private function rememberPersonToken(Thread $thread, User $person, string $token): void
