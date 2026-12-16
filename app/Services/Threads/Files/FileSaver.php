@@ -85,10 +85,13 @@ class FileSaver
             : ['/home/yak', rtrim((string) config('yak.sandbox.workspace_path'), '/')];
         $patterns = implode('|', array_map(fn (string $root): string => escapeshellarg($root . '/') . '*', $allowed));
 
+        // The folder is resolved once and entered by its real path, so a link swapped in afterwards cannot move the write; the target is checked again from there.
         $script = sprintf(
             'set -e; target=%1$s; dir=$(dirname -- "$target"); case "$(realpath -m -- "$target")" in %2$s) ;; *) exit %3$d;; esac; case "$(realpath -m -- "$target")" in %4$s) exit %5$d;; esac; '
-            . 'mkdir -p -- "$dir"; tmp=$(mktemp -- "$dir/.yak-save.XXXXXX"); trap \'rm -f -- "$tmp"\' EXIT; '
-            . 'base64 -d > "$tmp"; if [ -e "$target" ]; then chmod --reference="$target" -- "$tmp"; else chmod 644 -- "$tmp"; fi; mv -- "$tmp" "$target"',
+            . 'mkdir -p -- "$dir"; cd -P -- "$dir"; name=$(basename -- "$target"); here="$(pwd -P)/$name"; '
+            . 'case "$here" in %2$s) ;; *) exit %3$d;; esac; case "$here" in %4$s) exit %5$d;; esac; '
+            . 'tmp=$(mktemp -- ./.yak-save.XXXXXX); trap \'rm -f -- "$tmp"\' EXIT; '
+            . 'base64 -d > "$tmp"; if [ -e "$name" ]; then chmod --reference="$name" -- "$tmp"; else chmod 644 -- "$tmp"; fi; mv -- "$tmp" "$name"',
             $target,
             $patterns,
             self::EXIT_OUTSIDE_ROOT,

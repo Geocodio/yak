@@ -3,6 +3,7 @@
 namespace App\Services\Ssh;
 
 use App\Enums\ThreadSandboxState;
+use App\Jobs\PrepareShellUserJob;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -42,9 +43,16 @@ class SandboxAuthorizedKeys
 
         $result = $this->sandboxes->exec(
             $thread,
-            SandboxShellUser::syncCommand((string) config('yak.git_user_name', 'Yak'), (string) config('yak.git_user_email', 'yak@noreply.github.com')),
+            SandboxShellUser::keysCommand(),
             implode("\n", array_unique($lines)) . "\n",
         );
+
+        if ($result->exitCode() === SandboxShellUser::NOT_READY) {
+            // A sandbox that was running before shells moved to `dev`: the job prepares it, and the next open works.
+            PrepareShellUserJob::dispatch($thread->id);
+
+            throw new RuntimeException('The sandbox is being prepared for shells. Try again in a moment.');
+        }
 
         if ($result->failed()) {
             throw new RuntimeException('Writing authorized_keys failed: ' . trim($result->errorOutput()));

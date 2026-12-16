@@ -144,18 +144,19 @@ class SandboxFiles
             SandboxPath::display($thread, $scope, $absolute, $repo),
             $this->guard($thread, $scope, $absolute, $repo),
             $isRepository ? [$root, SandboxPath::display($thread, $scope, $absolute, $repo)] : null,
+            $this->openedGuard($thread, $scope, $repo),
         );
     }
 
     public function readRaw(Thread $thread, string $absolutePath): FileContent
     {
-        return $this->fetch($thread, $absolutePath, $absolutePath, '', null);
+        return $this->fetch($thread, $absolutePath, $absolutePath, '', null, $this->openedGuard(null, null, null));
     }
 
     /**
      * @param  array{0: string, 1: string}|null  $git  repository root and the path relative to it
      */
-    private function fetch(Thread $thread, string $absolute, string $displayPath, string $guard, ?array $git): FileContent
+    private function fetch(Thread $thread, string $absolute, string $displayPath, string $guard, ?array $git, string $openedGuard): FileContent
     {
         $maxBytes = (int) config('yak.files.max_edit_bytes');
         $path = escapeshellarg($absolute);
@@ -167,14 +168,17 @@ class SandboxFiles
             $maxBytes + 1,
         );
 
+        // The file is opened once and the opened file is checked, so a link swapped after the guard cannot lead the read elsewhere.
         $result = $this->exec($thread, sprintf(
-            '%s [ -f %s ] || exit %d; stat -c %%s -- %s; head -c %d -- %s | base64 -w0; echo; %s',
+            '%s [ -f %s ] || exit %d; exec 3< %s || exit %d; real=$(readlink /proc/$$/fd/3); %s [ -f /proc/$$/fd/3 ] || exit %d; stat -L -c %%s -- /proc/$$/fd/3; head -c %d <&3 | base64 -w0; echo; %s',
             $guard,
             $path,
             self::EXIT_NOT_A_FILE,
             $path,
+            self::EXIT_NOT_A_FILE,
+            $openedGuard,
+            self::EXIT_NOT_A_FILE,
             $maxBytes + 1,
-            $path,
             $headScript,
         ));
 
@@ -257,6 +261,19 @@ class SandboxFiles
             self::EXIT_OUTSIDE_ROOT,
             self::EXIT_NOT_A_FILE,
         );
+    }
+
+    /** Shell test on the real path of the file that was opened as descriptor 3: not in a locked folder, and in the root for a repository. */
+    private function openedGuard(?Thread $thread, ?FileScope $scope, ?string $repo): string
+    {
+        $arms = implode('|', array_map(fn (string $folder): string => escapeshellarg($folder) . '|' . escapeshellarg($folder) . '/*', array_keys(SandboxPath::LOCKED)));
+        $guard = sprintf('case "$real" in %s) exit %d;; esac;', $arms, self::EXIT_LOCKED);
+
+        if ($thread === null || $scope !== FileScope::Repository) {
+            return $guard;
+        }
+
+        return $guard . sprintf('top=$(realpath -e -- %s) || exit %d; case "$real" in "$top"|"$top"/*) ;; *) exit %d;; esac;', escapeshellarg(SandboxPath::root($thread, $scope, $repo)), self::EXIT_NOT_A_FILE, self::EXIT_OUTSIDE_ROOT);
     }
 
     private function failOnGuard(?int $exitCode): void

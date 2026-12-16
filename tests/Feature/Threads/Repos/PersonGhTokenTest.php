@@ -18,6 +18,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
+use App\Services\Ssh\SandboxShellUser;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
@@ -41,7 +42,7 @@ beforeEach(function () {
     config(['services.github.client_id' => 'client-id', 'services.github.client_secret' => 'client-secret']);
     Cache::flush();
     Queue::fake();
-    $world = $this->world = (object) ['files' => [], 'isSandboxStuck' => false, 'refreshes' => [], 'isRefreshDown' => false, 'isRefreshRefused' => false, 'isMintDown' => false, 'revokedTokens' => [], 'revokeStatus' => 204, 'nextTokens' => ['ghu_b', 'ghu_c', 'ghu_d'], 'tokenRequests' => []];
+    $world = $this->world = (object) ['files' => [], 'isSandboxStuck' => false, 'refreshes' => [], 'isRefreshDown' => false, 'isRefreshRefused' => false, 'isMintDown' => false, 'revokedTokens' => [], 'revokeStatus' => 204, 'nextTokens' => ['ghu_b', 'ghu_c', 'ghu_d'], 'tokenRequests' => [], 'isShellUserReady' => true, 'isShellSetupFailing' => false];
 
     Http::fake(function (Request $request) use ($world) {
         if ($request->method() === 'DELETE' && str_ends_with($request->url(), '/token')) {
@@ -90,6 +91,14 @@ beforeEach(function () {
     $sandboxes->shouldReceive('exec')->andReturnUsing(function (Thread $thread, array $command, ?string $stdin = null) use ($world) {
         if ($world->isSandboxStuck) {
             return Process::result(exitCode: 1);
+        }
+
+        if ($command === ['test', '-e', SandboxShellUser::MARKER]) {
+            return Process::result(exitCode: $world->isShellUserReady ? 0 : 1);
+        }
+
+        if ($command[0] === 'sh' && str_contains((string) ($command[2] ?? ''), 'base64 -d')) {
+            return $world->isShellSetupFailing ? Process::result('', 'E: failed', 100) : Process::result();
         }
 
         if (end($command) === '/home/yak/.config/yak/gh-token') {
@@ -146,6 +155,27 @@ it('a person turn writes the person\'s stored token', function () {
     expect($this->world->files['box'])->toBe('ghu_a')
         ->and($this->world->refreshes)->toBe([])
         ->and($this->wrappers)->toBe(['box']);
+});
+
+it('a person turn writes no token into a sandbox whose old shells are not locked out yet', function () {
+    $thread = personGhThread();
+    personGhTurn($thread, $this->jane);
+    $this->world->isShellUserReady = false;
+    $this->world->isShellSetupFailing = true;
+    $this->world->files['box'] = 'stale';
+
+    expect(fn () => app(ThreadGitHubCredentials::class)->install($thread))->toThrow(RuntimeException::class);
+    expect($this->world->files['box'])->toBeNull();
+});
+
+it('a person turn prepares an unprepared sandbox first and then writes the token', function () {
+    $thread = personGhThread();
+    personGhTurn($thread, $this->jane);
+    $this->world->isShellUserReady = false;
+
+    app(ThreadGitHubCredentials::class)->install($thread);
+
+    expect($this->world->files['box'])->toBe('ghu_a');
 });
 
 it('a bot turn writes the installation token as today', function () {

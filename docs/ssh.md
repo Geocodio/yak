@@ -73,7 +73,7 @@ Yak prints `Host key fingerprints Yak expects for <alias>: ...` when it knows th
 
 Every shell, from the Terminal panel and from `yak ssh`, runs as the user `dev`. `dev` has no `sudo`, no Docker access and no GitHub credentials, and it cannot read the folder where Yak keeps its GitHub sign-ins. It can read and write the code under `/workspace`, and files it creates stay writable by Claude, which runs as the user `yak` and keeps `sudo`. Docker is agent-only, because access to Docker is root access. Git works on the repositories, but there is nothing to push with: push from your computer, or ask Yak to push.
 
-A saved config or an older `yak` CLI that still says `User yak` is refused with a message. Change it to `User dev`, or run `yak ssh --config <thread>` again.
+An SSH config you saved earlier that still says `User yak` is refused with a message. Change it to `User dev`, or run `yak ssh --config <thread>` again. `yak ssh` itself always uses the right user.
 
 ## Waking a paused sandbox
 

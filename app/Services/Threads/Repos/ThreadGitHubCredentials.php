@@ -12,6 +12,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\IncusSandboxManager;
+use App\Services\Ssh\SandboxShellUser;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\PublicRepos\RepositoryMix;
@@ -162,12 +163,6 @@ class ThreadGitHubCredentials
         return $this->livePushTokens($holder) !== [] || $this->liveGhTokens($holder) !== [] || $this->livePersonTokens($holder) !== [];
     }
 
-    /** Whether a GitHub user token minted for a person in this sandbox has not been confirmed ended. */
-    public function holdsPersonTokens(Thread $thread): bool
-    {
-        return $this->livePersonTokens($this->holder($thread)) !== [];
-    }
-
     /**
      * Whether the tokens in the sandbox were last prepared for what the thread may do now: the same git access and the
      * same private-access state, without a failed or missing preparation in between. Reads only local state, so a request
@@ -291,6 +286,12 @@ class ThreadGitHubCredentials
                 $this->removeGhToken($thread);
             } else {
                 $person = $identity->kind === 'person' ? $identity->person : null;
+
+                // No person token reaches a sandbox where an old shell of `yak` could still read it.
+                if ($person !== null) {
+                    SandboxShellUser::ensureReady($this->sandboxes, $thread);
+                }
+
                 $personToken = $person === null ? null : app(GitHubUserTokens::class)->for($person);
 
                 if ($person !== null && $personToken !== null) {
@@ -620,7 +621,7 @@ class ThreadGitHubCredentials
 
     private function writeTokenFile(Thread $thread, string $path, string $token): void
     {
-        $written = $this->sandboxes->exec($thread, ['sh', '-c', 'mkdir -p "$(dirname "$1")" && umask 077 && cat > "$1"', 'sh', $path], stdin: $token);
+        $written = $this->sandboxes->exec($thread, ['sh', '-c', 'umask 077 && mkdir -p "$(dirname "$1")" && cat > "$1"', 'sh', $path], stdin: $token);
 
         if ($written->failed()) {
             throw new RuntimeException('Could not write a GitHub token into the sandbox');

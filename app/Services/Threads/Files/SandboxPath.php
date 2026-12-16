@@ -90,7 +90,7 @@ class SandboxPath
     {
         $files = array_map(fn (string $name): string => escapeshellarg('/home/yak/' . $name), self::SHELL_STARTUP_FILES);
 
-        return implode('|', [...$files, "'/home/yak/.config'", "'/home/yak/.config/'*"]);
+        return implode('|', [...$files, "'/home/yak/.config'", "'/home/yak/.config/'*", "'/home/yak/.ssh'", "'/home/yak/.ssh/'*"]);
     }
 
     /** The editor never writes a shell startup file or anything under ~/.config. */
@@ -104,7 +104,8 @@ class SandboxPath
     public static function isProtected(string $absolute): bool
     {
         return in_array($absolute, array_map(fn (string $name): string => '/home/yak/' . $name, self::SHELL_STARTUP_FILES), true)
-            || self::isWithin($absolute, '/home/yak/.config');
+            || self::isWithin($absolute, '/home/yak/.config')
+            || self::isWithin($absolute, '/home/yak/.ssh');
     }
 
     /** Like resolve(), but an empty path means the scope root. */

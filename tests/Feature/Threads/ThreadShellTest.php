@@ -126,3 +126,16 @@ it('is what the task sandbox and the thread sandbox both implement', function ()
     expect((new ReflectionClass(IncusSandboxManager::class))->implementsInterface(SandboxShell::class))->toBeTrue()
         ->and(ThreadShell::for($this->thread))->toBeInstanceOf(SandboxShell::class);
 });
+
+it('only pulls a file whose path has no link in any folder, so a planted link cannot publish a sign-in file', function () {
+    $this->sandboxes->queueExecResult(Process::result('5'));
+    $this->sandboxes->queueExecResult(Process::result(base64_encode('hello')));
+    $local = tempnam(sys_get_temp_dir(), 'shell');
+
+    ThreadShell::for($this->thread)->pullFile('x', '/workspace/.yak-artifacts/shared/a.txt', $local);
+
+    $commands = array_map(fn (array $call): string => $call['arguments']['command'][2], $this->sandboxes->calls);
+    expect($commands[0])->toContain('[ ! -L ')->toContain('realpath -e --')
+        ->and($commands[1])->toContain('realpath -e --');
+    unlink($local);
+});

@@ -2,92 +2,214 @@
 
 namespace App\Services\Ssh;
 
+use App\Models\Thread;
+use App\Services\Threads\Contracts\SandboxManager;
+use RuntimeException;
+
 /**
  * The second Unix user that people's shells run as (`yak ssh`, scp, the web terminal). It has no sudo and no docker
- * group, and it cannot read the folder where the agent keeps its GitHub sign-ins, so a teammate's shell never sees a
- * token the agent holds. It reaches the code through POSIX ACLs that give `dev` and `yak` read and write on every
- * workspace folder, with default entries so a file either one creates stays writable by the other. Docker stays
- * agent-only: the docker group is root-equivalent, so `dev` is never in it.
+ * group (the docker group is root-equivalent, so Docker stays agent-only), and it cannot read the folder where the
+ * agent keeps its GitHub sign-ins, so a teammate's shell never sees a token the agent holds. It reaches the code
+ * through POSIX ACLs that give `dev` and `yak` read and write on every workspace folder, with default entries so a
+ * file either one creates stays writable by the other.
+ *
+ * Root never writes inside a folder that `dev` or `yak` owns. The keys of people live in the root-owned
+ * /etc/yak/ssh/keys, which an sshd drop-in names for `dev` only, and `yak` accepts no key at all.
  */
 class SandboxShellUser
 {
+    /** The user people's shells log in as. */
     public const NAME = 'dev';
 
-    public const UID = 1002;
-
-    /** What a login as the old shell user `yak` prints before it is refused. No double quotes: it sits inside `command="..."`. */
     public const OLD_USER_MESSAGE = 'Yak shells now run as the user dev. Use User dev in your SSH config, or update the yak CLI.';
 
-    /** Folders the agent works in, by path inside the sandbox. */
-    public const WORKSPACE_FOLDERS = ['/workspace', '/home/yak/extras', '/home/yak/research', '/home/yak/attachments'];
+    public const MARKER = '/etc/yak/shell-user-ready';
+
+    public const KEYS_FILE = '/etc/yak/ssh/keys';
+
+    /** The exit code of the key write when the sandbox has not been prepared yet. */
+    public const NOT_READY = 40;
+
+    private const LOCK = '/run/yak-shell-user.lock';
 
     /**
-     * Writes authorized_keys for `dev` from stdin (`restrict,pty <key>` lines) and a copy for `yak` that refuses with
-     * a message, so a client that still says `User yak` fails closed. Runs as root through sudo, and makes the whole
-     * sandbox ready for the user each time, which costs nothing once it is. It fails, and so refuses the shell, when
-     * the sandbox cannot be made ready.
+     * Folders the agent works in, by path inside the sandbox.
      *
      * @return list<string>
      */
-    public static function syncCommand(string $gitName, string $gitEmail): array
+    public static function workspaceFolders(): array
     {
-        return ['sh', '-c', 'script="$(printf %s ' . escapeshellarg(base64_encode(self::syncScript($gitName, $gitEmail))) . ' | base64 -d)" && sudo -n sh -c "$script"'];
+        return [rtrim((string) config('yak.sandbox.workspace_path', '/workspace'), '/'), '/home/yak/extras', '/home/yak/research', '/home/yak/attachments'];
     }
 
-    public static function syncScript(string $gitName, string $gitEmail): string
+    /**
+     * Runs the one-time setup when the marker is missing. Throws when it fails, so a caller that is about to hand
+     * something to a shell treats the sandbox as unsafe.
+     */
+    public static function ensureReady(SandboxManager $sandboxes, Thread $thread): void
     {
-        $folders = implode(' ', self::WORKSPACE_FOLDERS);
+        if ($sandboxes->exec($thread, ['test', '-e', self::MARKER])->successful()) {
+            return;
+        }
+
+        self::run($sandboxes, $thread, self::prepareScript((string) config('yak.git_user_name', 'Yak'), (string) config('yak.git_user_email', 'yak@noreply.github.com')), 900);
+    }
+
+    /** Opens the ACLs of new workspace folders and widens the mask of files made with an explicit mode. */
+    public static function heal(SandboxManager $sandboxes, Thread $thread): void
+    {
+        self::run($sandboxes, $thread, self::healScript(), 600);
+    }
+
+    /**
+     * Replaces the keys of people. A temporary file in the root-owned folder is renamed into place, so an open never
+     * sees half a file and two writes never collide. Fails with {@see NOT_READY} when the setup has not run.
+     *
+     * @return list<string>
+     */
+    public static function keysCommand(): array
+    {
+        return self::asRoot(self::keysScript());
+    }
+
+    public static function keysScript(): string
+    {
+        $marker = self::MARKER;
+        $keys = self::KEYS_FILE;
+
+        return <<<SH
+[ -e {$marker} ] || exit 40
+set -e
+umask 022
+tmp=\$(mktemp /etc/yak/ssh/keys.XXXXXX)
+trap 'rm -f "\$tmp"' EXIT
+cat > "\$tmp"
+chmod 644 "\$tmp"
+mv -f "\$tmp" {$keys}
+
+SH;
+    }
+
+    /** The sshd drop-in: `dev` takes the root-owned key file, `yak` takes no key and is refused with a message. */
+    public static function sshdConfig(): string
+    {
+        return implode("\n", [
+            'Match User dev',
+            '    AuthorizedKeysFile ' . self::KEYS_FILE,
+            'Match User yak',
+            '    AuthorizedKeysFile none',
+            '    PermitTTY no',
+            '    DisableForwarding yes',
+            '    ForceCommand echo ' . self::OLD_USER_MESSAGE . ' >&2; exit 1',
+            '',
+        ]);
+    }
+
+    public static function prepareScript(string $gitName, string $gitEmail): string
+    {
         $name = escapeshellarg($gitName);
         $email = escapeshellarg($gitEmail);
-        $refusal = 'restrict,command="echo ' . self::OLD_USER_MESSAGE . ' >\\&2; exit 1" ';
+        $config = escapeshellarg(self::sshdConfig());
+        $marker = self::MARKER;
+        $keys = self::KEYS_FILE;
+        $lock = self::LOCK;
+        $acl = self::aclPass();
 
         return <<<SH
 set -e
-user=dev
-home=/home/dev
-command -v setfacl >/dev/null 2>&1 || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq acl >/dev/null 2>&1
+exec 9> {$lock}
+flock 9
+[ ! -e {$marker} ] || exit 0
+if ! command -v setfacl >/dev/null 2>&1; then
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq acl </dev/null >&2 || { apt-get update -qq </dev/null >&2 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq acl </dev/null >&2; }
+fi
 command -v setfacl >/dev/null
-id "\$user" >/dev/null 2>&1 || useradd -m -u 1002 -s /bin/bash "\$user"
-passwd -l "\$user" >/dev/null 2>&1 || true
-for group in sudo adm docker; do gpasswd -d "\$user" "\$group" >/dev/null 2>&1 || true; done
-# The agent's sign-ins and settings stay owner-only; \$HOME/.gitconfig can hold a git token.
+id dev >/dev/null 2>&1 || useradd -m -u 1002 -s /bin/bash dev
+passwd -l dev >/dev/null 2>&1 || true
+for group in sudo adm docker; do gpasswd -d dev "\$group" >/dev/null 2>&1 || true; done
+# Lock out the old shell user first: no key opens a login as yak, then the logins that are open end.
+install -d -o root -g root -m 755 /etc/yak /etc/yak/ssh
+[ -e {$keys} ] || install -m 644 -o root -g root /dev/null {$keys}
+conf=/etc/ssh/sshd_config.d/20-yak-shells.conf
+tmp=\$(mktemp /etc/ssh/sshd_config.d/.yak-shells.XXXXXX)
+printf '%s' {$config} > "\$tmp"
+chmod 644 "\$tmp"
+if ! cmp -s "\$tmp" "\$conf"; then
+    mv -f "\$tmp" "\$conf"
+    sshd -t || { rm -f "\$conf"; exit 1; }
+    systemctl reload ssh
+else
+    rm -f "\$tmp"
+fi
+rm -f /home/yak/.ssh/authorized_keys /home/yak/.ssh/authorized_keys2
+pkill -HUP -f '^sshd(-session)?: yak(@| \[)' || true
+# The agent's sign-ins and settings stay owner-only; the home folder is only walked through.
 chmod o-w /home/yak
 setfacl -m u:dev:--x /home/yak
-for entry in /home/yak/.config /home/yak/.ssh /home/yak/.claude; do [ ! -d "\$entry" ] || chmod 700 "\$entry"; done
+for entry in /home/yak/.config /home/yak/.ssh /home/yak/.claude /home/yak/.claude-*; do [ ! -d "\$entry" ] || chmod 700 "\$entry"; done
 [ ! -d /home/yak/.config/yak ] || chmod 700 /home/yak/.config/yak
 [ ! -e /home/yak/.gitconfig ] || chmod 600 /home/yak/.gitconfig
 # Tools read these from yak's .bashrc; a login as dev gets them from here.
 printf '%s\\n' 'export AGENT_BROWSER_ENGINE=playwright' 'export PLAYWRIGHT_BROWSERS_PATH=/home/yak/.cache/ms-playwright' > /etc/profile.d/yak-tools.sh
-# Shells people opened as yak before dev existed end once, so none of them keeps sudo or the sign-ins.
-if [ ! -e /etc/yak/dev-user-ready ]; then
-    pkill -HUP -f '^sshd(-session)?: yak(@| \[)' || true
-    mkdir -p /etc/yak
-    touch /etc/yak/dev-user-ready
-fi
-for folder in $folders; do
-    [ -d "\$folder" ] || continue
-    if ! getfacl -p "\$folder" | grep -q '^default:user:dev:'; then
-        setfacl -R -m u:dev:rwX,u:yak:rwX "\$folder"
-        setfacl -R -d -m u:dev:rwX,u:yak:rwX "\$folder"
-    fi
-    # A file made with an explicit mode (scp, an editor) gets a mask without write; chmod g+w widens the mask again.
-    find "\$folder" -xdev \( -name node_modules -o -name .git \) -prune -o ! -perm -g+w \( -type f -o -type d \) -exec chmod g+w {} + 2>/dev/null || true
-done
 if ! sudo -u dev -H git config --global --get-all safe.directory >/dev/null 2>&1; then
     sudo -u dev -H git config --global --add safe.directory '*'
-    sudo -u dev -H git config --global user.name $name
-    sudo -u dev -H git config --global user.email $email
+    sudo -u dev -H git config --global user.name {$name}
+    sudo -u dev -H git config --global user.email {$email}
 fi
-umask 077
-install -d -o dev -g dev -m 700 /home/dev/.ssh
-cat > /home/dev/.ssh/authorized_keys.new
-chown dev:dev /home/dev/.ssh/authorized_keys.new
-mv -f /home/dev/.ssh/authorized_keys.new /home/dev/.ssh/authorized_keys
-install -d -o yak -g yak -m 700 /home/yak/.ssh
-sed 's/^restrict,pty /{$refusal}/' /home/dev/.ssh/authorized_keys > /home/yak/.ssh/authorized_keys.new
-chown yak:yak /home/yak/.ssh/authorized_keys.new
-mv -f /home/yak/.ssh/authorized_keys.new /home/yak/.ssh/authorized_keys
+{$acl}
+touch {$marker}
 
 SH;
+    }
+
+    public static function healScript(): string
+    {
+        $lock = self::LOCK;
+        $acl = self::aclPass();
+
+        return <<<SH
+set -e
+exec 9> {$lock}
+flock 9
+{$acl}
+
+SH;
+    }
+
+    /**
+     * ACL entries are added with -n, so a file or folder with no group access (mode 0600 or 0700) stays owner-only. A
+     * file made with an explicit mode that still has group read gets group write again, which widens its mask.
+     */
+    private static function aclPass(): string
+    {
+        $folders = implode(' ', array_map('escapeshellarg', self::workspaceFolders()));
+
+        return <<<SH
+for folder in {$folders}; do
+    [ -d "\$folder" ] || continue
+    if ! getfacl -p "\$folder" | grep -q '^default:user:dev:'; then
+        setfacl -R -n -m u:dev:rwX,u:yak:rwX "\$folder"
+        setfacl -R -n -d -m u:dev:rwX,u:yak:rwX "\$folder"
+    fi
+    find "\$folder" -xdev -name .git -prune -o -perm -g+r ! -perm -g+w \( -type f -o -type d \) -exec chmod g+rwX {} + || true
+done
+SH;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function asRoot(string $script): array
+    {
+        return ['sh', '-c', 'script="$(printf %s ' . escapeshellarg(base64_encode($script)) . ' | base64 -d)" && sudo -n sh -c "$script"'];
+    }
+
+    private static function run(SandboxManager $sandboxes, Thread $thread, string $script, int $timeout): void
+    {
+        $result = $sandboxes->exec($thread, self::asRoot($script), timeout: $timeout);
+
+        if ($result->failed()) {
+            throw new RuntimeException('Preparing the sandbox for shells failed: ' . trim($result->errorOutput()));
+        }
     }
 }
