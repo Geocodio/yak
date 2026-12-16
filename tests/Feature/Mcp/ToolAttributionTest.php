@@ -80,3 +80,10 @@ it('records nothing without a person', function () {
 
     expect(attributionActions($this->target))->toHaveCount(0);
 });
+
+it('falls back to the display name of an untitled calling thread', function () {
+    $untitled = Thread::factory()->create(['title' => '']);
+    ToolAttribution::record(new ToolCaller($this->ana, $untitled, ToolSource::Thread), $this->target, 'review.requested');
+
+    expect(viaSeenBy($this->ana, $this->target)['title'])->toBe($untitled->name)->not->toBe('');
+});

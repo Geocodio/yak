@@ -58,15 +58,15 @@ class SendMessage extends YakTool
     {
         $person = $caller->requirePerson();
 
+        if ($caller->thread?->hasPublicRepoLimits()) {
+            throw new ToolRefused('This thread may message only the threads of its own stack.');
+        }
+
         try {
             $target = ThreadTarget::drive($caller, $to);
         } catch (ToolRefused $refusal) {
             // A name that is no thread of the stack and a thread the person may not see answer alike.
             throw $notInStack ?? $refusal;
-        }
-
-        if ($caller->thread?->hasPublicRepoLimits()) {
-            throw new ToolRefused('This thread may message only the threads of its own stack.');
         }
 
         $model = $request->get('model');

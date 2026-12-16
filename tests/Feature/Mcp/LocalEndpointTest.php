@@ -64,3 +64,11 @@ it('refuses a thread-only tool called by name', function () {
 
     localMcpCall($token, 'tools/call', ['name' => 'propose_plan', 'arguments' => []])->assertJsonPath('error.code', -32602);
 });
+
+it('does not list list_threads to a device, which has no thread to list', function () {
+    [, $token] = makeDevice();
+
+    $names = collect(localMcpCall($token, 'tools/list')->assertOk()->json('result.tools'))->pluck('name');
+
+    expect($names)->not->toContain('list_threads');
+});

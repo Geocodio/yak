@@ -150,7 +150,7 @@ class AutomationController extends Controller
         return back()->with('callUrl', $token === null ? null : route('webhooks.automations', $token));
     }
 
-    public function runNow(Request $request, Automation $automation, AutomationRunner $runner, AutomationSwitch $switch): RedirectResponse
+    public function runNow(Request $request, Automation $automation, AutomationRunner $runner, AutomationSwitch $switch, ThreadAccess $threadAccess): RedirectResponse
     {
         $validated = $request->validate(['revision' => ['nullable', 'string', 'max:40']]);
         $user = $this->user($request);
@@ -159,7 +159,7 @@ class AutomationController extends Controller
         if ($run->state === AutomationRunState::Running && $run->thread !== null) {
             $started = back()->with('success', 'It started a run.');
 
-            return app(ThreadAccess::class)->canSee($user, $run->thread)
+            return $threadAccess->canSee($user, $run->thread)
                 ? $started->with('flashLink', ['label' => 'Open the thread', 'href' => route('threads.show', $run->thread)])
                 : $started;
         }

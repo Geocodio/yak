@@ -52,7 +52,7 @@ class ThreadPullRequest extends YakTool
 
             $lines[] = "{$row->repo}: {$row->pull_request_url} ({$row->pull_request_state}" . ($row->pull_request_is_draft ? ', draft' : '') . ')';
             $lines[] = '  CI: ' . ($row->ci_status ?? 'no result yet');
-            $failing = collect($row->ci_checks ?? [])->where('state', 'failure')->pluck('name')->map(fn ($name): string => ThreadText::oneLine((string) $name));
+            $failing = collect($row->ci_checks ?? [])->where('state', 'failing')->pluck('name')->map(fn ($name): string => ThreadText::oneLine((string) $name));
 
             if ($failing->isNotEmpty()) {
                 $lines[] = '  Failing checks: ' . $failing->implode(', ');

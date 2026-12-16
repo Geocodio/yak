@@ -105,7 +105,7 @@ it('refuses a stale revision and starts nothing', function () {
     expect($isError)->toBeTrue()->and($text)->toBe('The automation changed. Call list_automations for the current revision.');
 });
 
-it('refuses to run an automation of another person that is turned off or not shared', function () {
+it('refuses to run an automation of another person that is turned off', function () {
     $automation = Automation::factory()->create(['created_by_user_id' => $this->ben->id, 'is_draft' => false, 'is_active' => false]);
     $this->mock(AutomationRunner::class)->shouldNotReceive('start');
 

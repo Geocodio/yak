@@ -260,3 +260,15 @@ it('holds free text of an answer into a public thread, and not a fixed choice', 
     expect($error)->toBeFalse()->and($text)->toBe(PublicTextChecks::waitingSentence('acme/widgets'))
         ->and(PublicTextCheck::query()->where('to_thread_id', $this->target->id)->sole()->text)->toBe('Use the staging bucket.');
 });
+
+it('answers a limited caller alike for an existing and an unknown target', function () {
+    $limited = Thread::factory()->create();
+    Thread::query()->whereKey($limited->id)->update(['has_public_repo_limits' => true]);
+    $limited->refresh();
+
+    [$knownError, $known] = steer(SendMessage::class, ['to' => $this->target->public_id, 'text' => 'Hi'], $this->ana, $limited);
+    [$unknownError, $unknown] = steer(SendMessage::class, ['to' => 'no-such-thread', 'text' => 'Hi'], $this->ana, $limited);
+
+    expect($knownError)->toBeTrue()->and($unknownError)->toBeTrue()
+        ->and($known)->toBe('This thread may message only the threads of its own stack.')->and($unknown)->toBe($known);
+});

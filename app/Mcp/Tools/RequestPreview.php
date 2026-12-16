@@ -2,14 +2,18 @@
 
 namespace App\Mcp\Tools;
 
+use App\Jobs\Threads\WakeThreadPreviewJob;
 use App\Mcp\ThreadTarget;
 use App\Mcp\ToolAttribution;
 use App\Mcp\ToolCaller;
+use App\Models\Thread;
 use App\Services\Threads\Preview\ThreadPreviewRestore;
 use App\Services\Threads\Preview\ThreadPreviewStatus;
 use App\Services\Threads\Preview\ThreadPreviewWaker;
+use Illuminate\Bus\UniqueLock;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
+use Illuminate\Support\Facades\Cache;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -41,13 +45,21 @@ class RequestPreview extends YakTool
         if ($this->status->state($target) === 'destroyed') {
             $target = ThreadTarget::drive($caller, $target->public_id);
             $isStarted = $this->restore->begin($target);
-            ToolAttribution::record($caller, $target, 'preview.requested');
+
+            if ($isStarted) {
+                ToolAttribution::record($caller, $target, 'preview.requested');
+            }
 
             return Response::text($isStarted ? 'The sandbox is gone. Yak is restoring it in the background. Ask again to see progress.' : 'Yak is already restoring this sandbox. Ask again to see progress.');
         }
 
+        $wasWakePending = $this->isWakePending($target);
         $outcome = $this->waker->requestWake($target);
-        ToolAttribution::record($caller, $target, 'preview.requested');
+
+        // Only the call that queues the wake is an action; asking again to see progress adds nothing.
+        if (! $wasWakePending && in_array($outcome->state, ['waking', 'waiting_for_slot'], true)) {
+            ToolAttribution::record($caller, $target, 'preview.requested');
+        }
 
         return Response::text(match ($outcome->state) {
             'ready' => 'The preview is ready' . (($url = $this->status->for($target)['url']) !== null ? ": {$url}" : '.'),
@@ -58,5 +70,21 @@ class RequestPreview extends YakTool
             'local_machine' => 'This thread runs on a local machine, so it has no preview.',
             default => 'The preview is not available.',
         });
+    }
+
+    /**
+     * Whether the unique wake job of the thread is queued or running, read from the lock the queue keeps for it.
+     */
+    private function isWakePending(Thread $target): bool
+    {
+        $lock = Cache::lock(UniqueLock::getKey(new WakeThreadPreviewJob($target->id)));
+
+        if (! $lock->get()) {
+            return true;
+        }
+
+        $lock->release();
+
+        return false;
     }
 }

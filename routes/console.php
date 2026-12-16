@@ -36,7 +36,7 @@ Schedule::command('yak:record-capacity')->everyFiveMinutes()->withoutOverlapping
 Schedule::command('yak:reap-orphaned-tasks')->everyFiveMinutes()->withoutOverlapping(30);
 Schedule::command('yak:reap-lost-pending')->everyFiveMinutes()->withoutOverlapping(30);
 // Sub-minute: the scheduler loop runs schedule:run every minute and Laravel repeats the task inside it.
-Schedule::job(new AnswerThreadWaitsJob)->everyFiveSeconds()->withoutOverlapping(1);
+Schedule::job(new AnswerThreadWaitsJob, 'yak-interactive')->everyFiveSeconds()->withoutOverlapping(1);
 Schedule::command('yak:timeout-ci')->everyFifteenMinutes();
 // Inside the 45-minute life of a sandbox's credentials marker, so a shell on an idle sandbox never waits on GitHub.
 Schedule::call(fn () => RenewRunningSandboxTokensJob::dispatchForRunningSandboxes())->everyThirtyMinutes()->name('sandboxes:renew-github-tokens')->withoutOverlapping(25);

@@ -27,7 +27,7 @@ class ActionVia
         $caller = is_int($via['threadId'] ?? null) ? Thread::withoutGlobalScopes()->find($via['threadId']) : null;
 
         $data['via'] = $caller !== null && app(ThreadAccess::class)->canSee($viewer, $caller)
-            ? ['source' => 'thread', 'threadId' => $caller->public_id, 'title' => $caller->title]
+            ? ['source' => 'thread', 'threadId' => $caller->public_id, 'title' => $caller->title !== '' ? $caller->title : $caller->name]
             : ['source' => 'thread'];
 
         return $data;

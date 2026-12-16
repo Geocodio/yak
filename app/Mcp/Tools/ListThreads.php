@@ -24,6 +24,11 @@ class ListThreads extends YakTool
         return [];
     }
 
+    public function shouldRegister(Request $request): bool
+    {
+        return app()->bound(ToolCaller::class) && app(ToolCaller::class)->thread !== null;
+    }
+
     protected function run(Request $request, ToolCaller $caller): Response
     {
         $thread = $caller->requireThread($this->name());

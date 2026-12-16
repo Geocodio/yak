@@ -43,14 +43,14 @@ it('reports the status of a thread', function () {
 });
 
 it('reports the pull request from stored data without calling GitHub', function () {
-    ThreadRepository::factory()->create(['thread_id' => $this->target->id, 'repo' => 'acme/widgets', 'pull_request_url' => 'https://github.com/acme/widgets/pull/7', 'pull_request_state' => 'open', 'ci_status' => 'failure', 'ci_checks' => [['name' => 'unit-tests', 'state' => 'failure'], ['name' => 'lint', 'state' => 'success']]]);
+    ThreadRepository::factory()->create(['thread_id' => $this->target->id, 'repo' => 'acme/widgets', 'pull_request_url' => 'https://github.com/acme/widgets/pull/7', 'pull_request_state' => 'open', 'ci_status' => 'failing', 'ci_checks' => [['name' => 'unit-tests', 'state' => 'failing'], ['name' => 'lint', 'state' => 'passing']]]);
     $review = PrReview::factory()->create(['pr_url' => 'https://github.com/acme/widgets/pull/7', 'verdict' => 'Needs changes']);
     PrReviewComment::factory()->create(['pr_review_id' => $review->id, 'body' => 'Check the null case.', 'file_path' => 'src/login.php', 'line_number' => 12, 'resolution_status' => 'still_outstanding']);
     PrReviewComment::factory()->create(['pr_review_id' => $review->id, 'body' => 'Rename this.', 'resolution_status' => 'fixed']);
 
     $answer = readTool($this->current, 'thread_pull_request', $this->target->public_id);
 
-    expect($answer)->toContain('https://github.com/acme/widgets/pull/7 (open)')->toContain('CI: failure')->toContain('Failing checks: unit-tests')
+    expect($answer)->toContain('https://github.com/acme/widgets/pull/7 (open)')->toContain('CI: failing')->toContain('Failing checks: unit-tests')
         ->toContain('Review: Needs changes')->toContain('src/login.php:12 Check the null case.')->not->toContain('Rename this.')
         ->toContain('Preview:')->toContain('Walkthrough: none');
 });

@@ -10,7 +10,9 @@ use App\Mcp\Tools\WaitForThread;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\YakToolAnswers;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -161,4 +163,24 @@ it('closes the wait of a thread that is gone or of an old generation once it exp
 
     expect(DB::table('thread_tool_calls')->where('thread_id', $this->waiter->id)->whereNull('answered_at')->exists())->toBeFalse()
         ->and(waitAnswers($this->waiter))->toBe([]);
+});
+
+it('answers the later waits when answering an earlier one throws', function () {
+    waitCall($this->waiter, $this->target, 'call-1');
+    waitCall($this->waiter, $this->target, 'call-2');
+    DB::table('thread_tool_calls')->where('thread_id', $this->waiter->id)->update(['pending_at' => now(), 'wait_until' => now()->subSecond()]);
+
+    $answered = [];
+    $answers = Mockery::mock(YakToolAnswers::class);
+    $answers->shouldReceive('answer')->twice()->andReturnUsing(function (Thread $thread, string $callId) use (&$answered): void {
+        $answered[] = $callId;
+
+        if ($callId === 'call-1') {
+            throw new RuntimeException('The broker refused the channel.');
+        }
+    });
+
+    (new AnswerThreadWaitsJob)->handle($answers, app(ActiveRequester::class));
+
+    expect($answered)->toBe(['call-1', 'call-2']);
 });

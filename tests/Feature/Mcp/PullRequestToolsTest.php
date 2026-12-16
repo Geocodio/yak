@@ -149,6 +149,17 @@ it('queues one wake job when a preview is asked twice', function () {
     Queue::assertPushed(WakeThreadPreviewJob::class, 1);
 });
 
+it('records the preview request only for the call that starts the wake', function () {
+    $this->target->forceFill(['sandbox_state' => 'stopped'])->save();
+    $count = fn (): int => ThreadEvent::query()->where('thread_id', $this->target->id)->where('type', 'action')->count();
+
+    prTool(RequestPreview::class, ['thread' => $this->target->public_id], $this->ana, $this->caller);
+    expect($count())->toBe(1);
+
+    prTool(RequestPreview::class, ['thread' => $this->target->public_id], $this->ana, $this->caller);
+    expect($count())->toBe(1);
+});
+
 it('queues one job when a CI fix is asked twice', function () {
     ThreadRepository::factory()->for($this->target)->changes()->withPullRequest(188)->create(['repo' => 'acme/web', 'ci_status' => 'failing']);
 
