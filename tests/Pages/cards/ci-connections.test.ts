@@ -94,4 +94,23 @@ test.describe('the connection cards', () => {
         await expect(page.getByTestId('card-connection-sign_in')).toContainText('You need to sign in to Billing');
         await expect(page.getByTestId('connection-sign-in')).toHaveText('Sign in to Billing');
     });
+
+    test('asks the person for their GitHub account with the reason and a connect button, and others see the reason alone', async ({ yak, page }) => {
+        await yak.open('thread/cards/connections');
+        const card = page.getByTestId('card-github-link');
+
+        await expect(card).toContainText('Connect GitHub');
+        await expect(card).toContainText('Yak needs your GitHub account to re-run the failed lint job on #412.');
+        await expect(page.getByTestId('github-link-connect')).toHaveText('Connect GitHub');
+    });
+
+    test('shows another viewer whose account Yak needs and no button', async ({ yak, page }) => {
+        await yak.open('thread/cards/connections', ({ connectionRequests }) => {
+            connectionRequests[2].isForViewer = false;
+            connectionRequests[2].signInUrl = null;
+        });
+
+        await expect(page.getByTestId('card-github-link')).toContainText("Yak needs Jane Cooper's GitHub account to re-run the failed lint job on #412.");
+        await expect(page.getByTestId('github-link-connect')).toHaveCount(0);
+    });
 });

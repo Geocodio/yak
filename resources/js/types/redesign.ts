@@ -121,8 +121,10 @@ export type ClosedInfo = { reason: string; closedAt: string; canReopen: boolean;
 
 export type ConnectionRequest = {
     id: number;
-    kind: 'sign_in' | 'sensitive';
+    kind: 'sign_in' | 'sensitive' | 'github_link';
     connection: string;
+    /** What Yak wants to do on GitHub, for a `github_link` card. */
+    reason: string | null;
     personName: string | null;
     isForViewer: boolean;
     canAllow: boolean;

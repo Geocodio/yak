@@ -1,4 +1,5 @@
 import { Button } from '@geocodio/console-ui';
+import { IconBrandGithub } from '@tabler/icons-react';
 import { Lock, PlugZap } from 'lucide-react';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { leavePage } from '@/threads/dock/panelFrame';
@@ -21,11 +22,34 @@ export function ConnectionRequestCards({ threadId, requests }: { threadId: strin
             {requests.map((request) => {
                 const isSensitive = request.kind === 'sensitive';
                 const Icon = isSensitive ? Lock : PlugZap;
-                const titleId = `connection-request-${request.id}`;
+                const titleId = `connection-request-${request.kind}-${request.id}`;
                 const person = request.personName ?? 'Someone';
 
+                if (request.kind === 'github_link') {
+                    return (
+                        <section key={`github-link-${request.id}`} className="rounded-card border border-accent/40 bg-panel" aria-labelledby={titleId} data-testid="card-github-link">
+                            <div className="rounded-[inherit] bg-accent-soft/40 px-3.5 py-3">
+                                <h2 id={titleId} className="flex items-start gap-2 text-[14px] leading-snug font-semibold">
+                                    <IconBrandGithub className="mt-0.5 size-3.5 shrink-0 text-accent-text" aria-hidden />
+                                    <span className="min-w-0 break-words">Connect GitHub</span>
+                                </h2>
+                                <p className="mt-1 text-[13px] leading-normal break-words">
+                                    {request.isForViewer ? `Yak needs your GitHub account to ${request.reason}.` : `Yak needs ${person}'s GitHub account to ${request.reason}.`}
+                                </p>
+                                {request.isForViewer && request.signInUrl !== null && (
+                                    <div className="mt-3">
+                                        <Button variant="primary" className="max-sm:h-11 max-sm:w-full" onClick={() => leavePage(request.signInUrl as string)} data-testid="github-link-connect">
+                                            Connect GitHub
+                                        </Button>
+                                    </div>
+                                )}
+                            </div>
+                        </section>
+                    );
+                }
+
                 return (
-                    <section key={request.id} className="rounded-card border border-accent/40 bg-panel" aria-labelledby={titleId} data-testid={`card-connection-${request.kind}`}>
+                    <section key={`${request.kind}-${request.id}`} className="rounded-card border border-accent/40 bg-panel" aria-labelledby={titleId} data-testid={`card-connection-${request.kind}`}>
                         <div className="rounded-[inherit] bg-accent-soft/40 px-3.5 py-3">
                             <h2 id={titleId} className="flex items-start gap-2 text-[14px] leading-snug font-semibold">
                                 <Icon className="mt-0.5 size-3.5 shrink-0 text-accent-text" aria-hidden />

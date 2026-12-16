@@ -44,7 +44,7 @@ func SSHArgs(keyPath, knownHostsPath, address string) []string {
 		"-o", "ServerAliveInterval=15",
 		"-o", "ConnectTimeout=30",
 		"-o", "LogLevel=ERROR",
-		"yak@" + address,
+		"dev@" + address,
 	}
 }
 

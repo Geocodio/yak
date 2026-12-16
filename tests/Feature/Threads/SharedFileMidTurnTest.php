@@ -50,7 +50,7 @@ function sharedWriteLine(string $name, string $type = 'create'): array
 
 function pullOnce(FakeSandboxManager $sandboxes, string $content): void
 {
-    $sandboxes->queueExecResult(Process::result((string) strlen($content)));
+    $sandboxes->queueExecResult(Process::result(strlen($content) . "\n/tmp/yak-pull.test"));
     $sandboxes->queueExecResult(Process::result(base64_encode($content)));
 }
 
@@ -65,7 +65,7 @@ function queueSharedArchive(FakeSandboxManager $sandboxes, string $name, string 
 
     $sandboxes->queueExecResult(Process::result('', '', 0));
     $sandboxes->queueExecResult(Process::result());
-    $sandboxes->queueExecResult(Process::result((string) strlen($archive)));
+    $sandboxes->queueExecResult(Process::result(strlen($archive) . "\n/tmp/yak-pull.test"));
     $sandboxes->queueExecResult(Process::result(base64_encode($archive)));
 }
 

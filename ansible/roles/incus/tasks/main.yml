@@ -548,6 +548,16 @@
       mkdir -p /workspace /results /home/yak/.claude
       chown yak:yak /workspace /results /home/yak/.claude
 
+      # Shells of people (the web terminal and `yak ssh`) run as `dev`: no sudo, no docker group, and no way into the
+      # sign-ins of the agent under /home/yak/.config/yak. ACLs let dev and yak edit the files of each other in the workspace,
+      # and dev only passes through /home/yak. Yak repeats this on every sandbox it opens a shell in.
+      apt-get install -y acl
+      useradd -m -u 1002 -s /bin/bash dev
+      chmod o-w /home/yak
+      setfacl -m u:dev:--x /home/yak
+      setfacl -R -m u:dev:rwX,u:yak:rwX /workspace
+      setfacl -R -d -m u:dev:rwX,u:yak:rwX /workspace
+
       # Enable and start Docker
       systemctl enable docker
       systemctl enable --now docker.socket

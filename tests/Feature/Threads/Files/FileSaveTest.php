@@ -14,6 +14,8 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\Files\FileSaver;
 use App\Services\Threads\Files\InvalidFilePath;
+use App\Services\Threads\Files\LockedFilePath;
+use App\Services\Threads\Files\SandboxPath;
 use App\Services\Threads\SteeringDelivery;
 use Illuminate\Support\Facades\Process;
 
@@ -205,4 +207,51 @@ it('writes the content byte for byte, keeping a trailing newline and leading spa
         ->assertOk()->assertJsonPath('file.sha256', hash('sha256', $content));
 
     expect($this->sandboxes->calls[1]['arguments']['stdin'])->toBe(base64_encode($content));
+});
+
+it('never writes a shell startup file or anything under ~/.config from the editor', function (string $path) {
+    expect(fn () => app(FileSaver::class)->save($this->thread, $this->user, FileScope::Sandbox, $path, 'x', '', false))
+        ->toThrow(LockedFilePath::class)
+        ->and($this->sandboxes->calls)->toBe([]);
+})->with(['/home/yak/.bashrc', '/home/yak/.profile', '/home/yak/.bash_profile', '/home/yak/.bash_login', '/home/yak/.zshrc', '/home/yak/.bash_aliases', '/home/yak/.bash_logout', '/home/yak/.zshenv', '/home/yak/.zprofile', '/home/yak/.zlogin', '/home/yak/.config/anything', '/home/yak/.config/git/config']);
+
+it('refuses a save whose real path is a startup file, as the sandbox sees it', function () {
+    queueRead($this, 'old');
+    $this->sandboxes->queueExecResult(Process::result('', '', 5));
+
+    app(FileSaver::class)->save($this->thread, $this->user, FileScope::Sandbox, '/home/yak/link', 'x', hash('sha256', 'old'), false);
+})->throws(LockedFilePath::class);
+
+it('enters the real folder once and checks the target again from there before it writes', function () {
+    queueRead($this, 'old');
+    $this->sandboxes->queueExecResult(Process::result());
+    queueRead($this, 'new');
+
+    app(FileSaver::class)->save($this->thread, $this->user, FileScope::Repository, 'src/a.ts', 'new', hash('sha256', 'old'), false);
+
+    $script = savedExecCommands($this)[1];
+    expect($script)->toContain('cd -P -- "$dir"')
+        ->toContain('here="$(pwd -P)/$name"')
+        ->toContain('tmp=$(mktemp -- ./.yak-save.XXXXXX)')
+        ->toContain('mv -- "$tmp" "$name"')
+        ->and(substr_count($script, 'case "$here" in'))->toBe(2);
+});
+
+it('reads a file through the descriptor it opened and checks that file', function () {
+    queueRead($this, 'old');
+
+    app(FileSaver::class)->save($this->thread, $this->user, FileScope::Repository, 'src/a.ts', 'old', hash('sha256', 'old'), false);
+
+    $script = savedExecCommands($this)[0];
+    expect($script)->toContain('exec 3< ')
+        ->toContain('real=$(readlink /proc/$$/fd/3)')
+        ->toContain('head -c')
+        ->toContain('<&3')
+        ->and($script)->toContain("'/home/yak/.config/yak'");
+});
+
+it('keeps ~/.ssh out of the editor', function () {
+    expect(fn () => app(FileSaver::class)->save($this->thread, $this->user, FileScope::Sandbox, '/home/yak/.ssh/authorized_keys2', 'x', '', false))->toThrow(LockedFilePath::class)
+        ->and(SandboxPath::isWritable('/home/yak/.ssh/config'))->toBeFalse()
+        ->and(SandboxPath::protectedShellPattern())->toContain("'/home/yak/.ssh/'*");
 });

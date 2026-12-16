@@ -6,6 +6,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\PushRightNotTaken;
+use App\Exceptions\ShellNotReady;
 use App\Jobs\StartQueuedRequestsAfterWakeJob;
 use App\Jobs\WakeThreadSandboxJob;
 use App\Models\Thread;
@@ -49,7 +50,12 @@ class SshWake
             return new SshWakeResult('waiting', message: $thread->blocked_reason === ThreadBlockReason::WaitingForSandbox ? 'Waiting for a free sandbox.' : 'The sandbox is starting.');
         }
 
-        $this->authorizedKeys->sync($thread);
+        try {
+            $this->authorizedKeys->sync($thread);
+        } catch (ShellNotReady) {
+            return new SshWakeResult('waiting', message: ShellNotReady::SENTENCE . '.');
+        }
+
         $this->sandbox->markSessionOpen($thread);
         StartQueuedRequestsAfterWakeJob::dispatch($thread->id);
 

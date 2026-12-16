@@ -37,9 +37,11 @@ class PullRequestAuthor
      */
     public function open(?User $person, callable $create): array
     {
-        $token = $person === null ? null : app(GitHubUserTokens::class)->for($person);
+        $tokens = app(GitHubUserTokens::class);
+        $token = $person === null ? null : $tokens->for($person);
 
-        if ($person !== null && $token !== null) {
+        // A second try only follows a 401 for a token that a refresh replaced while the first call was in flight.
+        for ($attempt = 0; $person !== null && $token !== null && $attempt < 2; $attempt++) {
             try {
                 return ['pull' => $create($token), 'asPerson' => true];
             } catch (RequestException $exception) {
@@ -49,8 +51,16 @@ class PullRequestAuthor
                     throw $exception;
                 }
 
-                if ($status === 401) {
-                    app(GitHubUserTokens::class)->forgetIfStill($person, $token);
+                if ($status !== 401) {
+                    break;
+                }
+
+                $refused = $token;
+                $person->refresh();
+                $token = $person->github_access_token !== null && $person->github_access_token !== $refused ? $person->github_access_token : null;
+
+                if ($token === null) {
+                    $tokens->forgetIfStill($person, $refused);
                 }
             }
         }

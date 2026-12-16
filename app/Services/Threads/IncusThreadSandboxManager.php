@@ -10,10 +10,12 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\DeploymentContainerManager;
 use App\Services\IncusSandboxManager;
+use App\Services\Ssh\SandboxShellUser;
 use App\Services\Threads\Contracts\SandboxManager;
 use Closure;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 
@@ -99,6 +101,7 @@ class IncusThreadSandboxManager implements SandboxManager
                 }
                 $this->writeThreadEnv($thread);
                 $this->prepareEmptyWorkspace($thread);
+                $this->prepareShellUser($thread);
 
                 return;
             }
@@ -106,6 +109,18 @@ class IncusThreadSandboxManager implements SandboxManager
         } while (now()->lt($deadline));
 
         throw SandboxCommandFailed::for('start (not ready within ' . $timeout . 's)', $probe);
+    }
+
+    /** A shell setup that fails here is retried by the job; the shell and the person token refuse an unprepared sandbox. */
+    private function prepareShellUser(Thread $thread): void
+    {
+        Cache::forget(SandboxShellUser::readyCacheKey($thread));
+
+        try {
+            SandboxShellUser::ensureReady($this, $thread);
+        } catch (\Throwable $exception) {
+            Log::warning('Preparing the sandbox for shells failed', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
+        }
     }
 
     /**

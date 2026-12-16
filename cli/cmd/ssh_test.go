@@ -20,7 +20,7 @@ func sshRig(t *testing.T) (*harness, *fakeyak.Server) {
 var sshBody = map[string]any{
 	"jump_host":             map[string]any{"host": "ssh.yak.test", "port": 2222, "user": "yak-jump"},
 	"alias":                 "fix-cache-42",
-	"target":                map[string]any{"host": "127.18.4.17", "port": 22, "user": "yak"},
+	"target":                map[string]any{"host": "127.18.4.17", "port": 22, "user": "dev"},
 	"host_key_fingerprints": []string{},
 }
 
@@ -55,7 +55,7 @@ func TestSSHBuildsJumpCommandFromContractBody(t *testing.T) {
 	if code := Run(h.ctx, []string{"ssh", "42"}); code != 0 {
 		t.Fatalf("%d %s", code, h.errb)
 	}
-	want := "ssh -J yak-jump@ssh.yak.test:2222 -o HostKeyAlias=fix-cache-42 -o StrictHostKeyChecking=accept-new -o ConnectTimeout=60 -l yak 127.18.4.17"
+	want := "ssh -J yak-jump@ssh.yak.test:2222 -o HostKeyAlias=fix-cache-42 -o StrictHostKeyChecking=accept-new -o ConnectTimeout=60 -l dev 127.18.4.17"
 	if strings.Join(got, " ") != want {
 		t.Fatalf("got %v", got)
 	}
@@ -75,7 +75,7 @@ func TestSSHPrintsFingerprintsWhenPresent(t *testing.T) {
 	h, srv := sshRig(t)
 	srv.SetSSH("42", fakeyak.SSHBody{
 		"jump_host": map[string]any{"host": "j", "port": 2222, "user": "yak-jump"},
-		"alias":     "a", "target": map[string]any{"host": "127.0.0.2", "port": 22, "user": "yak"},
+		"alias":     "a", "target": map[string]any{"host": "127.0.0.2", "port": 22, "user": "dev"},
 		"host_key_fingerprints": []string{"SHA256:abc"},
 	})
 	if code := Run(h.ctx, []string{"ssh", "42"}); code != 0 || !strings.Contains(h.errb.String(), "SHA256:abc") {
@@ -89,7 +89,7 @@ func TestSSHConfigSnippet(t *testing.T) {
 	if code := Run(h.ctx, []string{"ssh", "--config", "42"}); code != 0 {
 		t.Fatal(code)
 	}
-	for _, want := range []string{"Host fix-cache-42", "ProxyJump yak-jump@ssh.yak.test:2222", "User yak", "HostName 127.18.4.17", "StrictHostKeyChecking accept-new", "ServerAliveInterval 15", "# Yak thread 42"} {
+	for _, want := range []string{"Host fix-cache-42", "ProxyJump yak-jump@ssh.yak.test:2222", "User dev", "HostName 127.18.4.17", "StrictHostKeyChecking accept-new", "ServerAliveInterval 15", "# Yak thread 42"} {
 		if !strings.Contains(h.out.String(), want) {
 			t.Fatalf("missing %q in %s", want, h.out)
 		}

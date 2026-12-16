@@ -5,12 +5,14 @@ namespace App\Services\Ssh;
 use App\DataTransferObjects\TerminalSessionResult;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
+use App\Jobs\PrepareShellUserJob;
 use App\Jobs\WakeThreadSandboxJob;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadRecovery;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * The one rule for opening a shell in a thread's sandbox, shared by the web and the app.
@@ -68,6 +70,13 @@ class TerminalSessions
                 || in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true);
 
             return TerminalSessionResult::waiting($isWaitingForSlot ? $this->capacity->needsEviction($thread)?->value : null, restoring: $needsRestore);
+        }
+
+        // A sandbox that was running before shells moved to `dev` is prepared by a job, and the page's 202 loop asks again.
+        if (! Cache::get(SandboxShellUser::readyCacheKey($thread), false)) {
+            PrepareShellUserJob::dispatch($thread->id);
+
+            return TerminalSessionResult::waiting(null);
         }
 
         // The terminal's first heartbeat comes after the socket connects; a cold start that settles before it must not pause the sandbox.

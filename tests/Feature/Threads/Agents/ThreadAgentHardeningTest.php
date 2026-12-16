@@ -12,6 +12,8 @@ use App\Events\TurnFailed;
 use App\Events\TurnStarted;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
+use App\Jobs\PrepareShellUserJob;
+use App\Jobs\RetirePersonGhTokensJob;
 use App\Listeners\DispatchAfterTurnWork;
 use App\Models\TaskRun;
 use App\Models\Teleport;
@@ -135,7 +137,7 @@ it('announces a held back reply once when the last agent ends with no reply to c
 
     app(DispatchAfterTurnWork::class)->handle(new TurnCompleted($run));
     expect($run->refresh()->quiet_unannounced_at)->not->toBeNull();
-    Queue::assertNothingPushed();
+    expect(array_keys(Queue::pushedJobs()))->each->toBeIn([RetirePersonGhTokensJob::class, PrepareShellUserJob::class]);
 
     // One agent ending is not enough; the last one is.
     $first = ThreadAgent::query()->first();

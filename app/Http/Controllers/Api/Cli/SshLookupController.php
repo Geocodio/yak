@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Responses\CliError;
 use App\Jobs\RefreshGitHubKeysJob;
 use App\Models\GithubKeySync;
+use App\Services\Ssh\SandboxShellUser;
 use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Ssh\SshAccess;
 use App\Services\Ssh\SshKeyDirectory;
@@ -64,7 +65,7 @@ class SshLookupController extends Controller
                 'user' => (string) config('yak.ssh.jump_user'),
             ],
             'alias' => $thread->name,
-            'target' => ['host' => SandboxSshAddress::for($thread), 'port' => 22, 'user' => 'yak'],
+            'target' => ['host' => SandboxSshAddress::for($thread), 'port' => 22, 'user' => SandboxShellUser::NAME],
             'host_key_fingerprints' => array_values((array) config('yak.ssh.jump_host_key_fingerprints')),
         ]);
     }

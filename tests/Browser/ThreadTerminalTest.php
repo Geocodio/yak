@@ -7,6 +7,7 @@ use App\Models\User;
 beforeEach(function (): void {
     $this->actingAs(User::factory()->create());
     config()->set('yak.ssh.internal_token', 'secret-token');
+    shellsReadyForNewThreads();
 });
 
 /**

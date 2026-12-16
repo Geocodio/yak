@@ -13,6 +13,8 @@ use App\Jobs\AfterTurn\FinishResearchTurnJob;
 use App\Jobs\AfterTurn\FinishRetryTurnJob;
 use App\Jobs\AfterTurn\FinishRunYakTurnJob;
 use App\Jobs\AfterTurn\FinishThreadTurnJob;
+use App\Jobs\PrepareShellUserJob;
+use App\Jobs\RetirePersonGhTokensJob;
 use App\Models\TaskRun;
 use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Stacks\StackProgress;
@@ -44,6 +46,13 @@ class DispatchAfterTurnWork
     {
         $run = $event->run;
         $finisher = self::FINISHERS[$run->kind->value] ?? null;
+
+        // However the turn ended, a GitHub token it carried for a person ends now; the job also covers a finisher that leaves early.
+        if ($run->thread_id !== null) {
+            rescue(fn () => RetirePersonGhTokensJob::dispatch($run->thread_id));
+            // Files the agent made with an explicit mode become writable for people's shells again.
+            rescue(fn () => PrepareShellUserJob::dispatch($run->thread_id));
+        }
 
         // Claude's reply to one finished agent while others still run is not announced; the last reply is.
         if (ThreadAgents::isQuietTurn($run)) {

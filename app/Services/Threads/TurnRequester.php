@@ -33,7 +33,7 @@ class TurnRequester
         $user = $prompt->author_user_id === null ? null : User::query()->find($prompt->author_user_id);
 
         if ($user !== null) {
-            return TurnSpeaker::person($user);
+            return TurnSpeaker::person($user, $prompt->source);
         }
 
         return filled($prompt->source) || filled($prompt->author_name)
