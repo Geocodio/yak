@@ -6,6 +6,7 @@ use App\Jobs\Threads\WakeThreadPreviewJob;
 use App\Mcp\ThreadTarget;
 use App\Mcp\ToolAttribution;
 use App\Mcp\ToolCaller;
+use App\Mcp\ToolRefused;
 use App\Models\Thread;
 use App\Services\Threads\Preview\ThreadPreviewRestore;
 use App\Services\Threads\Preview\ThreadPreviewStatus;
@@ -64,12 +65,26 @@ class RequestPreview extends YakTool
         return Response::text(match ($outcome->state) {
             'ready' => 'The preview is ready' . (($url = $this->status->for($target)['url']) !== null ? ": {$url}" : '.'),
             'waking', 'waiting_for_slot' => 'Yak is waking the sandbox and starting the dev server. Ask again to see progress.',
-            'failing' => 'The dev server did not start' . ($outcome->error !== null ? ": {$outcome->error}" : '.'),
+            'failing' => 'The dev server did not start' . ($outcome->error !== null && $this->mayReadOutput($caller, $target) ? ": {$outcome->error}" : '.'),
             'no_manifest' => 'This repository has no preview setup yet.',
             'closed' => 'This thread is closed.',
             'local_machine' => 'This thread runs on a local machine, so it has no preview.',
             default => 'The preview is not available.',
         });
+    }
+
+    /**
+     * The dev server's output is text of the target: it goes into the caller only when the caller may read the target.
+     */
+    private function mayReadOutput(ToolCaller $caller, Thread $target): bool
+    {
+        try {
+            ThreadTarget::read($caller, $target->public_id);
+        } catch (ToolRefused) {
+            return false;
+        }
+
+        return true;
     }
 
     /**

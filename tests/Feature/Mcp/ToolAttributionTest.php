@@ -87,3 +87,11 @@ it('falls back to the display name of an untitled calling thread', function () {
 
     expect(viaSeenBy($this->ana, $this->target)['title'])->toBe($untitled->name)->not->toBe('');
 });
+
+it('records a tool action also while only one person has acted in the target', function () {
+    $target = Thread::factory()->create();
+
+    ToolAttribution::record(new ToolCaller($this->ana, $this->caller, ToolSource::Thread), $target, 'review.requested');
+
+    expect(attributionActions($target)->sole()->payload['via'])->toBe(['source' => 'thread', 'threadId' => $this->caller->id]);
+});

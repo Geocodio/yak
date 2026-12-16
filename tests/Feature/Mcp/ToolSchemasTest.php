@@ -31,10 +31,11 @@ function normalizedSchema(array $schema): array
     return $schema;
 }
 
-it('lists the twenty original Yak tools of a thread', function () {
+it('pins every tool of the catalog and no tool that is gone', function () {
     $fixture = json_decode((string) file_get_contents(base_path('tests/Fixtures/mcp/tool-schemas.json')), true);
+    $names = array_map(fn (string $class): string => app($class)->name(), YakToolCatalog::all());
 
-    expect(array_map(fn (string $class): string => app($class)->name(), YakToolCatalog::all()))->toContain(...array_keys($fixture))->and($fixture)->toHaveCount(20);
+    expect(array_keys($fixture))->toEqualCanonicalizing($names);
 });
 
 it('keeps the name, description, schema and early loading of each tool', function () {
@@ -43,9 +44,7 @@ it('keeps the name, description, schema and early loading of each tool', functio
     foreach (YakToolCatalog::all() as $class) {
         $tool = app($class);
 
-        if (! array_key_exists($tool->name(), $fixture)) {
-            continue;
-        }
+        expect($fixture)->toHaveKey($tool->name());
 
         $definition = json_decode(json_encode($tool->toArray()), true);
 

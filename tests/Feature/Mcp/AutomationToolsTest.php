@@ -153,3 +153,18 @@ it('gives the dashboard link to the thread of a run only to a person who may ope
     $this->actingAs($this->ana)->post(route('automations.run-now', $automation), ['revision' => $automation->fresh()->revision()])
         ->assertSessionHas('success')->assertSessionMissing('flashLink');
 });
+
+it('hides the headline and thread of a run from a calling thread that may not read that thread', function () {
+    $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ben->id]);
+    $mine = Thread::factory()->private($this->ana)->create();
+    AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Result, 'headline' => 'Private finding', 'thread_id' => $mine->id]);
+    $caller = Thread::factory()->create();
+
+    [, $fromDevice] = automationTool(AutomationRuns::class, ['automation' => $automation->public_id], $this->ana);
+    [, $fromThread] = automationTool(AutomationRuns::class, ['automation' => $automation->public_id], $this->ana, $caller);
+    [, $listed] = automationTool(ListAutomations::class, [], $this->ana, $caller);
+
+    expect($fromDevice)->toContain('Private finding', $mine->public_id)
+        ->and($fromThread)->not->toContain('Private finding', $mine->public_id)
+        ->and($listed)->not->toContain('Private finding', $mine->public_id);
+});

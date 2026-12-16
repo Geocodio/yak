@@ -28,7 +28,7 @@ class McpToolRouter implements YakToolRouter
             return $this->inner->handle($thread, $call);
         }
 
-        app()->instance(ToolCaller::class, new ToolCaller(app(ActiveRequester::class)->for($thread), $thread, ToolSource::Thread, $call->callId));
+        app()->instance(ToolCaller::class, new ToolCaller(app(ActiveRequester::class)->forTool($thread), $thread, ToolSource::Thread, $call->callId));
 
         try {
             $response = app()->call([$tool, 'handle'], ['request' => new Request($call->input)]);

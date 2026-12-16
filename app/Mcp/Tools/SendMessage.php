@@ -69,6 +69,10 @@ class SendMessage extends YakTool
             throw $notInStack ?? $refusal;
         }
 
+        if ($caller->thread?->is($target)) {
+            throw new ToolRefused('A thread cannot message itself.');
+        }
+
         $model = $request->get('model');
         $effort = $request->get('effort');
         Validator::make(['message' => $text, 'model' => $model, 'effort' => $effort], [

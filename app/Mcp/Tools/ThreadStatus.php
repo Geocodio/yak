@@ -84,6 +84,12 @@ class ThreadStatus extends YakTool
     {
         $lines = [];
 
+        // The round answer_question accepts: its ids are the ones to answer with.
+        foreach ($thread->headTask()?->pendingClarificationQuestions() ?? [] as $question) {
+            $lines[] = "Waiting on a question (id {$question->id}" . ($question->multiSelect ? ', several choices allowed' : '') . '): ' . ThreadText::oneLine($question->question);
+            $lines[] = 'Choices: ' . implode(' | ', array_map(fn (array $option): string => ThreadText::oneLine($option['label']), $question->options)) . ' | or your own text';
+        }
+
         foreach ($thread->open_questions ?? [] as $round) {
             foreach ($round['questions'] as $question) {
                 $lines[] = 'Waiting on a question: ' . ThreadText::oneLine($question['text']);

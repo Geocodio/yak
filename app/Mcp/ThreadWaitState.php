@@ -22,6 +22,17 @@ class ThreadWaitState
     }
 
     /**
+     * Whether there is nothing to wait for: the thread is closed, asks a question, or its latest turn has ended.
+     */
+    public static function isSettled(Thread $thread): bool
+    {
+        $fresh = Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->first() ?? $thread;
+        $run = TaskRun::query()->where('thread_id', $fresh->id)->latest('id')->first();
+
+        return ! $fresh->isOpen() || self::questionTexts($fresh) !== [] || ($run !== null && ! in_array($run->turn_state, ThreadTurns::ACTIVE_STATES, true));
+    }
+
+    /**
      * One or two lines on what happened, with no more than read_thread shows.
      */
     public static function describe(Thread $thread): string
@@ -56,7 +67,7 @@ class ThreadWaitState
      */
     private static function questionTexts(Thread $thread): array
     {
-        $texts = [];
+        $texts = array_map(fn ($question): string => $question->question, $thread->headTask()?->pendingClarificationQuestions() ?? []);
 
         foreach ($thread->open_questions ?? [] as $round) {
             foreach ($round['questions'] as $question) {

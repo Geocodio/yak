@@ -3,6 +3,7 @@
 namespace App\Mcp\Tools;
 
 use App\Enums\ToolSource;
+use App\Jobs\AnswerThreadWaitsJob;
 use App\Mcp\ThreadTarget;
 use App\Mcp\ThreadText;
 use App\Mcp\ThreadWaitState;
@@ -19,12 +20,12 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('wait_for_thread')]
-#[Description('Wait until another thread finishes a turn, asks a question, fails or closes, then say what happened. Read only. A call waits at most about 90 seconds from a thread and 25 seconds from a local session; when it says "Still running", call it again to keep waiting. Use the id that find_threads or list_threads returned.')]
+#[Description('Wait until another thread finishes a turn, asks a question, fails or closes, then say what happened. Read only. A call waits at most about 90 seconds from a thread and 10 seconds from a local session; when it says "Still running", call it again to keep waiting. Use the id that find_threads or list_threads returned.')]
 class WaitForThread extends YakTool
 {
     public const int THREAD_WAIT_SECONDS = 90;
 
-    private const int DEVICE_WAIT_SECONDS = 25;
+    private const int DEVICE_WAIT_SECONDS = 10;
 
     public const string STILL_RUNNING = 'Still running. Call wait_for_thread again to keep waiting.';
 
@@ -54,6 +55,10 @@ class WaitForThread extends YakTool
             throw new ToolRefused('Those two threads would wait on each other. Carry on with your own work, or ask the other thread to stop waiting.');
         }
 
+        if (ThreadWaitState::isSettled($target)) {
+            return Response::text(ThreadText::answer(ThreadWaitState::describe($target), $target, $caller->thread));
+        }
+
         $snapshot = ThreadWaitState::of($target);
 
         if ($caller->source === ToolSource::Thread && $caller->callId !== null) {
@@ -63,10 +68,12 @@ class WaitForThread extends YakTool
                 'wait_until' => now()->addSeconds(self::THREAD_WAIT_SECONDS),
             ]);
 
+            AnswerThreadWaitsJob::start();
+
             throw new ToolPending;
         }
 
-        // ponytail: holds a PHP worker up to 25 s per wait; move to a queued answer if many people wait at once.
+        // ponytail: holds a PHP worker up to 10 s per wait; move to a queued answer if many people wait at once.
         $deadline = now()->addSeconds(self::DEVICE_WAIT_SECONDS);
 
         while (ThreadWaitState::of($target) === $snapshot) {

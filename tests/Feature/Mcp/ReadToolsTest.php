@@ -2,6 +2,9 @@
 
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\ThreadVisibility;
+use App\Enums\ToolSource;
+use App\Mcp\ToolCaller;
+use App\Mcp\Tools\AnswerQuestion;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\Thread;
@@ -11,8 +14,10 @@ use App\Models\ThreadPlan;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Http;
+use Laravel\Mcp\Request;
 
 require_once __DIR__ . '/../../Support/ConnectionHelpers.php';
 
@@ -101,4 +106,15 @@ it('shows a plan part without its state when the caller may not read the child t
     $answer = readTool($this->current, 'thread_status', $this->target->public_id);
 
     expect($answer)->toContain('Plan part api (acme/widgets)')->not->toContain('Plan part api (acme/widgets):');
+});
+
+it('shows the question ids that answer_question accepts', function () {
+    $task = YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
+
+    $answer = readTool($this->current, 'thread_status', $this->target->public_id);
+
+    expect($answer)->toContain('id scope', 'Which scope?', 'Small | Large');
+
+    $response = app(AnswerQuestion::class)->handle(new Request(['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => ['Small']]]]), new ToolCaller($this->priya, null, ToolSource::Device));
+    expect($response->isError())->toBeFalse()->and($task->refresh()->clarification_rounds[0]['answers'])->toHaveKey('scope');
 });

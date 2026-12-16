@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -249,5 +250,28 @@ func TestSignInMidSessionIsPickedUp(t *testing.T) {
 	pipeOut.Close()
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMessageHeadersMirrorTheBody(t *testing.T) {
+	srv, client := rig(t)
+	relay(t, client,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_threads","_meta":{"io.modelcontextprotocol/protocolVersion":"2026-06-30"}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"find thréads"}}`,
+		listLine,
+	)
+	requests := srv.Requests()
+	if len(requests) != 3 {
+		t.Fatalf("%d requests", len(requests))
+	}
+	first, second, third := requests[0].Header, requests[1].Header, requests[2].Header
+	if first.Get("Mcp-Method") != "tools/call" || first.Get("Mcp-Name") != "list_threads" || first.Get("Mcp-Protocol-Version") != "2026-06-30" {
+		t.Fatalf("%v", first)
+	}
+	if second.Get("Mcp-Name") != "=?base64?"+base64.StdEncoding.EncodeToString([]byte("find thréads"))+"?=" || second.Get("Mcp-Protocol-Version") != "" {
+		t.Fatalf("%v", second)
+	}
+	if third.Get("Mcp-Method") != "tools/list" || third.Get("Mcp-Name") != "" {
+		t.Fatalf("%v", third)
 	}
 }

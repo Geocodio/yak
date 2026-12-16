@@ -223,13 +223,16 @@ export function checkWords(check: Pick<PublicTextCheck, 'kind' | 'repo'>): { tit
     if (check.kind === 'rerun') {
         return { title: `Check the new try for ${check.repo}`, intro, send: 'Send and run again', consequence: 'Leaving it out drops this text. The sub-thread stays as it is.' };
     }
+    if (check.kind === 'answer') {
+        return { title: `Check the answer for ${check.repo}`, intro, send: 'Send answer', consequence: 'Leaving it out drops this answer. The questions stay open.' };
+    }
 
     return { title: `Check the message for ${check.repo}`, intro, send: 'Send', consequence: 'Leaving it out only drops this message.' };
 }
 
 /** The name of one check among those of its row, so that two checks never share a label. */
 export function checkLabel(check: Pick<PublicTextCheck, 'kind' | 'repo'>, index: number, count: number): string {
-    const noun = { brief: 'Brief', message: 'Message', rerun: 'New try' }[check.kind];
+    const noun = { brief: 'Brief', message: 'Message', rerun: 'New try', answer: 'Answer' }[check.kind];
 
     return count > 1 ? `${noun} ${index + 1} of ${count} for ${check.repo}` : `${noun} for ${check.repo}`;
 }

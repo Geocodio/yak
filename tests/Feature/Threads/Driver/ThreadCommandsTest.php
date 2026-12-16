@@ -53,7 +53,6 @@ it('sends start_runner with the placeholder and never a credential', function ()
         ->and($command['start']['placeholder'])->toBe('yakph-test')
         ->and($command['start']['anthropicBaseUrl'])->toBe(config('yak.threads.auth_proxy_url'))
         ->and($command['start']['disallowedTools'])->toBe(['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList'])
-        ->and($command['start'])->not->toHaveKey('hiddenYakTools')
         ->and(collect($command['start']['yakTools'])->pluck('name')->all())->toContain('find_threads', 'propose_plan')->not->toContain('finish_run', 'request_details')
         ->and(array_keys($command['start']['yakTools'][0]))->toBe(['name', 'description', 'inputSchema', 'alwaysLoad'])
         ->and(json_encode($command))->not->toContain('supersecret');
@@ -176,4 +175,15 @@ it('tracks the runner state for model, end and the channel name', function () {
     expect($commands->channel($thread))->toBe('threads:' . $thread->id)
         ->and($thread->fresh()->runner_state)->toBe(RunnerState::Stopping)
         ->and(Thread::query()->whereKey($thread->id)->value('runner_model'))->toBe('sonnet');
+});
+
+it('sends the hidden tool names as well, for a runner that kept its older list', function () {
+    $thread = commandsThread();
+    app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+    app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Be brief.');
+
+    $start = app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['start'];
+
+    expect($start['hiddenYakTools'])->toContain('finish_run', 'request_details')->not->toContain('find_threads')
+        ->and(array_values(array_intersect($start['hiddenYakTools'], array_column($start['yakTools'], 'name'))))->toBe([]);
 });

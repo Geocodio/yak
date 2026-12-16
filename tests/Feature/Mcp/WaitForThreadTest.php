@@ -10,10 +10,15 @@ use App\Mcp\Tools\WaitForThread;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\YakToolAnswers;
 use App\Services\Threads\YakToolRouter;
+use Illuminate\Bus\UniqueLock;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
@@ -125,14 +130,14 @@ it('refuses a thread the caller may not read, like an unknown thread', function 
     expect($result->content)->toContain('There is no thread with that id that you may read');
 });
 
-it('answers a device wait at once when the snapshot already changed, and waits at most 25 seconds otherwise', function () {
+it('waits at most 10 seconds on a device wait for a thread that keeps running', function () {
     Sleep::fake(syncWithCarbon: true);
 
     $start = now();
     [$isError, $text] = deviceWait($this->ana, $this->target);
 
     expect($isError)->toBeFalse()->and($text)->toBe(WaitForThread::STILL_RUNNING)
-        ->and($start->diffInSeconds(now()))->toBeGreaterThanOrEqual(25)->toBeLessThan(30);
+        ->and($start->diffInSeconds(now()))->toBeGreaterThanOrEqual(10)->toBeLessThan(15);
 });
 
 it('lets a device wait end when the target changes during the wait', function () {
@@ -183,4 +188,60 @@ it('answers the later waits when answering an earlier one throws', function () {
     (new AnswerThreadWaitsJob)->handle($answers, app(ActiveRequester::class));
 
     expect($answered)->toBe(['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002']);
+});
+
+it('answers a device wait at once when the target already finished a turn', function () {
+    $this->run->update(['turn_state' => TurnState::Completed]);
+
+    [$isError, $text] = deviceWait($this->ana, $this->target);
+
+    expect($isError)->toBeFalse()->and($text)->toContain('finished a turn')->not->toBe(WaitForThread::STILL_RUNNING);
+});
+
+it('answers a thread wait at once when the target is idle, a question waits or it is closed', function () {
+    $this->run->update(['turn_state' => TurnState::Completed]);
+
+    $idle = waitCall($this->waiter, $this->target);
+
+    expect($idle->isPending)->toBeFalse()->and($idle->content)->toContain('finished a turn');
+
+    $this->run->update(['turn_state' => TurnState::Running]);
+    YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
+    $asking = waitCall($this->waiter, $this->target, '00000000-0000-4000-8000-000000000002');
+
+    expect($asking->isPending)->toBeFalse()->and($asking->content)->toContain('asked a question');
+});
+
+it('ends a wait when a clarification round opens on the target', function () {
+    waitCall($this->waiter, $this->target);
+    markPending($this->waiter);
+    YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
+
+    app()->call([new AnswerThreadWaitsJob, 'handle']);
+
+    expect(json_encode(waitAnswers($this->waiter)))->toContain('asked a question')->toContain('Which scope?');
+});
+
+it('queues the next pass of the answering job five seconds later while waits are open, and never a second chain', function () {
+    waitCall($this->waiter, $this->target);
+    Queue::assertPushed(AnswerThreadWaitsJob::class, fn (AnswerThreadWaitsJob $job): bool => $job->queue === 'yak-interactive' && $job->delay !== null);
+
+    // A worker releases the lock of a unique job when the job starts.
+    $releaseLock = fn () => Cache::lock(UniqueLock::getKey(new AnswerThreadWaitsJob))->forceRelease();
+    $releaseLock();
+    markPending($this->waiter);
+    app()->call([new AnswerThreadWaitsJob, 'handle']);
+    Queue::assertPushed(AnswerThreadWaitsJob::class, 2);
+    $releaseLock();
+
+    $this->run->update(['turn_state' => TurnState::Completed]);
+    app()->call([new AnswerThreadWaitsJob, 'handle']);
+    Queue::assertPushed(AnswerThreadWaitsJob::class, 2);
+    expect(new AnswerThreadWaitsJob)->toBeInstanceOf(ShouldBeUniqueUntilProcessing::class);
+});
+
+it('schedules the answering job once a minute and not every few seconds', function () {
+    $events = collect(app(Schedule::class)->events())->filter(fn ($event): bool => $event->description === AnswerThreadWaitsJob::class || str_contains((string) $event->description, 'AnswerThreadWaitsJob'));
+
+    expect($events)->toHaveCount(1)->and($events->first()->expression)->toBe('* * * * *')->and($events->first()->repeatSeconds)->toBeNull();
 });

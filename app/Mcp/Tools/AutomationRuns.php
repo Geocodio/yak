@@ -2,7 +2,6 @@
 
 namespace App\Mcp\Tools;
 
-use App\Http\Resources\AutomationRowData;
 use App\Mcp\ToolCaller;
 use App\Mcp\ToolRefused;
 use App\Models\Automation;
@@ -44,8 +43,8 @@ class AutomationRuns extends YakTool
 
         $limit = is_numeric($request->get('limit')) ? max(1, min(20, (int) $request->get('limit'))) : 10;
         $lines = $automation->runs()->with('thread')->latest('id')->limit($limit)->get()
-            ->map(function ($run) use ($person): string {
-                $mark = AutomationRowData::mark($run, $person);
+            ->map(function ($run) use ($caller): string {
+                $mark = ListAutomations::markFor($run, $caller);
 
                 return "Run {$mark['id']}: " . ListAutomations::runText($mark) . " ({$mark['at']})";
             });

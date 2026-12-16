@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\PreviewWakeOutcome;
 use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\ToolSource;
 use App\Exceptions\ThreadActionRefused;
@@ -23,6 +24,7 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\Preview\ThreadPreviewWaker;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadParticipants;
 use Illuminate\Support\Facades\Http;
@@ -279,4 +281,24 @@ it('does not start a second walkthrough while the first turn is waiting for a sl
 
     expect($firstError)->toBeFalse()->and($secondError)->toBeTrue()->and($second)->toBe('Yak is already working on this thread.')
         ->and(ThreadTurnMessage::query()->where('intent', 'record_walkthrough')->count())->toBe(1);
+});
+
+it('returns the dev server output only to a caller that may read the thread', function () {
+    $private = Thread::factory()->private($this->ana)->create(['sandbox_state' => 'stopped']);
+    $this->mock(ThreadPreviewWaker::class)->shouldReceive('requestWake')->andReturn(PreviewWakeOutcome::failing('SECRET_TOKEN=abc in the log'));
+
+    [, $fromThread] = prTool(RequestPreview::class, ['thread' => $private->public_id], $this->ana, $this->caller);
+    [, $fromDevice] = prTool(RequestPreview::class, ['thread' => $private->public_id], $this->ana, null, ToolSource::Device);
+
+    expect($fromThread)->toBe('The dev server did not start.')->and($fromDevice)->toContain('SECRET_TOKEN=abc');
+});
+
+it('records a repeated refresh and a repeated review request once', function () {
+    $this->target->forceFill(['sandbox_state' => 'running'])->save();
+    $count = fn (): int => ThreadEvent::query()->where('thread_id', $this->target->id)->where('type', 'action')->count();
+
+    prTool(RequestRefresh::class, ['thread' => $this->target->public_id], $this->ana, $this->caller);
+    prTool(RequestRefresh::class, ['thread' => $this->target->public_id], $this->ana, $this->caller);
+
+    expect($count())->toBe(1);
 });

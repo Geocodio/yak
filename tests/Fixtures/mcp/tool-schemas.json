@@ -801,5 +801,274 @@
       ],
       "additionalProperties": false
     }
+  },
+  "thread_status": {
+    "description": "Where one thread stands: its state, current step, plan with the state of each part, the question it waits on, model, cost so far and the people in it. Read only. Use the id that find_threads or list_threads returned.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "thread_pull_request": {
+    "description": "The pull request of one thread, per repository: its link and state, the last CI result with failing checks, the latest review verdict with open findings, the preview and the walkthrough. Read only, from what Yak stored last; it never calls GitHub. Use the id that find_threads or list_threads returned.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "list_decisions": {
+    "description": "The decisions that wait for an answer in one thread: id, question and choices. Read only. Use the id that find_threads or list_threads returned.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "answer_question": {
+    "description": "Answer the questions a thread is waiting on. Give the question ids from thread_status, each with the chosen options or your own text.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        },
+        "answers": {
+          "description": "Question id to {choices?: string[], other?: string}.",
+          "type": "object"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread",
+        "answers"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "approve_plan": {
+    "description": "Start the plan of a thread, so Yak begins every part that is not left out.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "interrupt_thread": {
+    "description": "Stop the turn that is running in a thread. The thread keeps its work and waits for the next message.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "close_thread": {
+    "description": "Close a thread. Yak saves its work and stops its sandbox in the background; the thread stays open if that fails.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "answer_decision": {
+    "description": "Settle a decision that waits in a thread. Use the decision id from list_decisions and choose first, second or both.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        },
+        "decision": {
+          "type": "integer"
+        },
+        "choice": {
+          "enum": [
+            "first",
+            "second",
+            "both"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread",
+        "decision",
+        "choice"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "request_access": {
+    "description": "Ask the owner of a thread for access to it. Use when another tool says you may not read or steer a thread.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "request_review": {
+    "description": "Ask Yak to review a pull request again. Name a Yak thread that has a pull request, or a repository and a pull request number. The review runs in the background; ask again later to see it on the thread.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "pr": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "alwaysLoad": false
+  },
+  "fix_ci": {
+    "description": "Ask Yak to fix the failing CI of a thread's pull request. Name the repository when the thread changes more than one. Yak starts a turn that fixes it; a repeat while that is queued changes nothing.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "request_preview": {
+    "description": "Ask Yak to bring up the preview of a thread. It wakes or restores the sandbox in the background and answers where the preview stands, with its address once it is ready. Ask again to see progress.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "list_automations": {
+    "description": "The automations you may see: id, name, on or off, current revision and the last run. Read only. Use the id and revision with run_automation or automation_runs.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "alwaysLoad": false
+  },
+  "automation_runs": {
+    "description": "The latest runs of one automation: run id, state, headline and the thread that did the work. Read only. Use the id that list_automations returned.",
+    "inputSchema": {
+      "properties": {
+        "automation": {
+          "type": "string"
+        },
+        "limit": {
+          "minimum": 1,
+          "maximum": 20,
+          "type": "integer"
+        }
+      },
+      "type": "object",
+      "required": [
+        "automation"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "run_automation": {
+    "description": "Run one automation now, as the Try button does. Pass the id and the revision that list_automations returned. Answers with the thread the run works in.",
+    "inputSchema": {
+      "properties": {
+        "automation": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "automation",
+        "revision"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "wait_for_thread": {
+    "description": "Wait until another thread finishes a turn, asks a question, fails or closes, then say what happened. Read only. A call waits at most about 90 seconds from a thread and 10 seconds from a local session; when it says \"Still running\", call it again to keep waiting. Use the id that find_threads or list_threads returned.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
   }
 }

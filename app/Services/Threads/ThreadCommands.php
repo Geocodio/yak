@@ -96,7 +96,9 @@ class ThreadCommands
                 'placeholder' => $placeholder,
                 'anthropicBaseUrl' => (string) config('yak.threads.auth_proxy_url'),
                 'disallowedTools' => self::DISALLOWED_TOOLS,
-                'yakTools' => app(YakToolCatalog::class)->forThread($thread),
+                'yakTools' => $yakTools = app(YakToolCatalog::class)->forThread($thread),
+                // A runner kept in a sandbox from before the list existed reads the hidden names instead.
+                'hiddenYakTools' => array_values(array_diff(array_map(fn (string $class): string => app($class)->name(), YakToolCatalog::all()), array_column($yakTools, 'name'))),
                 'passthroughEnv' => IncusSandboxManager::passthroughNames(),
                 'subagents' => (bool) config('yak.threads.subagents'),
                 'askUserQuestion' => (bool) config('yak.threads.ask_user_question'),

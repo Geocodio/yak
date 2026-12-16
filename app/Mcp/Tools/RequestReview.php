@@ -58,7 +58,9 @@ class RequestReview extends YakTool
 
             $this->actions->guardRequestReview($target);
             $run = $this->queue->taskAction($target, $person, 'task.request-review', RunThreadTaskActionJob::REQUEST_REVIEW);
-            ToolAttribution::record($caller, $target, 'review.requested');
+            if ($run->wasRecentlyCreated) {
+                ToolAttribution::record($caller, $target, 'review.requested');
+            }
 
             return Response::text($run->wasRecentlyCreated ? 'Queued. Yak reads the pull request and starts the review.' : 'A review of that pull request is already queued.');
         }

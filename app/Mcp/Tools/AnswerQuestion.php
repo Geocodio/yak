@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\PublicTextCheckKind;
 use App\Http\Requests\Api\App\StoreThreadClarificationAnswersRequest;
 use App\Http\Requests\Tasks\StoreClarificationAnswersRequest;
 use App\Mcp\ThreadTarget;
@@ -66,7 +67,7 @@ class AnswerQuestion extends YakTool
         if ($freeText === '') {
             ThreadTarget::carryFromCaller($caller, $target);
         } else {
-            $waiting = ThreadTarget::carryTextFromCaller($caller, $target, $freeText);
+            $waiting = ThreadTarget::carryTextFromCaller($caller, $target, $freeText, PublicTextCheckKind::Answer, ['answers' => $answers, 'note' => $note]);
         }
 
         if ($waiting !== null) {

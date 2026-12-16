@@ -2,10 +2,12 @@
 
 use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
+use App\Enums\TurnMessageKind;
 use App\Mcp\ToolCaller;
 use App\Mcp\Tools\YakTool;
 use App\Mcp\YakToolCatalog;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Threads\YakToolRouter;
 use Laravel\Mcp\Request;
@@ -14,6 +16,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 require_once __DIR__ . '/../../Support/ConnectionHelpers.php';
+require_once __DIR__ . '/../../Support/ThreadTurnHelpers.php';
 
 #[Name('whoami_test')]
 #[Description('Names the person behind the call.')]
@@ -94,4 +97,14 @@ it('lists the tools a thread gets, without the hidden ones', function () {
 
     expect($listing)->toHaveCount(2)
         ->and($listing[0])->toMatchArray(['name' => 'whoami_test', 'description' => 'Names the person behind the call.', 'alwaysLoad' => false]);
+});
+
+it('gives an automation turn no person, even when its prompt names the creator', function () {
+    $creator = User::factory()->create();
+    [$thread, $run] = runningTurnFor(['source' => 'automation']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'author_user_id' => $creator->id, 'source' => 'automation', 'text' => 'Run the weekly report.']);
+
+    $result = mcpCall($thread, 'whoami_test');
+
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('No person is behind this turn');
 });

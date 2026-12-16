@@ -100,7 +100,9 @@ class RequestRefresh extends YakTool
         }
 
         $run = ActionRuns::startAndDispatch($target, RefreshThreadSandboxJob::KIND, $person, fn (ActionRun $run) => RefreshThreadSandboxJob::dispatch($run->id, $target->id));
-        ToolAttribution::record($caller, $target, 'refresh.requested');
+        if ($run->wasRecentlyCreated) {
+            ToolAttribution::record($caller, $target, 'refresh.requested');
+        }
 
         return Response::text($run->wasRecentlyCreated ? 'Queued. Yak refreshes the sandbox in the background.' : 'A refresh of that sandbox is already queued.');
     }

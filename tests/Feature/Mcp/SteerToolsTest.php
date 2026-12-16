@@ -272,3 +272,26 @@ it('answers a limited caller alike for an existing and an unknown target', funct
     expect($knownError)->toBeTrue()->and($unknownError)->toBeTrue()
         ->and($known)->toBe('This thread may message only the threads of its own stack.')->and($unknown)->toBe($known);
 });
+
+it('refuses a message to the calling thread by its public id', function () {
+    [$error, $text] = steer(SendMessage::class, ['to' => $this->caller->public_id, 'text' => 'Hello me'], $this->ana, $this->caller);
+
+    expect($error)->toBeTrue()->and($text)->toContain('A thread cannot message itself');
+    expect(ThreadTurnMessage::query()->count())->toBe(0);
+});
+
+it('delivers an approved held answer as the clarification answer, not as a message', function () {
+    Thread::query()->whereKey($this->target->id)->update(['has_public_repo_limits' => true]);
+    $task = YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
+
+    steer(AnswerQuestion::class, ['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => [], 'other' => 'Use the staging bucket.'], 'data' => ['choices' => ['Live']]]], $this->ana, $this->caller);
+    $check = PublicTextCheck::query()->where('to_thread_id', $this->target->id)->sole();
+    expect($check->kind)->toBe(PublicTextCheckKind::Answer);
+
+    app(PublicTextChecks::class)->send($check, 'Use the staging bucket, please.', $this->ana);
+
+    $round = $task->refresh()->clarification_rounds[0];
+    expect($round['answers']['scope']['other'])->toBe('Use the staging bucket, please.')
+        ->and($round['answers']['data']['choices'])->toBe(['Live'])
+        ->and($check->refresh()->delivered_at)->not->toBeNull();
+});

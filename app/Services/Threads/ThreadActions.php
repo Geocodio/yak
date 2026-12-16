@@ -64,7 +64,7 @@ class ThreadActions
     }
 
     /**
-     * Nothing is recorded for a null actor or while only one person has acted in the thread. Inside a transaction the
+     * Nothing is recorded for a null actor, nor, unless a tool did it, while only one person has acted in the thread. Inside a transaction the
      * action waits for the commit.
      *
      * @param  array{forUser?: ?User, forName?: ?string, text?: ?string, via?: array{source: string, threadId?: int}}  $extra
@@ -85,7 +85,8 @@ class ThreadActions
     {
         $this->participants->recordQuietly($thread, $actor);
 
-        if (! $this->hasSharedWork($thread)) {
+        // An action that a tool did leaves its line with where it came from, also while only one person has acted.
+        if (! isset($extra['via']) && ! $this->hasSharedWork($thread)) {
             return;
         }
 

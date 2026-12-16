@@ -7,10 +7,12 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/geocodio/yak/cli/internal/api"
@@ -124,6 +126,7 @@ func relayLine(ctx context.Context, client *api.Client, line []byte, sessionID *
 	if *sessionID != "" {
 		headers.Set("Mcp-Session-Id", *sessionID)
 	}
+	mirrorHeaders(headers, req)
 	data, header, err := client.PostRaw(ctx, mcpPath, line, headers)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -156,6 +159,46 @@ func relayLine(ctx context.Context, client *api.Client, line []byte, sessionID *
 		return nil
 	}
 	return emit(data)
+}
+
+var plainHeaderValue = regexp.MustCompile(`^[\x21-\x7E]([\x20-\x7E\t]*[\x21-\x7E])?$`)
+
+// headerValue encodes a body value for a header the way Laravel MCP reads it back: plain text as it is, anything
+// else as base64.
+func headerValue(value string) string {
+	if !(strings.HasPrefix(value, "=?base64?") && strings.HasSuffix(value, "?=")) && plainHeaderValue.MatchString(value) {
+		return value
+	}
+	return "=?base64?" + base64.StdEncoding.EncodeToString([]byte(value)) + "?="
+}
+
+// mirrorHeaders copies the protocol version, method and name of a message into the headers that Yak compares them
+// with: a request whose body names them is refused when the headers differ. Each header is set only when the body has it.
+func mirrorHeaders(headers http.Header, req request) {
+	if req.Method == "" {
+		return
+	}
+	headers.Set("Mcp-Method", req.Method)
+	var params struct {
+		Name string `json:"name"`
+		URI  string `json:"uri"`
+		Meta struct {
+			ProtocolVersion string `json:"io.modelcontextprotocol/protocolVersion"`
+		} `json:"_meta"`
+	}
+	if json.Unmarshal(req.Params, &params) != nil {
+		return
+	}
+	if params.Meta.ProtocolVersion != "" {
+		headers.Set("Mcp-Protocol-Version", params.Meta.ProtocolVersion)
+	}
+	name := params.Name
+	if req.Method == "resources/read" {
+		name = params.URI
+	}
+	if name != "" && (req.Method == "tools/call" || req.Method == "prompts/get" || req.Method == "resources/read") {
+		headers.Set("Mcp-Name", headerValue(name))
+	}
 }
 
 // sseMessages returns the data payload of each event in an event stream body.

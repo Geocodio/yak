@@ -87,11 +87,14 @@ class ThreadTarget
     /**
      * The last step before free text of the calling thread reaches `$target`, after every other refusal: the sensitive
      * connections bind the target, then text from a thread without limits to a public thread waits for a person, as in
-     * a stack. Returns the sentence to answer when the text waits, null when the caller delivers it.
+     * a stack. Returns the sentence to answer when the text waits, null when the caller delivers it. An answer to
+     * clarification questions waits as an Answer check that carries the chosen options.
+     *
+     * @param  array{answers: array<string, array{choices: list<string>, other: string|null}>, note: string|null}|null  $answers
      *
      * @throws ToolRefused
      */
-    public static function carryTextFromCaller(ToolCaller $caller, Thread $target, string $text): ?string
+    public static function carryTextFromCaller(ToolCaller $caller, Thread $target, string $text, PublicTextCheckKind $kind = PublicTextCheckKind::Message, ?array $answers = null): ?string
     {
         self::carryFromCaller($caller, $target);
 
@@ -101,7 +104,7 @@ class ThreadTarget
             return null;
         }
 
-        $checks->ask($caller->thread, $target, PublicTextCheckKind::Message, $text);
+        $checks->ask($caller->thread, $target, $kind, $text, $answers);
 
         return PublicTextChecks::waitingSentence($target->repo);
     }
