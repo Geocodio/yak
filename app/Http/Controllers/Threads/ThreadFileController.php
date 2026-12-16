@@ -20,11 +20,17 @@ use App\Services\Threads\Files\SandboxPath;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class ThreadFileController extends Controller
 {
+    private const IMAGE_TYPES = [
+        'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'gif' => 'image/gif', 'webp' => 'image/webp',
+        'avif' => 'image/avif', 'svg' => 'image/svg+xml', 'ico' => 'image/x-icon', 'bmp' => 'image/bmp',
+    ];
+
     public function __construct(private readonly SandboxFiles $files, private readonly ThreadSandbox $sandbox, private readonly SandboxFileAvailability $availability) {}
 
     public function tree(Request $request, Thread $thread): JsonResponse
@@ -96,6 +102,48 @@ class ThreadFileController extends Controller
         return response()->json([...$file->toArray(), 'state' => 'ready', 'canEdit' => $canEdit]);
     }
 
+    /** Raw bytes of an image: the working copy (`after`) or the file at the diff's base commit (`before`). */
+    public function image(Request $request, Thread $thread): JsonResponse|Response
+    {
+        abort_unless(Gate::allows('view', $thread), 404);
+
+        $scope = $this->scope($request);
+        $repo = $this->repo($request, $thread);
+        $isBefore = $request->query('side') === 'before';
+        $path = (string) $request->query('path', '');
+        $contentType = self::IMAGE_TYPES[strtolower(pathinfo($path, PATHINFO_EXTENSION))] ?? abort(404);
+
+        if ($scope === FileScope::Sandbox) {
+            abort_unless(Gate::allows('drive', $thread), 403);
+        }
+
+        $baseSha = null;
+
+        if ($isBefore) {
+            abort_unless($scope === FileScope::Repository, 404);
+            $baseSha = $this->baseSha($thread, $repo) ?? abort(404);
+        }
+
+        if ($unavailable = $this->unavailable($thread)) {
+            return $unavailable;
+        }
+
+        $image = $this->files->readImage($thread, $scope, $path, $repo, $baseSha);
+        $this->sandbox->markSessionOpen($thread);
+
+        if ($image['bytes'] === null) {
+            return response()->json(['state' => 'too_large', 'size' => $image['size']]);
+        }
+
+        // Repository content is untrusted: the policy keeps a script in an SVG from running when its address is opened directly.
+        return response($image['bytes'], 200, [
+            'Content-Type' => $contentType,
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
     public function update(SaveThreadFileRequest $request, Thread $thread, FileSaver $saver, HumanEditNotes $notes): JsonResponse
     {
         if ($unavailable = $this->unavailable($thread)) {
@@ -140,6 +188,20 @@ class ThreadFileController extends Controller
             ...$outcome->toArray(),
             'working' => $thread->runner_state === RunnerState::Busy || $thread->lock_holder !== ThreadLockHolder::None,
         ]);
+    }
+
+    /** The commit the stored diff compares one repository against. */
+    private function baseSha(Thread $thread, ?string $repo): ?string
+    {
+        $diff = $thread->diff()->with('repositories')->first();
+
+        if ($diff === null) {
+            return null;
+        }
+
+        return $repo === null || $repo === $thread->repo
+            ? $diff->base_sha
+            : $diff->repositories->firstWhere('repo', $repo)?->base_sha;
     }
 
     private function scope(Request $request): FileScope

@@ -14,6 +14,7 @@
                 "oldPath": null,
                 "path": "app/Uploads/RetryUpload.php",
                 "repo": "example/api",
+                "sizeBytes": null,
                 "status": "modified"
             },
             {
@@ -25,6 +26,7 @@
                 "oldPath": null,
                 "path": "resources/logo.png",
                 "repo": "example/api",
+                "sizeBytes": null,
                 "status": "added"
             },
             {
@@ -36,6 +38,7 @@
                 "oldPath": "src/upload.ts",
                 "path": "src/uploads.ts",
                 "repo": "example/web",
+                "sizeBytes": null,
                 "status": "renamed"
             },
             {
@@ -47,6 +50,7 @@
                 "oldPath": null,
                 "path": "storage/exports/uploads.csv",
                 "repo": "example/api",
+                "sizeBytes": null,
                 "status": "added"
             }
         ],

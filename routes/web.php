@@ -660,6 +660,8 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.files.tree');
     Route::get('threads/{thread}/files/content', [ThreadFileController::class, 'show'])
         ->name('threads.files.show');
+    Route::get('threads/{thread}/files/image', [ThreadFileController::class, 'image'])
+        ->name('threads.files.image');
     Route::put('threads/{thread}/files/content', [ThreadFileController::class, 'update'])
         ->name('threads.files.update');
 

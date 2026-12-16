@@ -793,6 +793,7 @@ return [
 
     'files' => [
         'max_edit_bytes' => (int) env('YAK_FILES_MAX_EDIT_BYTES', 1_000_000),
+        'max_image_bytes' => (int) env('YAK_FILES_MAX_IMAGE_BYTES', 10_000_000),
         'tree_limit' => (int) env('YAK_FILES_TREE_LIMIT', 2000),
     ],
 

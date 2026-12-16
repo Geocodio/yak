@@ -11,6 +11,7 @@ export type ThreadDiffFile = {
     additions: number | null;
     deletions: number | null;
     isBinary: boolean;
+    sizeBytes: number | null;
     isTooLarge: boolean;
 };
 

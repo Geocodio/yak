@@ -22,6 +22,7 @@ import { NoteEditor } from '@/threads/notes/NoteEditor';
 import { lineLabel, placeDrafts, selectionRange } from '@/threads/notes/noteRanges';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import { useJson } from '../useJson';
+import { formatImageBytes } from '../images/imageFiles';
 import { DiffSkeleton } from './DiffSkeleton';
 import { patchUrl } from './useThreadDiff';
 import { lineKey, NoteSlot, placeNotes, rowNoteProps, visibleLinesOf, type DiffNoteUi, type DiffSelection, type DiffSide } from './diffNotes';
@@ -487,7 +488,7 @@ export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isL
 
     let body;
     if (file.isBinary) {
-        body = <p className="p-3 font-sans text-[12.5px] text-muted">Binary file</p>;
+        body = <p className="p-3 font-sans text-[12.5px] text-muted">{file.sizeBytes === null ? 'Binary file' : `Binary file, ${formatImageBytes(file.sizeBytes)}`}</p>;
     } else if (file.isTooLarge) {
         body = <p className="p-3 font-sans text-[12.5px] text-muted">Too large to show</p>;
     } else if (data === null) {

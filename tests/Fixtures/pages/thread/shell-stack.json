@@ -802,6 +802,7 @@
                         "additions": 3,
                         "deletions": 1,
                         "isBinary": false,
+                        "sizeBytes": null,
                         "isTooLarge": false
                     },
                     {
@@ -813,6 +814,7 @@
                         "additions": 3,
                         "deletions": 1,
                         "isBinary": false,
+                        "sizeBytes": null,
                         "isTooLarge": false
                     }
                 ]
