@@ -464,6 +464,14 @@ class Thread extends Model
     }
 
     /**
+     * @return HasMany<ThreadLinearIssue, $this>
+     */
+    public function linearIssues(): HasMany
+    {
+        return $this->hasMany(ThreadLinearIssue::class);
+    }
+
+    /**
      * The task the thread works on now: the latest by id. The open question, answers, needs-you and sends all use it.
      */
     public function headTask(): ?YakTask

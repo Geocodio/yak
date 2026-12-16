@@ -201,6 +201,12 @@
     }
 }
 
+@keyframes dock-view-enter {
+    from {
+        opacity: 0;
+    }
+}
+
 @keyframes presence-enter {
     from {
         opacity: 0;
@@ -241,6 +247,11 @@
     .presence-enter-row {
         --presence-enter-from: 6px;
         animation: presence-enter 220ms var(--ease-out-quart) both;
+    }
+
+    /* A view that replaces another in the open dock fades in; opening and closing move the dock's width instead. */
+    .dock-view-enter {
+        animation: dock-view-enter 180ms var(--ease-out-quart) backwards;
     }
 
     .row-enter {

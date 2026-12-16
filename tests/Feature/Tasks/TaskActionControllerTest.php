@@ -16,6 +16,7 @@ use App\Jobs\RunYakReviewJob;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\SetupYakJob;
 use App\Jobs\Threads\RunThreadTaskActionJob;
+use App\Jobs\Threads\SyncLinearIssuesJob;
 use App\Models\ActionRun;
 use App\Models\Artifact;
 use App\Models\GitHubInstallationToken;
@@ -560,6 +561,7 @@ test('cancel moves a Linear issue to the cancelled state once', function () {
         'external_id' => 'LIN-9',
         'linear_agent_session_id' => 'session-cancel',
     ]);
+    linkLinearIssue($task);
 
     $this->post(route('threads.cancel', $task->thread));
 
@@ -720,4 +722,17 @@ test('a retry writes the folded notes into the description without wrapper lines
 
     expect(preg_match('/^\[Yak:/m', $task->fresh()->description))->toBe(0)
         ->and($task->fresh()->description)->toContain('- Also the footer');
+});
+
+test('cancel queues the Linear sync and makes no Linear call in the request', function () {
+    Process::fake(['*' => Process::result(exitCode: 0)]);
+    Queue::fake();
+    Http::preventStrayRequests();
+    LinearOauthConnection::factory()->create();
+    $task = YakTask::factory()->create(['status' => TaskStatus::Running, 'source' => 'linear', 'external_id' => 'LIN-9', 'linear_agent_session_id' => 'session-cancel']);
+    linkLinearIssue($task);
+
+    $this->post(route('threads.cancel', $task->thread));
+
+    Queue::assertPushed(SyncLinearIssuesJob::class, fn (SyncLinearIssuesJob $job): bool => $job->event === 'cancelled' && $job->subjectId === $task->id);
 });

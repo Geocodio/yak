@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\SandboxCommandFailed;
 use App\Jobs\Threads\StartThreadPreviewJob;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
@@ -360,3 +361,33 @@ it('removes a stored key before the general patterns can take a piece of it', fu
 
     expect(app(ThreadPreviewDevServer::class)->logTail($thread))->toBe(['GET /x?k=[redacted] 200']);
 });
+
+it('skips a cold start whose sandbox was paused before the job ran, so the next open starts it again', function () {
+    $thread = previewSandboxThread(['sandbox_state' => ThreadSandboxState::Paused]);
+    Cache::put("thread-preview:starting:{$thread->id}", true, 300);
+    Cache::put("thread-preview:state:{$thread->id}", 'failing', 300);
+
+    app(ThreadPreviewDevServer::class)->runColdStart($thread);
+
+    expect(sandboxCommands())->toBe([])
+        ->and(app(ThreadPreviewDevServer::class)->isStarting($thread))->toBeFalse()
+        ->and(app(ThreadPreviewDevServer::class)->state($thread))->toBe('starting');
+});
+
+it('ends a cold start quietly when the sandbox is frozen under it', function () {
+    $thread = previewSandboxThread();
+    Cache::put("thread-preview:starting:{$thread->id}", true, 300);
+    app(SandboxManager::class)->queueExecResult(SandboxCommandFailed::for('exec', Process::result(errorOutput: 'Error: Instance is frozen', exitCode: 1)));
+
+    app(ThreadPreviewDevServer::class)->runColdStart($thread);
+
+    expect(app(ThreadPreviewDevServer::class)->isStarting($thread))->toBeFalse()
+        ->and(app(ThreadPreviewDevServer::class)->state($thread))->toBe('starting');
+});
+
+it('still reports a sandbox failure that is not a pause', function () {
+    $thread = previewSandboxThread();
+    app(SandboxManager::class)->queueExecResult(SandboxCommandFailed::for('exec', Process::result(errorOutput: 'Error: websocket: close 1006', exitCode: 1)));
+
+    app(ThreadPreviewDevServer::class)->runColdStart($thread);
+})->throws(SandboxCommandFailed::class);

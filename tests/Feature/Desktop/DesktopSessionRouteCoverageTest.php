@@ -54,6 +54,12 @@ function desktopCoverageAllowed(): array
             'telemetry-ui.api.monitors.store',
             'telemetry-ui.api.view-state',
         ],
+        'Links or unlinks a Linear ticket on a thread; grants no access to Yak' => [
+            'threads.linear-issues.store',
+            'threads.linear-issues.create',
+            'threads.linear-issues.destroy',
+            'threads.linear-issues.answer',
+        ],
         'A single-use terminal token, valid for a minute' => [
             'threads.terminal-sessions.store',
         ],
@@ -87,6 +93,13 @@ function desktopCoverageAllowed(): array
             'session-store.append',
             'session-store.checkpoint',
             'session-store.file',
+        ],
+        'Display choices of the person (saved thread views, a dismissed changelog card); issues no credential' => [
+            'changelog.dismiss',
+            'threads.views.store',
+            'threads.views.update',
+            'threads.views.destroy',
+            'threads.views.hidden',
         ],
         'Work inside a thread as the person; issues no credential that outlives the Mac' => [
             'pr-reviews.for-pr.rerun',

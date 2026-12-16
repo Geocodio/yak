@@ -95,7 +95,7 @@ export type PrReviewPipelineCandidate = {
 
 /** Mirrors the `Pipeline` shape documented in `App\Http\Resources\PrReviewPipelineData`. */
 export type PrReviewPipeline = {
-    state: 'running' | 'done' | 'failed';
+    state: 'queued' | 'running' | 'done' | 'failed';
     first: { state: PipelineNodeState; model: string | null; steps: number | null; costUsd: number | null; startedAt: string | null; finishedAt: string | null };
     decision: { state: PipelineNodeState; result: 'yes' | 'not_needed' | 'off' | 'failed' | null; reasons: string[] };
     postFirst: { state: PipelineNodeState; at: string | null; event: string | null };

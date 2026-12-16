@@ -2,8 +2,6 @@
 
 namespace App\Channels\Linear;
 
-use App\Exceptions\LinearOAuthRefreshFailedException;
-use App\Models\LinearOauthConnection;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
@@ -24,6 +22,8 @@ use Illuminate\Support\Facades\Log;
  */
 class WorkflowStateResolver
 {
+    use ResolvesLinearAccessToken;
+
     private const GRAPHQL_ENDPOINT = 'https://api.linear.app/graphql';
 
     /**
@@ -34,7 +34,16 @@ class WorkflowStateResolver
      */
     public function forIssue(string $issueId): ?string
     {
-        return $this->startedStates($issueId)->first()['id'] ?? null;
+        return $this->statesOfType($issueId, 'started')->first()['id'] ?? null;
+    }
+
+    /**
+     * Return the id of the leftmost `completed`-type workflow state of the
+     * issue's team, or null when there is none or the lookup fails.
+     */
+    public function doneForIssue(string $issueId): ?string
+    {
+        return $this->statesOfType($issueId, 'completed')->first()['id'] ?? null;
     }
 
     /**
@@ -44,18 +53,18 @@ class WorkflowStateResolver
      */
     public function inReviewForIssue(string $issueId): ?string
     {
-        $review = $this->startedStates($issueId)
+        $review = $this->statesOfType($issueId, 'started')
             ->first(fn (array $state): bool => str_contains(mb_strtolower((string) ($state['name'] ?? '')), 'review'));
 
         return $review['id'] ?? null;
     }
 
     /**
-     * The issue team's `started`-type states, leftmost first.
+     * The issue team's states of the given type, leftmost first.
      *
      * @return Collection<int, array{id: string, name?: string, type?: string, position?: int|float}>
      */
-    private function startedStates(string $issueId): Collection
+    private function statesOfType(string $issueId, string $type): Collection
     {
         $accessToken = $this->resolveAccessToken();
         if ($accessToken === null || $issueId === '') {
@@ -91,26 +100,8 @@ class WorkflowStateResolver
 
         /** @var Collection<int, array{id: string, name?: string, type?: string, position?: int|float}> */
         return collect($nodes)
-            ->filter(fn (array $state): bool => ($state['type'] ?? null) === 'started' && ($state['id'] ?? '') !== '')
+            ->filter(fn (array $state): bool => ($state['type'] ?? null) === $type && ($state['id'] ?? '') !== '')
             ->sortBy(fn (array $state): float => (float) ($state['position'] ?? PHP_FLOAT_MAX))
             ->values();
-    }
-
-    private function resolveAccessToken(): ?string
-    {
-        $connection = LinearOauthConnection::active();
-        if ($connection === null) {
-            return null;
-        }
-
-        try {
-            return $connection->freshAccessToken(app(OAuthService::class));
-        } catch (LinearOAuthRefreshFailedException $e) {
-            Log::warning('WorkflowStateResolver skipped: refresh failed', [
-                'message' => $e->getMessage(),
-            ]);
-
-            return null;
-        }
     }
 }

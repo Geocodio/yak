@@ -30,7 +30,7 @@ test('creates a chained task copying branch/session/PR and dispatches RunFollowU
         ->and($child->pr_number)->toBe(9)
         ->and($child->repo)->toBe('web')
         ->and($child->source)->toBe('dashboard')
-        ->and($child->linear_agent_session_id)->toBe('agent-sess-1')
+        ->and($child->linear_agent_session_id)->toBeNull()
         ->and($child->description)->toBe('Handle the empty-state')
         ->and($child->status->value)->toBe('pending');
 
