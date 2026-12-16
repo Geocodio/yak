@@ -54,30 +54,37 @@ beforeEach(function () {
     $this->reviewerDevice = $this->endpoint->subscription($this->reviewer);
 });
 
-it('records a state for the owner and a requested reviewer without pushing on first sight', function () {
+it('records a state for the owner and a requested reviewer, and stays quiet on first sight of an old thread', function () {
     pullRequestFor($this->thread, ['ci_status' => 'passing', 'pull_request_requested_reviewers' => ['ana']]);
 
     recordStates($this->thread);
 
     expect(ThreadViewerState::query()->where('thread_id', $this->thread->id)->pluck('state', 'user_id')->map->value->all())
         ->toBe([$this->owner->id => 'review_for_you', $this->reviewer->id => 'review_for_you']);
-    Event::assertNotDispatched(ThreadListChanged::class);
+    Event::assertDispatchedTimes(ThreadListChanged::class, 2);
     $this->endpoint->assertNothingSent();
 });
 
-it('broadcasts once per changed state and never for an unchanged one', function () {
+it('pushes Review for you on first sight when a fresh pull request event asks for it', function () {
+    pullRequestFor($this->thread, ['ci_status' => 'passing']);
+    $this->thread->update(['last_pull_request_event_at' => now()]);
+    $this->endpoint->respondWith();
+
+    recordStates($this->thread);
+
+    $this->endpoint->assertSentTo($this->ownerDevice->endpoint);
+});
+
+it('tells everyone who sees the thread on every pass, with their state', function () {
     $repository = pullRequestFor($this->thread, ['pull_request_requested_reviewers' => ['ana']]);
     recordStates($this->thread);
 
     $repository->update(['ci_status' => 'passing']);
     recordStates($this->thread);
 
-    Event::assertDispatchedTimes(ThreadListChanged::class, 1);
+    Event::assertDispatchedTimes(ThreadListChanged::class, 4);
     Event::assertDispatched(ThreadListChanged::class, fn (ThreadListChanged $event) => $event->userId === $this->owner->id
         && $event->threadId === $this->thread->public_id && $event->state === 'review_for_you');
-
-    recordStates($this->thread);
-    Event::assertDispatchedTimes(ThreadListChanged::class, 1);
 });
 
 it('pushes Review for you when the state changes into it', function () {
@@ -161,6 +168,7 @@ it('tells only the person who starred', function () {
 
 it('re-checks only quiet open threads with a calm record', function () {
     $old = now()->subDays(5);
+    $this->owner->forceFill(['dust_after_days' => 3])->save();
     $quiet = Thread::factory()->create(['last_activity_at' => $old]);
     $recent = Thread::factory()->create(['last_activity_at' => now()]);
     $prQuiet = Thread::factory()->create(['last_activity_at' => $old, 'last_pull_request_event_at' => now()]);

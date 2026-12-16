@@ -3,6 +3,7 @@
 namespace App\Services\Threads\PullRequests;
 
 use App\Channels\GitHub\AppService;
+use App\Jobs\RecordThreadStatesJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -66,6 +67,11 @@ class PullRequestFacts
 
         if ($threadIds !== []) {
             Thread::query()->withoutGlobalScopes()->whereIn('id', $threadIds)->update(['last_pull_request_event_at' => now()]);
+
+            // A bulk update fires no model event, so the states of these threads are recorded here.
+            foreach ($threadIds as $threadId) {
+                RecordThreadStatesJob::dispatchFor($threadId);
+            }
         }
     }
 

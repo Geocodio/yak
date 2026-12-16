@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ThreadState;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * The state of a root thread for one person as last recorded, and since when.
@@ -30,5 +31,13 @@ class ThreadViewerState extends Model
             'is_dusty' => 'boolean',
             'state_since' => 'immutable_datetime',
         ];
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 }

@@ -26,12 +26,37 @@ class RecordThreadDust extends Command
         Thread::query()->withoutGlobalScopes()
             ->whereNull('parent_thread_id')
             ->where('status', ThreadStatus::Open)
-            ->whereIn('id', ThreadViewerState::query()->select('thread_id')->where('is_dusty', false)->whereIn('state', array_map(fn (ThreadState $state): string => $state->value, $quietStates)))
             ->whereRaw('coalesce(last_activity_at, created_at) < ?', [$cutoff])
             ->where(fn ($query) => $query->whereNull('last_pull_request_event_at')->orWhere('last_pull_request_event_at', '<', $cutoff))
-            ->pluck('id')
-            ->each(fn (int $id) => RecordThreadStatesJob::dispatch($id));
+            ->get(['id', 'last_activity_at', 'created_at', 'last_pull_request_event_at'])
+            ->filter(fn (Thread $thread): bool => $this->isDueForSomeone($thread, $quietStates))
+            ->each(fn (Thread $thread) => RecordThreadStatesJob::dispatch($thread->id));
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Whether a person on record has a dust threshold the thread's quiet time has reached but is not marked dusty yet,
+     * so a person with dust off or a long threshold does not re-queue the thread every hour.
+     *
+     * @param  list<ThreadState>  $quietStates
+     */
+    private function isDueForSomeone(Thread $thread, array $quietStates): bool
+    {
+        $activityAt = $thread->last_activity_at ?? $thread->created_at;
+        $lastAt = $thread->last_pull_request_event_at !== null && ($activityAt === null || $thread->last_pull_request_event_at->greaterThan($activityAt)) ? $thread->last_pull_request_event_at : $activityAt;
+
+        if ($lastAt === null) {
+            return false;
+        }
+
+        $idleDays = (int) floor($lastAt->diffInDays(now(), true));
+
+        return ThreadViewerState::query()
+            ->where('thread_id', $thread->id)
+            ->where('is_dusty', false)
+            ->whereIn('state', array_map(fn (ThreadState $state): string => $state->value, $quietStates))
+            ->whereHas('user', fn ($users) => $users->where('dust_after_days', '>', 0)->where('dust_after_days', '<=', $idleDays))
+            ->exists();
     }
 }

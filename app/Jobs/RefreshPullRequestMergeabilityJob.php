@@ -4,7 +4,7 @@ namespace App\Jobs;
 
 use App\Channels\GitHub\AppService;
 use App\Services\Threads\PullRequests\PullRequestFacts;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
@@ -14,7 +14,7 @@ use Throwable;
  * repository rows, with whether the base branch requires status checks. GitHub computes the state lazily, so a null
  * answer is retried. A burst of check events for one pull request collapses into one run.
  */
-class RefreshPullRequestMergeabilityJob implements ShouldBeUnique, ShouldQueue
+class RefreshPullRequestMergeabilityJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
 

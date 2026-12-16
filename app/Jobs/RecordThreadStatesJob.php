@@ -63,7 +63,10 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
             $record = ThreadViewerState::query()->where('thread_id', $root->id)->where('user_id', $user->id)->first();
 
             if ($row === null) {
-                $record?->delete();
+                if ($record !== null) {
+                    $record->delete();
+                    ThreadListChanged::dispatch($user->id, $root->public_id, null);
+                }
 
                 continue;
             }
@@ -71,8 +74,15 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
             $state = ThreadState::from($row['viewerState']);
             $isDusty = (bool) $row['isDusty'];
 
+            // Every pass follows a change to the thread, so each sidebar that lists it reloads, even when the state stays.
+            ThreadListChanged::dispatch($user->id, $root->public_id, $state->value);
+
             if ($record === null) {
                 ThreadViewerState::query()->create(['thread_id' => $root->id, 'user_id' => $user->id, 'state' => $state, 'is_dusty' => $isDusty, 'state_since' => now()]);
+                // A person first seen because a fresh pull request event asks them for a review still hears about it; a
+                // record made for an old thread, as after a deploy, stays quiet.
+                $isFresh = $root->last_pull_request_event_at !== null && $root->last_pull_request_event_at->greaterThan(now()->subMinutes(10));
+                $this->pushFor($push, $user, $root, $state, $isFresh && $state === ThreadState::ReviewForYou, false, 0);
 
                 continue;
             }
@@ -84,8 +94,6 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
             $isNewState = $record->state !== $state;
             $isNewlyDusty = $isDusty && ! $record->is_dusty;
             $record->update(['state' => $state, 'is_dusty' => $isDusty] + ($isNewState ? ['state_since' => now()] : []));
-
-            ThreadListChanged::dispatch($user->id, $root->public_id, $state->value);
             $this->pushFor($push, $user, $root, $state, $isNewState, $isNewlyDusty, (int) ($row['idleDays'] ?? 0));
         }
     }

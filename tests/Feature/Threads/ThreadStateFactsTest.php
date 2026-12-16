@@ -1,6 +1,9 @@
 <?php
 
+use Illuminate\Support\Facades\Bus;
+
 use App\Channels\GitHub\AppService;
+use App\Jobs\RecordThreadStatesJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Repository;
@@ -9,6 +12,7 @@ use App\Models\ThreadListView;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Providers\ChannelServiceProvider;
+use App\Services\Threads\PullRequests\PullRequestFacts;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
@@ -185,4 +189,12 @@ describe('thread list preferences', function () {
         expect(ThreadListView::query()->sole()->grouping)->toBe('date');
         $this->actingAs($user)->getJson(route('threads.list'))->assertJsonPath('views.0.grouping', 'date');
     });
+});
+
+it('records the thread states after stamping a pull request event, as a bulk update fires no model event', function () {
+    $row = ThreadRepository::factory()->create(['pull_request_number' => 9]);
+
+    app(PullRequestFacts::class)->touchThreads(collect([$row]));
+
+    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job) => $job->rootThreadId === $row->thread_id);
 });
