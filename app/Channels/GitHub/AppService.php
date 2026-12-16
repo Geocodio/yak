@@ -694,7 +694,8 @@ class AppService
 
         $sections = [];
         foreach ($runs as $run) {
-            if (($run['conclusion'] ?? null) !== 'failure') {
+            // Every conclusion that keeps a check from passing gets a heading, so the names cover all of them.
+            if (! in_array($run['conclusion'] ?? null, ['failure', 'cancelled', 'timed_out', 'action_required', 'startup_failure'], true)) {
                 continue;
             }
 
@@ -1345,6 +1346,27 @@ class AppService
         }
 
         return ['files' => $names, 'loc_changed' => $loc];
+    }
+
+    /**
+     * The messages of the commits the head branch adds to the base, oldest first, or an empty list
+     * when GitHub cannot say. GitHub returns at most 250 commits.
+     *
+     * @return list<string>
+     */
+    public function branchCommitMessages(int $installationId, string $repoSlug, string $base, string $head): array
+    {
+        $response = $this->installationClient($installationId)
+            ->get('https://api.github.com/repos/' . $repoSlug . '/compare/' . self::encodeRef($base) . '...' . self::encodeRef($head));
+
+        if (! $response->successful()) {
+            return [];
+        }
+
+        return array_values(array_filter(array_map(
+            fn (mixed $commit): string => is_array($commit) ? trim((string) ($commit['commit']['message'] ?? '')) : '',
+            (array) ($response->json('commits') ?? []),
+        )));
     }
 
     /**

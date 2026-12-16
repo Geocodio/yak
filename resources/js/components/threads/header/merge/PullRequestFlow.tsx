@@ -1,0 +1,387 @@
+import { toast } from '@geocodio/console-ui';
+import { router } from '@inertiajs/react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { csrfToken } from '@/lib/csrfToken';
+import { fireMergeConfetti, originOf, type ConfettiOrigin } from '@/lib/mergeConfetti';
+import { draft, fix, markReviewed, merge, mergeAll, ready, requestReview, show, updateBranch } from '@/routes/threads/pull-requests';
+import { useJson } from '@/threads/panels/useJson';
+import type { ActionRun } from '@/types/async';
+import type { MergeAllResult, MergeMethod, MergeResult, PullRequestActionKind, PullRequestRow, ThreadPullRequestsData } from '@/types/thread-pull-requests';
+import type { ThreadData } from '@/types/threads';
+import { MergeDialogs } from './MergeDialogs';
+import { dialogFor, earlierOpen, intentKey, isResumable, parseIntent, stoppedDialog, type MergeDialog } from './mergeFlow';
+
+const IDLE_POLL_MILLISECONDS = 10_000;
+const BUSY_POLL_MILLISECONDS = 2_000;
+/** How long a resumed action waits for GitHub to finish connecting before it gives up. */
+const CONNECT_WAIT_MILLISECONDS = 30_000;
+
+/** What is on screen over the page: one dialog about one pull request. */
+export type OpenDialog = { kind: MergeDialog | 'out_of_order'; rowId: number; result: MergeResult | null; method: MergeMethod | null; baseline: PullRequestRow | null; action?: PullRequestActionKind | 'merge-all' };
+
+type Started =
+    | { runId: number; type: 'merge'; rowId: number; origin: ConfettiOrigin | null; chain: number[]; method: MergeMethod | null; isHandled: boolean }
+    | { runId: number; type: 'merge-all'; origin: ConfettiOrigin | null; isHandled: boolean }
+    | { runId: number; type: 'change'; rowId: number; action: Exclude<PullRequestActionKind, 'merge'>; isHandled: boolean };
+
+type MergeOptions = { method: MergeMethod | null; bypass?: boolean; force?: boolean; trigger?: Element | null; chain?: number[]; isResumed?: boolean };
+
+export type PullRequestFlow = {
+    thread: ThreadData;
+    data: ThreadPullRequestsData | null;
+    isLoading: boolean;
+    error: string | null;
+    reload: () => void;
+    /** The menu of this button is open; at most one is. */
+    openMenu: string | null;
+    setOpenMenu: (id: string | null) => void;
+    dialog: OpenDialog | null;
+    closeDialog: () => void;
+    /** A merge that has been sent or is running for this pull request, by anyone. */
+    isMerging: (row: PullRequestRow) => boolean;
+    isChanging: (row: PullRequestRow, action: Exclude<PullRequestActionKind, 'merge'>) => boolean;
+    isMergingAll: boolean;
+    /** Click on Merge: asks for a token or the order first when it must, then sends the merge. */
+    requestMerge: (row: PullRequestRow, options: MergeOptions) => void;
+    /** Skips the order question: the person said merge it anyway. */
+    startMerge: (row: PullRequestRow, options: MergeOptions) => void;
+    requestMergeAll: (rows: PullRequestRow[], method: MergeMethod | null, trigger: Element | null) => void;
+    change: (row: PullRequestRow, action: Exclude<PullRequestActionKind, 'merge'>, body?: Record<string, unknown>) => void;
+    askToFix: (row: PullRequestRow) => void;
+    markReviewed: (row: PullRequestRow) => void;
+    isAsked: (row: PullRequestRow) => boolean;
+    continueWithGitHub: (row: PullRequestRow | null, method: MergeMethod | null) => void;
+};
+
+const FlowContext = createContext<PullRequestFlow | null>(null);
+
+export function usePullRequestFlow(): PullRequestFlow {
+    const flow = useContext(FlowContext);
+
+    if (flow === null) {
+        throw new Error('usePullRequestFlow needs a PullRequestFlowProvider.');
+    }
+
+    return flow;
+}
+
+/** The run of one kind that the pull request has, read by key: the server sends `[]` when none ran lately. */
+export function runOf<Key extends PullRequestActionKind>(row: Pick<PullRequestRow, 'actionRuns'>, key: Key) {
+    return Array.isArray(row.actionRuns) ? undefined : row.actionRuns[key];
+}
+
+async function post(url: string, body: unknown): Promise<ActionRun> {
+    const response = await fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken() },
+        body: JSON.stringify(body),
+    });
+
+    if (!response.ok) {
+        const failure = (await response.json().catch(() => null)) as { message?: string } | null;
+
+        throw new Error(failure?.message ?? 'Try again in a moment.');
+    }
+
+    return (await response.json()) as ActionRun;
+}
+
+function readIntent(threadId: string) {
+    try {
+        return parseIntent(window.sessionStorage.getItem(intentKey(threadId)));
+    } catch {
+        return null;
+    }
+}
+
+function clearIntent(threadId: string): void {
+    try {
+        window.sessionStorage.removeItem(intentKey(threadId));
+    } catch {
+        // Storage can be off; the merge then waits for another click.
+    }
+}
+
+/**
+ * Everything the PR menu and its dialogs share: the menu's data, the runs this browser started, and the dialog a
+ * finished run opens. One instance serves every button of the header, so a dialog never opens twice.
+ */
+export function PullRequestFlowProvider({ thread, children }: { thread: ThreadData; children: ReactNode }) {
+    const [openMenu, setOpenMenu] = useState<string | null>(null);
+    const [started, setStarted] = useState<Started[]>([]);
+    const [dialog, setDialog] = useState<OpenDialog | null>(null);
+    const [asked, setAsked] = useState<number[]>([]);
+    const [resume, setResume] = useState(() => (typeof window === 'undefined' ? null : readIntent(thread.id)));
+    const hasPending = started.some((entry) => !entry.isHandled);
+    const isEnabled = openMenu !== null || dialog !== null || hasPending || resume !== null;
+    const { data, isLoading, error, reload } = useJson<ThreadPullRequestsData>(show.url(thread.id), isEnabled);
+    const hasPendingRun = hasPending || (data?.pullRequests.some((row) => Object.values(Array.isArray(row.actionRuns) ? {} : row.actionRuns).some((run) => run?.status === 'pending')) ?? false) || data?.mergeAllRun?.status === 'pending';
+    const rowsRef = useRef<PullRequestRow[]>([]);
+    rowsRef.current = data?.pullRequests ?? [];
+
+    useEffect(() => {
+        if (isEnabled) {
+            reload();
+        }
+    }, [thread.lastActivityAt, isEnabled, reload]);
+
+    useEffect(() => {
+        if (!isEnabled) {
+            return undefined;
+        }
+
+        const interval = setInterval(() => document.visibilityState === 'visible' && reload(), hasPendingRun || dialog !== null || resume !== null ? BUSY_POLL_MILLISECONDS : IDLE_POLL_MILLISECONDS);
+
+        return () => clearInterval(interval);
+    }, [isEnabled, hasPendingRun, dialog, resume, reload]);
+
+    const track = useCallback((entry: Started) => {
+        setStarted((previous) => [...previous.filter((candidate) => candidate.runId !== entry.runId), entry]);
+        reload();
+    }, [reload]);
+
+    const fail = (title: string) => (caught: unknown) => toast.error(title, { description: caught instanceof Error ? caught.message : 'Try again in a moment.' });
+
+    const startMerge = useCallback((row: PullRequestRow, { method, bypass = false, force = false, trigger = null, chain = [] }: MergeOptions) => {
+        if (row.headSha === null) {
+            return;
+        }
+
+        const origin = originOf(trigger);
+        post(merge.url({ thread: thread.id, row: row.rowId }), { head_sha: row.headSha, ...(method === null ? {} : { method }), ...(bypass ? { bypass: true } : {}), ...(force ? { force: true } : {}) })
+            .then((run) => track({ runId: run.id, type: 'merge', rowId: row.rowId, origin, chain, method, isHandled: false }))
+            .catch(fail('Could not start the merge'));
+        setDialog(null);
+    }, [thread.id, track]);
+
+    const requestMerge = useCallback((row: PullRequestRow, options: MergeOptions) => {
+        if (row.headSha === null || data === null) {
+            return;
+        }
+
+        const rows = data.pullRequests;
+        const earlier = earlierOpen(rows, row.rowId);
+
+        if (!data.hasGitHubToken) {
+            setOpenMenu(null);
+            setDialog({ kind: 'no_token', rowId: row.rowId, result: null, method: options.method, baseline: null, action: 'merge' });
+
+            return;
+        }
+
+        if (earlier.length > 0 && !options.isResumed) {
+            setOpenMenu(null);
+            setDialog({ kind: 'out_of_order', rowId: row.rowId, result: null, method: options.method, baseline: null });
+
+            return;
+        }
+
+        startMerge(row, options);
+    }, [data, startMerge]);
+
+    const requestMergeAll = useCallback((rows: PullRequestRow[], method: MergeMethod | null, trigger: Element | null) => {
+        if (data === null) {
+            return;
+        }
+
+        if (!data.hasGitHubToken) {
+            const first = data.pullRequests.find((row) => row.state === 'open');
+            setOpenMenu(null);
+            setDialog({ kind: 'no_token', rowId: first?.rowId ?? 0, result: null, method, baseline: null, action: 'merge-all' });
+
+            return;
+        }
+
+        const heads = Object.fromEntries(rows.filter((row) => row.headSha !== null).map((row) => [row.rowId, row.headSha]));
+        const origin = originOf(trigger);
+        post(mergeAll.url(thread.id), { heads, ...(method === null ? {} : { method }) })
+            .then((run) => track({ runId: run.id, type: 'merge-all', origin, isHandled: false }))
+            .catch(fail('Could not start the merge'));
+    }, [data, thread.id, track]);
+
+    const change = useCallback((row: PullRequestRow, action: Exclude<PullRequestActionKind, 'merge'>, body: Record<string, unknown> = {}) => {
+        const route = { draft, ready, 'update-branch': updateBranch, 'request-review': requestReview }[action];
+        const headSha = action === 'update-branch' ? { head_sha: row.headSha } : {};
+        post(route.url({ thread: thread.id, row: row.rowId }), { ...headSha, ...body })
+            .then((run) => track({ runId: run.id, type: 'change', rowId: row.rowId, action, isHandled: false }))
+            .catch(fail('Could not do that'));
+    }, [thread.id, track]);
+
+    const askToFix = useCallback((row: PullRequestRow) => {
+        setAsked((previous) => [...previous, row.rowId]);
+        post(fix.url({ thread: thread.id, repository: row.rowId }), {}).then(() => reload()).catch((caught: unknown) => {
+            setAsked((previous) => previous.filter((id) => id !== row.rowId));
+            fail('Could not ask Yak to fix it')(caught);
+        });
+    }, [thread.id, reload]);
+
+    const markRowReviewed = useCallback((row: PullRequestRow) => {
+        if (row.number === null) {
+            return;
+        }
+
+        router.post(markReviewed.url({ thread: thread.id, number: row.number }), {}, { preserveScroll: true, onFinish: () => reload() });
+    }, [thread.id, reload]);
+
+    const continueWithGitHub = useCallback((row: PullRequestRow | null, method: MergeMethod | null) => {
+        const action = dialog?.action ?? 'merge';
+
+        if (row?.headSha && isResumable(action)) {
+            try {
+                window.sessionStorage.setItem(intentKey(thread.id), JSON.stringify({ rowId: row.rowId, headSha: row.headSha, method, action }));
+            } catch {
+                // The person connects anyway and clicks Merge again.
+            }
+        }
+
+        window.location.href = data?.connectGitHubUrl ?? '/';
+    }, [thread.id, data?.connectGitHubUrl, dialog?.action]);
+
+    // The action started before the trip to GitHub continues once the token is there, and only that action: a merge with the
+    // commit the person saw. GitHub can still be connecting when the person lands back, so the intent waits for the token.
+    useEffect(() => {
+        if (resume === null || data === null) {
+            return;
+        }
+
+        const row = data.pullRequests.find((candidate) => candidate.rowId === resume.rowId && candidate.state === 'open');
+
+        if (row === undefined) {
+            clearIntent(thread.id);
+            setResume(null);
+
+            return;
+        }
+
+        if (!data.hasGitHubToken) {
+            return;
+        }
+
+        clearIntent(thread.id);
+        setResume(null);
+
+        if (resume.action === 'merge') {
+            post(merge.url({ thread: thread.id, row: row.rowId }), { head_sha: resume.headSha, ...(resume.method === null ? {} : { method: resume.method }) })
+                .then((run) => track({ runId: run.id, type: 'merge', rowId: row.rowId, origin: null, chain: [], method: resume.method, isHandled: false }))
+                .catch(fail('Could not start the merge'));
+        } else {
+            change(row, resume.action, resume.action === 'update-branch' ? { head_sha: resume.headSha } : {});
+        }
+    }, [resume, data, thread.id, track, change]);
+
+    useEffect(() => {
+        if (resume === null) {
+            return undefined;
+        }
+
+        const timeout = setTimeout(() => {
+            clearIntent(thread.id);
+            setResume(null);
+            toast.error('GitHub is not connected yet', { description: 'Try again once it finishes connecting.' });
+        }, CONNECT_WAIT_MILLISECONDS);
+
+        return () => clearTimeout(timeout);
+    }, [resume, thread.id]);
+
+    // A run this browser started has ended: open what its result asks for, and celebrate a merge.
+    useEffect(() => {
+        if (data === null) {
+            return;
+        }
+
+        const ended: Started[] = [];
+
+        for (const entry of started) {
+            if (entry.isHandled) {
+                continue;
+            }
+
+            const row = entry.type === 'merge-all' ? null : data.pullRequests.find((candidate) => candidate.rowId === entry.rowId);
+            const run = entry.type === 'merge' ? runOf(row ?? { actionRuns: [] }, 'merge') : entry.type === 'change' ? runOf(row ?? { actionRuns: [] }, entry.action) : data.mergeAllRun;
+
+            if (run !== undefined && run !== null && run.id === entry.runId && run.status !== 'pending') {
+                ended.push(entry);
+                const failedMessage = run.message ?? 'Try again in a moment.';
+
+                if (run.status === 'failed') {
+                    toast.error(entry.type === 'change' ? 'Could not do that' : 'Could not merge', { description: failedMessage });
+                } else if (entry.type === 'merge') {
+                    const result = run.result as MergeResult;
+                    const next = entry.chain[0];
+                    const nextRow = next === undefined ? undefined : data.pullRequests.find((candidate) => candidate.rowId === next);
+
+                    if (result.outcome === 'merged' && nextRow !== undefined) {
+                        startMerge(nextRow, { method: entry.method, trigger: null, chain: entry.chain.slice(1) });
+                    } else if (result.outcome === 'merged') {
+                        fireMergeConfetti(entry.origin);
+                    } else {
+                        const kind = dialogFor(result);
+
+                        if (kind !== null) {
+                            setOpenMenu(null);
+                            setDialog({ kind, rowId: entry.rowId, result, method: result.method ?? entry.method, baseline: row ?? null });
+                        }
+                    }
+                } else if (entry.type === 'merge-all') {
+                    const result = run.result as MergeAllResult;
+                    const stopped = stoppedDialog(result);
+
+                    if (result.outcome === 'merged') {
+                        fireMergeConfetti(entry.origin);
+                    } else if (stopped !== null && stopped.dialog !== null) {
+                        setOpenMenu(null);
+                        setDialog({ kind: stopped.dialog, rowId: stopped.rowId, result: stopped.result, method: stopped.result.method, baseline: data.pullRequests.find((candidate) => candidate.rowId === stopped.rowId) ?? null });
+                    }
+                } else {
+                    const result = run.result as { outcome?: string; reason?: string | null } | null;
+
+                    if (result?.outcome === 'needs_token') {
+                        setOpenMenu(null);
+                        setDialog({ kind: 'no_token', rowId: entry.rowId, result: null, method: null, baseline: null, action: entry.action });
+                    } else if (result?.outcome === 'refused') {
+                        toast.error('GitHub refused it', { description: result.reason ?? undefined });
+                    }
+                }
+            }
+        }
+
+        if (ended.length > 0) {
+            setStarted((previous) => previous.map((entry) => (ended.some((done) => done.runId === entry.runId) ? { ...entry, isHandled: true } : entry)));
+        }
+    }, [data, started, startMerge]);
+
+    const value = useMemo<PullRequestFlow>(
+        () => ({
+            thread,
+            data,
+            isLoading,
+            error,
+            reload,
+            openMenu,
+            setOpenMenu,
+            dialog,
+            closeDialog: () => setDialog(null),
+            isMerging: (row) => runOf(row, 'merge')?.status === 'pending' || started.some((entry) => entry.type === 'merge' && entry.rowId === row.rowId && !entry.isHandled),
+            isChanging: (row, action) => runOf(row, action)?.status === 'pending' || started.some((entry) => entry.type === 'change' && entry.rowId === row.rowId && entry.action === action && !entry.isHandled),
+            isMergingAll: data?.mergeAllRun?.status === 'pending' || started.some((entry) => entry.type === 'merge-all' && !entry.isHandled),
+            requestMerge,
+            startMerge,
+            requestMergeAll,
+            change,
+            askToFix,
+            markReviewed: markRowReviewed,
+            isAsked: (row) => asked.includes(row.rowId),
+            continueWithGitHub,
+        }),
+        [thread, data, isLoading, error, reload, openMenu, dialog, started, asked, requestMerge, startMerge, requestMergeAll, change, askToFix, markRowReviewed, continueWithGitHub],
+    );
+
+    return (
+        <FlowContext.Provider value={value}>
+            {children}
+            <MergeDialogs flow={value} />
+        </FlowContext.Provider>
+    );
+}
+

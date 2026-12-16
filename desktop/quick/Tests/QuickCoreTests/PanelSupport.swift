@@ -63,6 +63,10 @@ final class PanelTransport: HTTPTransport, @unchecked Sendable {
         let key =
             if path.hasSuffix("/me") {
                 "me"
+            } else if path.hasSuffix("/pull-requests/merge") {
+                "merge"
+            } else if path.hasSuffix("/pull-requests") {
+                "panel"
             } else if path.hasSuffix("/repository-access") {
                 "access"
             } else if path.hasSuffix("/threads/new/existing-work") {

@@ -736,6 +736,7 @@ class WebhookController extends Controller
             $output,
             $commitSha !== '' ? $commitSha : null,
             CiCheckDetails::collect($github, $repository->github_full_name, $commitSha, $output),
+            defersOptionalCheck: true,
         );
 
         return response()->json(['ok' => true, 'dispatched' => true]);
