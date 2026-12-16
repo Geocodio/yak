@@ -386,3 +386,24 @@ it('opens as the bot and assigns a starter with no token', function () {
     expect(pullsPostTokens())->toBe(['Bearer ghs_test']);
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/issues/9/assignees') && $request['assignees'] === ['alice']);
 });
+
+it('clears the stored token and opens as the bot when GitHub answers 401', function () {
+    $starter = starterWithToken();
+    $answers = Http::sequence()->push(['message' => 'Bad credentials'], 401)->push(['number' => 9, 'html_url' => 'https://github.com/acme/web/pull/9'], 201);
+
+    $web = openWebPullRequestAs($starter, $answers);
+
+    expect($web->pull_request_number)->toBe(9)->and($starter->refresh()->github_access_token)->toBeNull();
+});
+
+it('asks a person who never linked GitHub to link it', function () {
+    openWebPullRequestAs(User::factory()->create(), createdAnswer());
+
+    expect(TaskLog::query()->where('message', 'Opened as Yak. Link GitHub in Settings to open pull requests as you.')->exists())->toBeTrue();
+});
+
+it('does not retry as the bot when GitHub answers 422 to the starter', function () {
+    expect(fn () => openWebPullRequestAs(starterWithToken(), Http::response(['message' => 'Validation Failed'], 422)))->not->toThrow(Throwable::class);
+
+    expect(pullsPostTokens())->toBe(['Bearer ghu_alice']);
+});

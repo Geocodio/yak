@@ -59,7 +59,9 @@ class PullRequestAuthor
         $pull = $create(null);
 
         if ($person !== null && $logTo !== null) {
-            TaskLogger::info($logTo, 'Opened as Yak. Link GitHub again in Settings to open pull requests as you.');
+            TaskLogger::info($logTo, $person->github_id === null
+                ? 'Opened as Yak. Link GitHub in Settings to open pull requests as you.'
+                : 'Opened as Yak. Link GitHub again in Settings to open pull requests as you.');
         }
 
         return ['pull' => $pull, 'asPerson' => false];
