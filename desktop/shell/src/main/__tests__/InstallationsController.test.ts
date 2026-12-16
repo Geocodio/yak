@@ -74,10 +74,10 @@ describe('InstallationsController', () => {
         expect(installationSet.all.map((each) => each.id)).toEqual([second.id]);
     });
 
-    it('anEmptyListWhileTabsAreOpenClosesAndClearsNothing', async () => {
+    it('aListFromAnUnreadableStoreLeavesTabsAndDataAlone', async () => {
         const { controller, installationSet, tabs, clearInstallationData } = setup([
             { installations: [installation], defaultInstallation: installation.id },
-            { installations: [], defaultInstallation: null },
+            { installations: [], defaultInstallation: null, isStoreReadable: false },
         ]);
         await controller.load();
         const tabCount = tabs.state.tabs.length;
@@ -149,14 +149,14 @@ describe('InstallationsController', () => {
         expect(calls).toEqual(['show']);
     });
 
-    it('anEmptyListAfterAnInstallationLeavesTheWindowAsItIs', async () => {
+    it('removingTheLastInstallationHidesTheWindowAndOpensConnect', async () => {
         const { controller, calls } = setup([
             { installations: [installation], defaultInstallation: installation.id },
             { installations: [], defaultInstallation: null },
         ]);
         await controller.load();
         await controller.refresh();
-        expect(calls).toEqual(['show']);
+        expect(calls).toEqual(['show', 'hide', 'connect']);
     });
 
     it('anUnavailableYakQuickShowsTheWindowForTheErrorNotice', async () => {

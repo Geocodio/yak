@@ -12,7 +12,7 @@ export type Installation = {
 
 export type QuickError = 'unknownInstallation' | 'signedOut' | 'unreachable' | 'tooOld' | 'refused' | 'quickUnavailable';
 
-export type InstallationsAnswer = { installations: Installation[]; defaultInstallation: string | null } | { error: QuickError };
+export type InstallationsAnswer = { installations: Installation[]; defaultInstallation: string | null; isStoreReadable?: boolean } | { error: QuickError };
 
 export type SessionCodeAnswer = { redeemUrl: string; code: string } | { error: QuickError };
 
@@ -76,6 +76,8 @@ export class QuickLink {
         return {
             installations: answer.installations.filter(hasParsableUrl) as Installation[],
             defaultInstallation: typeof answer.defaultInstallation === 'string' ? answer.defaultInstallation : null,
+            // Yak Quick says so when it could not read its stored list; older builds leave the field out, and their list is readable.
+            ...(answer.isStoreReadable === false ? { isStoreReadable: false } : {}),
         };
     }
 

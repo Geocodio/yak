@@ -78,6 +78,8 @@ public actor InstanceStore {
     private var hasUnstoredTints: Bool
     private var activeID: UUID?
     private var replaced: [ReplacedInstance]
+    /// False when the stored list could not be decoded at load: the empty list then means "unreadable", not "nothing paired".
+    public private(set) var isListReadable: Bool
 
     public init(
         defaults: KeyValueStore, tokens: TokenStore, now: @escaping @Sendable () -> Date,
@@ -90,6 +92,7 @@ public actor InstanceStore {
         let loaded = Self.loadInstances(from: defaults)
         self.instances = loaded.instances
         self.hasUnstoredTints = loaded.filledTints
+        self.isListReadable = loaded.isReadable
         self.activeID = defaults.data(forKey: Self.activeKey)
             .flatMap { String(data: $0, encoding: .utf8) }
             .flatMap(UUID.init(uuidString:))
@@ -107,14 +110,14 @@ public actor InstanceStore {
     /// An unreadable list is treated as empty: the person pairs again instead of the app crashing.
     /// The failure is logged without any stored content.
     /// Instances without a known tint get one in stored order, in memory only, so every process agrees.
-    private static func loadInstances(from defaults: KeyValueStore) -> (instances: [Instance], filledTints: Bool) {
-        guard let data = defaults.data(forKey: instancesKey) else { return ([], false) }
+    private static func loadInstances(from defaults: KeyValueStore) -> (instances: [Instance], filledTints: Bool, isReadable: Bool) {
+        guard let data = defaults.data(forKey: instancesKey) else { return ([], false, true) }
         var instances: [Instance]
         do {
             instances = try JSONDecoder().decode([Instance].self, from: data)
         } catch {
             logFailure("Stored instance list is unreadable, starting empty: \(type(of: error))")
-            return ([], false)
+            return ([], false, false)
         }
         var filled = false
         for index in instances.indices where !(instances[index].tint?.isKnown ?? false) {
@@ -122,7 +125,7 @@ public actor InstanceStore {
                 for: instances[index].id, taken: knownTints(in: instances, except: index))
             filled = true
         }
-        return (instances, filled)
+        return (instances, filled, true)
     }
 
     private static func knownTints(in instances: [Instance], except index: Int) -> [InstanceTint] {
