@@ -5,6 +5,7 @@ namespace App\Services\Threads\PullRequests;
 use App\Enums\RepositoryRole;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
+use App\Jobs\Threads\SyncLinearIssuesJob;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -148,5 +149,7 @@ class ThreadPullRequestSync
         foreach ($family as $member) {
             $this->closer->close($member->refresh(), 'pr_merged');
         }
+
+        SyncLinearIssuesJob::familyMerged($thread->rootThread());
     }
 }

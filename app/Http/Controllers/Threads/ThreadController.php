@@ -21,6 +21,7 @@ use App\Http\Resources\ThreadActionRunsData;
 use App\Http\Resources\ThreadAgentsData;
 use App\Http\Resources\ThreadAppNotesData;
 use App\Http\Resources\ThreadCardsData;
+use App\Http\Resources\ThreadLinearIssuesData;
 use App\Http\Resources\ThreadPageData;
 use App\Http\Resources\ThreadQueueData;
 use App\Http\Resources\ThreadQueuedMessagesData;
@@ -33,6 +34,7 @@ use App\Jobs\Threads\ResolveExistingWorkJob;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadView;
+use App\Services\Linear\ThreadLinearIssues;
 use App\Services\Remote\ActionRuns;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\ThreadCiChecks;
@@ -56,6 +58,7 @@ class ThreadController extends Controller
 
         $viewer = $request->user() ?? abort(401);
         // Read before the page marks the thread as seen, so the unread line sits where this visit began.
+        $linearRows = app(ThreadLinearIssues::class)->forThread($thread);
         $lastReadSequence = ThreadView::query()->where('user_id', $viewer->id)->where('thread_id', $thread->id)->value('last_read_sequence');
 
         $page = ThreadShowData::build($thread, $viewer);
@@ -95,6 +98,8 @@ class ThreadController extends Controller
             'listTab' => ThreadListTab::for($thread, $viewer),
             'lastReadSequence' => $lastReadSequence === null ? null : (int) $lastReadSequence,
             'familyPullRequests' => PullRequestLinkData::forFamily($thread, $viewer),
+            'familyLinearIssues' => ThreadLinearIssuesData::forFamily($thread, $viewer, $linearRows),
+            'linearIssueCheck' => ThreadLinearIssuesData::check($linearRows),
             'isWithoutRepository' => $thread->isWorkspaceOnly() && ! $thread->repositories()->where('role', '!=', RepositoryRole::Primary)->exists(),
             'openLog' => (is_string($entryId) && ctype_digit($entryId) ? ThreadRunLogData::locate($thread, (int) $entryId) : null) ?? $this->openRun($request, $thread),
         ]);

@@ -18,6 +18,8 @@ use App\Services\CiFailure\CiFailureNotificationGate;
 use App\Services\CiFailure\CiFailureOutcome;
 use App\Services\CiFailure\CiFailureTaskCreator;
 use App\Services\DirectMessageRecipients;
+use App\Services\Linear\LinearIssueSync;
+use App\Services\Linear\ThreadLinearIssues;
 use App\Services\Tasks\StopMessage;
 use App\Services\Threads\PublicRepos\PublicRepoSentence;
 use App\Services\Threads\ThreadNotificationGuard;
@@ -103,7 +105,9 @@ class SendNotificationJob implements ShouldQueue
                 ));
             }
 
-            if ($driver === null && $recipients === []) {
+            $linearIssues = $this->directMessagesOnly ? [] : app(ThreadLinearIssues::class)->forTask($this->task);
+
+            if ($driver === null && $recipients === [] && count($linearIssues) === 0) {
                 return;
             }
 
@@ -112,6 +116,16 @@ class SendNotificationJob implements ShouldQueue
                 : $this->message;
             $sourceMessage = $this->stop !== null ? StopMessage::forSourceChannel($this->task, $this->stop) : PublicRepoSentence::appendTo($personalizedMessage, $this->sentenceFor((string) $this->task->source === 'slack'));
             $directMessage = $this->stop !== null ? StopMessage::forDirectMessage($this->task, $this->stop) : PublicRepoSentence::appendTo($personalizedMessage, $this->sentenceFor(true));
+
+            if (count($linearIssues) > 0) {
+                $linearMessage = $this->stop !== null ? StopMessage::forSourceChannel($this->task, $this->stop) : PublicRepoSentence::appendTo($personalizedMessage, $this->sentenceFor(false));
+
+                Telemetry::time('notification.sent', fn () => app(LinearIssueSync::class)->notify($this->task, $this->type, $linearMessage), [
+                    'type' => $this->type->value,
+                    'channel' => 'linear',
+                    'length' => mb_strlen($linearMessage),
+                ], task: $this->task);
+            }
 
             if ($driver !== null) {
                 Telemetry::time('notification.sent', fn () => $driver->send($this->task, $this->type, $sourceMessage), [
@@ -275,7 +289,8 @@ class SendNotificationJob implements ShouldQueue
     {
         $sourceChannel = $registry->for((string) $this->task->source);
 
-        if ($sourceChannel === null || ! $sourceChannel->enabled()) {
+        // Linear's tickets are told through the family's linked tickets, whatever channel the task came from.
+        if ($sourceChannel === null || $sourceChannel->name() === 'linear' || ! $sourceChannel->enabled()) {
             return null;
         }
 

@@ -678,11 +678,17 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/pbr00001",
-    "version": "cbdc955c023b8c8138f3d5f21ce4f389",
+    "version": "db291a7f45a3b5a7f3731171cb9b9c6c",
     "sharedProps": [
         "errors",
         "userActionRuns",
