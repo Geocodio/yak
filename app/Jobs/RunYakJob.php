@@ -194,7 +194,7 @@ class RunYakJob implements ShouldBeUnique, ShouldQueue
                 }
 
                 if ($thread->fresh_session_pending) {
-                    $shell->run('', 'cd ' . IncusSandboxManager::workspacePath() . ' && git reset --hard && git clean -fd', timeout: 60);
+                    $shell->run('', 'cd ' . IncusSandboxManager::workspacePath() . ' && git reset --hard && git clean -fd', timeout: 300);
                 }
 
                 $existingBranch = $thread->builds_on_existing_branch ? ($this->task->branch_name ?? $thread->branch) : null;
@@ -226,7 +226,7 @@ class RunYakJob implements ShouldBeUnique, ShouldQueue
         // single fetch, and the names already taken are then read from the local remote-tracking refs.
         $baseRefs = escapeshellarg("+refs/heads/{$baseBranchName}*:refs/remotes/origin/{$baseBranchName}*");
         $localRefs = escapeshellarg("refs/remotes/origin/{$baseBranchName}*");
-        $lookup = $shell->run('', "cd {$workspacePath} && git fetch origin {$defaultBranch} {$baseRefs} && git for-each-ref --format='%(refname:lstrip=3)' {$localRefs}", timeout: 60);
+        $lookup = $shell->run('', "cd {$workspacePath} && git fetch origin {$defaultBranch} {$baseRefs} && git for-each-ref --format='%(refname:lstrip=3)' {$localRefs}", timeout: 300);
 
         // A failed fetch lists nothing; treating that as "free" would reuse a branch this task already pushed.
         if ($lookup->exitCode() !== 0) {
@@ -241,7 +241,7 @@ class RunYakJob implements ShouldBeUnique, ShouldQueue
         );
 
         // -B so a retry before the first turn ran can take the branch over again.
-        $checkout = $shell->run('', "cd {$workspacePath} && git checkout -B {$branchName} origin/{$defaultBranch}", timeout: 30);
+        $checkout = $shell->run('', "cd {$workspacePath} && git checkout -B {$branchName} origin/{$defaultBranch}", timeout: 300);
 
         // A failed checkout leaves the sandbox on the default branch, where the turn's commits could never be pushed.
         if ($checkout->exitCode() !== 0) {

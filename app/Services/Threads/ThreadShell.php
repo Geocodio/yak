@@ -30,7 +30,7 @@ class ThreadShell implements SandboxShell
 
     public function run(string $containerName, string $command, ?int $timeout = null, bool $asRoot = false, ?string $input = null, ?callable $output = null): ProcessResult
     {
-        return $this->sandboxes->exec($this->thread, ['bash', '-lc', $command], $input);
+        return $this->sandboxes->exec($this->thread, ['bash', '-lc', $command], $input, timeout: $timeout);
     }
 
     public function fileExists(string $containerName, string $path): bool

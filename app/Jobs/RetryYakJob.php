@@ -129,10 +129,10 @@ class RetryYakJob implements ShouldQueue
             || $shell->run('', "cd {$workspacePath} && git ls-remote --exit-code --heads origin {$escapedBranch}", timeout: 30)->exitCode() === 0;
 
         if ($isPushed) {
-            $shell->run('', "cd {$workspacePath} && git fetch origin {$escapedBranch}", timeout: 60);
-            $shell->run('', "cd {$workspacePath} && git reset --hard " . escapeshellarg("origin/{$branchName}"), timeout: 30);
+            $shell->run('', "cd {$workspacePath} && git fetch origin {$escapedBranch}", timeout: 300);
+            $shell->run('', "cd {$workspacePath} && git reset --hard " . escapeshellarg("origin/{$branchName}"), timeout: 300);
         }
 
-        $shell->run('', "cd {$workspacePath} && git clean -fd", timeout: 30);
+        $shell->run('', "cd {$workspacePath} && git clean -fd", timeout: 300);
     }
 }

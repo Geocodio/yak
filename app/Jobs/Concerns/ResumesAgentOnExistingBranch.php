@@ -42,7 +42,7 @@ trait ResumesAgentOnExistingBranch
 
         $this->configureGitAccess($sandbox, $containerName, $repository, withIdentity: true);
 
-        $sandbox->run($containerName, "cd {$workspacePath} && git fetch origin {$repository->default_branch}", timeout: 60);
+        $sandbox->run($containerName, "cd {$workspacePath} && git fetch origin {$repository->default_branch}", timeout: 300);
         $escapedBranch = escapeshellarg($branchName);
         $lookup = $sandbox->run($containerName, "cd {$workspacePath} && git ls-remote --exit-code --heads origin {$escapedBranch}", timeout: 30);
 
@@ -50,13 +50,13 @@ trait ResumesAgentOnExistingBranch
         if ($lookup->exitCode() === 2) {
             $checkout = "git checkout -b {$branchName} origin/{$repository->default_branch}";
         } elseif ($lookup->exitCode() === 0) {
-            $sandbox->run($containerName, "cd {$workspacePath} && git fetch origin {$branchName}", timeout: 60);
+            $sandbox->run($containerName, "cd {$workspacePath} && git fetch origin {$branchName}", timeout: 300);
             $checkout = "git checkout {$branchName}";
         } else {
             throw new \RuntimeException("Could not check whether branch '{$branchName}' exists on the remote: {$lookup->errorOutput()}");
         }
 
-        $sandbox->run($containerName, "cd {$workspacePath} && {$checkout}", timeout: 30);
+        $sandbox->run($containerName, "cd {$workspacePath} && {$checkout}", timeout: 300);
     }
 
     /**
@@ -70,13 +70,13 @@ trait ResumesAgentOnExistingBranch
 
         $this->configureGitAccess($sandbox, '', $repository, withIdentity: true);
 
-        $sandbox->run('', "cd {$workspacePath} && git fetch origin {$repository->default_branch}", timeout: 60);
+        $sandbox->run('', "cd {$workspacePath} && git fetch origin {$repository->default_branch}", timeout: 300);
 
         if ($sandbox->run('', "cd {$workspacePath} && git ls-remote --exit-code --heads origin {$escapedBranch}", timeout: 30)->exitCode() === 2) {
             throw new \RuntimeException("The branch {$branchName} is no longer on GitHub, so Yak cannot continue it.");
         }
 
-        foreach (["git fetch origin {$escapedBranch}" => 60, "git checkout -B {$escapedBranch} " . escapeshellarg("origin/{$branchName}") => 30] as $command => $timeout) {
+        foreach (["git fetch origin {$escapedBranch}" => 300, "git checkout -B {$escapedBranch} " . escapeshellarg("origin/{$branchName}") => 300] as $command => $timeout) {
             $result = $sandbox->run('', "cd {$workspacePath} && {$command}", timeout: $timeout);
 
             if ($result->exitCode() !== 0) {
@@ -114,7 +114,7 @@ trait ResumesAgentOnExistingBranch
         $this->configureGitAccess($sandbox, $containerName, $repository);
 
         ThreadPublishGuard::publish($this->task->thread, function () use ($sandbox, $containerName, $workspacePath, $branchName): void {
-            $pushResult = $sandbox->run($containerName, "cd {$workspacePath} && git push --force-with-lease origin {$branchName}", timeout: 60);
+            $pushResult = $sandbox->run($containerName, "cd {$workspacePath} && git push --force-with-lease origin {$branchName}", timeout: 300);
 
             if ($pushResult->exitCode() !== 0) {
                 throw new \RuntimeException("Git push failed in sandbox: {$pushResult->errorOutput()}");
@@ -195,7 +195,7 @@ trait ResumesAgentOnExistingBranch
         }
 
         $isPublished = ThreadPublishGuard::publish($this->task->thread, function () use ($sandbox, $containerName, $workspacePath, $branchName): void {
-            $push = $sandbox->run($containerName, "cd {$workspacePath} && git push origin " . escapeshellarg("HEAD:{$branchName}"), timeout: 60);
+            $push = $sandbox->run($containerName, "cd {$workspacePath} && git push origin " . escapeshellarg("HEAD:{$branchName}"), timeout: 300);
 
             if ($push->exitCode() !== 0) {
                 throw new ExternalBranchPushException("GitHub rejected the push to `{$branchName}`. The branch may have changed or be protected.");
