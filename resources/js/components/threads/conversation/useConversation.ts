@@ -21,12 +21,21 @@ function useDecisions(decisions: ThreadEventState['decisions']): ThreadDecision[
 export function useConversation(threadId: string, messages: ThreadMessage[], fallbackTurnStart = 0): { entries: ConversationEntry[]; liveSteps: number; lastSequence: number; connection: string; link: LinkState; agents: ThreadEventState['agents']; children: ThreadEventState['children']; notesVersion: number; apiRequestsVersion: number; decisions: ThreadDecision[]; setup: ThreadEventState['setup']; sandboxState: string | null } {
     const { state: events, entrySequences, entryTimes, link } = useThreadEventFeed(threadId);
     useEffect(() => reportFeedProgress({ threadId, lastSequence: events.lastSequence, isSettled: events.connection === 'live' || events.connection === 'offline' }), [threadId, events.lastSequence, events.connection]);
-    useRefreshThreadProps(livePropsSignature(threadId, events));
+    // Stored `diff.updated` events replay in the catch-up; only those after the feed first goes live mean a new diff.
+    const diffBase = useRef<{ threadId: string; version: number } | null>(null);
+    if (diffBase.current?.threadId !== threadId) {
+        diffBase.current = null;
+    }
+    if (diffBase.current === null && events.connection === 'live') {
+        diffBase.current = { threadId, version: events.diffVersion };
+    }
+    const liveDiffVersion = diffBase.current === null ? 0 : events.diffVersion - diffBase.current.version;
+    useRefreshThreadProps(livePropsSignature(threadId, { ...events, diffVersion: liveDiffVersion }));
     useEffect(() => {
-        if (events.diffVersion > 0) {
+        if (liveDiffVersion > 0) {
             announceDiffUpdated(threadId);
         }
-    }, [threadId, events.diffVersion]);
+    }, [threadId, liveDiffVersion]);
     const track = useRef(createReadTracker()).current;
     const { items, readSequences } = useMemo(() => projectConversation(events, entrySequences, entryTimes), [events.entries, entrySequences, entryTimes, events.streamingBlocks, events.children, events.childResults, events.stackMessages, events.repositories, events.apiRequestCards, events.actions, events.comments, events.decisions, events.limitCards, events.lastSequence]);
     const readUuids = track(Object.keys(readSequences));
