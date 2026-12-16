@@ -8,6 +8,7 @@ import { YAK_MARK } from '@/lib/brand';
 import { changelog, home, logout } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
 import type { SharedProps } from '@/types/shared';
+import { useBadgeCount } from '@/components/shell/useThreadList';
 
 export const SECTION_ICONS: Record<RailSection, { label: string; icon: ComponentType<{ size?: number }> }> = {
     threads: { label: 'Threads', icon: LayoutList },
@@ -51,6 +52,7 @@ function RailButton({ section, active, badge, onSelect }: { section: RailSection
 /** `active` is null on a page that has no section panel, such as Automations. */
 export function IconRail({ active, isAutomations = false, onSelect, onShowThreads }: { active: RailSection | null; isAutomations?: boolean; onSelect: (section: RailSection) => void; onShowThreads?: () => void }) {
     const { props, url } = usePage<SharedProps>();
+    const badge = useBadgeCount(props);
     const user = props.auth.user;
     const isChangelog = url.split(/[?#]/)[0] === changelog.url();
 
@@ -72,7 +74,7 @@ export function IconRail({ active, isAutomations = false, onSelect, onShowThread
                     </button>
                 </Tooltip>
             ) : null}
-            <RailButton section="threads" active={active === 'threads'} badge={props.nav?.needsYouCount} onSelect={onSelect} />
+            <RailButton section="threads" active={active === 'threads'} badge={badge} onSelect={onSelect} />
             <RailButton section="operations" active={active === 'operations'} onSelect={onSelect} />
             <Tooltip label="Automations" side="right">
                 <Link href={automationsIndex.url()} aria-label="Automations" aria-current={isAutomations ? 'page' : undefined} className={railControl(isAutomations)} data-testid="rail-automations">

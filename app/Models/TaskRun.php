@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskRunOutcome;
 use App\Enums\TurnState;
+use App\Models\Concerns\RecordsThreadStates;
 use App\Models\Scopes\VisibleTaskRunScope;
 use Carbon\CarbonImmutable;
 use Database\Factories\TaskRunFactory;
@@ -49,6 +50,8 @@ class TaskRun extends Model
 {
     /** @use HasFactory<TaskRunFactory> */
     use HasFactory;
+
+    use RecordsThreadStates;
 
     protected $guarded = [];
 
@@ -150,5 +153,13 @@ class TaskRun extends Model
     public function stoppedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'stopped_by_user_id');
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function threadStateColumns(): array
+    {
+        return ['turn_state'];
     }
 }

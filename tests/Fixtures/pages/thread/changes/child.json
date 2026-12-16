@@ -122,9 +122,17 @@
                             "state": "ready",
                             "stateText": "Ready to merge",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "review_for_you",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": "Checks passed · your review"
                         }
-                    ]
+                    ],
+                    "viewerState": "review_for_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Checks passed · your review"
                 }
             ],
             "needsYouCount": 0,
@@ -158,6 +166,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -259,7 +277,7 @@
         },
         "thread": {
             "id": "thread02",
-            "name": "ullam-voluptas",
+            "name": "veniam-maiores-neque",
             "title": "Build the client",
             "repo": "acme/app",
             "kind": "implement",
@@ -487,7 +505,7 @@
         },
         "stackParent": {
             "id": "thread01",
-            "name": "ut-non-libero-quis-voluptate",
+            "name": "reprehenderit-omnis-blanditiis-reprehenderit",
             "title": "Ship the importer"
         },
         "question": null,
@@ -605,7 +623,7 @@
         "openLog": null
     },
     "url": "/threads/thread02",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -682,8 +700,8 @@
         },
         "/threads/thread02/diff": {
             "diff": {
-                "baseSha": "993828ef43a59e6202fbafa7e6fd96bc0eea6156",
-                "headSha": "212ba409d192974ec316d8c8a95735becdfeb3be",
+                "baseSha": "45a396da6f9e5c7fc569e330895f1ddb92f06485",
+                "headSha": "4d7d84bc49c72f05a2d52f8dfd68819a43897301",
                 "capturedAt": "2026-03-02T09:30:00+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -696,8 +714,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "993828ef43a59e6202fbafa7e6fd96bc0eea6156",
-                        "headSha": "212ba409d192974ec316d8c8a95735becdfeb3be",
+                        "baseSha": "45a396da6f9e5c7fc569e330895f1ddb92f06485",
+                        "headSha": "4d7d84bc49c72f05a2d52f8dfd68819a43897301",
                         "filesCount": 0,
                         "additions": 7,
                         "deletions": 2,
@@ -713,13 +731,13 @@
             "isRoot": false,
             "parent": {
                 "id": "thread01",
-                "name": "ut-non-libero-quis-voluptate",
+                "name": "reprehenderit-omnis-blanditiis-reprehenderit",
                 "title": "Ship the importer"
             },
             "children": [
                 {
                     "id": "thread02",
-                    "name": "ullam-voluptas",
+                    "name": "veniam-maiores-neque",
                     "title": "Build the client",
                     "kind": "implement",
                     "model": "sonnet",

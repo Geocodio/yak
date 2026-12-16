@@ -33,6 +33,16 @@
                 "starters": [],
                 "repos": []
             },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
             "views": []
         },
         "nav": {
@@ -443,10 +453,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 113,
+            "stepCount": 25,
             "attempts": null,
-            "durationSeconds": 275,
-            "costUsd": 1.8926,
+            "durationSeconds": 860,
+            "costUsd": 0.2549,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:21:00+00:00",
@@ -465,7 +475,7 @@
             "canMove": true,
             "moveTargets": [
                 "acme/customer-notifications",
-                "repudiandae-velit"
+                "aut-dolore-rem"
             ],
             "canRequestReview": false,
             "canRetryRender": false
@@ -536,7 +546,7 @@
         "openLog": null
     },
     "url": "/threads/dcs00001",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

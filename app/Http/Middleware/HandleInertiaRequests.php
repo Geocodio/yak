@@ -74,7 +74,7 @@ class HandleInertiaRequests extends Middleware
         $user = $request->user();
         // The phone's web view shows the conversation only: the drawer's data is never computed for it.
         $isEmbed = Auth::getDefaultDriver() === 'app-embed';
-        $threadList = fn (): ?array => $user instanceof User ? $this->threadList ??= ThreadList::for($user) : null;
+        $threadList = fn (): ?array => $user instanceof User ? $this->threadList ??= ThreadList::for($user, withSidebarExtras: true) : null;
 
         return [
             ...parent::share($request),

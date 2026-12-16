@@ -1,6 +1,7 @@
-import type { ThreadListFilter, ThreadListView } from '@/types/shell';
+import type { ThreadListFilter, ThreadListGrouping, ThreadListView } from '@/types/shell';
 
-export type ListState = { filter: ThreadListFilter; sources: string[]; starters: string[]; repos: string[] };
+/** The list as it shows; a saved view keeps its grouping too, but shows whatever the grouping. */
+export type ListState = { filter: ThreadListFilter; sources: string[]; starters: string[]; repos: string[]; grouping?: ThreadListGrouping | null };
 
 function sameSet(a: string[], b: string[]): boolean {
     return a.length === b.length && a.every((item) => b.includes(item));

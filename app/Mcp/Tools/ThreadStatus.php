@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\ThreadState;
 use App\Mcp\ThreadReadAccess;
 use App\Mcp\ThreadTarget;
 use App\Mcp\ThreadText;
@@ -11,6 +12,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadParticipant;
 use App\Services\Stacks\StackListing;
+use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadTasks;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
@@ -45,6 +47,7 @@ class ThreadStatus extends YakTool
         return Response::text(ThreadText::answer(implode("\n", array_filter([
             'Title: ' . ThreadText::oneLine($target->title !== '' ? $target->title : $target->name),
             'State: ' . StackListing::state($target),
+            $this->viewerStateLine($target, $caller),
             ...$this->taskLines($target),
             $target->current_step !== null ? 'Now: ' . ThreadText::oneLine($target->current_step) : null,
             ...$this->stepLines($target),
@@ -133,5 +136,19 @@ class ThreadStatus extends YakTool
             ->map(fn (ThreadParticipant $participant): string => (string) $participant->user?->name)->filter()->all();
 
         return $names === [] ? [] : ['People: ' . implode(', ', $names)];
+    }
+
+    /** Where the thread stands for the person behind the call, as their sidebar shows it. */
+    private function viewerStateLine(Thread $target, ToolCaller $caller): ?string
+    {
+        $row = $caller->person === null ? null : ThreadList::rowFor($caller->person, $target);
+
+        if ($row === null) {
+            return null;
+        }
+
+        $label = ThreadState::from($row['viewerState'])->label();
+
+        return 'For you: ' . $label . ($row['stateLine'] !== null ? ' (' . ThreadText::oneLine($row['stateLine']) . ')' : '') . ($row['isDusty'] ? ', idle ' . $row['idleDays'] . ' days' : '');
     }
 }

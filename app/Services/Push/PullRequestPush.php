@@ -24,11 +24,6 @@ class PullRequestPush
         $this->send($task, 'ci-failed', 'CI failed on the pull request.');
     }
 
-    public function ciPassed(YakTask $task): void
-    {
-        $this->send($task, 'ci-passed', 'CI passed on the pull request.');
-    }
-
     private function send(YakTask $task, string $kind, string $body): void
     {
         $thread = $task->thread;

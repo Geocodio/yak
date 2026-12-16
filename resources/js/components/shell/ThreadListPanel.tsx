@@ -1,4 +1,4 @@
-import { Link, usePage } from "@inertiajs/react";
+import { usePage } from "@inertiajs/react";
 import { threadIdOfUrl } from "@/components/shell/threadUrl";
 import {
     Button,
@@ -7,27 +7,35 @@ import {
     Tooltip,
     cn,
 } from "@geocodio/console-ui";
-import { Fragment, useEffect, useRef } from "react";
-import { edit as editProfile } from "@/routes/profile";
-import { ArrowLeft, PanelLeftClose, Plus, Search, X } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { ArrowLeft, CalendarDays, ListTree, PanelLeftClose, Plus, Search, X } from "lucide-react";
 import { shortcutLabel } from "@/commandPalette/shortcuts";
 import { isMacPlatform } from "@/commandPalette/platform";
 import { ThreadFilterMenu, filterKeyLabel, starterLabel } from "@/components/shell/ThreadFilterMenu";
 import { TAB_LABELS } from "@/components/shell/listTab";
 import { ThreadGroup } from "@/components/shell/ThreadGroup";
+import { legacyGroups, listGroups } from "@/components/shell/threadStates";
+import { useListMotion, useListPreferences } from "@/components/shell/useListLayout";
 import { ThreadViews } from "@/components/shell/ThreadViews";
 import { useKeepThreadSeen } from "@/components/shell/useMarkThreadSeen";
 import { useThreadList } from "@/components/shell/useThreadList";
 import { openNewThread, openPalette } from "@/components/Sidebar";
 import type { SharedProps } from "@/types/shared";
-import type { ThreadListFilter } from "@/types/shell";
+import type { ThreadListFilter, ThreadListGrouping } from "@/types/shell";
 
 const FILTERS: { value: ThreadListFilter; label: string }[] = [
     { value: "mine", label: "Mine" },
-    { value: "review", label: "Review" },
     { value: "everyone", label: "Everyone" },
     { value: "closed", label: "Closed" },
 ];
+
+const GROUPINGS: { value: ThreadListGrouping; label: string; icon: typeof ListTree }[] = [
+    { value: "state", label: "State", icon: ListTree },
+    { value: "date", label: "Date", icon: CalendarDays },
+];
+
+const SEGMENT = "flex items-center justify-center gap-1 whitespace-nowrap rounded-control px-1.5 py-0.5 text-[12px] text-muted hover:text-body";
+const SEGMENT_ON = "bg-panel font-medium text-body shadow-card";
 
 export function ThreadListPanel({
     onCollapse,
@@ -39,7 +47,7 @@ export function ThreadListPanel({
     const { props, url } = usePage<SharedProps>();
     const activeThreadId = threadIdOfUrl(url);
     const {
-        data,
+        data: latest,
         filter,
         setFilter,
         returnTo,
@@ -53,6 +61,9 @@ export function ThreadListPanel({
         applyView,
         isLoading,
     } = useThreadList(props.threadList, { threadId: activeThreadId, listTab: (props as { listTab?: unknown }).listTab ?? null });
+    const { hasStates, grouping, collapsed, pickGrouping, showGrouping, toggleGroup } = useListPreferences(latest ?? props.threadList);
+    const data = useListMotion(latest, grouping);
+    const groups = data === null ? [] : hasStates ? listGroups(data, grouping) : legacyGroups(data);
     const viewerStarterKey = props.auth.user
         ? `user:${props.auth.user.id}`
         : null;
@@ -85,18 +96,7 @@ export function ThreadListPanel({
     useKeepThreadSeen(activeThreadId, data);
     const hasNoThreadsAtAll =
         data !== null && !data.hasAnyThreads;
-    const isEmpty =
-        data !== null &&
-        data.starred.length === 0 &&
-        data.needsYou.length === 0 &&
-        data.threads.length === 0 &&
-        (data.review === undefined ||
-            (!data.review.needsGitHubLink &&
-                data.review.backToYou.length +
-                    data.review.notReviewed.length +
-                    data.review.withYak.length +
-                    data.review.approved.length ===
-                    0));
+    const isEmpty = data !== null && groups.length === 0;
     const listRef = useRef<HTMLDivElement>(null);
     const scrolledFor = useRef<string | null>(null);
     // The open thread scrolls into view once; a tab the person picks afterwards keeps its own scroll.
@@ -114,8 +114,6 @@ export function ThreadListPanel({
         scrolledFor.current = activeThreadId;
         setFilter(tab);
     };
-    const rowsOf = (group: "today" | "this_week" | "older") =>
-        (data?.threads ?? []).filter((row) => row.group === group);
 
     return (
         <div
@@ -190,13 +188,13 @@ export function ThreadListPanel({
                 ) : (
                     <>
                         <div
-                            className="flex min-w-0"
+                            className="flex min-w-0 gap-2"
                             data-testid="thread-filter"
                         >
                             <div
                                 role="group"
                                 aria-label="Thread filter"
-                                className="flex min-w-0 flex-1 rounded-control bg-panel-2 p-0.5"
+                                className="flex min-w-0 flex-1 gap-0.5 rounded-control bg-panel-2 p-0.5"
                             >
                                 {FILTERS.map((option) => (
                                     <button
@@ -205,29 +203,45 @@ export function ThreadListPanel({
                                         aria-pressed={filter === option.value}
                                         data-testid={`thread-filter-${option.value}`}
                                         onClick={() => pickTab(option.value)}
-                                        className={cn(
-                                            "flex-auto whitespace-nowrap rounded-control px-1.5 py-0.5 text-[12px] text-muted",
-                                            touch && "h-9",
-                                            filter === option.value &&
-                                                "bg-panel font-medium text-body shadow-card",
-                                        )}
+                                        className={cn(SEGMENT, "flex-auto", touch && "h-9", filter === option.value && SEGMENT_ON)}
                                     >
                                         {option.label}
-                                        {option.value === "review" &&
-                                        data !== null &&
-                                        data.reviewCount > 0 ? (
-                                            <span className="tnum ml-1 rounded-pill bg-brand-soft px-1.5 text-[10.5px] text-brand">
-                                                {data.reviewCount}
-                                            </span>
-                                        ) : null}
                                     </button>
                                 ))}
                             </div>
+                            {hasStates ? (
+                                <div
+                                    role="group"
+                                    aria-label="Group by"
+                                    className="flex shrink-0 gap-0.5 rounded-control bg-panel-2 p-0.5"
+                                    data-testid="thread-grouping"
+                                >
+                                    {GROUPINGS.map(({ value, label, icon: Icon }) => (
+                                        <button
+                                            key={value}
+                                            type="button"
+                                            aria-pressed={grouping === value}
+                                            title={`Group by ${label.toLowerCase()}`}
+                                            data-testid={`thread-grouping-${value}`}
+                                            onClick={() => pickGrouping(value)}
+                                            className={cn(SEGMENT, touch && "h-9", grouping === value && SEGMENT_ON)}
+                                        >
+                                            <Icon size={12} aria-hidden />
+                                            <span className="sr-only">{label}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            ) : null}
                         </div>
                         <ThreadViews
                             views={data?.views ?? []}
-                            current={{ filter, sources, starters, repos }}
-                            onApply={applyView}
+                            current={{ filter, sources, starters, repos, grouping }}
+                            onApply={(view) => {
+                                applyView(view);
+                                if (view.grouping) {
+                                    showGrouping(view.grouping);
+                                }
+                            }}
                             onClear={clearFilters}
                             canSave={hasFilters}
                         />
@@ -295,27 +309,6 @@ export function ThreadListPanel({
                             <Skeleton key={index} className="h-9 w-full" />
                         ))}
                     </div>
-                ) : filter === "review" &&
-                  data.review?.needsGitHubLink ? (
-                    <div
-                        className="mt-3 rounded-card border border-dashed border-hair p-4 text-center"
-                        data-testid="review-link-github-prompt"
-                    >
-                        <div className="text-[13px] font-medium">
-                            Link your GitHub account
-                        </div>
-                        <p className="mt-1 text-[12px] text-muted">
-                            Yak matches your reviews to threads by your GitHub
-                            login.
-                        </p>
-                        <Link
-                            href={editProfile.url()}
-                            data-testid="review-link-github"
-                            className="mt-2 inline-block text-[12px] font-medium text-brand hover:underline"
-                        >
-                            Link GitHub in settings
-                        </Link>
-                    </div>
                 ) : hasNoThreadsAtAll ? null : isEmpty ? (
                     <div
                         className="mt-3 rounded-card border border-dashed border-hair p-4 text-center"
@@ -340,77 +333,16 @@ export function ThreadListPanel({
                             </p>
                         )}
                     </div>
-                ) : filter === "review" && data.review ? (
-                    <Fragment key="review">
-                        <ThreadGroup
-                            groupKey="back-to-you"
-                            testId="review-group-back-to-you"
-                            title="Back to you"
-                            count={data.review.backToYou.length}
-                            rows={data.review.backToYou}
-                            activeThreadId={activeThreadId}
-                        />
-                        <ThreadGroup
-                            groupKey="not-reviewed"
-                            testId="review-group-not-reviewed"
-                            title="Not reviewed"
-                            count={data.review.notReviewed.length}
-                            rows={data.review.notReviewed}
-                            activeThreadId={activeThreadId}
-                        />
-                        <ThreadGroup
-                            groupKey="with-yak"
-                            testId="review-group-with-yak"
-                            title="With Yak"
-                            rows={data.review.withYak}
-                            activeThreadId={activeThreadId}
-                        />
-                        <ThreadGroup
-                            groupKey="approved"
-                            testId="review-group-approved"
-                            title="Approved by you"
-                            count={data.review.approved.length}
-                            isCountMuted
-                            rows={data.review.approved}
-                            activeThreadId={activeThreadId}
-                            collapsible
-                            defaultCollapsed
-                        />
-                    </Fragment>
                 ) : (
-                    <Fragment key="threads">
+                    groups.map((group) => (
                         <ThreadGroup
-                            groupKey="starred"
-                            title="Starred"
-                            rows={data.starred}
+                            key={group.key}
+                            group={group}
+                            isCollapsed={collapsed.includes(group.key)}
+                            onToggle={() => toggleGroup(group.key)}
                             activeThreadId={activeThreadId}
                         />
-                        <ThreadGroup
-                            groupKey="needs-you"
-                            title="Needs you"
-                            count={data.needsYou.length}
-                            rows={data.needsYou}
-                            activeThreadId={activeThreadId}
-                        />
-                        <ThreadGroup
-                            groupKey="today"
-                            title="Today"
-                            rows={rowsOf("today")}
-                            activeThreadId={activeThreadId}
-                        />
-                        <ThreadGroup
-                            groupKey="this-week"
-                            title="This week"
-                            rows={rowsOf("this_week")}
-                            activeThreadId={activeThreadId}
-                        />
-                        <ThreadGroup
-                            groupKey="older"
-                            title="Older"
-                            rows={rowsOf("older")}
-                            activeThreadId={activeThreadId}
-                        />
-                    </Fragment>
+                    ))
                 )}
             </div>
         </div>

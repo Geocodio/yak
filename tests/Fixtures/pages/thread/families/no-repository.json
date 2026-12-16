@@ -59,7 +59,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 }
             ],
             "needsYouCount": 0,
@@ -82,6 +86,16 @@
                     }
                 ],
                 "repos": []
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -183,7 +197,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "quibusdam-itaque-ut-quia",
+            "name": "aperiam-tenetur-sit",
             "title": "Write a short report",
             "repo": "workspace",
             "kind": "general",
@@ -291,7 +305,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Et autem sint laboriosam et.",
+                "text": "Voluptatem error magnam eveniet aliquid reprehenderit ut occaecati.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
@@ -320,7 +334,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Et autem sint laboriosam et.</p>\n",
+                "bodyHtml": "<p>Voluptatem error magnam eveniet aliquid reprehenderit ut occaecati.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -578,7 +592,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

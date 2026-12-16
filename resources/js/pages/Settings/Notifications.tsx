@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Card } from '@/components/accounts/AccountsSection';
 import { BlockedHelp } from '@/components/settings/notifications/BlockedHelp';
 import { DeviceList } from '@/components/settings/notifications/DeviceList';
+import { DustSetting } from '@/components/settings/notifications/DustSetting';
 import { EventToggles } from '@/components/settings/notifications/EventToggles';
 import { InstallCard } from '@/components/settings/notifications/InstallCard';
 import { IosSteps } from '@/components/settings/notifications/IosSteps';
@@ -32,7 +33,7 @@ function deviceLabel(isStandalone: boolean): string {
     return system === '' ? browser : `${browser} on ${system}`;
 }
 
-export default function Notifications({ events, devices, vapidPublicKey, isIosSupported, isDesktopSession }: Props) {
+export default function Notifications({ events, devices, vapidPublicKey, isIosSupported, isDesktopSession, dustAfterDays = 7 }: Props) {
     const platform = usePlatform();
     const push = usePushDevice(vapidPublicKey);
     const [showIosSteps, setShowIosSteps] = useState(false);
@@ -117,6 +118,7 @@ export default function Notifications({ events, devices, vapidPublicKey, isIosSu
                         <Intro>For all your devices.</Intro>
                     </div>
                     <EventToggles events={events} isDisabled={false} />
+                    <DustSetting days={dustAfterDays} />
                 </section>
 
                 {devices.length > 0 && (

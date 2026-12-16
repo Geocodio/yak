@@ -24,7 +24,7 @@ class OpenWorkList
     /** The newest pull requests and the first branches by name. A search asks GitHub again, so nothing stays out of reach. */
     private const PAGE_SIZE = 100;
 
-    private const MY_PULL_REQUESTS = 5;
+    private const MY_PULL_REQUESTS = 30;
 
     private const MY_PULL_REQUESTS_FRESH_SECONDS = 120;
 

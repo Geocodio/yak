@@ -100,7 +100,11 @@
                             "state": "starting",
                             "stateText": "Starting",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "waiting_on_others",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": null
                         },
                         {
                             "id": "thread03",
@@ -142,9 +146,17 @@
                             "state": "starting",
                             "stateText": "Starting",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "waiting_on_others",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": null
                         }
-                    ]
+                    ],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 }
             ],
             "needsYouCount": 0,
@@ -173,6 +185,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -722,7 +744,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

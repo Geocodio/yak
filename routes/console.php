@@ -32,6 +32,7 @@ Schedule::command('yak:video:prune')->daily();
 Schedule::command('yak:refresh-claude-models')->daily();
 Schedule::command('yak:update-plugins')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:cleanup-sandboxes')->hourly();
+Schedule::command('threads:record-dust')->hourly()->withoutOverlapping(30);
 Schedule::command('yak:record-capacity')->everyFiveMinutes()->withoutOverlapping(30);
 Schedule::command('yak:reap-orphaned-tasks')->everyFiveMinutes()->withoutOverlapping(30);
 Schedule::command('yak:reap-lost-pending')->everyFiveMinutes()->withoutOverlapping(30);

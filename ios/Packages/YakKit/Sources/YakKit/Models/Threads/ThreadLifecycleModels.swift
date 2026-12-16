@@ -55,7 +55,9 @@ extension ThreadRow {
             needsYouLabel: needsYouLabel, needsYouDetail: needsYouDetail, isPrivate: isPrivate, isShared: isShared,
             isUnattended: isUnattended, isStarred: isStarred ?? self.isStarred, canDelete: canDelete,
             ownerInitials: ownerInitials, lastActivityAt: lastActivityAt, group: group,
-            children: children ?? self.children, step: step, source: source, review: review ?? self.review)
+            children: children ?? self.children, step: step, source: source, review: review ?? self.review,
+            stackState: stackState, viewerState: viewerState, isDusty: isDusty, idleDays: idleDays,
+            stateLine: stateLine)
     }
 
     /// This row with the server's answer for the same thread: the answer's facts, the Review facts and the
@@ -84,7 +86,7 @@ extension ThreadList {
             starred: starred, needsYou: needsYou, threads: threads, needsYouCount: needsYouCount ?? self.needsYouCount,
             hasAnyThreads: hasAnyThreads, reviewCount: reviewCount ?? self.reviewCount,
             needsGitHubLink: needsGitHubLink, gitHubLinkPath: gitHubLinkPath,
-            reviewGroups: reviewGroups ?? self.reviewGroups, facets: facets)
+            reviewGroups: reviewGroups ?? self.reviewGroups, facets: facets, attentionCount: attentionCount)
     }
 
     /// Changes the row `id` wherever it is, a sub-thread included.

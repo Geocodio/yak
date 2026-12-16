@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\ThreadState;
 use App\Mcp\ThreadReadAccess;
 use App\Mcp\ThreadText;
 use App\Mcp\ToolCaller;
@@ -30,6 +31,7 @@ class FindThreads extends YakTool
         return [
             'query' => $schema->string()->description('Words in any order, a pull request as #123 or its URL, or an issue key such as ABC-12.'),
             'state' => $schema->string()->enum(['open', 'closed', 'failed', 'waiting']),
+            'for_you' => $schema->string()->enum(array_column(ThreadState::cases(), 'value'))->description('Only threads in this state for you, as your sidebar groups them.'),
             'limit' => $schema->integer()->min(1)->max(20),
         ];
     }
@@ -41,6 +43,7 @@ class FindThreads extends YakTool
         $limit = max(1, min(20, (int) ($request->get('limit') ?? 10)));
         $query = is_string($request->get('query')) ? trim($request->get('query')) : '';
         $state = is_string($request->get('state')) ? $request->get('state') : null;
+        $forYou = ThreadState::tryFrom((string) $request->get('for_you'));
         $callingRoot = $caller->thread?->rootThread();
 
         $candidates = Thread::query()->withoutGlobalScopes()->whereNull('root_thread_id')
@@ -56,7 +59,14 @@ class FindThreads extends YakTool
                 continue;
             }
 
-            $lines[] = $candidate->public_id . ' | ' . ThreadText::oneLine($candidate->title !== '' ? $candidate->title : $candidate->name) . ' | ' . StackListing::state($candidate) . ' | ' . ($candidate->repo ?? 'no repository') . ' | ' . ($candidate->last_activity_at?->toDateString() ?? 'no activity') . ' | ' . (ThreadText::pullRequests($candidate) ?: 'none');
+            // ponytail: one list row per hit, at most 20 shown; batch through ThreadList::for if the limit grows.
+            $viewerState = ThreadState::tryFrom((string) (($caller->person === null ? null : ThreadList::rowFor($caller->person, $candidate))['viewerState'] ?? ''));
+
+            if ($forYou !== null && $viewerState !== $forYou) {
+                continue;
+            }
+
+            $lines[] = $candidate->public_id . ' | ' . ThreadText::oneLine($candidate->title !== '' ? $candidate->title : $candidate->name) . ' | ' . StackListing::state($candidate) . ' | ' . ($viewerState?->label() ?? 'unknown') . ' | ' . ($candidate->repo ?? 'no repository') . ' | ' . ($candidate->last_activity_at?->toDateString() ?? 'no activity') . ' | ' . (ThreadText::pullRequests($candidate) ?: 'none');
 
             if (count($lines) === $limit) {
                 break;
@@ -67,7 +77,7 @@ class FindThreads extends YakTool
             return Response::text(ThreadText::answer('No threads found.' . ($query === '' ? '' : ' Every word must be in the title, or be the number or link of a pull request, or an issue key. Try fewer words.')));
         }
 
-        return Response::text(ThreadText::answer("id | title | state | repository | last activity | pull requests\n" . implode("\n", $lines)));
+        return Response::text(ThreadText::answer("id | title | state | for you | repository | last activity | pull requests\n" . implode("\n", $lines)));
     }
 
     /**

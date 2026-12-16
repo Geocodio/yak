@@ -70,7 +70,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "checks_running",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Checking with GitHub"
                 },
                 {
                     "id": "revq0003",
@@ -117,7 +121,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "working",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 },
                 {
                     "id": "revq0002",
@@ -164,7 +172,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "review_for_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Checks passed · your review"
                 },
                 {
                     "id": "revq0001",
@@ -211,7 +223,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "review_for_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Checks passed · your review"
                 }
             ],
             "needsYouCount": 0,
@@ -245,6 +261,16 @@
                         "workingCount": 1
                     }
                 ]
+            },
+            "attentionCount": 2,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "loading",
+                "items": []
             },
             "views": []
         },
@@ -395,7 +421,7 @@
         ]
     },
     "url": "/repos",
-    "version": "7b5dfc63b0a1a7d3d9d21d494a13ec4f",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -449,7 +475,11 @@
                     }
                 ]
             },
-            "views": [],
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
             "review": {
                 "needsGitHubLink": false,
                 "backToYou": [
@@ -499,6 +529,10 @@
                         "lastActivityAt": null,
                         "group": "today",
                         "children": [],
+                        "viewerState": "review_for_you",
+                        "isDusty": false,
+                        "idleDays": 0,
+                        "stateLine": "Checks passed · your review",
                         "review": {
                             "state": "back_to_you",
                             "pullRequests": [
@@ -566,6 +600,10 @@
                         "lastActivityAt": null,
                         "group": "today",
                         "children": [],
+                        "viewerState": "review_for_you",
+                        "isDusty": false,
+                        "idleDays": 0,
+                        "stateLine": "Checks passed · your review",
                         "review": {
                             "state": "not_reviewed",
                             "pullRequests": [
@@ -633,6 +671,10 @@
                         "lastActivityAt": null,
                         "group": "today",
                         "children": [],
+                        "viewerState": "working",
+                        "isDusty": false,
+                        "idleDays": 0,
+                        "stateLine": null,
                         "review": {
                             "state": "with_yak",
                             "pullRequests": [
@@ -700,6 +742,10 @@
                         "lastActivityAt": null,
                         "group": "today",
                         "children": [],
+                        "viewerState": "checks_running",
+                        "isDusty": false,
+                        "idleDays": 0,
+                        "stateLine": "Checking with GitHub",
                         "review": {
                             "state": "approved",
                             "pullRequests": [
@@ -720,7 +766,8 @@
                         }
                     }
                 ]
-            }
+            },
+            "views": []
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

@@ -111,7 +111,11 @@
                             "state": "waiting",
                             "stateText": "Waits for a co-owner: Priya",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "waiting_on_others",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": "Waits for a co-owner: Priya"
                         },
                         {
                             "id": "dcs00001",
@@ -164,9 +168,17 @@
                             "state": "failed",
                             "stateText": "Failed",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "review_for_you",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": "Checks passed · your review"
                         }
-                    ]
+                    ],
+                    "viewerState": "review_for_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Checks passed · your review"
                 }
             ],
             "needsYouCount": 0,
@@ -205,6 +217,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -613,7 +635,7 @@
             "moveTargets": [
                 "acme/customer-notifications",
                 "acme/docs",
-                "repudiandae-velit"
+                "aut-dolore-rem"
             ],
             "canRequestReview": false,
             "canRetryRender": false
@@ -839,7 +861,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

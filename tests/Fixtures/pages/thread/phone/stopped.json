@@ -58,7 +58,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Waiting for your co-owner decision"
                 },
                 {
                     "id": "thread02",
@@ -94,7 +98,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Failed"
                 }
             ],
             "threads": [],
@@ -124,6 +132,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 2,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "loading",
+                "items": []
             },
             "views": []
         },
@@ -597,7 +615,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "5p44t1w3": "message-8289b3a6-3f3f-37f5-9f26-933f0cfceb48"
+            "f423b48t": "message-8289b3a6-3f3f-37f5-9f26-933f0cfceb48"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -664,7 +682,7 @@
         "openLog": null
     },
     "url": "/threads/thread02",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

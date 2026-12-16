@@ -9,7 +9,7 @@
                 "name": "Jane Cooper",
                 "email": "jane@example.com",
                 "initials": "JC",
-                "isAdmin": false
+                "isAdmin": true
             }
         },
         "flash": {
@@ -33,6 +33,16 @@
                 "starters": [],
                 "repos": []
             },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
             "views": []
         },
         "nav": {
@@ -55,7 +65,7 @@
             "brokenAccount": null,
             "hasDevice": false,
             "latestDeviceName": null,
-            "needsYakAccount": false,
+            "needsYakAccount": true,
             "hasLinkedGitHub": true,
             "opensPullRequestsAsYou": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
@@ -155,12 +165,12 @@
                 "status": "reviewed",
                 "scope": "full",
                 "startedAt": "2026-03-02T09:10:00+00:00",
-                "commit": "399c195",
+                "commit": "bb591a8",
                 "model": null,
                 "stepCount": 0,
                 "durationSeconds": 0,
                 "costUsd": 0,
-                "verdict": "<p>Rem saepe harum voluptatem.</p>\n",
+                "verdict": "<p>Dicta voluptatem aut soluta aut inventore non dolores.</p>\n",
                 "counts": {
                     "mustFix": 0,
                     "shouldFix": 0,
@@ -179,7 +189,7 @@
                         "shouldFix": 0,
                         "consider": 0
                     },
-                    "summaryHtml": "<p>Rem saepe harum voluptatem.</p>\n",
+                    "summaryHtml": "<p>Dicta voluptatem aut soluta aut inventore non dolores.</p>\n",
                     "comments": []
                 },
                 "error": null,
@@ -488,7 +498,7 @@
                 "status": "reviewed",
                 "scope": "full",
                 "startedAt": "2026-02-28T09:30:00+00:00",
-                "commit": "d55a4e0",
+                "commit": "fcb96a7",
                 "model": null,
                 "stepCount": 24,
                 "durationSeconds": 125,
@@ -540,7 +550,7 @@
                 "status": "reviewed",
                 "scope": "full",
                 "startedAt": "2026-02-27T09:30:00+00:00",
-                "commit": "6f6fe0a",
+                "commit": "3507e09",
                 "model": null,
                 "stepCount": 21,
                 "durationSeconds": 120,
@@ -600,7 +610,7 @@
         }
     },
     "url": "/pr-reviews/for/acme/widgets/482",
-    "version": "4adde56f26004a95b2e6606c9921da87",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -628,7 +638,7 @@
                     "id": 2,
                     "badge": "info",
                     "text": "Reading the middle diff",
-                    "at": "9:20:11 PM",
+                    "at": "2:15:31 PM",
                     "kind": "level",
                     "error": false,
                     "milestone": true,
@@ -643,7 +653,7 @@
                     "id": 1,
                     "badge": "info",
                     "text": "Reading the diff",
-                    "at": "9:20:11 PM",
+                    "at": "2:15:31 PM",
                     "kind": "level",
                     "error": false,
                     "milestone": true,

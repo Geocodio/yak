@@ -100,9 +100,17 @@
                             "stateText": "Waits for you",
                             "takenOver": false,
                             "reviewKind": "brief",
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "needs_you",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": "Waits for you"
                         }
-                    ]
+                    ],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "1 brief to review"
                 }
             ],
             "threads": [],
@@ -137,6 +145,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -692,7 +710,7 @@
         "openLog": null
     },
     "url": "/threads/pbr00001",
-    "version": "db291a7f45a3b5a7f3731171cb9b9c6c",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

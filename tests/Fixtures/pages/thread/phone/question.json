@@ -58,7 +58,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Asked you a question"
                 }
             ],
             "threads": [],
@@ -88,6 +92,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "loading",
+                "items": []
             },
             "views": []
         },
@@ -436,7 +450,7 @@
         },
         "stackParent": null,
         "question": {
-            "taskId": "r6bmqe3c",
+            "taskId": "xmzkd1hg",
             "expiresAt": "2026-03-09T09:30:00+00:00",
             "questions": [
                 {
@@ -610,7 +624,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

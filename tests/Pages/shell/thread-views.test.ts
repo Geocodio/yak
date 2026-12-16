@@ -11,7 +11,7 @@ const teamView = { id: 2, name: 'Slack asks', filter: 'everyone', sources: ['sla
 async function openWithViews(yak: Yak, page: Page, views: Json[] = [mineView, teamView]) {
     const saved = await yak.open('threads/new');
     const everyone = saved.answers!['/threads/list?filter=everyone'];
-    const threads = everyone.threads.map((row: Json) => (row.id === 'linear01' ? { ...row, repo: 'acme/docs', status: 'running' } : row));
+    const threads = everyone.threads.map((row: Json) => (row.id === 'linear01' ? { ...row, repo: 'acme/docs', status: 'running', viewerState: 'working' } : row));
     const list = {
         ...everyone,
         threads,
@@ -35,11 +35,11 @@ async function openWithViews(yak: Yak, page: Page, views: Json[] = [mineView, te
     await expect(page.getByTestId('thread-row-linear01')).toBeVisible();
 }
 
-test('a working thread has a pulsing dot, and a quiet one does not', async ({ yak, page }) => {
+test('a working thread has the working state icon, and a quiet one does not', async ({ yak, page }) => {
     await openWithViews(yak, page);
 
-    await expect(page.getByTestId('thread-row-linear01').getByTestId('thread-working-dot')).toBeVisible();
-    await expect(page.getByTestId('thread-row-slack001').getByTestId('thread-working-dot')).toHaveCount(0);
+    await expect(page.getByTestId('thread-row-linear01').getByRole('img', { name: 'Working' })).toBeVisible();
+    await expect(page.getByTestId('thread-row-slack001').getByRole('img', { name: 'Working' })).toHaveCount(0);
 });
 
 test('the filter menu lists the repositories of the tab, marks the working one, and narrows the list', async ({ yak, page }) => {

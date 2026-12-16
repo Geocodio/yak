@@ -33,6 +33,16 @@
                 "starters": [],
                 "repos": []
             },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
             "views": []
         },
         "nav": {
@@ -182,7 +192,7 @@
         ]
     },
     "url": "/repos",
-    "version": "7b5dfc63b0a1a7d3d9d21d494a13ec4f",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -212,14 +222,19 @@
                 "starters": [],
                 "repos": []
             },
-            "views": [],
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
             "review": {
                 "needsGitHubLink": true,
                 "backToYou": [],
                 "notReviewed": [],
                 "withYak": [],
                 "approved": []
-            }
+            },
+            "views": []
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

@@ -1,11 +1,12 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { Badge, ConfirmDialog, Tooltip, cn } from '@geocodio/console-ui';
-import { Check, ChevronRight, CircleAlert, Eye, Lock, Star, Trash2 } from 'lucide-react';
+import { ChevronRight, CircleAlert, Eye, Lock, Star, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { YakAvatar } from '@/components/brand/YakAvatar';
 import { formatTime } from '@/components/shell/formatTime';
 import { familyState } from '@/components/shell/threadRowState';
+import { ThreadStateIcon, useChange } from '@/components/shell/ThreadStateIcon';
 import { ThreadStatusDot } from '@/components/shell/ThreadStatusDot';
 import { stateWord } from '@/components/threads/board/boardWords';
 import { pullRequestLook } from '@/components/threads/board/PullRequestNumber';
@@ -19,7 +20,7 @@ import { pullRequestStateText } from '@/lib/pullRequests';
 import { refreshThreadList, toggleStar } from '@/lib/threadStar';
 import { destroy, show } from '@/routes/threads';
 import type { SharedProps } from '@/types/shared';
-import type { ThreadListRow, ThreadReviewSummary } from '@/types/shell';
+import type { ThreadListRow, ViewerState } from '@/types/shell';
 
 /** How many sub-thread dots a collapsed row draws. */
 const DOTS_SHOWN = 5;
@@ -32,31 +33,6 @@ const STATUS_TEXT: Record<ThreadListRow['status'], string> = {
     closed: 'Closed',
     waiting_for_repository: 'Waiting for repository setup',
 };
-
-function ReviewLine({ review, hidesNumbers }: { review: ThreadReviewSummary; hidesNumbers: boolean }) {
-    const hasSeveralRepositories = new Set(review.pullRequests.map((pullRequest) => pullRequest.repo)).size > 1;
-    const isDraft = review.pullRequests.some((pullRequest) => pullRequest.isDraft);
-
-    return (
-        <span className="flex flex-wrap items-center gap-1.5 pl-4 text-[11.5px]" data-testid="thread-row-pr">
-            <span className={cn('tnum font-mono text-muted', hidesNumbers && 'sr-only')}>
-                {review.pullRequests.map((pullRequest) => (hasSeveralRepositories ? `${pullRequest.repo}#${pullRequest.number}` : `#${pullRequest.number}`)).join(', ')}
-            </span>
-            {isDraft ? <Badge tone="neutral">Draft</Badge> : review.blockedLabel ? null : <Badge tone="info">Ready</Badge>}
-            {review.blockedLabel ? (
-                <Badge tone="fail">{review.blockedLabel}</Badge>
-            ) : review.isCiPassing ? (
-                <Check size={12} className="text-ok" aria-label="CI passing" />
-            ) : null}
-            {review.hasNewCommitsSinceApproval ? <Badge tone="warn">New commits since approval</Badge> : null}
-            {review.otherApprovals > 0 ? (
-                <span className="inline-flex items-center gap-0.5 text-ok">
-                    <Check size={11} aria-hidden /> {review.otherApprovals} {review.otherApprovals === 1 ? 'other' : 'others'}
-                </span>
-            ) : null}
-        </span>
-    );
-}
 
 /** The number of the row's pull request, with the icon and the colours it has on the board. */
 function PullRequestNumber({ row }: { row: ThreadListRow }) {
@@ -119,8 +95,19 @@ function UnreadDot({ id }: { id: string }) {
     return <span role="img" aria-label="Unread" data-testid={`thread-unread-${id}`} className="size-1.5 shrink-0 rounded-full bg-info" />;
 }
 
+const STATE_LINE_TONE: Partial<Record<ViewerState, string>> = { needs_you: 'text-accent-text', review_for_you: 'text-accent-text', ready_to_merge: 'text-ok', working: 'text-info' };
+
 /** The second line of a main row: what it needs first, then what its family does, then where it works. */
 function StatusLine({ row }: { row: ThreadListRow }) {
+    if (row.viewerState !== undefined && row.stateLine) {
+        const tone = row.isDusty ? null : row.viewerState === 'needs_you' && row.isFailed ? 'text-fail' : STATE_LINE_TONE[row.viewerState];
+
+        return (
+            <span className={cn('truncate', tone)} title={row.needsYouDetail ?? undefined} data-testid={`thread-state-line-${row.id}`}>
+                {row.stateLine}
+            </span>
+        );
+    }
     if (row.needsYouLabel) {
         return (
             <span className={cn('truncate', row.needsYouReason === 'blocked' ? 'text-fail' : 'text-accent-text')} title={row.needsYouDetail ?? undefined}>
@@ -171,10 +158,14 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
     const hasChildren = row.children.length > 0;
     const isClosed = row.status === 'closed';
     const isUnread = row.isUnread && !active;
+    const hasState = row.viewerState !== undefined;
+    const isDusty = row.isDusty === true;
+    const [isNewlyNeeded, settleFlash] = useChange(`row:${row.id}`, row.viewerState ?? '');
     const hoverControl = 'absolute top-1.5 hidden size-5 items-center justify-center rounded-control text-faint hover:bg-panel hover:text-body focus-visible:flex group-hover/row:flex';
 
     return (
-        <div data-testid={`thread-row-${row.id}`}>
+        // The name lets a row that changes group slide there; see `useListMotion`.
+        <div data-testid={`thread-row-${row.id}`} style={hasState ? { viewTransitionName: `thread-row-${row.id}` } : undefined}>
             <div className="group/row relative">
                 <Link
                     href={show.url(row.id)}
@@ -183,20 +174,29 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
                         'flex min-w-0 flex-col gap-0.5 rounded-control px-2 py-1.5 text-muted hover:bg-panel-2 max-md:py-2.5',
                         active && 'bg-brand-soft text-body hover:bg-brand-soft',
                         isClosed && 'opacity-70',
+                        isNewlyNeeded && row.viewerState === 'needs_you' && 'thread-row-flash',
                     )}
+                    onAnimationEnd={(event) => event.target === event.currentTarget && settleFlash()}
+                    data-dusty={isDusty || undefined}
                 >
                     <span className="flex items-center gap-2">
-                        <ThreadStatusDot row={row} />
-                        <span className={cn('flex min-w-0 flex-1 items-center gap-1 text-[13px] text-body', active && 'font-medium', isUnread && 'font-semibold')} data-testid={`thread-title-${row.id}`}>
+                        {row.viewerState !== undefined ? <ThreadStateIcon id={row.id} state={row.viewerState} isFailed={row.isFailed} isQueued={row.isQueued === true} isDusty={isDusty} /> : <ThreadStatusDot row={row} />}
+                        <span className={cn('flex min-w-0 flex-1 items-center gap-1 text-[13px]', isDusty && !active ? 'text-muted' : 'text-body', active && 'font-medium', isUnread && 'font-semibold')} data-testid={`thread-title-${row.id}`}>
                             {row.isPrivate ? <Lock size={11} className="shrink-0 text-faint" aria-hidden /> : null}
                             <span className="truncate">{row.title}</span>
                             {row.isPublic ? <PublicRepoBadge iconOnly /> : null}
                         </span>
                         {row.isStarred ? <Star size={11} className="shrink-0 fill-warn text-warn group-hover/row:hidden" aria-hidden data-testid={`thread-starred-${row.id}`} /> : null}
                         {isUnread ? <UnreadDot id={row.id} /> : null}
-                        <span className="tnum shrink-0 text-[11px] text-faint group-hover/row:invisible">{formatTime(row.lastActivityAt)}</span>
+                        {isDusty && row.idleDays != null ? (
+                            <span className="tnum shrink-0 text-[11px] text-faint group-hover/row:invisible" data-testid={`thread-idle-${row.id}`}>
+                                {row.idleDays}d<span className="sr-only"> idle</span>
+                            </span>
+                        ) : (
+                            <span className="tnum shrink-0 text-[11px] text-faint group-hover/row:invisible">{formatTime(row.lastActivityAt)}</span>
+                        )}
                     </span>
-                    <span className={cn('flex min-h-5 items-center gap-2 pl-4 text-[11.5px]', hasChildren && 'pr-10')}>
+                    <span className={cn('flex min-h-5 items-center gap-2 text-[11.5px]', hasState ? 'pl-[22px]' : 'pl-4', hasChildren && 'pr-10')}>
                         <span className={cn('shrink-0 rounded bg-panel-2 px-1 text-[10.5px] text-body', active && 'bg-panel')} data-testid={`thread-source-${row.id}`}>
                             {row.source.label}
                         </span>
@@ -208,7 +208,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
                             </span>
                         ) : null}
                         {row.isPrivate ? <Badge tone="neutral" data-testid={`thread-visibility-${row.id}`}>{row.isShared ? 'Shared' : 'Private'}</Badge> : null}
-                        {row.review ? null : row.pullRequests.length === 1 && !hasChildren ? (
+                        {row.pullRequests.length === 1 && !hasChildren ? (
                             <PullRequestNumber row={row} />
                         ) : row.pullRequests.length > 0 ? (
                             <span className="sr-only" data-testid={`thread-pull-requests-${row.id}`}>
@@ -236,7 +236,6 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
                             </Tooltip>
                         )}
                     </span>
-                    {row.review ? <ReviewLine review={row.review} hidesNumbers={hasChildren && isExpanded} /> : null}
                 </Link>
                 {isClosed && row.canDelete ? (
                     <button type="button" aria-label="Delete thread" title="Delete thread" data-testid={`thread-delete-${row.id}`} onClick={() => setIsConfirmingDelete(true)} className={cn(hoverControl, 'right-7')}>
@@ -273,7 +272,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
                 }}
             />
             {hasChildren && isExpanded ? (
-                <div className="mt-0.5 mb-1 ml-[11px] flex flex-col gap-px border-l border-hair-strong pl-1.5" data-testid={`thread-children-${row.id}`}>
+                <div className={cn('mt-0.5 mb-1 flex flex-col gap-px border-l border-hair-strong pl-1.5', hasState ? 'ml-[14px]' : 'ml-[11px]')} data-testid={`thread-children-${row.id}`}>
                     {row.children.map((child) => (
                         <SubThreadRow key={child.id} row={child} active={child.id === activeThreadId} />
                     ))}

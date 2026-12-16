@@ -1,4 +1,5 @@
 {
+    "attentionCount": 1,
     "facets": {
         "repos": [
             {
@@ -44,6 +45,8 @@
             "group": "today",
             "hasRepository": true,
             "id": "<volatile:string>",
+            "idleDays": 0,
+            "isDusty": false,
             "isFailed": false,
             "isPrivate": false,
             "isPublic": false,
@@ -71,10 +74,12 @@
                 "key": "user:1",
                 "name": "Test person"
             },
+            "stateLine": "Asked you a question",
             "status": "stopped",
             "step": null,
             "title": "Retry failed uploads",
-            "type": "thread"
+            "type": "thread",
+            "viewerState": "needs_you"
         }
     ],
     "needsYouCount": 2,

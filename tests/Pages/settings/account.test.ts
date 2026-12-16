@@ -138,6 +138,18 @@ test.describe('the notifications', () => {
         await page.evaluate(() => window.dispatchEvent(new Event('beforeinstallprompt')));
         await expect(page.getByTestId('install-button')).toBeVisible();
     });
+
+    test('sends how many quiet days make a thread collect dust', async ({ yak, page }) => {
+        await yak.open('settings/notifications', (props) => Object.assign(props, { dustAfterDays: 7 }));
+        yak.answer('PUT', '/settings/notifications', { json: {} });
+
+        await expect(page.getByTestId('dust-after-days')).toHaveText(/7 days/);
+        await page.getByTestId('dust-after-days').click();
+        await page.getByRole('option', { name: '14 days' }).click();
+
+        expect((await yak.waitForSent('PUT', '/settings/notifications')).body).toEqual({ dust_after_days: 14 });
+        await expect(page.getByTestId('dust-after-days')).toHaveText(/14 days/);
+    });
 });
 
 test.describe('the limits of an admin', () => {
