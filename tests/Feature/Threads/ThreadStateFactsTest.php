@@ -1,7 +1,5 @@
 <?php
 
-use Illuminate\Support\Facades\Bus;
-
 use App\Channels\GitHub\AppService;
 use App\Jobs\RecordThreadStatesJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
@@ -13,6 +11,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\Threads\PullRequests\PullRequestFacts;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;

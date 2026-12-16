@@ -53,8 +53,8 @@ it('runs a natural turn from start to pause and keeps a private thread off anoth
     expect($run->turn_state)->toBe(TurnState::Completed)
         ->and((float) $run->recorded_cost_usd)->toBeGreaterThan(0)
         ->and(ThreadTurnMessage::query()->where('task_run_id', $run->id)->pluck('state')->unique()->all())->toBe([TurnMessageState::Completed])
-        ->and(collect(app(SandboxManager::class)->calls)->pluck('operation')->all())->toContain('pause')
-        ->and($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Paused)
+        ->and(collect(app(SandboxManager::class)->calls)->pluck('operation')->all())->not->toContain('pause')
+        ->and($thread->refresh()->sandbox_state)->not->toBe(ThreadSandboxState::Paused)
         ->and(app(SessionFileSync::class)->synced)->toContain($thread->id);
     Event::assertDispatchedTimes(TurnCompleted::class, 1);
 

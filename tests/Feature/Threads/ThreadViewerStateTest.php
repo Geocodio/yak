@@ -119,7 +119,8 @@ it('keeps the badge count and Mine membership for a review request on every tab 
     expect(ThreadList::isMine($reviewer, $thread))->toBeTrue()
         ->and(ThreadList::for($reviewer)['attentionCount'])->toBe(1)
         ->and(ThreadList::for($reviewer, ThreadListFilter::Closed)['attentionCount'])->toBe(1)
-        ->and(ThreadList::for($reviewer, ThreadListFilter::Mine, 'nothing matches this')['attentionCount'])->toBe(1);
+        ->and(ThreadList::for($reviewer, ThreadListFilter::Mine, 'nothing matches this')['attentionCount'])->toBe(1)
+        ->and(ThreadList::for($reviewer, ThreadListFilter::Everyone)['attentionCount'])->toBe(1);
 });
 
 it('builds the merged list and unthreaded pull requests only for the sidebar', function () {

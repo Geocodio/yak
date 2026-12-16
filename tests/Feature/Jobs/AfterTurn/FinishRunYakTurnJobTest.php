@@ -137,7 +137,7 @@ it('waits for a sandbox slot instead of failing the task', function () {
 
     expect($task->refresh()->status)->toBe(TaskStatus::Running)
         ->and($collaborators['shell']->commands)->toBe([]);
-    $collaborators['sandbox']->shouldHaveReceived('pauseIfIdle');
+    $collaborators['sandbox']->shouldNotHaveReceived('pauseIfIdle');
 });
 
 it('parks the task and posts the questions when the agent asks', function () {

@@ -105,14 +105,22 @@ class ThreadList
             ->orderByDesc('id')
             ->get();
 
-        $rows = $filter === ThreadListFilter::Review ? self::rows($roots, $user) : self::withFailuresGrouped(self::rows($roots, $user));
+        $isOtherTab = $filter !== ThreadListFilter::Mine || $searchText !== '';
+        $mineRoots = $isOtherTab && $status === 'open' && $filter !== ThreadListFilter::Review ? self::mineRoots($user) : null;
+        // Mine threads the tab does not list are built in the same pass as the tab, so the badge needs no second one.
+        $extraRoots = $mineRoots?->reject(fn (Thread $mine): bool => $roots->contains('id', $mine->id))->values() ?? collect();
+        $builtRows = self::rows($extraRoots->isEmpty() ? $roots : $roots->concat($extraRoots), $user);
+        $rows = array_slice($builtRows, 0, $roots->count());
+        $rows = $filter === ThreadListFilter::Review ? $rows : self::withFailuresGrouped($rows);
         $summaries = $filter === ThreadListFilter::Review ? self::reviewSummaries($roots, $user) : [];
 
         $needsYouCount = count(array_filter($rows, fn (array $row): bool => $row['needsYouReason'] !== null));
         // The badge counts the viewer's whole Mine set, whatever tab, search or filter is showing.
-        $attentionCount = $filter === ThreadListFilter::Mine && $searchText === ''
-            ? self::attentionCountOf($rows)
-            : self::attentionCountOf(self::withFailuresGrouped(self::rows(self::rootsQuery($user, 'open')->where(fn (Builder $query) => self::mine($query, $user)->orWhere(fn (Builder $query) => self::asksForReviewFrom($query, $user)))->get(), $user)));
+        $attentionCount = match (true) {
+            ! $isOtherTab => self::attentionCountOf($rows),
+            $mineRoots !== null => self::attentionCountOf(self::withFailuresGrouped(self::mineRowsOf($builtRows, $roots->concat($extraRoots), $mineRoots))),
+            default => self::attentionCountOf(self::withFailuresGrouped(self::rows(self::mineRoots($user), $user))),
+        };
         $facets = self::withPickedKeys(self::facets($rows, $user), $sources, $starters, $repos);
 
         // ponytail: filters the whole tab in memory; move to whereSources / whereStarters / whereRepos in SQL once the list paginates.
@@ -178,6 +186,30 @@ class ThreadList
         }
 
         return $response;
+    }
+
+    /**
+     * The viewer's open Mine roots, review requests included.
+     *
+     * @return Collection<int, Thread>
+     */
+    private static function mineRoots(User $user): Collection
+    {
+        return self::rootsQuery($user, 'open')->where(fn (Builder $query) => self::mine($query, $user)->orWhere(fn (Builder $query) => self::asksForReviewFrom($query, $user)))->get();
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $builtRows  one row per root in `$builtRoots`
+     * @param  Collection<int, Thread>  $builtRoots
+     * @param  Collection<int, Thread>  $mineRoots
+     * @return list<array<string, mixed>>
+     */
+    private static function mineRowsOf(array $builtRows, Collection $builtRoots, Collection $mineRoots): array
+    {
+        $mineIds = array_flip($mineRoots->pluck('id')->all());
+        $builtIds = $builtRoots->pluck('id')->values()->all();
+
+        return array_values(array_filter($builtRows, fn (int $index): bool => isset($mineIds[$builtIds[$index]]), ARRAY_FILTER_USE_KEY));
     }
 
     /**
@@ -393,6 +425,10 @@ class ThreadList
      */
     private static function rows(Collection $roots, User $user): array
     {
+        if ($roots->isEmpty()) {
+            return [];
+        }
+
         $all = $roots->concat($roots->flatMap(fn (Thread $root) => $root->children));
         $runs = self::runsFor($all);
         $seen = ThreadView::query()
