@@ -22,13 +22,13 @@ it('knows a person authored pull request recorded on a thread', function () {
 });
 
 it('knows a person authored pull request recorded on a task', function () {
-    YakTask::factory()->create(['pr_url' => 'https://github.com/acme/api/pull/7']);
+    YakTask::factory()->create(['pr_opened_at' => now(), 'pr_url' => 'https://github.com/acme/api/pull/7']);
 
     expect(YakPullRequests::isYaks('acme/api', 7, 'alice'))->toBeTrue();
 });
 
 it('does not claim a pull request that only a review task records', function () {
-    YakTask::factory()->create(['mode' => TaskMode::Review, 'pr_url' => 'https://github.com/acme/api/pull/7']);
+    YakTask::factory()->create(['mode' => TaskMode::Review, 'pr_opened_at' => now(), 'pr_url' => 'https://github.com/acme/api/pull/7']);
 
     expect(YakPullRequests::isYaks('acme/api', 7, 'alice'))->toBeFalse();
 });
@@ -58,7 +58,13 @@ it('claims a pull request a thread opened', function () {
 });
 
 it('does not claim a person\'s pull request that a task only targets', function () {
-    YakTask::factory()->create(['targets_external_pr' => true, 'pr_url' => 'https://github.com/acme/api/pull/7']);
+    YakTask::factory()->create(['targets_external_pr' => true, 'pr_opened_at' => now(), 'pr_url' => 'https://github.com/acme/api/pull/7']);
+
+    expect(YakPullRequests::isYaks('acme/api', 7, 'alice'))->toBeFalse();
+});
+
+it('does not claim a pull request a task was only started from', function () {
+    YakTask::factory()->create(['pr_url' => 'https://github.com/acme/api/pull/7', 'pr_opened_at' => null]);
 
     expect(YakPullRequests::isYaks('acme/api', 7, 'alice'))->toBeFalse();
 });
