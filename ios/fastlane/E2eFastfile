@@ -58,10 +58,9 @@ platform :ios do
       sh("xcrun simctl bootstatus #{device.shellescape} -b")
       result_path = File.join(E2E_BUILD_DIRECTORY, "journeys.xcresult")
       UI.message("journeys: running on #{device}")
-      command = "cd #{IOS_ROOT.shellescape} && xcodebuild test -project Yak.xcodeproj -scheme Yak " \
-                "-destination #{"platform=iOS Simulator,name=#{device}".shellescape} " \
-                "-derivedDataPath #{File.join(IOS_ROOT, "build/DerivedData").shellescape} #{selection} " \
-                "-resultBundlePath #{result_path.shellescape} CODE_SIGNING_ALLOWED=NO"
+      # xcodebuild_base (Fastfile) carries -skipPackagePluginValidation: without it SwiftTerm's build plugin stops the build.
+      command = "cd #{IOS_ROOT.shellescape} && xcodebuild test #{xcodebuild_base(device)} #{selection} " \
+                "-resultBundlePath #{result_path.shellescape}"
       # The seed rides in the environment of this one child and never in the command string. The whole lane has
       # E2E_WHOLE_LANE_SECONDS; what is left of it bounds the run, and a run that outlives it is stopped.
       remaining = E2E_WHOLE_LANE_SECONDS - (Time.now - started_at)
