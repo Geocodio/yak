@@ -27,6 +27,8 @@ class SandboxFiles
 
     private const EXIT_NOT_A_FILE = 4;
 
+    private const EXIT_LOCKED = 5;
+
     private const BINARY_PROBE_BYTES = 8192;
 
     /** @var array<string, string> */
@@ -229,16 +231,26 @@ class SandboxFiles
         return self::LANGUAGES[strtolower(pathinfo($absolute, PATHINFO_EXTENSION))] ?? 'text';
     }
 
-    /** Shell prefix that exits 3 when a symlink leads out of the repository root. */
+    /** Shell prefix that exits 5 when the real path, after symlinks, lies in a locked folder. */
+    private function lockGuard(string $absolute): string
+    {
+        $arms = implode('|', array_map(fn (string $folder): string => escapeshellarg($folder) . '|' . escapeshellarg($folder) . '/*', array_keys(SandboxPath::LOCKED)));
+
+        return sprintf('locked=$(realpath -m -- %s) || exit %d; case "$locked" in %s) exit %d;; esac;', escapeshellarg($absolute), self::EXIT_NOT_A_FILE, $arms, self::EXIT_LOCKED);
+    }
+
+    /** Shell prefix that exits 3 when a symlink leads out of the repository root, and 5 for a locked folder. */
     private function guard(Thread $thread, FileScope $scope, string $absolute, ?string $repo = null): string
     {
+        $lock = $this->lockGuard($absolute);
+
         if ($scope === FileScope::Sandbox) {
-            return '';
+            return $lock;
         }
 
         $root = escapeshellarg(SandboxPath::root($thread, $scope, $repo));
 
-        return sprintf(
+        return $lock . sprintf(
             'real=$(realpath -e -- %1$s) || exit %4$d; top=$(realpath -e -- %2$s) || exit %4$d; case "$real" in "$top"|"$top"/*) ;; *) exit %3$d;; esac;',
             escapeshellarg($absolute),
             $root,
@@ -250,6 +262,7 @@ class SandboxFiles
     private function failOnGuard(?int $exitCode): void
     {
         match ($exitCode) {
+            self::EXIT_LOCKED => throw new LockedFilePath('Yak keeps sign-ins and process details out of reach.'),
             self::EXIT_OUTSIDE_ROOT => throw new InvalidFilePath('The path is outside the allowed folder.'),
             self::EXIT_NOT_A_FILE => throw new NotFoundHttpException('Not a file.'),
             default => null,

@@ -2,11 +2,18 @@
 
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnState;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadShare;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Ssh\SandboxAuthorizedKeys;
 use App\Services\Ssh\SandboxSshAddress;
+use App\Services\Ssh\SshAccess;
+use App\Services\Ssh\TerminalTokens;
 use App\Services\Threads\Contracts\SandboxManager;
 use Illuminate\Support\Facades\Http;
 
@@ -250,4 +257,60 @@ it('sends no GitHub request when the person cannot see the thread', function () 
     openTerminal($viewer, $thread->public_id)->assertNotFound();
 
     Http::assertNothingSent();
+});
+
+/** A thread whose running turn works for a person with a linked GitHub account. */
+function personTurnThread(User $person): Thread
+{
+    $thread = liveTeamThread();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Running]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'text' => 'Do it', 'source' => 'thread', 'author_user_id' => $person->id, 'author_name' => $person->name]);
+
+    return $thread;
+}
+
+function linkedPerson(): User
+{
+    $person = User::factory()->withGitHub(random_int(1000, 999999))->create();
+    $person->forceFill(['github_access_token' => 'ghu_token', 'github_refresh_token' => 'ghr_token'])->save();
+
+    return $person;
+}
+
+it('refuses a new shell to everyone but the person whose GitHub account the turn uses', function () {
+    $person = linkedPerson();
+    $thread = personTurnThread($person);
+
+    openTerminal(User::factory()->create(), $thread->public_id)
+        ->assertStatus(409)
+        ->assertJson(['error' => 'person_turn', 'person' => $person->name, 'message' => "{$person->name}'s turn is running. Yak is using {$person->name}'s GitHub account right now, so only {$person->name} can open a shell. Try again when the turn ends."]);
+    openTerminal($person, $thread->public_id)->assertOk();
+});
+
+it('lets the other person in once the turn has ended', function () {
+    $person = linkedPerson();
+    $thread = personTurnThread($person);
+    TaskRun::query()->where('thread_id', $thread->id)->update(['turn_state' => TurnState::Completed]);
+
+    openTerminal(User::factory()->create(), $thread->public_id)->assertOk();
+});
+
+it('refuses a redeem from another person during a person turn but keeps an open shell alive on the check', function () {
+    $person = linkedPerson();
+    $thread = personTurnThread($person);
+    $other = User::factory()->create();
+
+    checkTerminal($thread->id, $other->id)->assertOk();
+    $token = app(TerminalTokens::class)->issue($other, $thread, TERMINAL_ORIGIN);
+    redeemTerminal($token)->assertForbidden();
+});
+
+it('refuses the CLI shell lookup with the person\'s name', function () {
+    $person = linkedPerson();
+    $thread = personTurnThread($person);
+
+    expect(app(SshAccess::class)->denial(User::factory()->create(), $thread))->toBe('person_turn')
+        ->and(app(SshAccess::class)->denial($person, $thread))->toBeNull()
+        ->and(SshAccess::personTurnSentence('Jo'))->toBe("Jo's turn is running. Yak is using Jo's GitHub account right now, so only Jo can open a shell. Try again when the turn ends.");
 });

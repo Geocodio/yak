@@ -22,7 +22,8 @@ class SshTerminalCheckController extends Controller
         $thread = Thread::withoutGlobalScopes()->find($request->integer('thread_id'));
         $user = User::query()->find($request->integer('user_id'));
 
-        if ($thread === null || $user === null || ! $access->canOpenShell($user, $thread)) {
+        // A person turn only refuses new shells; a shell that is open keeps running until a separate step freezes it.
+        if ($thread === null || $user === null || ! in_array($access->denial($user, $thread), [null, 'person_turn'], true)) {
             return response('', 403);
         }
 

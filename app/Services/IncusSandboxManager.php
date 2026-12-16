@@ -334,7 +334,7 @@ class IncusSandboxManager implements SandboxShell
     }
 
     /**
-     * The `gh` wrapper: runs the real CLI with the token file's token and refuses merges and
+     * The `gh` wrapper: runs the real CLI with the token file's token and refuses merges, approvals and
      * deletes. The refusal only guards against honest mistakes, because the token file is readable.
      */
     public static function ghWrapperScript(): string
@@ -347,6 +347,16 @@ refuse() {
 }
 case "$1 $2" in
     "pr merge" | "repo delete") refuse ;;
+    "pr review")
+        for argument in "$@"; do
+            case "$argument" in
+                --approve | --approve=* | -a)
+                    echo "Yak does not approve pull requests. A person reviews and approves." >&2
+                    exit 2
+                    ;;
+            esac
+        done
+        ;;
 esac
 if [ "$1" = "api" ]; then
     isDelete=

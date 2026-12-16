@@ -127,7 +127,13 @@ class SandboxAuthorizedKeys
     {
         $user = User::query()->find($userId);
 
-        return $user !== null && app(ThreadAccess::class)->canDrive($user, $thread);
+        if ($user === null || ! app(ThreadAccess::class)->canDrive($user, $thread)) {
+            return false;
+        }
+
+        $person = $this->access->turnPerson($thread);
+
+        return $person === null || $person->id === $user->id;
     }
 
     /**

@@ -73,13 +73,10 @@ it('is read, keeping the person, when they have no GitHub token', function () {
         ->and($identity->person->id)->toBe($user->id);
 });
 
-it('is read for a speaker outside Yak', function () {
+it('is the bot for a Slack sender without a Yak account', function () {
     [$thread] = ghIdentityThreadRunningWithPrompt(['source' => 'slack', 'author_user_id' => null, 'author_name' => 'Sam']);
 
-    $identity = ThreadGhIdentity::for($thread);
-
-    expect($identity->key())->toBe('read')
-        ->and($identity->person)->toBeNull();
+    expect(ThreadGhIdentity::for($thread)->key())->toBe('bot');
 });
 
 it("the identity follows the turn's first prompt, not a later message", function () {
@@ -97,25 +94,12 @@ it('is the bot when a CI-sourced turn has no person', function () {
     expect(ThreadGhIdentity::for($thread)->key())->toBe('bot');
 });
 
-it('a GitHub comment matched by login is read-only', function () {
+it('turns from GitHub, review comments, Linear and email keep the bot', function (string $source) {
     $user = ghIdentityLinkedUser();
-    [$thread] = ghIdentityThreadRunningWithPrompt(['source' => 'github', 'author_user_id' => $user->id, 'author_name' => $user->name]);
+    [$thread] = ghIdentityThreadRunningWithPrompt(['source' => $source, 'author_user_id' => $user->id, 'author_name' => $user->name]);
 
-    $identity = ThreadGhIdentity::for($thread);
-
-    expect($identity->kind)->toBe('read')
-        ->and($identity->person)->toBeNull();
-});
-
-it('an email turn is read-only', function () {
-    $user = ghIdentityLinkedUser();
-    [$thread] = ghIdentityThreadRunningWithPrompt(['source' => 'email', 'author_user_id' => $user->id, 'author_name' => $user->name]);
-
-    $identity = ThreadGhIdentity::for($thread);
-
-    expect($identity->kind)->toBe('read')
-        ->and($identity->person)->toBeNull();
-});
+    expect(ThreadGhIdentity::for($thread)->key())->toBe('bot');
+})->with(['github', 'github_review', 'linear', 'email']);
 
 it('a Slack turn of a linked person acts as the person', function () {
     $user = ghIdentityLinkedUser();
@@ -124,7 +108,7 @@ it('a Slack turn of a linked person acts as the person', function () {
     expect(ThreadGhIdentity::for($thread)->key())->toBe("person:{$user->id}");
 });
 
-it('a token without a refresh token is read-only and never the person', function () {
+it('a token without a refresh token is read-only, keeping the person for the card', function () {
     $user = ghIdentityLinkedUser();
     $user->forceFill(['github_refresh_token' => null])->save();
     [$thread] = ghIdentityThreadRunningWithPrompt(['author_user_id' => $user->id, 'author_name' => $user->name]);
@@ -132,5 +116,5 @@ it('a token without a refresh token is read-only and never the person', function
     $identity = ThreadGhIdentity::for($thread);
 
     expect($identity->kind)->toBe('read')
-        ->and($identity->person)->toBeNull();
+        ->and($identity->person?->id)->toBe($user->id);
 });

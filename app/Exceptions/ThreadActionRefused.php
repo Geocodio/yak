@@ -42,6 +42,8 @@ final class ThreadActionRefused extends RuntimeException
 
     public const NO_SANDBOX = 'no_sandbox';
 
+    public const PERSON_TURN = 'person_turn';
+
     public const ORIGIN_NOT_ALLOWED = 'origin_not_allowed';
 
     public const SANDBOX_UNAVAILABLE = 'sandbox_unavailable';

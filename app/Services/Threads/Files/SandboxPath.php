@@ -59,7 +59,27 @@ class SandboxPath
             throw new InvalidFilePath('The path is outside the allowed folder.');
         }
 
+        self::assertNotLocked($absolute);
+
         return $absolute;
+    }
+
+    /**
+     * Folders that hold GitHub sign-ins (`/home/yak/.config/yak`) and process secrets (`/proc`), by path and with the
+     * reason shown. The sandbox shell repeats the check on the real path, which sees through symlinks.
+     */
+    public const LOCKED = [
+        '/home/yak/.config/yak' => 'Yak keeps GitHub sign-ins here.',
+        '/proc' => 'Running processes keep their secrets here.',
+    ];
+
+    public static function assertNotLocked(string $absolute): void
+    {
+        foreach (self::LOCKED as $folder => $reason) {
+            if (self::isWithin($absolute, $folder)) {
+                throw new LockedFilePath($reason);
+            }
+        }
     }
 
     /** Like resolve(), but an empty path means the scope root. */

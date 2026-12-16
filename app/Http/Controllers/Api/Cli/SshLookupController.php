@@ -36,6 +36,7 @@ class SshLookupController extends Controller
             null => null,
             'thread_closed' => CliError::make('thread_closed', 'This thread is closed.', 409),
             'sandbox_destroyed' => CliError::make('sandbox_destroyed', 'This sandbox was destroyed. Restore it from the thread page.', 409, ['thread_url' => route('threads.show', $thread)]),
+            'person_turn' => $this->personTurnRefusal((string) $access->turnPerson($thread)?->name),
             default => CliError::make('no_sandbox', 'This thread has no sandbox yet.', 409),
         };
 
@@ -67,5 +68,10 @@ class SshLookupController extends Controller
             'target' => ['host' => SandboxSshAddress::for($thread), 'port' => 22, 'user' => 'yak'],
             'host_key_fingerprints' => array_values((array) config('yak.ssh.jump_host_key_fingerprints')),
         ]);
+    }
+
+    private function personTurnRefusal(string $name): JsonResponse
+    {
+        return CliError::make('person_turn', SshAccess::personTurnSentence($name), 409, ['person' => $name]);
     }
 }

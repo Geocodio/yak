@@ -43,6 +43,22 @@ it('refuses merges and deletes', function (array $arguments) {
     'lowercase --method=delete' => [['api', '--method=delete', 'repos/o/r/git/refs/heads/x']],
 ]);
 
+it('refuses an approving review but passes other reviews', function (array $arguments, int $expected) {
+    [$exitCode, , $error] = runGhWrapper($arguments);
+
+    expect($exitCode)->toBe($expected);
+
+    if ($expected === 2) {
+        expect($error)->toBe('Yak does not approve pull requests. A person reviews and approves.');
+    }
+})->with([
+    'approve' => [['pr', 'review', '1', '--approve'], 2],
+    'short approve' => [['pr', 'review', '1', '-a'], 2],
+    'approve with body' => [['pr', 'review', '1', '--approve', '-b', 'ok'], 2],
+    'comment' => [['pr', 'review', '1', '--comment', '-b', 'looks off'], 0],
+    'request changes' => [['pr', 'review', '1', '-r', '-b', 'no'], 0],
+]);
+
 it('hands the token file content to the real gh as GH_TOKEN', function () {
     $files = [];
     try {

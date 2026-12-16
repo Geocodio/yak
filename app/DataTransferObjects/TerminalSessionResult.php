@@ -23,6 +23,7 @@ final readonly class TerminalSessionResult
         public ?string $url = null,
         public ?string $token = null,
         public ?string $expiresAt = null,
+        public ?string $personName = null,
     ) {}
 
     public static function ready(string $url, string $token, string $expiresAt): self
@@ -35,9 +36,10 @@ final readonly class TerminalSessionResult
         return new self(self::WAITING, limit: $limit, restoring: $restoring);
     }
 
-    public static function refused(string $code): self
+    /** `$personName` is the person whose turn is running, for the `person_turn` refusal. */
+    public static function refused(string $code, ?string $personName = null): self
     {
-        return new self(self::REFUSED, refusal: $code);
+        return new self(self::REFUSED, refusal: $code, personName: $personName);
     }
 
     public static function restoreFailed(): self

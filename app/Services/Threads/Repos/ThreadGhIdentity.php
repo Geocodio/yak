@@ -3,14 +3,13 @@
 namespace App\Services\Threads\Repos;
 
 use App\DataTransferObjects\GhIdentity;
-use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
 
 /**
- * Decides whose GitHub identity `gh` carries in a thread: the person the running turn works for when they have a
- * linked GitHub token, Yak's own app for unattended work, read-only for anyone else. It never calls GitHub.
+ * Decides whose GitHub identity `gh` carries in a thread: the person the running turn works for when they asked in Yak or
+ * Slack and have a linked GitHub token, read-only for such a person without a usable token, and Yak's own app for all other work. It never calls GitHub.
  */
 class ThreadGhIdentity
 {
@@ -27,21 +26,16 @@ class ThreadGhIdentity
 
         $requester = TurnRequester::of($turn);
 
-        if ($requester->isNobody()
-            || $requester->source === PendingSteeringMessage::AUTOMATION_SOURCE
-            || ($requester->user === null && in_array($requester->source, PendingSteeringMessage::YAK_SOURCES, true))) {
-            return GhIdentity::bot();
-        }
-
         $user = $requester->user;
 
+        // Everything but a person's own typed or Slack request (GitHub comments, Linear, email, Yak's own work, unmapped senders) keeps the bot's token.
         if ($user === null || ! in_array($requester->source, self::PERSON_SOURCES, true)) {
-            return GhIdentity::read();
+            return GhIdentity::bot();
         }
 
         if ($user->hasLinkedGitHub() && $user->github_access_token !== null) {
             // A token without a refresh token cannot be rotated, so it never goes into a sandbox.
-            return $user->github_refresh_token !== null ? GhIdentity::person($user) : GhIdentity::read();
+            return $user->github_refresh_token !== null ? GhIdentity::person($user) : GhIdentity::read($user);
         }
 
         return GhIdentity::read($user);

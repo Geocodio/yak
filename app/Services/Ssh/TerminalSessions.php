@@ -39,6 +39,10 @@ class TerminalSessions
             return TerminalSessionResult::refused($denial);
         }
 
+        if ($denial === 'person_turn') {
+            return TerminalSessionResult::refused($denial, $this->access->turnPerson($thread)?->name);
+        }
+
         if (ThreadRecovery::isRestoreQueued($thread)) {
             $limit = $thread->blocked_reason === ThreadBlockReason::WaitingForSandbox
                 ? $this->capacity->needsEviction($thread)?->value

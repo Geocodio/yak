@@ -7,6 +7,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Threads\Repos\ThreadGhIdentity;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Collection;
 
@@ -26,7 +27,7 @@ class SshAccess
     }
 
     /**
-     * @return 'not_found'|'thread_closed'|'thread_owned_by_device'|'sandbox_destroyed'|'no_sandbox'|null
+     * @return 'not_found'|'thread_closed'|'thread_owned_by_device'|'sandbox_destroyed'|'no_sandbox'|'person_turn'|null
      */
     public function denial(?User $user, Thread $thread): ?string
     {
@@ -36,8 +37,34 @@ class SshAccess
             $thread->owner_side !== ThreadOwnerSide::Yak => 'thread_owned_by_device',
             in_array($thread->sandbox_state, [ThreadSandboxState::Destroyed, ThreadSandboxState::Destroying], true) => 'sandbox_destroyed',
             $thread->sandbox_state === ThreadSandboxState::None => 'no_sandbox',
+            $this->isPersonTurnOfAnother($user, $thread) => 'person_turn',
             default => null,
         };
+    }
+
+    /**
+     * The person whose GitHub account the sandbox's `gh` carries right now, or null. While it does, nobody else gets a
+     * shell, because the account's token sits in a file the shell can read. A research sub-thread shares its parent's
+     * sandbox, so the parent's turn decides.
+     */
+    public function turnPerson(Thread $thread): ?User
+    {
+        $holder = $thread->sharesParentSandbox() ? Thread::withoutGlobalScopes()->findOrFail($thread->parent_thread_id) : $thread;
+
+        return ThreadGhIdentity::for($holder)->person;
+    }
+
+    /** The sentence a refused shell shows: whose turn it is and why only they may open one. */
+    public static function personTurnSentence(string $name): string
+    {
+        return "{$name}'s turn is running. Yak is using {$name}'s GitHub account right now, so only {$name} can open a shell. Try again when the turn ends.";
+    }
+
+    private function isPersonTurnOfAnother(?User $user, Thread $thread): bool
+    {
+        $person = $this->turnPerson($thread);
+
+        return $person !== null && $person->id !== $user?->id;
     }
 
     /**
@@ -51,7 +78,7 @@ class SshAccess
             ->whereNotIn('sandbox_state', [ThreadSandboxState::None->value, ThreadSandboxState::Destroying->value, ThreadSandboxState::Destroyed->value])
             ->orderBy('id')
             ->get()
-            ->filter(fn (Thread $thread): bool => $this->access->canDrive($user, $thread))
+            ->filter(fn (Thread $thread): bool => $this->access->canDrive($user, $thread) && ! $this->isPersonTurnOfAnother($user, $thread))
             ->values();
     }
 
@@ -62,8 +89,10 @@ class SshAccess
      */
     public function drivers(Thread $thread): Collection
     {
+        $person = $this->turnPerson($thread);
+
         return User::query()->whereHas('sshKeys')->orderBy('id')->get()
-            ->filter(fn (User $user): bool => $this->access->canDrive($user, $thread))
+            ->filter(fn (User $user): bool => $this->access->canDrive($user, $thread) && ($person === null || $person->id === $user->id))
             ->values();
     }
 
