@@ -32,7 +32,11 @@ test('pins a note on the running app and sends its page and element', async ({ y
 
 test.describe('with the app ready and two notes', () => {
     test.beforeEach(async ({ yak, page }) => {
-        await yak.open('thread/files/preview', undefined, previewTab);
+        await yak.open('thread/files/preview', (props) => {
+            for (const app of [...props.thread.preview.apps, ...props.thread.preview.targets.flatMap((target) => target.apps)]) {
+                app.hasApi = true;
+            }
+        }, previewTab);
         await expect(page.getByTestId('note-mode-toggle')).toBeEnabled();
     });
 

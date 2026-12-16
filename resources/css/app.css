@@ -457,7 +457,7 @@ html #nprogress .bar {
 [data-person-colour='4'] { --person: var(--person-4); --person-soft: var(--person-4-soft); }
 [data-person-colour='5'] { --person: var(--person-5); --person-soft: var(--person-5-soft); }
 
-/* Diff syntax colours, drawn from the semantic tokens. */
+/* Syntax colours of diffs and text pages, drawn from the semantic tokens. */
 .hljs-keyword,
 .hljs-built_in {
     color: var(--color-info);
@@ -475,6 +475,32 @@ html #nprogress .bar {
 .hljs-number,
 .hljs-literal {
     color: var(--color-warn);
+}
+
+.hljs-section,
+.hljs-name {
+    color: var(--color-accent-text);
+    font-weight: 600;
+}
+
+.hljs-bullet,
+.hljs-quote,
+.hljs-meta {
+    color: var(--color-accent-text);
+}
+
+.hljs-link,
+.hljs-symbol,
+.hljs-code {
+    color: var(--color-info);
+}
+
+.hljs-strong {
+    font-weight: 700;
+}
+
+.hljs-emphasis {
+    font-style: italic;
 }
 
 /*

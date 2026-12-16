@@ -1,3 +1,4 @@
+import { Select } from '@geocodio/console-ui';
 import { unifiedMergeView } from '@codemirror/merge';
 import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, lineNumbers } from '@codemirror/view';
@@ -79,13 +80,7 @@ export function CompareView({ fileName, shown, shownBody, other, otherBody, hasF
                 </p>
                 <label className="ml-auto flex items-center gap-1.5 text-muted">
                     Compare with
-                    <select value={other.id} onChange={(event) => onChoose(event.target.value)} className="rounded-control border border-hair bg-app px-1.5 py-0.5 text-[12px] text-body">
-                        {choices.map((choice) => (
-                            <option key={choice.id} value={choice.id}>
-                                {describe(choice)}
-                            </option>
-                        ))}
-                    </select>
+                    <Select aria-label="Compare with" className="h-7 max-w-[22rem] text-[12px]" options={choices.map((choice) => ({ value: choice.id, label: describe(choice) }))} value={other.id} onChange={(next) => next !== null && onChoose(next)} />
                 </label>
             </div>
             {!isReady && (

@@ -7,7 +7,7 @@ final readonly class ApiTestKeyConfig
     /**
      * A key has either a command that prints it in the sandbox, or a fixed value such as a key the app's seeders make.
      *
-     * @param  string  $placement  one of `query`, `header`, `bearer`
+     * @param  string  $placement  one of `query`, `header`, `bearer`, `basic`
      */
     public function __construct(
         public string $label,

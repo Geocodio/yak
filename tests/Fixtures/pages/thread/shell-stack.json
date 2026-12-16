@@ -280,7 +280,8 @@
                                 "name": "default",
                                 "url": "https://login.yak.example.com/",
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -294,7 +295,8 @@
                         "name": "default",
                         "url": "https://login.yak.example.com/",
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {

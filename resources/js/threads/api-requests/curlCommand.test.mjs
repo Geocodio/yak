@@ -83,6 +83,7 @@ test('curlFor uses $API_KEY and never a key value', () => {
     const run = (key, parameters = draft.parameters) => execFileSync('sh', ['-c', curlFor({ ...draft, parameters }, 3000, key).replace(/^curl/, "printf '%s\\n'")], { env: { API_KEY: 'SECRET' } }).toString();
     assert.match(run({ label: 'test', placement: 'bearer', name: null }), /Authorization: Bearer SECRET/);
     assert.match(run({ label: 'test', placement: 'header', name: 'X-Api-Key' }), /X-Api-Key: SECRET/);
+    assert.match(run({ label: 'test', placement: 'basic', name: null }), /^-u\nSECRET$/m);
     assert.match(run({ label: 'test', placement: 'query', name: 'api_key' }), /&api_key=SECRET/);
     assert.match(run({ label: 'test', placement: 'query', name: 'api_key' }, []), /\/v1\/orders\?api_key=SECRET/);
     assert.match(curlFor(draft, 3000, { label: 'test', placement: 'bearer', name: null }), /\$API_KEY/);

@@ -293,7 +293,7 @@ it('refuses a path of the settings that leaves the repository', function (string
     expect($answer['state'])->toBe('invalid')
         ->and($answer['error'])->toBe('The OpenAPI path in the preview settings must point to a file inside the repository.')
         ->and($this->git->calls)->toBe([]);
-})->with(['/etc/passwd', '../secret.yml', 'docs/../../secret.yml']);
+})->with(['../secret.yml', 'docs/../../secret.yml']);
 
 it('answers invalid with the line of broken YAML', function () {
     ($this->write)('openapi.yml', "openapi: 3.0.0\npaths:\n  /a:\n    get: [unclosed\n");
@@ -691,3 +691,31 @@ it('marks the body examples as cut when the file has more than 50 named examples
 
     expect($listed)->toHaveCount(50)->and(collect($listed)->pluck('isCut')->unique()->all())->toBe([true]);
 });
+
+it('reads a spec the running app serves when the path starts with a slash', function () {
+    ($this->manifest)(['api' => ['openapi' => '/openapi.json']]);
+    $fake = new FakeSandboxManager;
+    $fake->queueExecResult(Process::result(output: (string) json_encode(['openapi' => '3.0.3', 'paths' => ['/orders' => ['get' => ['summary' => 'List orders']]]])));
+    app()->instance(SandboxManager::class, $fake);
+
+    $answer = ($this->endpoints)();
+    $command = implode(' ', $fake->calls[0]['arguments']['command']);
+
+    expect($answer)->toMatchArray(['state' => 'ready', 'file' => '/openapi.json'])
+        ->and($answer['endpoints'][0])->toMatchArray(['method' => 'GET', 'path' => '/orders', 'summary' => 'List orders', 'isChanged' => null])
+        ->and($command)->toContain('curl')->toContain('3000')->toContain('/openapi.json');
+});
+
+it('says why a served spec could not be read', function (int $exitCode, string $state, string $error) {
+    ($this->manifest)(['api' => ['openapi' => '/openapi.json']]);
+    $fake = new FakeSandboxManager;
+    $fake->queueExecResult(Process::result(exitCode: $exitCode));
+    app()->instance(SandboxManager::class, $fake);
+
+    expect(($this->endpoints)())->toMatchArray(['state' => $state, 'error' => $error]);
+})->with([
+    'app not running' => [7, 'none', 'The app is not running, so Yak cannot read /openapi.json.'],
+    'not served' => [22, 'none', 'The app does not serve /openapi.json.'],
+    'too large' => [63, 'invalid', 'The OpenAPI file is larger than 5 MB.'],
+    'too slow' => [28, 'invalid', 'Reading the OpenAPI file took too long.'],
+]);

@@ -66,3 +66,10 @@ it('accepts valid apps and rejects bad ones, naming the field', function () {
         ->and(implode(';', parseApps("apps:\n  - name: -api\n")))->toContain('apps.0.name')
         ->and(implode(';', parseApps('apps:' . "\n  - name: " . str_repeat('a', 21) . "\n")))->toContain('apps.0.name');
 });
+
+it('accepts an OpenAPI file in the repository or a path the app serves, never one with ..', function () {
+    expect(parseApps("api:\n  openapi: docs/openapi.yml\n"))->toBe([])
+        ->and(parseApps("api:\n  openapi: /openapi.json\n"))->toBe([])
+        ->and(implode(';', parseApps("api:\n  openapi: ../secret.yml\n")))->toContain('or a path the app serves')
+        ->and(implode(';', parseApps("api:\n  openapi: /docs/../secret\n")))->toContain('or a path the app serves');
+});

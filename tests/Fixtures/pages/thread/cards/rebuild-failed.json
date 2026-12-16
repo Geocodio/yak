@@ -231,7 +231,8 @@
                                 "name": "default",
                                 "url": "https://t-puummdy9e2.yak.example.com/",
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -245,7 +246,8 @@
                         "name": "default",
                         "url": "https://t-puummdy9e2.yak.example.com/",
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {
