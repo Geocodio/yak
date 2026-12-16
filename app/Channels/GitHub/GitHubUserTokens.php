@@ -68,19 +68,14 @@ class GitHubUserTokens
     }
 
     /**
-     * Ends a token at GitHub and says whether GitHub confirmed it. A token the person has since replaced by a refresh
-     * is ended already. The stored token is rotated; when the refresh is refused or the app has no refresh token, that
-     * exact token is revoked instead. A lock timeout, a connection failure or a GitHub error leaves it unconfirmed.
+     * Ends a token at GitHub and says whether GitHub confirmed it. The stored token is rotated, which ends it; a token that is
+     * not the stored one (the person linked again) and a stored token that cannot be refreshed are revoked exactly. A lock timeout, a connection failure or a GitHub error leaves it unconfirmed.
      */
     public function rotateIfStill(User $user, #[\SensitiveParameter] string $token): bool
     {
         try {
             return Cache::lock("github-user-token:{$user->id}", 30)->block(10, function () use ($user, $token): bool {
                 $user->refresh();
-
-                if ($user->github_access_token !== null && $user->github_access_token !== $token) {
-                    return true;
-                }
 
                 if ($user->github_access_token === $token && $user->github_refresh_token !== null) {
                     $this->refresh($user);
@@ -101,7 +96,7 @@ class GitHubUserTokens
         }
     }
 
-    /** Revokes one access token, leaving the person's authorization of the app alone. 404 and 422 mean it is gone. */
+    /** Revokes one access token, leaving the person's authorization of the app alone. Only 204 and 404 (GitHub does not know the token) confirm it ended; anything else is unconfirmed. */
     private function revokeToken(User $user, #[\SensitiveParameter] string $token): bool
     {
         $clientId = config('services.github.client_id');
@@ -115,7 +110,7 @@ class GitHubUserTokens
             return false;
         }
 
-        if (! $response->successful() && ! in_array($response->status(), [404, 422], true)) {
+        if (! in_array($response->status(), [204, 404], true)) {
             return false;
         }
 

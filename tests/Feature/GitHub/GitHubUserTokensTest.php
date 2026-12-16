@@ -196,16 +196,17 @@ it('rotate returns the stored token when the app does not expire tokens', functi
     Queue::assertNothingPushed();
 });
 
-it('rotateIfStill rotates only the stored token', function () {
+it('rotateIfStill rotates the stored token and revokes one that is not stored', function () {
     Queue::fake();
-    fakeGitHubRefresh();
+    Http::fake(['api.github.com/applications/client-id/token' => Http::response(null, 204), '*' => fn () => Http::response(['access_token' => 'ghu_c', 'refresh_token' => 'ghr_c', 'expires_in' => 28800])]);
     $user = userWithGitHubToken(['github_access_token' => 'ghu_b']);
 
-    app(GitHubUserTokens::class)->rotateIfStill($user, 'ghu_a');
-    Http::assertNothingSent();
+    expect(app(GitHubUserTokens::class)->rotateIfStill($user, 'ghu_a'))->toBeTrue();
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && $request['access_token'] === 'ghu_a');
+    expect($user->fresh()->github_access_token)->toBe('ghu_b');
 
-    app(GitHubUserTokens::class)->rotateIfStill($user, 'ghu_b');
-    Http::assertSentCount(1);
+    expect(app(GitHubUserTokens::class)->rotateIfStill($user, 'ghu_b'))->toBeTrue();
+    expect($user->fresh()->github_access_token)->toBe('ghu_c');
 });
 
 it('revokeGrant deletes the grant with the app credentials', function () {
@@ -297,9 +298,9 @@ it('rotateIfStill revokes the exact token when the app has no refresh token', fu
     Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && $request['access_token'] === 'ghu_old');
 });
 
-it('rotateIfStill counts a gone token as ended and a GitHub error as not', function () {
+it('rotateIfStill counts a 404 as ended and a 422 as not', function () {
     $user = userWithGitHubToken(['github_refresh_token' => null]);
-    Http::fake(['api.github.com/applications/client-id/token' => Http::sequence()->push(null, 404)->push(null, 502)]);
+    Http::fake(['api.github.com/applications/client-id/token' => Http::sequence()->push(null, 404)->push(null, 422)]);
 
     expect(app(GitHubUserTokens::class)->rotateIfStill($user, 'ghu_old'))->toBeTrue();
     $again = userWithGitHubToken(['github_refresh_token' => null]);

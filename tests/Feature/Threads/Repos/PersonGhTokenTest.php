@@ -39,13 +39,13 @@ beforeEach(function () {
     config(['services.github.client_id' => 'client-id', 'services.github.client_secret' => 'client-secret']);
     Cache::flush();
     Queue::fake();
-    $world = $this->world = (object) ['files' => [], 'isSandboxStuck' => false, 'refreshes' => [], 'isRefreshDown' => false, 'isRefreshRefused' => false, 'revokedTokens' => [], 'nextTokens' => ['ghu_b', 'ghu_c', 'ghu_d'], 'tokenRequests' => []];
+    $world = $this->world = (object) ['files' => [], 'isSandboxStuck' => false, 'refreshes' => [], 'isRefreshDown' => false, 'isRefreshRefused' => false, 'revokedTokens' => [], 'revokeStatus' => 204, 'nextTokens' => ['ghu_b', 'ghu_c', 'ghu_d'], 'tokenRequests' => []];
 
     Http::fake(function (Request $request) use ($world) {
         if ($request->method() === 'DELETE' && str_ends_with($request->url(), '/token')) {
             $world->revokedTokens[] = $request['access_token'];
 
-            return Http::response(null, 204);
+            return Http::response(null, $world->revokeStatus);
         }
 
         if (str_contains($request->url(), 'login/oauth/access_token')) {
@@ -278,6 +278,36 @@ it('revokes the exact token when the refresh is refused, then drops it from the 
         ->and(Cache::get("thread-gh-person-tokens:{$thread->id}"))->toBe([]);
     Queue::assertNotPushed(RetirePersonGhTokensJob::class);
 });
+
+it('revokes the sandbox token of a person who linked GitHub again', function () {
+    $thread = personGhThread();
+    $run = personGhTurn($thread, $this->jane);
+    $credentials = app(ThreadGitHubCredentials::class);
+    $credentials->install($thread);
+    personGhEndTurn($run);
+    $this->jane->forceFill(['github_access_token' => 'ghu_relinked'])->save();
+
+    $credentials->retirePersonTokens($thread);
+
+    expect($this->world->revokedTokens)->toBe(['ghu_a'])
+        ->and($this->world->refreshes)->toBe([])
+        ->and(Cache::get("thread-gh-person-tokens:{$thread->id}"))->toBe([]);
+});
+
+it('keeps a token GitHub answered 422 to and queues a retry, and drops one it answered 404 to', function (int $status, bool $isRetired) {
+    $thread = personGhThread();
+    $run = personGhTurn($thread, $this->jane);
+    $credentials = app(ThreadGitHubCredentials::class);
+    $credentials->install($thread);
+    personGhEndTurn($run);
+    $this->jane->forceFill(['github_access_token' => 'ghu_relinked'])->save();
+    $this->world->revokeStatus = $status;
+
+    $credentials->retirePersonTokens($thread);
+
+    expect(Cache::get("thread-gh-person-tokens:{$thread->id}"))->toHaveCount($isRetired ? 0 : 1);
+    $isRetired ? Queue::assertNotPushed(RetirePersonGhTokensJob::class) : Queue::assertPushed(RetirePersonGhTokensJob::class);
+})->with([[422, false], [404, true]]);
 
 it('keeps the token on the list and queues a retry when the lock times out', function () {
     $thread = personGhThread();
