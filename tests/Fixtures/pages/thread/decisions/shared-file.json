@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 4,
@@ -29,8 +30,10 @@
             "hasAnyThreads": true,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -152,8 +155,8 @@
             "sharedWorkStartedAt": "2026-03-02T09:30:31+00:00",
             "preview": {
                 "state": "starting_dev_server",
-                "url": "https://t-0lbbfolweq.yak.example.com/",
-                "host": "t-0lbbfolweq.yak.example.com",
+                "url": "https://t-axtfcli6te.yak.example.com/",
+                "host": "t-axtfcli6te.yak.example.com",
                 "repoLabel": "acme/app",
                 "canRestore": false,
                 "safariFallback": true,
@@ -162,13 +165,13 @@
                         "threadId": "thread01",
                         "title": "Group the deal board",
                         "kind": "general",
-                        "url": "https://t-0lbbfolweq.yak.example.com/",
+                        "url": "https://t-axtfcli6te.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-8oz1uvrfrf.yak.example.com/",
+                                "url": "https://t-axtfcli6te.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true
                             }
@@ -179,20 +182,20 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "apps": [
+                    {
+                        "name": "default",
+                        "url": "https://t-axtfcli6te.yak.example.com/",
+                        "path": "/",
+                        "isDefault": true
+                    }
+                ],
                 "setup": {
                     "intent": null,
                     "isRunning": false,
                     "endedWithoutManifest": false
                 },
-                "teleportCommand": null,
-                "apps": [
-                    {
-                        "name": "default",
-                        "url": "https://t-rigs3whd7o.yak.example.com/",
-                        "path": "/",
-                        "isDefault": true
-                    }
-                ]
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -252,7 +255,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "948332c3-ac56-4692-a91c-ce25eb69d13a",
+                "uuid": "6fc6e71d-f719-412f-bf94-a7f6bf9b0c7f",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
@@ -293,7 +296,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "3ea9ec9a-56f4-4702-87af-1e9c69554002",
+                "uuid": "8df14f8c-9399-4359-ad1d-8918d4b3e3c7",
                 "text": "Group the board by owner",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -314,10 +317,10 @@
                 "state": "read",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "ac4e5fb2-552d-41ce-9ecf-27cff0f7e66a",
+                "sendKey": "d44ca34b-0247-4271-9288-17c76a783d3d",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
-                "readAfterSequence": 11,
+                "readAfterSequence": 16,
                 "bodyHtml": "<p>Group the board by owner</p>\n",
                 "attachments": [],
                 "attachmentIds": []
@@ -327,7 +330,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "46eae5e9-5acf-4c40-bac4-9d38d4227dd7",
+                "uuid": "ce2d7c6e-b577-49be-bf56-536ed5d0b71c",
                 "text": "Group the board by owner",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -363,14 +366,14 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9T3MEXYFK17FFX73SS1CD6A",
+                "id": "01M9X8V2JKBGCKSQRE2ZETRVYM",
                 "name": "board.html",
                 "kind": "report",
                 "sizeBytes": 2289,
-                "url": "/files/01M9T3MEXYFK17FFX73SS1CD6A",
+                "url": "/files/01M9X8V2JKBGCKSQRE2ZETRVYM",
                 "sharedWithTeam": false,
-                "anchorSequence": 11,
-                "createdAt": "2026-12-14T11:05:03+00:00",
+                "anchorSequence": 16,
+                "createdAt": "2026-12-15T16:33:46+00:00",
                 "updatedAt": null,
                 "keptFromVersion": 1,
                 "askedBy": [],
@@ -527,10 +530,24 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": {
+            "send_message:2": {
+                "id": 1,
+                "kind": "send_message:2",
+                "status": "done",
+                "message": null,
+                "result": {
+                    "turnState": "running"
+                },
+                "startedAt": "2026-03-02T09:30:31+00:00",
+                "finishedAt": "2026-03-02T09:30:31+00:00"
+            }
+        },
         "accessRequests": null,
         "ciChecks": null,
+        "publicReview": null,
         "turnAnchors": {
-            "task0001": "message-948332c3-ac56-4692-a91c-ce25eb69d13a"
+            "task0001": "message-6fc6e71d-f719-412f-bf94-a7f6bf9b0c7f"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -576,7 +593,7 @@
         "runs": [
             {
                 "runId": "1",
-                "afterSequence": 9,
+                "afterSequence": 14,
                 "durationSeconds": 31,
                 "stepCount": 0,
                 "isRetry": false,
@@ -598,7 +615,7 @@
             },
             {
                 "runId": "2",
-                "afterSequence": 21,
+                "afterSequence": 26,
                 "durationSeconds": 31,
                 "stepCount": 0,
                 "isRetry": false,
@@ -635,14 +652,14 @@
                         "colour": 1
                     },
                     "text": "asked. Yak: “Renamed it.”",
-                    "sequence": 9
+                    "sequence": 14
                 },
                 {
                     "kind": "decision",
                     "at": "2026-03-02T09:30:31+00:00",
                     "person": null,
                     "text": "raised a decision: Jane's request would undo Priya's.",
-                    "sequence": 12
+                    "sequence": 17
                 },
                 {
                     "kind": "request",
@@ -656,7 +673,7 @@
                         "colour": 2
                     },
                     "text": "asked for “Group the board by owner”. Yak: “Raised a decision.”",
-                    "sequence": 21
+                    "sequence": 26
                 }
             ],
             "hasEarlier": false
@@ -688,19 +705,27 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
         "listTab": "everyone",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "44cd6e66f330e592903e69754ef44b8e",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -744,7 +769,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "948332c3-ac56-4692-a91c-ce25eb69d13a",
+                        "uuid": "6fc6e71d-f719-412f-bf94-a7f6bf9b0c7f",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -805,7 +830,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "948332c3-ac56-4692-a91c-ce25eb69d13a",
+                        "uuid": "6fc6e71d-f719-412f-bf94-a7f6bf9b0c7f",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -826,6 +851,76 @@
                 },
                 {
                     "sequence": 10,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "32db53c9bd35"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 11,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "e9ebebcd07d2"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 12,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "261534d1bade"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 13,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "0fd7542a8a35"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 14,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "bb62f91f927d"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 15,
                     "type": "turn",
                     "data": {
                         "turnId": 2,
@@ -834,16 +929,16 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 11,
+                    "sequence": 16,
                     "type": "message.state",
                     "data": {
-                        "uuid": "3ea9ec9a-56f4-4702-87af-1e9c69554002",
+                        "uuid": "8df14f8c-9399-4359-ad1d-8918d4b3e3c7",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 12,
+                    "sequence": 17,
                     "type": "decision",
                     "data": {
                         "id": 1,
@@ -876,7 +971,7 @@
                         "reason": "Both change the board.",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9T3MEXYFK17FFX73SS1CD6A",
+                            "artifactId": "01M9X8V2JKBGCKSQRE2ZETRVYM",
                             "fileName": "board.html"
                         },
                         "variants": {
@@ -899,7 +994,7 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 13,
+                    "sequence": 18,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -908,12 +1003,12 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "58e430116f4e"
+                        "showKey": "56df945c6ad5"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 14,
+                    "sequence": 19,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -922,12 +1017,12 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "58e430116f4e"
+                        "showKey": "56df945c6ad5"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 15,
+                    "sequence": 20,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -936,12 +1031,12 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "58e430116f4e"
+                        "showKey": "56df945c6ad5"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 16,
+                    "sequence": 21,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -950,12 +1045,12 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "58e430116f4e"
+                        "showKey": "56df945c6ad5"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 17,
+                    "sequence": 22,
                     "type": "entry",
                     "data": {
                         "role": "result",
@@ -970,13 +1065,13 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 18,
+                    "sequence": 23,
                     "type": "diff.updated",
                     "data": [],
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 },
                 {
-                    "sequence": 19,
+                    "sequence": 24,
                     "type": "turn",
                     "data": {
                         "turnId": 2,
@@ -985,22 +1080,22 @@
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 },
                 {
-                    "sequence": 20,
+                    "sequence": 25,
                     "type": "message.state",
                     "data": {
-                        "uuid": "3ea9ec9a-56f4-4702-87af-1e9c69554002",
+                        "uuid": "8df14f8c-9399-4359-ad1d-8918d4b3e3c7",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 },
                 {
-                    "sequence": 21,
+                    "sequence": 26,
                     "type": "diff.updated",
                     "data": [],
                     "createdAt": "2026-03-02T09:31:02+00:00"
                 }
             ],
-            "latestSequence": 21,
+            "latestSequence": 26,
             "source": "database"
         },
         "/threads/thread01/environment": {

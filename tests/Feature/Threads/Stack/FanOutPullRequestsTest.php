@@ -4,6 +4,7 @@ use App\Actions\RecordPullRequestOutcome;
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadStatus;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\FollowUpPendingComment;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -22,7 +23,7 @@ beforeEach(function () {
     config()->set('yak.channels.github', ['app_id' => '123', 'private_key' => 'key', 'webhook_secret' => 'secret', 'app_bot_login' => 'yak-bot[bot]', 'installation_id' => 0]);
     config()->set('yak.followup.github_prefixes', '/yak');
     (new ChannelServiceProvider(app()))->boot();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake();
     $this->withoutVite();
 

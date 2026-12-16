@@ -18,6 +18,7 @@
     "typescript": "^5.3.0"
   },
   "dependencies": {
-    "playwright-core": "1.62.1"
+    "playwright-core": "1.62.1",
+    "shiki": "^4.6.1"
   }
 }

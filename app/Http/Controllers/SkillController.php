@@ -2,44 +2,53 @@
 
 namespace App\Http\Controllers;
 
-use App\DataTransferObjects\BundledSkill;
-use App\DataTransferObjects\InstalledPlugin;
-use App\DataTransferObjects\Marketplace;
-use App\DataTransferObjects\MarketplacePlugin;
-use App\Exceptions\ClaudeCliException;
-use App\Facades\Telemetry;
 use App\Http\Requests\Skills\InstallSkillRequest;
-use App\Services\MarketplaceReader;
-use App\Services\SkillManager;
+use App\Jobs\Settings\RunSkillActionJob;
+use App\Models\ActionRun;
+use App\Services\Remote\ActionRuns;
+use App\Services\SkillsCatalog;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
+/**
+ * Settings, Skills. The list comes from {@see SkillsCatalog} through a cached read; every change runs the
+ * `claude` command line tool in a queued job and shows on the page as a run.
+ *
+ * @phpstan-import-type AvailableRow from SkillsCatalog
+ * @phpstan-import-type InstalledRow from SkillsCatalog
+ */
 class SkillController extends Controller
 {
     private const AVAILABLE_PER_PAGE = 24;
 
-    public function __construct(
-        private readonly SkillManager $skills,
-        private readonly MarketplaceReader $marketplaceReader,
-    ) {}
-
     public function index(Request $request): Response
     {
+        $user = $request->user() ?? abort(401);
         $search = $request->string('search')->toString();
         $filter = $request->string('filter', 'all')->toString();
         $category = $request->string('category')->toString();
         $page = max(1, $request->integer('page', 1));
 
+        $fetched = SkillsCatalog::fetched($user->id);
+
+        if (is_array($fetched['data'])) {
+            $catalog = $fetched['data'];
+            $fetched['data'] = [
+                'installed' => $this->installedData($catalog['installed'], $search),
+                'bundled' => $this->bundledData($catalog['bundled'], $search),
+                'available' => $this->availableData($catalog, $search, $category, $page),
+                'categories' => $this->categoriesData($this->availableItems($catalog, $search)),
+                'recommended' => $this->recommendedData($catalog, $search, $filter),
+                'marketplaces' => $this->marketplacesData($catalog['marketplaces']),
+            ];
+        }
+
         return Inertia::render('Skills/Index', [
-            'installed' => fn () => $this->installedData($search),
-            'bundled' => fn () => $this->bundledData($search),
-            'available' => fn () => $this->availableData($search, $category, $page),
-            'categories' => fn () => $this->categoriesData($search),
-            'recommended' => fn () => $this->recommendedData($search, $filter),
-            'marketplaces' => fn () => $this->marketplacesData(),
+            'catalog' => $fetched,
             'filters' => [
                 'search' => $search,
                 'filter' => $filter,
@@ -52,22 +61,15 @@ class SkillController extends Controller
     {
         $validated = $request->validated();
 
-        return $this->runSafely(function () use ($validated) {
-            if (! empty($validated['url'])) {
-                $this->skills->installFromUrl($validated['url']);
-                Telemetry::feature('skill.install', ['via' => 'url'], source: 'dashboard');
+        if (! empty($validated['url'])) {
+            return $this->queue($request, 'install-url', ['url' => $validated['url']], 'url');
+        }
 
-                return 'Plugin installed.';
-            }
+        $name = (string) $validated['name'];
+        $marketplace = $validated['marketplace'] ?? null;
+        $marketplace = $marketplace !== '' ? $marketplace : null;
 
-            $name = (string) $validated['name'];
-            $marketplace = $validated['marketplace'] ?? null;
-
-            $this->skills->install($name, $marketplace !== '' ? $marketplace : null);
-            Telemetry::feature('skill.install', ['via' => 'marketplace', 'name' => $name], source: 'dashboard');
-
-            return "Installed {$name}.";
-        });
+        return $this->queue($request, 'install', ['name' => $name, 'marketplace' => $marketplace], $marketplace === null ? $name : "{$name}@{$marketplace}");
     }
 
     public function update(Request $request, string $name): RedirectResponse
@@ -76,86 +78,95 @@ class SkillController extends Controller
             'enabled' => ['required', 'boolean'],
         ]);
 
-        $enabled = (bool) $validated['enabled'];
-
-        return $this->runSafely(function () use ($name, $enabled) {
-            $enabled ? $this->skills->enable($name) : $this->skills->disable($name);
-
-            return $enabled ? "Enabled {$name}." : "Disabled {$name}.";
-        });
-    }
-
-    public function destroy(string $name): RedirectResponse
-    {
-        return $this->runSafely(function () use ($name) {
-            $this->skills->uninstall($name);
-
-            return "Uninstalled {$name}.";
-        });
-    }
-
-    public function upgrade(string $name): RedirectResponse
-    {
-        return $this->runSafely(function () use ($name) {
-            $result = $this->skills->update($name);
-            $version = $result->version !== null ? " ({$result->version})" : '';
-
-            return $result->updated
-                ? "Updated {$name}{$version}."
-                : "{$name} is already at the latest version{$version}.";
-        });
+        return $this->queue($request, $validated['enabled'] ? 'enable' : 'disable', ['name' => $name], $name);
     }
 
     /**
-     * @return array<int, array{key: string, name: string, marketplace: string, version: string, enabled: bool, installedAgo: string, lastUpdatedAgo: ?string}>
+     * Removing a skill whose install is still running cancels that install first.
      */
-    private function installedData(string $search): array
+    public function destroy(Request $request, string $name): RedirectResponse
     {
-        return $this->filterBySearch($this->skills->listInstalled(), fn (InstalledPlugin $p) => $p->name, $search)
-            ->map(fn (InstalledPlugin $p) => [
-                'key' => $p->key(),
-                'name' => $p->name,
-                'marketplace' => $p->marketplace,
-                'version' => $p->version !== '' ? mb_substr($p->version, 0, 7) : '',
-                'enabled' => $p->enabled,
-                'installedAgo' => $p->installedAt->diffForHumans(),
-                'lastUpdatedAgo' => $p->lastUpdated?->diffForHumans(),
+        $user = $request->user() ?? abort(401);
+        $installRun = ActionRuns::latest($user, RunSkillActionJob::runKind('install', $name));
+        $isCancelling = $installRun !== null && $installRun->status === 'pending' && ! $installRun->isStale();
+
+        if ($isCancelling) {
+            $installRun->fail('Cancelled');
+        }
+
+        return $this->queue($request, 'uninstall', ['name' => $name], $name, isQuiet: $isCancelling);
+    }
+
+    public function upgrade(Request $request, string $name): RedirectResponse
+    {
+        return $this->queue($request, 'upgrade', ['name' => $name], $name);
+    }
+
+    /**
+     * @param  array<string, string|null>  $parameters
+     */
+    private function queue(Request $request, string $action, array $parameters, ?string $name, bool $isQuiet = false): RedirectResponse
+    {
+        $user = $request->user() ?? abort(401);
+        ActionRuns::startAndDispatch($user, RunSkillActionJob::runKind($action, $name), $user, fn (ActionRun $run) => RunSkillActionJob::dispatch($action, $parameters, $run->id, $isQuiet));
+
+        return back();
+    }
+
+    /**
+     * @param  list<InstalledRow>  $installed
+     * @return list<array{key: string, name: string, marketplace: string, version: string, enabled: bool, installedAgo: string, lastUpdatedAgo: ?string}>
+     */
+    private function installedData(array $installed, string $search): array
+    {
+        return $this->filterBySearch(collect($installed), fn (array $plugin): string => $plugin['name'], $search)
+            ->map(fn (array $plugin): array => [
+                'key' => $plugin['key'],
+                'name' => $plugin['name'],
+                'marketplace' => $plugin['marketplace'],
+                'version' => $plugin['version'] !== '' ? mb_substr($plugin['version'], 0, 7) : '',
+                'enabled' => $plugin['enabled'],
+                'installedAgo' => Carbon::parse($plugin['installedAt'])->diffForHumans(),
+                'lastUpdatedAgo' => $plugin['lastUpdatedAt'] !== null ? Carbon::parse($plugin['lastUpdatedAt'])->diffForHumans() : null,
             ])
-            ->all();
+            ->values()
+            ->pipe(fn (Collection $rows): array => array_values($rows->all()));
     }
 
     /**
-     * @return array<int, array{name: string, description: string}>
+     * @param  list<array{name: string, description: string}>  $bundled
+     * @return list<array{name: string, description: string}>
      */
-    private function bundledData(string $search): array
+    private function bundledData(array $bundled, string $search): array
     {
-        return $this->filterBySearch($this->skills->listBundledSkills(), fn (BundledSkill $s) => $s->name . ' ' . $s->description, $search)
-            ->map(fn (BundledSkill $s) => [
-                'name' => $s->name,
-                'description' => $s->description,
-            ])
-            ->all();
+        return $this->filterBySearch(collect($bundled), fn (array $skill): string => $skill['name'] . ' ' . $skill['description'], $search)->pipe(fn (Collection $rows): array => array_values($rows->all()));
     }
 
     /**
-     * @return array{items: array<int, array{key: string, name: string, description: string, marketplace: string, category: ?string, link: ?string}>, page: int, lastPage: int, total: int, perPage: int}
+     * @param  array{installed: list<InstalledRow>, available: list<AvailableRow>}  $catalog
+     * @return array{items: list<AvailableRow>, page: int, lastPage: int, total: int, perPage: int}
      */
-    private function availableData(string $search, string $category, int $page): array
+    private function availableData(array $catalog, string $search, string $category, int $page): array
     {
-        $items = $this->sortedAvailableItems($search);
+        $items = $this->availableItems($catalog, $search)
+            ->sort(function (array $a, array $b): int {
+                $aCategory = $a['category'] !== null ? mb_strtolower($a['category']) : "\u{10FFFF}";
+                $bCategory = $b['category'] !== null ? mb_strtolower($b['category']) : "\u{10FFFF}";
+
+                return [$aCategory, mb_strtolower($a['name'])] <=> [$bCategory, mb_strtolower($b['name'])];
+            })
+            ->values();
 
         if ($category !== '') {
-            $items = $items->filter(fn (MarketplacePlugin $p) => $this->categoryValue($p) === $category)->values();
+            $items = $items->filter(fn (array $plugin): bool => $this->categoryValue($plugin) === $category)->values();
         }
 
         $total = $items->count();
         $lastPage = max(1, (int) ceil($total / self::AVAILABLE_PER_PAGE));
         $page = max(1, min($page, $lastPage));
 
-        $pageItems = $items->slice(($page - 1) * self::AVAILABLE_PER_PAGE, self::AVAILABLE_PER_PAGE)->values();
-
         return [
-            'items' => $pageItems->map(fn (MarketplacePlugin $p) => $this->toRow($p))->all(),
+            'items' => array_values($items->slice(($page - 1) * self::AVAILABLE_PER_PAGE, self::AVAILABLE_PER_PAGE)->all()),
             'page' => $page,
             'lastPage' => $lastPage,
             'total' => $total,
@@ -164,13 +175,14 @@ class SkillController extends Controller
     }
 
     /**
-     * @return array<int, array{value: string, label: string, count: int}>
+     * @param  Collection<int, AvailableRow>  $available
+     * @return list<array{value: string, label: string, count: int}>
      */
-    private function categoriesData(string $search): array
+    private function categoriesData(Collection $available): array
     {
         $counts = [];
 
-        foreach ($this->availableItems($search) as $plugin) {
+        foreach ($available as $plugin) {
             $value = $this->categoryValue($plugin);
             $counts[$value] = ($counts[$value] ?? 0) + 1;
         }
@@ -181,7 +193,7 @@ class SkillController extends Controller
         $rows = [];
 
         foreach ($counts as $value => $count) {
-            $rows[] = ['value' => $value, 'label' => ucfirst($value), 'count' => $count];
+            $rows[] = ['value' => (string) $value, 'label' => ucfirst((string) $value), 'count' => $count];
         }
 
         usort($rows, fn (array $a, array $b) => $b['count'] <=> $a['count'] ?: strcasecmp($a['label'], $b['label']));
@@ -194,137 +206,106 @@ class SkillController extends Controller
     }
 
     /**
-     * @return array<int, array{key: string, name: string, description: string, marketplace: string, category: ?string, link: ?string, recommendedReason: string}>
+     * @param  array{installed: list<InstalledRow>, available: list<AvailableRow>}  $catalog
+     * @return list<array<string, mixed>>
      */
-    private function recommendedData(string $search, string $filter): array
+    private function recommendedData(array $catalog, string $search, string $filter): array
     {
         if ($search !== '' || ! in_array($filter, ['all', 'available'], true)) {
             return [];
         }
 
-        $installed = $this->skills->listInstalled();
-        $installedNames = $installed->map(fn (InstalledPlugin $p) => $p->name)->all();
+        $installedNames = array_map(fn (array $plugin): string => $plugin['name'], $catalog['installed']);
 
         // The same plugin is often published in more than one marketplace, so
         // recommendations exclude and dedupe by name rather than by key.
-        $available = $this->marketplaceReader->listAll()
-            ->reject(fn (MarketplacePlugin $p) => in_array($p->name, $installedNames, true))
-            ->unique(fn (MarketplacePlugin $p) => $p->name)
+        $available = collect($catalog['available'])
+            ->reject(fn (array $plugin): bool => in_array($plugin['name'], $installedNames, true))
+            ->unique('name')
             ->values();
 
         /** @var array<int, string> $popularNames */
         $popularNames = config('yak.recommended_plugins', []);
-
         $popular = $available
-            ->filter(fn (MarketplacePlugin $p) => in_array($p->name, $popularNames, true))
-            ->sortBy(fn (MarketplacePlugin $p) => array_search($p->name, $popularNames, true))
+            ->filter(fn (array $plugin): bool => in_array($plugin['name'], $popularNames, true))
+            ->sortBy(fn (array $plugin) => array_search($plugin['name'], $popularNames, true))
             ->values();
-
-        $popularKeys = $popular->map->key()->all();
-
-        $installedCategories = $this->installedCategories($installed);
+        $popularKeys = $popular->pluck('key')->all();
+        $installedCategories = $this->installedCategories($catalog);
 
         $similar = $available
-            ->reject(fn (MarketplacePlugin $p) => in_array($p->key(), $popularKeys, true))
-            ->filter(fn (MarketplacePlugin $p) => $p->category !== null && in_array(mb_strtolower($p->category), $installedCategories, true))
-            ->sortBy(fn (MarketplacePlugin $p) => mb_strtolower($p->name))
+            ->reject(fn (array $plugin): bool => in_array($plugin['key'], $popularKeys, true))
+            ->filter(fn (array $plugin): bool => $plugin['category'] !== null && in_array(mb_strtolower($plugin['category']), $installedCategories, true))
+            ->sortBy(fn (array $plugin): string => mb_strtolower($plugin['name']))
             ->values();
 
-        return $popular->map(fn (MarketplacePlugin $p) => $this->toRow($p) + ['recommendedReason' => 'popular'])
-            ->concat($similar->map(fn (MarketplacePlugin $p) => $this->toRow($p) + ['recommendedReason' => 'similar']))
+        return $popular->map(fn (array $plugin): array => $plugin + ['recommendedReason' => 'popular'])
+            ->concat($similar->map(fn (array $plugin): array => $plugin + ['recommendedReason' => 'similar']))
             ->unique('name')
             ->take(6)
             ->values()
-            ->all();
+            ->pipe(fn (Collection $rows): array => array_values($rows->all()));
     }
 
     /**
-     * @param  Collection<int, InstalledPlugin>  $installed
-     * @return array<int, string>
+     * @param  array{installed: list<InstalledRow>, available: list<AvailableRow>}  $catalog
+     * @return list<string>
      */
-    private function installedCategories(Collection $installed): array
+    private function installedCategories(array $catalog): array
     {
-        $installedKeys = $installed->map->key()->all();
+        $installedKeys = array_map(fn (array $plugin): string => $plugin['key'], $catalog['installed']);
 
-        return $this->marketplaceReader->listAll()
-            ->filter(fn (MarketplacePlugin $p) => $p->category !== null && in_array($p->key(), $installedKeys, true))
-            ->map(fn (MarketplacePlugin $p) => mb_strtolower((string) $p->category))
+        return collect($catalog['available'])
+            ->filter(fn (array $plugin): bool => $plugin['category'] !== null && in_array($plugin['key'], $installedKeys, true))
+            ->map(fn (array $plugin): string => mb_strtolower((string) $plugin['category']))
             ->unique()
             ->values()
-            ->all();
+            ->pipe(fn (Collection $rows): array => array_values($rows->all()));
     }
 
     /**
-     * @return array{key: string, name: string, description: string, marketplace: string, category: ?string, link: ?string}
+     * @param  list<array{name: string, source: string, lastUpdatedAt: ?string}>  $marketplaces
+     * @return list<array{name: string, source: string, lastUpdatedAgo: ?string}>
      */
-    private function toRow(MarketplacePlugin $p): array
+    private function marketplacesData(array $marketplaces): array
     {
-        return [
-            'key' => $p->key(),
-            'name' => $p->name,
-            'description' => $p->description,
-            'marketplace' => $p->marketplace,
-            'category' => $p->category,
-            'link' => $p->link(),
-        ];
-    }
-
-    private function categoryValue(MarketplacePlugin $p): string
-    {
-        return $p->category !== null ? mb_strtolower($p->category) : 'other';
+        return array_map(fn (array $marketplace): array => [
+            'name' => $marketplace['name'],
+            'source' => $marketplace['source'],
+            'lastUpdatedAgo' => $marketplace['lastUpdatedAt'] !== null ? Carbon::parse($marketplace['lastUpdatedAt'])->diffForHumans() : null,
+        ], $marketplaces);
     }
 
     /**
-     * @return Collection<int, MarketplacePlugin>
+     * @param  AvailableRow  $plugin
      */
-    private function availableItems(string $search): Collection
+    private function categoryValue(array $plugin): string
     {
-        $installedKeys = $this->skills->listInstalled()->map->key()->all();
+        return $plugin['category'] !== null ? mb_strtolower($plugin['category']) : 'other';
+    }
 
-        $available = $this->marketplaceReader->listAll()
-            ->reject(fn (MarketplacePlugin $p) => in_array($p->key(), $installedKeys, true))
+    /**
+     * @param  array{installed: list<InstalledRow>, available: list<AvailableRow>}  $catalog
+     * @return Collection<int, AvailableRow>
+     */
+    private function availableItems(array $catalog, string $search): Collection
+    {
+        $installedKeys = array_map(fn (array $plugin): string => $plugin['key'], $catalog['installed']);
+        $available = collect($catalog['available'])
+            ->reject(fn (array $plugin): bool => in_array($plugin['key'], $installedKeys, true))
             ->values();
 
-        return $this->filterBySearch($available, fn (MarketplacePlugin $p) => $p->name . ' ' . $p->description, $search);
-    }
-
-    /**
-     * @return Collection<int, MarketplacePlugin>
-     */
-    private function sortedAvailableItems(string $search): Collection
-    {
-        return $this->availableItems($search)
-            ->sort(function (MarketplacePlugin $a, MarketplacePlugin $b) {
-                $aCategory = $a->category !== null ? mb_strtolower($a->category) : "\u{10FFFF}";
-                $bCategory = $b->category !== null ? mb_strtolower($b->category) : "\u{10FFFF}";
-
-                return [$aCategory, mb_strtolower($a->name)] <=> [$bCategory, mb_strtolower($b->name)];
-            })
-            ->values();
-    }
-
-    /**
-     * @return array<int, array{name: string, source: string, lastUpdatedAgo: ?string}>
-     */
-    private function marketplacesData(): array
-    {
-        return $this->skills->listMarketplaces()
-            ->map(fn (Marketplace $m) => [
-                'name' => $m->name,
-                'source' => $m->source,
-                'lastUpdatedAgo' => $m->lastUpdated?->diffForHumans(),
-            ])
-            ->all();
+        return $this->filterBySearch($available, fn (array $plugin): string => $plugin['name'] . ' ' . $plugin['description'], $search);
     }
 
     /**
      * @template TItem
      *
      * @param  Collection<int, TItem>  $items
-     * @param  \Closure(TItem): string  $haystackFn
+     * @param  \Closure(TItem): string  $haystack
      * @return Collection<int, TItem>
      */
-    private function filterBySearch(Collection $items, \Closure $haystackFn, string $search): Collection
+    private function filterBySearch(Collection $items, \Closure $haystack, string $search): Collection
     {
         if ($search === '') {
             return $items;
@@ -332,17 +313,6 @@ class SkillController extends Controller
 
         $needle = mb_strtolower($search);
 
-        return $items->filter(fn ($item) => str_contains(mb_strtolower($haystackFn($item)), $needle))->values();
-    }
-
-    private function runSafely(\Closure $action): RedirectResponse
-    {
-        try {
-            $message = $action();
-        } catch (ClaudeCliException $e) {
-            return back()->with('error', $e->getMessage());
-        }
-
-        return back()->with('success', $message);
+        return $items->filter(fn ($item) => str_contains(mb_strtolower($haystack($item)), $needle))->values();
     }
 }

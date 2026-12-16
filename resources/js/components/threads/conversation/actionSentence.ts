@@ -55,5 +55,23 @@ export function actionSentence(action: Action): string {
             return `dropped ${action.text ?? 'a sub-thread'}`;
         case 'stack.rerun':
             return `ran ${action.text ?? 'a sub-thread'} again`;
+        case 'thread.closed':
+            return 'closed this thread';
+        case 'review.requested':
+            return 'asked for a review';
+        case 'walkthrough.requested':
+            return 'asked for a walkthrough';
+        case 'preview.requested':
+            return 'asked for a preview';
+        case 'ci.fix_requested':
+            return 'asked Yak to fix CI';
+        case 'refresh.requested':
+            return 'asked for a refresh';
+        case 'automation.run':
+            return `ran ${action.text ?? 'an automation'}`;
+        case 'decision.chosen':
+            return `chose ${action.text ?? 'an option'}`;
+        case 'message.sent':
+            return 'sent a message';
     }
 }

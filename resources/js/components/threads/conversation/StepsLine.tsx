@@ -1,4 +1,5 @@
-import { Check, LoaderCircle } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { TerrainMark } from '@/components/terrain/TerrainWait';
 import { Fragment, useId, type ReactNode } from 'react';
 import { Prose } from '@/components/Prose';
 import { CurrentStep } from '@/components/activity/CurrentStep';
@@ -10,10 +11,17 @@ import { StepRow } from '@/components/activity/StepRow';
 import type { ConversationItem } from './conversationItem';
 import { FoldLine, turnTime } from './FoldLine';
 
+/** The newest step of a running turn, when its newest member is a tool call. */
+const newestStep = (item: ConversationItem) => {
+    const newest = item.members?.at(-1);
+
+    return newest?.kind === 'tools' ? newest.steps?.at(-1) : undefined;
+};
+
 /** What a running turn does now: the words it writes, the newest step, or that it thinks. */
 function LiveWords({ item }: { item: ConversationItem }) {
     const newest = item.members?.at(-1);
-    const step = newest?.kind === 'tools' ? newest.steps?.at(-1) : undefined;
+    const step = newestStep(item);
 
     if (item.isWriting) {
         return 'Writing…';
@@ -49,6 +57,7 @@ export function StepsLine({ item, prefix = '', onToggle, renderMember, children 
     const isLive = item.isLive === true;
     const isOpen = item.isOpen === true;
     const stepCount = item.stepCount ?? 0;
+    const runningStep = newestStep(item);
 
     return (
         <div className="min-w-0 @min-[34rem]:ml-9" data-testid="thread-steps" data-live={isLive || undefined} data-open={isOpen}>
@@ -57,9 +66,15 @@ export function StepsLine({ item, prefix = '', onToggle, renderMember, children 
                 onToggle={onToggle}
                 bodyId={bodyId}
                 testId="thread-steps-toggle"
-                icon={isLive ? <LoaderCircle size={16} className="activity-spin mx-0.5 shrink-0 text-accent-text" aria-label="Working" /> : <Check size={16} className="mx-0.5 shrink-0 text-ok" aria-hidden />}
+                icon={isLive ? <span className="mx-0.5 grid size-4 shrink-0 place-items-center" role="img" aria-label="Working"><TerrainMark /></span> : <Check size={16} className="mx-0.5 shrink-0 text-ok" aria-hidden />}
+                className={isLive ? 'border border-(--accent-edge) bg-accent-soft hover:bg-accent-soft' : undefined}
                 meta={
                     <>
+                        {isLive && runningStep?.running === true && runningStep.createdAt !== null && !item.isWriting && (
+                            <span className="rounded-pill border border-(--accent-edge) bg-panel px-2 font-mono text-accent-text max-sm:hidden" data-testid="thread-steps-step-clock">
+                                running <Elapsed since={runningStep.createdAt} />
+                            </span>
+                        )}
                         {stepCount > 0 && (
                             <span className="max-sm:sr-only">
                                 {stepCount} {stepCount === 1 ? 'step' : 'steps'}

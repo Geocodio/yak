@@ -1,7 +1,9 @@
 import RepositoryController from './RepositoryController'
+import BulkRepositoryController from './BulkRepositoryController'
 import GitHubRepoSearchController from './GitHubRepoSearchController'
 import GitHubCiDetectController from './GitHubCiDetectController'
 import RepositoryDatasetController from './RepositoryDatasetController'
+import SentryAlertController from './SentryAlertController'
 import RepositoryActionController from './RepositoryActionController'
 import ApprovalSettingsController from './ApprovalSettingsController'
 import RepositoryRunController from './RepositoryRunController'
@@ -11,9 +13,11 @@ import RepositoryClaudeAccountController from './RepositoryClaudeAccountControll
 
 const Repositories = {
     RepositoryController: Object.assign(RepositoryController, RepositoryController),
+    BulkRepositoryController: Object.assign(BulkRepositoryController, BulkRepositoryController),
     GitHubRepoSearchController: Object.assign(GitHubRepoSearchController, GitHubRepoSearchController),
     GitHubCiDetectController: Object.assign(GitHubCiDetectController, GitHubCiDetectController),
     RepositoryDatasetController: Object.assign(RepositoryDatasetController, RepositoryDatasetController),
+    SentryAlertController: Object.assign(SentryAlertController, SentryAlertController),
     RepositoryActionController: Object.assign(RepositoryActionController, RepositoryActionController),
     ApprovalSettingsController: Object.assign(ApprovalSettingsController, ApprovalSettingsController),
     RepositoryRunController: Object.assign(RepositoryRunController, RepositoryRunController),

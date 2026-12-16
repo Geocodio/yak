@@ -2,6 +2,7 @@
     "component": "PrReviews/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -29,8 +30,10 @@
             "hasAnyThreads": false,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 1,
@@ -45,14 +48,7 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 2,
-            "observationsNew": 0,
-            "repositories": [
-                {
-                    "slug": "acme/site",
-                    "initials": "SI",
-                    "status": "Quiet"
-                }
-            ]
+            "observationsNew": 0
         },
         "setup": {
             "hasOwnAccount": false,
@@ -216,7 +212,7 @@
         },
         "inProgress": [
             {
-                "id": "jkc40ymt",
+                "id": "kzwk8wg6",
                 "status": "running",
                 "prNumber": 11,
                 "title": "Review PR #11: Sort by due date",
@@ -274,9 +270,10 @@
         }
     },
     "url": "/pr-reviews?tab=by_reviewer",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "4adde56f26004a95b2e6606c9921da87",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

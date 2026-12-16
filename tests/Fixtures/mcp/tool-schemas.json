@@ -1,0 +1,1095 @@
+{
+  "spawn_thread": {
+    "description": "Start one sub-thread: a helper with a place of its own. Use it only when the work needs its own branch, another repository, its own pull request or its own preview. For parallel work in this checkout (research, exploring, building parts on the same branch), use your own Agent tool; for two or more pull requests side by side, use propose_plan. Kinds: `implement` gets its own sandbox and branch: without `repo` you merge its branch into yours when its result arrives, with `repo` (another repository) it opens its own pull request there. `mockup` gets its own sandbox and branch for design mockups and takes no `repo`. `research` is read-only with no branch or pull request, runs in the sandbox of this thread, and may take `repo` to look at another repository through a read-only checkout (without `repo` it sees the repositories of this thread). `general` is open-ended work without its own branch and takes no `repo`. To read another repository's code, start a `research` sub-thread with `repo`. The result of the sub-thread comes back to this thread as a message on its own. Do not wait or poll, and do not tell the person to go check it; end your reply and continue when the result arrives.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "A short readable name in lowercase words joined by dashes, for example fix-dst-bug. It becomes the title of the sub-thread."
+        },
+        "brief": {
+          "type": "string"
+        },
+        "kind": {
+          "default": "general",
+          "type": "string",
+          "enum": [
+            "implement",
+            "mockup",
+            "research",
+            "general"
+          ]
+        },
+        "model": {
+          "type": "string"
+        },
+        "effort": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "brief"
+      ]
+    }
+  },
+  "send_message": {
+    "description": "Send a message to another thread. In a stack, name the thread or parent. Any other thread is named by its id and is steered as you would from its page.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "properties": {
+        "to": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "effort": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "to",
+        "text"
+      ]
+    }
+  },
+  "list_threads": {
+    "description": "List the threads in this project.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {}
+    }
+  },
+  "add_repository": {
+    "description": "Add a repository to this thread and work on it here. Use role changes when you will edit it: it gets its own branch and pull request. Use role context for one you only read.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "role": {
+          "default": "changes",
+          "type": "string",
+          "enum": [
+            "changes",
+            "context"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo"
+      ]
+    }
+  },
+  "set_merge_order": {
+    "description": "Set the order to merge this thread's pull requests, first to merge first. List each repository once.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "repos": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "repos"
+      ]
+    }
+  },
+  "request_refresh": {
+    "description": "Ask Yak to refresh this sandbox environment, or the sandbox of another thread you name.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "thread": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "raise_decision": {
+    "description": "Raise a decision for the team when a new request would undo or contradict a request another person completed in this thread. Nothing is changed until a person decides.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "first_request": {
+          "type": "string"
+        },
+        "second_request": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "first_request",
+        "second_request",
+        "reason"
+      ]
+    }
+  },
+  "report_note_outcome": {
+    "description": "Report the outcome of one pinned note from a note set.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "note": {
+          "type": "number"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "done",
+            "not_done"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "note",
+        "outcome",
+        "summary"
+      ]
+    }
+  },
+  "propose_plan": {
+    "description": "Split work into parts that two or more sub-threads do side by side, each with its own branch and pull request, in this thread's repository or another. Use it only when that is better than doing the work here: this thread can also change several repositories itself. Yak checks the plan and starts all parts at once, unless wait_for_approval is true; set that only when the person asked to see the plan first. The parts write all of that code, also in this thread's own repository; you stay free to talk. Call it again to correct a plan: while it waits for Start, send the whole list, because it replaces the old one. Once it runs, send every part that has not started and any new one; a part that runs keeps its brief and is never stopped, and merge_after may name it. Set needs_joint_test only when the parts must work together across repositories.",
+    "alwaysLoad": true,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "headline": {
+          "type": "string",
+          "description": "The whole job in one short line."
+        },
+        "parts": {
+          "minItems": 1,
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "A short id for this part, such as api. merge_after names other parts by it. Keep the same key when you send the plan again."
+              },
+              "name": {
+                "type": "string",
+                "description": "One to three words for the card on the board, such as Export API."
+              },
+              "title": {
+                "type": "string",
+                "description": "What this part does, as one sentence a person reads on the board and at the top of the sub-thread."
+              },
+              "repo": {
+                "type": "string",
+                "description": "The repository this part changes, as owner/name."
+              },
+              "brief": {
+                "type": "string",
+                "description": "The full instructions. The sub-thread sees nothing else of this conversation, so name the goal, the files or pages, what the other parts provide, and how to check the result."
+              },
+              "model": {
+                "description": "haiku for small mechanical edits, sonnet for most work, opus for work that needs hard design or debugging. Leave it out for the default.",
+                "type": "string"
+              },
+              "effort": {
+                "description": "Leave it out unless the part is unusually easy or hard.",
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              "merge_after": {
+                "description": "Keys of the parts whose pull requests must be merged before this one. It orders the merges only; all parts start at once.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "why": {
+                "description": "One line for the person on why this part merges after the others.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "name",
+              "title",
+              "repo",
+              "brief"
+            ]
+          }
+        },
+        "wait_for_approval": {
+          "description": "Off by default. A correction keeps what the plan has.",
+          "type": "boolean"
+        },
+        "needs_joint_test": {
+          "description": "Off by default. A correction keeps what the plan has.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "headline",
+        "parts"
+      ]
+    }
+  },
+  "update_steps": {
+    "description": "Show the person a short list of the steps of your work and where you are. Keep it when the work has more than three steps; skip it for small tasks. Send it in the same message as your other tool calls. Each call replaces the whole list (30 steps at most), so send every step each time with its state.",
+    "alwaysLoad": true,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "steps": {
+          "maxItems": 30,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "active",
+                  "done"
+                ]
+              }
+            },
+            "required": [
+              "title",
+              "state"
+            ]
+          }
+        }
+      },
+      "required": [
+        "steps"
+      ]
+    }
+  },
+  "set_checklist": {
+    "description": "Set what the person should check before they merge, when the work is ready. Call it only when there is more than one pull request, or when a person must look at something that the pull request does not show by itself. Three items at most. Each item gets a button that goes to its target: preview, files, pull_request, walkthrough or question (use repo to name the repository).",
+    "alwaysLoad": true,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string",
+                "enum": [
+                  "preview",
+                  "files",
+                  "pull_request",
+                  "walkthrough",
+                  "question"
+                ]
+              },
+              "repo": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text",
+              "target"
+            ]
+          }
+        }
+      },
+      "required": [
+        "items"
+      ]
+    }
+  },
+  "report_joint_test": {
+    "description": "Report the result of the joint test of a plan, when Yak asked you to test all its pull requests together. passed is true only when the flow across the repositories worked; the summary says what you ran and, if it failed, what must change. When it failed, must_change has the key of each part that must change: exactly these parts go back to work. Do not call it for any other test.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "passed": {
+          "type": "boolean"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "must_change": {
+          "description": "The keys of the parts that must change. Empty when no part is to blame.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "passed",
+        "summary"
+      ]
+    }
+  },
+  "request_walkthrough": {
+    "description": "Ask Yak to record a video walkthrough after the pull request opens, or name another thread to record its walkthrough now. Call it once, after you commit a change that is visible in a browser. A separate turn records and the video goes into the description, so do not record one yourself. Do not call it for changes nobody can see.",
+    "alwaysLoad": true,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "thread": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "offer_choice": {
+    "description": "Show the person two finished designs side by side and let them pick. Make both first as shared files; path is the file name of each design. Use it only for two real alternatives that a person must look at to decide; for any other choice ask a question with options. After the call, end your reply. The pick (the first, the second, or a mix) comes back as that person's message.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "string"
+        },
+        "first": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "path"
+          ]
+        },
+        "second": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "path"
+          ]
+        }
+      },
+      "required": [
+        "question",
+        "first",
+        "second"
+      ]
+    }
+  },
+  "find_threads": {
+    "description": "Find earlier threads in this project, for example to see whether the work was done before. Read only; you see only threads the person of this turn can open. query is a few words of the title, a pull request (its link or #123) or an issue key; every word must match, so use few. state is open, closed, failed or waiting. At most 20 results. Follow with read_thread for one result.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "query": {
+          "description": "Words in any order, a pull request as #123 or its URL, or an issue key such as ABC-12.",
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "failed",
+            "waiting"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        }
+      }
+    }
+  },
+  "read_thread": {
+    "description": "Read one thread that find_threads returned or the person named: its summary, its messages or its errors, cut at 32 KB. Read only. A private thread cannot be read unless everybody who sees this thread can also see it; then you get a short sentence instead.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "thread": {
+          "type": "string"
+        },
+        "part": {
+          "type": "string",
+          "enum": [
+            "summary",
+            "messages",
+            "errors"
+          ]
+        }
+      },
+      "required": [
+        "thread"
+      ]
+    }
+  },
+  "propose_automation": {
+    "description": "Draft an automation: work that Yak does again at a time, on a call from another tool, or when a check of a connection looks wrong. Use it when the person asks to keep an eye on something or to repeat a task. Nothing runs yet: the conversation shows a card, and a person turns it on there. Give schedule for time, and check for check. A check calls one read-only tool of a connection, reads one number from its answer at path, and compares it. tell lists the people to tell (email or name); without it only the person who turns it on is told. Call it again with the same name and every field to change a draft that is not turned on yet; only a person changes one that is on, on the Automations page.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "what": {
+          "type": "string"
+        },
+        "trigger": {
+          "type": "string",
+          "enum": [
+            "time",
+            "call",
+            "check"
+          ]
+        },
+        "schedule": {
+          "type": "object",
+          "properties": {
+            "every": {
+              "type": "string",
+              "enum": [
+                "hour",
+                "day",
+                "weekday",
+                "week",
+                "month"
+              ]
+            },
+            "at": {
+              "default": "09:00",
+              "type": "string",
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+            },
+            "days_of_week": {
+              "description": "For every week: the days, Monday is 1.",
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 7
+              }
+            },
+            "day_of_month": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 28
+            }
+          },
+          "required": [
+            "every"
+          ]
+        },
+        "timezone": {
+          "description": "An IANA time zone, only when the person named one. Without it the time is in their local time.",
+          "type": "string"
+        },
+        "check": {
+          "type": "object",
+          "properties": {
+            "connection": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string"
+            },
+            "arguments": {
+              "default": {},
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            },
+            "path": {
+              "type": "string"
+            },
+            "every_minutes": {
+              "default": 60,
+              "type": "integer",
+              "minimum": 15,
+              "maximum": 1440
+            },
+            "rule": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "above",
+                    "below",
+                    "change"
+                  ]
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ]
+            }
+          },
+          "required": [
+            "connection",
+            "tool",
+            "path",
+            "rule"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        },
+        "tell": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "what",
+        "trigger"
+      ]
+    }
+  },
+  "request_details": {
+    "description": "This thread works in a public repo, so private repositories, connections and other threads are off. When you need information from one of them, ask the person with this tool: source says where the information lives, needed says what you need from it. The person sees the request and answers in this thread. Then end your reply.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "description": "Where the information lives, in a few words."
+        },
+        "needed": {
+          "type": "string",
+          "description": "What you need from it."
+        }
+      },
+      "required": [
+        "source",
+        "needed"
+      ]
+    }
+  },
+  "finish_run": {
+    "description": "End a run of an automation. Call it last, exactly once. Use outcome nothing when nothing needs a person: the thread closes quietly and nobody is told. Use outcome result when there is something to report, with a one-line headline: Yak sends it to the people who asked to be told. Do not call it in an ordinary thread.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "nothing",
+            "result"
+          ]
+        },
+        "headline": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "outcome"
+      ]
+    }
+  },
+  "send_api_request": {
+    "description": "Send an HTTP request to the API of this thread's running app and read the answer. Yak starts the app when it is not running and waits up to 100 seconds. Use it to prove an API change: send the requests that cover the change before your first edit and the same names again after your last edit. Name each request by the behavior it shows, such as \"rejects a bad order id\" or \"returns the new field\". Yak compares the status of the answer with expected_status and shows the person the result; you do not need to judge it, but you read the status, headers and the first 32 KB of the body. The same name sends again and adds a response to the same request. keep true (the default) keeps the request in the list of the thread as evidence, at most 5 per turn; keep false only answers, to explore. shows lists up to 3 paths into a JSON answer, such as data.0.status, that the card shows the person. Yak adds the test key when it sends, so do not put it in the request yourself, and the answer you read has its exact value replaced. key is a label, or none for no key (the default is the first key). base_branch_port sends a GET to the default branch that you started on that port of 127.0.0.1, only while recording a walkthrough.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The behavior the request shows, in a few words."
+        },
+        "expected_status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599,
+          "description": "The status that a correct app answers with."
+        },
+        "method": {
+          "default": "GET",
+          "type": "string",
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "description": "Starts with one /. No host and no scheme. A {name} in the path takes the value of the parameter with that name."
+        },
+        "parameters": {
+          "description": "Query parameters, in order.",
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "headers": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "body": {
+          "description": "The request body as text, at most 1 MB.",
+          "type": "string"
+        },
+        "key": {
+          "description": "The label of a test key, or none. Default: the first key.",
+          "type": "string"
+        },
+        "keep": {
+          "default": true,
+          "description": "Keep the request in the list as evidence.",
+          "type": "boolean"
+        },
+        "shows": {
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "app": {
+          "description": "The name of the app when the preview settings declare more than one.",
+          "type": "string"
+        },
+        "base_branch_port": {
+          "description": "Only in a walkthrough recording and only for GET: send the request to the default branch that you started on this port of 127.0.0.1, so the video can show the old answer next to the new one.",
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "name",
+        "expected_status",
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "thread_status": {
+    "description": "Where one thread stands: its state, current step, plan with the state of each part, the question it waits on, model, cost so far and the people in it. Read only. Use the id that find_threads or list_threads returned.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "thread_pull_request": {
+    "description": "The pull request of one thread, per repository: its link and state, the last CI result with failing checks, the latest review verdict with open findings, the preview and the walkthrough. Read only, from what Yak stored last; it never calls GitHub. Use the id that find_threads or list_threads returned.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "list_decisions": {
+    "description": "The decisions that wait for an answer in one thread: id, question and choices. Read only. Use the id that find_threads or list_threads returned.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "answer_question": {
+    "description": "Answer the questions a thread is waiting on. Give the question ids from thread_status, each with the chosen options or your own text.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        },
+        "answers": {
+          "description": "Question id to {choices?: string[], other?: string}.",
+          "type": "object"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread",
+        "answers"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "approve_plan": {
+    "description": "Start the plan of a thread, so Yak begins every part that is not left out.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "interrupt_thread": {
+    "description": "Stop the turn that is running in a thread. The thread keeps its work and waits for the next message.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "close_thread": {
+    "description": "Close a thread. Yak saves its work and stops its sandbox in the background; the thread stays open if that fails.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "answer_decision": {
+    "description": "Settle a decision that waits in a thread. Use the decision id from list_decisions and choose first, second or both.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        },
+        "decision": {
+          "type": "integer"
+        },
+        "choice": {
+          "enum": [
+            "first",
+            "second",
+            "both"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread",
+        "decision",
+        "choice"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "request_access": {
+    "description": "Ask the owner of a thread for access to it. Use when another tool says you may not read or steer a thread.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "request_review": {
+    "description": "Ask Yak to review a pull request again. Name a Yak thread that has a pull request, or a repository and a pull request number. The review runs in the background; ask again later to see it on the thread.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "pr": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "alwaysLoad": false
+  },
+  "fix_ci": {
+    "description": "Ask Yak to fix the failing CI of a thread's pull request. Name the repository when the thread changes more than one. Yak starts a turn that fixes it; a repeat while that is queued changes nothing.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "request_preview": {
+    "description": "Ask Yak to bring up the preview of a thread. It wakes or restores the sandbox in the background and answers where the preview stands, with its address once it is ready. Ask again to see progress.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "list_automations": {
+    "description": "The automations you may see: id, name, on or off, current revision and the last run. Read only. Use the id and revision with run_automation or automation_runs.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "alwaysLoad": false
+  },
+  "automation_runs": {
+    "description": "The latest runs of one automation: run id, state, headline and the thread that did the work. Read only. Use the id that list_automations returned.",
+    "inputSchema": {
+      "properties": {
+        "automation": {
+          "type": "string"
+        },
+        "limit": {
+          "minimum": 1,
+          "maximum": 20,
+          "type": "integer"
+        }
+      },
+      "type": "object",
+      "required": [
+        "automation"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "run_automation": {
+    "description": "Run one automation now, as the Try button does. Pass the id and the revision that list_automations returned. Answers with the thread the run works in.",
+    "inputSchema": {
+      "properties": {
+        "automation": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "automation",
+        "revision"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "wait_for_thread": {
+    "description": "Wait until another thread finishes a turn, asks a question, fails or closes, then say what happened. Read only. A call waits at most about 90 seconds from a thread and 10 seconds from a local session; when it says \"Still running\", call it again to keep waiting. Use the id that find_threads or list_threads returned.",
+    "inputSchema": {
+      "properties": {
+        "thread": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "thread"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "link_linear_issue": {
+    "description": "Link a Linear ticket to this thread. Call it right after you create a ticket for this work, or when the person names one.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "properties": {
+        "issue": {
+          "description": "Identifier such as ENG-123, or the ticket link.",
+          "type": "string"
+        },
+        "created": {
+          "description": "True when you created the ticket in this turn.",
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "issue",
+        "created"
+      ]
+    }
+  }
+}

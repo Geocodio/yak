@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->create(['is_admin' => true]));
     $this->repository = Repository::factory()->create(['slug' => 'acme/widgets', 'deployments_enabled' => true]);
 });
 

@@ -5,6 +5,7 @@ namespace App\Services\Threads;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\DeploymentStartTimeoutException;
 use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxFrozen;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\DeploymentContainerManager;
@@ -60,14 +61,18 @@ class IncusThreadSandboxManager implements SandboxManager
         $source = $this->taskSandboxes->resolveSource($repository);
 
         $this->mustRun('create', ['incus', 'copy', $source, $container]);
+        $this->applyLimits($container);
 
+        $this->recordContainer($thread, $container);
+    }
+
+    private function applyLimits(string $container): void
+    {
         $cpu = (int) config('yak.sandbox.cpu_limit', 4);
         $memory = (string) config('yak.sandbox.memory_limit', '8GB');
         $disk = (string) config('yak.sandbox.disk_limit', '30GB');
         $this->mustRun('create', ['incus', 'config', 'set', $container, "limits.cpu={$cpu}", "limits.memory={$memory}"]);
         $this->query(['incus', 'config', 'device', 'set', $container, 'root', "size={$disk}"]);
-
-        $this->recordContainer($thread, $container);
     }
 
     public function start(Thread $thread): void
@@ -82,13 +87,13 @@ class IncusThreadSandboxManager implements SandboxManager
         $this->mustRun('start', ['incus', 'start', $container]);
 
         $timeout = (int) config('yak.sandbox.ready_timeout_seconds', 60);
-        $probe = null;
         $deadline = now()->addSeconds($timeout);
         do {
             $probe = Process::timeout(10)->run(['incus', 'exec', $container, '--', 'true']);
             if ($probe->successful()) {
                 $this->ensureOwnHostKey($container);
                 $this->recordAddress($thread);
+                $this->taskSandboxes->pushYakBrowser($container);
                 if (! $isLimited) {
                     $this->taskSandboxes->pushMcpConfig($container);
                 }
@@ -100,7 +105,7 @@ class IncusThreadSandboxManager implements SandboxManager
             Sleep::for(self::READY_POLL_MILLISECONDS)->milliseconds();
         } while (now()->lt($deadline));
 
-        throw SandboxCommandFailed::for('start (not ready within ' . $timeout . 's)', $probe ?? Process::result('', '', 1));
+        throw SandboxCommandFailed::for('start (not ready within ' . $timeout . 's)', $probe);
     }
 
     /**
@@ -134,6 +139,12 @@ class IncusThreadSandboxManager implements SandboxManager
 
         $this->recordAddress($thread);
         $this->writeThreadEnv($thread);
+        $this->pushRecorder($thread);
+    }
+
+    public function pushRecorder(Thread $thread): void
+    {
+        $this->taskSandboxes->pushYakBrowser($this->containerName($thread));
     }
 
     public function stop(Thread $thread, int $timeoutSeconds): void
@@ -186,7 +197,11 @@ class IncusThreadSandboxManager implements SandboxManager
         }
         $result = $process->run($argv);
 
-        if ($result->failed() && preg_match('/^Error: .*(not found|not running|frozen|connection|websocket)/mi', $result->errorOutput())) {
+        if ($result->failed() && preg_match('/^Error: .*frozen/mi', $result->errorOutput())) {
+            throw SandboxFrozen::in('exec', $result);
+        }
+
+        if ($result->failed() && preg_match('/^Error: .*(not found|not running|connection|websocket)/mi', $result->errorOutput())) {
             throw SandboxCommandFailed::for('exec', $result);
         }
 
@@ -198,6 +213,97 @@ class IncusThreadSandboxManager implements SandboxManager
         $container = $this->containerName($target);
         $this->mustRun('copy', ['incus', 'copy', $this->containerName($source), $container, '--stateless']);
         $this->recordContainer($target, $container);
+    }
+
+    /** Containers warmed while a person types a new thread are named with this prefix. */
+    public const WARM_PREFIX = 'yak-warm-';
+
+    /**
+     * Copies the template and starts it for a thread that is not there yet: limits, the public repo removals and its own
+     * host key, as a thread's start gives them. Nothing that belongs to a thread goes in: no MCP config, no thread values,
+     * no GitHub token. {@see adoptWarm()} adds those when a thread takes the container.
+     */
+    public function warm(string $source, string $container, bool $isLimited): void
+    {
+        $this->mustRun('warm', ['incus', 'copy', $source, $container]);
+        $this->applyLimits($container);
+
+        if ($isLimited) {
+            $this->taskSandboxes->removePrivateAccess($container);
+        }
+
+        $this->mustRun('warm', ['incus', 'start', $container]);
+
+        $deadline = now()->addSeconds((int) config('yak.sandbox.ready_timeout_seconds', 60));
+        do {
+            $probe = Process::timeout(10)->run(['incus', 'exec', $container, '--', 'true']);
+
+            if ($probe->successful()) {
+                $this->ensureOwnHostKey($container);
+
+                return;
+            }
+
+            Sleep::for(self::READY_POLL_MILLISECONDS)->milliseconds();
+        } while (now()->lt($deadline));
+
+        throw SandboxCommandFailed::for('warm (not ready in time)', $probe);
+    }
+
+    /**
+     * Fetches the default branch into a warmed container. The token, when there is one, comes on stdin and lives only in
+     * the environment of that one git process: no file, no command line, no credential helper that could store it.
+     */
+    public function fetchInWarm(string $container, string $branch, #[\SensitiveParameter] string $token): ProcessResult
+    {
+        $script = 'IFS= read -r YAK_FETCH_TOKEN; export YAK_FETCH_TOKEN; exec git -c credential.helper= -c credential.https://github.com.helper= '
+            . '-c "credential.helper=!f() { echo username=x-access-token; echo \"password=\$YAK_FETCH_TOKEN\"; }; f" fetch --quiet origin "$1"';
+
+        return Process::timeout(30)->input($token . "\n")->run([
+            'incus', 'exec', $container, '--cwd', (string) config('yak.sandbox.workspace_path', '/workspace'), '--env', 'HOME=/home/yak',
+            '--', 'setpriv', '--reuid=' . self::SANDBOX_USER, '--regid=' . self::SANDBOX_USER, '--init-groups', '--', 'sh', '-c', $script, 'sh', $branch,
+        ]);
+    }
+
+    /** The thread takes a running warmed container: it gets what a thread's start gives after the container is ready. */
+    public function adoptWarm(Thread $thread, string $container): void
+    {
+        $this->recordContainer($thread, $container);
+        $this->recordAddress($thread);
+        $this->taskSandboxes->pushYakBrowser($container);
+
+        if (! $thread->hasPublicRepoLimits()) {
+            $this->taskSandboxes->pushMcpConfig($container);
+        }
+
+        $this->writeThreadEnv($thread);
+        $this->prepareEmptyWorkspace($thread);
+    }
+
+    /** A container that is gone already counts as deleted. */
+    public function deleteContainer(string $container): void
+    {
+        $result = Process::timeout(300)->run(['incus', 'delete', $container, '--force']);
+
+        if ($result->failed() && ! str_contains(strtolower($result->errorOutput()), 'not found')) {
+            throw SandboxCommandFailed::for('delete', $result);
+        }
+    }
+
+    /**
+     * The names of every warmed container on the host, whether a lease, a thread or nobody holds it.
+     *
+     * @return list<string>
+     */
+    public function warmContainers(): array
+    {
+        $result = Process::timeout(self::QUERY_TIMEOUT)->run(['incus', 'list', self::WARM_PREFIX, '--format', 'csv', '--columns', 'n']);
+
+        if ($result->failed()) {
+            throw SandboxCommandFailed::for('list', $result);
+        }
+
+        return array_values(array_filter(array_map('trim', explode("\n", $result->output())), fn (string $name): bool => str_starts_with($name, self::WARM_PREFIX)));
     }
 
     public function state(Thread $thread): ThreadSandboxState

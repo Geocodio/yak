@@ -428,6 +428,12 @@ class PromptFixtures
                     'data' => [],
                 ],
             ],
+            'agents-yak-request-intent' => [
+                [
+                    'label' => 'Static content',
+                    'data' => [],
+                ],
+            ],
             'agents-description-summary' => [
                 [
                     'label' => 'Static content',

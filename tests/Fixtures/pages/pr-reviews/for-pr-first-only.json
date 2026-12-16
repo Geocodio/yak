@@ -2,6 +2,7 @@
     "component": "PrReviews/ForPr",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -29,8 +30,10 @@
             "hasAnyThreads": false,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -45,14 +48,7 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 1,
-            "observationsNew": 0,
-            "repositories": [
-                {
-                    "slug": "acme/site",
-                    "initials": "SI",
-                    "status": "Quiet"
-                }
-            ]
+            "observationsNew": 0
         },
         "setup": {
             "hasOwnAccount": false,
@@ -146,12 +142,14 @@
         "pr": {
             "repoSlug": "acme/widgets",
             "number": 482,
+            "repositoryId": null,
             "title": "Sort by due date",
             "url": "https://github.com/acme/widgets/pull/482"
         },
+        "actionRun": null,
         "runs": [
             {
-                "id": "x0z1y9m9",
+                "id": "312gg2e6",
                 "status": "reviewed",
                 "scope": "full",
                 "startedAt": "2026-03-02T09:10:00+00:00",
@@ -186,7 +184,7 @@
                 "errorIsTruncated": false,
                 "errorDetails": null,
                 "canRerun": true,
-                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/x0z1y9m9/log",
+                "logUrl": "/pr-reviews/for/acme/widgets/482/runs/312gg2e6/log",
                 "isLive": false,
                 "latestActivity": null,
                 "pipeline": {
@@ -276,9 +274,10 @@
         }
     },
     "url": "/pr-reviews/for/acme/widgets/482",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "4adde56f26004a95b2e6606c9921da87",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

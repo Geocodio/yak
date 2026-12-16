@@ -4,12 +4,17 @@ namespace App\DataTransferObjects;
 
 final readonly class ApiTestKeyConfig
 {
-    /** @param  string  $placement one of `query`, `header`, `bearer` */
+    /**
+     * A key has either a command that prints it in the sandbox, or a fixed value such as a key the app's seeders make.
+     *
+     * @param  string  $placement  one of `query`, `header`, `bearer`
+     */
     public function __construct(
         public string $label,
-        public string $command,
+        public ?string $command,
         public string $placement,
         public ?string $name,
+        #[\SensitiveParameter] public ?string $value = null,
     ) {}
 
     /** @param  array<string, mixed>  $data */
@@ -17,9 +22,10 @@ final readonly class ApiTestKeyConfig
     {
         return new self(
             label: (string) $data['label'],
-            command: (string) $data['command'],
+            command: isset($data['command']) ? (string) $data['command'] : null,
             placement: (string) $data['in'],
             name: isset($data['name']) ? (string) $data['name'] : null,
+            value: isset($data['value']) ? (string) $data['value'] : null,
         );
     }
 
@@ -31,6 +37,7 @@ final readonly class ApiTestKeyConfig
             'command' => $this->command,
             'in' => $this->placement,
             'name' => $this->name,
+            'value' => $this->value,
         ], fn (?string $value): bool => $value !== null);
     }
 }

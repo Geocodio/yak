@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -31,7 +32,7 @@
                     "status": "stopped",
                     "isQueued": false,
                     "needsYouReason": "public_text",
-                    "needsYouLabel": "Cli: Waits for you",
+                    "needsYouLabel": "1 brief to review",
                     "needsYouDetail": null,
                     "isFailed": false,
                     "failureCount": 1,
@@ -140,6 +141,7 @@
                             "state": "needs_you",
                             "stateText": "Waits for you",
                             "takenOver": false,
+                            "reviewKind": "brief",
                             "canClose": true
                         }
                     ]
@@ -164,8 +166,21 @@
                         "avatarUrl": null,
                         "count": 1
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 1,
+                        "workingCount": 0
+                    },
+                    {
+                        "key": "acme/cli",
+                        "count": 1,
+                        "workingCount": 0
+                    }
                 ]
-            }
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 3,
@@ -625,8 +640,10 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
+        "publicReview": null,
         "turnAnchors": [],
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -811,19 +828,27 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "eeea716c5a717379c7e54f0506cb2a9e",
+    "version": "db291a7f45a3b5a7f3731171cb9b9c6c",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -858,7 +883,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "0fcy1n3s",
+                        "childThreadId": "rt86dk97",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -895,7 +920,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "khm7mm84",
+                        "childThreadId": "rh1ye6e1",
                         "name": "cli",
                         "kind": "implement",
                         "model": "sonnet",

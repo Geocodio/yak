@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Queue;
 beforeEach(function () {
     Queue::fake();
     Http::fake();
-    $this->user = User::factory()->create();
+    $this->user = User::factory()->create(['is_admin' => true]);
     $this->actingAs($this->user);
     $this->repo = Repository::factory()->create(['is_active' => true]);
     $this->payload = [

@@ -15,10 +15,16 @@ final class NewThreadModel {
     private(set) var options: NewThreadOptions?
     private(set) var load: ThreadLoadState = .loading
     var form: NewThreadForm {
-        didSet { if form != oldValue { scheduleSave() } }
+        didSet {
+            if form != oldValue { scheduleSave() }
+            syncWarmSandbox()
+        }
     }
     var text: String {
-        didSet { if text != oldValue { scheduleSave() } }
+        didSet {
+            if text != oldValue { scheduleSave() }
+            syncWarmSandbox()
+        }
     }
     private(set) var attachments: [OutboxAttachment] = []
     private(set) var problem: NewThreadProblem?
@@ -28,7 +34,12 @@ final class NewThreadModel {
     private(set) var attachmentFailure: AttachmentFailure?
     /// The item the last send left in the outbox, until its delivery opens the new thread.
     private(set) var pending: OutboxItem?
-    private(set) var isSending = false
+    private(set) var isSending = false {
+        didSet {
+            // A send claims the sandbox: no first ask may start while it runs, and the person's edits count again after.
+            if isSending { warmSandbox.cancelPendingAsk() } else { syncWarmSandbox() }
+        }
+    }
     /// What the server said about each extra repository, once asked.
     private(set) var access: [String: RepositoryAccess] = [:]
     private(set) var checkingAccess: Set<String> = []
@@ -61,10 +72,13 @@ final class NewThreadModel {
     @ObservationIgnored private var slowTask: Task<Void, Never>?
     @ObservationIgnored private var watchTasks: [Task<Void, Never>] = []
     @ObservationIgnored private var accessTasks: [String: Task<Void, Never>] = [:]
+    /// The warm sandbox asked for while the person types; the rules live in `WarmSandboxLease`.
+    @ObservationIgnored private let warmSandbox: WarmSandboxLease
 
     init(
         session: InstanceSession, scene: SceneModel, prefill: (repo: String?, text: String?)?, item: UUID?,
-        defaults: UserDefaults = .standard, slowAfter: Duration = NewThreadModel.slowAfter
+        defaults: UserDefaults = .standard, slowAfter: Duration = NewThreadModel.slowAfter,
+        warmSandboxService: (any SandboxWarmupService)? = nil, warmSandboxClock: any YakClock = SystemClock()
     ) {
         self.session = session
         self.scene = scene
@@ -72,6 +86,7 @@ final class NewThreadModel {
         self.itemID = item
         self.defaults = defaults
         self.slowAfter = slowAfter
+        warmSandbox = WarmSandboxLease(service: warmSandboxService ?? session, clock: warmSandboxClock)
         let lastRepo = defaults.string(forKey: Self.lastRepositoryKey(session.instance.id))
         form = NewThreadForm(options: nil, saved: nil, lastUsedRepo: lastRepo, linkRepo: prefill?.repo)
         text = prefill?.text ?? ""
@@ -99,6 +114,7 @@ final class NewThreadModel {
         isStarted = true
         hasStarted = true
         await loadDraft()
+        syncWarmSandbox()
         await watchOutbox()
         await loadOptions()
     }
@@ -107,6 +123,7 @@ final class NewThreadModel {
     func stop() async {
         guard isStarted else { return }
         isStarted = false
+        warmSandbox.stop()
         saveTask?.cancel()
         saveTask = nil
         slowTask?.cancel()
@@ -123,6 +140,18 @@ final class NewThreadModel {
         guard isStarted else { return }
         await loadOptions()
     }
+
+    // MARK: Warm sandbox
+
+    /// Tells the lease what is typed. Nothing is asked before the repositories are known or while an item waits.
+    private func syncWarmSandbox() {
+        guard isStarted, !isSending else { return }
+        let isTyping = options != nil && pending == nil && !text.allSatisfy(\.isWhitespace)
+        warmSandbox.update(repo: isTyping ? form.repo : nil, hasText: isTyping)
+    }
+
+    /// The app left the foreground or came back: the sandbox is given back and asked for again.
+    func setAppActive(_ isActive: Bool) { warmSandbox.setVisible(isActive) }
 
     // MARK: Draft
 
@@ -148,6 +177,7 @@ final class NewThreadModel {
         sendKey = item.id
         submittedKey = item.id
         pending = item
+        warmSandbox.markSent()
         if case .newThread(let draft) = item.target {
             form = NewThreadForm(options: options, saved: draft, lastUsedRepo: lastRepository, linkRepo: nil)
         }
@@ -318,6 +348,7 @@ final class NewThreadModel {
                     target: .newThread(target), text: text.trimmingCharacters(in: .whitespacesAndNewlines),
                     model: form.model, delivery: .steer, attachments: attachments, sendKey: key))
             defaults.set(target.repo, forKey: Self.lastRepositoryKey(session.instance.id))
+            warmSandbox.markSent()
             // The outbox may already have reported a later state of this item.
             if !isFinished, pending?.id != item.id { pending = item }
             await session.saveComposerDraft(nil, for: Self.draftKey)
@@ -397,6 +428,7 @@ final class NewThreadModel {
         }
         submittedKey = nil
         pending = nil
+        warmSandbox.resume()
         sendKey = item.id
         text = item.text
         attachments = restored
@@ -404,6 +436,7 @@ final class NewThreadModel {
         if case .newThread(let draft) = item.target {
             form = NewThreadForm(options: options, saved: draft, lastUsedRepo: lastRepository, linkRepo: nil)
         }
+        syncWarmSandbox()
         await saveDraftNow()
     }
 
@@ -413,6 +446,7 @@ final class NewThreadModel {
         do { _ = try await outbox.remove(item.id) } catch { return }
         submittedKey = nil
         pending = nil
+        warmSandbox.resume()
         sendKey = nil
         attachments = []
         text = ""

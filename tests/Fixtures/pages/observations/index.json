@@ -2,6 +2,7 @@
     "component": "Observations/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -29,8 +30,10 @@
             "hasAnyThreads": true,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -45,14 +48,7 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
-            "observationsNew": 2,
-            "repositories": [
-                {
-                    "slug": "a-repository-with-a-deliberately-long-slug-name",
-                    "initials": "FD",
-                    "status": "Quiet"
-                }
-            ]
+            "observationsNew": 2
         },
         "setup": {
             "hasOwnAccount": false,
@@ -150,7 +146,7 @@
                     "id": 2,
                     "repo": "a-repository-with-a-deliberately-long-slug-name",
                     "source": "flaky-test",
-                    "sourceLabel": "CI",
+                    "sourceLabel": "GitHub Actions",
                     "kind": "flaky_test.task_created",
                     "kindLabel": "Opened a thread",
                     "outcome": "acted",
@@ -161,6 +157,9 @@
                     "createdAt": "2026-03-02T09:30:00+00:00",
                     "createdTooltip": "Mon, Mar 2, 2026 9:30 AM",
                     "sourceGroup": "ci",
+                    "ciSystem": "github_actions",
+                    "followUps": [],
+                    "followUpTotal": 0,
                     "taskId": null,
                     "title": "SendMonthlyReportByEmailTest is failing",
                     "reason": "opened-a-thread",
@@ -208,17 +207,20 @@
                     "id": 1,
                     "repo": "a-repository-with-a-deliberately-long-slug-name",
                     "source": "flaky-test",
-                    "sourceLabel": "CI",
+                    "sourceLabel": "GitHub Actions",
                     "kind": "flaky_test.task_created",
                     "kindLabel": "Opened a thread",
                     "outcome": "acted",
-                    "summary": "Voluptas laborum quibusdam excepturi delectus et.",
+                    "summary": "Non dolores ut in sit dicta.",
                     "subject": "Tests\\Feature\\UserTest",
                     "referenceUrl": null,
                     "createdAgo": "0s ago",
                     "createdAt": "2026-03-02T09:30:00+00:00",
                     "createdTooltip": "Mon, Mar 2, 2026 9:30 AM",
                     "sourceGroup": "ci",
+                    "ciSystem": "github_actions",
+                    "followUps": [],
+                    "followUpTotal": 0,
                     "taskId": null,
                     "title": "UserTest is failing",
                     "reason": "opened-a-thread",
@@ -333,9 +335,10 @@
         }
     },
     "url": "/observations",
-    "version": "9296640c5352d750e550820ab7e95a9b",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

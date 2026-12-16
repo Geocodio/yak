@@ -1,3 +1,4 @@
+import type { SentryPolicyValues } from '@/types/automations';
 import type { RepositoryDetail } from '@/types/repositories';
 export type ApprovalHeaderMode = 'off' | 'shadow' | 'enforce';
 
@@ -5,6 +6,7 @@ export type SettingsSectionSlug = 'general' | 'review' | 'approvals' | 'previews
 
 /** Mirrors RepositorySettingsData::header(). */
 export type RepositorySettingsHeader = {
+    id: number;
     slug: string;
     name: string;
     githubUrl: string | null;
@@ -12,6 +14,8 @@ export type RepositorySettingsHeader = {
     isPublic: boolean;
     isVisibilityUnknown: boolean;
     isActive: boolean;
+    /** Only admins change a repository; everyone else reads the settings. */
+    canEdit: boolean;
     prReviewEnabled: boolean;
     deploymentsEnabled: boolean;
     approval: { level: 1 | 2 | 3 | 4 | 5; mode: ApprovalHeaderMode };
@@ -23,8 +27,16 @@ export type RepositorySettingsHeader = {
 export type GeneralRepository = Pick<
     RepositoryDetail,
     | 'slug' | 'name' | 'description' | 'agentInstructions' | 'gitUrl' | 'path' | 'defaultBranch' | 'publicSiteUrl' | 'isActive' | 'isDefault'
-    | 'defaultResponsibleUserId' | 'ciSystem' | 'sentryProject' | 'prReviewEnabled' | 'githubFullName' | 'githubUrl' | 'githubNameDiverged'
+    | 'defaultResponsibleUserId' | 'ciSystem' | 'sentryProjects' | 'sentryPolicy' | 'prReviewEnabled' | 'githubFullName' | 'githubUrl' | 'githubNameDiverged'
 >;
+
+/** The Sentry props of the general section, next to `repository.sentryPolicy`. */
+export type GeneralSentryProps = {
+    sentryDefaults: SentryPolicyValues;
+    sentryAlerts: { projectSlug: string; status: 'pending' | 'active' | 'failed' | 'disabled'; error: string | null }[];
+    /** `waiting` is null: Yak does not ask Sentry while it builds the page. */
+    sentryToday: { started: number; waiting: number | null };
+};
 
 export type ReviewRepository = Pick<RepositoryDetail, 'slug' | 'defaultBranch' | 'prReviewEnabled' | 'pathExcludes'>;
 

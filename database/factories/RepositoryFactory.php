@@ -93,7 +93,7 @@ class RepositoryFactory extends Factory
     public function withSentry(): static
     {
         return $this->state(fn (): array => [
-            'sentry_project' => fake()->slug(2),
+            'sentry_projects' => [fake()->slug(2)],
         ]);
     }
 }

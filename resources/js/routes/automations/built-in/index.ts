@@ -1,7 +1,8 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
+import sentryPolicy from './sentry-policy'
 /**
 * @see \App\Http\Controllers\Automations\BuiltInAutomationController::update
-* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:17
+* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:20
 * @route '/automations/built-in/{builtIn}'
 */
 export const update = (args: { builtIn: string | number } | [builtIn: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -16,7 +17,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\BuiltInAutomationController::update
-* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:17
+* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:20
 * @route '/automations/built-in/{builtIn}'
 */
 update.url = (args: { builtIn: string | number } | [builtIn: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -43,7 +44,7 @@ update.url = (args: { builtIn: string | number } | [builtIn: string | number ] |
 
 /**
 * @see \App\Http\Controllers\Automations\BuiltInAutomationController::update
-* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:17
+* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:20
 * @route '/automations/built-in/{builtIn}'
 */
 update.patch = (args: { builtIn: string | number } | [builtIn: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -53,7 +54,7 @@ update.patch = (args: { builtIn: string | number } | [builtIn: string | number ]
 
 /**
 * @see \App\Http\Controllers\Automations\BuiltInAutomationController::runs
-* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:32
+* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:47
 * @route '/automations/built-in/{builtIn}/runs'
 */
 export const runs = (args: { builtIn: string | number } | [builtIn: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -68,7 +69,7 @@ runs.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\BuiltInAutomationController::runs
-* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:32
+* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:47
 * @route '/automations/built-in/{builtIn}/runs'
 */
 runs.url = (args: { builtIn: string | number } | [builtIn: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -95,7 +96,7 @@ runs.url = (args: { builtIn: string | number } | [builtIn: string | number ] | s
 
 /**
 * @see \App\Http\Controllers\Automations\BuiltInAutomationController::runs
-* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:32
+* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:47
 * @route '/automations/built-in/{builtIn}/runs'
 */
 runs.get = (args: { builtIn: string | number } | [builtIn: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -105,7 +106,7 @@ runs.get = (args: { builtIn: string | number } | [builtIn: string | number ] | s
 
 /**
 * @see \App\Http\Controllers\Automations\BuiltInAutomationController::runs
-* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:32
+* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:47
 * @route '/automations/built-in/{builtIn}/runs'
 */
 runs.head = (args: { builtIn: string | number } | [builtIn: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -115,6 +116,7 @@ runs.head = (args: { builtIn: string | number } | [builtIn: string | number ] | 
 
 const builtIn = {
     update: Object.assign(update, update),
+    sentryPolicy: Object.assign(sentryPolicy, sentryPolicy),
     runs: Object.assign(runs, runs),
 }
 

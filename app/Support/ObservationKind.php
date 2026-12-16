@@ -75,6 +75,9 @@ final readonly class ObservationKind
         'sentry.unknown_project' => ['No linked repository', 'The Sentry project is not linked to an active repository.', ['Fixable in code'], 'Project not linked'],
         'sentry.duplicate' => [self::ALREADY_ON_IT, 'A thread already covers this issue.', ['Fixable in code', 'Linked to a repository'], 'Already covered'],
         'sentry.turned_off' => [...self::TURNED_OFF, ['Fixable in code', 'Linked to a repository', 'New issue'], 'Turned off'],
+        'sentry.over_daily_limit' => ['Daily limit reached', 'Yak starts at most as many Sentry threads per repository each day as the limit on the Automations page allows. The issue waits for the next day.', ['Fixable in code', 'Linked to a repository', 'New issue'], 'Limit reached'],
+        'sentry.backlog_swept' => ['Backlog checked', 'Once a day Yak reads the unresolved issues of each linked project and starts threads for the most frequent ones, up to the daily limit.', [], 'Backlog sweep'],
+        'sentry.alert_replaced' => ['Replaced by Yak\'s alert', 'An alert in Sentry sent issues to the same integration as the alert Yak keeps up to date, so Yak deleted it.', [], 'Alert replaced'],
 
         'email.task_created' => [self::ACTED, self::ACTED_WHY['email'], ['Known sender', 'Sent to Yak', 'Sender verified', 'Not a repeat'], null],
         'email.malformed' => ['Unreadable email', 'The email has no sender that Yak can read.', [], 'No sender'],

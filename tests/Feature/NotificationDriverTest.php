@@ -368,6 +368,7 @@ it('Linear: posts acknowledgment comment without a duplicate dashboard link', fu
         'external_id' => 'issue-ack-uuid',
         'linear_agent_session_id' => 'session-ack',
     ]);
+    linkLinearIssue($task);
 
     (new LinearNotificationDriver)->send($task, NotificationType::Acknowledgment, 'Horns down — trotting over to this issue! 🐃');
 
@@ -389,6 +390,7 @@ it('Linear: posts result comment with PR link', function () {
         'linear_agent_session_id' => 'session-result',
         'pr_url' => 'https://github.com/org/repo/pull/99',
     ]);
+    linkLinearIssue($task);
 
     (new LinearNotificationDriver)->send($task, NotificationType::Result, 'PR: https://github.com/org/repo/pull/99');
 
@@ -405,6 +407,7 @@ it('Linear: updates issue state to done on result', function () {
         'external_id' => 'issue-done-uuid',
         'linear_agent_session_id' => 'session-done',
     ]);
+    linkLinearIssue($task);
 
     (new LinearNotificationDriver)->send($task, NotificationType::Result, 'Done!');
 
@@ -421,6 +424,7 @@ it('Linear: leaves the issue state alone on expiry', function () {
         'external_id' => 'issue-expired-uuid',
         'linear_agent_session_id' => 'session-expired',
     ]);
+    linkLinearIssue($task);
 
     (new LinearNotificationDriver)->send($task, NotificationType::Expiry, 'Clarification expired');
 
@@ -437,6 +441,7 @@ it('Linear: does not update state when state ID is not configured', function () 
         'external_id' => 'issue-nostate-uuid',
         'linear_agent_session_id' => 'session-nostate',
     ]);
+    linkLinearIssue($task);
 
     (new LinearNotificationDriver)->send($task, NotificationType::Result, 'Done!');
 
@@ -453,6 +458,7 @@ it('Linear: posts failure summary', function () {
         'external_id' => 'issue-fail-uuid',
         'linear_agent_session_id' => 'session-fail',
     ]);
+    linkLinearIssue($task);
 
     (new LinearNotificationDriver)->send($task, NotificationType::Result, 'Task failed: could not reproduce the issue');
 
@@ -574,6 +580,7 @@ it('SendNotificationJob routes to Linear driver for Linear tasks', function () {
         'external_id' => 'issue-job-uuid',
         'linear_agent_session_id' => 'session-job',
     ]);
+    linkLinearIssue($task);
 
     $job = new SendNotificationJob($task, NotificationType::Acknowledgment, 'On it.');
     app()->call([$job, 'handle']);
@@ -701,6 +708,7 @@ it('Linear: a reminder keeps the session waiting for input and a cancel posts a 
         ->and($driver->activityTypeFor(NotificationType::Cancelled))->toBe('response');
 
     $task = YakTask::factory()->create(['source' => 'linear', 'status' => 'cancelled', 'linear_agent_session_id' => 'session-cancel']);
+    linkLinearIssue($task);
     $driver->send($task, NotificationType::Cancelled, 'Cancelled by someone else.');
 
     Http::assertNotSent(fn ($request): bool => str_contains($request['query'] ?? '', 'issueUpdate'));

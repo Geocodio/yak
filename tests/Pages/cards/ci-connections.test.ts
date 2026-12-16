@@ -19,25 +19,32 @@ test.describe('the CI checks card', () => {
         await expect(page.getByText('tests / tests')).toBeVisible();
     });
 
-    test('shows the checks that run, folds them to one line and remembers it after a reload', async ({ yak, page }) => {
+    test('folds the running checks to one row on a short window, opens them, and remembers it after a reload', async ({ yak, page }) => {
         await yak.open('thread/cards/ci-running');
         const toggle = page.getByTestId('ci-checks-toggle');
 
         await expect(page.getByTestId('card-ci-checks')).toHaveAttribute('data-state', 'running');
-        await expect(page.getByTestId('ci-summary')).toContainText('2 running');
-        await expect(page.getByText('Running for 1m')).toHaveCount(2);
-        await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        await expect(page.getByTestId('ci-summary')).toContainText('1 of 3 passed · 2 running');
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await expect(page.locator('#ci-checks-list')).toHaveCount(0);
 
         await toggle.click();
 
-        await expect(page.locator('#ci-checks-list')).toHaveCount(0);
-        await expect(page.getByTestId('ci-checks-peek')).toContainText('Waiting on browser / browser (1), tests / tests');
-        await expect(page.getByTestId('ci-checks-peek')).toContainText('Show all 3');
+        await expect(page.getByTestId('ci-check-row')).toHaveCount(2);
+        await expect(page.getByTestId('ci-settled-toggle')).toContainText('linter / linter');
+        await page.getByTestId('ci-settled-toggle').click();
+        await expect(page.getByTestId('ci-check-row')).toHaveCount(3);
 
         await page.reload();
 
-        await expect(page.getByTestId('ci-checks-toggle')).toHaveAttribute('aria-expanded', 'false');
-        await page.getByTestId('ci-checks-peek').click();
+        await expect(page.getByTestId('ci-checks-toggle')).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    test('opens the running checks on a tall window', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1280, height: 1000 });
+        await yak.open('thread/cards/ci-running');
+
+        await expect(page.getByTestId('ci-checks-toggle')).toHaveAttribute('aria-expanded', 'true');
         await expect(page.locator('#ci-checks-list')).toBeVisible();
     });
 });

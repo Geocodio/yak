@@ -2,6 +2,7 @@
     "component": "Deployments/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -29,8 +30,10 @@
             "hasAnyThreads": true,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -45,14 +48,7 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
-            "observationsNew": 2,
-            "repositories": [
-                {
-                    "slug": "a-repository-with-a-deliberately-long-slug-name",
-                    "initials": "QI",
-                    "status": "Quiet"
-                }
-            ]
+            "observationsNew": 2
         },
         "setup": {
             "hasOwnAccount": false,
@@ -147,13 +143,13 @@
             "current_page": 1,
             "data": [
                 {
-                    "id": "xwmtx7mw",
+                    "id": "1djg36pf",
                     "repoSlug": "a-repository-with-a-deliberately-long-slug-name",
                     "branch": "yak/flaky-test-commit-a1b2c3d4e5f60718293a4b5c6d7e8f90",
                     "status": "pending",
                     "statusLabel": "Pending",
                     "tone": "info",
-                    "hostname": "deserunt-aut-neque.yak.example.com",
+                    "hostname": "voluptas-corrupti-eius-optio.yak.example.com",
                     "lastAccessedAgo": null,
                     "longLived": true,
                     "hibernatesAfter": "3 days"
@@ -195,9 +191,10 @@
         }
     },
     "url": "/deployments",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

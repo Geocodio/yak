@@ -133,7 +133,7 @@ it('creates a task from a valid Sentry alert with yak-eligible tag', function ()
 
     Repository::factory()->withSentry()->create([
         'slug' => 'my-app',
-        'sentry_project' => 'my-sentry-project',
+        'sentry_projects' => ['my-sentry-project'],
     ]);
 
     $body = sentryAlertPayload([
@@ -179,7 +179,7 @@ it('includes stacktrace frames in task description', function () {
 
     Repository::factory()->withSentry()->create([
         'slug' => 'my-app',
-        'sentry_project' => 'my-sentry-project',
+        'sentry_projects' => ['my-sentry-project'],
     ]);
 
     $body = sentryAlertPayload([
@@ -203,17 +203,17 @@ it('includes stacktrace frames in task description', function () {
 
 /*
 |--------------------------------------------------------------------------
-| Repo Resolution from sentry_project Column
+| Repo Resolution from sentry_projects Column
 |--------------------------------------------------------------------------
 */
 
-it('resolves repo from sentry_project column on repositories table', function () {
+it('resolves repo from sentry_projects column on repositories table', function () {
     $secret = enableSentryChannel();
     Queue::fake();
 
     Repository::factory()->withSentry()->create([
         'slug' => 'acme/api',
-        'sentry_project' => 'acme-api-prod',
+        'sentry_projects' => ['acme-api-prod'],
     ]);
 
     $body = sentryAlertPayload([
@@ -231,7 +231,29 @@ it('resolves repo from sentry_project column on repositories table', function ()
     expect($task->repo)->toBe('acme/api');
 });
 
-it('rejects payload when sentry_project does not match any repository', function () {
+it('resolves repo from any of its linked sentry projects', function () {
+    $secret = enableSentryChannel();
+    Queue::fake();
+
+    Repository::factory()->withSentry()->create([
+        'slug' => 'acme/api',
+        'sentry_projects' => ['yak', 'yak-ios'],
+    ]);
+
+    $body = sentryAlertPayload([
+        'issueId' => '99005',
+        'projectSlug' => 'yak-ios',
+    ]);
+
+    $this->call('POST', '/webhooks/sentry', content: $body, server: [
+        'HTTP_Sentry-Hook-Signature' => signSentryPayload($body, $secret),
+        'CONTENT_TYPE' => 'application/json',
+    ])->assertStatus(201);
+
+    expect(YakTask::first()->repo)->toBe('acme/api');
+});
+
+it('rejects payload when the Sentry project does not match any repository', function () {
     $secret = enableSentryChannel();
     Queue::fake();
 
@@ -263,7 +285,7 @@ it('ignores inactive repo Sentry project', function () {
 
     Repository::factory()->inactive()->withSentry()->create([
         'slug' => 'inactive-app',
-        'sentry_project' => 'my-sentry-project',
+        'sentry_projects' => ['my-sentry-project'],
     ]);
 
     $body = sentryAlertPayload([
@@ -294,7 +316,7 @@ it('rejects CSP violations from culprit', function () {
 
     Repository::factory()->withSentry()->create([
         'slug' => 'my-app',
-        'sentry_project' => 'my-sentry-project',
+        'sentry_projects' => ['my-sentry-project'],
     ]);
 
     $body = sentryAlertPayload([
@@ -319,7 +341,7 @@ it('rejects CSP violations from script-src-elem culprit', function () {
     Queue::fake();
 
     Repository::factory()->withSentry()->create([
-        'sentry_project' => 'my-sentry-project',
+        'sentry_projects' => ['my-sentry-project'],
     ]);
 
     $body = sentryAlertPayload([
@@ -341,7 +363,7 @@ it('rejects issues with title starting with Blocked', function () {
     Queue::fake();
 
     Repository::factory()->withSentry()->create([
-        'sentry_project' => 'my-sentry-project',
+        'sentry_projects' => ['my-sentry-project'],
     ]);
 
     $body = sentryAlertPayload([
@@ -370,7 +392,7 @@ it('rejects RedisException errors', function () {
     Queue::fake();
 
     Repository::factory()->withSentry()->create([
-        'sentry_project' => 'my-sentry-project',
+        'sentry_projects' => ['my-sentry-project'],
     ]);
 
     $body = sentryAlertPayload([
@@ -393,7 +415,7 @@ it('rejects Predis connection errors', function () {
     Queue::fake();
 
     Repository::factory()->withSentry()->create([
-        'sentry_project' => 'my-sentry-project',
+        'sentry_projects' => ['my-sentry-project'],
     ]);
 
     $body = sentryAlertPayload([
@@ -415,7 +437,7 @@ it('rejects php_network_getaddresses errors', function () {
     Queue::fake();
 
     Repository::factory()->withSentry()->create([
-        'sentry_project' => 'my-sentry-project',
+        'sentry_projects' => ['my-sentry-project'],
     ]);
 
     $body = sentryAlertPayload([
@@ -437,7 +459,7 @@ it('rejects context deadline exceeded errors', function () {
     Queue::fake();
 
     Repository::factory()->withSentry()->create([
-        'sentry_project' => 'my-sentry-project',
+        'sentry_projects' => ['my-sentry-project'],
     ]);
 
     $body = sentryAlertPayload([
@@ -459,7 +481,7 @@ it('rejects Connection refused errors', function () {
     Queue::fake();
 
     Repository::factory()->withSentry()->create([
-        'sentry_project' => 'my-sentry-project',
+        'sentry_projects' => ['my-sentry-project'],
     ]);
 
     $body = sentryAlertPayload([
@@ -481,7 +503,7 @@ it('rejects Operation timed out errors', function () {
     Queue::fake();
 
     Repository::factory()->withSentry()->create([
-        'sentry_project' => 'my-sentry-project',
+        'sentry_projects' => ['my-sentry-project'],
     ]);
 
     $body = sentryAlertPayload([
@@ -510,7 +532,7 @@ it('returns 409 for duplicate external_id and repo', function () {
 
     Repository::factory()->withSentry()->create([
         'slug' => 'my-app',
-        'sentry_project' => 'my-sentry-project',
+        'sentry_projects' => ['my-sentry-project'],
     ]);
 
     YakTask::factory()->create([
@@ -573,7 +595,7 @@ it('processes events with no opt-in tag when no required tag is configured', fun
     Queue::fake();
 
     Repository::factory()->withSentry()->create([
-        'sentry_project' => 'my-sentry-project',
+        'sentry_projects' => ['my-sentry-project'],
     ]);
 
     $body = sentryAlertPayload([
@@ -599,7 +621,7 @@ it('ignores events missing the required tag when one is configured', function ()
     Queue::fake();
 
     Repository::factory()->withSentry()->create([
-        'sentry_project' => 'my-sentry-project',
+        'sentry_projects' => ['my-sentry-project'],
     ]);
 
     $body = sentryAlertPayload([
@@ -614,7 +636,7 @@ it('ignores events missing the required tag when one is configured', function ()
         'HTTP_Sentry-Hook-Signature' => $signature,
         'CONTENT_TYPE' => 'application/json',
     ])->assertSuccessful()
-        ->assertJson(['filtered' => 'missing_tag:yak-eligible']);
+        ->assertWebhookJson(['filtered' => 'missing_tag:yak-eligible']);
 
     expect(YakTask::count())->toBe(0);
     Queue::assertNotPushed(RunYakJob::class);
@@ -626,7 +648,7 @@ it('accepts the required tag when Sentry sends tags as [key, value] pairs', func
     Queue::fake();
 
     Repository::factory()->withSentry()->create([
-        'sentry_project' => 'my-sentry-project',
+        'sentry_projects' => ['my-sentry-project'],
     ]);
 
     // Sentry serializes event tags as objects in some payloads and as plain
@@ -655,7 +677,7 @@ it('makes the repository default responsible user own Sentry tasks', function ()
     $owner = User::factory()->create(['name' => 'Repo Owner']);
     Repository::factory()->withSentry()->create([
         'slug' => 'my-app',
-        'sentry_project' => 'my-sentry-project',
+        'sentry_projects' => ['my-sentry-project'],
         'default_responsible_user_id' => $owner->id,
     ]);
 
@@ -683,7 +705,7 @@ it('records an observation when a Sentry alert opens a task', function () {
     $secret = enableSentryChannel();
     Queue::fake();
 
-    Repository::factory()->withSentry()->create(['slug' => 'my-app', 'sentry_project' => 'my-sentry-project']);
+    Repository::factory()->withSentry()->create(['slug' => 'my-app', 'sentry_projects' => ['my-sentry-project']]);
 
     $body = sentryAlertPayload(['issueId' => '99100']);
 
@@ -705,7 +727,7 @@ it('records why a Sentry alert was dropped', function (array $overrides, string 
     $secret = enableSentryChannel();
     Queue::fake();
 
-    Repository::factory()->withSentry()->create(['slug' => 'my-app', 'sentry_project' => 'my-sentry-project']);
+    Repository::factory()->withSentry()->create(['slug' => 'my-app', 'sentry_projects' => ['my-sentry-project']]);
 
     $body = sentryAlertPayload(['issueId' => '99101'] + $overrides);
 
@@ -746,7 +768,7 @@ it('records a duplicate Sentry alert against the existing task', function () {
     $secret = enableSentryChannel();
     Queue::fake();
 
-    Repository::factory()->withSentry()->create(['slug' => 'my-app', 'sentry_project' => 'my-sentry-project']);
+    Repository::factory()->withSentry()->create(['slug' => 'my-app', 'sentry_projects' => ['my-sentry-project']]);
     $existing = YakTask::factory()->create(['source' => 'sentry', 'external_id' => '99102', 'repo' => 'my-app']);
 
     $body = sentryAlertPayload(['issueId' => '99102']);
@@ -764,14 +786,32 @@ it('records a duplicate Sentry alert against the existing task', function () {
 it('answers an alert but opens no task while the job is turned off', function () {
     $secret = enableSentryChannel();
     Queue::fake();
-    Repository::factory()->withSentry()->create(['slug' => 'my-app', 'sentry_project' => 'my-sentry-project']);
+    Repository::factory()->withSentry()->create(['slug' => 'my-app', 'sentry_projects' => ['my-sentry-project']]);
     app(BuiltInAutomations::class)->switch(BuiltInAutomation::SentryIssues, false);
     $body = sentryAlertPayload(['issueId' => '99001', 'projectSlug' => 'my-sentry-project']);
 
     $this->call('POST', '/webhooks/sentry', content: $body, server: ['HTTP_Sentry-Hook-Signature' => signSentryPayload($body, $secret), 'CONTENT_TYPE' => 'application/json'])
-        ->assertOk()->assertJson(['skipped' => 'turned off']);
+        ->assertOk()->assertWebhookJson(['skipped' => 'turned off']);
 
     expect(YakTask::count())->toBe(0)
         ->and(ObservationKind::of(Observation::where('kind', 'sentry.turned_off')->where('subject', '99001')->sole())->label)->toBe('Turned off');
     Queue::assertNothingPushed();
+});
+
+it('skips an alert over the daily limit, records why and answers 200', function () {
+    $secret = enableSentryChannel();
+    Queue::fake();
+    $repository = Repository::factory()->withSentry()->create(['slug' => 'my-app', 'sentry_projects' => ['my-sentry-project'], 'sentry_policy' => ['dailyLimit' => 1]]);
+    YakTask::factory()->create(['source' => 'sentry', 'repo' => 'my-app', 'external_id' => 'earlier']);
+    $body = sentryAlertPayload(['issueId' => '99002', 'projectSlug' => 'my-sentry-project']);
+
+    $this->call('POST', '/webhooks/sentry', content: $body, server: ['HTTP_Sentry-Hook-Signature' => signSentryPayload($body, $secret), 'CONTENT_TYPE' => 'application/json'])
+        ->assertOk()->assertJson(['skipped' => 'daily limit']);
+
+    expect(YakTask::where('external_id', '99002')->exists())->toBeFalse()
+        ->and(Observation::where('kind', 'sentry.over_daily_limit')->where('subject', '99002')->sole()->summary)->toContain('next day');
+
+    $this->travelTo(now()->addDay());
+    $this->call('POST', '/webhooks/sentry', content: $body, server: ['HTTP_Sentry-Hook-Signature' => signSentryPayload($body, $secret), 'CONTENT_TYPE' => 'application/json'])
+        ->assertCreated();
 });

@@ -1,9 +1,9 @@
 import type { StepView } from '@/components/activity/types';
 import type { ThreadDecision } from '@/types/thread-decisions';
-import type { ThreadEventDataMap, ChildCardData, CutReason, ChildResultData, RepositoryCardData, RunSummary, WorkSummary } from '@/types/thread-events';
+import type { ThreadEventDataMap, ChildCardData, CutReason, ChildResultData, RepositoryCardData, ApiRequestsCardData, RunSummary, WorkSummary } from '@/types/thread-events';
 
 export type ConversationItem = {
-    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'steps';
+    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'apiRequests' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'steps';
     key: string;
     sequence: number;
     role: 'assistant';
@@ -39,6 +39,8 @@ export type ConversationItem = {
     /** The lines of a `stackMessage` item: one, or every brief that was sent together. On a `childResult`, the line about that report. */
     stackMessages?: ThreadEventDataMap['stack.message'][];
     repository?: RepositoryCardData;
+    /** The API requests of a turn, for an `apiRequests` item. */
+    apiRequests?: ApiRequestsCardData;
     /** The attributed action of an `action` item. */
     action?: ThreadEventDataMap['action'];
     /** The comment of a `comment` item. */
@@ -59,8 +61,8 @@ export type ConversationItem = {
     isLive?: boolean;
     /** True while words stream right after a live `steps` item. */
     isWriting?: boolean;
-    /** How a reply the person has read is folded: to one line, or to its conclusion. */
-    fold?: 'line' | 'conclusion';
+    /** How a long reply the person has read is folded: to its conclusion. */
+    fold?: 'conclusion';
     /** True when the person opened a folded item. */
     isOpen?: boolean;
 };

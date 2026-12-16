@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RunnerState;
+use App\Mcp\YakToolCatalog;
 use App\Models\AutomationRun;
 use App\Models\ClaudeAccount;
 use App\Models\Thread;
@@ -9,6 +10,7 @@ use App\Services\Connections\ThreadConnections;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
 use App\Services\Threads\RunnerDelivery;
 use App\Services\Threads\ThreadCommands;
 use Illuminate\Support\Facades\Process;
@@ -51,7 +53,8 @@ it('sends start_runner with the placeholder and never a credential', function ()
         ->and($command['start']['placeholder'])->toBe('yakph-test')
         ->and($command['start']['anthropicBaseUrl'])->toBe(config('yak.threads.auth_proxy_url'))
         ->and($command['start']['disallowedTools'])->toBe(['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList'])
-        ->and($command['start']['hiddenYakTools'])->toBe(['finish_run', 'request_details'])
+        ->and(collect($command['start']['yakTools'])->pluck('name')->all())->toContain('find_threads', 'propose_plan')->not->toContain('finish_run', 'request_details')
+        ->and(array_keys($command['start']['yakTools'][0]))->toBe(['name', 'description', 'inputSchema', 'alwaysLoad'])
         ->and(json_encode($command))->not->toContain('supersecret');
 
     $thread->refresh();
@@ -60,12 +63,15 @@ it('sends start_runner with the placeholder and never a credential', function ()
         ->and($thread->getAttribute('append_system_prompt'))->toBe('Be brief.');
 });
 
-it('hides the Yak tools that refuse every call in this kind of thread', function (Closure $makeThread, array $hidden) {
+it('sends the Yak tools of this kind of thread and leaves out the ones that refuse every call', function (Closure $makeThread, array $hidden) {
     $thread = $makeThread();
     app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
     app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Be brief.');
 
-    expect(app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['start']['hiddenYakTools'])->toBe($hidden);
+    $names = collect(app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['start']['yakTools'])->pluck('name')->all();
+
+    expect(array_intersect($names, $hidden))->toBe([])
+        ->and($names)->toBe(collect(app(YakToolCatalog::class)->forThread($thread))->pluck('name')->all());
 })->with([
     'main thread' => [fn () => commandsThread(), ['finish_run', 'request_details']],
     'automation run' => [function () {
@@ -86,7 +92,7 @@ it('hides the Yak tools that refuse every call in this kind of thread', function
         Thread::query()->whereKey($thread->id)->update(['has_public_repo_limits' => true]);
 
         return $thread->refresh();
-    }, ['finish_run', 'add_repository', 'find_threads', 'propose_automation', 'read_thread']],
+    }, ['finish_run', ...PublicRepoToolRouter::HIDDEN_TOOLS]],
 ]);
 
 it('starts the runner without partial messages when streaming is switched off', function () {
@@ -169,4 +175,15 @@ it('tracks the runner state for model, end and the channel name', function () {
     expect($commands->channel($thread))->toBe('threads:' . $thread->id)
         ->and($thread->fresh()->runner_state)->toBe(RunnerState::Stopping)
         ->and(Thread::query()->whereKey($thread->id)->value('runner_model'))->toBe('sonnet');
+});
+
+it('sends the hidden tool names as well, for a runner that kept its older list', function () {
+    $thread = commandsThread();
+    app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+    app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Be brief.');
+
+    $start = app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['start'];
+
+    expect($start['hiddenYakTools'])->toContain('finish_run', 'request_details')->not->toContain('find_threads')
+        ->and(array_values(array_intersect($start['hiddenYakTools'], array_column($start['yakTools'], 'name'))))->toBe([]);
 });

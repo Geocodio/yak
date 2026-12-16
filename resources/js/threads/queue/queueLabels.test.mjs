@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pauseLine, requestsWaiting, waitedLabel, waitedSentence } from './queueLabels.ts';
+import { pauseLine, previewLine, requestsWaiting, waitedLabel, waitedSentence } from './queueLabels.ts';
 
 test('waited durations in whole minutes, then hours and minutes', () => {
     assert.equal(waitedLabel(59), 'under a minute');
@@ -25,4 +25,11 @@ test('the pause line comes from the server label, neutral without shared work', 
 test('requests waiting, singular and plural', () => {
     assert.equal(requestsWaiting(1), '1 request waiting');
     assert.equal(requestsWaiting(3), '3 requests waiting');
+});
+
+test('a waiting message previews as one line of plain text', () => {
+    assert.equal(previewLine('**Redirects**: the new check finds `8` broken redirects\nmore'), 'Redirects: the new check finds 8 broken redirects');
+    assert.equal(previewLine('- Use _the_ [docs](https://example.com) for snake_case names'), 'Use the docs for snake_case names');
+    assert.equal(previewLine('## Heading'), 'Heading');
+    assert.equal(previewLine('2 * 3 = 6'), '2 * 3 = 6');
 });

@@ -37,8 +37,9 @@ class FollowUpTaskFactory
      * @param  array<string, mixed>|null  $channelCard  Where a Slack or Linear message came from, which the thread shows as a card
      * @param  array<string, mixed>|null  $reviewFeedback  A GitHub review as structured data, which the thread shows in place of the instructions
      * @param  bool  $answerOnly  The run only answers and never pushes. It starts in a thread of its own with no session to resume, so it runs beside a code run
+     * @param  array<string, mixed>  $attributes  Task columns that replace the head's, for an answer on a pull request the head does not own. The head's own pull request is then not checked: the caller has checked the one it names
      */
-    public function create(YakTask $parent, string $instructions, string $source, ?string $authorName = null, array $reRequestReviewFrom = [], ?int $summonReviewCommentId = null, ?string $summonQuote = null, ?string $slackFollowUpUserId = null, ?Collection $attachments = null, ?User $replier = null, ?array $reviewFeedback = null, ?array $channelCard = null, bool $answerOnly = false): ?YakTask
+    public function create(YakTask $parent, string $instructions, string $source, ?string $authorName = null, array $reRequestReviewFrom = [], ?int $summonReviewCommentId = null, ?string $summonQuote = null, ?string $slackFollowUpUserId = null, ?Collection $attachments = null, ?User $replier = null, ?array $reviewFeedback = null, ?array $channelCard = null, bool $answerOnly = false, array $attributes = []): ?YakTask
     {
         // One conversation() walk gives us both ends of the chain: the root
         // (stable base for external_id) and the head (newest code-changing
@@ -48,7 +49,7 @@ class FollowUpTaskFactory
         $head = YakTask::headOf($chain) ?? $parent;
         $root = $chain->first() ?? $parent;
 
-        if (! $head->acceptsFollowUp()) {
+        if ($attributes === [] && ! $head->acceptsFollowUp()) {
             return null;
         }
 
@@ -70,7 +71,7 @@ class FollowUpTaskFactory
 
         $isResearch = $head->mode === TaskMode::Research;
 
-        $child = DB::transaction(function () use ($head, $root, $isResearch, $answerOnly, $instructions, $source, $authorName, $reRequestReviewFrom, $summonReviewCommentId, $summonQuote, $slackFollowUpUserId, $attachments, $replier, $reviewFeedback, $channelCard): YakTask {
+        $child = DB::transaction(function () use ($head, $root, $isResearch, $answerOnly, $instructions, $source, $authorName, $reRequestReviewFrom, $summonReviewCommentId, $summonQuote, $slackFollowUpUserId, $attachments, $replier, $reviewFeedback, $channelCard, $attributes): YakTask {
             $child = YakTask::create([
                 'parent_task_id' => $head->id,
                 'source' => $source,
@@ -81,7 +82,6 @@ class FollowUpTaskFactory
                 'thread_id' => $head->thread_id,
                 'pr_url' => $isResearch ? null : $head->pr_url,
                 'pr_number' => $isResearch ? null : $head->pr_number,
-                'linear_agent_session_id' => $head->linear_agent_session_id,
                 'slack_channel' => $head->slack_channel,
                 'slack_thread_ts' => $head->slack_thread_ts,
                 'slack_user_id' => $head->slack_user_id,
@@ -102,6 +102,7 @@ class FollowUpTaskFactory
                 'channel_card' => $channelCard,
                 'answer_only' => $answerOnly,
                 'status' => TaskStatus::Pending,
+                ...$attributes,
             ]);
 
             // The head's thread has one sandbox and one runner, so a second

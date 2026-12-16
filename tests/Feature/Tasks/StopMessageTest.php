@@ -7,6 +7,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Tasks\StopMessage;
+use Carbon\CarbonImmutable;
 
 function stopFor(StopKind $kind): TaskStop
 {
@@ -72,9 +73,17 @@ test('a review says review and a setup run says run', function () {
         ->toBe("Summary.\n\nPress Retry on the run, or write a note there, and Yak will try again: " . route('repos.runs.show', [$repository, $setup]));
 });
 
-test('a task with no page gets the step without a link', function () {
+test('a task with no page gets the step with its reference instead of a link', function () {
     $task = YakTask::factory()->create(['source' => 'dashboard', 'thread_id' => null]);
 
     expect(StopMessage::forDirectMessage($task, stopFor(StopKind::YakStopped)))
-        ->toBe("Summary.\n\nPress Retry on the thread, or write a note there, and Yak will try again.");
+        ->toBe("Summary.\n\nPress Retry on the thread, or write a note there, and Yak will try again. Yak reference: `{$task->public_id}`");
+});
+
+test('a review stopped by the Claude usage limit says so on a public pull request, with its reference and no link', function () {
+    $review = YakTask::factory()->create(['source' => 'github', 'mode' => TaskMode::Review, 'repo' => 'acme/public-widgets', 'pr_number' => 7]);
+    $stop = TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', CarbonImmutable::parse('2026-12-16 12:30:00', 'UTC'));
+
+    expect(StopMessage::forSourceChannel($review, $stop))
+        ->toBe("Yak's Claude account hit its usage limit, so Yak stopped before finishing. The limit resets at 12:30 UTC.\n\nYak won't start again by itself. Once the limit resets, comment `/yak review` on the pull request to run the review again. Yak reference: `{$review->public_id}`");
 });

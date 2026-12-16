@@ -4,3 +4,5 @@ description: 'A coding agent for your team. Yak takes work from Slack, Linear, S
 ci: github_actions
 review:
   enabled: true
+  deep:
+    enabled: true

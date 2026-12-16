@@ -45,7 +45,7 @@ const PAGES = [
   { file: "notifications.md", title: "Notifications", description: "Push notifications, Slack direct messages and email.", group: "work", order: 9 },
   { file: "mac-app.md", title: "Yak for Mac", description: "Install the Mac app, use Yak Quick and its hotkey, and get notifications and updates.", group: "work", order: 9.5 },
   { file: "pr-review.md", title: "PR Review", description: "Let Yak review pull requests with line-level comments and a feedback dashboard.", group: "work", order: 10 },
-  { file: "video-walkthroughs.md", title: "Video walkthroughs", description: "Recorded walkthroughs of UI changes and the installation-wide video theme.", group: "work", order: 11 },
+  { file: "video-walkthroughs.md", title: "Video walkthroughs", description: "Recorded walkthroughs of UI, API, CLI and logic changes and the installation-wide video theme.", group: "work", order: 11 },
   { file: "dashboard.md", title: "Dashboard pages", description: "What each dashboard page shows.", group: "work", order: 12 },
   { file: "automations.md", title: "Automations", description: "Work that starts by itself at a time, on a call from another tool, or when a number looks wrong.", group: "work", order: 13 },
   { file: "channels.md", title: "Channels", description: "Configure Slack, Linear, Sentry, email, GitHub and Drone.", group: "configure", order: 1 },

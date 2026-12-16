@@ -5,10 +5,11 @@ import { TIMING } from '../../lib/v3/blocks';
 import { captionPlacement } from '../../lib/v3/captions';
 import type { ShotBlock } from '../../lib/v3/blocks';
 import type { Manifest, Theme } from '../../lib/v3/types';
-import { BROWSER_BAR_HEIGHT } from '../../lib/v3/types';
+import { BROWSER_BAR_HEIGHT, framing, isDarkWindow } from '../../lib/v3/types';
 import { publicUrl } from '../../lib/v3/urls';
 import { BrowserBar } from './BrowserBar';
 import { Caption } from './Caption';
+import { WindowBar } from './WindowBar';
 import { Spotlight } from './Spotlight';
 import type { ResolvedFonts } from './useThemeFonts';
 
@@ -86,12 +87,22 @@ export const ShotScene: React.FC<ShotSceneProps> = ({ block, manifest, theme, fo
 
   return (
     <AbsoluteFill style={{ background: theme.colors.ink }}>
-      <BrowserBar
-        url={publicUrl(block.manifestShot.url, publicOrigin)}
-        width={manifest.width}
-        theme={theme}
-        fonts={fonts}
-      />
+      {framing(block.manifestShot.kind) === 'browser' ? (
+        <BrowserBar
+          url={publicUrl(block.manifestShot.url, publicOrigin)}
+          width={manifest.width}
+          theme={theme}
+          fonts={fonts}
+        />
+      ) : (
+        <WindowBar
+          title={block.manifestShot.kind === 'visual' ? null : (block.manifestShot.title ?? '')}
+          dark={isDarkWindow(block.manifestShot.kind)}
+          width={manifest.width}
+          fonts={fonts}
+          background={theme.colors.background}
+        />
+      )}
       <AbsoluteFill style={{ top: BROWSER_BAR_HEIGHT, height: manifest.height }}>
         {playing ? footage : <Freeze frame={clipFrames - 1}>{footage}</Freeze>}
       </AbsoluteFill>

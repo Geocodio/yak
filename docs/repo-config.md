@@ -277,6 +277,10 @@ api:
     - label: Admin key
       command: docker compose exec -T app php artisan app:test-key --admin
       in: bearer
+    - label: Seeded key
+      value: 3f9c2a7e81d4b605
+      in: header
+      name: X-Api-Key
 ```
 
 With `apps`, each app can have its own `api` block. A top-level `api` together with `apps` is an error: put it under one of the apps.
@@ -296,11 +300,12 @@ apps:
 | `base_path` | Put before the paths from the OpenAPI file. Starts with a slash. | The path of the first `servers` entry in the OpenAPI file, else empty |
 | `test_keys` | Up to 5 keys. The first is the default. | none |
 | `test_keys[].label` | What a person sees. At most 40 characters. Unique, and not `none`. Required. | none |
-| `test_keys[].command` | Runs in the sandbox and prints the key, nothing else. Required. | none |
+| `test_keys[].command` | Runs in the sandbox and prints the key, nothing else. Give `command` or `value`. | none |
+| `test_keys[].value` | The key itself, for a key the app already has, such as one its seeders make. 4 to 4096 printable ASCII characters, no spaces. Give `command` or `value`. | none |
 | `test_keys[].in` | Where the key goes in a request: `query`, `header` or `bearer`. Required. | none |
 | `test_keys[].name` | The query or header name: letters, digits, `_` and `-`, up to 64 characters. Required for `query` and `header`, not used for `bearer`. | none |
 
-A test key is made in the thread's sandbox, for data in that sandbox. Claude runs as the same user and can read it.
+A test key from `command` is made in the thread's sandbox, for data in that sandbox. A `value` is in the repository for anyone who can read it, so use it only for keys that work in a sandbox and nowhere else. Claude runs as the same user and can read it.
 
 Yak hides the key and its common encoded forms in answers and logs. This catches accidental repeats, not an app that transforms the key.
 

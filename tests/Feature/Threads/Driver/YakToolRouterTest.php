@@ -4,6 +4,7 @@ use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
 use App\Models\Thread;
 use App\Services\Stacks\StackToolRouter;
+use App\Services\Threads\McpToolRouter;
 use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
 use App\Services\Threads\YakToolRouter;
 
@@ -31,7 +32,10 @@ it('answers not available by default', function () {
         ->and($result)->toEqual(new YakToolResult(true, 'The other_tool tool is not available yet.'));
 });
 
-it('keeps the router of the public repo limits outermost, around the stack router', function () {
+it('keeps the router of the public repo limits outermost, around the tool classes and the stack router', function () {
+    $mcp = (new ReflectionProperty(PublicRepoToolRouter::class, 'inner'))->getValue(app(YakToolRouter::class));
+
     expect(app(YakToolRouter::class))->toBeInstanceOf(PublicRepoToolRouter::class)
-        ->and((new ReflectionProperty(PublicRepoToolRouter::class, 'inner'))->getValue(app(YakToolRouter::class)))->toBeInstanceOf(StackToolRouter::class);
+        ->and($mcp)->toBeInstanceOf(McpToolRouter::class)
+        ->and((new ReflectionProperty(McpToolRouter::class, 'inner'))->getValue($mcp))->toBeInstanceOf(StackToolRouter::class);
 });

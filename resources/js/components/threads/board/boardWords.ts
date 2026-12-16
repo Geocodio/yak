@@ -138,9 +138,9 @@ export function lastMessage(row: Pick<BoardRow, 'messages'>, kind: string): Boar
     return row.messages.filter((message) => message.kind === kind).at(-1) ?? null;
 }
 
-/** "4 of 6 steps"; null when the sub-thread keeps no list. */
+/** "Plan · 4 of 6 done"; null when the sub-thread keeps no list. */
 export function stepsWords(steps: Step[]): string | null {
-    return steps.length === 0 ? null : `${steps.filter((step) => step.state === 'done').length} of ${plural(steps.length, 'step')}`;
+    return steps.length === 0 ? null : `Plan · ${steps.filter((step) => step.state === 'done').length} of ${steps.length} done`;
 }
 
 /** The open and draft pull requests in merge order. */
@@ -213,23 +213,45 @@ export function openForNewChecks(rows: Pick<BoardRow, 'key' | 'publicTextChecks'
 /** The most characters one text for a public repo may have; the server refuses more. */
 export const PUBLIC_TEXT_LIMIT = 20000;
 
-/** The words around one check: what it is called, what the buttons say, and what leaving it out does. */
-export function checkWords(check: Pick<PublicTextCheck, 'kind' | 'repo'>): { title: string; intro: string; send: string; consequence: string } {
-    const intro = 'This sub-thread sees only the text below. Remove anything private, because it can end up in the pull request.';
+/** The words around one check: what it is called, what the buttons say, and what leaving it out does. A viewer who cannot send gets the name of the person who decides in the words of a brief. */
+export function checkWords(
+    check: Pick<PublicTextCheck, 'kind' | 'repo'>,
+    viewer: { canDrive: boolean; decider: string | null } = { canDrive: true, decider: null },
+): { title: string; intro: string; send: string; leaveOut: string; consequence: string } {
+    const leaveOut = "Don't send";
+    const origin = `from a private thread, and ${check.repo} is public.`;
+    const warning = 'What you send can show up in a public pull request, so take out anything private first.';
 
     if (check.kind === 'brief') {
-        return { title: `Check what goes to ${check.repo}`, intro, send: 'Send and start', consequence: 'Leaving it out stops this part of the plan.' };
-    }
-    if (check.kind === 'rerun') {
-        return { title: `Check the new try for ${check.repo}`, intro, send: 'Send and run again', consequence: 'Leaving it out drops this text. The sub-thread stays as it is.' };
+        if (!viewer.canDrive) {
+            return {
+                title: `This brief waits for ${viewer.decider ?? 'a person'}`,
+                intro: `Yak wrote this brief ${origin} ${viewer.decider ?? 'A person'} checks it for private details before Yak starts.`,
+                send: 'Send and start',
+                leaveOut,
+                consequence: 'Yak skips this sub-thread.',
+            };
+        }
+
+        return { title: 'Check this brief before Yak starts', intro: `Yak wrote this brief ${origin} ${warning}`, send: 'Send and start', leaveOut, consequence: 'Yak skips this sub-thread.' };
     }
 
-    return { title: `Check the message for ${check.repo}`, intro, send: 'Send', consequence: 'Leaving it out only drops this message.' };
+    const intro = `Yak wrote this ${origin} ${warning}`;
+
+    if (check.kind === 'rerun') {
+        return { title: `Check the new try for ${check.repo}`, intro, send: 'Send and run again', leaveOut, consequence: 'Leaving it out drops this text. The sub-thread stays as it is.' };
+    }
+
+    if (check.kind === 'answer') {
+        return { title: `Check the answer for ${check.repo}`, intro, send: 'Send answer', leaveOut, consequence: 'Leaving it out drops this answer. The questions stay open.' };
+    }
+
+    return { title: `Check the message for ${check.repo}`, intro, send: 'Send', leaveOut, consequence: 'Leaving it out only drops this message.' };
 }
 
 /** The name of one check among those of its row, so that two checks never share a label. */
 export function checkLabel(check: Pick<PublicTextCheck, 'kind' | 'repo'>, index: number, count: number): string {
-    const noun = { brief: 'Brief', message: 'Message', rerun: 'New try' }[check.kind];
+    const noun = { brief: 'Brief', message: 'Message', rerun: 'New try', answer: 'Answer' }[check.kind];
 
     return count > 1 ? `${noun} ${index + 1} of ${count} for ${check.repo}` : `${noun} for ${check.repo}`;
 }

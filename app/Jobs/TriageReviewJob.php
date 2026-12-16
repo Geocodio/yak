@@ -9,6 +9,7 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\FollowUpTaskFactory;
@@ -16,6 +17,7 @@ use App\Services\ReviewFeedbackFormatter;
 use App\Services\ReviewFeedbackTriageDecision;
 use App\Services\TaskLogger;
 use App\Services\Teleport\HeldEvents;
+use App\Services\YakCommenterAccess;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -205,18 +207,25 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
         }
 
         $parser = app(FollowUpCommentParser::class);
+        $isSummoned = $parser->parse($this->reviewBody) !== null
+            || collect($comments)->contains(fn (array $comment): bool => $parser->parse($comment['body']) !== null);
 
-        if ($parser->parse($this->reviewBody) !== null) {
-            return ReviewFeedbackTriageDecision::ACT;
-        }
-
-        foreach ($comments as $comment) {
-            if ($parser->parse($comment['body']) !== null) {
-                return ReviewFeedbackTriageDecision::ACT;
-            }
+        if ($isSummoned) {
+            return $this->mayChange($task, $instructions) ? ReviewFeedbackTriageDecision::ACT : ReviewFeedbackTriageDecision::ANSWER;
         }
 
         return app(ReviewFeedbackTriageDecision::class)->decide((string) $task->description, $instructions);
+    }
+
+    /**
+     * A `/yak` review changes code for the owner of the thread that owns the PR. For anyone else it does
+     * so only when the text clearly asks for a change, and is answered otherwise.
+     */
+    private function mayChange(YakTask $task, string $instructions): bool
+    {
+        $thread = $task->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($task->thread_id);
+
+        return app(YakCommenterAccess::class)->mayChange($this->reviewerLogin, null, $thread, $instructions);
     }
 
     /**

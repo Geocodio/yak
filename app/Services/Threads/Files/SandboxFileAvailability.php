@@ -6,16 +6,19 @@ use App\DataTransferObjects\Files\SandboxUnavailable;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
+use App\Jobs\WakeThreadSandboxJob;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadRecovery;
-use App\Services\Threads\ThreadSandbox;
 
-/** The one rule for whether a sandbox can serve files to a person now, and if not, why. */
+/**
+ * The one rule for whether a sandbox can serve files to a person now, and if not, why. A stopped or paused sandbox
+ * answers waking at once and its wake is queued; nothing wakes inside the request.
+ */
 class SandboxFileAvailability
 {
-    public function __construct(private readonly ThreadSandbox $sandbox, private readonly ThreadAccess $access) {}
+    public function __construct(private readonly ThreadAccess $access) {}
 
     public function check(Thread $thread, User $user): ?SandboxUnavailable
     {
@@ -58,16 +61,9 @@ class SandboxFileAvailability
                     return new SandboxUnavailable(SandboxUnavailable::ASLEEP);
                 }
 
-                $wake = $this->sandbox->ensureAwake($thread);
+                WakeThreadSandboxJob::request($thread);
 
-                // The session is marked as the wake succeeds, so a preview cold start that settles before the file read cannot pause the sandbox under it.
-                if ($wake->ready) {
-                    $this->sandbox->markSessionOpen($thread);
-                }
-
-                return $wake->ready
-                    ? null
-                    : new SandboxUnavailable(SandboxUnavailable::WAKING, waitingForSlot: $wake->waitingForSlot, restoring: $wake->restoring);
+                return new SandboxUnavailable(SandboxUnavailable::WAKING, waitingForSlot: $thread->blocked_reason === ThreadBlockReason::WaitingForSandbox);
         }
     }
 }

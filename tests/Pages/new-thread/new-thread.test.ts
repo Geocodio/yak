@@ -49,6 +49,20 @@ test.describe('ready to start', () => {
         });
     }
 
+    test('keeps the typed prompt in the browser and clears it once the thread starts', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+        await description(page).fill('Fix the flaky checkout test');
+        await expect.poll(() => page.evaluate(() => localStorage.getItem('yak.newThreadPrompt'))).toBe('Fix the flaky checkout test');
+
+        await page.reload();
+        await expect(description(page)).toHaveValue('Fix the flaky checkout test');
+
+        yak.answer('POST', '/threads', () => {});
+        await description(page).press('Meta+Enter');
+        await yak.waitForSent('POST', '/threads');
+        await expect.poll(() => page.evaluate(() => localStorage.getItem('yak.newThreadPrompt'))).toBeNull();
+    });
+
     test('opens a repository picker when @ is typed and applies the pick', async ({ yak, page }) => {
         await yak.open('new-thread/ready');
         await expect(page.getByTestId('start-thread-repo')).toContainText('app');
@@ -72,6 +86,7 @@ test.describe('ready to start', () => {
     });
 
     test('makes the first @ pick the primary repository and adds later picks next to it', async ({ yak, page }) => {
+        yak.answer('GET', '/threads/new/repository-access', { json: { allowed: true, reason: null, state: 'ready' } });
         await yak.open('new-thread/ready');
 
         await description(page).fill('Move @sit');
@@ -87,6 +102,7 @@ test.describe('ready to start', () => {
     });
 
     test('removes an extra repository from the extras when it becomes the primary one', async ({ yak, page }) => {
+        yak.answer('GET', '/threads/new/repository-access', { json: { allowed: true, reason: null, state: 'ready' } });
         await yak.open('new-thread/ready');
         yak.answer('POST', '/threads', () => {});
         await description(page).fill('Move @sit');
@@ -194,11 +210,23 @@ test('shows the add-a-repository state instead of the form when no repository ex
     await yak.open('new-thread/ready', (props) => {
         props.repos = [];
         props.defaultRepo = null;
+        props.auth.user!.isAdmin = true;
     });
 
     await expect(page.getByTestId('new-thread-no-repository')).toContainText('Add a repository first');
     await expect(description(page)).toHaveCount(0);
     await expect(page.getByTestId('new-thread-add-repository')).toHaveAttribute('href', '/repos/create');
+});
+
+test('tells a member to ask an admin when no repository exists', async ({ yak, page }) => {
+    await yak.open('new-thread/ready', (props) => {
+        props.repos = [];
+        props.defaultRepo = null;
+        props.auth.user!.isAdmin = false;
+    });
+
+    await expect(page.getByTestId('new-thread-no-repository')).toContainText('Ask an admin to add one.');
+    await expect(page.getByTestId('new-thread-add-repository')).toHaveCount(0);
 });
 
 test.describe('while the repository is being set up', () => {

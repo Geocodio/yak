@@ -2,6 +2,7 @@ import { Deferred, Head, router } from '@inertiajs/react';
 import { Badge, Button, EmptyState, Skeleton } from '@geocodio/console-ui';
 import { AlertTriangle, KeyRound, Lock, Plus, RefreshCw, Terminal } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useUserActionRuns } from '@/components/async/useUserActionRuns';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import type { PaletteAction } from '@/commandPalette/types';
 import { AccountDialog, type AccountDialogMode } from '@/components/accounts/AccountDialog';
@@ -81,6 +82,7 @@ export default function ClaudeAccounts({ accounts, yakAccounts, canManageYakAcco
     const [removing, setRemoving] = useState<ClaudeAccount | null>(null);
     const [isTeleportOpen, setIsTeleportOpen] = useState(false);
     const [didLoadFail, setDidLoadFail] = useState(false);
+    const { runs } = useUserActionRuns(['accounts', 'yakAccounts', 'setup'], [...(accounts ?? []), ...(yakAccounts ?? [])].some((account) => account.status === 'checking'));
 
     useEffect(() => {
         const fail = () => setDidLoadFail(true);
@@ -96,6 +98,7 @@ export default function ClaudeAccounts({ accounts, yakAccounts, canManageYakAcco
 
     const rowProps = {
         models,
+        runs,
         onRotate: (account: ClaudeAccount) => setDialog({ mode: 'rotate', account }),
         onEdit: setEditing,
         onRemove: setRemoving,

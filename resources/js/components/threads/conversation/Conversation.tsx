@@ -1,4 +1,4 @@
-import { router, usePoll } from '@inertiajs/react';
+import { router, usePage, usePoll } from '@inertiajs/react';
 import { ArrowDown } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MediaLightbox } from '@/components/tasks/MediaLightbox';
@@ -24,10 +24,16 @@ import { StepsLine } from './StepsLine';
 import { useFoldedEntries } from './useFoldedEntries';
 import { nextStreamingLatch } from './nextStreamingLatch';
 import { shouldShowWaitingRow, WAITING_ROW_DELAY_MS } from './shouldShowWaitingRow';
+import { threadSetup, WAKING_ROW_DELAY_MS, waitingView } from './threadStart';
+import { ThreadSetupBand } from './ThreadSetupBand';
 import { ConnectionStrip } from './ConnectionStrip';
 import { LocalTurnsFold } from './LocalTurnsFold';
+import { SendProgress } from './SendProgress';
 import { UnsentMessage } from './UnsentMessage';
 import { useStickToBottom } from './useStickToBottom';
+import { ask as askRepositoryAccess, check as checkRepositoryAccess } from '@/routes/threads/repository-access';
+import { useMissingRequests } from '@/threads/api-requests/useMissingRequests';
+import { ApiRequestsCard } from './ApiRequestsCard';
 import { RepositoryCard } from './RepositoryCard';
 import { ClaudeMessage } from './ClaudeMessage';
 import { ReviewCommentsContext } from './RunSummaryCard';
@@ -46,6 +52,7 @@ import { MilestoneRow } from './MilestoneRow';
 import { RunFooter } from './RunFooter';
 import { RunLogButton } from './RunLogButton';
 import { runOfReply } from './runOfReply';
+import { latestEntryKey } from './latestEntryKey';
 import { placeRunFooters } from './placeRunFooters';
 import { EnvironmentNoteCard } from './EnvironmentNoteCard';
 import { SideSwitchDivider } from './SideSwitchDivider';
@@ -83,7 +90,7 @@ type DecisionRows = {
 const isLiveLine = (entry: ConversationEntry): boolean => entry.type === 'event' && entry.item.isLive === true;
 const isStackRow = (entry: ConversationEntry | undefined): boolean => entry?.type === 'event' && (entry.item.kind === 'stackMessage' || entry.item.kind === 'childResult');
 
-function EventRow({ canAddDetails = true, isAnnounced = false, item, canDrive, isLast, threadId, modelLabels, onOpenChanges, requester = null, decisions = null, isStacked = false, showsModel = false, onToggle }: { canAddDetails?: boolean; isAnnounced?: boolean; isStacked?: boolean; showsModel?: boolean; onToggle?: () => void; decisions?: DecisionRows | null; requester?: PersonRef | null; onOpenChanges?: (path?: string) => void; modelLabels: Record<string, string>; item: ConversationItem; canDrive: boolean; isLast: boolean; threadId: string }) {
+function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = false, item, canDrive, isLast, threadId, modelLabels, onOpenChanges, requester = null, decisions = null, isStacked = false, showsModel = false, onToggle }: { missingRequests?: Set<string> | null; canAddDetails?: boolean; isAnnounced?: boolean; isStacked?: boolean; showsModel?: boolean; onToggle?: () => void; decisions?: DecisionRows | null; requester?: PersonRef | null; onOpenChanges?: (path?: string) => void; modelLabels: Record<string, string>; item: ConversationItem; canDrive: boolean; isLast: boolean; threadId: string }) {
     if (item.kind === 'child') {
         return <ChildCard item={item} canDrive={canDrive} />;
     }
@@ -122,6 +129,10 @@ function EventRow({ canAddDetails = true, isAnnounced = false, item, canDrive, i
         return <StackMessageRow item={item} isStacked={isStacked} />;
     }
 
+    if (item.kind === 'apiRequests') {
+        return item.apiRequests ? <ApiRequestsCard card={item.apiRequests} threadId={threadId} missing={missingRequests} /> : null;
+    }
+
     if (item.kind === 'repository') {
         const repositoryId = item.repository?.id ?? null;
         const send = (method: 'patch' | 'post', suffix: string, data: Record<string, string>) =>
@@ -132,6 +143,9 @@ function EventRow({ canAddDetails = true, isAnnounced = false, item, canDrive, i
         return (
             <RepositoryCard
                 item={item}
+                threadId={threadId}
+                onAsk={canDrive ? (repo) => router.post(askRepositoryAccess.url(threadId), { repo }, { preserveScroll: true, preserveState: true }) : undefined}
+                onCheckAgain={canDrive ? (repo) => router.post(checkRepositoryAccess.url(threadId), { repo }, { preserveScroll: true, preserveState: true }) : undefined}
                 onRetrySetup={canAct ? () => send('post', '/retry', {}) : undefined}
                 onMakeContextOnly={canAct ? () => send('patch', '', { role: 'context' }) : undefined}
             />
@@ -149,34 +163,24 @@ function EventRow({ canAddDetails = true, isAnnounced = false, item, canDrive, i
     return item.kind === 'edits' ? <EditsBlock item={item} onOpenChanges={onOpenChanges} /> : <ClaudeMessage item={item} showsModel={showsModel} modelLabels={modelLabels} requester={requester} onToggle={onToggle} />;
 }
 
-/**
- * The row that says Yak has the message before anything else shows: queued while the newest message or the whole request waits,
- * thinking while the turn runs with no live step on screen. Sending rows and notice cards speak for themselves, and so
- * does the live line of the turn's steps.
- */
-function waitingRow(entries: ConversationEntry[], working: boolean, isQueued: boolean, otherwiseShown: boolean): { queued: boolean; since: string | null } | null {
-    const last = entries.at(-1);
+/** Items Claude writes: the first of them ends a thread's setup. */
+const claudeKinds = new Set<ConversationItem['kind']>(['text', 'thinking', 'tools', 'edits', 'agent', 'steps']);
 
-    if (otherwiseShown || last === undefined) {
-        return null;
-    }
-    if (last.type === 'person' && last.pending) {
-        return { queued: true, since: last.message.sentAt };
-    }
-    if (isQueued && !working) {
-        return { queued: true, since: null };
-    }
-    if (!working || entries.some(isLiveLine) || (last.type === 'event' && last.item.streaming === true) || (last.type === 'event' && last.item.kind === 'tools' && last.item.running === true)) {
-        return null;
-    }
+type WaitingRowView = { kind: 'queued' | 'waking' | 'thinking'; since: string | null };
 
-    return { queued: false, since: last.type === 'person' ? last.message.sentAt : null };
-}
+const waitingRowText: Record<WaitingRowView['kind'], { label: string; testId: string }> = {
+    queued: { label: 'Queued. Yak picks this up next.', testId: 'thread-queued' },
+    waking: { label: 'Waking the sandbox', testId: 'thread-waking' },
+    thinking: { label: 'Thinking…', testId: 'thread-thinking' },
+};
 
 /**
  * Keeps the waiting row mounted while it collapses (280 ms, none under reduced motion), then unmounts it.
  */
-function CollapsingWaitingRow({ waiting }: { waiting: { queued: boolean; since: string | null } | null }) {
+function CollapsingWaitingRow({ waiting: waitingRow }: { waiting: WaitingRowView | null }) {
+    // A message Yak could not prepare shows "Not sent to Yak" with Retry; a waiting row beside it would contradict that.
+    const isSendFailed = usePage<{ sendRun?: { status: string } | null }>().props.sendRun?.status === 'failed';
+    const waiting = isSendFailed ? null : waitingRow;
     const [shown, setShown] = useState(waiting);
     const lastWaiting = useRef(waiting);
 
@@ -210,17 +214,18 @@ function CollapsingWaitingRow({ waiting }: { waiting: { queued: boolean; since: 
     return (
         <div className="waiting-collapse" data-collapsed={waiting === null ? 'true' : undefined}>
             <div className="ml-9 min-h-0 overflow-hidden">
-                <PendingStep since={row.since} label={row.queued ? 'Queued. Yak picks this up next.' : 'Thinking…'} quiet={row.queued} testId={row.queued ? 'thread-queued' : 'thread-thinking'} />
+                <PendingStep since={row.since} label={waitingRowText[row.kind].label} quiet={row.kind === 'queued'} testId={waitingRowText[row.kind].testId} />
             </div>
         </div>
     );
 }
 
-export function Conversation({ canAddDetails = true, working = false, isQueued = false, modelLabels = {}, threadId, repo, branch, messages, walkthrough = null, earlierWalkthroughs = [], researchReport = null, sharedFiles = [], isTeamThread = false, canShareFiles = false, localTurns = [], notice, readonly, pullRequestCount = 0, lastActivityAt = null, title = null, environmentNote = null, environmentSwitches = [], lastReadSequence = null, runs = [], milestones = [], walkthroughStartAt = null, walkthroughStartNumber = null, onOpenRunLog, onLinkChange, onAgentsChange, onLiveStepsChange, onEditUnsent, onOpenChanges, footer = null, isWaitingForRepository = false, unread = null, onUnreadLineChange, serverMessages = messages, onNotesChange, onShowNotePin, onOpenSharedFile, notes = [], isLayerOn = false, onDecisionsChange, canAnswerDecisions = false, board = null, work = null }: { canAddDetails?: boolean; board?: { card: ReactNode; anchorSequence: number | null; threadIds: string[] } | null; work?: ReactNode; /** The newest event this person had read before this visit; null on a first visit, which shows everything. */ lastReadSequence?: number | null; onDecisionsChange?: (decisions: ThreadDecision[]) => void; canAnswerDecisions?: boolean; onOpenSharedFile?: (fileId: string) => void; onNotesChange?: (version: number) => void; onShowNotePin?: (number: number) => void; notes?: ThreadNote[]; isLayerOn?: boolean; unread?: { afterSequence: number; since: string } | null; onUnreadLineChange?: (isShown: boolean) => void; serverMessages?: { sendKey: string | null }[]; isWaitingForRepository?: boolean; footer?: ReactNode; runs?: ThreadRunSummary[]; milestones?: ThreadMilestone[]; walkthroughStartAt?: number | null; walkthroughStartNumber?: number | null; onOpenRunLog?: (runId: string) => void; working?: boolean; /** The request waits for a worker, such as right after a retry. */ isQueued?: boolean; onOpenChanges?: (path?: string) => void; modelLabels?: Record<string, string>; onLinkChange?: (kind: LinkState['kind']) => void; onAgentsChange?: (agents: Record<string, ThreadAgent>, children: ThreadEventState['children']) => void; onLiveStepsChange?: (steps: number) => void; onEditUnsent?: (text: string) => void; title?: string | null; environmentNote?: { text: string; from: string; to: string; at: string } | null; environmentSwitches?: { from: string; to: string; at: string }[]; threadId: string; repo: string; branch: string | null; messages: ThreadMessage[]; walkthrough?: ThreadWalkthrough | null; earlierWalkthroughs?: EarlierWalkthrough[]; researchReport?: ThreadResearchReport | null; sharedFiles?: SharedFile[]; isTeamThread?: boolean; canShareFiles?: boolean; localTurns?: LocalTurnsData[]; notice: ThreadNoticeData | null; readonly: boolean; pullRequestCount?: number; lastActivityAt?: string | null }) {
+export function Conversation({ canAddDetails = true, working = false, isQueued = false, modelLabels = {}, threadId, repo, branch, messages, walkthrough = null, earlierWalkthroughs = [], researchReport = null, sharedFiles = [], isTeamThread = false, canShareFiles = false, localTurns = [], notice, readonly, pullRequestCount = 0, lastActivityAt = null, title = null, environmentNote = null, environmentSwitches = [], lastReadSequence = null, runs = [], milestones = [], walkthroughStartAt = null, walkthroughStartNumber = null, onOpenRunLog, onLinkChange, onAgentsChange, onLiveStepsChange, onEditUnsent, onOpenChanges, footer = null, isWaitingForRepository = false, unread = null, onUnreadLineChange, serverMessages = messages, onNotesChange, onApiRequestsChange, onShowNotePin, onOpenSharedFile, notes = [], isLayerOn = false, onDecisionsChange, canAnswerDecisions = false, board = null, work = null, sandboxState = null }: { /** The sandbox's state as the page loaded it; the live one wins. */ sandboxState?: string | null; canAddDetails?: boolean; board?: { card: ReactNode; anchorSequence: number | null; threadIds: string[] } | null; work?: ReactNode; /** The newest event this person had read before this visit; null on a first visit, which shows everything. */ lastReadSequence?: number | null; onDecisionsChange?: (decisions: ThreadDecision[]) => void; canAnswerDecisions?: boolean; onOpenSharedFile?: (fileId: string) => void; onNotesChange?: (version: number) => void; onApiRequestsChange?: (version: number) => void; onShowNotePin?: (number: number) => void; notes?: ThreadNote[]; isLayerOn?: boolean; unread?: { afterSequence: number; since: string } | null; onUnreadLineChange?: (isShown: boolean) => void; serverMessages?: { sendKey: string | null }[]; isWaitingForRepository?: boolean; footer?: ReactNode; runs?: ThreadRunSummary[]; milestones?: ThreadMilestone[]; walkthroughStartAt?: number | null; walkthroughStartNumber?: number | null; onOpenRunLog?: (runId: string) => void; working?: boolean; /** The request waits for a worker, such as right after a retry. */ isQueued?: boolean; onOpenChanges?: (path?: string) => void; modelLabels?: Record<string, string>; onLinkChange?: (kind: LinkState['kind']) => void; onAgentsChange?: (agents: Record<string, ThreadAgent>, children: ThreadEventState['children']) => void; onLiveStepsChange?: (steps: number) => void; onEditUnsent?: (text: string) => void; title?: string | null; environmentNote?: { text: string; from: string; to: string; at: string } | null; environmentSwitches?: { from: string; to: string; at: string }[]; threadId: string; repo: string; branch: string | null; messages: ThreadMessage[]; walkthrough?: ThreadWalkthrough | null; earlierWalkthroughs?: EarlierWalkthrough[]; researchReport?: ThreadResearchReport | null; sharedFiles?: SharedFile[]; isTeamThread?: boolean; canShareFiles?: boolean; localTurns?: LocalTurnsData[]; notice: ThreadNoticeData | null; readonly: boolean; pullRequestCount?: number; lastActivityAt?: string | null }) {
     // The feed knows where the turn started; the run before the active one is the fallback.
-    const { entries: allEntries, liveSteps, lastSequence, connection, link, agents: liveAgents, children: liveChildren, notesVersion, decisions } = useConversation(threadId, messages, runs.at(-2)?.afterSequence ?? 0);
+    const { entries: allEntries, liveSteps, lastSequence, connection, link, agents: liveAgents, children: liveChildren, notesVersion, apiRequestsVersion, decisions, setup: setupEvents, sandboxState: liveSandboxState } = useConversation(threadId, messages, runs.at(-2)?.afterSequence ?? 0);
     const agents = useAgents();
     // A limit card is announced to a screen reader only when it arrives after the history has loaded.
+    const missingRequests = useMissingRequests(threadId, [...new Set(allEntries.flatMap((entry) => (entry.type === 'event' ? (entry.item.apiRequests?.lines.map((line) => line.requestId) ?? []) : [])))], apiRequestsVersion);
     const limitKeys = allEntries.flatMap((entry) => (entry.type === 'event' && entry.item.kind === 'publicLimit' ? [entry.item.key] : []));
     const [baselineLimitKeys, setBaselineLimitKeys] = useState<Set<string> | null>(null);
     useEffect(() => {
@@ -232,14 +237,13 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     // A sub-thread with a row on the board has no card of its own.
     const isOnBoard = (item: ConversationItem) => item.child !== undefined && board !== null && board.threadIds.includes(item.child.childThreadId);
     const isSettled = connection === 'live' || connection === 'offline';
-    const { entries: foldedEntries, toggle } = useFoldedEntries({ threadId, entries: allEntries, runs, isWorking: working, lastReadSequence, leftAt: unread?.afterSequence ?? null, isSettled, helpers: agents?.rows ?? [] });
+    const { entries: foldedEntries, toggle } = useFoldedEntries({ threadId, entries: allEntries, runs, isWorking: working, lastReadSequence, leftAt: unread?.afterSequence ?? null, helpers: agents?.rows ?? [] });
     const entries = foldedEntries.filter((entry) => entry.type === 'person' || !isOnBoard(entry.item));
     const embed = useEmbed();
     const webUnsent = visibleOutbox(useUnsentMessages(threadId), serverMessages);
     const embedUnsent = useEmbedUnsent(threadId, serverMessages);
     const unsent = embed === null ? webUnsent : embedUnsent;
-    const latest = entries.at(-1);
-    const latestKey = `${latest === undefined ? '' : latest.type === 'event' ? latest.item.key : (latest.message.uuid ?? latest.message.id)}:${unsent.length}`;
+    const latestKey = `${latestEntryKey(entries)}:${unsent.length}`;
     // Once text has streamed in a running turn the follow keeps its ease through the gaps between blocks, so a block ending never snaps the view.
     const isStreamingNow = entries.some((entry) => entry.type === 'event' && entry.item.streaming === true);
     const [latch, setLatch] = useState({ threadId, isOn: false });
@@ -254,6 +258,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     useEffect(() => onAgentsChange?.(liveAgents, liveChildren), [liveAgents, liveChildren, onAgentsChange]);
     useEffect(() => onLiveStepsChange?.(liveSteps), [liveSteps, onLiveStepsChange]);
     useEffect(() => onNotesChange?.(notesVersion), [notesVersion, onNotesChange]);
+    useEffect(() => onApiRequestsChange?.(apiRequestsVersion), [apiRequestsVersion, onApiRequestsChange]);
     useEffect(() => onDecisionsChange?.(decisions), [decisions, onDecisionsChange]);
     // The person's own message always comes into view, also after they scrolled up.
     useEffect(() => {
@@ -362,7 +367,41 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
             <RunLogButton testId="run-log-button-running" onOpen={() => onOpenRunLog(runningRun.runId)} />
         </div>
     );
-    const wantedWaiting = waitingRow(entries, working, isQueued, unsent.length > 0 || notice !== null || isWaitingForRepository);
+    const firstAnswer = allEntries.find((entry) => entry.type === 'event' && claudeKinds.has(entry.item.kind));
+    const answeredAt = firstAnswer?.type === 'event' ? (firstAnswer.item.at ?? null) : null;
+    const last = entries.at(-1);
+    const pendingLast = last?.type === 'person' && last.pending ? last : null;
+    const [, setWaitingTick] = useState(0);
+    const now = Date.now();
+    const wantedView = waitingView({
+        hasEntries: last !== undefined,
+        pending: pendingLast === null ? null : { sentAt: pendingLast.message.sentAt },
+        hasAnswer: firstAnswer !== undefined,
+        isOpeningRequest: allEntries.filter((entry) => entry.type === 'person').length <= 1,
+        working,
+        isQueued,
+        otherwiseShown: unsent.length > 0 || notice !== null || isWaitingForRepository,
+        isLive: entries.some(isLiveLine) || (last?.type === 'event' && (last.item.streaming === true || (last.item.kind === 'tools' && last.item.running === true))),
+        runningSince: runs.find((run) => run.isActive)?.startedAt ?? null,
+        sandboxState: liveSandboxState ?? sandboxState,
+        lastPersonSentAt: last?.type === 'person' ? last.message.sentAt : null,
+        now,
+    });
+    // A reply names the sleeping sandbox only once it has waited for a moment.
+    const wakingAt = pendingLast === null || wantedView?.kind !== 'thinking' ? null : Date.parse(pendingLast.message.sentAt ?? '') + WAKING_ROW_DELAY_MS;
+    useEffect(() => {
+        if (wakingAt === null || Number.isNaN(wakingAt) || wakingAt <= Date.now()) {
+            return;
+        }
+        const timer = window.setTimeout(() => setWaitingTick((tick) => tick + 1), wakingAt - Date.now() + 5);
+
+        return () => window.clearTimeout(timer);
+    }, [wakingAt]);
+    // Until the feed has caught up, a thread that already answered would look like one that sets up.
+    const isSettingUp = wantedView?.kind === 'setup' && isSettled;
+    const wantedWaiting = wantedView === null || wantedView.kind === 'setup' ? null : wantedView;
+    const setup = isSettingUp || (firstAnswer !== undefined && setupEvents.length > 0) ? threadSetup({ events: setupEvents, requestSentAt: firstPerson?.type === 'person' ? firstPerson.message.sentAt : null, isRequestRead: firstPerson?.type === 'person' && !firstPerson.pending, isAnswered: firstAnswer !== undefined, answeredAt, fallbackBranch: branch }) : null;
+    const setupBand = setup === null ? null : <ThreadSetupBand key="thread-setup" setup={setup} />;
     // The row that follows a streamed block waits a moment: the next block usually arrives first. The person's own message is never delayed.
     const wasStreaming = useRef(false);
     const streamEndedAt = useRef<number | null>(null);
@@ -370,9 +409,8 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
         streamEndedAt.current = Date.now();
     }
     wasStreaming.current = isStreamingNow;
-    const isDelayable = wantedWaiting !== null && !wantedWaiting.queued && entries.at(-1)?.type === 'event';
+    const isDelayable = wantedWaiting !== null && wantedWaiting.kind === 'thinking' && entries.at(-1)?.type === 'event';
     const waiting = wantedWaiting !== null && shouldShowWaitingRow({ wantsRow: true, lastStreamEndedAt: isDelayable ? streamEndedAt.current : null, now: Date.now() }) ? wantedWaiting : null;
-    const [, setWaitingTick] = useState(0);
     const isHeldBack = wantedWaiting !== null && waiting === null;
     useEffect(() => {
         if (!isHeldBack || streamEndedAt.current === null) {
@@ -475,7 +513,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                                 {(continuedBefore.get(index) ?? []).map((group) => (
                                     <AgentContinuedRow key={`agent-continued-${group[0].id}`} agents={group} />
                                 ))}
-                                {entry.item.kind === 'steps' ? renderSteps(entry.item) : <EventRow canAddDetails={canAddDetails} isAnnounced={liveLimitKeys.has(entry.item.key)} decisions={decisionRows} requester={requesterAt.get(index) ?? null} modelLabels={modelLabels} key={entry.item.key} item={entry.item} canDrive={!readonly} isLast={index === entries.length - 1} threadId={threadId} onOpenChanges={onOpenChanges} isStacked={isStackRow(entry) && isStackRow(entries[index - 1]) && [boardAfter, reportAfter, footersAfter, filesAfter, updatesAfter, walkthroughsAfter].every((placed) => !placed.has(index - 1))} onToggle={() => toggle(entry.item.key)} showsModel={modelShownAt.has(index)} />}
+                                {entry.item.kind === 'steps' ? renderSteps(entry.item) : <EventRow missingRequests={missingRequests} canAddDetails={canAddDetails} isAnnounced={liveLimitKeys.has(entry.item.key)} decisions={decisionRows} requester={requesterAt.get(index) ?? null} modelLabels={modelLabels} key={entry.item.key} item={entry.item} canDrive={!readonly} isLast={index === entries.length - 1} threadId={threadId} onOpenChanges={onOpenChanges} isStacked={isStackRow(entry) && isStackRow(entries[index - 1]) && [boardAfter, reportAfter, footersAfter, filesAfter, updatesAfter, walkthroughsAfter].every((placed) => !placed.has(index - 1))} onToggle={() => toggle(entry.item.key)} showsModel={modelShownAt.has(index)} />}
                                 {(boardAfter.get(index) ?? []).map(({ card }) => (
                                     <Fragment key="board">{card}</Fragment>
                                 ))}
@@ -516,7 +554,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                             {before}
                             <PersonMessage
                                 message={entry.message}
-                                pending={entry.pending && !isWaitingForRepository}
+                                pending={entry.pending && !isWaitingForRepository && !isSettingUp && (wantedWaiting === null || wantedWaiting.kind === 'queued' || entry !== last)}
                                 isRequest={entry === firstPerson}
                                 showsModel={modelShownAt.has(index)}
                                 modelLabels={modelLabels}
@@ -528,9 +566,11 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                                     setLightboxIndex(index);
                                 }}
                             />
+                            {entry === firstPerson && setupBand}
                         </Fragment>
                     );
                 })}
+                {firstPerson === undefined && setupBand}
                 {unsent.map((message) => (
                     <UnsentMessage
                         key={message.key}
@@ -540,6 +580,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                         onDiscard={embed === null ? undefined : () => embed.post({ type: 'unsentAction', key: message.key, action: 'discard' })}
                     />
                 ))}
+                <SendProgress threadId={threadId} onEdit={onEditUnsent} />
                 {trailingBoard.length > 0 && board?.card}
                 {trailingReport.filter(({ report }) => report === researchReport).map(({ report }) => renderReport(report))}
                 {trailingWalkthroughs.map(renderWalkthrough)}

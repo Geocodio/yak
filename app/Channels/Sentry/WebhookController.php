@@ -2,19 +2,12 @@
 
 namespace App\Channels\Sentry;
 
-use App\Enums\BuiltInAutomation;
 use App\Http\Concerns\RecordsWebhookTelemetry;
 use App\Http\Concerns\VerifiesWebhookSignature;
 use App\Http\Controllers\Controller;
-use App\Jobs\RunYakJob;
 use App\Models\Repository;
-use App\Models\YakTask;
-use App\Services\AgentJobDispatcher;
-use App\Services\Automations\BuiltInAutomations;
 use App\Services\ObservationRecorder;
 use App\Services\RepoDetector;
-use App\Services\ResponsiblePersonResolver;
-use App\Services\TaskLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -61,84 +54,21 @@ class WebhookController extends Controller
             return $this->rejected($request, "missing_tag:{$requiredTag}", $tags);
         }
 
-        $rejection = Filter::rejectionReason(
-            culprit: (string) $request->input('data.event.culprit', ''),
-            title: (string) $request->input('data.event.title', ''),
-        );
-
-        if ($rejection !== null) {
-            return $this->rejected($request, $rejection, $tags);
-        }
-
         // Parse the payload into a task description
-        $driver = new InputDriver;
-        $description = $driver->parse($request);
+        $description = (new InputDriver)->parse($request);
 
-        $detector = new RepoDetector;
-        $detection = $detector->detect($description);
+        $detection = (new RepoDetector)->detect($description);
 
-        // Repo must be resolved (sentry_project mapped to an active repository)
-        if (! $detection->resolved) {
-            return $this->rejected($request, 'unknown_project', $tags);
-        }
+        // Repo must be resolved (a sentry_projects entry mapped to an active repository)
+        $result = app(SentryIssueIntake::class)->handle($description, $detection->resolved ? $detection->firstRepository() : null);
 
-        $resolvedSlug = $detection->firstRepository()->slug;
-
-        // Deduplication: same external_id + repo = conflict
-        $existingTask = YakTask::where('external_id', $description->externalId)
-            ->where('repo', $resolvedSlug)
-            ->first();
-
-        if ($existingTask !== null) {
-            ObservationRecorder::declined(
-                source: 'sentry',
-                kind: 'sentry.duplicate',
-                summary: "Sentry issue \"{$description->title}\" fired again, but task #{$existingTask->id} already covers it.",
-                repo: $resolvedSlug,
-                subject: $description->externalId,
-                referenceUrl: $description->metadata['sentry_issue_url'] ?: null,
-                task: $existingTask,
-                metadata: ['title' => $description->title],
-            );
-
-            return response()->json(['error' => 'duplicate'], 409);
-        }
-
-        $builtIns = app(BuiltInAutomations::class);
-
-        if (! $builtIns->allows(BuiltInAutomation::SentryIssues, $detection->firstRepository())) {
-            $builtIns->recordStopped(BuiltInAutomation::SentryIssues, $detection->firstRepository(), "Sentry issue \"{$description->title}\" fired", $description->externalId, $description->metadata['sentry_issue_url'] ?: null, ['title' => $description->title]);
-
-            return response()->json(['ok' => true, 'skipped' => 'turned off']);
-        }
-
-        $task = YakTask::create([
-            'source' => 'sentry',
-            'repo' => $resolvedSlug,
-            'external_id' => $description->externalId,
-            'external_url' => $description->metadata['sentry_issue_url'] ?: null,
-            'description' => $description->body,
-            'context' => json_encode($description->metadata),
-            'mode' => 'fix',
-            'responsible_name' => app(ResponsiblePersonResolver::class)->resolve(null, null, $resolvedSlug),
-            'responsible_user_id' => app(ResponsiblePersonResolver::class)->resolveUser(null, null, $resolvedSlug)?->id,
-        ]);
-
-        TaskLogger::info($task, 'Task created', ['source' => 'sentry', 'repo' => $resolvedSlug]);
-        app(AgentJobDispatcher::class)->dispatch($task, RunYakJob::class);
-
-        ObservationRecorder::acted(
-            source: 'sentry',
-            kind: 'sentry.task_created',
-            summary: "Sentry issue \"{$description->title}\" fired; opened task #{$task->id}.",
-            repo: $resolvedSlug,
-            subject: $description->externalId,
-            referenceUrl: $task->external_url,
-            task: $task,
-            metadata: ['title' => $description->title],
-        );
-
-        return response()->json(['ok' => true, 'task_id' => $task->id], 201);
+        return match ($result->outcome) {
+            'rejected' => $this->rejected($request, (string) $result->reason, $tags),
+            'duplicate' => response()->json(['error' => 'duplicate'], 409),
+            'turned_off' => response()->json(['ok' => true, 'skipped' => 'turned off']),
+            'over_daily_limit' => response()->json(['ok' => true, 'skipped' => 'daily limit']),
+            default => response()->json(['ok' => true, 'task_id' => $result->task?->id], 201),
+        };
     }
 
     /**
@@ -175,7 +105,7 @@ class WebhookController extends Controller
             source: 'sentry',
             kind: $kind,
             summary: "Sentry issue \"{$title}\" {$why}, so Yak took no action.",
-            repo: Repository::where('sentry_project', $project)->where('is_active', true)->value('slug'),
+            repo: Repository::forSentryProject($project)->where('is_active', true)->value('slug'),
             subject: $issueId !== '' ? $issueId : null,
             referenceUrl: preg_replace('#events/[^/]+/?$#', '', (string) $request->input('data.event.web_url', '')) ?: null,
             metadata: ['title' => $title],

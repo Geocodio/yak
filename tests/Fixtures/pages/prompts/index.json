@@ -2,6 +2,7 @@
     "component": "Prompts/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -29,8 +30,10 @@
             "hasAnyThreads": false,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -332,6 +335,13 @@
                         "customized": false
                     },
                     {
+                        "slug": "agents-yak-request-intent",
+                        "label": "Yak Request Intent",
+                        "type": "agent",
+                        "description": "Instructions for the YakRequestIntent agent, which decides whether a `/yak` message from someone who does not own the pull request clearly asks for a code change (`change`) or should only be answered (`answer`). Anything unclear is answered.",
+                        "customized": false
+                    },
+                    {
                         "slug": "agents-description-summary",
                         "label": "Description Summarizer",
                         "type": "agent",
@@ -431,9 +441,10 @@
         "versions": []
     },
     "url": "/prompts/tasks-risk-profile",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "4adde56f26004a95b2e6606c9921da87",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

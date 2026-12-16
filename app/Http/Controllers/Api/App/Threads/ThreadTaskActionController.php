@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers\Api\App\Threads;
 
-use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Api\App\Threads\Concerns\AnswersThreadActions;
 use App\Http\Controllers\Controller;
+use App\Jobs\Threads\RunThreadTaskActionJob;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadActionQueue;
 use App\Services\Threads\ThreadTaskActions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,11 +20,13 @@ class ThreadTaskActionController extends Controller
 {
     use AnswersThreadActions;
 
-    public function __construct(private readonly ThreadTaskActions $actions) {}
+    public function __construct(private readonly ThreadTaskActions $actions, private readonly ThreadActionQueue $queue) {}
 
     public function retry(Request $request, Thread $thread): JsonResponse
     {
-        return $this->answer($request, $thread, $this->actions->retry($thread, isTimeBounded: true)->status);
+        $this->actions->guardRetry($thread);
+
+        return $this->answerQueued($request, $thread, $this->queue->taskAction($thread, $this->user($request), 'task.retry', RunThreadTaskActionJob::RETRY));
     }
 
     public function setUpRepositoryAndContinue(Request $request, Thread $thread): JsonResponse
@@ -48,13 +51,9 @@ class ThreadTaskActionController extends Controller
 
     public function requestReview(Request $request, Thread $thread): JsonResponse
     {
-        $outcome = $this->actions->requestReview($thread);
+        $this->actions->guardRequestReview($thread);
 
-        if (! $outcome->isNewReview) {
-            throw ThreadActionRefused::because(ThreadActionRefused::REVIEW_NOT_REQUESTED, $outcome->sentence);
-        }
-
-        return $this->answer($request, $thread, 'queued');
+        return $this->answerQueued($request, $thread, $this->queue->taskAction($thread, $this->user($request), 'task.request-review', RunThreadTaskActionJob::REQUEST_REVIEW));
     }
 
     public function retryRender(Request $request, Thread $thread): JsonResponse

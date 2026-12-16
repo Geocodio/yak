@@ -284,7 +284,7 @@ it('sends only the parts that the joint test blames back to work', function (): 
 
 it('gives new work a pull request after a merged thread was opened again', function (): void {
     $this->world->claude('main', commits('src/report.php'));
-    $this->withBasicAuth('yak', 'secret')->postJson('/webhooks/email', forwardedMail($this->jane, 'Fwd: Monthly report', "In acme/api: please add a monthly report.\n\nWe need it."))->assertCreated();
+    $this->withBasicAuth('yak', 'secret')->postJson('/webhooks/email', forwardedMail($this->jane, 'Fwd: Monthly report', "In acme/api: please add a monthly report.\n\nWe need it."))->assertOk();
     $this->world->settle();
     $this->world->checks('acme/api', (string) mainThread()->branch, passed: true);
     $this->world->settle();
@@ -330,7 +330,7 @@ it('closes a family whose sub-thread gave its work to the main thread when the p
 
         return 'Started a helper.';
     });
-    $this->withBasicAuth('yak', 'secret')->postJson('/webhooks/email', forwardedMail($this->jane, 'Fwd: Monthly report', "In acme/api: please add a monthly report.\n\nWe need it."))->assertCreated();
+    $this->withBasicAuth('yak', 'secret')->postJson('/webhooks/email', forwardedMail($this->jane, 'Fwd: Monthly report', "In acme/api: please add a monthly report.\n\nWe need it."))->assertOk();
     $this->world->claude('helper', commits('src/query.php'));
     $this->world->claude('main', fn (): string => 'Took the work in.');
     $this->world->settle();

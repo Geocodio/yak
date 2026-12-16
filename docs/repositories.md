@@ -5,9 +5,10 @@ A repository is a codebase Yak can work in. This page covers how to add one, wha
 ## Adding A Repository
 
 1. Open **Repositories** and choose **Add repository** (`/repos/create`).
-2. Under **GitHub repository**, search your GitHub repositories and pick one. Yak fills in the display name, description, Git URL and default branch, and guesses the CI system and Sentry project.
-3. Adjust the display name, description, CI system and Sentry project, and decide whether Yak reviews pull requests. Everything else lives in the repository's settings sections (see [The repository page](#the-repository-page)).
-4. Choose **Add repository**. Yak dispatches a setup task (see [The Setup Task](#the-setup-task)).
+2. The page lists every repository the GitHub App can see that is not on Yak yet. **Active** (the default) leaves out archived repositories and those not pushed to in a year; **All** shows everything; **Selected** shows your picks. Search matches the name and the description.
+3. Tick the repositories to add. Each one gets a **Review PRs** switch (on by default). Open a row to change its display name, default branch, description, CI system and Sentry projects; Yak detects the CI system and guesses a Sentry project when you tick a row.
+4. In **For every repository you add**, choose whether Yak also reviews the pull requests that are open now, and who the responsible person is.
+5. Choose **Add N repositories**. Yak creates every valid one and shows a reason in the row of any it could not add; the others are not held back. A progress page then follows each setup (see [The Setup Task](#the-setup-task)). At most two setups run at once; the rest wait their turn.
 
 The repository must be reachable by the GitHub App installation. Yak clones over HTTPS with the App's token.
 
@@ -37,7 +38,8 @@ A public repo shows a list of what Yak can use there and what is off. The limits
 | Git URL | HTTPS clone URL. |
 | Default branch | The branch Yak bases work on and opens pull requests against. |
 | Public site URL | Shown in the browser bar of walkthrough videos. Locked by `walkthrough.public_site_url`. |
-| Sentry project | Maps incoming Sentry alerts for that project to this repository. A dropdown when the Sentry integration can list projects, otherwise **Sentry project slug**. |
+| Sentry projects | Maps Sentry issues from these projects to this repository. A repository can link several projects, and a project belongs to one repository. A picker when the Sentry integration can list projects, otherwise **Sentry project slugs** (one per line). Linking a project makes Yak create its Sentry alert and sweep its backlog, and each project shows the alert's status with a **Try again** button after a failure. |
+| Sentry policy | Overrides the defaults from the Automations page for this repository: minimum level, event count, window, daily limit and whether the backlog is included. A field left empty follows the default. See [Channels > Sentry](channels.md#sentry-optional). |
 | Description | One line on what the repository does. Yak uses it to route natural-language tasks. Locked by `description` in `.yak/config.yml`. |
 | Agent instructions | Notes added to Claude's instructions for this repository. Locked by `.yak/AGENTS.md`. |
 | Default repository | Tasks that name no repository can land here. Saves at once. |
@@ -139,7 +141,7 @@ A task that arrives through a channel names no repository field, so Yak works on
 
 1. **Explicit mention**: `@yak in my-cli: ...`, `--repo=my-cli` or `repo: my-cli`.
 2. **Several repositories named**: if the text names more than one active repository slug, Slack and email create one task per repository, and each task runs in its own thread.
-3. **Sentry project**: the `sentry_project` of a repository matches the alert's project.
+3. **Sentry project**: one of the linked Sentry projects of a repository matches the issue's project.
 4. **One active repository**: it is the answer.
 5. **The router**: when an Anthropic API key is configured on the host, a small Haiku model reads the task text and the repositories' descriptions. It picks a repository only at 70% confidence or higher.
 6. **Ask**: Slack, Linear and email tasks that are still unclear wait in `awaiting_clarification` and ask in the Slack thread, the Linear session or the Yak thread. This avoids running Claude in the wrong codebase.

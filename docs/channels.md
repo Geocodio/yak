@@ -125,6 +125,7 @@ Without them the Connect GitHub button cannot complete, so nobody links an accou
 The GitHub App subscribes to:
 
 - `check_suite.completed`: CI result processing
+- `check_suite.rerequested`: "Re-run all checks" on Yak's own checks runs the `yak / config` check again on the same commit. The single "Re-run" button on that check sends a `check_run` event, which Yak does not subscribe to
 - `workflow_job.completed` (**Workflow jobs**): spots GitHub Actions jobs that fail on several branches for a shared cause, so Yak can open one PR to fix it
 - `pull_request.closed`: merge/close tracking (also denormalizes onto `pr_reviews`)
 - `pull_request.opened` / `ready_for_review` / `reopened`: triggers a full PR review when `pr_review_enabled` is on
@@ -180,6 +181,8 @@ Once Yak has opened a PR, you can keep refining it without a local checkout. Com
 Yak reacts 👀 on the comment to acknowledge receipt, runs a follow-up turn in the same thread, applies the feedback and pushes follow-up commits to the **same branch**. It then posts a result comment when the push lands. CI re-runs and the existing auto-retry applies. The follow-up shows as a chained task under the original on the dashboard.
 
 - **Who may trigger Yak.** A person on GitHub starts or steers Yak (a prefixed comment, a review, `/yak review`, resolving a review thread) only when their GitHub account is linked to a Yak user (**Settings**) or they have write access to the repository. Everyone else is ignored without a reply, and bots never count. Linking is by GitHub account id, so a renamed or reused login does not match.
+- **Who may change the PR.** A `/yak` comment or review answers by default and changes code only for the PR's author and the owner of the thread that owns the PR (their GitHub login is matched case-insensitively). For anyone else who may trigger Yak, a small classifier reads the text: only a clear, explicit request such as "rename the field to `email`" makes changes. Questions, requests for an explanation and anything unclear, or a classifier failure, get an answer-only run that never pushes and is not queued behind a code run. On a pull request Yak opened, a review that requests changes always counts as a change request.
+- **Private threads.** When the thread that owns the PR is private and the commenter cannot see it, the comment never reaches that thread. Yak answers in a separate guest thread for the PR instead, which later comments from anyone reuse. On a guest thread only the PR's author may have the PR changed.
 - **Trigger prefixes** are configurable via `YAK_FOLLOWUP_GITHUB_PREFIXES` (default `/yak,@yak-bot[bot],yak:`, case-insensitive). A comment without a prefix is ignored.
 - **Bursts are debounced.** Multiple comments within `YAK_FOLLOWUP_GITHUB_BATCH_WINDOW_SECONDS` (default `60`) are collapsed into a single follow-up run, so a flurry of review notes produces one coherent revision rather than racing pushes.
 - **Inline review comments** carry their file, line, and surrounding diff hunk into the instruction, so "this variable name is confusing" lands with the context Yak needs.
@@ -440,28 +443,49 @@ Yak manages the Linear issue's workflow state throughout the task lifecycle:
 
 ## Sentry (optional)
 
-**Roles:** Input (task creation from alert webhooks).
+**Roles:** Input (task creation from Sentry issues).
+
+Yak sets up everything in Sentry itself. You create two tokens once; after that you link Sentry projects to repositories and Yak does the rest. There are no alert rules to create by hand.
 
 ### Setup
 
-1. Create an internal integration at **Settings → Developer Settings → Internal Integrations**
-2. Permissions required: **Organization: Read**, **Project: Read**, **Issue & Event: Read**. Organization+Project read are what lets the Add Repository form populate the Sentry project dropdown -- skip them and the form silently falls back to a plain slug text input.
-3. Set the webhook URL: `https://{your-domain}/webhooks/sentry` and turn on **Alert Rule Action**. Leave the webhook subscriptions (Issues, Errors, ...) unchecked; Yak only handles alert-rule deliveries
-4. Create an issue alert rule whose action notifies this integration. The rule is the opt-in: whichever issues it fires on are the ones Yak considers. Put frequency, priority, and event-count conditions on the rule itself
-5. Map Sentry projects to repositories via the `sentry_project` field on each repo (see the [Repositories](repositories.md) page)
-6. Add to `ansible/vault/secrets.yml`:
+1. In Sentry, go to **Settings > Developer Settings > Custom Integrations > Create New Integration > Internal Integration**.
+2. Set the webhook URL to `https://{your-domain}/webhooks/sentry`. Leave the webhook subscriptions (Issues, Errors, ...) unchecked: Yak only handles the alert deliveries it creates itself.
+3. Give it these permissions and nothing else: **Alerts: Read & Write**, **Issue & Event: Read**, **Project: Read**, **Organization: Read**.
+4. Copy the values into `ansible/vault/secrets.yml`:
 
    ```yaml
-   sentry_auth_token: ...
-   sentry_webhook_secret: ...
-   sentry_org_slug: your-org
+   sentry_auth_token: ...        # the integration's Token
+   sentry_webhook_secret: ...    # the integration's signing secret
+   sentry_org_slug: acme         # your Sentry organization slug
+   sentry_app_slug: yak-ab12cd   # the integration's slug, in its URL. Not a secret
+   sentry_sandbox_auth_token: ...  # see step 5
    ```
 
-7. Re-run Ansible
+5. Make a second internal integration with no webhook and only **Issue & Event: Read**, **Project: Read** and **Organization: Read**, and put its token in `sentry_sandbox_auth_token`. The sandbox's Sentry MCP server uses this one. The main token can change alerts, so it never goes into a sandbox. Leave the variable empty and sandboxes get no Sentry server.
+6. Re-run Ansible. The environment file and `mcp-config.json` change, so a quick app deploy is not enough (use `./deploy.sh --full` or the full playbook).
+
+### How it works
+
+- **Alerts.** When you link a Sentry project to a repository (see [Repositories](repositories.md)), Yak creates one Sentry alert named `Yak: fix new issues` for that project. It fires for new, reappeared and regressed issues that pass the policy below and calls Yak's integration. Changing the policy updates the alert, unlinking a project deletes it, and turning the job off on the Automations page deletes every alert. Yak also deletes alerts that someone made by hand and that point at its integration, and lists each one on the Observations page. Alerts that point somewhere else are never touched. Yak never calls Sentry while you save a setting: a queued job does it, and an hourly job repairs any drift.
+- **Backlog.** Once a day, and once right after you link a project, Yak reads the project's unresolved issues that pass the policy, most frequent first across the repository's projects, and starts threads for them up to the daily limit. Issues that already have a thread are skipped.
+- **Limits.** At most **daily limit** Sentry threads start per repository each calendar day (the app's time zone), alerts and backlog together. An alert over the limit is answered and recorded on the Observations page as "Daily limit reached". It does not retry, and the next day's backlog sweep can pick the issue up.
+
+### The policy
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Minimum level | error | `warning`, `error` or `fatal`: this level and above. |
+| Events | 5 | How many events an issue needs within the window. |
+| Window | 1 day | `1h`, `1d`, `1w` or `30d`. |
+| Daily limit | 5 | Threads started per repository each day. |
+| Include backlog | on | Whether the daily sweep starts threads for existing issues. |
+
+An admin sets these defaults on the Automations page, under **Fix new Sentry issues**. Each repository can override any of them in its **General** settings; a field left empty follows the default. The Automations card and the repository page show whether each alert is in sync. If one failed (for example the token lacks **Alerts: Read & Write**, which Sentry reports as a 403), the page shows Sentry's message and a **Try again** button. Without `sentry_app_slug`, alert sync is off and the page says so; the backlog still works.
 
 ### Filtering
 
-The alert rule decides which issues reach Yak. The alert payload carries a single event, not issue aggregates such as event count, so volume thresholds belong in the rule's conditions. Yak only drops classes of error that never have a code fix:
+Yak drops classes of error that never have a code fix:
 
 | Filter | Rejected |
 |---|---|
@@ -471,10 +495,10 @@ The alert rule decides which issues reach Yak. The alert payload carries a singl
 
 ### Gotchas
 
-- **Inactive repos are skipped.** If `sentry_project` points to a repo where `is_active = 0`, the webhook is silently dropped.
-- **Map every project.** Yak matches an alert to a repository by `sentry_project`. With no match it uses the single active repository, then the description router, then the default repository (see [Repositories](repositories.md#routing-tasks-to-repos)). It never asks in Slack, so map each project explicitly.
-- **Rejections are logged, not silent.** Every filtered issue writes a `Sentry issue filtered` debug line to the `yak` log channel with its reason and the event's tag keys. Start there when an alert you expected never became a task.
-- **Optional per-event opt-in.** Set `YAK_SENTRY_REQUIRED_TAG` (e.g. `yak-eligible`) to additionally require that tag key on the event. Off by default -- the tag has to be set in application code at the moment the error is thrown, so the alert rule is usually the better place to decide eligibility.
+- **Inactive repos are skipped.** If a project is linked to a repository where `is_active = 0`, its alerts are removed and webhooks for it are dropped.
+- **Map every project.** Yak matches an issue to a repository by its linked Sentry projects. A project nobody linked is dropped and recorded as "No linked repository". A project belongs to one repository.
+- **Rejections are logged, not silent.** Every filtered issue writes a `Sentry issue filtered` debug line to the `yak` log channel with its reason and the event's tag keys. Start there when an issue you expected never became a task.
+- **Optional per-event opt-in.** Set `YAK_SENTRY_REQUIRED_TAG` (e.g. `yak-eligible`) to additionally require that tag key on the event. Off by default: the tag has to be set in application code at the moment the error is thrown, so the policy is usually the better place to decide eligibility.
 
 ---
 

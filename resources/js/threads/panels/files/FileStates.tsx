@@ -3,6 +3,7 @@ import { router } from '@inertiajs/react';
 import { FileWarning, Lock, MonitorSmartphone, RefreshCw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { CommandBlock } from '@/components/threads/teleport/CommandBlock';
+import { TerrainWait } from '@/components/terrain/TerrainWait';
 import { formatBytes } from '@/lib/format';
 import { dockHashFor } from '@/threads/dock/dockState';
 import type { ThreadData } from '@/types/threads';
@@ -47,15 +48,16 @@ export function FileStates({ state, canDrive, thread, canRestore, restoring, wai
                     <p>Its sandbox was removed when the thread closed, so its files can no longer be browsed.</p>
                 </Frame>
             );
-        case 'waking':
+        case 'waking': {
+            const label = restoring ? 'Restoring the sandbox' : waitingForSlot ? 'Waiting for a free sandbox' : 'Waking the sandbox';
+
             return (
-                <Frame kind="waking" icon={<RefreshCw size={20} className="animate-spin" />} title={restoring ? 'Restoring the sandbox' : 'Waking the sandbox'}>
-                    <p>{waitingForSlot ? 'Waiting for a free sandbox slot. Files appear as soon as it is awake.' : 'Files appear as soon as it is awake.'}</p>
-                    <div className="mt-3 h-1 w-40 overflow-hidden rounded-full bg-sidebar">
-                        <div className="h-full w-1/3 animate-pulse rounded-full bg-accent" />
-                    </div>
-                </Frame>
+                <div className="flex flex-1 flex-col justify-center gap-3 px-4 sm:px-8" data-testid="files-state-waking">
+                    <TerrainWait steps={[{ key: 'sandbox', label, state: 'current' }]} current={label} testId="files-waking" />
+                    <p className="pl-[150px] text-[13px] text-muted max-sm:pl-0">Files appear as soon as it is awake.</p>
+                </div>
             );
+        }
         case 'too_large':
             return (
                 <Frame kind="too_large" icon={<FileWarning size={20} />} title="Too large to edit in the browser">

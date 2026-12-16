@@ -30,6 +30,17 @@ class ActiveRequester
     }
 
     /**
+     * The person a Yak tool acts as. A turn that an automation started has nobody: the automation's creator wrote its
+     * prompt, but no person asked for this turn, so steer and request tools refuse.
+     */
+    public function forTool(Thread $thread): ?User
+    {
+        $turn = ThreadTurns::activeTurn($thread);
+
+        return $turn !== null && TurnRequester::keepsAutomationLimits($turn) ? null : $this->for($thread);
+    }
+
+    /**
      * The person whose request the last turn of the thread served, also when that turn has ended.
      */
     public function ofLastTurn(Thread $thread, ?TaskRun $turn = null): ?User
