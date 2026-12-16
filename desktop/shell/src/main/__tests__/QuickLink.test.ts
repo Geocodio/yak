@@ -79,6 +79,15 @@ describe('QuickLink', () => {
         expect(await code).toEqual({ redeemUrl: 'https://yak.example.test/r', code: 'abc' });
     });
 
+    it('anUnreadableStoreFlagIsCarriedOn', async () => {
+        const quick = link();
+        const list = quick.installations();
+        const peer = await firstPeer();
+        const request = await nextRequest(peer, 0);
+        peer.socket.write(`${JSON.stringify({ id: request.id, installations: [], defaultInstallation: null, isStoreReadable: false })}\n`);
+        expect(await list).toEqual({ installations: [], defaultInstallation: null, isStoreReadable: false });
+    });
+
     it('anErrorAnswerCarriesItsName', async () => {
         const quick = link();
         const code = quick.sessionCode('11111111-1111-1111-1111-111111111111', '/');

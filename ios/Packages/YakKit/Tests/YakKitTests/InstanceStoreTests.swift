@@ -112,7 +112,13 @@ private struct LockedTokenStore: TokenStore {
     @Test func corruptStoredDataStartsEmpty() async throws {
         let defaults = InMemoryKeyValueStore()
         defaults.set(Data("not json".utf8), forKey: "instances.v1")
-        #expect(await makeStore(defaults: defaults).all().isEmpty)
+        let store = makeStore(defaults: defaults)
+        #expect(await store.all().isEmpty)
+        #expect(await store.isListReadable == false)
+    }
+
+    @Test func aMissingListIsReadableAndEmpty() async {
+        #expect(await makeStore().isListReadable)
     }
 
     @Test func badgeCountSumsReadyInstancesOnly() async throws {

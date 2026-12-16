@@ -50,7 +50,7 @@ export class InstallationsController {
         this.loading ??= (async (): Promise<LoadStatus> => {
             if ((await this.dependencies.ensureQuickRunning()) === 'unavailable') return this.markUnavailable();
             const answer = await this.dependencies.quick.installations();
-            if ('error' in answer) return this.markUnavailable();
+            if ('error' in answer || answer.isStoreReadable === false) return this.markUnavailable();
             this.state = 'ready';
             this.applyAnswer(answer);
             return 'ready';
@@ -97,6 +97,8 @@ export class InstallationsController {
         if ('error' in answer) return;
         const { dependencies } = this;
         const { installationSet, tabs, persistence } = dependencies;
+        // A list from a store that could not be read is empty without anything being unpaired: it changes nothing.
+        if (answer.isStoreReadable === false) return;
         const isFirstList = !this.isListKnown;
         this.isListKnown = true;
         const { removed } = installationSet.apply(answer);
@@ -107,7 +109,8 @@ export class InstallationsController {
         ]);
         const goneSet = new Set(gone);
         tabs.closeWhere((tab) => tab.installationId === null || goneSet.has(tab.installationId));
-        for (const id of gone) void dependencies.clearInstallationData(id);
+        // Stored data goes only for an installation that was in the previous list; an id known only from the saved window loses its tabs, not its sign-in.
+        for (const id of removed) void dependencies.clearInstallationData(id);
         // A changed list may mean the person signed in: tabs that show "Signed out" try again.
         dependencies.resumeSignedOut();
         persistence.current = dropUnknownInstallations(persistence.current, knownIds);
