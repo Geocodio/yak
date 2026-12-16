@@ -36,8 +36,6 @@ function midTurnWorld(): array
     test()->sandboxes = new FakeSandboxManager;
     app()->instance(SandboxManager::class, test()->sandboxes);
     $run = startRecapTurn($thread, recapAsk($thread, $priya, 'Make a deal board'));
-    // Starting the turn looked for teammates' shells; the tests count their own sandbox calls.
-    test()->sandboxes->calls = [];
 
     return [$thread->refresh(), $run, $thread->pullRequestTask()];
 }

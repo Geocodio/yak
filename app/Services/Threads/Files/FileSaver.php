@@ -9,7 +9,6 @@ use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\Thread;
 use App\Models\User;
-use App\Services\Ssh\SshAccess;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadRecovery;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
@@ -39,7 +38,6 @@ class FileSaver
         $absolute = SandboxPath::resolve($thread, $scope, $path);
 
         SandboxPath::assertEditable($absolute);
-        app(SshAccess::class)->assertNoShellLock($user, $thread);
 
         if (! SandboxPath::isWritable($absolute)) {
             throw new InvalidFilePath('This folder is read-only.');

@@ -82,8 +82,8 @@ class SandboxPath
         }
     }
 
-    /** Files a shell runs at login: an editor write there would run as the person whose turn holds the GitHub token. */
-    public const SHELL_STARTUP_FILES = ['.profile', '.bash_profile', '.bash_login', '.bashrc', '.zshrc'];
+    /** Files Yak's own shell runs at login: an editor write there would run as `yak`, which holds the GitHub sign-ins. */
+    public const SHELL_STARTUP_FILES = ['.profile', '.bash_profile', '.bash_login', '.bashrc', '.bash_aliases', '.bash_logout', '.zshrc', '.zshenv', '.zprofile', '.zlogin'];
 
     /** The shell test the sandbox repeats on the real path of a write, so a symlink does not get past it. */
     public static function protectedShellPattern(): string
@@ -96,11 +96,15 @@ class SandboxPath
     /** The editor never writes a shell startup file or anything under ~/.config. */
     public static function assertEditable(string $absolute): void
     {
-        $isStartupFile = in_array($absolute, array_map(fn (string $name): string => '/home/yak/' . $name, self::SHELL_STARTUP_FILES), true);
-
-        if ($isStartupFile || self::isWithin($absolute, '/home/yak/.config')) {
+        if (self::isProtected($absolute)) {
             throw new LockedFilePath('Yak keeps shell startup files and settings out of the editor.');
         }
+    }
+
+    public static function isProtected(string $absolute): bool
+    {
+        return in_array($absolute, array_map(fn (string $name): string => '/home/yak/' . $name, self::SHELL_STARTUP_FILES), true)
+            || self::isWithin($absolute, '/home/yak/.config');
     }
 
     /** Like resolve(), but an empty path means the scope root. */
@@ -113,7 +117,7 @@ class SandboxPath
     {
         $workspace = rtrim((string) config('yak.sandbox.workspace_path'), '/');
 
-        return self::isWithin($absolute, '/home/yak') || self::isWithin($absolute, $workspace);
+        return ! self::isProtected($absolute) && (self::isWithin($absolute, '/home/yak') || self::isWithin($absolute, $workspace));
     }
 
     /** The path as the browser shows it: relative to the repo root in repo scope, absolute otherwise. */

@@ -34,7 +34,7 @@ it('answers the contract body for a driver with a key', function () {
     sshLookup($thread->id)->assertOk()->assertExactJson([
         'jump_host' => ['host' => 'ssh.example.test', 'port' => 2222, 'user' => 'yak-jump'],
         'alias' => $thread->name,
-        'target' => ['host' => SandboxSshAddress::for($thread), 'port' => 22, 'user' => 'yak'],
+        'target' => ['host' => SandboxSshAddress::for($thread), 'port' => 22, 'user' => 'dev'],
         'host_key_fingerprints' => [],
     ]);
 });
@@ -58,7 +58,7 @@ it('lets a person a private thread is shared with look it up, like a driver, and
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->user->id]);
     SshKey::factory()->forUser($this->user)->create();
 
-    sshLookup($thread->id)->assertOk()->assertJsonPath('target.user', 'yak');
+    sshLookup($thread->id)->assertOk()->assertJsonPath('target.user', 'dev');
     sshLookup($stranger->id)->assertNotFound();
 });
 

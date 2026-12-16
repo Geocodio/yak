@@ -6,7 +6,6 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Events\TurnFailed;
-use App\Exceptions\ShellLockPending;
 use App\Jobs\InstallThreadGhTokenJob;
 use App\Jobs\RetirePersonGhTokensJob;
 use App\Jobs\RevokeGitHubGrantJob;
@@ -42,7 +41,7 @@ beforeEach(function () {
     config(['services.github.client_id' => 'client-id', 'services.github.client_secret' => 'client-secret']);
     Cache::flush();
     Queue::fake();
-    $world = $this->world = (object) ['files' => [], 'isSandboxStuck' => false, 'refreshes' => [], 'isRefreshDown' => false, 'isRefreshRefused' => false, 'isMintDown' => false, 'revokedTokens' => [], 'revokeStatus' => 204, 'nextTokens' => ['ghu_b', 'ghu_c', 'ghu_d'], 'tokenRequests' => [], 'shells' => ''];
+    $world = $this->world = (object) ['files' => [], 'isSandboxStuck' => false, 'refreshes' => [], 'isRefreshDown' => false, 'isRefreshRefused' => false, 'isMintDown' => false, 'revokedTokens' => [], 'revokeStatus' => 204, 'nextTokens' => ['ghu_b', 'ghu_c', 'ghu_d'], 'tokenRequests' => []];
 
     Http::fake(function (Request $request) use ($world) {
         if ($request->method() === 'DELETE' && str_ends_with($request->url(), '/token')) {
@@ -91,10 +90,6 @@ beforeEach(function () {
     $sandboxes->shouldReceive('exec')->andReturnUsing(function (Thread $thread, array $command, ?string $stdin = null) use ($world) {
         if ($world->isSandboxStuck) {
             return Process::result(exitCode: 1);
-        }
-
-        if (str_ends_with((string) end($command), 'yak-shell-cg list')) {
-            return Process::result($world->shells);
         }
 
         if (end($command) === '/home/yak/.config/yak/gh-token') {
@@ -151,21 +146,6 @@ it('a person turn writes the person\'s stored token', function () {
     expect($this->world->files['box'])->toBe('ghu_a')
         ->and($this->world->refreshes)->toBe([])
         ->and($this->wrappers)->toBe(['box']);
-});
-
-it('a person turn writes no token while a teammate\'s shell is still open, and writes it once the shell is paused', function () {
-    $thread = personGhThread();
-    personGhTurn($thread, $this->jane);
-    $this->world->shells = "99999-web-11 0 /dev/pts/2\n";
-    $this->world->files['box'] = 'stale';
-
-    expect(fn () => app(ThreadGitHubCredentials::class)->install($thread))->toThrow(ShellLockPending::class);
-    expect($this->world->files['box'])->toBeNull();
-
-    $this->travel(11)->seconds();
-    app(ThreadGitHubCredentials::class)->install($thread);
-
-    expect($this->world->files['box'])->toBe('ghu_a');
 });
 
 it('a bot turn writes the installation token as today', function () {

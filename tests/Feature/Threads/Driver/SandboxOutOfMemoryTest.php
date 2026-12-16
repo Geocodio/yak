@@ -8,7 +8,6 @@ use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Http\Resources\ThreadMessagesData;
 use App\Jobs\RestartSandboxAfterOutOfMemoryJob;
-use App\Jobs\Threads\ReleaseShellLocksJob;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -26,7 +25,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Testing\Fakes\QueueFake;
 use Mockery\MockInterface;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
@@ -38,10 +36,6 @@ const OOM_PROMPT_UUID = '00000000-0000-4000-8000-000000000002';
  */
 function oomTurn(array $runAttributes = []): array
 {
-    // The after-turn release of shell locks is not under test here and would rewrite keys on the fake sandbox.
-    if (! Queue::getFacadeRoot() instanceof QueueFake) {
-        Queue::fake([ReleaseShellLocksJob::class]);
-    }
     [$thread, $run] = runningTurnFor(['prompt_uuid' => OOM_PROMPT_UUID, 'prompt' => 'Do the thing', ...$runAttributes]);
     $thread->forceFill(['runner_state' => RunnerState::None, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-thread-oom'])->save();
     ThreadSession::factory()->create(['thread_id' => $thread->id, 'session_id' => 'session-1']);

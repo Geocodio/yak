@@ -7,7 +7,6 @@ use App\Exceptions\PushRightNotTaken;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Controller;
 use App\Models\Thread;
-use App\Services\Ssh\SshAccess;
 use App\Services\Ssh\TerminalSessions;
 use App\Services\Threads\ThreadRecovery;
 use Illuminate\Http\JsonResponse;
@@ -23,7 +22,6 @@ class TerminalSessionController extends Controller
         ThreadActionRefused::THREAD_OWNED_BY_DEVICE => [409, 'This thread runs on a computer.'],
         ThreadActionRefused::SANDBOX_DESTROYED => [409, 'The sandbox was removed. Restore it to open a shell.'],
         ThreadActionRefused::NO_SANDBOX => [409, 'This thread has no sandbox yet.'],
-        ThreadActionRefused::PERSON_TURN => [409, 'A person\'s turn is running, so only they can open a shell.'],
         PushRightNotTaken::CODE => [503, PushRightNotTaken::SENTENCE],
     ];
 
@@ -41,17 +39,13 @@ class TerminalSessionController extends Controller
         return match ($result->outcome) {
             TerminalSessionResult::READY => response()->json(['url' => $result->url, 'token' => $result->token, 'expires_at' => $result->expiresAt]),
             TerminalSessionResult::WAITING => response()->json(['state' => 'waiting', 'limit' => $result->limit, 'restoring' => $result->restoring], 202),
-            TerminalSessionResult::REFUSED => throw $this->refusal((string) $result->refusal, $result->personName),
+            TerminalSessionResult::REFUSED => throw $this->refusal((string) $result->refusal),
             default => throw ThreadActionRefused::because(ThreadActionRefused::THREAD_BLOCKED, 'The sandbox could not be restored.', ['reason' => 'restore_failed']),
         };
     }
 
-    private function refusal(string $code, ?string $personName = null): ThreadActionRefused
+    private function refusal(string $code): ThreadActionRefused
     {
-        if ($code === ThreadActionRefused::PERSON_TURN && $personName !== null) {
-            return new ThreadActionRefused($code, SshAccess::personTurnSentence($personName), ['person' => $personName], status: 409);
-        }
-
         [$status, $message] = self::REFUSALS[$code];
 
         return new ThreadActionRefused($code, $message, status: $status);

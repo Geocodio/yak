@@ -48,47 +48,6 @@ test.describe('on a desktop', () => {
         expect(yak.sentTo('POST', '/threads/thread01/terminal-sessions')).toHaveLength(1);
     });
 
-    test('says whose turn is running instead of opening a shell, and asks again later', async ({ yak, page }) => {
-        yak.answer('POST', '/threads/thread01/terminal-sessions', { status: 409, json: { error: 'person_turn', person: 'Dana' } });
-        await yak.open('thread/changes/terminal');
-        await page.getByTestId('thread-dock-toggle-terminal').click();
-
-        await expect(page.getByTestId('terminal-person-turn')).toContainText("Dana's turn is running");
-        await expect(page.getByTestId('terminal-person-turn')).toContainText("Yak is using Dana's GitHub account right now, so only Dana can open a shell. The terminal opens again when the turn ends.");
-        await expect(status(page)).toHaveAttribute('data-state', 'person_turn');
-
-        await page.clock.fastForward(6000);
-
-        await expect.poll(() => yak.sentTo('POST', '/threads/thread01/terminal-sessions').length).toBeGreaterThan(1);
-    });
-
-    test('counts down before a teammate\'s turn pauses the open shell, then pauses it and ignores typing', async ({ yak, page }) => {
-        const record = await bridge(yak, page);
-        await yak.open('thread/changes/terminal');
-        await page.getByTestId('thread-dock-toggle-terminal').click();
-        await expect(status(page)).toHaveAttribute('data-state', 'connected');
-
-        const pageNow = await page.evaluate(() => Date.now());
-        await yak.open('thread/changes/terminal', (props) => {
-            props.shellLock = { person: 'Dana', state: 'warning', until: new Date(pageNow + 8000).toISOString() };
-        });
-        await page.getByTestId('thread-dock-toggle-terminal').click();
-        await expect(page.getByTestId('terminal-shell-warning')).toContainText(/This shell pauses in [0-9] s/);
-        await expect(page.getByTestId('terminal-shell-warning')).toContainText("Dana sent a message, and Yak will use Dana's GitHub account for that turn. Your shell picks up where it left off when the turn ends.");
-
-        await yak.open('thread/changes/terminal', (props) => {
-            props.shellLock = { person: 'Dana', state: 'paused', until: null };
-        });
-        await page.getByTestId('thread-dock-toggle-terminal').click();
-        await expect(page.getByTestId('terminal-shell-paused')).toContainText("Paused while Dana's turn runs");
-        await expect(page.getByTestId('terminal-shell-paused')).toContainText("Yak is using Dana's GitHub account right now. Your shell picks up where it left off when the turn ends.");
-
-        const before = record.typed.length;
-        await page.getByTestId('terminal-view').click();
-        await page.keyboard.type('ls');
-        expect(record.typed.length).toBe(before);
-    });
-
     test('opens the first extra tab as the dev server when the preview has a port, and later ones as shells', async ({ yak, page }) => {
         await bridge(yak, page);
         await yak.open('thread/changes/terminal', (props) => {

@@ -7,13 +7,11 @@ use App\Channels\GitHub\GitHubUserTokens;
 use App\DataTransferObjects\GhIdentity;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\PushRightNotTaken;
-use App\Exceptions\ShellLockPending;
 use App\Jobs\RetirePersonGhTokensJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\IncusSandboxManager;
-use App\Services\Ssh\ShellLocks;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\PublicRepos\RepositoryMix;
@@ -109,9 +107,7 @@ class ThreadGitHubCredentials
             }
 
             // The current token may still work; the push reports its own failure if it does not.
-            if (! $exception instanceof ShellLockPending) {
-                Log::warning('Refreshing the sandbox GitHub token failed', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
-            }
+            Log::warning('Refreshing the sandbox GitHub token failed', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
         }
     }
 
@@ -294,11 +290,6 @@ class ThreadGitHubCredentials
             if ($ghNames === []) {
                 $this->removeGhToken($thread);
             } else {
-                // Teammates' shells are frozen or ended before the person's token exists; until then the file stays empty.
-                if ($identity->kind === 'person' && ! app(ShellLocks::class)->engage($thread)) {
-                    throw new ShellLockPending;
-                }
-
                 $personToken = $identity->kind === 'person' ? app(GitHubUserTokens::class)->for($identity->person) : null;
 
                 if ($personToken !== null) {

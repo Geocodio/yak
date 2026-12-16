@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
 /**
- * Keeps the sandbox's ~/.ssh/authorized_keys equal to the drivers' keys plus the short-lived terminal keys. The file
- * is the only way into the sandbox, so it never holds a key of someone who cannot drive the thread.
+ * Keeps the `dev` user's ~/.ssh/authorized_keys equal to the drivers' keys plus the short-lived terminal keys (see
+ * {@see SandboxShellUser}). The file is the only way into the sandbox, so it never holds a key of someone who cannot drive the thread.
  */
 class SandboxAuthorizedKeys
 {
@@ -32,29 +32,23 @@ class SandboxAuthorizedKeys
 
         foreach ($this->access->drivers($thread) as $driver) {
             foreach ($this->directory->keysFor($driver) as $key) {
-                $lines[] = $this->prefix($driver->id, 'cli') . $key->line();
+                $lines[] = 'restrict,pty ' . $key->line();
             }
         }
 
-        foreach ($this->liveEphemeral($thread) as $entry) {
-            $lines[] = $this->prefix($entry['user_id'] ?? 0, 'web') . $entry['line'];
+        foreach ($this->liveEphemeral($thread) as $line) {
+            $lines[] = 'restrict,pty ' . $line;
         }
 
         $result = $this->sandboxes->exec(
             $thread,
-            ['sh', '-c', ShellLockScripts::installCommand() . ' && umask 077 && mkdir -p ~/.ssh && cat > ~/.ssh/authorized_keys.new && mv ~/.ssh/authorized_keys.new ~/.ssh/authorized_keys'],
+            SandboxShellUser::syncCommand((string) config('yak.git_user_name', 'Yak'), (string) config('yak.git_user_email', 'yak@noreply.github.com')),
             implode("\n", array_unique($lines)) . "\n",
         );
 
         if ($result->failed()) {
             throw new RuntimeException('Writing authorized_keys failed: ' . trim($result->errorOutput()));
         }
-    }
-
-    /** Every login runs through `yak-shell`, which puts it in a cgroup of its own so a lock can freeze or end it. */
-    private function prefix(int $userId, string $kind): string
-    {
-        return sprintf('restrict,pty,command="%s %d %s" ', ShellLockScripts::WRAPPER_PATH, $userId, $kind);
     }
 
     /**
@@ -108,13 +102,14 @@ class SandboxAuthorizedKeys
     }
 
     /**
-     * @return list<array{line: string, expires_at: int, user_id?: ?int}>
+     * @return list<string>
      */
     private function liveEphemeral(Thread $thread): array
     {
         $drivers = [];
 
-        return array_values(
+        return array_values(array_map(
+            fn (array $entry): string => $entry['line'],
             array_filter($this->entries($thread), function (array $entry) use ($thread, &$drivers): bool {
                 if ($entry['expires_at'] <= now()->getTimestamp()) {
                     return false;
@@ -125,20 +120,14 @@ class SandboxAuthorizedKeys
                 return $userId === null
                     || ($drivers[$userId] ??= $this->canStillDrive((int) $userId, $thread));
             }),
-        );
+        ));
     }
 
     private function canStillDrive(int $userId, Thread $thread): bool
     {
         $user = User::query()->find($userId);
 
-        if ($user === null || ! app(ThreadAccess::class)->canDrive($user, $thread)) {
-            return false;
-        }
-
-        $person = $this->access->turnPerson($thread);
-
-        return $person === null || $person->id === $user->id;
+        return $user !== null && app(ThreadAccess::class)->canDrive($user, $thread);
     }
 
     /**

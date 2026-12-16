@@ -52,6 +52,14 @@ it('shows the private-thread ssh surface to the owner and the people it is share
     'cli as viewer' => ['cli', 'viewer', 200],
 ]);
 
+it('tells the CLI to connect as the dev user, never as yak', function () {
+    [, $token] = makeDevice($this->owner);
+
+    $this->getJson("/api/cli/v1/threads/{$this->thread->public_id}/ssh", cliHeaders($token))
+        ->assertOk()
+        ->assertJsonPath('target.user', 'dev');
+});
+
 it('answers a missing thread with the same status as a hidden one', function (string $surface) {
     $missing = new Thread;
     $missing->id = 999_999;

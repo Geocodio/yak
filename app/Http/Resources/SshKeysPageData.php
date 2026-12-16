@@ -6,6 +6,7 @@ use App\Models\GithubKeySync;
 use App\Models\SshKey;
 use App\Models\User;
 use App\Services\Ssh\GitHubKeyDirectory;
+use App\Services\Ssh\SandboxShellUser;
 use Illuminate\Support\Collection;
 
 /**
@@ -43,7 +44,7 @@ final class SshKeysPageData
             'config' => [
                 'snippet' => implode("\n", [
                     "Host *.{$host}",
-                    '  User yak',
+                    '  User ' . SandboxShellUser::NAME,
                     "  ProxyJump yak-jump@{$jumpHost}",
                     '  IdentityFile ~/.ssh/id_ed25519',
                 ]),

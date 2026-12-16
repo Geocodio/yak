@@ -17,7 +17,6 @@ use App\Models\ThreadShare;
 use App\Models\ThreadStar;
 use App\Models\User;
 use App\Services\ClaudeAccounts\AccountConcurrency;
-use App\Services\Ssh\ShellLocks;
 use App\Services\Teleport\TeleportPageState;
 use App\Services\Threads\Preview\ThreadPreviewPanelState;
 use App\Services\Threads\PullRequests\PullRequestOpening;
@@ -67,7 +66,6 @@ final class ThreadPageData
      *     publishWarning: bool,
      *     teleport: array{state: 'none'|'waiting'|'teleporting'|'on_device', ownerDevice: ?array{id: int, name: string}, ownerName: ?string, since: ?string, viewerIsOwner: bool, command: string, link: string, hasDevices: bool, runningTurn: bool, requestedRunningTurn: ?string, openTeleportState: ?string, failure: ?array{code: string, message: string}, heldEvents: list<array{id: int, kind: string, title: string, summary: string, pullRequestUrl: ?string, createdAt: string, isTinted: bool}>, environmentNote: ?string, environmentSwitches: list<array{from: string, to: string, at: string}>, environmentSwitch: ?array{from: string, to: string, at: string}, accountName: ?string, continuedFromThreadId: ?string, continuedFromTitle: ?string, canTeleport: bool},
      *     capacity: ?array{turns: array{used: int, limit: int}, sandboxes: array{used: int, limit: int}, share: array{used: int, limit: int}},
-     *     shellLock?: array{person: string, state: 'warning'|'paused', until: ?string},
      *     publicRepoLimits?: array{repo: string, activeConnections: list<string>, hasHiddenConnections: bool},
      * }
      */
@@ -121,11 +119,6 @@ final class ThreadPageData
             'teleport' => app(TeleportPageState::class)->for($thread, $viewer),
             'capacity' => self::capacity($thread),
         ];
-
-        // Only present while another person's turn warns or pauses the viewer's shell.
-        if (($shellLock = app(ShellLocks::class)->statusFor($thread, $viewer)) !== null) {
-            $page['shellLock'] = $shellLock;
-        }
 
         if ($thread->hasPublicRepoLimits()) {
             $page['publicRepoLimits'] = PublicRepoLimitsData::for($thread->repo, $viewer);

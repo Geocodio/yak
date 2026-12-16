@@ -5,7 +5,7 @@ use App\Models\SshKey;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Ssh\SandboxAuthorizedKeys;
-use App\Services\Ssh\ShellLockScripts;
+use App\Services\Ssh\SandboxShellUser;
 use App\Services\Ssh\SshPublicKey;
 use App\Services\Threads\Contracts\SandboxManager;
 use Illuminate\Support\Facades\Process;
@@ -39,7 +39,7 @@ it('writes only the keys of people who may drive the thread', function () {
     app(SandboxAuthorizedKeys::class)->sync($thread);
 
     $content = writtenContent($thread);
-    expect($content)->toContain("restrict,pty,command=\"/usr/local/bin/yak-shell {$owner->id} cli\" {$ownerKey->public_key}\n")
+    expect($content)->toContain("restrict,pty {$ownerKey->public_key}\n")
         ->and($content)->not->toContain($strangerKey->public_key);
 });
 
@@ -53,13 +53,35 @@ it('writes every keyed user for a team thread', function () {
     expect(writtenContent($thread))->toContain($first->public_key)->toContain($second->public_key);
 });
 
-it('installs the file with private modes through sh', function () {
+it('writes the keys for the dev user and a refusing copy for the old yak user', function () {
     $thread = sshKeysRunningThread();
 
     app(SandboxAuthorizedKeys::class)->sync($thread);
 
     $call = app(SandboxManager::class)->calls[0];
-    expect($call['arguments']['command'])->toBe(['sh', '-c', ShellLockScripts::installCommand() . ' && umask 077 && mkdir -p ~/.ssh && cat > ~/.ssh/authorized_keys.new && mv ~/.ssh/authorized_keys.new ~/.ssh/authorized_keys']);
+    $script = SandboxShellUser::syncScript('Yak', 'yak@noreply.github.com');
+    expect($call['arguments']['command'])->toBe(SandboxShellUser::syncCommand('Yak', 'yak@noreply.github.com'))
+        ->and($call['arguments']['command'][2])->toContain(base64_encode($script))
+        ->and($script)->toContain('install -d -o dev -g dev -m 700 /home/dev/.ssh')
+        ->toContain('cat > /home/dev/.ssh/authorized_keys.new')
+        ->toContain('mv -f /home/dev/.ssh/authorized_keys.new /home/dev/.ssh/authorized_keys')
+        ->toContain('restrict,command="echo ' . SandboxShellUser::OLD_USER_MESSAGE . ' >\\&2; exit 1" ')
+        ->toContain('/home/yak/.ssh/authorized_keys');
+});
+
+it('makes the sandbox ready for dev: no sudo or docker, sign-ins closed, ACLs both ways, old locks gone', function () {
+    $script = SandboxShellUser::syncScript('Yak', 'yak@noreply.github.com');
+
+    expect($script)->toContain('useradd -m -u 1002 -s /bin/bash "$user"')
+        ->toContain('gpasswd -d "$user" "$group"')
+        ->toContain('chmod 700 /home/yak/.config/yak')
+        ->toContain('chmod 600 /home/yak/.gitconfig')
+        ->toContain('setfacl -m u:dev:--x /home/yak')
+        ->toContain('setfacl -R -d -m u:dev:rwX,u:yak:rwX "$folder"')
+        ->toContain('rm -f /usr/local/bin/yak-shell /usr/local/sbin/yak-shell-cg')
+        ->toContain("git config --global --add safe.directory '*'")
+        ->not->toContain('NOPASSWD')
+        ->and(SandboxShellUser::WORKSPACE_FOLDERS)->toContain('/workspace');
 });
 
 it('adds an ephemeral key until its ttl passes', function () {
@@ -67,7 +89,7 @@ it('adds an ephemeral key until its ttl passes', function () {
     $key = ephemeralKey();
 
     app(SandboxAuthorizedKeys::class)->addEphemeral($thread, $key, 900);
-    expect(writtenContent($thread))->toContain("restrict,pty,command=\"/usr/local/bin/yak-shell 0 web\" {$key->line()}");
+    expect(writtenContent($thread))->toContain("restrict,pty {$key->line()}");
 
     $this->travel(901)->seconds();
     app(SandboxAuthorizedKeys::class)->sync($thread);

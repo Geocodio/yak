@@ -1,9 +1,9 @@
 #!/bin/bash
 # Welcome splash for thread sandboxes, shown at the start of an interactive login shell.
-# Per-thread values come from ~/.yak-thread.env as plain KEY=value lines. The file is parsed
+# Per-thread values come from /home/yak/.yak-thread.env as plain KEY=value lines. The file is parsed
 # line by line, never sourced, and every value is stripped of control characters before use.
 
-ENV_FILE="${YAK_THREAD_ENV:-$HOME/.yak-thread.env}"
+ENV_FILE="${YAK_THREAD_ENV:-/home/yak/.yak-thread.env}"
 
 TITLE='' PUBLIC_ID='' REPO='' BRANCH='' DOCS_URL=''
 if [ -r "$ENV_FILE" ]; then

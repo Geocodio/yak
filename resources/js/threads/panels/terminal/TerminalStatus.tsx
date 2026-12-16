@@ -10,7 +10,6 @@ const PILLS: Record<TerminalSessionState, { tone: StatusPillProps['tone']; label
     lost: { tone: 'fail', label: 'Disconnected' },
     denied: { tone: 'fail', label: 'Refused' },
     unavailable: { tone: 'idle', label: 'Unavailable' },
-    person_turn: { tone: 'idle', label: 'Locked' },
 };
 
 export function TerminalStatus({ state, sandboxState }: { state: TerminalSessionState; sandboxState?: ThreadData['sandboxState'] }) {

@@ -35,7 +35,7 @@ Install and sign in first ([teleport.md](teleport.md#install)). Then use the thr
 yak ssh k7m2x9qd
 ```
 
-The command asks Yak for the connection details and runs `ssh` through the jump host as the user `yak` in the sandbox. Host keys are accepted the first time you connect (`StrictHostKeyChecking=accept-new`) and stored under a per-thread alias, so one thread's key never clashes with another's. Connecting waits up to 60 seconds. Flags and errors are in [cli.md](cli.md#yak-ssh).
+The command asks Yak for the connection details and runs `ssh` through the jump host as the user `dev` in the sandbox. Host keys are accepted the first time you connect (`StrictHostKeyChecking=accept-new`) and stored under a per-thread alias, so one thread's key never clashes with another's. Connecting waits up to 60 seconds. Flags and errors are in [cli.md](cli.md#yak-ssh).
 
 ### Config for scp and editors
 
@@ -49,7 +49,7 @@ prints an entry to paste into `~/.ssh/config`:
 # Yak thread 42
 Host fix-checkout-bug-a1b2c3
   HostName 127.18.4.17
-  User yak
+  User dev
   ProxyJump yak-jump@yak.example.com:2222
   HostKeyAlias fix-checkout-bug-a1b2c3
   StrictHostKeyChecking accept-new
@@ -68,6 +68,12 @@ For VS Code Remote - SSH or another editor's remote mode, pick the same host ali
 ### Host key fingerprints
 
 Yak prints `Host key fingerprints Yak expects for <alias>: ...` when it knows them. If it prints nothing, the first connection trusts the key it sees and later ones check it against that key.
+
+### Who you are in the shell
+
+Every shell, from the Terminal panel and from `yak ssh`, runs as the user `dev`. `dev` has no `sudo`, no Docker access and no GitHub credentials, and it cannot read the folder where Yak keeps its GitHub sign-ins. It can read and write the code under `/workspace`, and files it creates stay writable by Claude, which runs as the user `yak` and keeps `sudo`. Git works on the repositories, but there is nothing to push with: push from your computer, or ask Yak to push.
+
+A saved config or an older `yak` CLI that still says `User yak` is refused with a message. Change it to `User dev`, or run `yak ssh --config <thread>` again.
 
 ## Waking a paused sandbox
 

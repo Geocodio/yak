@@ -44,7 +44,7 @@ A Claude account is the subscription or API key a thread runs on. Yak picks it w
 
 ## GitHub account
 
-Yak's GitHub App does Yak's own work: automations, CI fixes and follow-ups. In a turn a person starts in Yak or sends from Slack, the `gh` command in the sandbox acts as that person, with the GitHub account they linked in Yak's settings, so GitHub's own permissions apply. A person who has not linked GitHub sees a Connect GitHub card in the thread. Requests from GitHub comments, Linear or email get read-only `gh`. The person's token ends when their turn finishes.
+Yak's GitHub App does Yak's own work: automations, CI fixes and follow-ups. In a turn a person starts in Yak or sends from Slack, the `gh` command in the sandbox acts as that person, with the GitHub account they linked in Yak's settings, so GitHub's own permissions apply. A person who has not linked GitHub sees a Connect GitHub card in the thread. Requests from GitHub comments, Linear or email get read-only `gh`. The person's token ends when their turn finishes. A teammate's shell never sees it: shells (the Terminal panel and `yak ssh`) run as a separate user, `dev`, with no `sudo` and no GitHub credentials, while Claude and its GitHub sign-ins stay with the sandbox user `yak`. See [SSH](ssh.md#who-you-are-in-the-shell).
 
 ## Where the work ends
 

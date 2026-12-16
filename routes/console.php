@@ -10,7 +10,6 @@ use App\Jobs\Deployments\WatchdogStuckDeploymentsJob;
 use App\Jobs\RenewRunningSandboxTokensJob;
 use App\Jobs\SweepSentryBacklogJob;
 use App\Jobs\SyncSentryAlertsJob;
-use App\Jobs\Threads\ReleaseShellLocksJob;
 use App\Models\ActionRun;
 use App\Models\CiJobFailure;
 use App\Models\ClaudeAccountUsageSample;
@@ -39,7 +38,6 @@ Schedule::command('yak:reap-lost-pending')->everyFiveMinutes()->withoutOverlappi
 // Waits for other threads are answered by a job that queues its own next pass 5 seconds later while waits are open.
 // This entry only restarts that chain when it stopped; the job is unique, so it never starts a second chain.
 Schedule::job(new AnswerThreadWaitsJob)->everyMinute();
-Schedule::call(fn () => ReleaseShellLocksJob::dispatchForLockedThreads())->everyMinute()->name('threads:release-shell-locks')->withoutOverlapping(5);
 Schedule::command('yak:timeout-ci')->everyFifteenMinutes();
 // Inside the 45-minute life of a sandbox's credentials marker, so a shell on an idle sandbox never waits on GitHub.
 Schedule::call(fn () => RenewRunningSandboxTokensJob::dispatchForRunningSandboxes())->everyThirtyMinutes()->name('sandboxes:renew-github-tokens')->withoutOverlapping(25);

@@ -146,7 +146,7 @@ it('redeems a token once and installs the key', function () {
     ]);
 
     $installed = collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->last()['arguments']['stdin'];
-    expect($installed)->toContain("restrict,pty,command=\"/usr/local/bin/yak-shell {$driver->id} web\" {$line}");
+    expect($installed)->toContain("restrict,pty {$line}");
 
     redeemTerminal($token)->assertForbidden();
 });
@@ -270,48 +270,14 @@ function personTurnThread(User $person): Thread
     return $thread;
 }
 
-function linkedPerson(): User
-{
-    $person = User::factory()->withGitHub(random_int(1000, 999999))->create();
-    $person->forceFill(['github_access_token' => 'ghu_token', 'github_refresh_token' => 'ghr_token'])->save();
-
-    return $person;
-}
-
-it('refuses a new shell to everyone but the person whose GitHub account the turn uses', function () {
-    $person = linkedPerson();
-    $thread = personTurnThread($person);
-
-    openTerminal(User::factory()->create(), $thread->public_id)
-        ->assertStatus(409)
-        ->assertJson(['error' => 'person_turn', 'person' => $person->name, 'message' => "{$person->name}'s turn is running. Yak is using {$person->name}'s GitHub account right now, so only {$person->name} can open a shell. Try again when the turn ends."]);
-    openTerminal($person, $thread->public_id)->assertOk();
-});
-
-it('lets the other person in once the turn has ended', function () {
-    $person = linkedPerson();
-    $thread = personTurnThread($person);
-    TaskRun::query()->where('thread_id', $thread->id)->update(['turn_state' => TurnState::Completed]);
-
-    openTerminal(User::factory()->create(), $thread->public_id)->assertOk();
-});
-
-it('refuses a redeem and the check for another person during a person turn when no lock holds their shell', function () {
-    $person = linkedPerson();
+it('opens shells for everyone who can drive the thread while a person\'s turn runs', function () {
+    $person = User::factory()->withGitHub(random_int(1000, 999999))->create(['github_access_token' => 'ghu_token', 'github_refresh_token' => 'ghr_token']);
     $thread = personTurnThread($person);
     $other = User::factory()->create();
 
-    checkTerminal($thread->id, $other->id)->assertForbidden();
-    checkTerminal($thread->id, $person->id)->assertOk();
-    $token = app(TerminalTokens::class)->issue($other, $thread, TERMINAL_ORIGIN);
-    redeemTerminal($token)->assertForbidden();
-});
-
-it('refuses the CLI shell lookup with the person\'s name', function () {
-    $person = linkedPerson();
-    $thread = personTurnThread($person);
-
-    expect(app(SshAccess::class)->denial(User::factory()->create(), $thread))->toBe('person_turn')
-        ->and(app(SshAccess::class)->denial($person, $thread))->toBeNull()
-        ->and(SshAccess::personTurnSentence('Jo'))->toBe("Jo's turn is running. Yak is using Jo's GitHub account right now, so only Jo can open a shell. Try again when the turn ends.");
+    openTerminal($other, $thread->public_id)->assertOk();
+    openTerminal($person, $thread->public_id)->assertOk();
+    checkTerminal($thread->id, $other->id)->assertOk();
+    redeemTerminal(app(TerminalTokens::class)->issue($other, $thread, TERMINAL_ORIGIN))->assertOk();
+    expect(app(SshAccess::class)->denial($other, $thread))->toBeNull();
 });

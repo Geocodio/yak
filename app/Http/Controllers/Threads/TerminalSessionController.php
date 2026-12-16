@@ -7,7 +7,6 @@ use App\Exceptions\PushRightNotTaken;
 use App\Http\Controllers\Controller;
 use App\Jobs\RefreshGitHubKeysJob;
 use App\Models\Thread;
-use App\Services\Ssh\SshAccess;
 use App\Services\Ssh\TerminalSessions;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadAccess;
@@ -21,7 +20,6 @@ class TerminalSessionController extends Controller
         'thread_owned_by_device' => 409,
         'sandbox_destroyed' => 409,
         'no_sandbox' => 409,
-        'person_turn' => 409,
         PushRightNotTaken::CODE => 503,
     ];
 
@@ -52,7 +50,7 @@ class TerminalSessionController extends Controller
 
         return match ($result->outcome) {
             TerminalSessionResult::READY => response()->json(['url' => $result->url, 'token' => $result->token, 'expires_at' => $result->expiresAt]),
-            TerminalSessionResult::REFUSED => response()->json(['error' => $result->refusal, ...($result->personName === null ? [] : ['person' => $result->personName, 'message' => SshAccess::personTurnSentence($result->personName)])], $result->refusal === 'origin_not_allowed' ? 403 : (self::REFUSALS[(string) $result->refusal] ?? 403)),
+            TerminalSessionResult::REFUSED => response()->json(['error' => $result->refusal], $result->refusal === 'origin_not_allowed' ? 403 : (self::REFUSALS[(string) $result->refusal] ?? 403)),
             TerminalSessionResult::WAITING => response()->json(['state' => 'waiting', 'limit' => $result->limit, 'restoring' => $result->restoring], 202),
             default => response()->json(['state' => 'waiting', 'limit' => $capacity->needsEviction($thread)?->value, 'restoring' => false], 202),
         };
