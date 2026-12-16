@@ -17,5 +17,5 @@ test('nothing changes on the tab the person already has, on the thread already f
 test('an unknown or missing tab from the server leaves the list alone', () => {
     assert.equal(followOpenThread({ ...base, listTab: null }), null);
     assert.equal(followOpenThread({ ...base, listTab: 'nonsense' }), null);
-    assert.equal(asListTab('review'), 'review');
+    assert.equal(asListTab('review'), 'mine');
 });

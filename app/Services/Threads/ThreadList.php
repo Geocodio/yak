@@ -159,7 +159,8 @@ class ThreadList
             'facets' => $facets,
             'attentionCount' => count(array_filter([...$starred, ...$needsYou, ...$rest], fn (array $row): bool => ThreadState::from($row['viewerState'])->countsTowardBadge())),
             'grouping' => $user->thread_list_grouping === 'date' ? 'date' : 'state',
-            'collapsedGroups' => array_values(array_filter($user->thread_list_collapsed ?? [], is_string(...))),
+            // Merged starts folded until the person chooses otherwise.
+            'collapsedGroups' => $user->thread_list_collapsed === null ? ['state:merged'] : array_values(array_filter($user->thread_list_collapsed, is_string(...))),
         ];
 
         if ($filter === ThreadListFilter::Mine && $searchText === '') {
@@ -881,7 +882,7 @@ class ThreadList
 
         foreach ($read['data'] ?? [] as $pullRequest) {
             if ($pullRequest['thread'] === null) {
-                $items[] = ['repo' => $pullRequest['repo'], 'number' => $pullRequest['number'], 'title' => $pullRequest['title'], 'url' => $pullRequest['url'], 'isDraft' => $pullRequest['isDraft']];
+                $items[] = ['repo' => $pullRequest['repo'], 'number' => $pullRequest['number'], 'title' => $pullRequest['title'], 'url' => $pullRequest['url'], 'branch' => $pullRequest['branch'], 'isDraft' => $pullRequest['isDraft']];
             }
         }
 

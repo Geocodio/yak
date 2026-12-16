@@ -543,6 +543,144 @@ details[open] > summary > .activity-chevron {
     rotate: 90deg;
 }
 
+/*
+ * The state icon of a sidebar row: 14 px, one shape per state. Needs you pings every 2.4 s, work spins, a queued
+ * thread's dashed ring crawls, checks orbit. A new state cross-fades in; Merged pops once. A dusty row keeps the
+ * shape in grey.
+ */
+.state-icon {
+    position: relative;
+    display: inline-flex;
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.state-icon svg {
+    display: block;
+    overflow: visible;
+}
+
+.state-icon-ping::before {
+    content: '';
+    position: absolute;
+    left: 2.5px;
+    top: 2.5px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: state-icon-ping 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes state-icon-ping {
+    0% {
+        transform: scale(1);
+        opacity: 0.5;
+    }
+    60%,
+    100% {
+        transform: scale(2.2);
+        opacity: 0;
+    }
+}
+
+.state-icon-spin,
+.state-icon-crawl,
+.state-icon-orbit {
+    transform-origin: 7px 7px;
+    animation: state-icon-turn 0.9s linear infinite;
+}
+
+.state-icon-crawl {
+    animation-duration: 9s;
+}
+
+.state-icon-orbit {
+    animation: state-icon-turn 1.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+@keyframes state-icon-turn {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.state-icon-pop {
+    animation: state-icon-pop 0.5s cubic-bezier(0.165, 0.84, 0.44, 1) both;
+}
+
+@keyframes state-icon-pop {
+    0% {
+        transform: scale(0.4);
+        opacity: 0;
+    }
+    60% {
+        transform: scale(1.18);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(1);
+    }
+}
+
+.state-icon-fade {
+    animation: state-icon-fade 0.15s ease-out both;
+}
+
+@keyframes state-icon-fade {
+    from {
+        opacity: 0;
+    }
+}
+
+.state-icon-dust {
+    filter: grayscale(1);
+    opacity: 0.7;
+}
+
+/* A row that lands in Needs you shows its tint once. */
+.thread-row-flash {
+    animation: thread-row-flash 1.2s ease-out;
+}
+
+@keyframes thread-row-flash {
+    0%,
+    40% {
+        background: var(--color-accent-soft);
+    }
+}
+
+/* A row that changes group slides there; the rest of the page swaps at once. */
+::view-transition-group(*) {
+    animation-duration: 220ms;
+    animation-timing-function: cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .state-icon-ping::before {
+        animation: none;
+        transform: scale(1.7);
+        opacity: 0.18;
+    }
+
+    .state-icon-spin,
+    .state-icon-crawl,
+    .state-icon-orbit,
+    .state-icon-pop,
+    .state-icon-fade,
+    .thread-row-flash {
+        animation: none;
+    }
+}
+
 /* A sidebar thread that is working: a soft ring grows out of its dot every two seconds. */
 @keyframes thread-working {
     0% {

@@ -16,4 +16,6 @@ export type NotificationSettings = {
     devices: PushDevice[];
     vapidPublicKey: string | null;
     isIosSupported: boolean;
+    /** Quiet days before a thread collects dust; 0 is off. Absent from an older server. */
+    dustAfterDays?: number;
 };

@@ -27,6 +27,8 @@ type Props = Omit<NewThreadPageData, 'emailToYakAddress'> & {
     startWork?: StartWork;
     /** Text the description starts with. */
     initialDescription?: string;
+    /** A pull request the thread continues, picked where the composer opened from. */
+    initialPullRequest?: { repo: string; number: number };
 };
 
 type SetupSnapshot = { status: RepositorySetupState; step: string | null };

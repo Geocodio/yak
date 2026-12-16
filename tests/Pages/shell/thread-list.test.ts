@@ -153,7 +153,7 @@ test('the open thread never shows the unread mark, even when a turn finishes whi
     row.isUnread = true;
     const before = yak.sentTo('POST', '/threads/thread01/seen').length;
     answerThreadList(yak, { everyone: saved.props.threadList });
-    await page.clock.fastForward(6000);
+    await page.clock.fastForward(61000);
 
     await expect(page.getByTestId('thread-unread-thread01')).toHaveCount(0);
     await yak.waitForSent('POST', '/threads/thread01/seen', before + 1);
