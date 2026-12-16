@@ -24,6 +24,18 @@ it('runs a command through the thread sandbox and ignores the container name', f
         ->and($this->sandboxes->calls[0]['arguments']['command'])->toBe(['bash', '-lc', 'git status']);
 });
 
+it('passes the caller\'s timeout to the sandbox, and none when the caller gives none', function () {
+    $this->sandboxes->queueExecResult(Process::result(''));
+    $this->sandboxes->queueExecResult(Process::result(''));
+    $shell = ThreadShell::for($this->thread);
+
+    $shell->run('ignored', 'git rev-parse HEAD', timeout: 10);
+    $shell->run('ignored', 'git status');
+
+    expect($this->sandboxes->calls[0]['arguments']['timeout'])->toBe(10)
+        ->and($this->sandboxes->calls[1]['arguments']['timeout'])->toBeNull();
+});
+
 it('maps the exit code of test -e to fileExists', function () {
     $this->sandboxes->queueExecResult(Process::result('', '', 0));
     $this->sandboxes->queueExecResult(Process::result('', '', 1));
