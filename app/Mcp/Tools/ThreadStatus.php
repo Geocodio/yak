@@ -45,6 +45,7 @@ class ThreadStatus extends YakTool
         return Response::text(ThreadText::answer(implode("\n", array_filter([
             'Title: ' . ThreadText::oneLine($target->title !== '' ? $target->title : $target->name),
             'State: ' . StackListing::state($target),
+            ...$this->taskLines($target),
             $target->current_step !== null ? 'Now: ' . ThreadText::oneLine($target->current_step) : null,
             ...$this->stepLines($target),
             ...$this->planLines($target, $caller),
@@ -53,6 +54,20 @@ class ThreadStatus extends YakTool
             $this->cost($target),
             ...$this->peopleLines($target),
         ])), $target, $caller->thread));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function taskLines(Thread $thread): array
+    {
+        $headTask = $thread->headTask();
+
+        if ($thread->current_step !== null || $headTask === null) {
+            return [];
+        }
+
+        return ['Task: ' . str_replace('_', ' ', $headTask->status->value)];
     }
 
     /**
