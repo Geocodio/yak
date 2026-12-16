@@ -936,8 +936,11 @@ class AppService
         $checkRuns = $client->get("https://api.github.com/repos/{$repoSlug}/commits/{$commitSha}/check-runs", ['per_page' => 100])
             ->throw()->json('check_runs', []);
 
-        if ($this->withoutReviewCheck((array) $checkRuns) !== []) {
-            return true;
+        // Yak's own check runs (review, config) are not CI.
+        foreach ((array) $checkRuns as $run) {
+            if (is_array($run) && ! $this->isOwnCheckRun($run)) {
+                return true;
+            }
         }
 
         return (int) $client->get("https://api.github.com/repos/{$repoSlug}/commits/{$commitSha}/status")
@@ -1214,9 +1217,19 @@ class AppService
             return false;
         }
 
+        return ! is_array($run['app'] ?? null) || $this->isOwnCheckRun($run);
+    }
+
+    /**
+     * Whether Yak's own GitHub app posted the check run.
+     *
+     * @param  array<string, mixed>  $run
+     */
+    private function isOwnCheckRun(array $run): bool
+    {
         $app = $run['app'] ?? null;
         if (! is_array($app)) {
-            return true;
+            return false;
         }
 
         $appId = (string) config('yak.channels.github.app_id');

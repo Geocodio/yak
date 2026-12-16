@@ -65,10 +65,14 @@ it('opens the pull request when no CI exists for the commit', function () {
     expect(TaskLog::where('yak_task_id', $task->id)->where('message', CheckCiStartedJob::NO_CI_LOG_MESSAGE)->exists())->toBeTrue();
 });
 
-it('treats only Yak\'s own review check as no CI', function () {
+it('treats Yak\'s own check runs as no CI', function () {
+    config()->set('yak.channels.github.app_id', '4242');
     $task = taskWaitingOnCi();
     $task->update(['status' => TaskStatus::AwaitingCi]);
-    fakeCommit(checkRuns: [['name' => 'Yak review', 'status' => 'in_progress']]);
+    fakeCommit(checkRuns: [
+        ['name' => 'Yak review', 'status' => 'in_progress', 'app' => ['id' => 4242, 'slug' => 'yak']],
+        ['name' => 'yak / config', 'status' => 'completed', 'app' => ['id' => 4242, 'slug' => 'yak']],
+    ]);
 
     runCheck($task);
 
