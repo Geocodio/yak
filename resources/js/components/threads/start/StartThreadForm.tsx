@@ -19,7 +19,7 @@ import { RepositoryProgress } from './RepositoryProgress';
 import { repositoryMix } from './repositoryMix';
 import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
-import { readPromptDraft, savePromptDraft } from './promptDraft';
+import { EMPTY_DRAFT, readStartDraft, restoreStartDraft, saveStartDraft } from './startDraft';
 import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
 import { existingWork, show, store } from '@/routes/threads';
@@ -49,6 +49,7 @@ export function StartThreadForm({
     repos,
     picker,
     defaultRepo,
+    initialRepository,
     onStarted,
     autoFocus,
     onRepoChange,
@@ -64,6 +65,8 @@ export function StartThreadForm({
     autoFocus?: boolean;
     /** Renders without its own card edge, for a host that already draws one (the New thread dialog). */
     isEmbedded?: boolean;
+    /** The repository the form was opened for, e.g. from a pull request link; it wins over the saved draft's repository. */
+    initialRepository?: string;
     /** Called with the selected repository, so a wrapper can show that repository's setup state. */
     onRepoChange?: (slug: string) => void;
     /** The selected repository is still being set up: the thread is created now and starts when setup is done. */
@@ -81,16 +84,18 @@ export function StartThreadForm({
 }) {
     const { docs, follows = null } = usePage<SharedProps & { follows?: { id: string; title: string; isPrivate: boolean } | null }>().props;
     const field = useStartField();
+    const [savedDraft] = useState(readStartDraft);
     const form = useForm<{ repo: string; mode: Mode; description: string; claude_account_id: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[]; repositories: PickerRepository[] }>({
-        repo: defaultRepo ?? '',
-        mode: 'fix',
-        description: initialDescription || readPromptDraft(),
-        claude_account_id: '',
-        model: null,
-        effort: null,
+        ...restoreStartDraft(savedDraft, {
+            repos: repos.map((repo) => repo.slug),
+            accountIds: picker.accounts.filter((account) => account.usable !== false).map((account) => String(account.id)),
+            defaultRepo,
+            initialRepository,
+            noRepository: NO_REPOSITORY,
+        }),
+        description: initialDescription || savedDraft.description,
         attachments: [],
         attachment_refs: [],
-        repositories: [],
     });
     const [isBlocked, setIsBlocked] = useState(false);
     const [pickedWork, setPickedWork] = useState<PickedWork | null>(null);
@@ -137,11 +142,20 @@ export function StartThreadForm({
     const isStarting = form.processing || startedThreadId !== null;
     /** The started thread took the warm sandbox; set on success because the page can leave before `startedThreadId` is shown. */
     const [hasSent, setHasSent] = useState(false);
+    const { description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort } = form.data;
     useEffect(() => {
         if (!hasSent) {
-            savePromptDraft(form.data.description);
+            saveStartDraft({
+                description,
+                repo: repo === '' || repo === defaultRepo ? null : repo,
+                mode: mode === 'fix' ? null : mode,
+                repositories: repositories.map((extra) => ({ repo: extra.repo, role: extra.role })),
+                claudeAccountId: claudeAccountId === '' ? null : claudeAccountId,
+                model,
+                effort,
+            });
         }
-    }, [form.data.description, hasSent]);
+    }, [description, repo, mode, repositories, claudeAccountId, model, effort, defaultRepo, hasSent]);
     useWarmSandbox({ repo: form.data.repo === '' || form.data.repo === NO_REPOSITORY ? null : form.data.repo, description: form.data.description, isSent: isStarting || hasSent });
     // The start screen lets the eruption finish before it leaves the page.
     const openThread = useCallback(() => {
@@ -318,7 +332,7 @@ export function StartThreadForm({
         form.post(store.url(), {
             onSuccess: (page) => {
                 setHasSent(true);
-                savePromptDraft('');
+                saveStartDraft(EMPTY_DRAFT);
                 field?.erupt();
                 const startedId = (page.props as unknown as SharedProps).flash.startedThreadId;
                 if (startedId) {
