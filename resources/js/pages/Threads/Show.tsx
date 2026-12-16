@@ -51,6 +51,7 @@ import { isPanelFrameUrl, subThreadIdOfPanel, subThreadPanelId } from '@/threads
 import { PanelFrameBridge } from '@/threads/dock/PanelFrameBridge';
 import { canOpenBesideParent, OpenSubThreadContext, SubThreadPanel } from '@/threads/dock/SubThreadPanel';
 import { OpenApiRequestContext } from '@/threads/panels/preview/requests/OpenApiRequestContext';
+import { OpenPreviewPageContext } from '@/threads/panels/preview/OpenPreviewPageContext';
 import { useViewportWidth } from '@/threads/dock/useViewportWidth';
 import { dockPanelsFor, type Panel, type PanelProps } from '@/threads/panels';
 import { AgentsProvider } from '@/threads/panels/agents/AgentsContext';
@@ -391,6 +392,13 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         selectDock('preview');
         setPhoneTab('preview');
     };
+    /** Opens Preview on a page of this thread's running app, as a page card in a reply does. */
+    const openPreviewPage = (path: string) => {
+        previewRequestCounter.current += 1;
+        setPreviewRequest({ target: 'app', noteNumber: null, id: previewRequestCounter.current, path, app: null });
+        selectDock('preview');
+        setPhoneTab('preview');
+    };
     /** Opens the output a teammate has open: a shared file, the running app or a preview, or a code file. */
     const openSpot = (spot: Spot) => {
         if (spot.target.startsWith('file:')) {
@@ -652,6 +660,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
     return (
         <OpenSubThreadContext.Provider value={openSubThread}>
         <OpenApiRequestContext.Provider value={openApiRequest}>
+        <OpenPreviewPageContext.Provider value={isEmbed ? null : openPreviewPage}>
         <AgentsProvider threadId={thread.id} canDrive={canDrive} loaded={agents} live={liveAgents} liveChildren={liveChildren} selectedId={selectedAgentId} onSelect={setSelectedAgentId} openPanel={openAgentsPanel} openFullLog={openAgentLog}>
             <Head title={thread.title} />
             {isEmbed && <EmbedAgentsReporter />}
@@ -751,6 +760,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
                 <TeleportToComputerDialog thread={thread} teleport={teleport} open={isTeleportOpen} onClose={() => setIsTeleportOpen(false)} />
             )}
         </AgentsProvider>
+        </OpenPreviewPageContext.Provider>
         </OpenApiRequestContext.Provider>
         </OpenSubThreadContext.Provider>
     );
