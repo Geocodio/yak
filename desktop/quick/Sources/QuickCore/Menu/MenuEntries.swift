@@ -44,9 +44,12 @@ extension ActiveTasks {
         }
         section("waiting", String(localized: "Waiting to start"), waiting)
         section("needs-you", String(localized: "Needs you"), needsYou)
+        section("review-for-you", String(localized: "Review for you"), reviewForYou)
+        section("ready-to-merge", String(localized: "Ready to merge"), readyToMerge)
         section(
             "working", isWorkingStale ? String(localized: "Working when last seen") : String(localized: "Working"),
             working)
+        section("your-turn", String(localized: "Your turn"), yourTurn)
         section("finished", String(localized: "Finished, not seen yet"), finished)
         for problem in problems {
             if !entries.isEmpty { entries.append(.separator(id: "separator-\(MenuEntry.problem(problem).id)")) }
