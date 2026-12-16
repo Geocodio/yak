@@ -39,14 +39,17 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
     }
 
     /**
-     * Queues a pass for the family of any thread in it once the open transaction commits.
+     * Queues a pass for the family of any thread in it once the open transaction commits. The unique lock is taken
+     * at dispatch, so the dispatch itself waits for the commit: a lock row written inside the caller's transaction
+     * can conflict with another request and roll that whole transaction back.
      */
     public static function dispatchFor(?int $threadId): void
     {
         $thread = $threadId === null ? null : Thread::query()->withoutGlobalScopes()->find($threadId, ['id', 'parent_thread_id']);
 
         if ($thread !== null) {
-            self::dispatch($thread->parent_thread_id ?? $thread->id)->afterCommit();
+            $rootThreadId = $thread->parent_thread_id ?? $thread->id;
+            DB::afterCommit(fn () => self::dispatch($rootThreadId));
         }
     }
 

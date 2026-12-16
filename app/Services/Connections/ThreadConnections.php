@@ -7,6 +7,7 @@ use App\Jobs\Connections\CheckConnectionJob;
 use App\Models\Connection;
 use App\Models\Thread;
 use App\Services\Threads\ThreadAccess;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -32,7 +33,7 @@ class ThreadConnections
         // A shared connection whose tools were never read, or not for a day, is read in the background for the next thread.
         Connection::query()->where('is_active', true)->where('account_mode', 'shared')
             ->where(fn ($query) => $query->whereNull('tools_checked_at')->orWhere('tools_checked_at', '<', now()->subDay()))
-            ->pluck('id')->each(fn (int $id) => CheckConnectionJob::dispatch($id)->afterCommit());
+            ->pluck('id')->each(fn (int $id) => DB::afterCommit(fn () => CheckConnectionJob::dispatch($id)));
 
         return $this->offered($thread);
     }
