@@ -2,6 +2,7 @@
 
 namespace App\Channels\GitHub;
 
+use App\Jobs\SpreadPersonGhTokenJob;
 use App\Models\User;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
@@ -45,6 +46,71 @@ class GitHubUserTokens
             });
         } catch (LockTimeoutException) {
             return null;
+        }
+    }
+
+    /**
+     * Forces a refresh, which ends the previous access token at GitHub, and returns the new one. A token the app
+     * does not expire comes back unchanged. shortcut: such a token can't be revoked without ending the person's
+     * only token, upgrade if an install turns expiring tokens off.
+     */
+    public function rotate(User $user): ?string
+    {
+        try {
+            return Cache::lock("github-user-token:{$user->id}", 30)->block(10, function () use ($user): ?string {
+                $user->refresh();
+
+                return $this->rotateStored($user);
+            });
+        } catch (LockTimeoutException) {
+            return null;
+        }
+    }
+
+    /** Rotates the token when it is still the stored one; a token that was already replaced is dead. */
+    public function rotateIfStill(User $user, #[\SensitiveParameter] string $token): void
+    {
+        try {
+            Cache::lock("github-user-token:{$user->id}", 30)->block(10, function () use ($user, $token): void {
+                $user->refresh();
+
+                if ($user->github_access_token === $token) {
+                    $this->rotateStored($user);
+                }
+            });
+        } catch (LockTimeoutException) {
+            return;
+        }
+    }
+
+    /** Rotates the stored token; the caller holds the lock and has reloaded the user. */
+    private function rotateStored(User $user): ?string
+    {
+        if ($user->github_access_token === null) {
+            return null;
+        }
+
+        return $user->github_refresh_token === null ? $user->github_access_token : $this->refresh($user);
+    }
+
+    /** Revokes the person's authorization of the app at GitHub. A grant that is already gone counts as done. */
+    public function revokeGrant(User $user): void
+    {
+        if ($user->github_access_token === null) {
+            return;
+        }
+
+        $clientId = config('services.github.client_id');
+
+        $response = Http::withBasicAuth($clientId, config('services.github.client_secret'))
+            ->acceptJson()
+            ->timeout(self::REFRESH_TIMEOUT_SECONDS)
+            ->send('DELETE', "https://api.github.com/applications/{$clientId}/grant", [
+                'json' => ['access_token' => $user->github_access_token],
+            ]);
+
+        if (! in_array($response->status(), [404, 422], true)) {
+            $response->throw();
         }
     }
 
@@ -123,6 +189,8 @@ class GitHubUserTokens
             'github_access_token_expires_at' => $response->json('expires_in') ? now()->addSeconds((int) $response->json('expires_in')) : null,
             'github_refresh_token_expires_at' => $response->json('refresh_token_expires_in') ? now()->addSeconds((int) $response->json('refresh_token_expires_in')) : null,
         ])->save();
+
+        SpreadPersonGhTokenJob::dispatch($user->id)->afterCommit();
 
         return $accessToken;
     }
