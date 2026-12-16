@@ -20,6 +20,7 @@ describe('InstallationsController', () => {
         const installationSet = new InstallationSet();
         const tabs = new TabManager({ onTabAdded: () => undefined, onTabRemoved: () => undefined, onActiveChanged: () => undefined, onStateChanged: () => undefined });
         const persistence: { current: PersistedWindow } = { current: emptyPersistedWindow };
+        const clearInstallationData = vi.fn((_id: string) => Promise.resolve());
         const ensureQuickRunning = vi.fn(() => Promise.resolve<'running' | 'unavailable'>('running'));
         const quick = {
             installations: vi.fn(() => {
@@ -39,13 +40,13 @@ describe('InstallationsController', () => {
             resumeSignedOut: () => undefined,
             hasView: () => false,
             createView: () => undefined,
-            clearInstallationData: () => Promise.resolve(),
+            clearInstallationData,
             showWindow: (options) => calls.push(options.steal ? 'show-steal' : 'show'),
             hideWindow: () => calls.push('hide'),
             openConnect: () => calls.push('connect'),
             appUrl: () => 'about:blank',
         });
-        return { controller, ensureQuickRunning, quick, installationSet, calls };
+        return { controller, ensureQuickRunning, quick, installationSet, calls, tabs, persistence, clearInstallationData };
     }
 
     it('anInstallationsChangeAfterAnUnavailableLoadStartsYakQuickAgain', async () => {
@@ -63,13 +64,50 @@ describe('InstallationsController', () => {
     });
 
     it('aChangeAfterASuccessfulLoadAppliesTheNewList', async () => {
+        const second = { ...installation, id: 'installation-b' };
         const { controller, installationSet } = setup([
             { installations: [installation], defaultInstallation: installation.id },
-            { installations: [], defaultInstallation: null },
+            { installations: [second], defaultInstallation: second.id },
         ]);
         expect(await controller.load()).toBe('ready');
         await controller.refresh();
-        expect(installationSet.all).toEqual([]);
+        expect(installationSet.all.map((each) => each.id)).toEqual([second.id]);
+    });
+
+    it('anEmptyListWhileTabsAreOpenClosesAndClearsNothing', async () => {
+        const { controller, installationSet, tabs, clearInstallationData } = setup([
+            { installations: [installation], defaultInstallation: installation.id },
+            { installations: [], defaultInstallation: null },
+        ]);
+        await controller.load();
+        const tabCount = tabs.state.tabs.length;
+        expect(tabCount).toBeGreaterThan(0);
+        await controller.refresh();
+        expect(installationSet.all.map((each) => each.id)).toEqual([installation.id]);
+        expect(tabs.state.tabs).toHaveLength(tabCount);
+        expect(clearInstallationData).not.toHaveBeenCalled();
+    });
+
+    it('aFirstListMissingASavedInstallationClosesItsTabsButKeepsItsData', async () => {
+        const { controller, persistence, tabs, clearInstallationData } = setup([{ installations: [installation], defaultInstallation: installation.id }]);
+        persistence.current = { activeInstallation: null, installations: { 'saved-only': { urls: ['https://old.example.test/'], activeIndex: 0 } } };
+        tabs.open('https://old.example.test/', true, { installationId: 'saved-only' });
+        await controller.load();
+        expect(tabs.state.tabs.some((tab) => tab.installationId === 'saved-only')).toBe(false);
+        expect(clearInstallationData).not.toHaveBeenCalled();
+    });
+
+    it('anInstallationRemovedFromANonEmptyListLosesItsTabsAndData', async () => {
+        const second = { ...installation, id: 'installation-b' };
+        const { controller, tabs, clearInstallationData } = setup([
+            { installations: [installation, second], defaultInstallation: installation.id },
+            { installations: [installation], defaultInstallation: installation.id },
+        ]);
+        await controller.load();
+        tabs.open('https://yak.example.test/', true, { installationId: second.id });
+        await controller.refresh();
+        expect(tabs.state.tabs.some((tab) => tab.installationId === second.id)).toBe(false);
+        expect(clearInstallationData).toHaveBeenCalledExactlyOnceWith(second.id);
     });
 
     it('theWindowStaysHiddenWhileTheFirstAnswerIsPending', () => {
@@ -111,14 +149,14 @@ describe('InstallationsController', () => {
         expect(calls).toEqual(['show']);
     });
 
-    it('removingTheLastInstallationHidesTheWindowAndOpensConnect', async () => {
+    it('anEmptyListAfterAnInstallationLeavesTheWindowAsItIs', async () => {
         const { controller, calls } = setup([
             { installations: [installation], defaultInstallation: installation.id },
             { installations: [], defaultInstallation: null },
         ]);
         await controller.load();
         await controller.refresh();
-        expect(calls).toEqual(['show', 'hide', 'connect']);
+        expect(calls).toEqual(['show']);
     });
 
     it('anUnavailableYakQuickShowsTheWindowForTheErrorNotice', async () => {
