@@ -56,8 +56,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -265,7 +265,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "afc30708-1f06-4c66-8b37-ed01761977b2",
+                "uuid": "7f8a02c2-2f24-471e-b6f2-d671ac037c6a",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -291,7 +291,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "2b986ae2-018c-41ca-98a8-bcf264b345ec",
+                "sendKey": "7683a67b-620b-458f-9399-2cb49fc10d38",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -304,7 +304,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "3823c223-1b08-4644-93a8-d6ba3e37fdfa",
+                "uuid": "6653246d-4334-41d3-9695-5b094a8b1e90",
                 "text": "Show the full name on each card",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -325,7 +325,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "28915d07-41a8-4ee7-b1fd-26bbcef5df5f",
+                "sendKey": "9a9a3e84-ff95-4ff9-917d-bf82a59b114a",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -338,7 +338,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "544cb505-968a-4287-a495-21b9fd80b23f",
+                "uuid": "ae1059c0-3964-4e67-a957-3575bc6b9518",
                 "text": "Update the readme",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -359,7 +359,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "3dab3aa9-9362-4f41-9076-aa3fd779e54d",
+                "sendKey": "b4ea1b1e-7e6a-4178-aa31-4d01144dd17b",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -591,7 +591,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "6rq6pg1j": "message-afc30708-1f06-4c66-8b37-ed01761977b2"
+            "tvxzpe0a": "message-7f8a02c2-2f24-471e-b6f2-d671ac037c6a"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -708,7 +708,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "5fb413740a866f654ca5be4f8e61db61",
     "sharedProps": [
         "errors",
         "userActionRuns",

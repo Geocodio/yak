@@ -282,8 +282,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -1052,7 +1052,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "5fb413740a866f654ca5be4f8e61db61",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1090,7 +1090,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "v0q2vd2d",
+                        "childThreadId": "ybn63net",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1113,7 +1113,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "fmd75re7",
+                        "childThreadId": "94swdhft",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1136,7 +1136,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "7mx08kzm",
+                        "childThreadId": "269d0gey",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",

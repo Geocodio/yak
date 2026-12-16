@@ -1,0 +1,182 @@
+import type { MergeAllResult, MergeBlocker, MergeMethod, MergeResult, PullRequestRow } from '@/types/thread-pull-requests';
+
+export type MergeDialog = 'head_moved' | 'blocked' | 'bypass' | 'refused' | 'no_token' | null;
+
+/** Which dialog a finished merge run opens. A merge that went through opens none: the menu shows it and the confetti fires. */
+export function dialogFor(result: Pick<MergeResult, 'outcome' | 'canBypass'>): MergeDialog {
+    switch (result.outcome) {
+        case 'head_moved':
+            return 'head_moved';
+        case 'blocked':
+            return result.canBypass ? 'bypass' : 'blocked';
+        case 'refused':
+            return 'refused';
+        case 'needs_token':
+            return 'no_token';
+        default:
+            return null;
+    }
+}
+
+/** The pull request that stopped a merge all run, and the dialog its result opens. */
+export function stoppedDialog(result: MergeAllResult): { rowId: number; result: MergeResult; dialog: MergeDialog } | null {
+    if (result.stoppedAt === null) {
+        return null;
+    }
+
+    return { rowId: result.stoppedAt.rowId, result: result.stoppedAt.result, dialog: dialogFor(result.stoppedAt.result) };
+}
+
+/** The method a merge starts with: the person's usual one when the repository allows it, else the first allowed. */
+export function defaultMethod(row: Pick<PullRequestRow, 'merge'>): MergeMethod | null {
+    const methods = row.merge.methods ?? [];
+    const allowed = methods.filter((method) => method.isAllowed);
+
+    return allowed.find((method) => method.method === row.merge.defaultMethod)?.method ?? allowed[0]?.method ?? null;
+}
+
+export function methodLabel(row: Pick<PullRequestRow, 'merge'>, method: MergeMethod | null): string {
+    return row.merge.methods?.find((candidate) => candidate.method === method)?.label ?? 'Merge';
+}
+
+type Facts = Pick<PullRequestRow, 'headSha' | 'hasConflicts' | 'mergeableState' | 'isDraft' | 'requiredChecks' | 'ci' | 'approval' | 'merge'>;
+
+/** Whether the facts of the pull request no longer show this blocker. */
+function looksCleared(blocker: MergeBlocker, row: Facts, baseline: Facts): boolean {
+    switch (blocker.kind) {
+        case 'failing_check':
+            return row.requiredChecks !== null ? row.requiredChecks.passed >= row.requiredChecks.total : row.ci?.status === 'passing';
+        case 'conflicts':
+            return !row.hasConflicts;
+        case 'behind':
+            return row.mergeableState !== 'behind';
+        case 'draft':
+            return !row.isDraft;
+        case 'other':
+            // GitHub named no fact for it (still computing, a rule it does not list): new facts since the dialog opened are the signal to try again.
+            return row.headSha !== baseline.headSha || row.mergeableState !== baseline.mergeableState;
+        case 'missing_approval':
+            return row.approval.approvedBy.length > baseline.approval.approvedBy.length;
+        default:
+            return false;
+    }
+}
+
+/**
+ * How a blocker stands now. GitHub named it when the merge was tried, so a fact that already looked fine then (Yak's copy
+ * of it lags) does not clear it: only a change since `baseline`, the facts when the dialog opened, or a pull request
+ * that became mergeable since.
+ */
+export function isCleared(blocker: MergeBlocker, row: Facts, baseline: Facts): boolean {
+    return (row.merge.isMergeable && !baseline.merge.isMergeable) || (looksCleared(blocker, row, baseline) && (blocker.kind === 'missing_approval' || blocker.kind === 'other' || !looksCleared(blocker, baseline, baseline)));
+}
+
+/** What the meter and the footer button read. */
+export function blockerProgress(blockers: MergeBlocker[], row: Facts, baseline: Facts): { cleared: boolean[]; clearedCount: number; total: number; isAllCleared: boolean } {
+    const cleared = blockers.map((blocker) => isCleared(blocker, row, baseline));
+    const clearedCount = cleared.filter(Boolean).length;
+
+    return { cleared, clearedCount, total: blockers.length, isAllCleared: clearedCount === blockers.length };
+}
+
+/** The pull request numbers before this one in the merge order that are still open. */
+export function earlierOpen(rows: Pick<PullRequestRow, 'rowId' | 'state' | 'merge'>[], rowId: number): Pick<PullRequestRow, 'rowId' | 'state' | 'merge'>[] {
+    const position = rows.find((row) => row.rowId === rowId)?.merge.position ?? null;
+
+    return position === null ? [] : rows.filter((row) => row.state === 'open' && row.merge.position !== null && row.merge.position < position);
+}
+
+type MergeRow = Pick<PullRequestRow, 'number' | 'state' | 'isDraft' | 'hasConflicts' | 'mergeableState' | 'merge' | 'ci'>;
+
+/** Why a pull request does not merge yet, in a few words. */
+export function stayReason(row: MergeRow): string {
+    if (row.isDraft) {
+        return 'it is a draft';
+    }
+    if (row.hasConflicts) {
+        return 'it has conflicts';
+    }
+    if (row.mergeableState === 'behind') {
+        return 'it is behind its base';
+    }
+    if (row.ci?.status === 'failing') {
+        return 'its checks failed';
+    }
+
+    return 'it is not ready';
+}
+
+/**
+ * The pull requests "Merge #a and #b" merges: the open ones from the front of the merge order up to the first that cannot
+ * merge. The rest stay, and the caption says why.
+ */
+export function mergeAllPlan<T extends MergeRow>(rows: T[], methodLabelText: string | null): { toMerge: T[]; button: string; caption: string } | null {
+    const open = rows.filter((row) => row.state === 'open');
+    const stopAt = open.findIndex((row) => row.isDraft || !row.merge.isMergeable);
+    const toMerge = stopAt === -1 ? open : open.slice(0, stopAt);
+
+    if (toMerge.length < 2) {
+        return null;
+    }
+
+    const stays = open.slice(toMerge.length);
+    const names = toMerge.map((row) => `#${row.number}`);
+    const button = stays.length === 0 && toMerge.length > 2 ? `Merge all ${toMerge.length}` : `Merge ${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+    const staysText = stays.map((row, index) => (index === 0 ? `#${row.number} stays: ${stayReason(row)}.` : `#${row.number} waits for it.`)).join(' ');
+
+    return { toMerge, button, caption: `In order, ${methodLabelText === null ? "each repo's default method" : shortMethod(methodLabelText).toLowerCase()}.${staysText === '' ? '' : ` ${staysText}`}` };
+}
+
+/** "Squash and merge" reads as "squash" in a caption. */
+export function shortMethod(label: string): string {
+    return label.replace(/ and merge$/i, '').replace(/^Create a /i, '');
+}
+
+/** How many problems the Merge button warns about before the merge is tried. */
+export function blockerCount(row: MergeRow & { requiredChecks: { passed: number; total: number } | null }): number {
+    return [row.requiredChecks !== null && row.requiredChecks.passed < row.requiredChecks.total && row.ci?.status === 'failing', row.hasConflicts, row.mergeableState === 'behind'].filter(Boolean).length;
+}
+
+const INTENT_PREFIX = 'yak.merge-intent.';
+
+/** What the person started before the trip to GitHub: only that action resumes. A merge of several and a review request (it needs reviewers) are not kept. */
+export type IntentAction = 'merge' | 'draft' | 'ready' | 'update-branch';
+
+export type MergeIntent = { rowId: number; headSha: string; method: MergeMethod | null; action: IntentAction };
+
+export function isResumable(action: string): action is IntentAction {
+    return action === 'merge' || action === 'draft' || action === 'ready' || action === 'update-branch';
+}
+
+/** The merge a person started before they went to GitHub to connect: kept per thread, resumed when they come back. */
+export function intentKey(threadId: string): string {
+    return `${INTENT_PREFIX}${threadId}`;
+}
+
+export function parseIntent(raw: string | null): MergeIntent | null {
+    if (raw === null) {
+        return null;
+    }
+
+    try {
+        const value = JSON.parse(raw) as Partial<MergeIntent>;
+
+        return typeof value.rowId === 'number' && typeof value.headSha === 'string' ? { rowId: value.rowId, headSha: value.headSha, method: value.method ?? null, action: value.action !== undefined && isResumable(value.action) ? value.action : 'merge' } : null;
+    } catch {
+        return null;
+    }
+}
+
+/** The methods every one of these pull requests' repositories allows: what a merge of all of them can use. */
+export function commonMethods(rows: Pick<PullRequestRow, 'merge'>[]): { method: MergeMethod; label: string; isAllowed: boolean }[] {
+    const first = rows[0]?.merge.methods ?? [];
+
+    return first.map((entry) => ({ ...entry, isAllowed: rows.every((row) => row.merge.methods?.find((candidate) => candidate.method === entry.method)?.isAllowed === true) }));
+}
+
+/** The method a merge of several starts with: the first row's usual one if all allow it, else the first all allow. */
+export function defaultCommonMethod(rows: Pick<PullRequestRow, 'merge'>[]): MergeMethod | null {
+    const allowed = commonMethods(rows).filter((method) => method.isAllowed);
+
+    return allowed.find((method) => method.method === rows[0]?.merge.defaultMethod)?.method ?? allowed[0]?.method ?? null;
+}

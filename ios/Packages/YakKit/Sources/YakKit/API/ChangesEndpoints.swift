@@ -46,6 +46,11 @@ extension Endpoint where Response == StatusResponse {
             method: .put, path: "threads/\(segment(id))/pull-requests/order", body: ReorderBody(order: order))
     }
 
+    /// Merges every pull request of the thread as the person; the server answers 202 and a run.
+    public static func mergePullRequests(_ id: String) -> Endpoint<StatusResponse> {
+        Endpoint(method: .post, path: "threads/\(segment(id))/pull-requests/merge")
+    }
+
     public static func askToFix(_ id: String, rowID: Int) -> Endpoint<StatusResponse> {
         Endpoint(method: .post, path: "threads/\(segment(id))/pull-requests/\(rowID)/fix")
     }

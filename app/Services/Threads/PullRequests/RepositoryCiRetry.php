@@ -8,6 +8,7 @@ use App\Enums\NotificationType;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
+use App\Jobs\Threads\SettleCiFailureJob;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -30,12 +31,14 @@ class RepositoryCiRetry
         private readonly HeldEvents $heldEvents,
         private readonly DefaultBranchCi $defaultBranchCi,
         private readonly ChildOutcomeRecorder $subThreads,
+        private readonly OptionalCheckFailures $optionalChecks,
     ) {}
 
     /**
      * @param  list<array{name: string, state: string, durationSeconds?: ?int, excerpt?: ?string}>|null  $checks
+     * @param  bool  $defersOptionalCheck  a red result is handed to {@see SettleCiFailureJob}, which asks GitHub whether the failing checks are required: for a caller that runs in a web request
      */
-    public function handleResult(ThreadRepository $row, bool $passed, ?string $output, ?string $commitSha, ?array $checks = null): void
+    public function handleResult(ThreadRepository $row, bool $passed, ?string $output, ?string $commitSha, ?array $checks = null, bool $defersOptionalCheck = false): void
     {
         if (! $row->isChangesRepo()) {
             return;
@@ -43,6 +46,17 @@ class RepositoryCiRetry
 
         if ($checks !== null) {
             $row->forceFill(['ci_checks' => $checks])->save();
+        }
+
+        if (! $passed && $defersOptionalCheck) {
+            SettleCiFailureJob::dispatch($row->id, $output, $commitSha);
+
+            return;
+        }
+
+        // Checks the base branch does not require cannot stop a merge: a result that only fails those counts as green.
+        if (! $passed && $this->onlyOptionalChecksFailed($row)) {
+            $passed = true;
         }
 
         $headTask = YakTask::query()->where('thread_id', $row->thread_id)->latest('id')->first();
@@ -87,6 +101,13 @@ class RepositoryCiRetry
         }
 
         $this->giveUp($row, $headTask, 'after the retry limit');
+    }
+
+    private function onlyOptionalChecksFailed(ThreadRepository $row): bool
+    {
+        $repository = Repository::query()->where('slug', $row->repo)->first();
+
+        return $repository !== null && $this->optionalChecks->areAllOptional($repository, array_values($row->ci_checks ?? []), $row->pull_request_number);
     }
 
     /**

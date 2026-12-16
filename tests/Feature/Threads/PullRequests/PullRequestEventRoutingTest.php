@@ -6,6 +6,7 @@ use App\Enums\TaskStatus;
 use App\Jobs\HandlePullRequestSummonJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
+use App\Jobs\Threads\SettleCiFailureJob;
 use App\Jobs\Threads\StartRepositoryTurnJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Repository;
@@ -76,6 +77,7 @@ function issueComment(string $repo, string $body, string $type = 'User', int $nu
 it('retries only the sibling repo when its CI fails', function () {
     sendGitHub('check_suite', checkSuite('acme/web'))->assertOk()->assertWebhookJson(['dispatched' => true]);
 
+    Queue::pushed(SettleCiFailureJob::class)->each(fn ($job) => app()->call([$job, 'handle']));
     Queue::assertPushed(RetryRepositoryCiJob::class, fn ($job) => $job->threadRepositoryId === $this->web->id);
     Queue::assertNotPushed(ProcessCIResultJob::class);
     expect($this->api->refresh()->ci_retry_count)->toBe(0);
@@ -114,6 +116,7 @@ it('sends primary pull request CI to the repo row once no run waits on it', func
     $this->task->update(['status' => TaskStatus::Success]);
 
     sendGitHub('check_suite', checkSuite('acme/api'))->assertOk()->assertWebhookJson(['dispatched' => true]);
+    Queue::pushed(SettleCiFailureJob::class)->each(fn ($job) => app()->call([$job, 'handle']));
 
     Queue::assertPushed(RetryRepositoryCiJob::class, fn ($job) => $job->threadRepositoryId === $this->api->id);
     Queue::assertNotPushed(ProcessCIResultJob::class);
