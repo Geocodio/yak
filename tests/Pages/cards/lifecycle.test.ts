@@ -102,4 +102,30 @@ test.describe('closing and deleting a thread', () => {
         await expect(page.getByTestId('app-content')).toHaveCSS('opacity', '1');
         expect(visitsHome).toEqual([]);
     });
+
+    test('the server drops the closing thread from the list at once, and its row still stays to fade with the black hole', async ({ yak, page }) => {
+        yak.serve('home/start');
+        await yak.open('thread/cards/with-pull-request');
+        const withoutThread = { ...yak.props.threadList, threads: [] };
+        yak.answer('GET', '/threads/list', { json: withoutThread });
+        // The close job is quick: by the time the page hears back, the thread is closed and gone from every list.
+        yak.answer('POST', '/threads/thread01/close', () => {
+            yak.props.threadList = withoutThread;
+            yak.props.actionRuns = { 'thread.close': run('thread.close', 'done', { result: { redirectTo: '/' } }) };
+            yak.props.flash = { ...yak.props.flash, startedRunId: 21 };
+        });
+
+        await page.getByTestId('thread-menu').click();
+        await page.getByTestId('thread-menu-close').click();
+        await page.getByTestId('thread-close-confirm').click();
+
+        await expect(page.getByTestId('thread-black-hole')).toBeAttached();
+        await page.waitForFunction(() => {
+            const row = document.querySelector<HTMLElement>('[data-testid="thread-row-thread01"]');
+
+            return document.querySelector('[data-testid="thread-black-hole"]') !== null && row !== null && Number(getComputedStyle(row).opacity) === 0;
+        });
+        await expect(page).toHaveURL('/');
+        await expect(page.getByTestId('thread-row-thread01')).toHaveCount(0);
+    });
 });

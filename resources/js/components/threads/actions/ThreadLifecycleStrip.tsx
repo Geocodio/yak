@@ -4,12 +4,12 @@ import { useEffect } from 'react';
 import { JobFailure } from '@/components/async/JobFailure';
 import { PendingAction } from '@/components/async/PendingAction';
 import { refreshThreadList } from '@/lib/threadStar';
-import { closeThread, deleteThread } from '@/lib/threadLifecycle';
+import { closeThread, deleteThread, releaseThreadRow } from '@/lib/threadLifecycle';
 import { getEcho } from '@/threads/realtime/echo';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
 import { WAITING_POLL_MS } from '@/components/async/asyncState';
 import { swallowThread } from './threadBlackHole';
-import { RUN_KIND, deleteRunKind, useRunOutcome, useThreadRun } from './threadActionRuns';
+import { RUN_KIND, deleteRunKind, useRunFailure, useRunOutcome, useThreadRun } from './threadActionRuns';
 
 /** Where a finished close or delete sends the person: the run's own target, or nowhere when they were reading something else. */
 function redirectOf(result: Record<string, unknown> | null): string | null {
@@ -37,6 +37,7 @@ async function leaveClosedThread(threadId: string, result: Record<string, unknow
 
     if (redirectTo === null) {
         toast.success('Thread closed.');
+        releaseThreadRow(threadId);
         refreshThreadList();
 
         return;
@@ -59,13 +60,20 @@ async function leaveClosedThread(threadId: string, result: Record<string, unknow
     await blackHole.done;
     stopWatching();
     toast.success('Thread closed.');
-    refreshThreadList();
 
     if (hasLeft) {
+        releaseThreadRow(threadId);
+
         return;
     }
 
-    router.visit(redirectTo, { onFinish: blackHole.release });
+    // The row was held in the sidebar for the animation; once the next page is on screen the list may drop it.
+    router.visit(redirectTo, {
+        onFinish: () => {
+            releaseThreadRow(threadId);
+            blackHole.release();
+        },
+    });
 }
 
 /**
@@ -107,6 +115,9 @@ export function ThreadLifecycleStrip({ threadId }: { threadId: string }) {
     const deleteRun = useThreadRun(deleteRunKind(threadId));
 
     useRunOutcome(closeRun, (run) => void leaveClosedThread(threadId, run.result));
+    useRunFailure(closeRun, () => releaseThreadRow(threadId));
+    // A row held for a close of this thread never outlives its page.
+    useEffect(() => () => releaseThreadRow(threadId), [threadId]);
     useRunOutcome(deleteRun, (run) => goTo(run.result));
     useDeleteWatcher(deleteRun?.status === 'pending');
 
