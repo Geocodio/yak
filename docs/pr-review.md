@@ -60,9 +60,9 @@ review event. It shows risk, subjective confidence, policy reasons, and expandab
 signals and observed evidence. Shadow recommendations are explicitly labelled and
 never displayed as an approval that was submitted.
 
-## Deep Review (opt-in)
+## Deep Review
 
-Every pull request gets the fast review. On a repository with `review.deep.enabled: true` in `.yak/config.yml` (see [Repository config](repo-config.md#configyml)), a deeper second pass follows when the change warrants one. The first review posts right away and never waits for the deep one. While the deep review runs, a **Yak review** check on the reviewed commit stays in progress.
+Every pull request gets the fast review. A deeper second pass follows when the change warrants one. Set `review.deep.enabled: false` in `.yak/config.yml` (see [Repository config](repo-config.md#configyml)) to turn it off for a repository. The first review posts right away and never waits for the deep one. While the deep review runs, a **Yak review** check on the reviewed commit stays in progress.
 
 ![How a deep review runs](deep-review-flow.svg)
 
@@ -84,7 +84,7 @@ A lead agent (Opus) dispatches the specialists in parallel. Each hunts for one k
 | Specialist | Model | Runs | Hunts for |
 |---|---|---|---|
 | logic | Fable | always, 2 times | wrong results and wrong state: boundaries, null and empty cases, inverted branches, swallowed failures |
-| security | Fable | always | missing authorization, dropped tenant scoping, mass assignment, user input reaching queries, paths, shells or URLs |
+| security | Opus | always | missing authorization, dropped tenant scoping, mass assignment, user input reaching queries, paths, shells or URLs |
 | tests | Sonnet | always | tests that pass with the change reverted, assertions that cannot fail, tests mocked until they prove nothing |
 | conventions | Sonnet | always | breaks of the rules in `CLAUDE.md`, `AGENTS.md` and linter config, and of the patterns the code around them follows |
 | data | Opus | migrations, models, seeders, SQL | migrations that lock or rewrite live tables, irreversible `down`, destructive drops, unbatched backfills |

@@ -69,7 +69,7 @@ data:
 review:
   # Yak reviews every open, non-draft PR on this repository.
   enabled: true
-  # Opt in to a second, deeper pass on risky or large PRs.
+  # Turn off the second, deeper pass on risky or large PRs.
   deep:
     enabled: false
   # How Yak words its comments: "labels" (default) or "plain".
@@ -108,7 +108,7 @@ co_owner_gate:
 | `data.version_key` | The S3 form: the object whose first line is the current version string. Same character rules as `prefix`. Required with `prefix`. |
 | `data.size_gb` | The size limit of the data volume in GB, at least 1, approved by an admin. Without it the volume has no limit. A larger size needs a new approval. |
 | `review.enabled` | Whether Yak reviews pull requests in this repository. |
-| `review.deep.enabled` | Whether Yak runs a second, deep review pass on pull requests that warrant one (see [Deep review](pr-review.md#deep-review-opt-in)). Off unless set here. |
+| `review.deep.enabled` | Whether Yak runs a second, deep review pass on pull requests that warrant one (see [Deep review](pr-review.md#deep-review)). Set it to `false` to turn the deep review off. |
 | `review.comment_style` | How Yak words its pull request comments: `labels` (default) starts a comment with a label such as `[Correctness · SHOULD_FIX]`; `plain` starts it with how serious it is in words (`Blocks merge.`, `Should fix.`, `Nit.`, `Question.`) and ends it with a small line naming the category. Falls back to the repository's setting in Yak. |
 | `review.exclude_paths` | Path globs Yak leaves out of reviews. Up to 100, each up to 500 characters. When the key is present it replaces the dashboard list and the host defaults. |
 | `review.approval` | Ignored. Yak still accepts the block so older files stay valid, but the approval level and mode are set on the repository's Auto-approval settings in Yak. |

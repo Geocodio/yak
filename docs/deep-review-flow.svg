@@ -95,7 +95,7 @@
   <text class="t" x="90" y="306" font-weight="600">Dispatch every specialist at once</text>
   <text class="m" x="90" y="324">every deep review</text>
   <rect class="chip fable" x="90" y="332" width="74" height="22" rx="11"/><text class="chipt" x="102" y="347">logic ×2</text>
-  <rect class="chip fable" x="170" y="332" width="68" height="22" rx="11"/><text class="chipt" x="182" y="347">security</text>
+  <rect class="chip opus" x="170" y="332" width="68" height="22" rx="11"/><text class="chipt" x="182" y="347">security</text>
   <rect class="chip sonnet" x="244" y="332" width="48" height="22" rx="11"/><text class="chipt" x="256" y="347">tests</text>
   <rect class="chip sonnet" x="298" y="332" width="92" height="22" rx="11"/><text class="chipt" x="310" y="347">conventions</text>
   <text class="m" x="90" y="374">when the change touches their area</text>
