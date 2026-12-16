@@ -41,6 +41,15 @@ it('serves the working copy of an image with its type and a policy that stops sc
     ['a.avif', 'image/avif'], ['logo.svg', 'image/svg+xml'], ['a.ico', 'image/x-icon'], ['a.bmp', 'image/bmp'],
 ]);
 
+it('measures the target of a symlink against the preview cap, not the link', function () {
+    $thread = imageThread();
+    $this->sandboxes->queueExecResult(Process::result("3\n" . base64_encode('abc') . "\n"));
+
+    $this->actingAs($this->owner)->get(route('threads.files.image', [$thread, 'scope' => 'repo', 'path' => 'logo.png']))->assertOk();
+
+    expect(last($this->sandboxes->calls)['arguments']['command'][2])->toContain('stat -L -c %s');
+});
+
 it('answers with the size alone for an image over the preview cap', function () {
     $thread = imageThread();
     $this->sandboxes->queueExecResult(Process::result("10000001\n\n"));

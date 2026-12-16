@@ -159,7 +159,7 @@ class SandboxFiles
         if ($baseSha === null) {
             $file = escapeshellarg($absolute);
             $script = sprintf(
-                '%s [ -f %s ] || exit %d; size=$(stat -c %%s -- %s); echo "$size"; if [ "$size" -le %d ]; then base64 -w0 -- %s; fi; echo',
+                '%s [ -f %s ] || exit %d; size=$(stat -L -c %%s -- %s); echo "$size"; if [ "$size" -le %d ]; then base64 -w0 -- %s; fi; echo',
                 $this->guard($thread, $scope, $absolute, $repo),
                 $file,
                 self::EXIT_NOT_A_FILE,
