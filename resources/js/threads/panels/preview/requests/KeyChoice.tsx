@@ -41,7 +41,6 @@ export function KeyChoice({ keys, keyLabel, onChange, failure, canMakeNewKeys, o
                     {failure}
                 </p>
             )}
-            <p className="text-[12px] text-muted">{keyLabel === null ? 'Sent without a key' : "Made in this thread's sandbox, added when sent"}</p>
         </div>
     );
 }

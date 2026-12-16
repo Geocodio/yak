@@ -105,3 +105,15 @@ export function rememberPreviewView(threadId: string, view: PreviewView): void {
 
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
+
+const TEXT_PAGE_LANGUAGES: Record<string, string> = { md: 'markdown', markdown: 'markdown', txt: 'plaintext', json: 'json', xml: 'xml', yml: 'yaml', yaml: 'yaml', csv: 'plaintext' };
+
+/** The highlight language of a page whose path names a text file, such as `/pricing.md`; null for a page of the app. Such a page has no HTML, so the notes script never starts in it. */
+export function textPageLanguage(path: string): string | null {
+    const extension = /\.([a-z]+)$/i.exec(path.split(/[?#]/)[0])?.[1]?.toLowerCase();
+
+    return extension === undefined ? null : (TEXT_PAGE_LANGUAGES[extension] ?? null);
+}
+
+/** Text pages larger than this show in the plain frame; highlighting them would stall the page. */
+export const TEXT_PAGE_MAX_BYTES = 512 * 1024;

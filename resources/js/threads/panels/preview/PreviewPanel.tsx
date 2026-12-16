@@ -13,6 +13,8 @@ import { AppSwitcher } from './AppSwitcher';
 import { AppNotesUnavailable } from './AppNotesUnavailable';
 import { AppPreviewView } from './AppPreviewView';
 import { PreviewFrame } from './PreviewFrame';
+import { TextPageView } from './TextPageView';
+import { TextViewSwitch } from './TextViewSwitch';
 import { PreviewCard, PreviewStateCard } from './PreviewStateCard';
 import { PreviewToolbar } from './PreviewToolbar';
 import { SafariFallback } from './SafariFallback';
@@ -20,7 +22,7 @@ import { SharedFileView } from './SharedFileView';
 import { VariantsView } from './VariantsView';
 import { showsVariantsFor, variantFiles } from '@/threads/decisions/decisionWords';
 import { TargetSwitcher } from './TargetSwitcher';
-import { addressFor, isDesktopSafari, previewViewFor, rememberedPreviewView, rememberPreviewView, type DeviceWidth, type PreviewView } from './previewState';
+import { addressFor, isDesktopSafari, previewViewFor, rememberedPreviewView, rememberPreviewView, textPageLanguage, type DeviceWidth, type PreviewView } from './previewState';
 import { RequestsView } from './requests/RequestsView';
 import { ViewSwitch } from './ViewSwitch';
 import { usePreviewStatus } from './usePreviewStatus';
@@ -201,6 +203,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const [path, setPath] = useState(app?.path ?? '/');
     const [device, setDevice] = useState<DeviceWidth>('desktop');
     const [reloadKey, setReloadKey] = useState(0);
+    const [isTextRaw, setIsTextRaw] = useState(false);
     const [isLiveShown, setIsLiveShown] = useState(false);
 
     useEffect(() => {
@@ -219,7 +222,8 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const isReady = status.state === 'ready' && status.url !== null;
     const useFallback = isReady && preview.safariFallback && isDesktopSafari(navigator.userAgent);
     const address = baseUrl === null ? null : addressFor(baseUrl, path);
-    const isNotesOnApp = appNotes !== null && notes !== undefined && selected.kind === 'app';
+    const textLanguage = textPageLanguage(path);
+    const isNotesOnApp = appNotes !== null && notes !== undefined && selected.kind === 'app' && textLanguage === null;
     const toolbarFor = (switches: { noteToggle?: ReactNode; pointerToggle?: ReactNode }) => (
         <PreviewToolbar
             picker={picker}
@@ -235,6 +239,8 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
             onDeviceChange={setDevice}
             openUrl={isReady ? address : null}
             isEnabled={isReady}
+            docsUrl={docsUrl}
+            textSwitch={isReady && textLanguage !== null ? <TextViewSwitch isRaw={isTextRaw} onChange={setIsTextRaw} /> : null}
             {...switches}
         />
     );
@@ -326,7 +332,11 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                             <SafariFallback url={address} host={host} notesLine={isNotesOnApp ? <AppNotesUnavailable reason="safari" appNotes={appNotes} variant="inline" /> : null} />
                         ) : (
                             <div className="relative flex min-h-0 flex-1 flex-col">
-                                <PreviewFrame src={address} device={device} reloadKey={reloadKey} title={`Preview of ${target.title}`} />
+                                {textLanguage === null ? (
+                                    <PreviewFrame src={address} device={device} reloadKey={reloadKey} title={`Preview of ${target.title}`} />
+                                ) : (
+                                    <TextPageView src={address} language={textLanguage} device={device} reloadKey={reloadKey} title={`Preview of ${target.title}`} isRaw={isTextRaw} />
+                                )}
                                 {livePill}
                             </div>
                         )
@@ -348,13 +358,6 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                     )}
                 </>
             )}
-
-            <p className="flex shrink-0 items-center justify-between gap-3 border-t border-hair px-3 py-2 text-[11.5px] text-muted">
-                <span>Embedded from this thread&apos;s sandbox. Yak removes the frame headers so any app can show up here.</span>
-                <a href={docsUrl} target="_blank" rel="noreferrer" className="shrink-0 text-accent-text hover:underline">
-                    Preview docs
-                </a>
-            </p>
                 </>
             )}
 
