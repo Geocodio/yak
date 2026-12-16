@@ -1,7 +1,7 @@
 import { IconButton } from '@geocodio/console-ui';
-import { usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { CheckCircle2, CircleAlert, Loader2, RefreshCw, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { redirect as linearRedirect } from '@/routes/auth/linear';
 import { connect as githubConnect } from '@/routes/settings/github';
 import type { ActionRun } from '@/types/async';
@@ -10,6 +10,25 @@ import { STILL_WORKING_AFTER_MS } from './asyncState';
 import { useLiveProps } from './useLiveProps';
 
 const SHOW_FINISHED_FOR_MS = 10 * 60_000;
+const SHOWN_DONE_KEY = 'yak.connectBanners.shownDone';
+
+function shownDoneRuns(): number[] {
+    try {
+        const stored: unknown = JSON.parse(window.localStorage.getItem(SHOWN_DONE_KEY) ?? '[]');
+
+        return Array.isArray(stored) ? stored.filter((value): value is number => typeof value === 'number') : [];
+    } catch {
+        return [];
+    }
+}
+
+function rememberShownDone(runId: number): void {
+    try {
+        window.localStorage.setItem(SHOWN_DONE_KEY, JSON.stringify([...shownDoneRuns().filter((id) => id !== runId), runId].slice(-20)));
+    } catch {
+        // The banner then shows again on the next full page load, which is acceptable.
+    }
+}
 
 type Provider = {
     kind: string;
@@ -37,7 +56,16 @@ const PROVIDERS: Provider[] = [
 ];
 
 function Banner({ provider, run }: { provider: Provider; run: ActionRun }) {
+    const { url } = usePage();
+    const [mountedOnUrl] = useState(url);
+    const [wasShownBefore] = useState(() => run.status === 'done' && shownDoneRuns().includes(run.id));
     const [isDismissed, setIsDismissed] = useState(false);
+
+    useEffect(() => {
+        if (run.status === 'done') {
+            rememberShownDone(run.id);
+        }
+    }, [run.status, run.id]);
 
     if (run.status === 'pending') {
         const isLong = Date.now() - new Date(run.startedAt).getTime() >= STILL_WORKING_AFTER_MS;
@@ -60,6 +88,11 @@ function Banner({ provider, run }: { provider: Provider; run: ActionRun }) {
     }
 
     if (run.status === 'done') {
+        // "Connected" is said once, on the page the person came back to; the next page or load drops it.
+        if (wasShownBefore || url !== mountedOnUrl) {
+            return null;
+        }
+
         return (
             <div role="status" data-testid={`connect-${provider.kind}`} className="mx-4 mt-3 flex items-start gap-3 rounded-card border border-hair bg-ok-soft px-4 py-3 sm:mx-8">
                 <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-ok" aria-hidden="true" />
@@ -95,6 +128,18 @@ export function ConnectAccountBanners() {
     const { userActionRuns, auth } = usePage<SharedProps>().props;
     const runs = userActionRuns ?? undefined;
     const hasConnectRun = runs !== undefined && PROVIDERS.some((provider) => runs[provider.kind] !== undefined);
+    const pendingRunIds = PROVIDERS.map((provider) => runs?.[provider.kind]).filter((run) => run?.status === 'pending').map((run) => run?.id).join(',');
+    const previousPendingRunIds = useRef(pendingRunIds);
+
+    // A finished connect changes more than the run: the setup bar, the profile card and co-owner panels read the link too.
+    useEffect(() => {
+        const finished = previousPendingRunIds.current.split(',').filter((id) => id !== '' && !pendingRunIds.split(',').includes(id));
+        previousPendingRunIds.current = pendingRunIds;
+
+        if (finished.length > 0) {
+            router.reload();
+        }
+    }, [pendingRunIds]);
 
     // Only a page that just came back from a provider listens; every other page stays off the channel.
     useLiveProps({

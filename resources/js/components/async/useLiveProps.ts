@@ -24,6 +24,8 @@ export function useLiveProps({ channel, props, isWaiting }: Options): void {
     const propsKey = props.join(',');
     const propsRef = useRef(props);
     propsRef.current = props;
+    const isWaitingRef = useRef(isWaiting);
+    isWaitingRef.current = isWaiting;
 
     useEffect(() => {
         if (channel === null) {
@@ -42,7 +44,15 @@ export function useLiveProps({ channel, props, isWaiting }: Options): void {
 
             router.reload({ only });
         };
-        const subscription = echo.private(channel).listen('.remote.changed', onChanged);
+        // An event sent before the subscription is confirmed is lost, so a waiting page reads once it is in.
+        const subscription = echo
+            .private(channel)
+            .subscribed(() => {
+                if (isWaitingRef.current) {
+                    router.reload({ only: propsRef.current });
+                }
+            })
+            .listen('.remote.changed', onChanged);
         listenersByChannel.set(channel, (listenersByChannel.get(channel) ?? 0) + 1);
 
         return () => {
