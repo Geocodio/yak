@@ -319,3 +319,14 @@ test('keeps every setup step with the time it began, and passes over a type it d
     assert.deepEqual(state.setup.map((event) => [event.data.step, event.at]), [['sandbox', '2026-11-11T00:00:01Z'], ['checkout', '2026-11-11T00:00:03.418Z']]);
     assert.equal(state.lastSequence, 3);
 });
+
+test('a catch-up after the first one keeps the connection, so the page does not unsettle', () => {
+    const connecting = initialEventState();
+    assert.equal(reduceEvents(connecting, { kind: 'connection', connection: 'catching-up' }).connection, 'catching-up');
+
+    const live = reduceEvents(connecting, { kind: 'connection', connection: 'live' });
+    assert.equal(reduceEvents(live, { kind: 'connection', connection: 'catching-up' }), live);
+
+    const offline = reduceEvents(live, { kind: 'connection', connection: 'offline' });
+    assert.equal(reduceEvents(offline, { kind: 'connection', connection: 'catching-up' }), offline);
+});

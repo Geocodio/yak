@@ -14,9 +14,16 @@ function xsrfToken(): string {
 
 /**
  * Lazy singleton: one websocket per browser tab, shared by every thread subscription.
- * Returns null when no app key is configured; callers fall back to HTTP catch-up polling.
+ * Returns null when neither the page nor the build has an app key; callers fall back to HTTP catch-up polling.
  */
-export function getEcho(env: EchoEnv = import.meta.env): Echo<'reverb'> | null {
+/** The server writes the Reverb app key into the page, so one image serves every install; a build-time key is the fallback. */
+function pageEnv(): EchoEnv {
+    const key = typeof document === 'undefined' ? null : document.querySelector<HTMLMetaElement>('meta[name="yak-reverb-key"]')?.content;
+
+    return { ...import.meta.env, VITE_REVERB_APP_KEY: key || import.meta.env.VITE_REVERB_APP_KEY };
+}
+
+export function getEcho(env: EchoEnv = pageEnv()): Echo<'reverb'> | null {
     const key = env.VITE_REVERB_APP_KEY?.trim();
 
     if (!key) {
