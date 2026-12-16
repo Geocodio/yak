@@ -19,12 +19,14 @@ type Props = {
     mark?: FileMark;
     /** Called once the pointer rests on the header, to load a collapsed file's diff before it opens. */
     onHoverPrefetch?: () => void;
+    /** An image's facts ("PNG · 32×32 → 64×64 · 2.1 KB → 6.8 KB"); an image card shows them in place of the line counts. */
+    imageMeta?: string | null;
 };
 
 const HOVER_PREFETCH_MILLISECONDS = 80;
 
 /** The top of one file's diff card: collapse, path, change count, copy, Viewed, and Edit file. */
-export function FileHeader({ file, label, isCollapsed, onToggleCollapsed, isViewed, onToggleViewed, onEditFile, isNarrow, mark, onHoverPrefetch }: Props) {
+export function FileHeader({ file, label, isCollapsed, onToggleCollapsed, isViewed, onToggleViewed, onEditFile, isNarrow, mark, onHoverPrefetch, imageMeta }: Props) {
     const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const startHover = () => {
         if (onHoverPrefetch !== undefined && hoverTimer.current === null) {
@@ -53,10 +55,25 @@ export function FileHeader({ file, label, isCollapsed, onToggleCollapsed, isView
                         {mark === 'new' ? 'New' : 'Updated'}
                     </span>
                 )}
-                <span className="inline-flex shrink-0 gap-1.5 font-mono text-[12px] font-medium tabular-nums">
-                    <span className="text-ok">+{additions}</span>
-                    <span className="text-fail">-{deletions}</span>
-                </span>
+                {imageMeta !== undefined ? (
+                    <>
+                        {(file.status === 'added' || file.status === 'deleted') && (
+                            <span className={cn('shrink-0 rounded-[5px] px-1.5 py-px text-[11px] font-medium', file.status === 'added' ? 'bg-ok-soft text-ok' : 'bg-fail-soft text-fail')} data-testid="changes-image-status">
+                                {file.status === 'added' ? 'Added' : 'Deleted'}
+                            </span>
+                        )}
+                        {imageMeta !== null && (
+                            <span className="shrink-0 whitespace-nowrap font-mono text-[11.5px] text-muted" data-testid="changes-image-meta">
+                                {imageMeta}
+                            </span>
+                        )}
+                    </>
+                ) : (
+                    <span className="inline-flex shrink-0 gap-1.5 font-mono text-[12px] font-medium tabular-nums">
+                        <span className="text-ok">+{additions}</span>
+                        <span className="text-fail">-{deletions}</span>
+                    </span>
+                )}
                 {!isNarrow && <CopyButton text={file.path} label="file path" testId="changes-copy-path" />}
                 {!isNarrow && (
                     <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[12px] text-muted">
