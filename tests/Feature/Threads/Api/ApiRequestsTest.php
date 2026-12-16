@@ -311,7 +311,7 @@ it('compares an unchanged send without reading any response body', function () {
 
     DB::enableQueryLog();
     $same = $this->requests->send($thread, apiInput(), $other, '00000000-0000-4000-8000-000000000002', $original->fresh());
-    $selects = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $query): bool => str_starts_with($query, 'select') && str_contains($query, '"thread_api_request_id" = '));
+    $selects = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $query): bool => str_starts_with($query, 'select') && preg_match('/[`"]thread_api_request_id[`"] = /', $query) === 1);
     DB::disableQueryLog();
 
     expect($same->thread_api_request_id)->toBe($original->id)

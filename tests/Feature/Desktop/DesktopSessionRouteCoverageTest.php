@@ -94,6 +94,13 @@ function desktopCoverageAllowed(): array
             'session-store.checkpoint',
             'session-store.file',
         ],
+        'Display choices of the person (saved thread views, a dismissed changelog card); issues no credential' => [
+            'changelog.dismiss',
+            'threads.views.store',
+            'threads.views.update',
+            'threads.views.destroy',
+            'threads.views.hidden',
+        ],
         'Work inside a thread as the person; issues no credential that outlives the Mac' => [
             'pr-reviews.for-pr.rerun',
             'pr-reviews.for-pr.runs.rerun',
