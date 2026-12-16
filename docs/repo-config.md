@@ -296,7 +296,7 @@ apps:
 
 | Key | Meaning | Default when absent |
 |---|---|---|
-| `openapi` | Path of the OpenAPI file inside the repository: no leading slash, no `..`. | Yak looks for `openapi.yml`, `openapi.yaml` and `openapi.json` in the root, `docs/` and `resources/` |
+| `openapi` | Path of the OpenAPI file inside the repository, such as `docs/openapi.yml`. A path that starts with a slash, such as `/openapi.json`, is read from the running app instead, for a spec the app generates; its endpoints are never marked as changed. No `..`. | Yak looks for `openapi.yml`, `openapi.yaml` and `openapi.json` in the root, `docs/` and `resources/` |
 | `base_path` | Put before the paths from the OpenAPI file. Starts with a slash. | The path of the first `servers` entry in the OpenAPI file, else empty |
 | `test_keys` | Up to 5 keys. The first is the default. | none |
 | `test_keys[].label` | What a person sees. At most 40 characters. Unique, and not `none`. Required. | none |

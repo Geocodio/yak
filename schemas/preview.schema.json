@@ -107,8 +107,8 @@
         "openapi": {
           "type": "string",
           "maxLength": 500,
-          "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9_./-]+$",
-          "description": "Path of the OpenAPI file inside the repository. Without it Yak looks for openapi.yml, openapi.yaml and openapi.json in the root, docs/ and resources/."
+          "pattern": "^(?!.*\\.\\.)/?[A-Za-z0-9_./-]+$",
+          "description": "Path of the OpenAPI file inside the repository, or a path the running app serves it at when it starts with a slash, such as /openapi.json. Without it Yak looks for openapi.yml, openapi.yaml and openapi.json in the root, docs/ and resources/."
         },
         "base_path": {
           "type": "string",

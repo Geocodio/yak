@@ -33,6 +33,9 @@ class RepositoryConfigParser
     /** Upper-case names, without the ones that change how the command runs. */
     private const SECRET_NAME = '/^(?!YAK_)(?!(?:PATH|HOME|USER|SHELL|PWD|LD_PRELOAD|LD_LIBRARY_PATH)$)[A-Z][A-Z0-9_]{0,63}$/D';
 
+    /** A file inside the repository, or a path the running app serves when it starts with a slash. */
+    private const OPENAPI_PATH = '#^(?!.*\.\.)/?[A-Za-z0-9_./-]+$#D';
+
     private const PATH_GLOB = '#^[A-Za-z0-9_./*?\-]+$#D';
 
     /** The `api` block of preview.yml, shared by the top level and every app. */
@@ -182,7 +185,7 @@ class RepositoryConfigParser
     private function apiMessages(string $prefix): array
     {
         return [
-            "{$prefix}.openapi.regex" => 'must be a path inside the repository',
+            "{$prefix}.openapi.regex" => 'must be a path inside the repository, or a path the app serves that starts with /',
             "{$prefix}.base_path.starts_with" => 'must start with /',
             "{$prefix}.test_keys.*.name.required_if" => 'is required when in is query or header',
             "{$prefix}.test_keys.*.command.required_without" => 'or value is required',
@@ -195,7 +198,7 @@ class RepositoryConfigParser
     private function apiRules(string $prefix): array
     {
         return [
-            "{$prefix}.openapi" => ['sometimes', 'filled', 'string', 'max:500', 'regex:' . self::OBJECT_KEY],
+            "{$prefix}.openapi" => ['sometimes', 'filled', 'string', 'max:500', 'regex:' . self::OPENAPI_PATH],
             "{$prefix}.base_path" => ['sometimes', 'filled', 'string', 'max:200', 'starts_with:/'],
             "{$prefix}.test_keys" => ['sometimes', 'array', 'max:5'],
             "{$prefix}.test_keys.*" => ['array'],
