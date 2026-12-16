@@ -19,6 +19,7 @@ import { RepositoryProgress } from './RepositoryProgress';
 import { repositoryMix } from './repositoryMix';
 import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
+import { readPromptDraft, savePromptDraft } from './promptDraft';
 import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
 import { existingWork, show, store } from '@/routes/threads';
@@ -80,7 +81,7 @@ export function StartThreadForm({
     const form = useForm<{ repo: string; mode: Mode; description: string; claude_account_id: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[]; repositories: PickerRepository[] }>({
         repo: defaultRepo ?? '',
         mode: 'fix',
-        description: initialDescription,
+        description: initialDescription || readPromptDraft(),
         claude_account_id: '',
         model: null,
         effort: null,
@@ -133,6 +134,11 @@ export function StartThreadForm({
     const isStarting = form.processing || startedThreadId !== null;
     /** The started thread took the warm sandbox; set on success because the page can leave before `startedThreadId` is shown. */
     const [hasSent, setHasSent] = useState(false);
+    useEffect(() => {
+        if (!hasSent) {
+            savePromptDraft(form.data.description);
+        }
+    }, [form.data.description, hasSent]);
     useWarmSandbox({ repo: form.data.repo === '' || form.data.repo === NO_REPOSITORY ? null : form.data.repo, description: form.data.description, isSent: isStarting || hasSent });
     // The start screen lets the eruption finish before it leaves the page.
     const openThread = useCallback(() => {
@@ -300,6 +306,7 @@ export function StartThreadForm({
         form.post(store.url(), {
             onSuccess: (page) => {
                 setHasSent(true);
+                savePromptDraft('');
                 field?.erupt();
                 const startedId = (page.props as unknown as SharedProps).flash.startedThreadId;
                 if (startedId) {
