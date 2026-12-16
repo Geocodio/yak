@@ -1,0 +1,7 @@
+{
+    "details": {
+        "number": 41
+    },
+    "error": "merge_not_clean",
+    "message": "Pull request #41 is not ready to merge. Open the thread to see why."
+}

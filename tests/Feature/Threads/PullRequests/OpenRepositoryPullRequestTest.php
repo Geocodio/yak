@@ -153,8 +153,9 @@ function mockGitHub(?array $existing, int $creates): void
     app()->instance(GitHubAppService::class, $github);
     $github->shouldReceive('findOpenPullRequestForBranch')->andReturn($existing);
     $github->shouldReceive('appBotLogin')->andReturn('yak-bot');
-    $github->shouldReceive('createPullRequest')->times($creates)->withArgs(fn ($installation, $repo, $data) => $repo === 'acme/web' && $data['title'] === 'Renamed the widget everywhere.' && $data['base'] === 'main' && $data['head'] === 'yak/rename' && threadPullRequestBodyIsStructured($data['body']))
-        ->andReturn(['number' => 9, 'html_url' => 'https://github.com/acme/web/pull/9', 'title' => 'Renamed the widget everywhere.']);
+    $github->shouldReceive('branchCommitMessages')->andReturn(["[7-followup-8] Rename the widget in the web app\n\nAll the labels too.", '1.2.0']);
+    $github->shouldReceive('createPullRequest')->times($creates)->withArgs(fn ($installation, $repo, $data) => $repo === 'acme/web' && $data['title'] === 'Rename the widget in the web app' && $data['base'] === 'main' && $data['head'] === 'yak/rename' && threadPullRequestBodyIsStructured($data['body']))
+        ->andReturn(['number' => 9, 'html_url' => 'https://github.com/acme/web/pull/9', 'title' => 'Rename the widget in the web app']);
 }
 
 it('opens the pull request once and records it on the row', function () {
@@ -276,16 +277,58 @@ it('starts the body of a thread repository pull request with the header of the t
         ->toContain('The [Web Preview](https://web-rename.yak.test) serves this branch.');
 });
 
-it('titles the pull request with the first line of the summary that is not a heading', function () {
+/** Opens the pull request of `$row` with a GitHub mock, and returns the title and body it was opened with. */
+function openedPullRequest(ThreadRepository $row, array $commitMessages = []): array
+{
+    $opened = [];
+    $github = Mockery::mock(GitHubAppService::class);
+    app()->instance(GitHubAppService::class, $github);
+    $github->shouldReceive('findOpenPullRequestForBranch')->andReturn(null);
+    $github->shouldReceive('appBotLogin')->andReturn('yak-bot');
+    $github->shouldReceive('branchCommitMessages')->andReturn($commitMessages);
+    $github->shouldReceive('createPullRequest')->once()->andReturnUsing(function ($installation, $repo, $data) use (&$opened): array {
+        $opened = $data;
+
+        return ['number' => 9, 'html_url' => "https://github.com/{$repo}/pull/9", 'title' => $data['title']];
+    });
+
+    (new OpenRepositoryPullRequestJob($row->id))->handle(app(GitHubAppService::class), app(ThreadPullRequestSync::class));
+
+    return $opened;
+}
+
+it('titles and describes another repository by its own commits, never by the task summary', function () {
     Queue::fake();
     [$thread, , $web] = publishFixture();
-    YakTask::query()->where('thread_id', $thread->id)->update(['result_summary' => "## Summary\n\nRenamed the widget everywhere.\n\n## Changes\n- **API.** Renamed it."]);
+    YakTask::query()->where('thread_id', $thread->id)->update(['repo' => 'acme/api', 'result_summary' => 'Partly. The panel only reads the projects in the list.']);
     $web->forceFill(['branch' => 'yak/rename', 'ci_status' => 'passing'])->save();
-    mockGitHub(null, 1);
 
-    (new OpenRepositoryPullRequestJob($web->id))->handle(app(GitHubAppService::class), app(ThreadPullRequestSync::class));
+    $opened = openedPullRequest($web, ["[7-followup-8] Tag widget errors with the signed-in user\n\nOnly the id.", '[7-followup-8] 3.9.0']);
 
-    expect($web->refresh()->pull_request_number)->toBe(9);
+    expect($opened['title'])->toBe('Tag widget errors with the signed-in user')
+        ->and($opened['body'])->toContain("- Tag widget errors with the signed-in user\n- 3.9.0")
+        ->not->toContain('Partly');
+});
+
+it('titles another repository whose commits GitHub cannot list with the thread title', function () {
+    Queue::fake();
+    [$thread, , $web] = publishFixture();
+    YakTask::query()->where('thread_id', $thread->id)->update(['repo' => 'acme/api']);
+    $web->forceFill(['branch' => 'yak/rename', 'ci_status' => 'passing'])->save();
+
+    $opened = openedPullRequest($web);
+
+    expect($opened['title'])->toBe('Rename the widget')
+        ->and($opened['body'])->not->toContain('Renamed the widget everywhere');
+});
+
+it('titles the task repository with the first line of the summary that is not a heading', function () {
+    Queue::fake();
+    [$thread, $primary] = publishFixture();
+    YakTask::query()->where('thread_id', $thread->id)->update(['repo' => 'acme/api', 'result_summary' => "## Summary\n\nRenamed the widget everywhere.\n\n## Changes\n- **API.** Renamed it."]);
+    $primary->forceFill(['ci_status' => 'passing'])->save();
+
+    expect(openedPullRequest($primary)['title'])->toBe('Renamed the widget everywhere.');
 });
 
 it('opens no pull request for a branch that changes nothing', function () {

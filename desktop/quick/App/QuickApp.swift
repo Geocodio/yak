@@ -179,6 +179,7 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
             openYak: { [weak self] in self?.openYak() },
             openSettings: { [weak self] in self?.showSettings() },
             open: { [weak self] row in self?.open(row) },
+            merge: { row in await tasks.merge(row) },
             solve: { [weak self] problem in self?.solve(problem, tasks: tasks) },
             showAll: { [weak self] in self?.openHome(of: $0) },
             hotkeyLabel: { [weak self] in self?.hotkeyCenter.registered?.label },

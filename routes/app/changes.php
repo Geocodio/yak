@@ -17,6 +17,7 @@ Route::post('threads/{thread}/pull-request', [PullRequestController::class, 'sto
 Route::get('threads/{thread}/pull-requests', [PullRequestController::class, 'index'])->name('app.threads.pull-requests.show');
 Route::put('threads/{thread}/pull-requests/order', [PullRequestController::class, 'order'])->name('app.threads.pull-requests.order');
 Route::post('threads/{thread}/pull-requests/{repository}/fix', [PullRequestController::class, 'fix'])->middleware('thread.drive')->where('repository', '[0-9]{1,10}')->name('app.threads.pull-requests.fix');
+Route::post('threads/{thread}/pull-requests/merge', [PullRequestController::class, 'merge'])->middleware('thread.drive')->name('app.threads.pull-requests.merge');
 
 Route::get('observations', ObservationController::class)->name('app.observations.index');
 

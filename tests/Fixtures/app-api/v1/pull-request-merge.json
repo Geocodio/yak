@@ -1,0 +1,12 @@
+{
+    "run": {
+        "finishedAt": null,
+        "id": "<volatile:int>",
+        "kind": "pull-request.merge-all",
+        "message": null,
+        "result": null,
+        "startedAt": "<volatile:string>",
+        "status": "pending"
+    },
+    "status": "merging"
+}
