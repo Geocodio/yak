@@ -88,7 +88,7 @@ class UnpushedCommits
             ->get()
             ->each(function (Thread $thread): void {
                 try {
-                    $this->sandbox->holdAwake($thread, 300);
+                    $this->sandbox->holdAwake($thread, 300, 'unpushed-commits');
 
                     if ($this->sandbox->ensureAwake($thread)->ready) {
                         $this->push($thread->refresh());
@@ -96,7 +96,7 @@ class UnpushedCommits
                 } catch (\Throwable $e) {
                     report($e);
                 } finally {
-                    $this->sandbox->releaseHold($thread);
+                    $this->sandbox->releaseHold($thread, 'unpushed-commits');
                     $this->sandbox->pauseIfIdle($thread->refresh());
                 }
             });
