@@ -164,6 +164,10 @@ setpriv --reuid=dev --regid=dev --init-groups rm -f /home/dev/.ssh/authorized_ke
 pkill -HUP -f '^sshd(-session)?: yak(@| \\[)' || true
 # The agent's sign-ins and settings stay owner-only; the home folder is only walked through.
 setpriv --reuid=yak --regid=yak --init-groups sh -c {$ownerOnly}
+for entry in /home/yak/.config /home/yak/.config/yak /home/yak/.ssh; do
+    if [ -e "\$entry" ] && { [ -L "\$entry" ] || [ "\$(stat -c %a "\$entry")" != 700 ]; }; then echo "\$entry is not owner-only" >&2; exit 1; fi
+done
+if [ -e /home/yak/.gitconfig ] && { [ -L /home/yak/.gitconfig ] || [ "\$(stat -c %a /home/yak/.gitconfig)" != 600 ]; }; then echo "/home/yak/.gitconfig is not owner-only" >&2; exit 1; fi
 # Tools read these from yak's .bashrc; a login as dev gets them from here.
 printf '%s\\n' 'export AGENT_BROWSER_ENGINE=playwright' 'export PLAYWRIGHT_BROWSERS_PATH=/home/yak/.cache/ms-playwright' > /etc/profile.d/yak-tools.sh
 if ! sudo -u dev -H git config --global --get-all safe.directory >/dev/null 2>&1; then
@@ -196,6 +200,7 @@ SH;
     private static function ownerOnlyScript(): string
     {
         return <<<'SH'
+set -e
 chmod o-w /home/yak
 setfacl -m u:dev:--x /home/yak
 for entry in /home/yak/.config /home/yak/.ssh /home/yak/.claude /home/yak/.claude-*; do [ ! -d "$entry" ] || chmod 700 "$entry"; done

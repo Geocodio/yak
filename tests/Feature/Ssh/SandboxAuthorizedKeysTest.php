@@ -111,6 +111,19 @@ it('prepares the sandbox in order: lock out yak, end its logins, then mark it re
         ->and(preg_match('/^sshd(-session)?: yak(@| \[)/', 'sshd: dev@pts/0'))->toBe(0);
 });
 
+it('stops before the ready marker when the agent sign-ins are not owner-only, and the owner-only steps stop on the first error', function () {
+    $script = SandboxShellUser::prepareScript('Yak', 'yak@noreply.github.com');
+
+    expect($script)->toContain("sh -c 'set -e\nchmod o-w /home/yak")
+        ->toContain('for entry in /home/yak/.config /home/yak/.config/yak /home/yak/.ssh; do')
+        ->toContain('"$(stat -c %a "$entry")" != 700')
+        ->toContain('/home/yak/.gitconfig is not owner-only')
+        ->and(strpos($script, 'for entry in /home/yak/.config /home/yak/.config/yak /home/yak/.ssh; do'))
+        ->toBeGreaterThan(strpos($script, 'setpriv --reuid=yak --regid=yak --init-groups sh -c'))
+        ->and(strpos($script, '/home/yak/.gitconfig is not owner-only'))
+        ->toBeLessThan(strpos($script, 'touch /etc/yak/shell-user-ready'));
+});
+
 it('makes the sandbox ready for dev: no sudo or docker, sign-ins closed, ACLs that keep 0600 files owner-only', function () {
     config()->set('yak.sandbox.workspace_path', '/srv/code');
     $script = SandboxShellUser::prepareScript('Yak', 'yak@noreply.github.com');
@@ -261,7 +274,7 @@ it('never runs the workspace or home steps as root over folders a user owns', fu
         ->toContain('setpriv --reuid="$owner" --regid="$owner" --init-groups sh -c')
         ->toContain('-user "$owner"')
         ->not->toContain('setfacl -R')
-        ->toContain("sh -c 'chmod o-w /home/yak\nsetfacl -m u:dev:--x /home/yak")
+        ->toContain("sh -c 'set -e\nchmod o-w /home/yak\nsetfacl -m u:dev:--x /home/yak")
         ->and(preg_match('/^find /m', $script))->toBe(0);
 });
 
