@@ -5,6 +5,7 @@ namespace App\Jobs\Threads;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Linear\LinearIssueSync;
+use App\Services\Linear\ThreadLinearIssues;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -43,6 +44,10 @@ class SyncLinearIssuesJob implements ShouldBeUnique, ShouldQueue
 
     public static function taskCancelled(YakTask $task): void
     {
+        if (app(ThreadLinearIssues::class)->forTask($task)->isEmpty()) {
+            return;
+        }
+
         self::dispatch(self::CANCELLED, $task->id);
     }
 

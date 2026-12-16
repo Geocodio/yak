@@ -113,6 +113,8 @@ it('renders the thread page with the same props as before the live layer', funct
             'listTab',
             'lastReadSequence',
             'familyPullRequests',
+            'familyLinearIssues',
+            'linearIssueCheck',
             'isWithoutRepository',
         ]);
 });

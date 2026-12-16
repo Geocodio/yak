@@ -54,6 +54,12 @@ function desktopCoverageAllowed(): array
             'telemetry-ui.api.monitors.store',
             'telemetry-ui.api.view-state',
         ],
+        'Links or unlinks a Linear ticket on a thread; grants no access to Yak' => [
+            'threads.linear-issues.store',
+            'threads.linear-issues.create',
+            'threads.linear-issues.destroy',
+            'threads.linear-issues.answer',
+        ],
         'A single-use terminal token, valid for a minute' => [
             'threads.terminal-sessions.store',
         ],
