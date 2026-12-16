@@ -319,6 +319,7 @@ public actor InstanceStore {
     private func persistList() throws {
         defaults.set(try JSONEncoder().encode(instances), forKey: Self.instancesKey)
         hasUnstoredTints = false
+        isListReadable = true
     }
 
     private func persist() throws {

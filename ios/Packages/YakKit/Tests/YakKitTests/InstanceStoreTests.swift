@@ -117,6 +117,15 @@ private struct LockedTokenStore: TokenStore {
         #expect(await store.isListReadable == false)
     }
 
+    @Test func aSavedListMakesAnUnreadableStoreReadable() async throws {
+        let defaults = InMemoryKeyValueStore()
+        defaults.set(Data("not json".utf8), forKey: "instances.v1")
+        let store = makeStore(defaults: defaults)
+        #expect(await store.isListReadable == false)
+        try await store.add(url: address, name: "A", userName: "U", token: "t1")
+        #expect(await store.isListReadable)
+    }
+
     @Test func aMissingListIsReadableAndEmpty() async {
         #expect(await makeStore().isListReadable)
     }
