@@ -177,6 +177,7 @@ it('downloads the platform binary on first run, verifies it and runs it', functi
     $result = Process::env(['PATH' => $this->sandbox . '/fakes:/usr/bin:/bin', 'FAKE_SANDBOX' => $this->sandbox])
         ->run([$this->sandbox . '/plugin/bin/yak', 'hello']);
 
+    expect($result->successful())->toBeTrue($result->errorOutput());
     expect(trim($result->output()))->toBe('downloaded hello');
     expect(file_get_contents($this->sandbox . '/curl.log'))
         ->toContain('https://github.com/Geocodio/yak/releases/download/cli-v9.9.9/yak-')
