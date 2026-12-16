@@ -17,18 +17,18 @@ it('holds the sandbox awake from the wake until the turn is sent, so a pause can
     $sandbox = app(ThreadSandbox::class);
     $events = [];
 
-    $sandbox->shouldReceive('holdAwake')->once()->andReturnUsing(function (Thread $thread, int $seconds) use (&$events, $context) {
-        $events[] = ['hold', $thread->id, $seconds, count($context['shell']->commandsMatching('git fetch'))];
+    $sandbox->shouldReceive('holdAwake')->once()->andReturnUsing(function (Thread $thread, int $seconds, string $holder) use (&$events, $context) {
+        $events[] = ['hold', $thread->id, $seconds, $holder, count($context['shell']->commandsMatching('git fetch'))];
     });
-    $sandbox->shouldReceive('releaseHold')->once()->andReturnUsing(function (Thread $thread) use (&$events, &$context) {
-        $events[] = ['release', $thread->id, count(array_filter($context['sent'], fn (array $sent): bool => $sent['command'] === 'turn'))];
+    $sandbox->shouldReceive('releaseHold')->once()->andReturnUsing(function (Thread $thread, string $holder) use (&$events, &$context) {
+        $events[] = ['release', $thread->id, $holder, count(array_filter($context['sent'], fn (array $sent): bool => $sent['command'] === 'turn'))];
     });
 
     (new RunYakJob($context['task']))->handle();
 
     expect($events)->toBe([
-        ['hold', $context['thread']->id, 900, 0],
-        ['release', $context['thread']->id, 1],
+        ['hold', $context['thread']->id, 900, "setup:{$context['task']->id}", 0],
+        ['release', $context['thread']->id, "setup:{$context['task']->id}", 1],
     ])->and($context['shell']->commandsMatching('git fetch'))->not->toBeEmpty();
 });
 

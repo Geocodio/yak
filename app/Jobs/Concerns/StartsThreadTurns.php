@@ -77,7 +77,7 @@ trait StartsThreadTurns
             }
 
             $held = $thread;
-            app(ThreadSandbox::class)->holdAwake($thread, $this->timeout);
+            app(ThreadSandbox::class)->holdAwake($thread, $this->timeout, $this->setupHolder());
             app(ThreadSetupSignals::class)->begin($thread, 'sandbox');
             $sandboxStartedAt = hrtime(true);
 
@@ -152,9 +152,15 @@ trait StartsThreadTurns
             return false;
         } finally {
             if ($held !== null) {
-                app(ThreadSandbox::class)->releaseHold($held);
+                app(ThreadSandbox::class)->releaseHold($held, $this->setupHolder());
             }
         }
+    }
+
+    /** The setup's own hold, so an after-turn finisher or another task's setup never releases it. */
+    private function setupHolder(): string
+    {
+        return "setup:{$this->task->id}";
     }
 
     private static function millisecondsSince(int $startedAtNanoseconds): int
