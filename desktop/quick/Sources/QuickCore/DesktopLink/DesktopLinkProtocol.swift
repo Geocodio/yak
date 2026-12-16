@@ -137,7 +137,8 @@ public enum DesktopLinkAnswer: Sendable {
         case .installations(let id, let rows, let defaultInstallation, let isStoreReadable):
             body = try? encoder.encode(
                 InstallationsBody(
-                    id: id, installations: rows, defaultInstallation: defaultInstallation, isStoreReadable: isStoreReadable))
+                    id: id, installations: rows, defaultInstallation: defaultInstallation,
+                    isStoreReadable: isStoreReadable))
         case .sessionCode(let id, let redeemUrl, let code):
             body = try? encoder.encode(CodeBody(id: id, redeemUrl: redeemUrl, code: code))
         case .ok(let id): body = try? encoder.encode(OkBody(id: id))
