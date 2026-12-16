@@ -109,8 +109,8 @@ export class InstallationsController {
         ]);
         const goneSet = new Set(gone);
         tabs.closeWhere((tab) => tab.installationId === null || goneSet.has(tab.installationId));
-        // Stored data goes only for an installation that was in the previous list; an id known only from the saved window loses its tabs, not its sign-in.
-        for (const id of removed) void dependencies.clearInstallationData(id);
+        // A readable list is the truth: every installation that is gone loses its stored data, including one unpaired while the shell was closed.
+        for (const id of gone) void dependencies.clearInstallationData(id);
         // A changed list may mean the person signed in: tabs that show "Signed out" try again.
         dependencies.resumeSignedOut();
         persistence.current = dropUnknownInstallations(persistence.current, knownIds);

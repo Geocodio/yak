@@ -88,13 +88,21 @@ describe('InstallationsController', () => {
         expect(clearInstallationData).not.toHaveBeenCalled();
     });
 
-    it('aFirstListMissingASavedInstallationClosesItsTabsButKeepsItsData', async () => {
+    it('aFirstListMissingASavedInstallationClosesItsTabsAndClearsItsData', async () => {
         const { controller, persistence, tabs, clearInstallationData } = setup([{ installations: [installation], defaultInstallation: installation.id }]);
         persistence.current = { activeInstallation: null, installations: { 'saved-only': { urls: ['https://old.example.test/'], activeIndex: 0 } } };
         tabs.open('https://old.example.test/', true, { installationId: 'saved-only' });
         await controller.load();
         expect(tabs.state.tabs.some((tab) => tab.installationId === 'saved-only')).toBe(false);
-        expect(clearInstallationData).not.toHaveBeenCalled();
+        expect(clearInstallationData).toHaveBeenCalledExactlyOnceWith('saved-only');
+    });
+
+    it('anInstallationUnpairedWhileTheShellWasClosedHasItsDataClearedOnTheFirstList', async () => {
+        const { controller, persistence, clearInstallationData } = setup([{ installations: [installation], defaultInstallation: installation.id }]);
+        persistence.current = { activeInstallation: null, installations: { 'unpaired-while-closed': { urls: ['https://old.example.test/'], activeIndex: 0 } } };
+        await controller.load();
+        expect(clearInstallationData).toHaveBeenCalledExactlyOnceWith('unpaired-while-closed');
+        expect(Object.keys(persistence.current.installations)).not.toContain('unpaired-while-closed');
     });
 
     it('anInstallationRemovedFromANonEmptyListLosesItsTabsAndData', async () => {
