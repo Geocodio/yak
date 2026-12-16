@@ -222,6 +222,21 @@ it('uses the repository unattended account before the global account', function 
     expect($this->run->fresh()->claude_account_id)->toBe($unattended->id);
 });
 
+it('runs on the account that covers the shared account while the cover lasts', function () {
+    $unattended = ClaudeAccount::factory()->system()->create(['is_default' => false]);
+    $cover = ClaudeAccount::factory()->create();
+    $unattended->forceFill(['covered_by_account_id' => $cover->id, 'covered_until' => now()->addHour()])->save();
+    Repository::factory()->create(['slug' => 'acme/widgets', 'unattended_claude_account_id' => $unattended->id]);
+    ($this->feed)('natural-turn-end');
+
+    $request = ($this->makeRequest)();
+    $request = new AgentRunRequest(...[...get_object_vars($request), 'account' => null]);
+
+    app(BrokerAgentRunner::class)->run($request);
+
+    expect($this->run->fresh()->claude_account_id)->toBe($cover->id);
+});
+
 it('fails cleanly when no account is available', function () {
     ClaudeAccount::query()->delete();
     $request = new AgentRunRequest('p', 's', 'yak-review-1', 60, 5.0, 50, 'sonnet', task: $this->task);

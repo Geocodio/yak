@@ -42,6 +42,64 @@ test.describe('the usage limits of the accounts a person can see', () => {
         expect((await fill.evaluate((element) => element.getBoundingClientRect().width)) / (await fill.evaluate((element) => element.parentElement?.getBoundingClientRect().width ?? 1))).toBeCloseTo(1, 2);
     });
 
+    test('shows the Fable limit beside the 5-hour and weekly limits', async ({ yak, page }) => {
+        await yak.open(page_);
+        const card = page.getByTestId('usage-card').first();
+
+        await expect(card.getByTestId('meter-fable')).toContainText('Fable limit');
+        await expect(card.getByTestId('meter-fable')).toContainText('64%');
+        await expect(page.getByTestId('usage-card').filter({ hasText: 'Work' }).getByTestId('meter-fable')).toHaveCount(0);
+    });
+
+    test('lets a person cover a shared account at its limit with an own account until the reset', async ({ yak, page }) => {
+        await yak.open(page_, (props) => {
+            const five = props.accounts[0].current.fiveHour;
+            five.percent = 100;
+            five.status = 'rejected';
+            props.accounts[0].coverUntil = five.resetsAt;
+        });
+        yak.answer('POST', '/usage/accounts/*/cover', () => {
+            yak.props.accounts[0].coverUntil = null;
+            yak.props.accounts[0].cover = { accountName: 'Personal', ownerName: 'Jane Cooper', isMine: true, until: yak.props.accounts[0].current.fiveHour.resetsAt, canStop: true };
+        });
+        const card = page.getByTestId('usage-card').first();
+
+        await card.getByTestId('cover-open').click();
+        const dialog = page.getByRole('dialog', { name: 'Cover Yak until 10:20' });
+        await expect(dialog).toContainText('Threads keep waiting for the reset.');
+        await expect(dialog.getByTestId('cover-option')).toHaveText([/Personal/, /Work/]);
+        await dialog.getByTestId('cover-option').filter({ hasText: 'Personal' }).click();
+        await dialog.getByRole('button', { name: 'Cover until 10:20' }).click();
+
+        const sent = await yak.waitForSent('POST', `/usage/accounts/${yak.props.accounts[0].id}/cover`);
+        expect(sent.body).toMatchObject({ account_id: yak.props.accounts.find((account: { name: string }) => account.name === 'Personal').id });
+        await expect(dialog).toBeHidden();
+        await expect(card.getByTestId('usage-chip')).toHaveText('Covered by Personal');
+        await expect(card.getByTestId('cover-callout')).toContainText('Reviews run on Personal until 10:20. Covered by you.');
+        await expect(card.getByTestId('limit-callout')).toHaveCount(0);
+    });
+
+    test('shows who covers a shared account and lets them stop, and the covering account says so', async ({ yak, page }) => {
+        await yak.open(page_, (props) => {
+            const until = props.accounts[0].current.fiveHour.resetsAt;
+            props.accounts[0].cover = { accountName: 'Work', ownerName: 'Priya Patel', isMine: false, until, canStop: false };
+            props.accounts[2].covering = [{ sharedName: 'Yak', until }];
+        });
+
+        await expect(page.getByTestId('usage-card').first().getByTestId('cover-callout')).toContainText('Covered by Priya Patel.');
+        await expect(page.getByTestId('cover-stop')).toHaveCount(0);
+        await expect(page.getByTestId('usage-card').filter({ hasText: 'Work' }).getByTestId('covering-callout')).toHaveText("Covering Yak's reviews until 10:20.");
+    });
+
+    test('does not offer a cover to a person without an own account that works', async ({ yak, page }) => {
+        await yak.open(page_, (props) => {
+            props.accounts[0].coverUntil = props.accounts[0].current.fiveHour.resetsAt;
+            props.coverAccountIds = [];
+        });
+
+        await expect(page.getByTestId('cover-open')).toHaveCount(0);
+    });
+
     test('shows an account that stopped working with its last reading and a way to fix it', async ({ yak, page }) => {
         await yak.open(page_, (props) => {
             props.accounts[2].status = 'invalid';

@@ -94,6 +94,7 @@ it('saves the usage limits of a shared account near its limit, an own account an
     saveUsageHistory($shared, ['weekEnd' => '2026-03-05 09:00:00', 'targets' => [88, 100, 72, 96, 81], 'intensity' => [0.74, 0.95, 0.6, 0.92, 0.8], 'hasFiveHour' => true, 'lastReadMinutesAgo' => 1, 'currentWindow' => ['start' => '2026-03-02 05:20:00', 'peak' => 0.93]]);
     saveUsageHistory($work, ['weekEnd' => '2026-03-06 06:00:00', 'targets' => [61, 74, 58, 83, 41], 'intensity' => [0.55, 0.68, 0.5, 0.76, 0.5], 'hasFiveHour' => true, 'lastReadMinutesAgo' => 6, 'currentWindow' => ['start' => '2026-03-02 07:10:00', 'peak' => 0.38]]);
     saveUsageHistory($personal, ['weekEnd' => '2026-03-04 18:00:00', 'targets' => [35, 52, 28, 47, 22], 'intensity' => [0.38, 0.5, 0.32, 0.45, 0.3], 'hasFiveHour' => false, 'lastReadMinutesAgo' => 102]);
+    ClaudeAccountUsageSample::factory()->for($shared)->at(CarbonImmutable::now()->subMinute())->create(['window' => 'fable', 'utilisation' => 0.64, 'resets_at' => '2026-03-05 09:00:00']);
 
     SavedPage::matches('usage-limits/index', $this->get(route('usage')));
 });

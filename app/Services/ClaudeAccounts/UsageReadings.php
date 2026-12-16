@@ -11,8 +11,11 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Keeps the 5-hour and weekly readings that every turn's `rate_limit_event`
+ * Keeps the 5-hour, weekly and Fable readings that every turn's `rate_limit_event`
  * line carries, one row per account, window and 5-minute bucket.
+ *
+ * The Fable limit comes in `usageScopes` under an id that says nothing of the model: a run on Fable names it as
+ * the scope it claimed, and the account keeps that id, so a run on any model then reads it among the others.
  */
 class UsageReadings
 {
@@ -22,11 +25,18 @@ class UsageReadings
      * Never throws: a reading that cannot be kept must not break the turn.
      *
      * @param  array<string, mixed>  $line
+     * @param  ?string  $model  the model of the run the line came from, as an alias or an id
      */
-    public function record(ClaudeAccount|int $account, array $line, CarbonInterface $at): void
+    public function record(ClaudeAccount|int $account, array $line, CarbonInterface $at, ?string $model = null): void
     {
         try {
-            $rows = $this->rowsFrom($account instanceof ClaudeAccount ? $account->id : $account, $line, CarbonImmutable::instance($at));
+            $accountId = $account instanceof ClaudeAccount ? $account->id : $account;
+            $rows = $this->rowsFrom($accountId, $line, CarbonImmutable::instance($at));
+            $fable = $this->fableRow($accountId, $line, CarbonImmutable::instance($at), $model);
+
+            if ($fable !== null) {
+                $rows[] = $fable;
+            }
 
             if ($rows !== []) {
                 ClaudeAccountUsageSample::query()->upsert(
@@ -52,10 +62,9 @@ class UsageReadings
             return [];
         }
 
-        $bucket = $at->utc()->setTime($at->utc()->hour, intdiv($at->utc()->minute, self::BUCKET_MINUTES) * self::BUCKET_MINUTES);
         $rows = [];
 
-        foreach (UsageWindow::cases() as $window) {
+        foreach ([UsageWindow::FiveHour, UsageWindow::SevenDay] as $window) {
             $reading = $windows[$window->value] ?? null;
 
             if (! is_array($reading) || ! is_numeric($reading['utilization'] ?? null) || ! is_numeric($reading['resetsAt'] ?? null)) {
@@ -68,11 +77,61 @@ class UsageReadings
                 'utilisation' => max(0.0, (float) $reading['utilization']),
                 'status' => is_string($reading['status'] ?? null) ? $reading['status'] : 'allowed',
                 'resets_at' => CarbonImmutable::createFromTimestampUTC((int) $reading['resetsAt'])->toDateTimeString(),
-                'bucket_at' => $bucket->toDateTimeString(),
+                'bucket_at' => $this->bucket($at)->toDateTimeString(),
                 'recorded_at' => $at->utc()->toDateTimeString(),
             ];
         }
 
         return $rows;
+    }
+
+    /**
+     * The Fable reading of the line, learning the account's Fable scope from a run on Fable.
+     *
+     * @param  array<string, mixed>  $line
+     * @return array<string, mixed>|null
+     */
+    private function fableRow(int $accountId, array $line, CarbonImmutable $at, ?string $model): ?array
+    {
+        $scopes = $line['rate_limit_info']['usageScopes'] ?? null;
+
+        if (($line['type'] ?? null) !== 'rate_limit_event' || ! is_array($scopes)) {
+            return null;
+        }
+
+        $claimed = is_array($scopes['claimed'] ?? null) ? $scopes['claimed'] : null;
+        $claimedId = is_string($claimed['usage_scope'] ?? null) ? $claimed['usage_scope'] : null;
+        $scopeId = ClaudeAccount::query()->whereKey($accountId)->value('fable_usage_scope');
+
+        if ($claimedId !== null && $claimedId !== $scopeId && $model !== null && str_contains(strtolower($model), 'fable')) {
+            ClaudeAccount::query()->whereKey($accountId)->update(['fable_usage_scope' => $claimedId]);
+            $scopeId = $claimedId;
+        }
+
+        if (! is_string($scopeId)) {
+            return null;
+        }
+
+        $others = is_array($scopes['others'] ?? null) ? $scopes['others'] : [];
+        $reading = $claimedId === $scopeId ? $claimed : ($others[$scopeId] ?? null);
+
+        if (! is_array($reading) || ! is_numeric($reading['utilization'] ?? null) || ! is_numeric($reading['resets_at'] ?? null)) {
+            return null;
+        }
+
+        return [
+            'claude_account_id' => $accountId,
+            'window' => UsageWindow::Fable->value,
+            'utilisation' => max(0.0, (float) $reading['utilization']),
+            'status' => ($reading['at_limit'] ?? false) === true ? 'rejected' : 'allowed',
+            'resets_at' => CarbonImmutable::createFromTimestampUTC((int) $reading['resets_at'])->toDateTimeString(),
+            'bucket_at' => $this->bucket($at)->toDateTimeString(),
+            'recorded_at' => $at->utc()->toDateTimeString(),
+        ];
+    }
+
+    private function bucket(CarbonImmutable $at): CarbonImmutable
+    {
+        return $at->utc()->setTime($at->utc()->hour, intdiv($at->utc()->minute, self::BUCKET_MINUTES) * self::BUCKET_MINUTES);
     }
 }
