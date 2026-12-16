@@ -12,7 +12,7 @@ claude plugin install yak@yak
 claude plugin update yak
 ```
 
-The install script described in [teleport.md](teleport.md#install) also puts a `yak` launcher at `~/.local/bin/yak`, so `yak` works in your own terminal and not only in Claude Code.
+The install script described in [teleport.md](teleport.md#install) also puts a `yak` launcher at `~/.local/bin/yak`, so `yak` works in your own terminal and not only in Claude Code. `yak login` turns on auto-update for the plugin; by hand: `/plugin`, Marketplaces, `yak`.
 
 The plugin carries one binary per platform: macOS on Apple silicon (`darwin-arm64`), macOS on Intel (`darwin-x86_64`) and Linux on x86_64 (`linux-x86_64`). A small shell script picks the right one. On any other platform it prints `yak does not support <os>/<arch>`. There is no Windows build.
 
@@ -222,3 +222,7 @@ Any other word after `/yak:yak` shows `Could not read that command: unknown subc
 - When you send a prompt in a session whose thread is on Yak, the plugin blocks it with `This session is on Yak. Run yak teleport <N> to bring it back, or run yak marker clear <id> to use it as a local session again (its work can be teleported up as a new thread).`
 - Sessions with no marker are untouched. The hooks make no network call without a marker, wait at most 3 seconds for Yak, and never fail a prompt.
 - The `yak` MCP server has one tool, `spawn_thread`. It always refuses with "Teleport this session to Yak first. Sub-threads run on Yak. Run /yak:yak teleport, then ask again."
+
+## Releasing
+
+Raising `version` in `plugin/.claude-plugin/plugin.json` and merging to `main` publishes the `cli-v<version>` release with the binaries. Nobody pushes a tag by hand. The plugin and the binary share one version, and the plugin's launcher downloads the binary from the release with that version.

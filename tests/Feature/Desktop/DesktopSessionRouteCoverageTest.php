@@ -101,6 +101,10 @@ function desktopCoverageAllowed(): array
             'threads.views.destroy',
             'threads.views.hidden',
         ],
+        'Lends or takes back the person\'s own Claude account for a shared one until its limit resets; grants no access to Yak' => [
+            'usage.cover.store',
+            'usage.cover.destroy',
+        ],
         'Work inside a thread as the person; issues no credential that outlives the Mac' => [
             'pr-reviews.for-pr.rerun',
             'pr-reviews.for-pr.runs.rerun',

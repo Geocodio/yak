@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Actions\CoverSharedAccount;
 use App\Enums\ClaudeAccountKind;
 use App\Enums\ThreadBlockReason;
 use App\Models\ClaudeAccount;
@@ -29,6 +30,7 @@ final class UsageLimitsData
      *     historyDays: int,
      *     firstSampleAt: ?string,
      *     hasOwnAccount: bool,
+     *     coverAccountIds: list<int>,
      *     accounts: list<array{
      *         id: int,
      *         name: string,
@@ -39,11 +41,14 @@ final class UsageLimitsData
      *         blockedThreads: ?int,
      *         readAt: ?string,
      *         hasFiveHour: bool,
-     *         current: array{fiveHour: ?Meter, sevenDay: ?Meter},
+     *         current: array{fiveHour: ?Meter, sevenDay: ?Meter, fable: ?Meter},
      *         pace: ?Pace,
      *         weeks: list<Week>,
      *         windows: list<FiveHourWindow>,
      *         weeklySeries: list<array{at: string, percent: int}>,
+     *         coverUntil: ?string,
+     *         cover: ?array{accountName: string, ownerName: string, isMine: bool, until: string, canStop: bool},
+     *         covering: list<array{sharedName: string, until: string}>,
      *     }>,
      * }
      */
@@ -73,6 +78,18 @@ final class UsageLimitsData
             ->groupBy('claude_account_id')
             ->pluck('total', 'claude_account_id');
 
+        $covers = app(CoverSharedAccount::class);
+        $coverAccounts = ClaudeAccount::query()->with('owner')->whereIn('id', $accounts->pluck('covered_by_account_id')->filter())->get()->keyBy('id');
+        $coverOf = [];
+
+        foreach ($accounts as $account) {
+            $cover = $account->isSystem() && $account->covered_until?->isFuture() ? $coverAccounts->get((int) $account->covered_by_account_id) : null;
+
+            if ($cover !== null) {
+                $coverOf[$account->id] = $cover;
+            }
+        }
+
         $firstSampleAt = [];
         $rows = [];
 
@@ -97,6 +114,12 @@ final class UsageLimitsData
                 'weeks' => $readings['weeks'],
                 'windows' => $readings['windows'],
                 'weeklySeries' => $readings['weeklySeries'],
+                'coverUntil' => $account->isSystem() && ! isset($coverOf[$account->id]) ? $covers->limitResetsAt($account, $now)?->toIso8601String() : null,
+                'cover' => isset($coverOf[$account->id]) ? self::cover($account, $coverOf[$account->id], $user, $covers) : null,
+                'covering' => array_values($accounts
+                    ->filter(fn (ClaudeAccount $shared): bool => ($coverOf[$shared->id] ?? null)?->id === $account->id)
+                    ->map(fn (ClaudeAccount $shared): array => ['sharedName' => $shared->name, 'until' => (string) $shared->covered_until?->toIso8601String()])
+                    ->all()),
             ];
         }
 
@@ -105,7 +128,24 @@ final class UsageLimitsData
             'historyDays' => UsageHistory::HISTORY_DAYS,
             'firstSampleAt' => $firstSampleAt === [] ? null : min($firstSampleAt),
             'hasOwnAccount' => $accounts->contains(fn (ClaudeAccount $account): bool => ! $account->isSystem()),
+            'coverAccountIds' => array_values($accounts->filter(fn (ClaudeAccount $account): bool => ! $account->isSystem() && $account->isUsable())->map(fn (ClaudeAccount $account): int => $account->id)->all()),
             'accounts' => $rows,
+        ];
+    }
+
+    /**
+     * @return array{accountName: string, ownerName: string, isMine: bool, until: string, canStop: bool}
+     */
+    private static function cover(ClaudeAccount $shared, ClaudeAccount $cover, User $user, CoverSharedAccount $covers): array
+    {
+        $shared->setRelation('coveredBy', $cover);
+
+        return [
+            'accountName' => $cover->name,
+            'ownerName' => (string) $cover->owner?->name,
+            'isMine' => $cover->owner_user_id === $user->id,
+            'until' => (string) $shared->covered_until?->toIso8601String(),
+            'canStop' => $covers->canStop($user, $shared),
         ];
     }
 }

@@ -150,7 +150,7 @@ test.describe('the review graph', () => {
         await expect(page.getByTestId('pipeline-node-decision')).toContainText('Not needed');
         await expect(page.getByTestId('pipeline-node-merge')).toHaveAttribute('data-state', 'skipped');
         const detail = page.getByTestId('pipeline-detail');
-        await expect(detail).toContainText('the change is small (38 lines, the limit is 400)');
+        await expect(detail).toContainText('the change is small (38 lines of code, the limit is 400)');
         await expect(detail).toContainText('it touches no risk area');
         await expect(detail).toContainText('the first review found nothing that blocks the merge');
         await expect(detail).toContainText('the first review did not ask for a closer look');
@@ -193,6 +193,16 @@ test.describe('the review graph', () => {
         await expect(pipeline).not.toContainText('The first review is running.');
         await expect(page.getByTestId('pipeline-node-first')).toHaveAttribute('data-state', 'waiting');
         await expect(page.getByTestId('pipeline-node-first')).toContainText('Waiting');
+    });
+
+    test('says what a held deep review waits for on the lead', async ({ yak, page }) => {
+        await yak.open(forPr, (props) => {
+            const pipeline = props.runs[0].pipeline!;
+            pipeline.lead = { ...pipeline.lead, state: 'waiting', steps: null, costUsd: null, startedAt: null, finishedAt: null, failure: null, held: { account: 'Shared', percent: 86, until: '2026-03-02T13:30:00+00:00' } };
+        });
+
+        await page.getByTestId('pipeline-node-lead').click();
+        await expect(page.getByTestId('pipeline-detail')).toContainText('Waits for the 5-hour limit of the Shared account (86%). Starts after');
     });
 
     test('shows no graph for a review stored without pipeline data', async ({ yak, page }) => {

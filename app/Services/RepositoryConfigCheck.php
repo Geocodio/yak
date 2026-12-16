@@ -16,7 +16,7 @@ use Illuminate\Support\Str;
  */
 class RepositoryConfigCheck
 {
-    private const CHECK_NAME = 'yak / config';
+    public const CHECK_NAME = 'yak / config';
 
     private const MAX_ANNOTATIONS = 50;
 

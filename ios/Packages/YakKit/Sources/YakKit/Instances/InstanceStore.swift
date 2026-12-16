@@ -110,7 +110,9 @@ public actor InstanceStore {
     /// An unreadable list is treated as empty: the person pairs again instead of the app crashing.
     /// The failure is logged without any stored content.
     /// Instances without a known tint get one in stored order, in memory only, so every process agrees.
-    private static func loadInstances(from defaults: KeyValueStore) -> (instances: [Instance], filledTints: Bool, isReadable: Bool) {
+    private static func loadInstances(from defaults: KeyValueStore) -> (
+        instances: [Instance], filledTints: Bool, isReadable: Bool
+    ) {
         guard let data = defaults.data(forKey: instancesKey) else { return ([], false, true) }
         var instances: [Instance]
         do {
@@ -319,6 +321,7 @@ public actor InstanceStore {
     private func persistList() throws {
         defaults.set(try JSONEncoder().encode(instances), forKey: Self.instancesKey)
         hasUnstoredTints = false
+        isListReadable = true
     }
 
     private func persist() throws {

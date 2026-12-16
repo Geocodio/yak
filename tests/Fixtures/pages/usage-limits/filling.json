@@ -46,6 +46,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": true,
+            "hasLinkedGitHub": true,
+            "opensPullRequestsAsYou": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -133,6 +135,7 @@
         "historyDays": 35,
         "firstSampleAt": "2026-02-26T09:20:00+00:00",
         "hasOwnAccount": false,
+        "coverAccountIds": [],
         "accounts": [
             {
                 "id": 1,
@@ -158,7 +161,8 @@
                         "status": "allowed",
                         "recordedAt": "2026-03-01T19:00:00+00:00",
                         "isReset": false
-                    }
+                    },
+                    "fable": null
                 },
                 "pace": {
                     "runsOutAt": null,
@@ -281,12 +285,15 @@
                         "at": "2026-03-01T19:00:00+00:00",
                         "percent": 30
                     }
-                ]
+                ],
+                "coverUntil": null,
+                "cover": null,
+                "covering": []
             }
         ]
     },
     "url": "/usage",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "53cb65aee78c236c751b3858159d2fd2",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -1,14 +1,16 @@
 <?php
 
+use App\Enums\ThreadSource;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadDiffRepository;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Services\Threads\PullRequests\ThreadPullRequestsPanel;
 
-function panelFor(Thread $thread): array
+function panelFor(Thread $thread, ?User $viewer = null): array
 {
-    return app(ThreadPullRequestsPanel::class)->build($thread, null);
+    return app(ThreadPullRequestsPanel::class)->build($thread, $viewer);
 }
 
 it('names the other repositories in the blocked banner', function () {
@@ -48,4 +50,39 @@ it('omits the scratch sentence when a context repo has no files', function () {
     ThreadRepository::factory()->for($thread)->context()->create(['repo' => 'acme/docs']);
 
     expect(panelFor($thread)['withoutPullRequest'][0]['note'])->toBe('No pull request.');
+});
+
+it('names who opened the pull request and offers the starter without a token to connect GitHub', function () {
+    config(['yak.channels.github.app_bot_login' => 'yak-app[bot]']);
+    $starter = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $starter->id]);
+    ThreadRepository::factory()->for($thread)->withPullRequest(1)->create(['repo' => 'acme/api', 'pull_request_author_login' => 'yak-app[bot]']);
+    ThreadRepository::factory()->for($thread)->withPullRequest(2)->create(['repo' => 'acme/web', 'pull_request_author_login' => 'alice']);
+    ThreadRepository::factory()->for($thread)->withPullRequest(3)->create(['repo' => 'acme/docs']);
+
+    $rows = collect(panelFor($thread, $starter)['pullRequests'])->keyBy('repo');
+    $others = collect(panelFor($thread, User::factory()->create())['pullRequests'])->keyBy('repo');
+
+    expect($rows['acme/api'])->toMatchArray(['authorLogin' => 'yak-app[bot]', 'authorIsYak' => true, 'canConnectGitHub' => true])
+        ->and($rows['acme/web'])->toMatchArray(['authorLogin' => 'alice', 'authorIsYak' => false, 'canConnectGitHub' => false])
+        ->and($rows['acme/docs'])->toMatchArray(['authorLogin' => null, 'authorIsYak' => false, 'canConnectGitHub' => false])
+        ->and($others['acme/api']['canConnectGitHub'])->toBeFalse();
+});
+
+it('offers no connect link once the starter has a token', function () {
+    config(['yak.channels.github.app_bot_login' => 'yak-app[bot]']);
+    $starter = User::factory()->withGitHub()->create(['github_access_token' => 'ghu_x']);
+    $thread = Thread::factory()->create(['created_by_user_id' => $starter->id]);
+    ThreadRepository::factory()->for($thread)->withPullRequest(1)->create(['pull_request_author_login' => 'yak-app[bot]']);
+
+    expect(panelFor($thread, $starter)['pullRequests'][0]['canConnectGitHub'])->toBeFalse();
+});
+
+it('offers no connect link on an automation thread, even when the bot opened the pull request', function () {
+    config(['yak.channels.github.app_bot_login' => 'yak-app[bot]']);
+    $starter = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $starter->id, 'source' => ThreadSource::Automation]);
+    ThreadRepository::factory()->for($thread)->withPullRequest(1)->create(['pull_request_author_login' => 'yak-app[bot]']);
+
+    expect(panelFor($thread, $starter)['pullRequests'][0])->toMatchArray(['authorIsYak' => true, 'canConnectGitHub' => false]);
 });

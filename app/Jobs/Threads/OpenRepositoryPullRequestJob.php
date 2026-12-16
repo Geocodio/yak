@@ -3,6 +3,7 @@
 namespace App\Jobs\Threads;
 
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Channels\GitHub\PullRequestAuthor;
 use App\DataTransferObjects\AgentSummaryParts;
 use App\Exceptions\PullRequestHasNoChanges;
 use App\Jobs\SyncPullRequestDescriptionJob;
@@ -60,15 +61,23 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
         $task = YakTask::query()->where('thread_id', $thread->id)->whereNotNull('result_summary')->latest('id')->first();
         $summary = $task?->result_summary;
         $pull = $github->findOpenPullRequestForBranch($installationId, $fullName, $branch);
+        $person = PullRequestAuthor::forThread($thread);
+        $isOpenedNow = false;
+        $asPerson = false;
 
         if ($pull === null) {
             try {
-                $pull = $github->createPullRequest($installationId, $fullName, [
+                $prData = [
                     'title' => $this->title($thread, $task, $row->repo),
                     'head' => $branch,
                     'base' => $repository?->default_branch ?: 'main',
                     'body' => mb_convert_encoding(app(PullRequestBodyBuilder::class)->buildForThreadRepository(AgentSummaryParts::fromMarkdown($summary), $thread, $row), 'UTF-8', 'UTF-8'),
-                ]);
+                ];
+                ['pull' => $pull, 'asPerson' => $asPerson] = app(PullRequestAuthor::class)->open(
+                    $person,
+                    fn (?string $userToken): array => $github->createPullRequest($installationId, $fullName, $prData, $userToken),
+                );
+                $isOpenedNow = true;
             } catch (PullRequestHasNoChanges $exception) {
                 Log::channel('yak')->info('OpenRepositoryPullRequestJob: no pull request opened, the branch has no changes', ['thread_repository_id' => $row->id, 'branch' => $branch]);
 
@@ -81,6 +90,10 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
         }
 
         $sync->recordOpened($row, (int) $pull['number'], (string) $pull['html_url'], (string) ($pull['title'] ?? ''), $pull);
+
+        if ($isOpenedNow) {
+            app(PullRequestAuthor::class)->assignWhenOpenedByBot($github, $person, $asPerson, $installationId, $fullName, (int) $pull['number']);
+        }
 
         try {
             SyncPullRequestDescriptionJob::dispatch($row->repo, (int) $pull['number']);

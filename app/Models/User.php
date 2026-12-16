@@ -29,9 +29,13 @@ use Throwable;
  * @property array<string, bool>|null $push_event_preferences
  * @property Carbon|null $changelog_seen_at
  * @property Carbon|null $changelog_popout_dismissed_at
+ * @property string|null $github_access_token
+ * @property string|null $github_refresh_token
+ * @property Carbon|null $github_access_token_expires_at
+ * @property Carbon|null $github_refresh_token_expires_at
  */
 #[Fillable(['name', 'email', 'password', 'slack_user_id', 'direct_messages_enabled', 'github_id', 'github_login', 'github_linked_at', 'avatar_url'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'github_access_token', 'github_refresh_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -59,6 +63,10 @@ class User extends Authenticatable
             'direct_messages_enabled' => 'boolean',
             'is_admin' => 'boolean',
             'github_linked_at' => 'datetime',
+            'github_access_token' => 'encrypted',
+            'github_refresh_token' => 'encrypted',
+            'github_access_token_expires_at' => 'datetime',
+            'github_refresh_token_expires_at' => 'datetime',
             'password' => 'hashed',
             'push_event_preferences' => 'array',
         ];

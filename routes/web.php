@@ -163,6 +163,7 @@ use App\Http\Controllers\Threads\ThreadTaskActionController;
 use App\Http\Controllers\Threads\ThreadTeleportRequestController;
 use App\Http\Controllers\Threads\ThreadTitleController;
 use App\Http\Controllers\Threads\WipRescueDismissController;
+use App\Http\Controllers\UsageCoverController;
 use App\Http\Controllers\UsageLimitsController;
 use App\Http\Controllers\VideoThemeAssetController;
 use App\Http\Controllers\WalkthroughController;
@@ -223,6 +224,8 @@ Route::middleware(['auth'])->group(function () {
         ->name('task-attachments.show');
     Route::get('costs', CostDashboardController::class)->name('costs');
     Route::get('usage', UsageLimitsController::class)->name('usage');
+    Route::post('usage/accounts/{account}/cover', [UsageCoverController::class, 'store'])->name('usage.cover.store');
+    Route::delete('usage/accounts/{account}/cover', [UsageCoverController::class, 'destroy'])->name('usage.cover.destroy');
     Route::get('analytics', AnalyticsController::class)->name('analytics');
 
     Route::get('repos', [RepositoryController::class, 'index'])->name('repos');

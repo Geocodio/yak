@@ -28,8 +28,8 @@ function useNow(): number {
     return now;
 }
 
-export default function Index({ now: serverNow, accounts, firstSampleAt, historyDays, hasOwnAccount }: Props) {
-    usePoll(POLL_MS, { only: ['now', 'accounts', 'firstSampleAt', 'hasOwnAccount'] });
+export default function Index({ now: serverNow, accounts, firstSampleAt, historyDays, hasOwnAccount, coverAccountIds }: Props) {
+    usePoll(POLL_MS, { only: ['now', 'accounts', 'firstSampleAt', 'hasOwnAccount', 'coverAccountIds'] });
 
     const now = useNow();
     const isDesktop = useMediaQuery('(min-width: 1024px)');
@@ -38,6 +38,7 @@ export default function Index({ now: serverNow, accounts, firstSampleAt, history
     const selected = accounts.find((account) => account.id === pickedId) ?? accounts.find((account) => account.weeks.length > 0) ?? accounts[0] ?? null;
     const progress = historyProgress(firstSampleAt, historyDays, now);
     const addAccount = () => router.visit(claudeAccounts.url());
+    const coverOptions = accounts.filter((account) => coverAccountIds.includes(account.id));
 
     return (
         <>
@@ -55,10 +56,10 @@ export default function Index({ now: serverNow, accounts, firstSampleAt, history
                             <section aria-labelledby="now-heading" className="flex flex-col gap-3.5">
                                 <div>
                                     <h2 id="now-heading" className="text-[14px] font-semibold">Right now</h2>
-                                    <p className="mt-1 max-w-[640px] text-[12.5px] leading-normal text-muted">How close each account is to its 5-hour and weekly limits. Yak reads the numbers from every task it runs, so an account that has been idle shows its last reading.</p>
+                                    <p className="mt-1 max-w-[640px] text-[12.5px] leading-normal text-muted">How close each account is to its 5-hour, weekly and Fable limits. Yak reads the numbers from every task it runs, so an account that has been idle shows its last reading.</p>
                                 </div>
                                 <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr))]">
-                                    {accounts.map((account) => <UsageCard key={account.id} account={account} now={now} />)}
+                                    {accounts.map((account) => <UsageCard key={account.id} account={account} now={now} coverOptions={coverOptions} />)}
                                 </div>
                                 {!hasOwnAccount && (
                                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-hair bg-panel px-4 py-3 shadow-card" data-testid="shared-only">

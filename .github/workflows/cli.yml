@@ -27,6 +27,23 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      - name: Check a plugin version change
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --depth=1 origin "$BASE_SHA"
+          new=$(jq -r .version plugin/.claude-plugin/plugin.json)
+          old=$(git show "$BASE_SHA:plugin/.claude-plugin/plugin.json" | jq -r .version)
+          if [ "$new" != "$old" ]; then
+            if ! [[ "$new" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -n1)" != "$new" ]; then
+              echo "::error::Plugin version $new must be a semver greater than $old."
+              exit 1
+            fi
+            echo "::notice::Merging releases cli-v$new automatically."
+          fi
+
       - name: Setup Go
         uses: actions/setup-go@v7
         with:

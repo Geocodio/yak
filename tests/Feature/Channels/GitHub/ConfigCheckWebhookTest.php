@@ -128,3 +128,35 @@ it('leaves a re-requested check suite of another app alone', function () {
 
     Queue::assertNotPushed(RunConfigCheckJob::class);
 });
+
+function postConfigCheckRun(string $name): void
+{
+    $payload = [
+        'action' => 'rerequested',
+        'check_run' => ['name' => $name, 'app' => ['id' => '123'], 'head_sha' => 'abcd1234', 'pull_requests' => [['number' => 42]]],
+        'repository' => ['full_name' => 'example-org/example-repo'],
+    ];
+
+    test()->postJson('/webhooks/ci/github', $payload, [
+        'X-GitHub-Event' => 'check_run',
+        'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), 'secret'),
+    ])->assertOk();
+}
+
+it('runs the config check again when its own Re-run button is pressed', function () {
+    $repository = Repository::factory()->create(['slug' => 'example-org/example-repo', 'is_active' => true, 'deployments_enabled' => false]);
+
+    postConfigCheckRun('yak / config');
+
+    Queue::assertPushed(RunConfigCheckJob::class, fn (RunConfigCheckJob $job): bool => $job->repositoryId === $repository->id
+        && $job->pullRequestNumber === 42
+        && $job->headSha === 'abcd1234');
+});
+
+it('leaves a re-run of another check alone', function () {
+    Repository::factory()->create(['slug' => 'example-org/example-repo', 'is_active' => true, 'deployments_enabled' => false]);
+
+    postConfigCheckRun('Yak review');
+
+    Queue::assertNotPushed(RunConfigCheckJob::class);
+});

@@ -167,3 +167,50 @@ it('reports how long the history has been recorded', function (): void {
         ->where('firstSampleAt', $this->now->subDays(12)->toIso8601String())
         ->where('historyDays', 35));
 });
+
+it('shows the Fable limit of an account that reports one', function (): void {
+    $account = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id]);
+    usageSample($account, 'seven_day', 0.22, $this->now->subMinutes(10), $this->now->addDay());
+    usageSample($account, 'fable', 0.64, $this->now->subMinutes(10), $this->now->addDays(2));
+
+    $this->get(route('usage'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('accounts.0.current.fable.percent', 64)
+            ->where('accounts.0.current.sevenDay.percent', 22));
+});
+
+it('offers a shared account at its limit for cover until its reset, with the own usable accounts to cover it', function (): void {
+    $shared = ClaudeAccount::factory()->system()->create(['name' => 'Yak']);
+    usageSample($shared, 'five_hour', 1.02, $this->now->subMinutes(2), $this->now->addHours(3), 'rejected');
+    $work = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id, 'name' => 'Work']);
+    ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id, 'name' => 'Old'])->markExpired();
+
+    $this->get(route('usage'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('accounts.0.coverUntil', $this->now->addHours(3)->toIso8601String())
+            ->where('accounts.0.cover', null)
+            ->where('coverAccountIds', [$work->id]));
+});
+
+it('shows who covers a shared account and until when, on both accounts', function (): void {
+    $work = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id, 'name' => 'Work']);
+    ClaudeAccount::factory()->system()->create(['name' => 'Yak', 'covered_by_account_id' => $work->id, 'covered_until' => $this->now->addHours(3)]);
+
+    $this->get(route('usage'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('accounts.0.cover.accountName', 'Work')
+            ->where('accounts.0.cover.ownerName', $this->user->name)
+            ->where('accounts.0.cover.isMine', true)
+            ->where('accounts.0.cover.canStop', true)
+            ->where('accounts.0.coverUntil', null)
+            ->where('accounts.1.covering.0.sharedName', 'Yak')
+            ->where('accounts.1.covering.0.until', $this->now->addHours(3)->toIso8601String()));
+});
+
+it('shows no cover once it has ended', function (): void {
+    $work = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id]);
+    ClaudeAccount::factory()->system()->create(['covered_by_account_id' => $work->id, 'covered_until' => $this->now->subMinute()]);
+
+    $this->get(route('usage'))
+        ->assertInertia(fn (Assert $page) => $page->where('accounts.0.cover', null)->where('accounts.1.covering', []));
+});

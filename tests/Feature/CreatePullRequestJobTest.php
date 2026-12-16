@@ -2,6 +2,7 @@
 
 use App\Ai\Agents\PullRequestTitleWriter;
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Channels\GitHub\YakPullRequests;
 use App\Enums\CoOwnerRequestStatus;
 use App\Exceptions\PullRequestHasNoChanges;
 use App\Jobs\CreatePullRequestJob;
@@ -12,10 +13,13 @@ use App\Models\CoOwnerRequest;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\WalkthroughPrSection;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
@@ -1738,4 +1742,90 @@ test('a follow-up that pushed keeps the pushed-changes heading', function () {
     $body = runFollowUpOnExistingPr(['pushed_nothing' => false, 'result_summary' => 'Raised the timeout.']);
 
     expect($body)->toBe("Yak pushed changes addressing your feedback:\n\nRaised the timeout.");
+});
+
+/** Runs the job for a task started by `$starter`, with the given answer for the pulls POST. */
+function openTaskPullRequestAs(User $starter, mixed $pullsAnswer): YakTask
+{
+    GitHubInstallationToken::factory()->create(['installation_id' => 99999, 'token' => 'ghs_test', 'expires_at' => now()->addHour()]);
+    Http::fake([
+        'api.github.com/repos/*/pulls?*' => Http::response([]),
+        'api.github.com/repos/*/pulls' => $pullsAnswer,
+        'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
+        'api.github.com/repos/*/issues/*/assignees' => Http::response(['ok' => true], 201),
+        'api.github.com/repos/*/assignees/*' => Http::response('', 204),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
+    ]);
+    Process::fake(['git diff --name-only *' => Process::result('')]);
+    Repository::factory()->create(['slug' => 'org/my-repo', 'path' => '/home/yak/repos/my-repo']);
+    $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/FIX-1', 'started_by_user_id' => $starter->id, 'thread_id' => null]);
+
+    app()->call([new CreatePullRequestJob($task), 'handle']);
+
+    return $task->refresh();
+}
+
+function taskPullsPostTokens(): array
+{
+    return Http::recorded()
+        ->filter(fn (array $pair): bool => $pair[0]->method() === 'POST' && str_ends_with($pair[0]->url(), '/pulls'))
+        ->map(fn (array $pair): string => $pair[0]->header('Authorization')[0])
+        ->values()->all();
+}
+
+test("opens the task's pull request with its starter's token", function () {
+    $starter = User::factory()->withGitHub(1, 'alice')->create(['github_access_token' => 'ghu_alice', 'github_access_token_expires_at' => now()->addHour()]);
+
+    $task = openTaskPullRequestAs($starter, Http::response(['number' => 5, 'html_url' => 'https://github.com/org/my-repo/pull/5'], 201));
+
+    expect($task->pr_number)->toBe(5)->and(taskPullsPostTokens())->toBe(['Bearer ghu_alice']);
+});
+
+test("falls back to the bot when GitHub refuses the starter's token", function () {
+    $starter = User::factory()->withGitHub(1, 'alice')->create(['github_access_token' => 'ghu_alice', 'github_access_token_expires_at' => now()->addHour()]);
+    $answers = Http::sequence()->push(['message' => 'Resource not accessible'], 403)->push(['number' => 5, 'html_url' => 'https://github.com/org/my-repo/pull/5'], 201);
+
+    $task = openTaskPullRequestAs($starter, $answers);
+
+    expect($task->pr_number)->toBe(5)->and(taskPullsPostTokens())->toBe(['Bearer ghu_alice', 'Bearer ghs_test']);
+    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/issues/5/assignees') && $request['assignees'] === ['alice']);
+});
+
+test("opens a co-owner-approved pull request with its starter's token", function () {
+    $starter = User::factory()->withGitHub(1, 'alice')->create(['github_access_token' => 'ghu_alice', 'github_access_token_expires_at' => now()->addHour()]);
+    GitHubInstallationToken::factory()->create(['installation_id' => 99999, 'token' => 'ghs_test', 'expires_at' => now()->addHour()]);
+    Http::fake([
+        'api.github.com/repos/*/pulls?*' => Http::response([]),
+        'api.github.com/repos/*/pulls' => Http::response(['number' => 5, 'html_url' => 'https://github.com/org/my-repo/pull/5'], 201),
+        'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
+    ]);
+    Process::fake(['git diff --name-only *' => Process::result('')]);
+    Repository::factory()->create(['slug' => 'org/my-repo', 'path' => '/home/yak/repos/my-repo']);
+    $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/APPROVED', 'started_by_user_id' => $starter->id, 'thread_id' => null]);
+    $approved = CoOwnerRequest::factory()->create(['task_id' => $task->id, 'root_task_id' => $task->id, 'status' => CoOwnerRequestStatus::Approved]);
+
+    app()->call([new CreatePullRequestJob($task, approvedRequest: $approved), 'handle']);
+
+    expect($task->refresh()->pr_number)->toBe(5)->and(taskPullsPostTokens())->toBe(['Bearer ghu_alice']);
+});
+
+test("keeps a person's linked pull request theirs when the job finds it by its branch", function () {
+    Bus::fake();
+    $thread = Thread::factory()->create();
+    $row = ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'org/my-repo', 'role' => 'primary']);
+    app(ThreadPullRequestSync::class)->recordLinked($row, ['number' => 7, 'html_url' => 'https://github.com/org/my-repo/pull/7', 'title' => 'By hand']);
+    GitHubInstallationToken::factory()->create(['installation_id' => 99999, 'token' => 'ghs_test', 'expires_at' => now()->addHour()]);
+    Http::fake(['api.github.com/repos/*/pulls?*' => Http::response([['number' => 7, 'html_url' => 'https://github.com/org/my-repo/pull/7', 'title' => 'By hand']])]);
+    Repository::factory()->create(['slug' => 'org/my-repo', 'path' => '/home/yak/repos/my-repo']);
+    $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/linked', 'thread_id' => $thread->id]);
+
+    try {
+        app()->call([new CreatePullRequestJob($task), 'handle']);
+    } catch (Throwable) {
+        // Only the thread row matters here; the follow-up comment calls are not faked.
+    }
+
+    expect($row->refresh()->pull_request_opened_by_yak)->toBeFalse()
+        ->and(YakPullRequests::isYaks('org/my-repo', 7, 'alice'))->toBeFalse();
 });

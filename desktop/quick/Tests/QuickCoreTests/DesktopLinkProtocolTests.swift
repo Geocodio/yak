@@ -76,7 +76,8 @@ import Testing
     }
 
     @Test func withNoDefaultTheAnswerHasANull() throws {
-        let answer = try object(DesktopLinkAnswer.installations(id: "a1", [], defaultInstallation: nil, isStoreReadable: false).line)
+        let answer = try object(
+            DesktopLinkAnswer.installations(id: "a1", [], defaultInstallation: nil, isStoreReadable: false).line)
         #expect(answer["isStoreReadable"] as? Bool == false)
         #expect(answer["defaultInstallation"] is NSNull)
     }

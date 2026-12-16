@@ -46,6 +46,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
+            "hasLinkedGitHub": true,
+            "opensPullRequestsAsYou": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -722,7 +724,10 @@
                     "hasUnansweredChecks": false,
                     "mergeAfter": null,
                     "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. acme/api#412 (this pull request)\n2. acme/web#188\n   Merge after acme/api#412\n\nMerge order is a suggestion. Yak does not merge pull requests.",
-                    "canAskToFix": false
+                    "canAskToFix": false,
+                    "authorLogin": null,
+                    "authorIsYak": false,
+                    "canConnectGitHub": false
                 },
                 {
                     "rowId": 2,
@@ -760,7 +765,10 @@
                         "reason": "This web app calls the new API."
                     },
                     "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. acme/api#412\n2. acme/web#188 (this pull request)\n   Merge after acme/api#412\n\nMerge order is a suggestion. Yak does not merge pull requests.",
-                    "canAskToFix": true
+                    "canAskToFix": true,
+                    "authorLogin": null,
+                    "authorIsYak": false,
+                    "canConnectGitHub": false
                 }
             ],
             "withoutPullRequest": [
