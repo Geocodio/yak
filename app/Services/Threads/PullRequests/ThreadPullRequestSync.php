@@ -31,7 +31,7 @@ class ThreadPullRequestSync
      */
     public function recordOpened(ThreadRepository $row, int $number, string $url, string $title, array $pullRequest = []): void
     {
-        $this->recordOpen($row, $number, $url, $title, $pullRequest);
+        $this->recordOpen($row, $number, $url, $title, $pullRequest, true);
 
         try {
             if ($row->thread !== null) {
@@ -49,13 +49,13 @@ class ThreadPullRequestSync
      */
     public function recordLinked(ThreadRepository $row, array $pullRequest): void
     {
-        $this->recordOpen($row, (int) $pullRequest['number'], (string) $pullRequest['html_url'], (string) ($pullRequest['title'] ?? ''), $pullRequest);
+        $this->recordOpen($row, (int) $pullRequest['number'], (string) $pullRequest['html_url'], (string) ($pullRequest['title'] ?? ''), $pullRequest, false);
     }
 
     /**
      * @param  array<string, mixed>  $pullRequest
      */
-    private function recordOpen(ThreadRepository $row, int $number, string $url, string $title, array $pullRequest): void
+    private function recordOpen(ThreadRepository $row, int $number, string $url, string $title, array $pullRequest, bool $openedByYak): void
     {
         $row->forceFill([
             'pull_request_is_draft' => (bool) ($pullRequest['draft'] ?? false),
@@ -65,6 +65,7 @@ class ThreadPullRequestSync
             'pull_request_opened_at' => $row->pull_request_opened_at ?? $pullRequest['created_at'] ?? now(),
             'pull_request_number' => $number,
             'pull_request_url' => $url,
+            'pull_request_opened_by_yak' => $openedByYak,
             'pull_request_title' => $title,
             'pull_request_state' => 'open',
             'pull_request_closed_at' => null,

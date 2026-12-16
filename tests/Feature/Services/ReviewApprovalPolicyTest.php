@@ -77,7 +77,7 @@ it('stays off at level 1 and for inactive repositories', function () {
 });
 
 it('holds a pull request Yak opened as a person', function () {
-    ThreadRepository::factory()->create(['repo' => 'acme/api', 'pull_request_number' => 42, 'pull_request_url' => POLICY_PR_URL]);
+    ThreadRepository::factory()->create(['repo' => 'acme/api', 'pull_request_number' => 42, 'pull_request_url' => POLICY_PR_URL, 'pull_request_opened_by_yak' => true]);
 
     $decision = policyEvaluate(policyFiles(), policyReview());
     expect($decision['reasons'])->toContain('Yak opened this pull request.');

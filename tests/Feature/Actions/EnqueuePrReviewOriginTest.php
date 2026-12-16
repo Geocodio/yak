@@ -171,7 +171,7 @@ it('tells the person on the dashboard that a fork is not reviewed', function () 
 
 it('skips a pull request Yak opened as a person', function () {
     config()->set('yak.pr_review.self_review_enabled', false);
-    ThreadRepository::factory()->create(['repo' => 'acme/web', 'pull_request_number' => 5, 'pull_request_url' => 'https://github.com/acme/web/pull/5']);
+    ThreadRepository::factory()->create(['repo' => 'acme/web', 'pull_request_number' => 5, 'pull_request_url' => 'https://github.com/acme/web/pull/5', 'pull_request_opened_by_yak' => true]);
 
     expect(app(EnqueuePrReview::class)->skipReason($this->repository, originPullRequest()))->toBe('yak-authored PR');
 });
