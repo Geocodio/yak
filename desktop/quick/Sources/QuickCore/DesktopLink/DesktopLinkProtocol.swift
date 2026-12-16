@@ -7,8 +7,8 @@ public enum DesktopLinkLimits {
     public static let maxIdentifierLength = 128
     /// The longest path a session code is asked for.
     public static let maxPathLength = 2048
-    /// How long a code request waits for a session that is still starting. The main window waits 12 seconds for an
-    /// answer, so a request after this wait still has time.
+    /// How long a code request waits for a session that is still starting. The main window waits 20 seconds for an
+    /// answer, and a request after this wait may take 10 more, so it still has time.
     public static let mintStartWait = Duration.seconds(8)
 }
 

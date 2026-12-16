@@ -60,9 +60,9 @@ export class QuickLink {
         options: { timeoutMs?: number; sessionCodeTimeoutMs?: number } = {},
     ) {
         this.timeoutMs = options.timeoutMs ?? 5000;
-        // Yak Quick waits up to 8 s for a starting session and then allows a mint 10 s, so the answer is awaited a little longer.
+        // Yak Quick waits up to 8 s for a starting session, then the code request gets 10 s with no retry: 18 s at worst, so the answer is awaited 20 s.
         // A code request that times out answers `unreachable` (Try again), never `quickUnavailable`, which restarts Yak Quick.
-        this.sessionCodeTimeoutMs = options.sessionCodeTimeoutMs ?? options.timeoutMs ?? 12_000;
+        this.sessionCodeTimeoutMs = options.sessionCodeTimeoutMs ?? options.timeoutMs ?? 20_000;
     }
 
     async installations(): Promise<InstallationsAnswer> {
