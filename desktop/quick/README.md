@@ -28,6 +28,7 @@ The main window app (`../shell`) never holds a token. It asks Yak Quick over a U
 - `{"id","type":"installations"}` answers `{"id","installations":[{"id","name","url","letter","state","previewHostSuffix"}],"defaultInstallation"}`; `state` is `ready`, `signedOut`, `unreachable` or `tooOld`.
 - `{"id","type":"sessionCode","installation","path"}` answers `{"id","redeemUrl","code"}` or `{"id","error"}` (`unknownInstallation`, `signedOut`, `unreachable`, `tooOld`, `refused`). A path must start with one slash; anything else is `refused` without a request to the server.
 - `{"id","type":"openConnect"}` answers `{"id","ok":true}` and shows the Connect window.
+- `{"id","type":"quit"}` writes the open window's text to disk, answers `{"id","ok":true}` and quits Yak Quick. The main window sends it before an update installs.
 - A line that is not understood answers `unknownRequest` or `badRequest`; a line over the limit answers `lineTooLong` and ends the connection. Yak Quick sends `{"type":"installationsChanged"}` (no id) when the list or a state changes (a sign-in, the network, a failing or recovering request, the default, a rename).
 - Answers on one connection are sent in order, so a slow code request delays the next answer on that connection. A code request waits at most 10 seconds for Yak. A peer that closes its writing side still gets the answers it asked for.
 

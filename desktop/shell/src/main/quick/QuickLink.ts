@@ -99,6 +99,14 @@ export class QuickLink {
         }
     }
 
+    /**
+     * Asks Yak Quick to save its open window and quit. Resolves on the answer, after `timeoutMs`, or at once when Yak Quick
+     * is not running; it never rejects, because an update must install either way.
+     */
+    async quit(timeoutMs = 3000): Promise<void> {
+        await this.request({ type: 'quit' }, timeoutMs);
+    }
+
     onInstallationsChanged(listener: () => void): () => void {
         this.listeners.add(listener);
         return () => {

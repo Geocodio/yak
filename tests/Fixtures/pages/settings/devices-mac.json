@@ -133,6 +133,7 @@
         },
         "installCommand": "curl -fsSL http://localhost/install | sh",
         "loginCommand": "yak login --url http://localhost",
+        "macDownloadUrl": null,
         "devices": [
             {
                 "id": 1,

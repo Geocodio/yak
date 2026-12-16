@@ -52,12 +52,49 @@ test.describe('the devices of a person', () => {
         await expect(page.getByTestId('device-revoked-banner')).toContainText('Revoked Test Mac. Its token stopped working right away. To use that Mac again, sign in from the Yak app.');
     });
 
+    test('offers the Mac download under the add-a-computer card, and hides it without a URL', async ({ yak, page }) => {
+        await yak.open('settings/devices', (props) => {
+            props.macDownloadUrl = 'https://downloads.example.test/Yak.dmg';
+        });
+
+        const card = page.getByTestId('mac-download');
+        await expect(card).toContainText('Yak for Mac');
+        await expect(card).toContainText('macOS 15 or later \u00b7 Apple silicon');
+        await expect(card.getByRole('link', { name: 'Download' })).toHaveAttribute('href', 'https://downloads.example.test/Yak.dmg');
+        await expect(card.getByRole('link', { name: 'Download' })).toHaveAttribute('download', '');
+
+        await yak.open('settings/devices', (props) => {
+            props.macDownloadUrl = null;
+        });
+        await expect(page.getByTestId('add-computer')).toBeVisible();
+        await expect(page.getByTestId('mac-download')).toHaveCount(0);
+    });
+
     test('shows a person without devices the install command and that it waits for the computer', async ({ yak, page }) => {
         await yak.open('settings/devices-empty');
 
         await expect(page.getByText('No devices paired')).toBeVisible();
         await expect(page.getByTestId('teleport-install-command')).toContainText('/install | sh');
         await expect(page.getByTestId('teleport-waiting')).toContainText('Waiting for your computer');
+    });
+
+    test('offers the Mac download to a person without devices, unless the URL is missing or the session is the Mac app', async ({ yak, page }) => {
+        await yak.open('settings/devices-empty', (props) => {
+            props.macDownloadUrl = 'https://downloads.example.test/Yak.dmg';
+        });
+        await expect(page.getByTestId('mac-download').getByRole('link', { name: 'Download' })).toHaveAttribute('href', 'https://downloads.example.test/Yak.dmg');
+
+        await yak.open('settings/devices-empty', (props) => {
+            props.macDownloadUrl = null;
+        });
+        await expect(page.getByTestId('no-devices')).toBeVisible();
+        await expect(page.getByTestId('mac-download')).toHaveCount(0);
+
+        await yak.open('settings/devices-empty', (props) => {
+            props.macDownloadUrl = 'https://downloads.example.test/Yak.dmg';
+            props.isDesktopSession = true;
+        });
+        await expect(page.getByTestId('mac-download')).toHaveCount(0);
     });
 });
 
@@ -224,11 +261,13 @@ test.describe('a session that came from the Mac app', () => {
     test('shows the notice on the devices page in place of the add controls', async ({ yak, page }) => {
         await yak.open('settings/devices', (props) => {
             props.isDesktopSession = true;
+            props.macDownloadUrl = 'https://downloads.example.test/Yak.dmg';
         });
 
         await expect(page.getByTestId('desktop-notice')).toHaveText(notice);
         await expect(page.getByTestId('add-phone')).toHaveCount(0);
         await expect(page.getByTestId('add-computer')).toHaveCount(0);
+        await expect(page.getByTestId('mac-download')).toHaveCount(0);
         await expect(page.getByTestId('device-row')).toHaveCount(3);
     });
 
