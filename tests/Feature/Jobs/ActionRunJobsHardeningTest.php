@@ -40,7 +40,7 @@ it('runs the decision of each person and each task in its own run', function ():
     $queue->earlyWarning($thread, $second, 'decline', 'decline', taskId: $headTask->id);
 
     Queue::assertPushed(ApplyThreadCoOwnerDecisionJob::class, 3);
-    expect(ActionRun::query()->pluck('kind')->sort()->values()->all())->toBe([
+    expect(ActionRun::query()->pluck('kind')->all())->toEqualCanonicalizing([
         "co-owner.approve:u{$first->id}:t{$headTask->id}",
         "co-owner.approve:u{$first->id}:t{$otherTask->id}",
         "co-owner.approve:u{$second->id}:t{$headTask->id}",

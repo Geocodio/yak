@@ -36,6 +36,16 @@
                     defer
                 }
 
+                # The dashboard reads text pages such as /pricing.md to highlight them.
+                # Only a request from the dashboard gets these, so the app's own CORS
+                # answers to any other origin are left as they are.
+                @dashboardRead header Origin https://{{ yak_domain }}
+                header @dashboardRead {
+                    Access-Control-Allow-Origin https://{{ yak_domain }}
+                    Access-Control-Allow-Credentials true
+                    defer
+                }
+
                 reverse_proxy {http.request.header.X-Upstream-Host}:{http.request.header.X-Upstream-Port} {
                     header_up Host {host}
                     # No Yak cookie reaches the untrusted sandbox.
