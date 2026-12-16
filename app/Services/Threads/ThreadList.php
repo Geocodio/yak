@@ -83,9 +83,10 @@ class ThreadList
      * @param  list<string>  $starters
      * @param  list<string>  $repos
      * @param  bool  $withReviewCount  false for callers that discard `reviewCount`, which skips its queries
+     * @param  bool  $withSidebarExtras  true only for the web sidebar, which alone shows `merged` and `unthreadedPullRequests`
      * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}, attentionCount: int, grouping: string, collapsedGroups: list<string>, merged?: list<array<string, mixed>>, unthreadedPullRequests?: array<string, mixed>}
      */
-    public static function for(User $user, ThreadListFilter $filter = ThreadListFilter::Mine, ?string $search = null, array $sources = [], array $starters = [], bool $withReviewCount = true, array $repos = []): array
+    public static function for(User $user, ThreadListFilter $filter = ThreadListFilter::Mine, ?string $search = null, array $sources = [], array $starters = [], bool $withReviewCount = true, array $repos = [], bool $withSidebarExtras = false): array
     {
         // The Review tab lists every open pull request, whatever the state of its thread.
         $status = match ($filter) {
@@ -108,6 +109,10 @@ class ThreadList
         $summaries = $filter === ThreadListFilter::Review ? self::reviewSummaries($roots, $user) : [];
 
         $needsYouCount = count(array_filter($rows, fn (array $row): bool => $row['needsYouReason'] !== null));
+        // The badge counts the viewer's whole Mine set, whatever tab, search or filter is showing.
+        $attentionCount = $filter === ThreadListFilter::Mine && $searchText === ''
+            ? self::attentionCountOf($rows)
+            : self::attentionCountOf(self::withFailuresGrouped(self::rows(self::rootsQuery($user, 'open')->where(fn (Builder $query) => self::mine($query, $user)->orWhere(fn (Builder $query) => self::asksForReviewFrom($query, $user)))->get(), $user)));
         $facets = self::withPickedKeys(self::facets($rows, $user), $sources, $starters, $repos);
 
         // ponytail: filters the whole tab in memory; move to whereSources / whereStarters / whereRepos in SQL once the list paginates.
@@ -157,13 +162,13 @@ class ThreadList
             },
             'hasAnyThreads' => $roots->isNotEmpty() || self::hasAnyThreads($user),
             'facets' => $facets,
-            'attentionCount' => count(array_filter([...$starred, ...$needsYou, ...$rest], fn (array $row): bool => ThreadState::from($row['viewerState'])->countsTowardBadge())),
+            'attentionCount' => $attentionCount,
             'grouping' => $user->thread_list_grouping === 'date' ? 'date' : 'state',
             // Merged starts folded until the person chooses otherwise.
             'collapsedGroups' => $user->thread_list_collapsed === null ? ['state:merged'] : array_values(array_filter($user->thread_list_collapsed, is_string(...))),
         ];
 
-        if ($filter === ThreadListFilter::Mine && $searchText === '') {
+        if ($withSidebarExtras && $filter === ThreadListFilter::Mine && $searchText === '') {
             $response['merged'] = array_map(self::withoutRepoWork(...), self::rows(self::recentlyMergedRoots($user), $user));
             $response['unthreadedPullRequests'] = self::unthreadedPullRequests($user);
         }
@@ -173,6 +178,14 @@ class ThreadList
         }
 
         return $response;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $rows
+     */
+    private static function attentionCountOf(array $rows): int
+    {
+        return count(array_filter($rows, fn (array $row): bool => ThreadState::from($row['viewerState'])->countsTowardBadge()));
     }
 
     /**
@@ -783,7 +796,7 @@ class ThreadList
      */
     public static function isMine(User $user, Thread $thread): bool
     {
-        return Thread::query()->withoutVisibilityScope()->whereKey($thread->id)->where(fn (Builder $query) => self::mine($query, $user))->exists();
+        return Thread::query()->withoutVisibilityScope()->whereKey($thread->id)->where(fn (Builder $query) => self::mine($query, $user)->orWhere(fn (Builder $query) => self::asksForReviewFrom($query, $user)))->exists();
     }
 
     /**

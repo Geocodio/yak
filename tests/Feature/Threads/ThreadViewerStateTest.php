@@ -97,7 +97,7 @@ it('keeps a merged thread in the Merged group for a day', function () {
     openPullRequest($thread, ['pull_request_state' => 'merged']);
     $old = Thread::factory()->create(['created_by_user_id' => $owner->id, 'status' => ThreadStatus::Closed, 'closed_at' => now()->subDays(2), 'close_reason' => 'pr_merged']);
 
-    $merged = ThreadList::for($owner)['merged'];
+    $merged = ThreadList::for($owner, withSidebarExtras: true)['merged'];
 
     expect(array_column($merged, 'id'))->toBe([$thread->public_id])
         ->and($merged[0])->toMatchArray(['viewerState' => 'merged', 'stateLine' => 'Merged'])
@@ -108,4 +108,23 @@ it('sends the viewer\'s grouping and collapsed groups with the list', function (
     $owner = User::factory()->create(['thread_list_grouping' => 'date', 'thread_list_collapsed' => ['state:merged']]);
 
     expect(ThreadList::for($owner))->toMatchArray(['grouping' => 'date', 'collapsedGroups' => ['state:merged']]);
+});
+
+it('keeps the badge count and Mine membership for a review request on every tab and search', function () {
+    $owner = User::factory()->create(['github_login' => 'Alex']);
+    $reviewer = User::factory()->create(['github_login' => 'Ana']);
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id, 'title' => 'Retry webhooks']);
+    openPullRequest($thread, ['pull_request_requested_reviewers' => ['ana']]);
+
+    expect(ThreadList::isMine($reviewer, $thread))->toBeTrue()
+        ->and(ThreadList::for($reviewer)['attentionCount'])->toBe(1)
+        ->and(ThreadList::for($reviewer, ThreadListFilter::Closed)['attentionCount'])->toBe(1)
+        ->and(ThreadList::for($reviewer, ThreadListFilter::Mine, 'nothing matches this')['attentionCount'])->toBe(1);
+});
+
+it('builds the merged list and unthreaded pull requests only for the sidebar', function () {
+    $owner = User::factory()->create(['github_login' => 'alex']);
+
+    expect(ThreadList::for($owner))->not->toHaveKeys(['merged', 'unthreadedPullRequests'])
+        ->and(ThreadList::for($owner, withSidebarExtras: true))->toHaveKeys(['merged', 'unthreadedPullRequests']);
 });

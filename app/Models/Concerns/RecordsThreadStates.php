@@ -15,9 +15,14 @@ trait RecordsThreadStates
         static::saved(function (self $model): void {
             if ($model->changesThreadStates()) {
                 // Queueing a pass is never a reason for the save itself to fail.
-                rescue(fn () => RecordThreadStatesJob::dispatchFor($model->threadIdForStates()));
+                rescue(fn () => $model->dispatchThreadStatePasses());
             }
         });
+    }
+
+    protected function dispatchThreadStatePasses(): void
+    {
+        RecordThreadStatesJob::dispatchFor($this->threadIdForStates());
     }
 
     protected function threadIdForStates(): ?int

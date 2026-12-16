@@ -65,7 +65,7 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
             if ($row === null) {
                 if ($record !== null) {
                     $record->delete();
-                    ThreadListChanged::dispatch($user->id, $root->public_id, null);
+                    rescue(fn () => ThreadListChanged::dispatch($user->id, $root->public_id, null));
                 }
 
                 continue;
@@ -74,20 +74,20 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
             $state = ThreadState::from($row['viewerState']);
             $isDusty = (bool) $row['isDusty'];
 
-            // Every pass follows a change to the thread, so each sidebar that lists it reloads, even when the state stays.
-            ThreadListChanged::dispatch($user->id, $root->public_id, $state->value);
-
             if ($record === null) {
                 ThreadViewerState::query()->create(['thread_id' => $root->id, 'user_id' => $user->id, 'state' => $state, 'is_dusty' => $isDusty, 'state_since' => now()]);
                 // A person first seen because a fresh pull request event asks them for a review still hears about it; a
                 // record made for an old thread, as after a deploy, stays quiet.
                 $isFresh = $root->last_pull_request_event_at !== null && $root->last_pull_request_event_at->greaterThan(now()->subMinutes(10));
                 $this->pushFor($push, $user, $root, $state, $isFresh && $state === ThreadState::ReviewForYou, false, 0);
+                $this->broadcast($user, $root, $state);
 
                 continue;
             }
 
             if ($record->state === $state && $record->is_dusty === $isDusty) {
+                $this->broadcast($user, $root, $state);
+
                 continue;
             }
 
@@ -95,7 +95,17 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
             $isNewlyDusty = $isDusty && ! $record->is_dusty;
             $record->update(['state' => $state, 'is_dusty' => $isDusty] + ($isNewState ? ['state_since' => now()] : []));
             $this->pushFor($push, $user, $root, $state, $isNewState, $isNewlyDusty, (int) ($row['idleDays'] ?? 0));
+            $this->broadcast($user, $root, $state);
         }
+    }
+
+    /**
+     * Every pass follows a change to the thread, so each sidebar that lists it reloads, even when the state stays.
+     * A broadcast outage never loses a push or fails the pass.
+     */
+    private function broadcast(User $user, Thread $root, ThreadState $state): void
+    {
+        rescue(fn () => ThreadListChanged::dispatch($user->id, $root->public_id, $state->value));
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Events\TaskStatusChanged;
 use App\Jobs\FlushSteeringMessagesJob;
+use App\Jobs\RecordThreadStatesJob;
 use App\Jobs\ReRequestReviewJob;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\SummarizeTaskDescriptionJob;
@@ -717,6 +718,19 @@ class YakTask extends Model
         $summary = (string) $this->description_summary;
 
         return $summary !== '' && strlen($summary) < strlen($firstLine) ? $summary : $firstLine;
+    }
+
+    protected function dispatchThreadStatePasses(): void
+    {
+        // A Yak review of a pull request belongs to no thread of its own; it moves the state of the threads that hold the pull request.
+        if ($this->thread_id === null && $this->mode === TaskMode::Review && $this->pr_url !== null) {
+            ThreadRepository::query()->where('pull_request_url', $this->pr_url)->pluck('thread_id')->unique()
+                ->each(fn (int $threadId) => RecordThreadStatesJob::dispatchFor($threadId));
+
+            return;
+        }
+
+        RecordThreadStatesJob::dispatchFor($this->threadIdForStates());
     }
 
     /**

@@ -74,6 +74,7 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
     const [isLoading, setIsLoading] = useState(false);
     const controllerRef = useRef<AbortController | null>(null);
     const isFetching = useRef(false);
+    const pendingRefresh = useRef(false);
     const isFirstRun = useRef(true);
     const userId = usePage<SharedProps>().props.auth.user?.id;
 
@@ -154,6 +155,11 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
                 if (controllerRef.current === controller) {
                     isFetching.current = false;
                     setIsLoading(false);
+                    // A change that arrived mid-flight was not in this answer, so read once more.
+                    if (pendingRefresh.current) {
+                        pendingRefresh.current = false;
+                        void fetchList(false);
+                    }
                 }
             }
         };
@@ -164,7 +170,14 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
         const refreshQuietly = () => !isFetching.current && void fetchList(false);
         const stopPolling = pollWhileVisible(refreshQuietly, { intervalMs: REFRESH_INTERVAL_MS });
         const echo = userId === undefined ? null : getEcho();
-        const channel = echo?.private(`user.${userId}`).listen(LIST_CHANGED_EVENT, refreshQuietly);
+        const refreshOnChange = () => {
+            if (isFetching.current) {
+                pendingRefresh.current = true;
+            } else {
+                void fetchList(false);
+            }
+        };
+        const channel = echo?.private(`user.${userId}`).listen(LIST_CHANGED_EVENT, refreshOnChange);
 
         const onRefresh = () => void fetchList(false);
         window.addEventListener(THREAD_LIST_REFRESH_EVENT, onRefresh);

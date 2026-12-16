@@ -115,12 +115,6 @@ class ThreadStateRule
         $live = array_values(array_filter($facts['pullRequests'], fn (array $pr): bool => $pr['state'] === 'open' || $pr['state'] === 'draft'));
         $ready = array_values(array_filter($live, fn (array $pr): bool => $pr['state'] === 'open'));
 
-        $requested = array_filter($ready, fn (array $pr): bool => $pr['isReviewRequestedFromViewer'] && ! $pr['isReviewedByViewer']);
-
-        if ($requested !== []) {
-            return [ThreadState::ReviewForYou, 'Review requested'];
-        }
-
         // A run on the thread is about to change the head commit, so reviewing or merging now would be early.
         if ($facts['isWorking'] || $facts['isQueued']) {
             return [ThreadState::Working, $facts['isQueued'] ? 'Queued' : null];
@@ -137,6 +131,12 @@ class ThreadStateRule
             }];
         }
 
+        $requested = array_filter($ready, fn (array $pr): bool => $pr['isReviewRequestedFromViewer'] && ! $pr['isReviewedByViewer']);
+
+        if ($requested !== []) {
+            return [ThreadState::ReviewForYou, 'Review requested'];
+        }
+
         if ($facts['isOwner'] && $ready !== []) {
             $unreviewed = array_filter($ready, fn (array $pr): bool => self::hasPassedRequiredChecks($pr) && ! $pr['isReviewedByViewer'] && ! $pr['hasChangesRequested']);
 
@@ -144,7 +144,12 @@ class ThreadStateRule
                 return [ThreadState::ReviewForYou, 'Checks passed · your review'];
             }
 
-            $isEveryOneReady = $live === $ready && array_filter($ready, fn (array $pr): bool => ! ($pr['isReviewedByViewer'] && in_array($pr['mergeableState'], self::MERGEABLE, true))) === [];
+            $isEveryOneReady = $live === $ready && array_filter($ready, fn (array $pr): bool => ! (
+                $pr['isReviewedByViewer']
+                && ! $pr['hasChangesRequested']
+                && self::hasPassedRequiredChecks($pr)
+                && in_array($pr['mergeableState'], self::MERGEABLE, true)
+            )) === [];
 
             if ($isEveryOneReady) {
                 $optional = count(array_filter($ready, fn (array $pr): bool => $pr['ciStatus'] === 'failing'));
@@ -169,12 +174,14 @@ class ThreadStateRule
         $hasFailingChecks = array_filter($live, fn (array $pr): bool => ! self::hasPassedRequiredChecks($pr)) !== [];
         $hasDraft = count($ready) < count($live);
         $hasConflicts = array_filter($ready, fn (array $pr): bool => $pr['mergeableState'] === 'dirty') !== [];
+        $isBehind = array_filter($ready, fn (array $pr): bool => $pr['mergeableState'] === 'behind') !== [];
         $isUnknownToGitHub = array_filter($ready, fn (array $pr): bool => in_array($pr['mergeableState'], [null, 'unknown'], true)) !== [];
 
         return match (true) {
             $hasChangesRequested => [ThreadState::YourTurn, 'Changes requested'],
             $hasFailingChecks => [ThreadState::YourTurn, 'Checks failed'],
             $hasConflicts => [ThreadState::YourTurn, 'Conflicts'],
+            $isBehind => [ThreadState::YourTurn, 'Branch behind'],
             $hasDraft => [ThreadState::YourTurn, 'Draft · checks passed'],
             $isUnknownToGitHub => [ThreadState::ChecksRunning, 'Checking with GitHub'],
             default => [ThreadState::WaitingOnOthers, self::reviewersLine($ready)],

@@ -1,19 +1,28 @@
 <?php
 
 use App\Console\Commands\RecordThreadDust;
+use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadStatus;
 use App\Events\ThreadListChanged;
+use App\Jobs\ProcessCIResultJob;
 use App\Jobs\RecordThreadStatesJob;
+use App\Models\GitHubInstallationToken;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadStar;
 use App\Models\ThreadViewerState;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Push\PullRequestPush;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
 use Tests\Support\FakePushEndpoint;
 
 function recordStates(Thread $thread): void
@@ -188,7 +197,54 @@ it('re-checks only quiet open threads with a calm record', function () {
     Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job) => $job->rootThreadId === $quiet->id);
 });
 
-it('pushes when CI fails for good but no longer when it passes', function () {
-    expect(method_exists(PullRequestPush::class, 'ciPassed'))->toBeFalse()
-        ->and(method_exists(PullRequestPush::class, 'ciFailed'))->toBeTrue();
+it('pushes when CI fails for good but not when it passes', function () {
+    Http::fake([
+        'api.github.com/repos/*/pulls' => Http::response(['number' => 42, 'html_url' => 'https://github.com/org/my-repo/pull/42']),
+        'api.github.com/*' => Http::response(['ok' => true]),
+    ]);
+    Process::fake();
+    config()->set('yak.channels.github.installation_id', 99999);
+    GitHubInstallationToken::factory()->create(['installation_id' => 99999, 'token' => 'ghs_test_token', 'expires_at' => now()->addHour()]);
+    config()->set('yak.max_attempts', 2);
+    Repository::factory()->create(['slug' => 'org/my-repo', 'path' => '/home/yak/repos/my-repo', 'default_branch' => 'main']);
+    $push = Mockery::spy(PullRequestPush::class);
+    app()->instance(PullRequestPush::class, $push);
+    $newTask = fn (int $attempts) => YakTask::factory()->awaitingCi()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/FIX-' . $attempts, 'source' => 'manual', 'attempts' => $attempts, 'thread_id' => $this->thread->id]);
+
+    (new ProcessCIResultJob($newTask(1), true))->handle();
+    $push->shouldNotHaveReceived('ciFailed');
+
+    (new ProcessCIResultJob($newTask(3), false, 'Still failing'))->handle();
+    $push->shouldHaveReceived('ciFailed')->once();
+});
+
+it('queues a pass for the threads holding the pull request when a Yak review task changes', function () {
+    pullRequestFor($this->thread);
+    releaseStateLocks($this->thread);
+    Bus::fake([RecordThreadStatesJob::class]);
+
+    $task = YakTask::factory()->create(['mode' => TaskMode::Review, 'thread_id' => null, 'pr_url' => 'https://github.com/acme/widgets/pull/417', 'status' => TaskStatus::Running]);
+    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job) => $job->rootThreadId === $this->thread->id);
+
+    releaseStateLocks($this->thread);
+    Bus::fake([RecordThreadStatesJob::class]);
+    $task->update(['status' => TaskStatus::Success]);
+
+    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job) => $job->rootThreadId === $this->thread->id);
+});
+
+it('keeps the push when the broadcast fails', function () {
+    // Back to the real dispatcher with a broadcaster that is down.
+    app()->forgetInstance('events');
+    Facade::clearResolvedInstance('events');
+    Broadcast::extend('down', fn () => throw new RuntimeException('Reverb is down'));
+    config()->set('broadcasting.connections.down', ['driver' => 'down']);
+    config()->set('broadcasting.default', 'down');
+    pullRequestFor($this->thread, ['ci_status' => 'passing']);
+    $this->thread->update(['last_pull_request_event_at' => now()]);
+    $this->endpoint->respondWith();
+
+    recordStates($this->thread);
+
+    $this->endpoint->assertSentTo($this->ownerDevice->endpoint);
 });

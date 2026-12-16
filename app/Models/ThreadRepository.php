@@ -251,6 +251,6 @@ class ThreadRepository extends Model
 
     protected function changesThreadStates(): bool
     {
-        return $this->wasRecentlyCreated || array_filter(array_keys($this->getChanges()), fn (string $column): bool => str_starts_with($column, 'pull_request_') || in_array($column, ['ci_status', 'merge_position'], true)) !== [];
+        return $this->wasRecentlyCreated || array_filter(array_keys($this->getChanges()), fn (string $column): bool => str_starts_with($column, 'pull_request_') || in_array($column, ['ci_status', 'merge_position', 'base_has_required_checks'], true)) !== [];
     }
 }
