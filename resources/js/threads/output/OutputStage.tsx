@@ -19,6 +19,8 @@ const JUST_DONE_MILLISECONDS = 2600;
 
 /** Space above a note's element when the frame scrolls to it. */
 const SCROLL_MARGIN = 80;
+/** How long Show pin keeps the frame on its note while the page still reflows. */
+const FOCUS_FOLLOW_MILLISECONDS = 1000;
 
 const PIN_SIZE = 22;
 
@@ -107,6 +109,7 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
     const restoreScroll = useRef<{ x: number; y: number } | null>(null);
     const previousStates = useRef<Map<number, string> | null>(null);
     const handledFocus = useRef<string | null>(null);
+    const focusedAt = useRef(0);
     isNoteModeRef.current = isNoteMode;
     draftRef.current = draft;
     versionRef.current = shown.version;
@@ -223,6 +226,19 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
         return () => window.clearTimeout(timer);
     }, [shownNotes]);
 
+    // The stage can mount narrow, as in a dock that is still opening, so pins follow the overlay's size as it changes.
+    const [overlaySize, setOverlaySize] = useState({ width: 0, height: 0 });
+    useEffect(() => {
+        if (overlay === null) {
+            return;
+        }
+
+        const observer = new ResizeObserver(() => setOverlaySize({ width: overlay.clientWidth, height: overlay.clientHeight }));
+        observer.observe(overlay);
+
+        return () => observer.disconnect();
+    }, [overlay]);
+
     // Show pin: scroll to the note's element and open its bubble once its rectangle is known.
     const focusedNote = focusNoteNumber === null ? undefined : shownNotes.find((note) => note.number === focusNoteNumber);
     const focusedRect = focusedNote === undefined ? null : (output.rects[String(focusedNote.id)] ?? null);
@@ -236,17 +252,26 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
 
         const key = `${focusNoteNumber}:${focusToken}`;
 
-        if (focusedNote === undefined || focusedRect === null || handledFocus.current === key) {
+        if (focusedNote === undefined || focusedRect === null) {
             return;
         }
 
-        handledFocus.current = key;
+        // The page can still reflow just after the jump, as when the stage opens narrow and widens, so the jump follows
+        // the element for a moment; after that the person's own scrolling wins.
+        if (handledFocus.current === key && Date.now() - focusedAt.current > FOCUS_FOLLOW_MILLISECONDS) {
+            return;
+        }
+
+        if (handledFocus.current !== key) {
+            handledFocus.current = key;
+            focusedAt.current = Date.now();
+            setOpenNumber(focusedNote.number);
+        }
+
         scrollTo(focusedRect.x, Math.max(0, focusedRect.y - SCROLL_MARGIN));
-        setOpenNumber(focusedNote.number);
     }, [focusNoteNumber, focusToken, focusedNote, focusedRect, scrollTo]);
 
-    const width = overlay?.clientWidth ?? 0;
-    const height = overlay?.clientHeight ?? 0;
+    const { width, height } = overlaySize;
     const draftRect = draft === null ? null : (output.rects.draft ?? draft.rect);
     const openNote = openNumber === null ? undefined : shownNotes.find((note) => note.number === openNumber);
     const openRect = openNote === undefined ? null : (output.rects[String(openNote.id)] ?? null);
