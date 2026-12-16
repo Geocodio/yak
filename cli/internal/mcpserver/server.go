@@ -82,6 +82,7 @@ func Relay(ctx context.Context, clientFor func() *api.Client, in io.Reader, out 
 	r := bufio.NewReaderSize(in, 64*1024)
 	enc := json.NewEncoder(out)
 	sessionID := ""
+	protocolVersion := ""
 	emit := func(line []byte) error {
 		var compact bytes.Buffer
 		if json.Compact(&compact, line) != nil {
@@ -99,7 +100,7 @@ func Relay(ctx context.Context, clientFor func() *api.Client, in io.Reader, out 
 			case tooLong:
 				werr = enc.Encode(fail(nil, -32600, "Request is too long."))
 			default:
-				werr = relayLine(ctx, clientFor(), line, &sessionID, emit, enc)
+				werr = relayLine(ctx, clientFor(), line, &sessionID, &protocolVersion, emit, enc)
 			}
 			if werr != nil {
 				return werr
@@ -114,7 +115,7 @@ func Relay(ctx context.Context, clientFor func() *api.Client, in io.Reader, out 
 	}
 }
 
-func relayLine(ctx context.Context, client *api.Client, line []byte, sessionID *string, emit func([]byte) error, enc *json.Encoder) error {
+func relayLine(ctx context.Context, client *api.Client, line []byte, sessionID, protocolVersion *string, emit func([]byte) error, enc *json.Encoder) error {
 	var req request
 	if json.Unmarshal(line, &req) != nil {
 		return enc.Encode(fail(nil, -32700, "Parse error."))
@@ -126,7 +127,15 @@ func relayLine(ctx context.Context, client *api.Client, line []byte, sessionID *
 	if *sessionID != "" {
 		headers.Set("Mcp-Session-Id", *sessionID)
 	}
-	mirrorHeaders(headers, req)
+	mirrorHeaders(headers, req, protocolVersion)
+	if req.Method == "initialize" {
+		var initialize struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		if json.Unmarshal(req.Params, &initialize) == nil {
+			*protocolVersion = initialize.ProtocolVersion
+		}
+	}
 	data, header, err := client.PostRaw(ctx, mcpPath, line, headers)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -172,9 +181,11 @@ func headerValue(value string) string {
 	return "=?base64?" + base64.StdEncoding.EncodeToString([]byte(value)) + "?="
 }
 
-// mirrorHeaders copies the protocol version, method and name of a message into the headers that Yak compares them
-// with: a request whose body names them is refused when the headers differ. Each header is set only when the body has it.
-func mirrorHeaders(headers http.Header, req request) {
+// mirrorHeaders copies the method, name and protocol version of a message into the headers that Yak compares them
+// with: a request whose body names them is refused when the headers differ. The protocol version comes from the
+// body's _meta when it has one, and otherwise from the version the client negotiated in initialize, which Yak
+// requires on any request that carries _meta. Each name header is set only when the body has the name.
+func mirrorHeaders(headers http.Header, req request, protocolVersion *string) {
 	if req.Method == "" {
 		return
 	}
@@ -186,11 +197,12 @@ func mirrorHeaders(headers http.Header, req request) {
 			ProtocolVersion string `json:"io.modelcontextprotocol/protocolVersion"`
 		} `json:"_meta"`
 	}
-	if json.Unmarshal(req.Params, &params) != nil {
-		return
-	}
-	if params.Meta.ProtocolVersion != "" {
+	_ = json.Unmarshal(req.Params, &params)
+	switch {
+	case params.Meta.ProtocolVersion != "":
 		headers.Set("Mcp-Protocol-Version", params.Meta.ProtocolVersion)
+	case *protocolVersion != "":
+		headers.Set("Mcp-Protocol-Version", *protocolVersion)
 	}
 	name := params.Name
 	if req.Method == "resources/read" {

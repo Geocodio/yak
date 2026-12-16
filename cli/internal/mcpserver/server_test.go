@@ -275,3 +275,15 @@ func TestMessageHeadersMirrorTheBody(t *testing.T) {
 		t.Fatalf("%v", third)
 	}
 }
+
+func TestNegotiatedProtocolVersionIsSentWhenBodyHasNone(t *testing.T) {
+	srv, client := rig(t)
+	relay(t, client,
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_threads","_meta":{"io.modelcontextprotocol/clientCapabilities":{}}}}`,
+	)
+	requests := srv.Requests()
+	if len(requests) != 2 || requests[1].Header.Get("Mcp-Protocol-Version") != "2025-06-18" {
+		t.Fatalf("%d requests, %v", len(requests), requests)
+	}
+}
