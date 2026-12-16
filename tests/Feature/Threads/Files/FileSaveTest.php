@@ -3,17 +3,23 @@
 use App\Enums\FileScope;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnState;
 use App\Models\PendingSteeringMessage;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadFileEdit;
 use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Ssh\SshAccess;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\Files\FileSaver;
 use App\Services\Threads\Files\InvalidFilePath;
+use App\Services\Threads\Files\LockedFilePath;
 use App\Services\Threads\SteeringDelivery;
 use Illuminate\Support\Facades\Process;
 
@@ -205,4 +211,28 @@ it('writes the content byte for byte, keeping a trailing newline and leading spa
         ->assertOk()->assertJsonPath('file.sha256', hash('sha256', $content));
 
     expect($this->sandboxes->calls[1]['arguments']['stdin'])->toBe(base64_encode($content));
+});
+
+it('never writes a shell startup file or anything under ~/.config from the editor', function (string $path) {
+    expect(fn () => app(FileSaver::class)->save($this->thread, $this->user, FileScope::Sandbox, $path, 'x', '', false))
+        ->toThrow(LockedFilePath::class)
+        ->and($this->sandboxes->calls)->toBe([]);
+})->with(['/home/yak/.bashrc', '/home/yak/.profile', '/home/yak/.bash_profile', '/home/yak/.bash_login', '/home/yak/.zshrc', '/home/yak/.config/anything', '/home/yak/.config/git/config']);
+
+it('refuses a save whose real path is a startup file, as the sandbox sees it', function () {
+    queueRead($this, 'old');
+    $this->sandboxes->queueExecResult(Process::result('', '', 5));
+
+    app(FileSaver::class)->save($this->thread, $this->user, FileScope::Sandbox, '/home/yak/link', 'x', hash('sha256', 'old'), false);
+})->throws(LockedFilePath::class);
+
+it('refuses an editor save and sandbox reads while another person\'s turn holds the GitHub account', function () {
+    $dana = User::factory()->withGitHub(random_int(1000, 999999))->create(['github_access_token' => 'ghu_a', 'github_refresh_token' => 'ghr_a']);
+    $task = YakTask::factory()->create(['thread_id' => $this->thread->id]);
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Running]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'text' => 'Do it', 'source' => 'thread', 'author_user_id' => $dana->id, 'author_name' => $dana->name]);
+
+    expect(fn () => app(FileSaver::class)->save($this->thread, $this->user, FileScope::Repository, 'src/a.ts', 'x', '', false))->toThrow(LockedFilePath::class)
+        ->and(fn () => app(SshAccess::class)->assertNoShellLock($this->user, $this->thread))->toThrow(LockedFilePath::class)
+        ->and(fn () => app(SshAccess::class)->assertNoShellLock($dana, $this->thread))->not->toThrow(Throwable::class);
 });

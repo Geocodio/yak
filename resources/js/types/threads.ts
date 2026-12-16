@@ -326,6 +326,8 @@ export type ThreadPageData = {
     pullRequest: { number: number; url: string; state: 'open' | 'merged' | 'closed' } | null;
     brief: { text: string; kind: string; model: string | null; startedAt: string; branch: string | null } | null;
     teleport: TeleportData;
+    /** Set while another person's turn warns or pauses the viewer's shell. */
+    shellLock?: { person: string; state: 'warning' | 'paused'; until: string | null } | null;
     publishWarning: boolean;
     /** Present only when the thread works in a public repo; mirrors `App\Http\Resources\PublicRepoLimitsData`. */
     publicRepoLimits?: { repo: string; activeConnections: string[]; hasHiddenConnections: boolean };

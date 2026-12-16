@@ -9,6 +9,7 @@ use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Ssh\SshAccess;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadRecovery;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
@@ -25,6 +26,8 @@ class FileSaver
 
     private const EXIT_OUTSIDE_ROOT = 3;
 
+    private const EXIT_PROTECTED = 5;
+
     public function __construct(private readonly SandboxFiles $files) {}
 
     public function save(Thread $thread, User $user, FileScope $scope, string $path, string $content, string $baseSha256, bool $overwrite): SaveOutcome
@@ -34,6 +37,9 @@ class FileSaver
         }
 
         $absolute = SandboxPath::resolve($thread, $scope, $path);
+
+        SandboxPath::assertEditable($absolute);
+        app(SshAccess::class)->assertNoShellLock($user, $thread);
 
         if (! SandboxPath::isWritable($absolute)) {
             throw new InvalidFilePath('This folder is read-only.');
@@ -82,12 +88,14 @@ class FileSaver
         $patterns = implode('|', array_map(fn (string $root): string => escapeshellarg($root . '/') . '*', $allowed));
 
         $script = sprintf(
-            'set -e; target=%1$s; dir=$(dirname -- "$target"); case "$(realpath -m -- "$target")" in %2$s) ;; *) exit %3$d;; esac; '
+            'set -e; target=%1$s; dir=$(dirname -- "$target"); case "$(realpath -m -- "$target")" in %2$s) ;; *) exit %3$d;; esac; case "$(realpath -m -- "$target")" in %4$s) exit %5$d;; esac; '
             . 'mkdir -p -- "$dir"; tmp=$(mktemp -- "$dir/.yak-save.XXXXXX"); trap \'rm -f -- "$tmp"\' EXIT; '
             . 'base64 -d > "$tmp"; if [ -e "$target" ]; then chmod --reference="$target" -- "$tmp"; else chmod 644 -- "$tmp"; fi; mv -- "$tmp" "$target"',
             $target,
             $patterns,
             self::EXIT_OUTSIDE_ROOT,
+            SandboxPath::protectedShellPattern(),
+            self::EXIT_PROTECTED,
         );
 
         try {
@@ -98,6 +106,10 @@ class FileSaver
 
         if ($result->exitCode() === self::EXIT_OUTSIDE_ROOT) {
             throw new InvalidFilePath('The path is outside the allowed folder.');
+        }
+
+        if ($result->exitCode() === self::EXIT_PROTECTED) {
+            throw new LockedFilePath('Yak keeps shell startup files and settings out of the editor.');
         }
 
         if ($result->failed()) {

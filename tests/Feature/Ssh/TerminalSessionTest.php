@@ -146,7 +146,7 @@ it('redeems a token once and installs the key', function () {
     ]);
 
     $installed = collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->last()['arguments']['stdin'];
-    expect($installed)->toContain("restrict,pty {$line}");
+    expect($installed)->toContain("restrict,pty,command=\"/usr/local/bin/yak-shell {$driver->id} web\" {$line}");
 
     redeemTerminal($token)->assertForbidden();
 });
@@ -296,12 +296,13 @@ it('lets the other person in once the turn has ended', function () {
     openTerminal(User::factory()->create(), $thread->public_id)->assertOk();
 });
 
-it('refuses a redeem from another person during a person turn but keeps an open shell alive on the check', function () {
+it('refuses a redeem and the check for another person during a person turn when no lock holds their shell', function () {
     $person = linkedPerson();
     $thread = personTurnThread($person);
     $other = User::factory()->create();
 
-    checkTerminal($thread->id, $other->id)->assertOk();
+    checkTerminal($thread->id, $other->id)->assertForbidden();
+    checkTerminal($thread->id, $person->id)->assertOk();
     $token = app(TerminalTokens::class)->issue($other, $thread, TERMINAL_ORIGIN);
     redeemTerminal($token)->assertForbidden();
 });

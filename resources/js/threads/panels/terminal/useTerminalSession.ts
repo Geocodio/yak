@@ -3,7 +3,7 @@ import { csrfToken } from '@/lib/csrfToken';
 import { store } from '@/routes/threads/terminal-sessions';
 import { MAX_RECONNECT_TRIES, backoffDelay, classifyClose, decodeControl, encodeResize, refusalReason } from './terminalProtocol';
 
-export type TerminalSessionState = 'idle' | 'connecting' | 'connected' | 'lost' | 'denied' | 'waiting' | 'unavailable';
+export type TerminalSessionState = 'idle' | 'connecting' | 'connected' | 'lost' | 'denied' | 'waiting' | 'unavailable' | 'person_turn';
 
 /** Which step of opening a shell is in flight: the sandbox waking, the socket opening, or the wait for the first bytes. */
 export type TerminalPhase = 'sandbox' | 'link' | 'shell';
@@ -17,6 +17,8 @@ export type TerminalSession = {
     limit: TerminalLimit | null;
     restoring: boolean;
     reason: string | null;
+    /** The person whose turn refused the shell, for the `person_turn` state. */
+    person: string | null;
     connect: () => void;
     send: (data: string) => void;
     resize: (cols: number, rows: number) => void;
@@ -24,6 +26,7 @@ export type TerminalSession = {
 };
 
 const WAIT_POLL_MS = 2000;
+const PERSON_TURN_POLL_MS = 5000;
 export const WAIT_LIMIT_MS = 120_000;
 /** A restore rebuilds the whole sandbox, so the wait may run as long as the restore job. */
 export const RESTORE_WAIT_LIMIT_MS = 900_000;
@@ -39,12 +42,14 @@ function reconnectDelay(attempt: number): number {
 export function useTerminalSession(threadId: string): TerminalSession {
     const [state, setState] = useState<TerminalSessionState>('idle');
     const [reason, setReason] = useState<string | null>(null);
+    const [person, setPerson] = useState<string | null>(null);
     const [phase, setPhase] = useState<TerminalPhase>('sandbox');
     const [limit, setLimit] = useState<TerminalLimit | null>(null);
     const [restoring, setRestoring] = useState(false);
     const socket = useRef<WebSocket | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const attempt = useRef(0);
+    const isLockedOut = useRef(false);
     const generation = useRef(0);
     const listeners = useRef(new Set<(chunk: Uint8Array) => void>());
     const pending = useRef<Uint8Array[]>([]);
@@ -63,9 +68,13 @@ export function useTerminalSession(threadId: string): TerminalSession {
         async (waitStartedAt: number | null = null) => {
             const mine = ++generation.current;
             const stale = () => generation.current !== mine;
-            setState(waitStartedAt === null ? 'connecting' : 'waiting');
-            setReason(null);
-            setPhase('sandbox');
+            // A refusal for someone else's turn asks again every few seconds without redrawing the wait.
+            if (!isLockedOut.current) {
+                setState(waitStartedAt === null ? 'connecting' : 'waiting');
+                setReason(null);
+                setPhase('sandbox');
+            }
+            isLockedOut.current = false;
 
             const scheduleRetry = (message: string) => {
                 setState('lost');
@@ -116,8 +125,16 @@ export function useTerminalSession(threadId: string): TerminalSession {
             }
 
             if (!response.ok) {
-                const body = (await response.json().catch(() => ({}))) as { error?: string };
+                const body = (await response.json().catch(() => ({}))) as { error?: string; person?: string };
                 if (stale()) {
+                    return;
+                }
+                if (body.error === 'person_turn' && typeof body.person === 'string') {
+                    setPerson(body.person);
+                    setState('person_turn');
+                    isLockedOut.current = true;
+                    timer.current = setTimeout(() => void start(), PERSON_TURN_POLL_MS);
+
                     return;
                 }
                 setState(response.status === 403 ? 'denied' : 'unavailable');
@@ -185,6 +202,7 @@ export function useTerminalSession(threadId: string): TerminalSession {
             clearTimeout(timer.current);
         }
         generation.current++;
+        isLockedOut.current = false;
         socket.current?.close();
         socket.current = null;
         attempt.current = 0;
@@ -225,5 +243,5 @@ export function useTerminalSession(threadId: string): TerminalSession {
         };
     }, []);
 
-    return { state, phase, limit, restoring, reason, connect, send, resize, onData };
+    return { state, phase, limit, restoring, reason, person, connect, send, resize, onData };
 }

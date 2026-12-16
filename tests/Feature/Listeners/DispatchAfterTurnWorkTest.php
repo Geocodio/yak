@@ -7,6 +7,7 @@ use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Jobs\AfterTurn\FinishRunYakTurnJob;
 use App\Jobs\RetirePersonGhTokensJob;
+use App\Jobs\Threads\ReleaseShellLocksJob;
 use App\Listeners\DispatchAfterTurnWork;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Contracts\Queue\Factory;
@@ -47,7 +48,7 @@ it('queues nothing for a turn the guard stopped or a person interrupted', functi
 
     (new DispatchAfterTurnWork)->handle(new TurnFailed($run));
 
-    expect(array_keys(Queue::pushedJobs()))->each->toBe(RetirePersonGhTokensJob::class);
+    expect(array_keys(Queue::pushedJobs()))->each->toBeIn([RetirePersonGhTokensJob::class, ReleaseShellLocksJob::class]);
 })->with([TurnState::StoppedByGuard, TurnState::Interrupted]);
 
 it('queues nothing for kinds without a finisher', function (TaskRunKind $kind) {
@@ -55,7 +56,7 @@ it('queues nothing for kinds without a finisher', function (TaskRunKind $kind) {
 
     (new DispatchAfterTurnWork)->handle(new TurnCompleted($run));
 
-    expect(array_keys(Queue::pushedJobs()))->each->toBe(RetirePersonGhTokensJob::class);
+    expect(array_keys(Queue::pushedJobs()))->each->toBeIn([RetirePersonGhTokensJob::class, ReleaseShellLocksJob::class]);
 })->with([TaskRunKind::Review, TaskRunKind::Setup]);
 
 it('keeps the claim after a successful dispatch', function () {

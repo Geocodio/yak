@@ -98,7 +98,7 @@ class ConnectGitHubAccountJob implements ShouldBeEncrypted, ShouldQueue
         }
 
         // A turn already running in a sandbox whose gh is read-only picks the new token up.
-        SpreadPersonGhTokenJob::dispatch($user->id);
+        rescue(fn () => SpreadPersonGhTokenJob::dispatch($user->id));
         $this->closeLinkCards($user);
 
         $run->heartbeat('Fetching your SSH keys');

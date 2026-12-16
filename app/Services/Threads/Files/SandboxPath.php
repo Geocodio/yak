@@ -82,6 +82,27 @@ class SandboxPath
         }
     }
 
+    /** Files a shell runs at login: an editor write there would run as the person whose turn holds the GitHub token. */
+    public const SHELL_STARTUP_FILES = ['.profile', '.bash_profile', '.bash_login', '.bashrc', '.zshrc'];
+
+    /** The shell test the sandbox repeats on the real path of a write, so a symlink does not get past it. */
+    public static function protectedShellPattern(): string
+    {
+        $files = array_map(fn (string $name): string => escapeshellarg('/home/yak/' . $name), self::SHELL_STARTUP_FILES);
+
+        return implode('|', [...$files, "'/home/yak/.config'", "'/home/yak/.config/'*"]);
+    }
+
+    /** The editor never writes a shell startup file or anything under ~/.config. */
+    public static function assertEditable(string $absolute): void
+    {
+        $isStartupFile = in_array($absolute, array_map(fn (string $name): string => '/home/yak/' . $name, self::SHELL_STARTUP_FILES), true);
+
+        if ($isStartupFile || self::isWithin($absolute, '/home/yak/.config')) {
+            throw new LockedFilePath('Yak keeps shell startup files and settings out of the editor.');
+        }
+    }
+
     /** Like resolve(), but an empty path means the scope root. */
     public static function resolveDirectory(Thread $thread, FileScope $scope, string $path, ?string $repo = null): string
     {

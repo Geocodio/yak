@@ -14,6 +14,7 @@ use App\Jobs\AfterTurn\FinishRetryTurnJob;
 use App\Jobs\AfterTurn\FinishRunYakTurnJob;
 use App\Jobs\AfterTurn\FinishThreadTurnJob;
 use App\Jobs\RetirePersonGhTokensJob;
+use App\Jobs\Threads\ReleaseShellLocksJob;
 use App\Models\TaskRun;
 use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Stacks\StackProgress;
@@ -49,6 +50,8 @@ class DispatchAfterTurnWork
         // However the turn ended, a GitHub token it carried for a person ends now; the job also covers a finisher that leaves early.
         if ($run->thread_id !== null) {
             rescue(fn () => RetirePersonGhTokensJob::dispatch($run->thread_id));
+            // The shells that turn froze open again, and the other people's keys return to the sandbox.
+            rescue(fn () => ReleaseShellLocksJob::dispatch($run->thread_id));
         }
 
         // Claude's reply to one finished agent while others still run is not announced; the last reply is.

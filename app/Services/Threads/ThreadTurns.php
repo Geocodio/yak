@@ -32,6 +32,7 @@ use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Connections\ThreadConnections;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Remote\ActionRuns;
+use App\Services\Ssh\ShellLocks;
 use App\Services\Stacks\ResearchChildRunner;
 use App\Services\TaskAttachmentStager;
 use App\Services\Teleport\ThreadNotOwnedByYak;
@@ -433,6 +434,11 @@ class ThreadTurns
         }
 
         if ($run->refresh()->getAttribute('turn_state') === TurnState::Running || ! in_array($run->getAttribute('turn_state'), self::WAITING_STATES, true)) {
+            return;
+        }
+
+        // A person's turn starts once teammates' shells are frozen or ended; the job queued for the end of the warning moves the turn on.
+        if (! app(ShellLocks::class)->engage($thread)) {
             return;
         }
 

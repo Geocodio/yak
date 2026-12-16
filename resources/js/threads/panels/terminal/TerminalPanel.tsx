@@ -6,7 +6,7 @@ import type { PanelProps } from '@/threads/panels';
 import type { ThreadPageData } from '@/types/threads';
 import { KeyRow, useShowKeyRow } from './KeyRow';
 import { applyCtrl } from './keyCodes';
-import { BlockedState, LostBanner, SessionState, blockedState } from './TerminalStates';
+import { BlockedState, LostBanner, PersonTurnState, SessionState, ShellLockCallout, blockedState } from './TerminalStates';
 import { TerminalStatus } from './TerminalStatus';
 import { MAX_TERMINAL_TABS, TerminalTabs, type TerminalTab } from './TerminalTabs';
 import type { TerminalControls } from './TerminalView';
@@ -26,7 +26,9 @@ type SessionProps = {
 /** One shell: its own token, socket and xterm. Inactive tabs stay mounted so their shells keep running. */
 function TerminalSessionBody({ threadId, sandboxState, personAwakeCap, active, clearToken, onState }: SessionProps) {
     const session = useTerminalSession(threadId);
-    const { state, phase, limit, restoring, reason, connect, send, resize, onData } = session;
+    const shellLock = usePage<ThreadPageData & Record<string, unknown>>().props.shellLock ?? null;
+    const isPaused = shellLock?.state === 'paused';
+    const { state, phase, limit, restoring, reason, person, connect, send, resize, onData } = session;
     const controls = useRef<TerminalControls | null>(null);
     const [ctrlArmed, setCtrlArmed] = useState(false);
     const ctrlRef = useRef(false);
@@ -51,6 +53,9 @@ function TerminalSessionBody({ threadId, sandboxState, personAwakeCap, active, c
 
     const onInput = useCallback(
         (data: string) => {
+            if (isPaused) {
+                return;
+            }
             if (ctrlRef.current) {
                 setCtrl(false);
                 send(applyCtrl(data) ?? data);
@@ -59,15 +64,17 @@ function TerminalSessionBody({ threadId, sandboxState, personAwakeCap, active, c
             }
             send(data);
         },
-        [send],
+        [send, isPaused],
     );
 
     const sendFromKeyRow = useCallback(
         (data: string) => {
-            send(data);
+            if (!isPaused) {
+                send(data);
+            }
             controls.current?.focus();
         },
-        [send],
+        [send, isPaused],
     );
 
     return (
@@ -77,12 +84,18 @@ function TerminalSessionBody({ threadId, sandboxState, personAwakeCap, active, c
                 <Suspense fallback={null}>
                     <TerminalView onInput={onInput} onResize={resize} subscribe={onData} controls={controls} label="Terminal" />
                 </Suspense>
-                {state !== 'connected' && state !== 'idle' && state !== 'lost' && (
+                {state === 'person_turn' && person !== null && (
+                    <div className="absolute inset-0 bg-sidebar">
+                        <PersonTurnState person={person} />
+                    </div>
+                )}
+                {state !== 'connected' && state !== 'idle' && state !== 'lost' && state !== 'person_turn' && (
                     <div className="absolute inset-0 bg-sidebar">
                         <SessionState state={state} phase={phase} limit={limit} restoring={restoring} reason={reason} sandboxState={sandboxState} personAwakeCap={personAwakeCap} onReconnect={connect} />
                     </div>
                 )}
             </div>
+            {state === 'connected' && shellLock !== null && <ShellLockCallout lock={shellLock} />}
             {showKeyRow && <KeyRow send={sendFromKeyRow} controls={controls} ctrlArmed={ctrlArmed} onToggleCtrl={() => setCtrl(!ctrlRef.current)} />}
         </div>
     );

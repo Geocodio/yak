@@ -7,6 +7,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Threads\Files\LockedFilePath;
 use App\Services\Threads\Repos\ThreadGhIdentity;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Collection;
@@ -58,6 +59,14 @@ class SshAccess
     public static function personTurnSentence(string $name): string
     {
         return "{$name}'s turn is running. Yak is using {$name}'s GitHub account right now, so only {$name} can open a shell. Try again when the turn ends.";
+    }
+
+    /** Refuses a sandbox file view or save to anyone but the person whose turn holds the GitHub token. */
+    public function assertNoShellLock(?User $user, Thread $thread): void
+    {
+        if ($this->isPersonTurnOfAnother($user, $thread)) {
+            throw new LockedFilePath(self::personTurnSentence($this->turnPerson($thread)?->name ?? 'Someone'));
+        }
     }
 
     private function isPersonTurnOfAnother(?User $user, Thread $thread): bool

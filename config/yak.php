@@ -774,6 +774,7 @@ return [
         'terminal_ws_url' => env('YAK_SSH_TERMINAL_WS_URL'),
         'terminal_allowed_origins' => array_values(array_filter(array_map('trim', explode(',', (string) env('YAK_SSH_TERMINAL_ALLOWED_ORIGINS', ''))))),
         'terminal_token_ttl' => (int) env('YAK_SSH_TERMINAL_TOKEN_TTL', 60),
+        'shell_lock_warning_seconds' => (int) env('YAK_SSH_SHELL_LOCK_WARNING_SECONDS', 10),
         'terminal_key_ttl' => (int) env('YAK_SSH_TERMINAL_KEY_TTL', 900),
         'wake_wait_timeout' => (int) env('YAK_SSH_WAKE_WAIT_TIMEOUT', 120),
     ],

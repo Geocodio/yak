@@ -12,6 +12,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Threads\SaveThreadFileRequest;
 use App\Http\Resources\ThreadDiffData;
 use App\Models\Thread;
+use App\Services\Ssh\SshAccess;
 use App\Services\Threads\Files\FileSaver;
 use App\Services\Threads\Files\HumanEditNotes;
 use App\Services\Threads\Files\SandboxFileAvailability;
@@ -36,6 +37,7 @@ class ThreadFileController extends Controller
 
         if ($scope === FileScope::Sandbox) {
             abort_unless(Gate::allows('drive', $thread), 403);
+            app(SshAccess::class)->assertNoShellLock($request->user(), $thread);
         }
 
         if ($unavailable = $this->unavailable($thread)) {
@@ -77,6 +79,7 @@ class ThreadFileController extends Controller
 
         if ($scope === FileScope::Sandbox) {
             abort_unless(Gate::allows('drive', $thread), 403);
+            app(SshAccess::class)->assertNoShellLock($request->user(), $thread);
         }
 
         if ($unavailable = $this->unavailable($thread)) {

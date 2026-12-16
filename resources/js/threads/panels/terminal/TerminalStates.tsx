@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CommandBlock } from '@/components/threads/teleport/CommandBlock';
 import { TerrainWait } from '@/components/terrain/TerrainWait';
 import type { SharedProps } from '@/types/shared';
-import type { TeleportData, ThreadData } from '@/types/threads';
+import type { TeleportData, ThreadData, ThreadPageData } from '@/types/threads';
 import { type TerminalLimit, type TerminalPhase, type TerminalSessionState } from './useTerminalSession';
 
 function Centered({ testId, title, children }: { testId: string; title: string; children?: ReactNode }) {
@@ -190,8 +190,58 @@ function WaitingState({ state, phase, limit, restoring, personAwakeCap, sandboxS
     );
 }
 
+/** Frame 1: someone else's turn holds the sandbox's GitHub account, so no shell opens until it ends. */
+export function PersonTurnState({ person }: { person: string }) {
+    return (
+        <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center" data-testid="terminal-person-turn">
+            <p className="flex items-center gap-[7px] text-[14px] font-medium text-body">
+                <span className="size-2 shrink-0 rounded-pill bg-accent" aria-hidden="true" />
+                {person}&apos;s turn is running
+            </p>
+            <p className="max-w-[34ch] text-[13px] leading-normal text-muted">
+                Yak is using {person}&apos;s GitHub account right now, so only {person} can open a shell. The terminal opens again when the turn ends.
+            </p>
+        </div>
+    );
+}
+
+/** Seconds left until `until`, rounded up, and never below zero. */
+export function secondsUntil(until: string | null, now: number): number {
+    return until === null ? 0 : Math.max(0, Math.ceil((new Date(until).getTime() - now) / 1000));
+}
+
+/** Frames 3a and 3b: the countdown before a teammate's turn pauses this shell, then the pause. */
+export function ShellLockCallout({ lock }: { lock: NonNullable<ThreadPageData['shellLock']> }) {
+    const [now, setNow] = useState(() => Date.now());
+
+    useEffect(() => {
+        if (lock.state !== 'warning') {
+            return;
+        }
+        const interval = setInterval(() => setNow(Date.now()), 250);
+
+        return () => clearInterval(interval);
+    }, [lock.state]);
+
+    const isPaused = lock.state === 'paused';
+
+    return (
+        <div className="activity-rise m-2.5 mt-0 max-w-[52ch] shrink-0 rounded-card bg-accent-soft px-3.5 py-3 font-sans" role="status" data-testid={isPaused ? 'terminal-shell-paused' : 'terminal-shell-warning'}>
+            <p className="flex items-center gap-[7px] text-[13.5px] font-medium text-body">
+                <span className="size-2 shrink-0 rounded-pill bg-accent" aria-hidden="true" />
+                {isPaused ? `Paused while ${lock.person}'s turn runs` : `This shell pauses in ${secondsUntil(lock.until, now)} s`}
+            </p>
+            <p className="ml-[15px] mt-1 text-[13px] leading-normal text-muted">
+                {isPaused
+                    ? `Yak is using ${lock.person}'s GitHub account right now. Your shell picks up where it left off when the turn ends.`
+                    : `${lock.person} sent a message, and Yak will use ${lock.person}'s GitHub account for that turn. Your shell picks up where it left off when the turn ends.`}
+            </p>
+        </div>
+    );
+}
+
 type Props = {
-    state: Exclude<TerminalSessionState, 'connected' | 'idle' | 'lost'>;
+    state: Exclude<TerminalSessionState, 'connected' | 'idle' | 'lost' | 'person_turn'>;
     phase: TerminalPhase;
     limit: TerminalLimit | null;
     restoring: boolean;

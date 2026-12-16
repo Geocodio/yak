@@ -3,13 +3,18 @@
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnState;
 use App\Jobs\WakeThreadSandboxJob;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadDiffFile;
 use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadSandbox;
@@ -199,4 +204,19 @@ it('does not offer editing for a file of another repository', function () {
     $this->actingAs($this->owner)->getJson(route('threads.files.show', [$thread, 'scope' => 'repo', 'repo' => 'acme/website', 'path' => 'a.txt']))
         ->assertOk()
         ->assertJsonPath('canEdit', false);
+});
+
+it('locks the sandbox folders and the editor for everyone but the person whose turn holds the GitHub account', function () {
+    $thread = filesThread();
+    $dana = User::factory()->withGitHub(random_int(1000, 999999))->create(['github_access_token' => 'ghu_a', 'github_refresh_token' => 'ghr_a']);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Running]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'text' => 'Do it', 'source' => 'thread', 'author_user_id' => $dana->id, 'author_name' => $dana->name]);
+    $this->sandboxes->queueExecResult(Process::result(''));
+
+    $this->actingAs($this->owner)->getJson(route('threads.files.tree', [$thread, 'scope' => 'sandbox']))
+        ->assertForbidden()->assertJsonPath('state', 'locked');
+    $this->actingAs($this->owner)->getJson(route('threads.files.show', [$thread, 'scope' => 'sandbox', 'path' => '/home/yak/a.txt']))->assertForbidden();
+    $this->actingAs($this->owner)->putJson(route('threads.files.update', $thread), ['scope' => 'repo', 'path' => 'src/a.ts', 'content' => 'x', 'base_sha256' => ''])->assertForbidden();
+    $this->actingAs($this->owner)->getJson(route('threads.files.tree', [$thread, 'scope' => 'repo']))->assertOk();
 });

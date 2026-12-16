@@ -14,6 +14,7 @@ use App\Http\Requests\Api\App\SearchThreadFilesRequest;
 use App\Http\Requests\Api\App\ShowThreadFileRequest;
 use App\Http\Resources\ThreadDiffData;
 use App\Models\Thread;
+use App\Services\Ssh\SshAccess;
 use App\Services\Threads\Files\FileSaver;
 use App\Services\Threads\Files\HumanEditNotes;
 use App\Services\Threads\Files\SandboxFileAvailability;
@@ -41,6 +42,7 @@ class ThreadFileController extends Controller
         $this->ensureAvailable($request, $thread);
 
         $scope = $request->fileScope();
+        $this->refuseSandboxDuringPersonTurn($request, $thread, $scope);
         $directory = $request->folderPath();
         $listing = $this->files->listFolder($thread, $scope, $directory);
         $this->sandbox->markSessionOpen($thread);
@@ -65,6 +67,7 @@ class ThreadFileController extends Controller
         $this->ensureAvailable($request, $thread);
 
         $scope = $request->fileScope();
+        $this->refuseSandboxDuringPersonTurn($request, $thread, $scope);
         $path = $request->folderPath();
         $file = $this->files->read($thread, $scope, $path);
         $this->sandbox->markSessionOpen($thread);
@@ -130,6 +133,13 @@ class ThreadFileController extends Controller
             ...$outcome->toArray(),
             'working' => $thread->runner_state === RunnerState::Busy || $thread->lock_holder !== ThreadLockHolder::None,
         ]);
+    }
+
+    private function refuseSandboxDuringPersonTurn(FormRequest $request, Thread $thread, FileScope $scope): void
+    {
+        if ($scope === FileScope::Sandbox) {
+            app(SshAccess::class)->assertNoShellLock($request->user(), $thread);
+        }
     }
 
     private function ensureAvailable(FormRequest $request, Thread $thread): void

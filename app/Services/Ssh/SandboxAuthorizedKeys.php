@@ -32,23 +32,29 @@ class SandboxAuthorizedKeys
 
         foreach ($this->access->drivers($thread) as $driver) {
             foreach ($this->directory->keysFor($driver) as $key) {
-                $lines[] = 'restrict,pty ' . $key->line();
+                $lines[] = $this->prefix($driver->id, 'cli') . $key->line();
             }
         }
 
-        foreach ($this->liveEphemeral($thread) as $line) {
-            $lines[] = 'restrict,pty ' . $line;
+        foreach ($this->liveEphemeral($thread) as $entry) {
+            $lines[] = $this->prefix($entry['user_id'] ?? 0, 'web') . $entry['line'];
         }
 
         $result = $this->sandboxes->exec(
             $thread,
-            ['sh', '-c', 'umask 077 && mkdir -p ~/.ssh && cat > ~/.ssh/authorized_keys.new && mv ~/.ssh/authorized_keys.new ~/.ssh/authorized_keys'],
+            ['sh', '-c', ShellLockScripts::installCommand() . ' && umask 077 && mkdir -p ~/.ssh && cat > ~/.ssh/authorized_keys.new && mv ~/.ssh/authorized_keys.new ~/.ssh/authorized_keys'],
             implode("\n", array_unique($lines)) . "\n",
         );
 
         if ($result->failed()) {
             throw new RuntimeException('Writing authorized_keys failed: ' . trim($result->errorOutput()));
         }
+    }
+
+    /** Every login runs through `yak-shell`, which puts it in a cgroup of its own so a lock can freeze or end it. */
+    private function prefix(int $userId, string $kind): string
+    {
+        return sprintf('restrict,pty,command="%s %d %s" ', ShellLockScripts::WRAPPER_PATH, $userId, $kind);
     }
 
     /**
@@ -102,14 +108,13 @@ class SandboxAuthorizedKeys
     }
 
     /**
-     * @return list<string>
+     * @return list<array{line: string, expires_at: int, user_id?: ?int}>
      */
     private function liveEphemeral(Thread $thread): array
     {
         $drivers = [];
 
-        return array_values(array_map(
-            fn (array $entry): string => $entry['line'],
+        return array_values(
             array_filter($this->entries($thread), function (array $entry) use ($thread, &$drivers): bool {
                 if ($entry['expires_at'] <= now()->getTimestamp()) {
                     return false;
@@ -120,7 +125,7 @@ class SandboxAuthorizedKeys
                 return $userId === null
                     || ($drivers[$userId] ??= $this->canStillDrive((int) $userId, $thread));
             }),
-        ));
+        );
     }
 
     private function canStillDrive(int $userId, Thread $thread): bool

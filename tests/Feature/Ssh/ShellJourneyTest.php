@@ -71,7 +71,7 @@ it('walks shell access from key upload to revocation', function () {
         'public_key' => $ephemeral,
         'origin' => $origin,
     ])->assertOk()->assertJsonPath('address', $address);
-    expect(journeyLastInstalledKeys())->toContain("restrict,pty {$ephemeral}");
+    expect(journeyLastInstalledKeys())->toContain("restrict,pty,command=\"/usr/local/bin/yak-shell {$owner->id} web\" {$ephemeral}");
 
     $this->travel(901)->seconds();
     app(SandboxAuthorizedKeys::class)->sweep();

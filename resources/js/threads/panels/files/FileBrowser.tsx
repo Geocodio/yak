@@ -69,6 +69,15 @@ export function FileBrowser({ tree, changed, activePath, onOpen, repoName }: Pro
             <div className="min-h-0 flex-1 overflow-auto" data-testid="files-tree">
                 {render('', 0)}
                 {tree.isLoading && Object.keys(tree.entriesByDirectory).length === 0 && <p className="px-3 py-2 text-[13px] text-muted">Loading files</p>}
+                {tree.locked !== null && (
+                    <div className="px-3 py-3" data-testid="files-locked">
+                        <p className="flex items-center gap-[7px] text-[13px] font-medium text-body">
+                            <span className="size-2 shrink-0 rounded-pill bg-accent" aria-hidden="true" />
+                            {tree.locked.title}
+                        </p>
+                        <p className="ml-[15px] mt-0.5 text-[12.5px] text-muted">{tree.locked.message}</p>
+                    </div>
+                )}
                 {tree.error !== null && <p className="px-3 py-2 text-[13px] text-muted">{tree.error}</p>}
             </div>
         </div>

@@ -5,6 +5,7 @@ use App\Models\SshKey;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Ssh\SandboxAuthorizedKeys;
+use App\Services\Ssh\ShellLockScripts;
 use App\Services\Ssh\SshPublicKey;
 use App\Services\Threads\Contracts\SandboxManager;
 use Illuminate\Support\Facades\Process;
@@ -38,7 +39,7 @@ it('writes only the keys of people who may drive the thread', function () {
     app(SandboxAuthorizedKeys::class)->sync($thread);
 
     $content = writtenContent($thread);
-    expect($content)->toContain("restrict,pty {$ownerKey->public_key}\n")
+    expect($content)->toContain("restrict,pty,command=\"/usr/local/bin/yak-shell {$owner->id} cli\" {$ownerKey->public_key}\n")
         ->and($content)->not->toContain($strangerKey->public_key);
 });
 
@@ -58,7 +59,7 @@ it('installs the file with private modes through sh', function () {
     app(SandboxAuthorizedKeys::class)->sync($thread);
 
     $call = app(SandboxManager::class)->calls[0];
-    expect($call['arguments']['command'])->toBe(['sh', '-c', 'umask 077 && mkdir -p ~/.ssh && cat > ~/.ssh/authorized_keys.new && mv ~/.ssh/authorized_keys.new ~/.ssh/authorized_keys']);
+    expect($call['arguments']['command'])->toBe(['sh', '-c', ShellLockScripts::installCommand() . ' && umask 077 && mkdir -p ~/.ssh && cat > ~/.ssh/authorized_keys.new && mv ~/.ssh/authorized_keys.new ~/.ssh/authorized_keys']);
 });
 
 it('adds an ephemeral key until its ttl passes', function () {
@@ -66,7 +67,7 @@ it('adds an ephemeral key until its ttl passes', function () {
     $key = ephemeralKey();
 
     app(SandboxAuthorizedKeys::class)->addEphemeral($thread, $key, 900);
-    expect(writtenContent($thread))->toContain("restrict,pty {$key->line()}");
+    expect(writtenContent($thread))->toContain("restrict,pty,command=\"/usr/local/bin/yak-shell 0 web\" {$key->line()}");
 
     $this->travel(901)->seconds();
     app(SandboxAuthorizedKeys::class)->sync($thread);

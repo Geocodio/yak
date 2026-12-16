@@ -135,3 +135,11 @@ test('links a shared HTML file in Files to its rendered view in Preview', async 
 
     await expect(page.getByTestId('shared-file-view')).toBeVisible();
 });
+
+test('shows why a folder cannot be opened instead of a failed request', async ({ yak, page }) => {
+    yak.answer('GET', '/threads/thread01/files', { status: 403, json: { state: 'locked', title: "This folder can't be opened", message: 'Yak keeps GitHub sign-ins here.' } });
+    await yak.open('thread/files/editor', undefined, filesTab);
+
+    await expect(page.getByTestId('files-locked')).toContainText("This folder can't be opened");
+    await expect(page.getByTestId('files-locked')).toContainText('Yak keeps GitHub sign-ins here.');
+});
