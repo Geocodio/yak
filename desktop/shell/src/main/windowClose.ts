@@ -104,9 +104,10 @@ export function isUpdateInstallable(options: { readyVersion: string | null; isUp
     return options.readyVersion !== null && options.isUpdateStaged;
 }
 
-/** A quit with an update that Squirrel has staged prepares, then installs with quitAndInstall so the app relaunches; later quits go through. */
-export function decideBeforeQuit(options: { isUpdateStaged: boolean; isUpdatePrepared: boolean }): 'prepare-then-install' | 'quit' {
-    return options.isUpdateStaged && !options.isUpdatePrepared ? 'prepare-then-install' : 'quit';
+/** A quit with an update that Squirrel has staged prepares, then installs with quitAndInstall so the app relaunches; later quits go through.
+ * A log out, restart or shut down always goes through: holding it would cancel it, and Squirrel installs the staged update on quit anyway. */
+export function decideBeforeQuit(options: { isUpdateStaged: boolean; isUpdatePrepared: boolean; isSystemShuttingDown: boolean }): 'prepare-then-install' | 'quit' {
+    return options.isUpdateStaged && !options.isUpdatePrepared && !options.isSystemShuttingDown ? 'prepare-then-install' : 'quit';
 }
 
 /** An install that failed or was called off: forget it and bring Yak Quick back; a quit the person started then ends in a real quit. */

@@ -58,9 +58,10 @@ describe('restartToUpdate after the preparation', () => {
 
 describe('quit edge cases', () => {
     it('installsOnQuitOnlyWhenSquirrelStagedTheUpdate', () => {
-        expect(decideBeforeQuit({ isUpdateStaged: true, isUpdatePrepared: false })).toBe('prepare-then-install');
-        expect(decideBeforeQuit({ isUpdateStaged: true, isUpdatePrepared: true })).toBe('quit');
-        expect(decideBeforeQuit({ isUpdateStaged: false, isUpdatePrepared: false })).toBe('quit');
+        expect(decideBeforeQuit({ isUpdateStaged: true, isUpdatePrepared: false, isSystemShuttingDown: false })).toBe('prepare-then-install');
+        expect(decideBeforeQuit({ isUpdateStaged: true, isUpdatePrepared: true, isSystemShuttingDown: false })).toBe('quit');
+        expect(decideBeforeQuit({ isUpdateStaged: false, isUpdatePrepared: false, isSystemShuttingDown: false })).toBe('quit');
+        expect(decideBeforeQuit({ isUpdateStaged: true, isUpdatePrepared: false, isSystemShuttingDown: true })).toBe('quit');
     });
 
     it('keepsAQuitThePersonStartedDuringTheIdleInstallPreparation', async () => {

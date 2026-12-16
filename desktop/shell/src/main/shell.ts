@@ -303,6 +303,11 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     let isUpdatePrepared = false;
     // Squirrel has staged the update; only then does quitAndInstall install and relaunch.
     let isUpdateStaged = false;
+    // macOS emits powerMonitor 'shutdown' before a log out, restart or shut down; the quit that follows must not be held.
+    let isSystemShuttingDown = false;
+    powerMonitor.on('shutdown', () => {
+        isSystemShuttingDown = true;
+    });
     async function prepareForUpdate(): Promise<void> {
         try {
             await (updatePreparation ??= prepareUpdateInstall(quickLink));
@@ -329,7 +334,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     }
     app.on('before-quit', (event) => {
         quitGuard.quitStarted();
-        if (decideBeforeQuit({ isUpdateStaged, isUpdatePrepared }) === 'prepare-then-install') {
+        if (decideBeforeQuit({ isUpdateStaged, isUpdatePrepared, isSystemShuttingDown }) === 'prepare-then-install') {
             event.preventDefault();
             // A Yak Quick that does not answer must not swallow the person's quit; its quit marker brings it back after the install.
             void prepareForUpdate()
