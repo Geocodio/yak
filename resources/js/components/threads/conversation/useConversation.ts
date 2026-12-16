@@ -8,6 +8,7 @@ import type { ThreadMessage } from '@/types/threads';
 import type { ThreadDecision } from '@/types/thread-decisions';
 import { projectConversation } from './projectConversation';
 import { liveStepCount } from '@/threads/liveSteps';
+import { announceDiffUpdated } from '@/threads/panels/changes/useThreadDiff';
 import { createReadTracker, mergeConversation, type ConversationEntry } from './mergeConversation';
 
 export { mergeConversation, type ConversationEntry };
@@ -20,7 +21,24 @@ function useDecisions(decisions: ThreadEventState['decisions']): ThreadDecision[
 export function useConversation(threadId: string, messages: ThreadMessage[], fallbackTurnStart = 0): { entries: ConversationEntry[]; liveSteps: number; lastSequence: number; connection: string; link: LinkState; agents: ThreadEventState['agents']; children: ThreadEventState['children']; notesVersion: number; apiRequestsVersion: number; decisions: ThreadDecision[]; setup: ThreadEventState['setup']; sandboxState: string | null } {
     const { state: events, entrySequences, entryTimes, link } = useThreadEventFeed(threadId);
     useEffect(() => reportFeedProgress({ threadId, lastSequence: events.lastSequence, isSettled: events.connection === 'live' || events.connection === 'offline' }), [threadId, events.lastSequence, events.connection]);
-    useRefreshThreadProps(livePropsSignature(threadId, events));
+    // Stored `diff.updated` events replay in the catch-up; only those after the feed first goes live mean a new diff.
+    // After a move to another thread the first render still holds the old feed, so the baseline waits for this feed to show it is not live yet.
+    const diffBase = useRef<{ threadId: string; hasSeenNotLive: boolean; version: number | null }>({ threadId, hasSeenNotLive: false, version: null });
+    if (diffBase.current.threadId !== threadId) {
+        diffBase.current = { threadId, hasSeenNotLive: false, version: null };
+    }
+    if (events.connection !== 'live') {
+        diffBase.current.hasSeenNotLive = true;
+    } else if (diffBase.current.hasSeenNotLive && diffBase.current.version === null) {
+        diffBase.current.version = events.diffVersion;
+    }
+    const liveDiffVersion = diffBase.current.version === null ? 0 : Math.max(0, events.diffVersion - diffBase.current.version);
+    useRefreshThreadProps(livePropsSignature(threadId, { ...events, diffVersion: liveDiffVersion }));
+    useEffect(() => {
+        if (liveDiffVersion > 0) {
+            announceDiffUpdated(threadId);
+        }
+    }, [threadId, liveDiffVersion]);
     const track = useRef(createReadTracker()).current;
     const { items, readSequences } = useMemo(() => projectConversation(events, entrySequences, entryTimes), [events.entries, entrySequences, entryTimes, events.streamingBlocks, events.children, events.childResults, events.stackMessages, events.repositories, events.apiRequestCards, events.actions, events.comments, events.decisions, events.limitCards, events.lastSequence]);
     const readUuids = track(Object.keys(readSequences));
