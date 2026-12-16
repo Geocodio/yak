@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { decideBeforeQuit, isUpdateInstallable, decideShowWindow, decideWindowClose, decideWindowVisibility, QuitGuard, recoverFromInstall, restartToUpdate, startInstall } from '../windowClose';
+import { decideBeforeQuit, isUpdateInstallable, decideShowWindow, decideWindowClose, decideWindowVisibility, QuitGuard, recoverFromInstall, ShutdownFlag, restartToUpdate, startInstall } from '../windowClose';
 
 it('hides the window on macOS unless the app is quitting', () => {
     expect(decideWindowClose(false, 'darwin')).toBe('hide');
@@ -153,5 +153,20 @@ describe('isUpdateInstallable', () => {
         expect(isUpdateInstallable({ readyVersion: '1.0.1', isUpdateStaged: true })).toBe(true);
         expect(isUpdateInstallable({ readyVersion: '1.0.1', isUpdateStaged: false })).toBe(false);
         expect(isUpdateInstallable({ readyVersion: null, isUpdateStaged: true })).toBe(false);
+    });
+});
+
+describe('ShutdownFlag', () => {
+    it('countsRightAfterAShutdownAndStopsAfter30Seconds', () => {
+        vi.useFakeTimers();
+        const flag = new ShutdownFlag();
+        expect(flag.isActive).toBe(false);
+        flag.markShutdown();
+        expect(flag.isActive).toBe(true);
+        vi.advanceTimersByTime(29_999);
+        expect(flag.isActive).toBe(true);
+        vi.advanceTimersByTime(1);
+        expect(flag.isActive).toBe(false);
+        vi.useRealTimers();
     });
 });

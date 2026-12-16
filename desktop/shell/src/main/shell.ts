@@ -8,7 +8,7 @@ import { HtmlFullscreen } from './htmlFullscreen';
 import { decideFullscreenLayout } from './fullscreenLayout';
 import { consumeUpdateMarker, decideKeptHidden, startIdleInstallWatcher, writeUpdateMarker } from './idleInstall';
 import { prepareUpdateInstall } from './updater';
-import { decideBeforeQuit, isUpdateInstallable, decideShowWindow, decideWindowVisibility, QuitGuard, recoverFromInstall as recoverInstall, restartToUpdate, startInstall } from './windowClose';
+import { decideBeforeQuit, isUpdateInstallable, decideShowWindow, decideWindowVisibility, QuitGuard, recoverFromInstall, ShutdownFlag as recoverInstall, restartToUpdate, startInstall } from './windowClose';
 import { LoadWatcher } from './connection/LoadWatcher';
 import { decideCrash } from './connection/retrySchedule';
 import { handleNoticeAction, Notices } from './notices/Notices';
@@ -304,10 +304,8 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     // Squirrel has staged the update; only then does quitAndInstall install and relaunch.
     let isUpdateStaged = false;
     // macOS emits powerMonitor 'shutdown' before a log out, restart or shut down; the quit that follows must not be held.
-    let isSystemShuttingDown = false;
-    powerMonitor.on('shutdown', () => {
-        isSystemShuttingDown = true;
-    });
+    const shutdownFlag = new ShutdownFlag();
+    powerMonitor.on('shutdown', () => shutdownFlag.markShutdown());
     async function prepareForUpdate(): Promise<void> {
         try {
             await (updatePreparation ??= prepareUpdateInstall(quickLink));
@@ -334,7 +332,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     }
     app.on('before-quit', (event) => {
         quitGuard.quitStarted();
-        if (decideBeforeQuit({ isUpdateStaged, isUpdatePrepared, isSystemShuttingDown }) === 'prepare-then-install') {
+        if (decideBeforeQuit({ isUpdateStaged, isUpdatePrepared, isSystemShuttingDown: shutdownFlag.isActive }) === 'prepare-then-install') {
             event.preventDefault();
             // A Yak Quick that does not answer must not swallow the person's quit; its quit marker brings it back after the install.
             void prepareForUpdate()

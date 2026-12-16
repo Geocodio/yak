@@ -127,3 +127,25 @@ export async function recoverFromInstall(options: {
     }
     if (isQuitByPerson) options.quit();
 }
+
+const SHUTDOWN_WINDOW_MS = 30_000;
+
+/** macOS sends no event when a log out is cancelled, so a shutdown only counts for 30 s. */
+export class ShutdownFlag {
+    private timer: ReturnType<typeof setTimeout> | null = null;
+    private active = false;
+
+    get isActive(): boolean {
+        return this.active;
+    }
+
+    markShutdown(): void {
+        this.active = true;
+        if (this.timer !== null) clearTimeout(this.timer);
+        this.timer = setTimeout(() => {
+            this.active = false;
+            this.timer = null;
+        }, SHUTDOWN_WINDOW_MS);
+        this.timer.unref?.();
+    }
+}
